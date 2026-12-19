@@ -2,14 +2,15 @@
 
 Art and sound have separate briefs, each with its own numbers. Work from the one that's yours.
 
-- **Art (3D models and 2D art): [art brief 1](briefs/art-01-2026-12-19.md)** is the newest.
+- **Art (3D models and 2D art): [art brief 2](briefs/art-02-2026-12-19.md)** is the newest.
 - **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)** is the newest.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | **Current** | The brick walls' colors, a driver for the van, logo and menus, wall art, the drone |
+| [Art 2](briefs/art-02-2026-12-19.md) | 2026-12-19 | **Current** | Three small fixes, street corners, day job backgrounds, icons, things for the yard |
+| [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | Finished, except fixes that moved to 2 | The brick walls' colors, a driver for the van, logo and menus, wall art, the drone |
 
 ## Sound
 
