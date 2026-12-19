@@ -4,14 +4,15 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief is open in each list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md), then [art brief 7](briefs/art-07-2026-12-19.md), then [art brief 8](briefs/art-08-2026-12-19.md), then [art brief 11](briefs/art-11-2026-12-19.md), then [art brief 12](briefs/art-12-2026-12-19.md), then [art brief 13](briefs/art-13-2026-12-19.md), then [art brief 14](briefs/art-14-2026-12-19.md), then [art brief 15](briefs/art-15-2026-12-19.md). Skip 9 and 10.
+- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md), then [art brief 7](briefs/art-07-2026-12-19.md), then [art brief 8](briefs/art-08-2026-12-19.md), then [art brief 11](briefs/art-11-2026-12-19.md), then [art brief 12](briefs/art-12-2026-12-19.md), then [art brief 13](briefs/art-13-2026-12-19.md), then [art brief 14](briefs/art-14-2026-12-19.md), then [art brief 15](briefs/art-15-2026-12-19.md), then [art brief 16](briefs/art-16-2026-12-19.md). Skip 9 and 10.
   **Before making any icons, read part 1 of brief 7:** most of the tool icons aren't needed any more.
-- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md), then [sound brief 7](briefs/sound-07-2026-12-19.md), then [sound brief 8](briefs/sound-08-2026-12-19.md), then [sound brief 9](briefs/sound-09-2026-12-19.md).
+- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md), then [sound brief 7](briefs/sound-07-2026-12-19.md), then [sound brief 8](briefs/sound-08-2026-12-19.md), then [sound brief 9](briefs/sound-09-2026-12-19.md), then [sound brief 10](briefs/sound-10-2026-12-19.md).
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 16](briefs/art-16-2026-12-19.md) | 2026-12-19 | **Open**, after 15 | A cork board, a shelf of tapes, and one tape to carry |
 | [Art 15](briefs/art-15-2026-12-19.md) | 2026-12-19 | **Open**, after 14 | An open fridge, oven, toilet tank and microwave, a shower, more TV shows |
 | [Art 14](briefs/art-14-2026-12-19.md) | 2026-12-19 | **Open**, after 13 | Grabbing, holding, getting held, and shoving |
 | [Art 13](briefs/art-13-2026-12-19.md) | 2026-12-19 | **Open**, after 12 | The same window blinds, pulled up |
@@ -32,6 +33,7 @@ More than one brief is open in each list. Do the lowest number first. They don't
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 10](briefs/sound-10-2026-12-19.md) | 2026-12-19 | **Open**, after 9 | Taking tapes, the VCR, and writing on cards |
 | [Sound 9](briefs/sound-09-2026-12-19.md) | 2026-12-19 | **Open**, after 8 | Showers, taps, toilets, stoves, fridges and microwaves |
 | [Sound 8](briefs/sound-08-2026-12-19.md) | 2026-12-19 | **Open**, after 7 | An owner and a burglar getting into it |
 | [Sound 7](briefs/sound-07-2026-12-19.md) | 2026-12-19 | **Open**, after 6 | Sprinklers, blinds, someone outside, a soaked camera and drone |
