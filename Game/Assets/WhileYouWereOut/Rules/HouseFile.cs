@@ -24,6 +24,7 @@ namespace WhileYouWereOut.Rules
             foreach (var t in house.Trapdoors) Line("trapdoor", t);
             foreach (var t in house.Tripwires) Line("tripwire", t.Tile, t.AlongX ? "x" : "z");
             foreach (var g in house.Gears) Line("gear", g.Kind.ToString(), g.Tile, g.Turn, g.Seconds);
+            foreach (var h in house.Hangings) Line("hang", h.Kind.ToString(), h.Tile, h.Turn);
             foreach (var w in house.Wires)
             {
                 if (w.From.Part == 0 && w.To.Part == 0) Line("wire", w.From.Tile, w.To.Tile); // as it was when there was only floor to wire
@@ -96,6 +97,10 @@ namespace WhileYouWereOut.Rules
                     case "gear":
                         if (!Named(Word(), out GearKind gear)) throw new FormatException("Unknown gear: " + line);
                         house.Gears.Add(new Gear(gear, Spot(), (int)Number(), (int)Number()));
+                        break;
+                    case "hang":
+                        if (!Named(Word(), out HangingKind hanging)) throw new FormatException("Unknown thing to hang: " + line);
+                        house.Hangings.Add(new Hanging(hanging, Spot(), (int)Number()));
                         break;
                     case "edge":
                         if (!Enum.TryParse(Word(), out EdgeKind kind)) throw new FormatException("Unknown piece: " + line);

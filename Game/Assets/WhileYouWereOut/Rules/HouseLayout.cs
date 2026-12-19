@@ -168,6 +168,7 @@ namespace WhileYouWereOut.Rules
         public readonly List<Tile> Trapdoors = new List<Tile>(); // each is in Floors as well
         public readonly List<Tripwire> Tripwires = new List<Tripwire>();
         public readonly List<Gear> Gears = new List<Gear>();
+        public readonly List<Hanging> Hangings = new List<Hanging>();
         public readonly List<Wire> Wires = new List<Wire>();
         public readonly List<Edge> Edges = new List<Edge>();
         public readonly List<Fence> Fences = new List<Fence>();
@@ -241,7 +242,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>True if there's anything in it, apart from the lights, that somebody at the breaker box could turn off.</summary>
-        public bool UsesPower => ElectricFloors.Count + Trapdoors.Count > 0 || Gears.Any(g => g.Kind != GearKind.Breaker) ||
+        public bool UsesPower => ElectricFloors.Count + Trapdoors.Count + Hangings.Count > 0 || Gears.Any(g => !g.LooksLikeBreaker) ||
             Edges.Any(e => e.Kind == EdgeKind.SlamDoor) || Cameras.Any(c => c.Smashable);
 
         /// <summary>Everything there is to join a wire to, and which ends of one it can take.</summary>
@@ -252,6 +253,7 @@ namespace WhileYouWereOut.Rules
             foreach (var t in Tripwires) nodes[t.Tile] = (true, false);
             foreach (var t in ElectricFloors.Concat(Trapdoors)) nodes[t] = (false, true);
             foreach (var e in Edges.Where(e => e.Kind == EdgeKind.SlamDoor)) nodes[Node.Of(e)] = (false, true);
+            foreach (var h in Hangings) nodes[h.Node] = (false, true);
             foreach (var g in Gears.Where(g => g.Sends || g.Listens)) nodes[g.Node] = (g.Sends, g.Listens);
             return nodes;
         }

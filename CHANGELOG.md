@@ -3,6 +3,22 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.5.1: Look up
+
+- Falling pianos ($500). One hangs at the ceiling until whatever it's wired to goes off, then lands on whoever's under it. You get about a
+  second of warning, and it works once.
+- Swinging paint cans ($150). They knock a burglar flat and make them drop what they're carrying. Duck, and they go right over.
+- Gas ($350). It fills a closed room, and nobody can hold their breath for more than ten seconds. Break a window or open a way outside
+  and it clears.
+- Gas masks ($250, two spaces on the belt). A minute of air in gas.
+- Motion sensors ($150). They set off whatever they're wired to when somebody moves in front of them. Crouch and go slowly, stand
+  still, or put a brick through it.
+- The toolbelt shows pictures of your tools instead of their names. So do the workbench and the man on the phone's list.
+- What you've packed hangs on you: small things around your belt, and the plank and the saw across your back. Anyone who
+  passes you on the street can see it, and so can cameras.
+- Decoy breaker boxes ($50). A burglar can't tell one from the real thing until they flip it and nothing happens. You can: they're orange on
+  top while you're building. The alarm log tells you when somebody falls for it.
+
 ## 0.5.0: Wired
 
 - Wires can join more than plates and floors. Plates, tripwires and switches can set off timers, trapdoors, slamming doors, electric

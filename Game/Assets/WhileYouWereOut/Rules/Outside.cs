@@ -101,7 +101,9 @@ namespace WhileYouWereOut.Rules
             shown.ElectricFloors.AddRange(house.ElectricFloors.Where(Seen));
             shown.Trapdoors.AddRange(house.Trapdoors.Where(Seen));
             shown.Tripwires.AddRange(house.Tripwires.Where(t => Seen(t.Tile)));
-            shown.Gears.AddRange(house.Gears.Where(g => Seen(g.Tile)));
+            // A decoy has to fool people who read what the server sends, too.
+            shown.Gears.AddRange(house.Gears.Where(g => Seen(g.Tile)).Select(g => g.Kind == GearKind.Decoy ? new Gear(GearKind.Breaker, g.Tile, g.Turn) : g));
+            shown.Hangings.AddRange(house.Hangings.Where(h => Seen(h.Tile)));
             shown.Edges.AddRange(house.Edges.Select(e => e.Kind == EdgeKind.SteelWall ? new Edge(e.X, e.Z, e.AlongX, EdgeKind.Wall, e.Y) : e).Where(e => !enclosed.Contains(e.Front) || !enclosed.Contains(e.Back) || seenEdges.Contains(Sight.Key(e))));
             shown.Fences.AddRange(house.Fences);
             shown.Walls = house.Walls;

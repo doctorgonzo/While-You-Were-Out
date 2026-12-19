@@ -31,12 +31,19 @@ namespace WhileYouWereOut.Play
         GameObject _crowbar;
         readonly Dictionary<RobberFlags, GameObject> _tools = new Dictionary<RobberFlags, GameObject>(); // the others
         Transform _headlamp;
+        GameObject _mask;
+        // Where tools hang when they aren't in hand: around the belt for small ones, and across the back for the rest.
+        readonly List<Transform> _belt = new List<Transform>();
+        readonly Dictionary<string, Transform> _back = new Dictionary<string, Transform>();
+        readonly List<(string id, GameObject tool)> _worn = new List<(string, GameObject)>();
+        int _wearing = -1;
+        GameObject _spareCrowbar;
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
         bool _dead, _sitting;
 
-        /// <summary>Without the crowbar.</summary>
+        /// <summary>With nothing in hand, and no crowbar anywhere on them.</summary>
         public bool EmptyHanded { get; set; }
 
         public void Build()
@@ -54,7 +61,13 @@ namespace WhileYouWereOut.Play
                     foreach (var other in Toolbelt.All) (_tools[other.Flag] = AddTool(other.Id, tool)).SetActive(false);
                 }
                 var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
-                if (head) _headlamp = AddHeadlamp(head);
+                if (head)
+                {
+                    _headlamp = AddHeadlamp(head);
+                    _mask = AddTool(Toolbelt.Mask, head);
+                    _mask.transform.localPosition = new Vector3(0, 0.04f, 0.1f);
+                    _mask.SetActive(false);
+                }
                 if (_headlamp) _lens = _headlamp.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("lens", System.StringComparison.OrdinalIgnoreCase));
                 if (_lens) _lensOff = _lens.sharedMaterial;
                 foreach (var part in body.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
@@ -67,6 +80,7 @@ namespace WhileYouWereOut.Play
                     _crowbar.transform.rotation = transform.rotation * Quaternion.LookRotation(new Vector3(0, -0.94f, -0.34f), new Vector3(0, -0.34f, 0.94f));
                     // The saw's blade runs along its -X, with the teeth underneath.
                     foreach (var other in _tools.Values) other.transform.rotation = transform.rotation * Quaternion.LookRotation(Vector3.right, new Vector3(0, 0.87f, 0.5f));
+                    AddBelt(body);
                 }
             }
             else Look.Box("Body", transform, Vector3.up * 0.9f, new Vector3(0.45f, 1.8f, 0.3f), Color.black, Layers.Robber, collides: false);
@@ -75,6 +89,75 @@ namespace WhileYouWereOut.Play
             _light.transform.SetParent(transform, false);
             Flashlight(_light);
             gameObject.SetActive(false);
+        }
+
+        /// <summary>Finds the places for tools to hang, while they're standing still.</summary>
+        void AddBelt(GameObject body)
+        {
+            var bones = body.GetComponentsInChildren<Transform>();
+            var hips = bones.FirstOrDefault(t => t.name == "Hips");
+            var chest = bones.FirstOrDefault(t => t.name == "Chest");
+            if (!hips || !chest) return;
+            Transform Spot(Transform bone, Vector3 at, Quaternion turn)
+            {
+                var spot = new GameObject("Tool spot").transform;
+                spot.SetPositionAndRotation(transform.TransformPoint(at), transform.rotation * turn);
+                spot.SetParent(bone, true);
+                return spot;
+            }
+            foreach (int angle in new[] { 50, -50, 130, -130, 15, -15, 165 })
+            {
+                var outward = Quaternion.Euler(0, angle, 0);
+                var way = outward * Vector3.forward;
+                _belt.Add(Spot(hips, new Vector3(way.x * 0.19f, 0.96f, way.z * 0.15f), outward));
+            }
+            _back[Toolbelt.Crowbar] = Spot(chest, new Vector3(0.08f, 1.08f, -0.16f), Quaternion.Euler(0, 0, 30) * Quaternion.Euler(0, 90, 0));
+            _back[Toolbelt.Saw] = Spot(chest, new Vector3(0.15f, 1.03f, -0.185f), Quaternion.Euler(0, 0, -52));
+            _back[Toolbelt.Plank] = Spot(chest, new Vector3(0.01f, 1.15f, -0.215f), Quaternion.Euler(0, 0, -28));
+        }
+
+        /// <summary>Tools are smaller when they're worn than in hand. At full size, they look ridiculous.</summary>
+        static GameObject AddWorn(string id, Transform spot)
+        {
+            var tool = AddTool(id, spot);
+            tool.transform.localScale *= id switch { Toolbelt.Plank => 0.55f, Toolbelt.Saw => 0.75f, Toolbelt.Crowbar => 0.72f, Toolbelt.Brick => 0.62f, Toolbelt.Mask => 0.75f, _ => 0.8f };
+            return tool;
+        }
+
+        /// <summary>Hangs everything they've brought on them, except for what's in hand.</summary>
+        void Wear(int state, string inHand)
+        {
+            if (_belt.Count == 0) return;
+            int wearing = state & Toolbelt.WornMask;
+            if (wearing != _wearing)
+            {
+                _wearing = wearing;
+                foreach (var (_, tool) in _worn) Destroy(tool);
+                _worn.Clear();
+                int place = 0;
+                for (int i = 0; i < Toolbelt.All.Length; i++)
+                {
+                    string id = Toolbelt.All[i].Id;
+                    for (int n = 0; n < Toolbelt.CountWorn(state, i); n++)
+                    {
+                        bool large = _back.TryGetValue(id, out var spot);
+                        if (!large) spot = _belt[place++ % _belt.Count];
+                        var tool = AddWorn(id, spot);
+                        tool.transform.localPosition = large ? Vector3.back * n * 0.04f : id == Toolbelt.Mask ? new Vector3(0, -0.04f, 0.035f) : new Vector3(0, 0, 0.02f);
+                        if (id == Toolbelt.Brick) tool.transform.localRotation = Quaternion.Euler(90, 0, 0); // flat against them
+                        _worn.Add((id, tool));
+                    }
+                }
+            }
+            if (!_spareCrowbar) _spareCrowbar = AddWorn(Toolbelt.Crowbar, _back[Toolbelt.Crowbar]);
+            _spareCrowbar.SetActive(!EmptyHanded && inHand != Toolbelt.Crowbar); // it only comes out for a job
+            bool missing = false;
+            foreach (var (id, tool) in _worn)
+            {
+                bool held = !missing && id == inHand;
+                missing |= held;
+                if (tool.activeSelf == held) tool.SetActive(!held);
+            }
         }
 
         void BuildPoses(GameObject body)
@@ -147,6 +230,12 @@ namespace WhileYouWereOut.Play
                 case Toolbelt.Doorstop:
                     for (int i = 0; i < 4; i++) Part(new Vector3(0, i * 0.035f - 0.05f, 0), new Vector3(0.07f, 0.036f, 0.07f - i * 0.016f), new Color(0.75f, 0.35f, 0.12f));
                     break;
+                case Toolbelt.Mask:
+                    var rubber = new Color(0.07f, 0.08f, 0.07f);
+                    Part(Vector3.zero, new Vector3(0.17f, 0.2f, 0.07f), rubber);
+                    foreach (int x in new[] { -1, 1 }) Part(new Vector3(x * 0.042f, 0.04f, 0.037f), new Vector3(0.06f, 0.055f, 0.01f), new Color(0.5f, 0.6f, 0.45f));
+                    Part(new Vector3(0, -0.06f, 0.07f), new Vector3(0.08f, 0.08f, 0.09f), new Color(0.3f, 0.34f, 0.24f));
+                    break;
                 default:
                     Part(Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red);
                     break;
@@ -200,6 +289,7 @@ namespace WhileYouWereOut.Play
         {
             bool Is(RobberFlags flag) => (flags & flag) != 0;
             if (Is(RobberFlags.Dead)) return height < -1 ? "fall" : "shocked";
+            if (Is(RobberFlags.Down)) return "shocked"; // flat on the floor, but they'll get up
             if (Is(RobberFlags.Airborne)) return Is(RobberFlags.Crouched) ? "climb" : "jump";
             if (Is(RobberFlags.Swinging)) return "swing";
             if (Is(RobberFlags.Carrying)) return "carry_walk"; // standing still, it just stops mid-step
@@ -224,6 +314,7 @@ namespace WhileYouWereOut.Play
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
+            if (_mask) _mask.SetActive((flags & RobberFlags.Masked) != 0);
             bool free = !EmptyHanded && (flags & RobberFlags.Carrying) == 0, other = false;
             foreach (var tool in _tools)
             {
@@ -232,6 +323,7 @@ namespace WhileYouWereOut.Play
                 other |= held;
             }
             if (_crowbar) _crowbar.SetActive(free && !other);
+            Wear(state.State, !free ? null : other ? Toolbelt.All.First(t => (flags & t.Flag) != 0).Id : Toolbelt.Crowbar);
 
             if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;

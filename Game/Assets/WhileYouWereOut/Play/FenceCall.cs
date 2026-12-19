@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class FenceCall : MonoBehaviour
     {
         const int Rows = 12, GoodSale = 200;
-        const float Top = 200, ToolRow = 64, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
+        const float Top = 200, ToolRow = 61, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
             Empty = { "You called me with nothing? Nothing?", "Call me when you've got something.", "I don't do small talk." },
@@ -189,8 +189,9 @@ namespace WhileYouWereOut.Play
                     foreach (var tool in Toolbelt.All)
                     {
                         int have = Toolbelt.Count(_home.Purse.Bench, tool.Id) + Toolbelt.Count(_home.Purse.Belt, tool.Id);
-                        Gui.Text(new Rect(x, row, 300, 26), tool.Name + (have > 0 ? $"   (you have {have})" : ""), 17, Gui.Ink, TextAnchor.MiddleLeft);
-                        Gui.Text(new Rect(x, row + 24, 400, 22), tool.Blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
+                        ToolPictures.Draw(new Rect(x - 30, row, 46, 46), tool.Id);
+                        Gui.Text(new Rect(x + 26, row, 300, 26), tool.Name + (have > 0 ? $"   (you have {have})" : ""), 17, Gui.Ink, TextAnchor.MiddleLeft);
+                        Gui.Text(new Rect(x + 26, row + 24, 380, 22), tool.Blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
                         Gui.Text(new Rect(x + 340, row + 6, 92, 28), $"${tool.Price:n0}", 17, Gui.Accent, TextAnchor.MiddleRight);
                         row += ToolRow;
                     }

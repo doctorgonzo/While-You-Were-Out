@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using System.Linq;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>Photos of the tools, taken of the same models that burglars hold, so they always match.</summary>
+    [NoAutoStaticsCleanup] // cleared in Reset
+    public static class ToolPictures
+    {
+        const int Size = 192, Layer = 31; // a layer nothing else is on
+
+        static readonly Dictionary<string, Texture2D> Pictures = new Dictionary<string, Texture2D>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() => Pictures.Clear();
+
+        /// <summary>Takes them all. Not from OnGUI.</summary>
+        public static void Take()
+        {
+            // For a moment, the only lights there are belong to the photographer.
+            var others = Object.FindObjectsByType<Light>().Where(l => l.enabled).ToList();
+            var (mode, ambient, fog) = (RenderSettings.ambientMode, RenderSettings.ambientLight, RenderSettings.fog);
+            foreach (var light in others) light.enabled = false;
+            (RenderSettings.ambientMode, RenderSettings.ambientLight, RenderSettings.fog) = (AmbientMode.Flat, new Color(0.55f, 0.55f, 0.6f), false);
+
+            var studio = new GameObject("Studio").transform;
+            studio.position = new Vector3(0, -500, 0);
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(studio, false);
+            lamp.type = LightType.Directional;
+            lamp.intensity = 2;
+            lamp.transform.rotation = Quaternion.Euler(40, 30, 0);
+            var camera = new GameObject("Camera").AddComponent<Camera>();
+            camera.transform.SetParent(studio, false);
+            camera.transform.localPosition = Vector3.back * 5;
+            camera.enabled = false;
+            (camera.orthographic, camera.clearFlags, camera.cullingMask, camera.allowHDR) = (true, CameraClearFlags.SolidColor, 1 << Layer, false);
+            (camera.nearClipPlane, camera.farClipPlane) = (0.1f, 10);
+            var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            camera.targetTexture = target;
+            try
+            {
+                foreach (string id in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar))
+                    if (!Pictures.TryGetValue(id, out var taken) || !taken) Pictures[id] = Take(id, studio, camera);
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                target.Release();
+                Object.Destroy(target);
+                Object.DestroyImmediate(studio.gameObject);
+                foreach (var light in others) light.enabled = true;
+                (RenderSettings.ambientMode, RenderSettings.ambientLight, RenderSettings.fog) = (mode, ambient, fog);
+            }
+        }
+
+        static Texture2D Take(string id, Transform studio, Camera camera)
+        {
+            var stand = new GameObject(id).transform;
+            stand.SetParent(studio, false);
+            RobberBody.AddTool(id, stand);
+            foreach (var part in stand.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layer;
+            // Which side to show, then how far to lean it. Long things lean the most, to fill the frame.
+            var (side, lean) = id switch
+            {
+                Toolbelt.Crowbar => (Quaternion.Euler(0, 100, 0), -45),
+                Toolbelt.Saw => (Quaternion.Euler(0, 180, 0), 35),
+                Toolbelt.Brick => (Quaternion.Euler(-25, 145, 0), 0),
+                Toolbelt.Plank => (Quaternion.Euler(0, 150, 0), -45),
+                Toolbelt.Cutters => (Quaternion.Euler(0, 180, 0), -35),
+                Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
+                Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
+                _ => (Quaternion.Euler(0, 165, 0), -15),
+            };
+            stand.localRotation = Quaternion.AngleAxis(lean, Vector3.forward) * side;
+
+            if (id == Toolbelt.Crowbar) stand.localScale = new Vector3(1, 1, 1.7f); // too thin to make out at this size
+
+            Vector2 low = Vector2.one * 99, high = -low;
+            foreach (var part in stand.GetComponentsInChildren<Renderer>())
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = part.localBounds.center + Vector3.Scale(part.localBounds.extents, new Vector3(i % 2 * 2 - 1, i / 2 % 2 * 2 - 1, i / 4 * 2 - 1));
+                    Vector2 at = studio.InverseTransformPoint(part.transform.TransformPoint(corner));
+                    (low, high) = (Vector2.Min(low, at), Vector2.Max(high, at));
+                }
+            var middle = (low + high) / 2;
+            stand.localPosition = new Vector3(-middle.x, -middle.y, 0);
+            camera.orthographicSize = Mathf.Max(high.x - low.x, high.y - low.y) / 2 * 1.04f;
+
+            // One on black and one on white. What changes between them is what you can see through.
+            var black = Shoot(camera, Color.black);
+            var white = Shoot(camera, Color.white);
+            var dark = black.GetPixels();
+            var light = white.GetPixels();
+            for (int i = 0; i < dark.Length; i++)
+            {
+                float solid = Mathf.Clamp01(1 - (light[i].g - dark[i].g));
+                dark[i] = solid < 0.01f ? Color.clear : new Color(dark[i].r / solid, dark[i].g / solid, dark[i].b / solid, solid);
+            }
+            black.SetPixels(dark);
+            black.Apply(true, true);
+            Object.Destroy(white);
+            Object.DestroyImmediate(stand.gameObject);
+            return black;
+        }
+
+        static Texture2D Shoot(Camera camera, Color behind)
+        {
+            camera.backgroundColor = behind;
+            camera.Render();
+            var old = RenderTexture.active;
+            RenderTexture.active = camera.targetTexture;
+            var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            picture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+            RenderTexture.active = old;
+            return picture;
+        }
+
+        /// <summary>Draws one, or the tool's name if there's no picture of it.</summary>
+        public static void Draw(Rect area, string id, float alpha = 1)
+        {
+            if (!Pictures.TryGetValue(id, out var picture) || !picture)
+            {
+                Gui.Text(area, Toolbelt.Find(id)?.Name ?? "Crowbar", 11, Gui.Ink, TextAnchor.MiddleCenter);
+                return;
+            }
+            var old = GUI.color;
+            GUI.color = new Color(1, 1, 1, alpha);
+            GUI.DrawTexture(area, picture, ScaleMode.ScaleToFit);
+            GUI.color = old;
+        }
+    }
+}

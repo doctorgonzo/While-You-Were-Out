@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Play
     /// <summary>At the workbench: what comes along on the next job, and what stays here where it's safe.</summary>
     public sealed class PackingScreen : MonoBehaviour
     {
-        const float RowHeight = 46;
+        const float RowHeight = 42;
 
         OnlineHouse _home;
         Action _moved;
@@ -96,8 +96,9 @@ namespace WhileYouWereOut.Play
             {
                 var tool = Toolbelt.All[i];
                 float y = 218 + i * RowHeight;
-                Gui.Text(new Rect(x, y - 6, 320, 24), tool.Name, 20, Gui.Ink, TextAnchor.MiddleLeft, true);
-                Gui.Text(new Rect(x, y + 17, 330, 24), tool.Blurb, 13, Gui.Dim);
+                ToolPictures.Draw(new Rect(x - 24, y - 2, 38, 38), tool.Id);
+                Gui.Text(new Rect(x + 22, y - 6, 290, 24), tool.Name, 20, Gui.Ink, TextAnchor.MiddleLeft, true);
+                Gui.Text(new Rect(x + 22, y + 17, 310, 24), tool.Blurb, 13, Gui.Dim);
                 Gui.Text(new Rect(x + 320, y, 50, 34), Toolbelt.Count(purse.Bench, tool.Id).ToString(), 22, Gui.Ink, TextAnchor.MiddleCenter);
                 Gui.Text(new Rect(x + 480, y, 120, 34), Toolbelt.Count(purse.Belt, tool.Id).ToString(), 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             }

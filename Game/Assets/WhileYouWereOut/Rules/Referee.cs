@@ -35,6 +35,8 @@ namespace WhileYouWereOut.Rules
             Job = new BreakIn(house, proving) { StartHour = startHour };
             Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
+            Job.DownSeconds -= 0.3f;
+            Job.Early = 0.07f; // its steps are longer than the game's, so it would be late to a death by that much
             _solids = new Solids(Job);
             _deck = new TapeDeck(Job, _solids);
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
@@ -129,6 +131,7 @@ namespace WhileYouWereOut.Rules
                     return Job.TrySaw(index);
                 case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= BreakIn.PickTime * 0.9f && Job.TryPick(index);
                 case "wedge": return CanTouch(EntityKind.Door, index) && Job.TryWedge(index);
+                case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
                 case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
                 case "plank": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryPlank((EntityKind)Whole(1), Whole(2));
@@ -167,7 +170,7 @@ namespace WhileYouWereOut.Rules
             if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
 
             // Running speed, with a little saved up for bumps in the connection.
-            _stride = Math.Min(_stride, Slack) + dt * (Job.HasBothHandsFull ? FastestLoaded : Fastest);
+            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
             if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
             _stride -= far;

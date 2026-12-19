@@ -97,7 +97,7 @@ namespace WhileYouWereOut.Play
                 person.Body = new GameObject("Passerby").AddComponent<RobberBody>();
                 person.Body.transform.SetParent(transform, false);
                 person.Body.Build();
-                person.Body.EmptyHanded = true; // nobody strolls about with a crowbar out
+                person.Body.EmptyHanded = true; // nobody strolls about with a crowbar
                 person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights);
                 person.VanSolid = person.Van.GetComponentInChildren<Collider>();
                 person.VanSolid.enabled = false;
@@ -160,7 +160,7 @@ namespace WhileYouWereOut.Play
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = a.how != OnFoot || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
-            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light);
+            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | (RobberFlags)Toolbelt.WornMask);
             person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,

@@ -44,6 +44,7 @@ namespace WhileYouWereOut.Play
             public Transform Panel; // a steel door's, which comes down from the top
             public Transform[] Leaves; // a trapdoor's
             public GameObject Extra; // whatever a burglar has left there
+            public float Since = -1; // seconds since it was set off, or less than nothing
             public Collider[] Colliders;
         }
 
@@ -886,6 +887,10 @@ namespace WhileYouWereOut.Play
                     BuildGear(item, _house.Gears[info.Index]);
                     break;
 
+                case EntityKind.Hanging:
+                    BuildHanging(item, _house.Hangings[info.Index]);
+                    break;
+
                 case EntityKind.Camera:
                     var camera = _house.Cameras[info.Index];
                     root.transform.SetLocalPositionAndRotation(camera.Mount.ToUnity(), Quaternion.Euler(0, camera.MountYaw, 0));
@@ -992,14 +997,21 @@ namespace WhileYouWereOut.Play
         void BuildGear(Item item, Gear gear)
         {
             item.Body.SetLocalPositionAndRotation(gear.Mount.ToUnity(), Quaternion.Euler(0, gear.Yaw, 0));
-            bool big = gear.Kind == GearKind.Breaker;
+            bool big = gear.LooksLikeBreaker;
             var size = big ? new Vector3(0.4f, 0.55f, 0.12f) : new Vector3(0.24f, 0.3f, 0.07f);
-            string name = "gear_" + gear.Kind.ToString().ToLowerInvariant();
+            string name = big ? "gear_breaker" : "gear_" + gear.Kind.ToString().ToLowerInvariant();
             if (!AddProp(name, item.Body, Layers.Touchable))
             {
                 Look.Box(name, item.Body, Vector3.forward * size.z / 2, size, gear.ByHand ? SteelColor : new Color(0.3f, 0.34f, 0.3f), Layers.Touchable);
-                string word = gear.Kind == GearKind.Blackout ? "Lights" : gear.Kind == GearKind.Breaker ? "Power" : gear.Kind.ToString();
+                string word = gear.Kind == GearKind.Blackout ? "Lights" : big ? "Power" : gear.Kind == GearKind.Sensor ? "Motion" : gear.Kind.ToString();
                 StreetSign.Write(item.Body, word, size.z + 0.002f, size.x * 0.86f, big ? 0.06f : 0.05f, Color.white, (Vector3.forward, size.y * 0.36f));
+            }
+            if (Building && gear.Kind == GearKind.Decoy)
+            {
+                // Only you get to know which one's fake.
+                var orange = new Color(1f, 0.5f, 0.05f);
+                Look.Box("Decoy", item.Body, new Vector3(0, size.y / 2 + 0.03f, size.z / 2), new Vector3(size.x + 0.04f, 0.06f, size.z + 0.04f), orange, collides: false);
+                StreetSign.Write(item.Body, "Decoy", size.z + 0.002f, size.x * 0.86f, 0.06f, orange, (Vector3.forward, -size.y / 2 - 0.06f));
             }
             if (gear.Kind == GearKind.Timer)
                 for (int i = 0; i < gear.Seconds; i++) // a mark for each second, in rows of ten
@@ -1015,12 +1027,160 @@ namespace WhileYouWereOut.Play
             item.Glowing = new[] { Look.Box("Lamp", item.Body, new Vector3(0, -size.y * 0.36f, size.z), new Vector3(0.035f, 0.035f, 0.02f), Color.black, collides: false).GetComponent<Renderer>() };
         }
 
+        /// <summary>Everything hangs from a point on the ceiling. The item itself is on the floor, on the story it belongs to.</summary>
+        void BuildHanging(Item item, Hanging h)
+        {
+            item.Body.SetLocalPositionAndRotation(h.Tile.Center.ToUnity(), Quaternion.Euler(0, h.Yaw, 0));
+            item.Hinge = new GameObject("Hanging").transform;
+            item.Hinge.SetParent(item.Body, false);
+            item.Hinge.localPosition = Vector3.up * Hanging.Ceiling;
+            item.Whole = item.Hinge.gameObject;
+            var rope = new Color(0.72f, 0.6f, 0.4f);
+            if (h.Kind == HangingKind.Cans)
+            {
+                // Tied up out of the way at one end until they're let go.
+                foreach (int x in new[] { -1, 1 })
+                {
+                    Look.Box("Rope", item.Hinge, new Vector3(x * 0.17f, -Hanging.Rope / 2, 0), new Vector3(0.015f, Hanging.Rope, 0.015f), rope, collides: false);
+                    var can = new GameObject("Can").transform;
+                    can.SetParent(item.Hinge, false);
+                    can.localPosition = new Vector3(x * 0.17f, -Hanging.Rope, 0);
+                    if (AddProp("paint_can", can, 0)) continue;
+                    Look.Box("Can", can, Vector3.zero, new Vector3(0.2f, 0.24f, 0.2f), new Color(0.75f, 0.76f, 0.78f), collides: false);
+                    Look.Box("Label", can, Vector3.zero, new Vector3(0.205f, 0.12f, 0.205f), x < 0 ? new Color(0.8f, 0.2f, 0.15f) : new Color(0.15f, 0.4f, 0.75f), collides: false);
+                    Look.Box("Drips", can, new Vector3(0.03f, 0.09f, 0), new Vector3(0.12f, 0.07f, 0.208f), x < 0 ? new Color(0.8f, 0.2f, 0.15f) : new Color(0.15f, 0.4f, 0.75f), collides: false);
+                }
+                return;
+            }
+            var size = Hanging.Piano.ToUnity();
+            Color wood = new Color(0.16f, 0.08f, 0.05f), ivory = new Color(0.93f, 0.9f, 0.82f);
+            var solid = item.Body.gameObject.AddComponent<BoxCollider>(); // only so nobody can jump into it
+            (solid.center, solid.size) = (new Vector3(0, Hanging.Ceiling - size.y / 2, 0), size);
+            item.Body.gameObject.layer = Layers.Solid;
+            item.Colliders = new Collider[] { solid };
+            foreach (int x in new[] { -1, 1 })
+                Look.Box("Rope", item.Hinge, new Vector3(x * 0.5f, -size.y / 2 + 0.02f, 0), new Vector3(0.04f, size.y + 0.03f, size.z + 0.03f), rope, collides: false);
+            var piano = new GameObject("Piano").transform;
+            piano.SetParent(item.Hinge, false);
+            piano.localPosition = Vector3.down * size.y; // its feet
+            if (!AddProp("piano", piano, 0))
+            {
+                Look.Box("Back", piano, new Vector3(0, 0.47f, -0.12f), new Vector3(size.x, size.y - 0.06f, 0.3f), wood, collides: false);
+                Look.Box("Shelf", piano, new Vector3(0, 0.5f, 0.15f), new Vector3(size.x, 0.12f, 0.28f), wood * 1.3f, collides: false);
+                Look.Box("Keys", piano, new Vector3(0, 0.565f, 0.2f), new Vector3(size.x - 0.12f, 0.02f, 0.15f), ivory, collides: false);
+                for (int i = 0; i < 18; i++)
+                    if (i % 7 != 2 && i % 7 != 6) Look.Box("Black key", piano, new Vector3(-0.6f + i * 0.07f, 0.58f, 0.165f), new Vector3(0.03f, 0.02f, 0.08f), Color.black, collides: false);
+                foreach (int x in new[] { -1, 1 }) Look.Box("Leg", piano, new Vector3(x * (size.x / 2 - 0.05f), 0.22f, 0.22f), new Vector3(0.08f, 0.44f, 0.08f), wood, collides: false);
+            }
+            var wreck = new GameObject("Wreck").transform;
+            wreck.SetParent(item.Body, false);
+            item.Broken = wreck.gameObject;
+            if (!AddProp("piano_wreck", wreck, 0))
+                for (int i = 0; i < 26; i++)
+                {
+                    // The same mess every time.
+                    float a = Mathf.Repeat(i * 0.618f, 1), b = Mathf.Repeat(i * 0.383f + 0.2f, 1);
+                    bool key = i % 3 == 0;
+                    Look.Box(key ? "Key" : "Splinter", wreck, new Vector3((a - 0.5f) * 1.5f, 0.05f + (1 - Mathf.Abs(a - 0.5f) * 2) * b * 0.28f, (b - 0.5f) * 0.9f), key ? new Vector3(0.03f, 0.02f, 0.16f) : new Vector3(0.2f + b * 0.5f, 0.035f, 0.1f + a * 0.16f), key ? ivory : wood * (1 + b * 0.6f), collides: false)
+                        .transform.localRotation = Quaternion.Euler(a * 50 - 25, i * 67, b * 60 - 30);
+                }
+            var pile = Look.Box("Pile", wreck, Vector3.up * Hanging.Wreck.Y * 0.4f, new Vector3(Hanging.Wreck.X, Hanging.Wreck.Y * 0.8f, Hanging.Wreck.Z), wood);
+            pile.GetComponent<Renderer>().enabled = false;
+            wreck.gameObject.SetActive(false);
+        }
+
+        /// <summary>Wherever it would be by now.</summary>
+        void PoseHanging(Item item)
+        {
+            var h = _house.Hangings[item.Info.Index];
+            int state = _now[_ids.Id(EntityKind.Hanging, item.Info.Index)].State;
+            float time = Mathf.Max(0, item.Since);
+            if (h.Kind == HangingKind.Cans)
+            {
+                float over = state == 0 ? Hanging.SwingAt(0) : state == 2 && item.Since < 0 ? 0 : Hanging.SwingAt(time);
+                item.Hinge.localRotation = Quaternion.Euler(-over * Mathf.Rad2Deg, 0, 0);
+                return;
+            }
+            bool down = state == 2;
+            float fall = Mathf.Max(0, time - Hanging.CreakTime), drop = Mathf.Min(fall * fall * 4.95f, Hanging.Ceiling - Hanging.Piano.Y);
+            item.Hinge.SetLocalPositionAndRotation(Vector3.up * (Hanging.Ceiling - drop), Quaternion.Euler(0, 0, state == 1 ? Mathf.Sin(time * 45) * 1.2f + fall * 9 : 0));
+            if (item.Whole.activeSelf == down) item.Whole.SetActive(!down);
+            if (item.Broken.activeSelf != down) item.Broken.SetActive(down);
+            if (item.Colliders[0].enabled != (state == 0)) item.Colliders[0].enabled = state == 0;
+        }
+
+        void ShowHanging(Item item, EntityState state)
+        {
+            if (state.State == 0) item.Since = -1;
+            else if (state.State == 1) item.Since = Mathf.Max(item.Since, state.Pitch);
+            PoseHanging(item);
+        }
+
+        // Gas is a pile of thin sheets of haze, which don't show where one tile stops and the next one starts.
+        Mesh _haze;
+        float _nextHaze;
+        const int HazeLayers = 9;
+
+        void ShowGas()
+        {
+            bool any = false;
+            foreach (var item in _items)
+                if (item.Info.Kind == EntityKind.Gear && _house.Gears[item.Info.Index].Kind == GearKind.Gas)
+                {
+                    var state = _now[_ids.Id(EntityKind.Gear, item.Info.Index)];
+                    item.Since = state.State != 1 ? -1 : Mathf.Max(item.Since + Time.deltaTime, state.Pitch);
+                    any |= state.State == 1;
+                }
+            if (!any && !_haze || Time.time < _nextHaze) return;
+            _nextHaze = Time.time + 0.08f;
+            if (!_haze)
+            {
+                _haze = new Mesh { name = "Gas" };
+                var cloud = new GameObject("Gas");
+                cloud.transform.SetParent(_inside, false);
+                cloud.AddComponent<MeshFilter>().sharedMesh = _haze;
+                var skin = cloud.AddComponent<MeshRenderer>();
+                skin.sharedMaterial = Look.Material(new Color(0.62f, 0.78f, 0.25f, 0.13f), "Glass");
+                skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                skin.sharedMaterial.SetFloat("_Smoothness", 0); // or lamps shine in it like it's wet
+                skin.sharedMaterial.SetFloat("_SpecularHighlights", 0);
+                skin.sharedMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            }
+            var points = new List<Vector3>();
+            var corners = new List<int>();
+            foreach (var item in _items)
+            {
+                if (item.Since < 0 || item.Info.Kind != EntityKind.Gear) continue;
+                foreach (var t in _ids.GasFrom(item.Info.Index, item.Since, _now))
+                    for (int layer = 0; layer < HazeLayers; layer++)
+                    {
+                        int first = points.Count;
+                        for (int c = 0; c < 4; c++)
+                        {
+                            float x = t.X + c % 2, z = t.Z + c / 2;
+                            points.Add(new Vector3(x, t.Center.Y + 0.2f + layer * 0.28f + Mathf.Sin(x * 2.1f + z * 1.3f + layer * 1.7f + Time.time * 0.9f) * 0.11f, z));
+                        }
+                        corners.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3, first, first + 1, first + 2, first + 1, first + 3, first + 2 });
+                    }
+            }
+            _haze.Clear();
+            _haze.SetVertices(points);
+            _haze.SetTriangles(corners, 0);
+            _haze.SetNormals(Enumerable.Repeat(Vector3.up, points.Count).ToList()); // it has two sides, so working them out would cancel out
+        }
+
+        void OnDestroy()
+        {
+            if (_haze) Destroy(_haze);
+        }
+
         static readonly Color LampOn = new Color(0.3f, 1f, 0.35f), LampOff = new Color(0.16f, 0.05f, 0.04f);
 
         void ShowGear(Item item, int state)
         {
             var gear = _house.Gears[item.Info.Index];
-            bool breaker = gear.Kind == GearKind.Breaker;
+            bool breaker = gear.LooksLikeBreaker;
+            if (gear.Kind == GearKind.Sensor) item.Body.localRotation = Quaternion.Euler(0, gear.Yaw, state == FloorState.Cut ? 24 : 0); // after a brick, it's hanging by one screw
             if (item.Hinge) _hinges[item.Hinge] = Quaternion.Euler(state == 1 == breaker ? 35 : -35, 0, 0);
             bool power = true, dark = false;
             for (int i = 0; i < _house.Gears.Count; i++)
@@ -1177,6 +1337,9 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Gear:
                     ShowGear(item, state.State);
                     break;
+                case EntityKind.Hanging:
+                    ShowHanging(item, state);
+                    break;
                 case EntityKind.Window:
                 case EntityKind.Camera:
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
@@ -1310,6 +1473,13 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             if (VaultIsOpen) TakeCash(Time.deltaTime);
+            foreach (var item in _items)
+                if (item.Info.Kind == EntityKind.Hanging && item.Since >= 0)
+                {
+                    item.Since += Time.deltaTime;
+                    PoseHanging(item);
+                }
+            if (!Building) ShowGas();
             foreach (var hinge in _hinges)
                 hinge.Key.localRotation = Quaternion.RotateTowards(hinge.Key.localRotation, hinge.Value, 260 * Time.deltaTime);
             foreach (var panel in _panels)

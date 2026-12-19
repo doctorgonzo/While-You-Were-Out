@@ -27,12 +27,15 @@ public sealed class Walkers(Accounts accounts)
         public Spot? At;
         public DateTime Heard, NextLine;
         public bool Out;
+        public int Worn; // what they've got on their belt
+        public DateTime NextLook;
     }
 
     readonly ConcurrentDictionary<long, Person> _people = new();
 
     // Filled in by Robberies, which knows.
     public Func<long, bool> IsBusy = _ => false;
+    public Func<long, string> BeltOf = _ => "";
 
     public int CountOut => _people.Values.Count(p => p.Out);
 
@@ -46,6 +49,14 @@ public sealed class Walkers(Accounts accounts)
 
         var now = DateTime.UtcNow;
         var me = _people.GetOrAdd(who.Id, _ => new Person { Name = Terminal.Name(who) });
+        if (now > me.NextLook)
+        {
+            // Asked here, and not of their game, so nobody can hide what they're carrying.
+            me.NextLook = now.AddSeconds(1);
+            var belt = new Dictionary<string, int>();
+            Toolbelt.Read(BeltOf(who.Id), belt);
+            me.Worn = Toolbelt.Worn(belt);
+        }
         lock (me)
         {
             // Someone robbing a house left their van where it was. Their game hasn't got anything newer to say.
@@ -70,7 +81,7 @@ public sealed class Walkers(Accounts accounts)
             if (Math.Min(Math.Abs((at.How == OnFoot ? at.X : at.VanX) - x), Math.Abs(at.VanX - x)) > FarthestSeen) continue;
             others.Add(new
             {
-                key = person.Key, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags,
+                key = person.Key, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 vanX = at.VanX, vanZ = at.VanZ, vanYaw = at.VanYaw,
             });
         }

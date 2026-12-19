@@ -63,6 +63,7 @@ namespace WhileYouWereOut.Play
         void Start()
         {
             SetMood();
+            ToolPictures.Take();
             Controls ??= Autopilot.FromEditor(this);
             if (Controls == null)
             {
@@ -468,7 +469,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts the burglar outside the house that's been set up. With an id, the server follows along.</summary>
         void BeginPlaying(string id = null)
         {
-            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1", BreakIn.Tools); // on the house, when nobody's counting
+            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1,gas_mask 1", BreakIn.Tools); // on the house, when nobody's counting
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
@@ -604,7 +605,10 @@ namespace WhileYouWereOut.Play
             {
                 _ended = 0;
                 if (BreakIn.Outcome == Outcome.Died)
-                    Sounds.Play(BreakIn.CauseOfDeath == "Electrocuted" ? "zap" : "pit_fall", Player.transform.position);
+                {
+                    string last = BreakIn.CauseOfDeath switch { "Electrocuted" => "zap", "Gassed" => "gassed", "Hit by a piano" => null, _ => "pit_fall" }; // the piano has made its own noise
+                    if (last != null) Sounds.Play(last, Player.transform.position);
+                }
                 else if (!BreakIn.Proving)
                 {
                     Sounds.PlayFlat("van_door");
@@ -633,6 +637,10 @@ namespace WhileYouWereOut.Play
                 EntityKind.Tripwire when now == FloorState.On => "tripwire_snap",
                 EntityKind.Trapdoor when on != was => on ? "trapdoor_open" : "trapdoor_close",
                 EntityKind.Door when BreakIn.Doors[info.Index].Kind == EdgeKind.SlamDoor => now == DoorState.Shut ? "steel_door_slam" : before == DoorState.Shut ? "steel_door_up" : null,
+                EntityKind.Hanging when BreakIn.House.Hangings[info.Index].Kind == HangingKind.Piano => now == 1 ? "piano_creak" : now == 2 ? "piano_crash" : null,
+                EntityKind.Hanging when now == 1 => "cans_swing",
+                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Gas => now == 1 ? "gas_hiss" : null,
+                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Sensor => now == 1 ? "sensor_beep" : null,
                 EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Blackout => now == 1 ? "power_off" : "power_on",
                 _ => null,
             };
@@ -736,7 +744,21 @@ namespace WhileYouWereOut.Play
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (_home != null && !Walker.HasScreen && Toolbelt.Describe(_home.Purse.Belt) is string packed) Gui.Text(new Rect(w - 628, _home.Purse.InVan > 0 ? 130 : 104, 600, 26), "On your belt: " + packed, 17, Gui.Dim, TextAnchor.UpperRight);
+            if (_home != null && !Walker.HasScreen)
+            {
+                // What's on their belt, smaller.
+                float left = w - 28, top = _home.Purse.InVan > 0 ? 130 : 104;
+                foreach (var tool in Toolbelt.All.Reverse())
+                {
+                    int count = Toolbelt.Count(_home.Purse.Belt, tool.Id);
+                    if (count == 0) continue;
+                    left -= 40;
+                    Gui.Fill(new Rect(left, top, 40, 40), new Color(0.3f, 0.29f, 0.27f, 0.7f));
+                    ToolPictures.Draw(new Rect(left + 3, top + 3, 34, 34), tool.Id);
+                    if (count > 1) Gui.Text(new Rect(left, top + 22, 38, 18), "x" + count, 12, Gui.Ink, TextAnchor.LowerRight, true);
+                    left -= 4;
+                }
+            }
             if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"Wanted: ${_home.Bounty:n0} for whoever stops you", 16, Gui.Bad);
             if (Walker.HasScreen) return;
             if (Walker.Looking != null)
@@ -760,16 +782,43 @@ namespace WhileYouWereOut.Play
         {
             var belt = Player.Belt;
             if (belt.Count < 2 || BreakIn.HasBothHandsFull) return;
-            const float apart = 6;
-            float wide = belt.Count > 5 ? 122 : 130;
-            float x = w / 2 - (belt.Count * (wide + apart) - apart) / 2;
-            for (int i = 0; i < belt.Count; i++, x += wide + apart)
+            const float size = 66, apart = 6, top = 636;
+            float x = w / 2 - (belt.Count * (size + apart) - apart) / 2;
+            for (int i = 0; i < belt.Count; i++, x += size + apart)
             {
                 bool held = belt[i] == Player.Tool;
-                var area = new Rect(x, 664, wide, 34);
+                var area = new Rect(x, top, size, size);
                 Gui.Fill(area, held ? Gui.Accent : new Color(0, 0, 0, 0.45f));
+                Gui.Fill(new Rect(x + 2, top + 2, size - 4, size - 4), held ? new Color(0.36f, 0.3f, 0.22f) : new Color(0.3f, 0.29f, 0.27f, 0.8f));
+                ToolPictures.Draw(new Rect(x + 6, top + 6, size - 12, size - 12), belt[i], held ? 1 : 0.8f);
+                Gui.Text(new Rect(x + 6, top + 3, 20, 18), (i + 1).ToString(), 13, held ? Gui.Accent : Gui.Ink, TextAnchor.UpperLeft, held);
                 int count = Toolbelt.Count(BreakIn.Tools, belt[i]);
-                Gui.Text(area, $"{i + 1}  {Toolbelt.Find(belt[i])?.Name ?? "Crowbar"}" + (count > 1 ? " x" + count : ""), 15, held ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, held);
+                if (count > 1) Gui.Text(new Rect(x, top + size - 22, size - 6, 18), "x" + count, 14, Gui.Ink, TextAnchor.LowerRight, true);
+                if (held) Gui.Text(new Rect(x - 60, top - 24, size + 120, 20), Toolbelt.Find(belt[i])?.Name ?? "Crowbar", 15, Gui.Ink, TextAnchor.MiddleCenter, true);
+            }
+        }
+
+        /// <summary>What gas does to you, what a mask does to your view, and how long you've got either way.</summary>
+        void DrawBreath(float w)
+        {
+            if (BreakIn.InGas) Gui.Fill(new Rect(0, 0, w, 720), new Color(0.45f, 0.6f, 0.12f, BreakIn.MaskLeft > 0 ? 0.12f : 0.2f + 0.45f * (1 - BreakIn.Breath)));
+            if (BreakIn.IsDown) Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.35f));
+            if (BreakIn.MaskLeft > 0)
+            {
+                var rubber = new Color(0.03f, 0.035f, 0.03f, 0.94f);
+                const float side = 90, edge = 54, bridge = 34;
+                Gui.Fill(new Rect(0, 0, w, edge), rubber);
+                Gui.Fill(new Rect(0, 720 - edge / 2, w, edge / 2), rubber);
+                Gui.Fill(new Rect(0, 0, side, 720), rubber);
+                Gui.Fill(new Rect(w - side, 0, side, 720), rubber);
+                for (int i = 0; i < 6; i++) Gui.Fill(new Rect(w / 2 - bridge * (6 - i) / 4, 720 - edge / 2 - (i + 1) * 22, bridge * (6 - i) / 2, 22), rubber); // the nose
+                Gui.Text(new Rect(0, 14, w, 30), $"Mask  {Mathf.CeilToInt(BreakIn.MaskLeft)}", 20, BreakIn.MaskLeft < 10 ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
+            }
+            else if (BreakIn.Breath < 1)
+            {
+                Gui.Text(new Rect(0, 246, w, 30), BreakIn.InGas ? "Can't breathe" : "Catching your breath", 22, BreakIn.InGas ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Fill(new Rect(w / 2 - 102, 282, 204, 12), new Color(0, 0, 0, 0.5f));
+                Gui.Fill(new Rect(w / 2 - 100, 284, 200 * BreakIn.Breath, 8), BreakIn.InGas ? Gui.Bad : Gui.Accent);
             }
         }
 
@@ -789,6 +838,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            DrawBreath(w);
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -815,7 +865,7 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-7 or wheel switch tools    F headlamp    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-8 or wheel switch tools    F headlamp    Esc pause", 16, ink);
         }
     }
 }

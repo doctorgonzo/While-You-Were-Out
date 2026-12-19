@@ -3,10 +3,10 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    /// <summary>Something a wire can be joined to: what's on a tile's floor, a door in a wall, or a box on a tile's wall.</summary>
+    /// <summary>Something a wire can be joined to: what's on a tile's floor, a door in a wall, a box on a tile's wall, or what's hanging over it.</summary>
     public readonly struct Node : IEquatable<Node>
     {
-        public const int OnFloor = 0, DoorAlongX = 1, DoorAlongZ = 2, OnWall = 3;
+        public const int OnFloor = 0, DoorAlongX = 1, DoorAlongZ = 2, OnWall = 3, OnCeiling = 4;
         public readonly Tile Tile;
         public readonly int Part;
 
@@ -39,8 +39,10 @@ namespace WhileYouWereOut.Rules
     /// <summary>
     /// Switch: on or off, for whoever finds it. Timer: waits, then passes it on. Both: needs everything wired to it at once.
     /// Not: on while nothing's coming in. Blackout: puts the lights out. Breaker: turns off everything electric.
+    /// Decoy: looks like a breaker box, and isn't one.
+    /// Gas: lets it out, once. Sensor: goes off when somebody walks in front of it.
     /// </summary>
-    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker }
+    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker, Decoy, Gas, Sensor }
 
     /// <summary>A box on a wall. A tile has room for one, on the wall behind it when it faces this way.</summary>
     public readonly struct Gear
@@ -58,9 +60,10 @@ namespace WhileYouWereOut.Rules
         public Vector3 Mount => Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height;
 
         /// <summary>The breaker box isn't wired to anything, because it's wired to everything.</summary>
-        public bool Sends => Kind != GearKind.Blackout && Kind != GearKind.Breaker;
-        public bool Listens => Kind != GearKind.Switch && Kind != GearKind.Breaker;
-        public bool ByHand => Kind == GearKind.Switch || Kind == GearKind.Breaker;
+        public bool Sends => Kind != GearKind.Blackout && Kind != GearKind.Gas && !LooksLikeBreaker;
+        public bool Listens => Kind != GearKind.Switch && Kind != GearKind.Sensor && !LooksLikeBreaker;
+        public bool ByHand => Kind == GearKind.Switch || LooksLikeBreaker;
+        public bool LooksLikeBreaker => Kind == GearKind.Breaker || Kind == GearKind.Decoy;
     }
 
     public static class DoorState { public const int Shut = 0, Open = 1, Locked = 2, Wedged = 3; }

@@ -41,8 +41,9 @@ namespace WhileYouWereOut.Rules
                 return things.All(seen.Add);
             }
 
-            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).All(OnLot)) return broken;
+            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).Concat(house.Hangings.Select(h => h.Tile)).All(OnLot)) return broken;
             if (house.Gears.Count > Gear.Most) return "There are too many boxes on the walls in this house.";
+            if (house.Hangings.Count > Hanging.Most || !AllDifferent(house.Hangings.Select(h => h.Tile))) return broken;
             if (!AllDifferent(house.Gears.Select(g => g.Tile)) || house.Gears.Count(g => g.Kind == GearKind.Breaker) > 1 || house.Gears.Any(g => g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait)) return broken;
             if (!AllDifferent(house.Floors.Concat(house.Pits)) || !AllDifferent(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)))) return broken;
             if (!AllDifferent(house.Wires.Select(w => (w.From, w.To))) || house.Wires.Count > 4000) return broken;
@@ -125,6 +126,7 @@ namespace WhileYouWereOut.Rules
             house.Trapdoors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Tripwires.RemoveAll(t => !floors.Contains(t.Tile) || climb.Contains(t.Tile));
             house.Gears.RemoveAll(g => !OnAWall(house, g.Mount, g.Yaw));
+            house.Hangings.RemoveAll(h => !CanHang(house, h));
             var nodes = house.Nodes();
             house.Wires.RemoveAll(w => !nodes.TryGetValue(w.From, out var from) || !from.sends || !nodes.TryGetValue(w.To, out var to) || !to.listens || w.From.Equals(w.To));
             house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
@@ -144,6 +146,27 @@ namespace WhileYouWereOut.Rules
             var kind = Catalog.Find(f.Id);
             return kind.OnWindow ? OnAWall(house, f.Position, f.Yaw, EdgeKind.Window) : kind.OnWall ? OnAWall(house, f.Position, f.Yaw) :
                 Fits(house, f.Box, f.Position, f.Yaw, f, kind.Flat);
+        }
+
+        /// <summary>True if there's ceiling over this spot, and nothing in the way of what would hang from it.</summary>
+        public static bool CanHang(HouseLayout house, Hanging h)
+        {
+            var above = h.Tile.Above;
+            if (!house.Floors.Contains(h.Tile) || house.Pits.Contains(above) || house.Trapdoors.Contains(above) || house.Stairs.Any(s => s.Tiles.Any(t => t.Equals(h.Tile) || t.Above.Equals(above)))) return false;
+            var half = Footprint(h.Box, h.Yaw);
+            foreach (var e in house.Edges)
+            {
+                var off = h.Tile.Center - e.Center;
+                if (e.Y == h.Tile.Y && Math.Abs(off.X) < half.X + (e.AlongX ? 0.5f : 0.1f) - 0.02f && Math.Abs(off.Z) < half.Z + (e.AlongX ? 0.1f : 0.5f) - 0.02f) return false;
+            }
+            foreach (var o in house.Hangings)
+            {
+                if (o.Tile.Equals(h.Tile) || o.Tile.Y != h.Tile.Y) continue;
+                var other = Footprint(o.Box, o.Yaw);
+                var off = h.Tile.Center - o.Tile.Center;
+                if (Math.Abs(off.X) < half.X + other.X && Math.Abs(off.Z) < half.Z + other.Z) return false;
+            }
+            return true;
         }
 
         static bool TakesFloor(FurnitureDef f)

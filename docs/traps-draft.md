@@ -48,9 +48,9 @@ These are what turn traps into houses nobody else would have built.
 
 ## Where it stands
 
-Decided: no guns, and the dog waits until after 1.0. The rest of the list is being built.
+Decided: no guns, and the dog waits until after 1.0. Everything else on the list is built.
 
-- **Built:** 1 to 5, 10, all the thinking parts, wire cutters, the plank, lock picks and the doorstop. "Either" turned out not to need a
+- **Built:** 1 to 10, all the thinking parts, and every tool except the steak. "Either" turned out not to need a
   box, because anything with two wires going to it already goes off for either one.
-- **Next:** the piano, the paint cans, gas with its mask, and the motion sensor.
+- **Added since:** a decoy breaker box, which uses the same model as the real one.
 - Wire cutters are $60, not $150, and the plank is $150, not $300. Most tools are used up in one go, so they can't cost that much.

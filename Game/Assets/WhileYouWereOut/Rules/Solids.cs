@@ -125,6 +125,11 @@ namespace WhileYouWereOut.Rules
             }
             foreach (var f in _furniture)
                 if (IsIn(f.Position, f.Yaw, f.Box, at, 0.25f)) Hold(f.Position.Y + f.Box.Y);
+            for (int i = 0; i < _job.House.Hangings.Count; i++)
+            {
+                var h = _job.House.Hangings[i];
+                if (h.Kind == HangingKind.Piano && _job.StateOf(EntityKind.Hanging, i) == 2 && IsIn(h.Tile.Center, h.Yaw, Hanging.Wreck, at, 0.25f)) Hold(h.Tile.Center.Y + Hanging.Wreck.Y);
+            }
             for (int i = 0; i < _job.House.Loot.Count; i++)
             {
                 var loot = _job.House.Loot[i];
