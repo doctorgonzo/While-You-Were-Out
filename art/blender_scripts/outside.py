@@ -1,0 +1,175 @@
+"""While You Were Out - outside props.  Run: python3 outside.py <out_dir>"""
+import sys, os, math, random
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wywo import *
+from props_util import *
+import bpy, bmesh
+from mathutils import Vector, Matrix
+
+OUT = sys.argv[-1]; mats = setup(OUT); MP, MG = mats["palette"], mats["palette_glass"]
+pi = math.pi; random.seed(21)
+ITEMS = []
+def child(parent, name, build, loc, mat=MP):
+    o = obj(name, build, mat); o.parent = parent; o.location = loc; return o
+
+def extrude_yz(bm, prof, x0, x1, side_col, rim_cols):
+    """Prism from a (y, z) profile between x0 and x1. rim_cols(i) -> color of segment i."""
+    m = len(prof)
+    rings = {x: [bm.verts.new((x, y, z)) for y, z in prof] for x in (x0, x1)}
+    for i in range(m):
+        j = (i + 1) % m
+        f = bm.faces.new((rings[x0][i], rings[x0][j], rings[x1][j], rings[x1][i])); paint(bm, [f], rim_cols(i))
+    for x in (x0, x1):
+        vs = rings[x]
+        edges = [bm.edges.get((vs[i], vs[(i+1) % m])) for i in range(m)]
+        res = bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges, normal=Vector((1, 0, 0)))
+        paint(bm, [g for g in res["geom"] if isinstance(g, bmesh.types.BMFace)], side_col)
+
+# ================================ VAN 1.8 x 4 x 2.15, front toward -Y (Unity +Z) ================================
+W, L = .88, 1.95
+PROF = [(-L, .42), (-L, 1.05), (-1.62, 1.13), (-1.20, 2.03), (-1.02, 2.15), (L, 2.15), (L, .42)]
+def van(bm):
+    cols = {0: "van_paint", 1: "van_paint", 2: "glass", 3: "van_paint", 4: "van_paint", 5: "van_paint", 6: "slab"}
+    extrude_yz(bm, PROF, -W, W, "van_paint", lambda i: cols[i])
+    for s in (-1, 1):
+        x = s*(W + .004)
+        B(bm, (min(x, s*W), -1.15, 1.22), (max(x, s*W), -.62, 1.92), "glass")           # cab door window
+        B(bm, (min(x, s*W), -1.58, 1.2), (max(x, s*W), -1.2, 1.55), "glass")            # vent window
+        B(bm, (min(x, s*.885), -L, .95), (max(x, s*.885), L, 1.10), "door")              # brown stripe
+        B(bm, (min(x, s*.885), -L, .86), (max(x, s*.885), L, .90), "door_dark")
+        for y in (-1.17, -.58):                                                          # door seams
+            B(bm, (min(x, s*.885), y - .008, .45), (max(x, s*.885), y + .008, 2.05), "black")
+        B(bm, (min(x, s*.89), -.9, 1.0), (max(x, s*.89), -.80, 1.03), "silver")         # door handle
+        for y in (-1.35, 1.35):                                                          # wheel wells
+            B(bm, (min(x, s*.885), y - .46, .42), (max(x, s*.885), y + .46, .80), "black")
+    # front
+    B(bm, (-.80, -L - .015, .60), (.80, -L, .95), "black")                               # grille
+    for s in (-1, 1):
+        B(bm, (s*.62 - .13, -L - .02, .68), (s*.62 + .13, -L - .005, .88), "lampshade")  # headlights
+        B(bm, (s*.62 - .13, -L - .02, .62), (s*.62 + .13, -L - .005, .66), "led_green" if False else "brass")
+    B(bm, (-.9, -2.0, .38), (.9, -L, .55), "silver")                                     # front bumper
+    B(bm, (-.9, L, .38), (.9, 2.0, .52), "black")                                        # rear bumper
+    for s in (-1, 1):
+        B(bm, (s*.86 - .05, L, 1.25), (s*.86 + .03, L + .02, 1.75), "red")                # tail lights
+        x0, x1 = sorted((s*.88, s*.90))
+        B(bm, (x0, -1.64, 1.36), (x1, -1.52, 1.64), "black")                              # mirror, kept inside 1.8
+    B(bm, (-.6, -.2, 2.15), (.6, 1.4, 2.15 - .001), "van_paint")                        # (keeps roof flat)
+def van_door(side):
+    def f(bm):
+        x0, x1 = (-.85, 0) if side > 0 else (0, .85)
+        B(bm, (x0, 0, 0), (x1, .04, 1.58), "van_paint")
+        B(bm, (min(x0, x1) + .08 if side > 0 else .08, .04, .95), (max(x0, x1) - .08 if side < 0 else -.08, .045, 1.45), "glass")
+        B(bm, (x0, .04, .50), (x1, .045, .65), "door")
+        hx = -.80 if side > 0 else .74
+        B(bm, (hx, .04, .80), (hx + .06, .07, .84), "silver")                             # handle at the meeting edge
+        for z in (.2, 1.35): B(bm, ((-.02 if side > 0 else -.0), -.01, z), ((.0 if side > 0 else .02), .05, z + .1), "black")
+    return f
+def wheel(bm):
+    cyl(bm, (0, 0, 0), .36, .24, "X", "tire", 10)
+    for s in (-1, 1): cyl(bm, (s*.122, 0, 0), .2, .01, "X", "silver", 8)
+WZ = .36 * math.cos(pi/10)      # axle height so the tire's flat rests on the ground
+v = obj("van", van, MP)
+child(v, "van_door_left", van_door(1), (.86, L, .45))     # +X side, hinge on the outer edge
+child(v, "van_door_right", van_door(-1), (-.86, L, .45))
+for nm, x, y in (("van_wheel_fl", .76, -1.35), ("van_wheel_fr", -.76, -1.35), ("van_wheel_rl", .76, 1.35), ("van_wheel_rr", -.76, 1.35)):
+    child(v, nm, wheel, (x, y, WZ))
+ITEMS.append(("van", v))
+
+# ================================ FENCE ================================
+def fence_panel(bm):
+    n = 10; w = 1/n
+    for i in range(n):
+        x0 = -.5 + i*w + .004; x1 = x0 + w - .008; t = 1.25
+        outline = [(x0, 0), (x1, 0), (x1, t - .03), (x1 - .025, t), (x0 + .025, t), (x0, t - .03)][::-1]
+        slab_xz(bm, outline, [], -.01, .01, "fence_wood", "fence_wood", "fence_wood")
+    B(bm, (-.5, -.01, 0), (.5, .01, .001), "fence_wood")
+    for z in (.22, 1.0): B(bm, (-.5, .01, z), (.5, .045, z + .09), "bark")                # rails on the back
+ITEMS.append(("fence_panel", obj("fence_panel", fence_panel, MP)))
+def fence_post(bm):
+    B(bm, (-.05, -.05, 0), (.05, .05, 1.2), "bark")
+    cyl(bm, (0, 0, 1.225), .075, .05, "Z", "bark", 4, r2=.0, extra=Matrix.Rotation(pi/4, 4, "Z"))
+ITEMS.append(("fence_post", obj("fence_post", fence_post, MP)))
+
+# ================================ LIGHTS ================================
+def streetlight(bm):
+    cyl(bm, (0, 0, .15), .2, .3, "Z", "concrete", 8)
+    cyl(bm, (0, 0, 2.2), .09, 4.1, "Z", "metal", 8, r2=.055)
+    pts = [(0, 0, 4.12), (0, -.15, 4.37), (0, -.45, 4.43), (0, -1.1, 4.38)]
+    for a, b in zip(pts, pts[1:]): cyl_between(bm, a, b, .045, "metal", 8)
+    B(bm, (-.13, -1.55, 4.33), (.13, -1.05, 4.47), "metal")                               # cobra-head housing
+def street_lamp(bm):
+    B(bm, (-.11, -.22, -.03), (.11, .22, 0), "sodium")
+sl = obj("streetlight", streetlight, MP); child(sl, "streetlight_lamp", street_lamp, (0, -1.30, 4.33))
+ITEMS.append(("streetlight", sl))
+
+def porch_light(bm):                                     # hangs on a wall: pivot = center of the back
+    B(bm, (-.06, -.02, -.10), (.06, 0, .10), "black")
+    B(bm, (-.015, -.09, -.02), (.015, -.02, .01), "black")
+    B(bm, (-.07, -.17, .10), (.07, -.03, .12), "black")                                   # cap
+    B(bm, (-.06, -.16, -.14), (.06, -.04, -.12), "black")                                 # base
+    for x in (-.06, .06):
+        for y in (-.16, -.04): B(bm, (x - .006, y - .006, -.12), (x + .006, y + .006, .10), "black")
+def porch_lamp(bm):
+    B(bm, (-.054, -.054, -.11), (.054, .054, .11), "lampshade")                          # frosted panes
+pl = obj("porch_light", porch_light, MP); child(pl, "porch_light_lamp", porch_lamp, (0, -.10, -.01))
+ITEMS.append(("porch_light", pl))
+
+def ceiling_light(bm):                                   # pivot = center of the top
+    cyl(bm, (0, 0, -.015), .14, .03, "Z", "brass", 16)
+def ceiling_lamp(bm):
+    cyl(bm, (0, 0, -.045), .12, .09, "Z", "lampshade", 16, r2=.07)
+    cyl(bm, (0, 0, -.095), .012, .012, "Z", "brass", 6)
+cl = obj("ceiling_light", ceiling_light, MP); child(cl, "ceiling_light_lamp", ceiling_lamp, (0, 0, -.03))
+ITEMS.append(("ceiling_light", cl))
+
+# ================================ YARD ================================
+def mailbox(bm):
+    B(bm, (-.045, -.045, 0), (.045, .045, 1.0), "fence_wood")
+    B(bm, (-.12, -.18, 1.0), (.12, .14, 1.03), "fence_wood")
+    B(bm, (-.1, -.25, 1.03), (.1, .25, 1.16), "black")
+    cyl(bm, (0, 0, 1.16), .1, .5, "Y", "black", 10)
+    B(bm, (-.1, -.255, 1.03), (.1, -.25, 1.2), "metal")                                  # door
+    B(bm, (.1, .05, 1.12), (.11, .07, 1.32), "red"); B(bm, (.1, .07, 1.25), (.11, .17, 1.32), "red")  # flag
+ITEMS.append(("mailbox", obj("mailbox", mailbox, MP)))
+
+def trash_can(bm):
+    cyl(bm, (0, 0, .34), .25, .68, "Z", "metal_light", 14, r2=.27)
+    for z in (.12, .34, .56): cyl(bm, (0, 0, z), .262 + z*.03, .03, "Z", "metal", 14)
+    cyl(bm, (0, 0, .70), .29, .04, "Z", "metal_light", 14)
+    cyl(bm, (0, 0, .73), .2, .02, "Z", "metal_light", 14, r2=.12)
+    B(bm, (-.08, -.015, .74), (.08, .015, .78), "metal")
+    for s in (-1, 1): B(bm, (s*.30 - .015, -.05, .5), (s*.30 + .015, .05, .54), "metal")
+ITEMS.append(("trash_can", obj("trash_can", trash_can, MP)))
+
+def blob(bm, c, r, col, sub=1, jitter=.18):
+    res = bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r, matrix=Matrix.Translation(c))
+    for v in res["verts"]:
+        v.co = Vector(c) + (v.co - Vector(c)) * random.uniform(1 - jitter, 1 + jitter)
+    paint(bm, list({f for v in res["verts"] for f in v.link_faces}), col)
+def bush(bm):
+    for c, r, col in (((0, 0, .38), .42, "leaf"), ((.32, .05, .3), .3, "leaf_dark"), ((-.3, -.04, .32), .32, "leaf_dark"),
+                      ((.05, .22, .5), .3, "leaf"), ((-.05, -.25, .42), .28, "leaf")):
+        blob(bm, c, r, col)
+    for v in bm.verts:
+        if v.co.z < 0: v.co.z = 0
+ITEMS.append(("bush", obj("bush", bush, MP)))
+
+def tree(bm):
+    cyl(bm, (0, 0, 1.4), .17, 2.8, "Z", "bark", 8, r2=.11)
+    for a, l, h in ((0.3, 1.0, 2.3), (2.4, .9, 2.6), (4.2, 1.0, 2.1)):
+        cyl_between(bm, (0, 0, h), (math.cos(a)*l, math.sin(a)*l, h + .8), .07, "bark", 6, r2=.04)
+    for c, r, col in (((0, 0, 3.6), 1.35, "leaf"), ((.9, .3, 3.1), .95, "leaf_dark"), ((-.8, .5, 3.2), .95, "leaf"),
+                      ((.2, -.9, 3.0), .9, "leaf_dark"), ((-.3, -.2, 4.4), .9, "leaf"), ((.5, .7, 4.0), .8, "leaf_dark")):
+        blob(bm, c, r, col, 1, .12)
+ITEMS.append(("tree", obj("tree", tree, MP)))
+
+# ================================ export ================================
+bpy.context.view_layer.update()
+d = f"{OUT}/props_outside"; os.makedirs(d, exist_ok=True)
+for name, root in ITEMS:
+    objs = [root] + list(root.children)
+    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+    size = [round(max(p[i] for p in pts) - min(p[i] for p in pts), 3) for i in range(3)]
+    lo = [round(min(p[i] for p in pts), 3) for i in range(3)]
+    print(f"{name:14s} tris={sum(tris(o) for o in objs):4d} size(x,y,z)={size} min={lo} parts={[o.name for o in objs]}")
+    export(d, name, objs)

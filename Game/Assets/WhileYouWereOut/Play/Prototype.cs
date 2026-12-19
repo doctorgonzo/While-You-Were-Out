@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>Runs the prototype: rob the house, then watch the tape as its owner. Repeat.</summary>
+    /// <summary>Runs the prototype: build a house, prove it, rob it, then watch the tapes as its owner.</summary>
     public sealed class Prototype : MonoBehaviour
     {
         const float EndPause = 2.8f;
@@ -14,13 +14,17 @@ namespace WhileYouWereOut.Play
         EntityState[] _before;
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
-        bool _paused, _wasLive;
+        bool _paused;
+        int _pressed;
+        Light _moon;
+        HouseLayout _house;
 
         public BreakIn BreakIn { get; private set; }
         public HouseView View { get; private set; }
         public RobberPlayer Player { get; private set; }
         public Surveillance Surveillance { get; private set; }
         public TapeScreen Tapes { get; private set; }
+        public Builder Builder { get; private set; }
 
         /// <summary>Set before Start to drive the burglar with something other than a person.</summary>
         public IRobberControls Controls;
@@ -29,32 +33,62 @@ namespace WhileYouWereOut.Play
         {
             SetMood();
             Controls ??= Autopilot.FromEditor(this);
-            BeginBreakIn();
+            if (Controls == null)
+            {
+                OpenBuilder();
+                return;
+            }
+            _house = DemoHouse.Create();
+            BeginBreakIn(false);
+        }
+
+        void OpenBuilder()
+        {
+            Builder = Builder.Open();
+            SetDaylight(true);
+            SetPaused(false);
+        }
+
+        void CloseBuilder()
+        {
+            bool proving = Builder.Wants == Builder.Wish.Prove;
+            _house = Builder.House;
+            Destroy(Builder.gameObject);
+            Builder = null;
+            SetDaylight(false);
+            _help = 14;
+            BeginBreakIn(proving);
+        }
+
+        /// <summary>Building happens in plain daylight, and robbing at night.</summary>
+        void SetDaylight(bool day)
+        {
+            RenderSettings.fog = !day;
+            RenderSettings.ambientLight = day ? new Color(0.5f, 0.52f, 0.56f) : new Color(0.13f, 0.15f, 0.2f);
+            _moon.color = day ? new Color(1f, 0.96f, 0.88f) : new Color(0.55f, 0.65f, 0.9f);
+            _moon.intensity = day ? 1.1f : 0.35f;
         }
 
         void SetMood()
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.13f, 0.15f, 0.2f);
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.2f;
-            RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.06f);
             RenderSettings.fogStartDistance = 16;
             RenderSettings.fogEndDistance = 48;
-            var moon = new GameObject("Moon").AddComponent<Light>();
-            moon.transform.SetParent(transform);
-            moon.type = LightType.Directional;
-            moon.color = new Color(0.55f, 0.65f, 0.9f);
-            moon.intensity = 0.35f;
-            moon.shadows = LightShadows.Soft;
-            moon.transform.rotation = Quaternion.Euler(48, 35, 0);
+            _moon = new GameObject("Moon").AddComponent<Light>();
+            _moon.transform.SetParent(transform);
+            _moon.type = LightType.Directional;
+            _moon.shadows = LightShadows.Soft;
+            _moon.transform.rotation = Quaternion.Euler(48, 35, 0);
+            SetDaylight(false);
         }
 
-        void BeginBreakIn()
+        void BeginBreakIn(bool proving)
         {
-            BreakIn = new BreakIn(DemoHouse.Create());
+            BreakIn = new BreakIn(_house, proving);
             _before = (EntityState[])BreakIn.States.Clone();
             View = HouseView.Build(BreakIn);
             View.Show(_before);
@@ -64,14 +98,15 @@ namespace WhileYouWereOut.Play
             Surveillance = Surveillance.Watch(BreakIn);
             _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("buzz", View.transform, f.Center.ToUnity(), 0.35f)).ToArray();
             _ended = -1;
-            _wasLive = false;
+            _pressed = 0;
             SetPaused(false);
         }
 
         void SetPaused(bool paused)
         {
             _paused = paused;
-            bool playing = !paused && Tapes == null && _ended < 0;
+            bool playing = !paused && Tapes == null && Builder == null && _ended < 0;
+            if (Builder) Builder.enabled = !paused;
             Time.timeScale = paused ? 0 : 1;
             Cursor.lockState = playing && Controls == null ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
@@ -84,13 +119,21 @@ namespace WhileYouWereOut.Play
             if (_paused)
             {
                 if (keys != null && keys.qKey.wasPressedThisFrame) Quit();
+                else if (keys != null && keys.bKey.wasPressedThisFrame && !Builder && Controls == null) GoBuild();
                 else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) SetPaused(false);
+                return;
+            }
+
+            if (Builder)
+            {
+                if (Builder.Wants != Builder.Wish.None) CloseBuilder();
                 return;
             }
 
             if (Tapes)
             {
-                if (Tapes.WantsAnotherGo) StartOver();
+                if (Tapes.WantsToBuild && Controls == null) GoBuild();
+                else if (Tapes.WantsAnotherGo) StartOver();
                 return;
             }
 
@@ -99,13 +142,11 @@ namespace WhileYouWereOut.Play
 
             View.ShowLog(BreakIn.Log, BreakIn.Time);
 
-            bool live = BreakIn.StateOf(EntityKind.ElectricFloor, 0) == 1;
-            if (live && !_wasLive)
-            {
-                Sounds.Play("click", Player.transform.position);
-                foreach (var buzz in _buzz) buzz.Play();
-            }
-            _wasLive = live;
+            int pressed = Enumerable.Range(0, BreakIn.House.Plates.Count).Count(i => BreakIn.StateOf(EntityKind.Plate, i) == 1);
+            if (pressed > _pressed) Sounds.Play("click", Player.transform.position);
+            _pressed = pressed;
+            for (int i = 0; i < _buzz.Length; i++)
+                if (BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1 && !_buzz[i].isPlaying && !BreakIn.Over) _buzz[i].Play();
 
             if (!BreakIn.Over) return;
             if (_ended < 0)
@@ -115,7 +156,14 @@ namespace WhileYouWereOut.Play
                     Sounds.Play(BreakIn.CauseOfDeath == "Electrocuted" ? "zap" : "thud", Player.transform.position);
             }
             _ended += Time.deltaTime;
-            if (_ended >= EndPause) OpenTapes();
+            if (_ended < EndPause) return;
+            if (!BreakIn.Proving) OpenTapes();
+            else
+            {
+                bool proved = BreakIn.Outcome == Outcome.Proved;
+                GoBuild();
+                if (proved) Builder.MarkProved();
+            }
         }
 
         void OpenTapes()
@@ -136,13 +184,25 @@ namespace WhileYouWereOut.Play
 
         void StartOver()
         {
-            Destroy(Tapes.gameObject);
+            ClearAway();
+            _help = 5;
+            BeginBreakIn(false);
+        }
+
+        void GoBuild()
+        {
+            ClearAway();
+            _ended = -1;
+            OpenBuilder();
+        }
+
+        void ClearAway()
+        {
+            if (Tapes) Destroy(Tapes.gameObject);
             Destroy(View.gameObject);
             Destroy(Player.gameObject);
             Destroy(Surveillance.gameObject);
             Tapes = null;
-            _help = 5;
-            BeginBreakIn();
         }
 
         static void Quit()
@@ -167,11 +227,11 @@ namespace WhileYouWereOut.Play
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
-            if (!Tapes) DrawPlaying(w);
+            if (!Tapes && !Builder) DrawPlaying(w);
             if (!_paused) return;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 355, w, 30), "Click to go back     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 355, w, 30), Builder || Controls != null ? "Click to go back     Q to quit" : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
 
@@ -181,8 +241,8 @@ namespace WhileYouWereOut.Play
             {
                 bool died = BreakIn.Outcome == Outcome.Died;
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(_ended / (died ? 0.5f : 1.5f)) * 0.92f));
-                string title = died ? BreakIn.CauseOfDeath : "Got away";
-                string detail = died ? "Everything you were carrying stays here." : $"${BreakIn.StolenValue:n0} in the van.";
+                string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
+                string detail = BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : died ? "Everything you were carrying stays here." : $"${BreakIn.StolenValue:n0} in the van.";
                 Gui.Text(new Rect(0, 300, w, 60), title, 46, died ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
                 Gui.Text(new Rect(0, 362, w, 30), detail, 20, Gui.Ink, TextAnchor.MiddleCenter);
                 return;
@@ -195,6 +255,9 @@ namespace WhileYouWereOut.Play
                 if (Player.HoldProgress > 0)
                     Gui.Fill(new Rect(w / 2 - 80, 434, 160 * Player.HoldProgress, 5), Gui.Accent);
             }
+
+            if (BreakIn.Proving)
+                Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);
 
             float y = 676;
             var pocketed = BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).ToList();
@@ -210,7 +273,7 @@ namespace WhileYouWereOut.Play
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
-            Gui.Text(new Rect(28, 26, 600, 34), "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
+            Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
             Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    F flashlight    Esc pause", 16, ink);
         }
     }

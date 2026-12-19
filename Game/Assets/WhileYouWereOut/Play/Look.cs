@@ -28,8 +28,14 @@ namespace WhileYouWereOut.Play
     {
         static readonly Dictionary<(Color, string), Material> Materials = new Dictionary<(Color, string), Material>();
 
+        static readonly Dictionary<Texture2D, Material> Pictures = new Dictionary<Texture2D, Material>();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => Materials.Clear();
+        static void Reset()
+        {
+            Materials.Clear();
+            Pictures.Clear();
+        }
 
         /// <summary>kind is Solid, Glass or Glow: the names of the base materials in Resources.</summary>
         public static Material Material(Color color, string kind = "Solid")
@@ -38,6 +44,13 @@ namespace WhileYouWereOut.Play
             var material = new Material(Resources.Load<Material>("Prototype/" + kind)) { color = color };
             if (kind == "Glow") material.SetColor("_EmissionColor", color * 2.5f);
             return Materials[(color, kind)] = material;
+        }
+
+        /// <summary>A copy of a canvas's material with a picture on it.</summary>
+        public static Material Picture(Texture2D picture, Material canvas)
+        {
+            if (Pictures.TryGetValue(picture, out var found) && found) return found;
+            return Pictures[picture] = new Material(canvas) { mainTexture = picture, color = Color.white };
         }
 
         public static GameObject Box(string name, Transform parent, Vector3 center, Vector3 size, Color color,

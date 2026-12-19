@@ -53,7 +53,7 @@ namespace WhileYouWereOut.Play
         BreakIn _breakIn;
         RobberMotor _motor;
         Light _light;
-        Transform _hands, _rightHand, _leftHand;
+        Transform _hands, _rightHand, _leftHand, _carryHands, _crowbar;
         float _swingLeft, _holdTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
 
@@ -93,22 +93,25 @@ namespace WhileYouWereOut.Play
             RobberBody.Flashlight(_light);
             _light.enabled = false;
 
-            var glove = new Color(0.12f, 0.12f, 0.14f);
-            var sleeve = new Color(0.6f, 0.6f, 0.58f);
             _hands = new GameObject("Hands").transform;
             _hands.SetParent(Eyes.transform, false);
-            Transform Hand(float x)
-            {
-                var hand = new GameObject("Hand").transform;
-                hand.SetParent(_hands, false);
-                hand.localPosition = new Vector3(x, -0.26f, 0.42f);
-                Look.Box("Glove", hand, Vector3.zero, new Vector3(0.08f, 0.07f, 0.11f), glove, Layers.Robber, collides: false);
-                Look.Box("Sleeve", hand, new Vector3(0, -0.015f, -0.19f), new Vector3(0.085f, 0.085f, 0.28f), sleeve, Layers.Robber, collides: false);
-                return hand;
-            }
-            _rightHand = Hand(0.24f);
-            _leftHand = Hand(-0.24f);
-            RobberBody.AddCrowbar(_rightHand, new Vector3(0, 0.01f, 0.03f), Quaternion.Euler(48, -14, 0));
+            _hands.gameObject.SetActive(!_breakIn.Proving); // the owner goes in with no tools
+            _rightHand = Hand("hand_right", _hands);
+            _leftHand = Hand("hand_left", _hands);
+            _crowbar = RobberBody.AddCrowbar(_rightHand, Vector3.zero, Quaternion.identity).transform;
+            _carryHands = Hand("hands_carry", transform);
+            AnimateHands(0);
+            foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        static Transform Hand(string name, Transform parent)
+        {
+            var hand = new GameObject(name).transform;
+            hand.SetParent(parent, false);
+            var model = ModelSet.Current.Find(name);
+            if (model) Instantiate(model, hand).transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            foreach (var part in hand.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
+            return hand;
         }
 
         void Update()
@@ -159,7 +162,7 @@ namespace WhileYouWereOut.Play
             float hold = 0;
             System.Action use = null;
 
-            if (target && target.Entity == Usable.Van && _breakIn.NearVan)
+            if (target && target.Entity == Usable.Van && _breakIn.NearVan && !_breakIn.Proving)
             {
                 if (_breakIn.Held >= 0)
                 {
@@ -181,6 +184,11 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Door:
                         Prompt = _breakIn.StateOf(EntityKind.Door, info.Index) == 1 ? "Close" : "Open";
                         use = () => { if (_breakIn.TryUseDoor(info.Index)) Sounds.Play("door", target.transform.position); };
+                        break;
+                    case EntityKind.Loot when _breakIn.Proving:
+                        if (_breakIn.HasChecked(info.Index)) break;
+                        Prompt = $"Touch the {_breakIn.House.Loot[info.Index].Name}";
+                        use = () => { if (_breakIn.TryCheck(info.Index)) Sounds.Play("take", transform.position); };
                         break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
@@ -297,10 +305,24 @@ namespace WhileYouWereOut.Play
         {
             bool big = _breakIn.HasBothHandsFull;
             float swing = _swingLeft > 0 ? Mathf.Sin((1 - _swingLeft / SwingTime) * Mathf.PI) : 0;
-            var down = new Vector3(0, big ? -0.5f : 0, 0);
-            _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 2 * dt);
-            _rightHand.localRotation = Quaternion.Euler(-10 + swing * 75, -swing * 25, 0);
+            var down = new Vector3(0, big ? -0.95f : 0, 0);
+            _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);
+            _rightHand.localRotation = Quaternion.Euler(-10 + swing * 18, -swing * 25, 0);
+            // Leaned away from the fist, or it stands up in the middle of the view. Most of a swing is in the wrist.
+            _crowbar.localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
             _rightHand.localPosition = new Vector3(0.24f - swing * 0.12f, -0.26f + swing * 0.12f, 0.42f + swing * 0.15f);
+
+            if (_carryHands.gameObject.activeSelf != big) _carryHands.gameObject.SetActive(big);
+            if (_breakIn.Held < 0)
+            {
+                _leftHand.SetLocalPositionAndRotation(new Vector3(-0.24f, -0.28f, 0.42f), Quaternion.Euler(-10, 0, 0));
+                return;
+            }
+            // Hold on to the thing where it really is: by the sides if it's big, and by the top if not.
+            var thing = _breakIn.States[_breakIn.Id(EntityKind.Loot, _breakIn.Held)].Position.ToUnity();
+            float tall = _breakIn.House.Loot[_breakIn.Held].Box.Y;
+            if (big) _carryHands.position = thing + Vector3.up * tall * 0.5f;
+            else _leftHand.SetPositionAndRotation(thing + Vector3.up * tall, transform.rotation);
         }
     }
 }

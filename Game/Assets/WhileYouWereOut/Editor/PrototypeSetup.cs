@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -16,7 +17,7 @@ namespace WhileYouWereOut.Editor
         const string BuildPath = "Builds/Prototype/While You Were Out.exe";
 
         /// <summary>Plays the prototype whatever scene is open, and leaves that scene as it was.</summary>
-        [MenuItem("While You Were Out/Play Prototype", priority = 0)]
+        [MenuItem("While You Were Out/Play", priority = 0)]
         public static void Play() => Play("");
 
         [MenuItem("While You Were Out/Watch a Test Robbery", priority = 1)]
@@ -61,6 +62,10 @@ namespace WhileYouWereOut.Editor
                 AssetDatabase.CreateAsset(models, modelsPath);
             }
             models.All = ModelImport.SetUp();
+            models.Art = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.Contains("/art/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
+            models.BurglarClips = AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/burglar.fbx")
+                .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name).ToList();
             EditorUtility.SetDirty(models);
             AssetDatabase.SaveAssetIfDirty(models);
 

@@ -32,6 +32,7 @@ namespace WhileYouWereOut.Play
 
         public bool Playing = true;
         public bool WantsAnotherGo { get; private set; }
+        public bool WantsToBuild { get; private set; }
         public int Selected => _tape;
         public IReadOnlyList<Tape> Tapes => _tapes;
 
@@ -210,9 +211,8 @@ namespace WhileYouWereOut.Play
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             if (keys == null) return;
-            if (keys.digit1Key.wasPressedThisFrame) Select(0);
-            if (keys.digit2Key.wasPressedThisFrame && _tapes.Count > 1) Select(1);
-            if (keys.digit3Key.wasPressedThisFrame && _tapes.Count > 2) Select(2);
+            for (int i = 0; i < _tapes.Count && i < 9; i++)
+                if (keys[Key.Digit1 + i].wasPressedThisFrame) Select(i);
             if (keys.spaceKey.wasPressedThisFrame)
             {
                 if (_time >= _tapes[_tape].Length) Seek(0);
@@ -227,6 +227,7 @@ namespace WhileYouWereOut.Play
             }
             _speed = keys.leftShiftKey.isPressed ? 4 : 1;
             if (keys.rKey.wasPressedThisFrame) WantsAnotherGo = true;
+            if (keys.bKey.wasPressedThisFrame) WantsToBuild = true;
 
             if (mouse == null || !mouse.leftButton.isPressed) return;
             var p = Gui.Pointer;
@@ -239,7 +240,11 @@ namespace WhileYouWereOut.Play
         const float Scale = 1355; // screen units per meter of monitor
         static readonly Color Background = new Color(0.07f, 0.07f, 0.08f);
         static readonly Rect Picture = new Rect(375 - 0.2f * Scale, 262 - 0.155f * Scale, 0.4f * Scale, 0.31f * Scale);
-        static Rect TabAt(int i) => new Rect(Picture.x + i * Picture.width / 3, 612, Picture.width / 3 - 6, 30);
+        Rect TabAt(int i)
+        {
+            float width = Picture.width / Mathf.Max(3, _tapes.Count);
+            return new Rect(Picture.x + i * width, 612, width - 4, 30);
+        }
 
         void OnGUI()
         {
@@ -252,7 +257,7 @@ namespace WhileYouWereOut.Play
             {
                 var tab = TabAt(i);
                 Gui.Fill(tab, i == _tape ? new Color(0.55f, 0.36f, 0.08f) : new Color(0.2f, 0.2f, 0.2f));
-                Gui.Text(tab, $"{i + 1}  {_tapes[i].Name}", 16, i == _tape ? Color.white : Gui.Dim, TextAnchor.MiddleCenter, true);
+                Gui.Text(tab, _tapes.Count > 4 ? (i == 0 ? "Door" : (i + 1).ToString()) : $"{i + 1}  {_tapes[i].Name}", 16, i == _tape ? Color.white : Gui.Dim, TextAnchor.MiddleCenter, true);
             }
 
             if (!_monitorScreen) GUI.DrawTexture(Picture, _picture);
@@ -265,7 +270,7 @@ namespace WhileYouWereOut.Play
             float length = Mathf.Max(0.01f, tape.Length);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
             Gui.Text(new Rect(_bar.x, 654, 700, 24),
-                "1-3 camera    Space play    Arrows skip    N next sighting    Shift fast", 15, Gui.Dim);
+                "Number keys camera    Space play    Arrows skip    N next sighting    Shift fast", 15, Gui.Dim);
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
@@ -298,7 +303,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, past ? Gui.Ink : Gui.Dim);
                 y += 19;
             }
-            Gui.Text(new Rect(x, 664, w, 30), "R  Rob it again", 19, Gui.Accent, bold: true);
+            Gui.Text(new Rect(x, 664, w, 30), "R  Rob it again     B  Build", 19, Gui.Accent, bold: true);
         }
 
         void OnDestroy()

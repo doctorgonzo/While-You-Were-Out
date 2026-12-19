@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Rules
     public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16 }
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32 }
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3; }
 
@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Rules
         public LogLine(float time, string text) { Time = time; Text = text; }
     }
 
-    public enum Outcome { InProgress, Escaped, Died }
+    public enum Outcome { InProgress, Escaped, Died, Proved }
 
     /// <summary>
     /// One break-in, and the only place that decides what happens in it. It knows nothing about Unity,
@@ -63,13 +63,19 @@ namespace WhileYouWereOut.Rules
         /// <summary>Index of the loot in hand, or -1.</summary>
         public int Held { get; private set; } = -1;
 
+        /// <summary>The owner is testing their own house: no tools, nothing to steal, everything to reach.</summary>
+        public readonly bool Proving;
+        readonly HashSet<int> _checked = new HashSet<int>();
+        public int Checked => _checked.Count;
+
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside;
 
-        public BreakIn(HouseLayout house)
+        public BreakIn(HouseLayout house, bool proving = false)
         {
             House = house;
-            Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor).ToList();
+            Proving = proving;
+            Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor || e.Kind == EdgeKind.Door).ToList();
             Windows = house.Edges.Where(e => e.Kind == EdgeKind.Window).ToList();
 
             var infos = new List<EntityInfo>();
@@ -98,7 +104,7 @@ namespace WhileYouWereOut.Rules
 
         public bool HasBothHandsFull => Held >= 0 && House.Loot[Held].Size == LootSize.Big;
         public bool CanJump => !HasBothHandsFull;
-        public bool CanSwing => !HasBothHandsFull;
+        public bool CanSwing => !HasBothHandsFull && !Proving;
 
         /// <summary>What has left the house for good, plus what would if the robber drove off now.</summary>
         public IEnumerable<LootDef> Stolen =>
@@ -116,25 +122,27 @@ namespace WhileYouWereOut.Rules
             if (Over) return;
             Time += dt;
 
+            if (HasBothHandsFull) flags |= RobberFlags.Carrying;
             States[0] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags };
             if (Held >= 0) CarryHeld(yaw);
 
-            bool onFloor = (flags & RobberFlags.Airborne) == 0 && Math.Abs(position.Y) < 0.1f;
+            bool grounded = (flags & RobberFlags.Airborne) == 0;
+            bool On(Tile tile, float rim = 0) => Math.Abs(position.Y - tile.Center.Y) < 0.1f && tile.Contains(position, rim);
 
-            if (!_noticedInside && onFloor && House.IsInside(position))
+            if (!_noticedInside && grounded && House.IsInside(position))
             {
                 _noticedInside = true;
                 Write("Movement inside");
             }
 
-            if (onFloor)
+            if (grounded)
             {
                 for (int i = 0; i < House.Plates.Count; i++)
-                    if (House.Plates[i].Contains(position))
+                    if (On(House.Plates[i]))
                         Press(i);
 
                 for (int i = 0; i < House.ElectricFloors.Count; i++)
-                    if (StateOf(EntityKind.ElectricFloor, i) == 1 && House.ElectricFloors[i].Contains(position, ElectricRim))
+                    if (StateOf(EntityKind.ElectricFloor, i) == 1 && On(House.ElectricFloors[i], ElectricRim))
                     {
                         Die("Electrocuted", "Electric floor hit someone");
                         return;
@@ -142,7 +150,13 @@ namespace WhileYouWereOut.Rules
             }
 
             if (position.Y < -2f)
+            {
                 Die("Fell in the pit", "Pit triggered");
+                return;
+            }
+
+            if (Proving && _checked.Count == House.Loot.Count && grounded && position.Y < 0.5f && !House.IsInside(position))
+                Outcome = Outcome.Proved;
         }
 
         public bool TryUseDoor(int door)
@@ -150,7 +164,7 @@ namespace WhileYouWereOut.Rules
             if (Over || !InReach(EntityKind.Door, door)) return false;
             bool open = StateOf(EntityKind.Door, door) == 0;
             Set(EntityKind.Door, door, open ? 1 : 0);
-            Write(open ? "Front door opened" : "Front door closed");
+            Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
             return true;
         }
 
@@ -174,9 +188,18 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        public bool HasChecked(int loot) => _checked.Contains(loot);
+
+        /// <summary>The owner touches one of their own things, to show it can be reached.</summary>
+        public bool TryCheck(int loot)
+        {
+            if (Over || !Proving || !InReach(EntityKind.Loot, loot)) return false;
+            return _checked.Add(loot);
+        }
+
         public bool CanTake(int loot)
         {
-            if (Over || StateOf(EntityKind.Loot, loot) != LootState.Loose || !InReach(EntityKind.Loot, loot)) return false;
+            if (Over || Proving || StateOf(EntityKind.Loot, loot) != LootState.Loose || !InReach(EntityKind.Loot, loot)) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;
         }
 
@@ -227,9 +250,15 @@ namespace WhileYouWereOut.Rules
         {
             if (StateOf(EntityKind.Plate, plate) == 1) return;
             Set(EntityKind.Plate, plate, 1);
-            for (int i = 0; i < House.ElectricFloors.Count; i++)
-                Set(EntityKind.ElectricFloor, i, 1);
-            Write("Pressure plate stepped on. Electric floor live");
+            bool any = false;
+            foreach (var wire in House.Wires)
+            {
+                int trap = House.ElectricFloors.IndexOf(wire.Trap);
+                if (trap < 0 || !wire.Plate.Equals(House.Plates[plate])) continue;
+                Set(EntityKind.ElectricFloor, trap, 1);
+                any = true;
+            }
+            Write("Pressure plate stepped on" + (any ? ". Electric floor live" : ""));
         }
 
         void Die(string cause, string log)

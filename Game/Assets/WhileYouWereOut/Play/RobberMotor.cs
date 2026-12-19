@@ -73,7 +73,7 @@ namespace WhileYouWereOut.Play
             if (Grounded)
             {
                 _planar = Vector3.MoveTowards(_planar, wish * top, Acceleration * dt);
-                _rise = -2;
+                _rise = -4; // enough to stay on the stairs while running down them
                 if (input.Jump && !IsBurdened && !Crouched)
                 {
                     _rise = Mathf.Sqrt(2 * Gravity * JumpHeight);

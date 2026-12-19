@@ -1,7 +1,7 @@
 # The road to 1.0
 
-Where the game is now: **0.1**. One hard-coded house you can rob, with the owner's tapes afterward.
-Nothing is online and nobody can build.
+Where the game is now: **0.2**. You can build houses, prove them, rob them and watch the tapes, all on
+one computer. Nothing is online.
 
 **1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
 want revenge. It stays up, and nobody loses a house to a bug.

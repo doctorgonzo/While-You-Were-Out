@@ -1,0 +1,101 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
+    public static class HouseFile
+    {
+        const string Header = "house 1";
+
+        public static string Write(HouseLayout house)
+        {
+            var text = new StringBuilder(Header).Append('\n');
+            void Line(string kind, params object[] values) =>
+                text.Append(kind).Append(' ').Append(string.Join(" ", values.Select(Show))).Append('\n');
+
+            foreach (var t in house.Floors) Line("floor", t);
+            foreach (var t in house.Pits) Line("pit", t);
+            foreach (var t in house.Plates) Line("plate", t);
+            foreach (var t in house.ElectricFloors) Line("electric", t);
+            foreach (var w in house.Wires) Line("wire", w.Plate, w.Trap);
+            foreach (var e in house.Edges) Line("edge", e.Kind.ToString(), e.Front, e.AlongX ? "x" : "z");
+            foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
+            foreach (var f in house.Furniture) Line("item", f.Id, f.Position, f.Yaw);
+            foreach (var l in house.Loot.Where(l => !l.InVault)) Line("item", l.Id, l.Position, l.Yaw);
+            foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
+            foreach (var l in house.Lights) Line("light", l);
+            if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
+            if (house.Proved) Line("proved");
+            return text.ToString();
+        }
+
+        static string Show(object value) => value switch
+        {
+            Tile t => FormattableString.Invariant($"{t.X} {t.Y} {t.Z}"),
+            Vector3 v => FormattableString.Invariant($"{v.X:0.###} {v.Y:0.###} {v.Z:0.###}"),
+            float f => f.ToString("0.###", CultureInfo.InvariantCulture),
+            _ => System.Convert.ToString(value, CultureInfo.InvariantCulture),
+        };
+
+        /// <summary>Throws FormatException if the text isn't a house.</summary>
+        public static HouseLayout Read(string text)
+        {
+            var lines = text.Replace("\r", "").Split('\n');
+            if (lines[0] != Header) throw new FormatException("Not a house file");
+            var house = new HouseLayout();
+            foreach (var line in lines.Skip(1).Where(l => l.Length > 0))
+            {
+                var words = line.TrimEnd().Split(' ');
+                int at = 1;
+                string Word() => at < words.Length ? words[at++] : throw new FormatException("Cut short: " + line);
+                float Number() => float.Parse(Word(), CultureInfo.InvariantCulture);
+                Vector3 Point() => new Vector3(Number(), Number(), Number());
+                Tile Spot()
+                {
+                    int x = (int)Number(), y = (int)Number(), z = (int)Number();
+                    return new Tile(x, z, y);
+                }
+
+                switch (words[0])
+                {
+                    case "floor": house.Floors.Add(Spot()); break;
+                    case "pit": house.Pits.Add(Spot()); break;
+                    case "plate": house.Plates.Add(Spot()); break;
+                    case "electric": house.ElectricFloors.Add(Spot()); break;
+                    case "wire": house.Wires.Add(new Wire(Spot(), Spot())); break;
+                    case "edge":
+                        if (!Enum.TryParse(Word(), out EdgeKind kind)) throw new FormatException("Unknown piece: " + line);
+                        var tile = Spot();
+                        house.Edges.Add(new Edge(tile.X, tile.Z, Word() == "x", kind, tile.Y));
+                        break;
+                    case "stairs": house.Stairs.Add(new Stairs(Spot(), (int)Number())); break;
+                    case "item":
+                        var item = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
+                        item.Place(house, Point(), Number());
+                        break;
+                    case "camera":
+                        var mount = Point();
+                        float yaw = Number();
+                        var lookAt = Point();
+                        float view = Number();
+                        house.Cameras.Add(CameraDef.Indoor(string.Join(" ", words.Skip(at)), view, mount, yaw, lookAt));
+                        break;
+                    case "light": house.Lights.Add(Point()); break;
+                    case "panel":
+                        house.HasAlarmPanel = true;
+                        house.AlarmPanel = Point();
+                        house.AlarmPanelYaw = Number();
+                        break;
+                    case "proved": house.Proved = true; break;
+                    default: throw new FormatException("Unknown piece: " + line);
+                }
+            }
+            house.Settle();
+            return house;
+        }
+    }
+}

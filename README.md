@@ -8,8 +8,8 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.1:** one house to rob, offline. Open the project in Unity and pick
-**While You Were Out > Play Prototype** from the menu.
+**Version 0.2:** build a house, prove it can be beaten, then rob it. Offline. Open the project in Unity
+and pick **While You Were Out > Play** from the menu.
 
 ## What's here
 

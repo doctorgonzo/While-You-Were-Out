@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Records everything, and notes which camera could see which object at each moment.</summary>
     public sealed class Surveillance : MonoBehaviour
     {
-        const float Interval = 1 / 15f;
+        public const float Interval = 1 / 15f;
         public const float Range = 16, Aspect = 4 / 3f;
         static readonly float[] RobberHeights = { 1.6f, 1.1f, 0.5f };
 

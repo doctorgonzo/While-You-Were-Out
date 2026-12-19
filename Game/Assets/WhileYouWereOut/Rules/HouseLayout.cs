@@ -1,41 +1,100 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EdgeKind { Wall, Doorway, FrontDoor, Window }
+    public enum EdgeKind { Wall, Doorway, FrontDoor, Window, Door }
 
     /// <summary>
     /// One wall-sized piece on a grid line. AlongX pieces run from (X, Z) to (X + 1, Z);
-    /// the others run from (X, Z) to (X, Z + 1).
+    /// the others run from (X, Z) to (X, Z + 1). Y is the story, from 0.
     /// </summary>
     public readonly struct Edge
     {
-        public readonly int X, Z;
+        public readonly int X, Z, Y;
         public readonly bool AlongX;
         public readonly EdgeKind Kind;
 
-        public Edge(int x, int z, bool alongX, EdgeKind kind)
+        public Edge(int x, int z, bool alongX, EdgeKind kind, int y = 0)
         {
             X = x;
             Z = z;
+            Y = y;
             AlongX = alongX;
             Kind = kind;
         }
 
-        public Vector3 Center => AlongX ? new Vector3(X + 0.5f, 0, Z) : new Vector3(X, 0, Z + 0.5f);
+        public Vector3 Center => AlongX
+            ? new Vector3(X + 0.5f, Y * HouseLayout.StoryHeight, Z)
+            : new Vector3(X, Y * HouseLayout.StoryHeight, Z + 0.5f);
         public Vector3 Normal => AlongX ? Vector3.UnitZ : Vector3.UnitX;
+
+        /// <summary>The tiles on its two sides; Front is the one its normal points at.</summary>
+        public Tile Front => new Tile(X, Z, Y);
+        public Tile Back => AlongX ? new Tile(X, Z - 1, Y) : new Tile(X - 1, Z, Y);
+
+        public bool SamePlace(Edge other) => X == other.X && Z == other.Z && Y == other.Y && AlongX == other.AlongX;
     }
 
-    public readonly struct Tile
+    public readonly struct Tile : IEquatable<Tile>
     {
-        public readonly int X, Z;
-        public Tile(int x, int z) { X = x; Z = z; }
-        public Vector3 Center => new Vector3(X + 0.5f, 0, Z + 0.5f);
+        public readonly int X, Z, Y;
+
+        public Tile(int x, int z, int y = 0)
+        {
+            X = x;
+            Z = z;
+            Y = y;
+        }
+
+        public Vector3 Center => new Vector3(X + 0.5f, Y * HouseLayout.StoryHeight, Z + 0.5f);
+        public Tile Above => new Tile(X, Z, Y + 1);
+
+        public static Tile At(Vector3 p) => new Tile((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z), HouseLayout.StoryOf(p.Y));
 
         /// <summary>True if a point is over this tile, ignoring a strip of the given width around its rim.</summary>
         public bool Contains(Vector3 p, float inset = 0) =>
             p.X >= X + inset && p.X <= X + 1 - inset && p.Z >= Z + inset && p.Z <= Z + 1 - inset;
+
+        public bool Equals(Tile other) => X == other.X && Z == other.Z && Y == other.Y;
+        public override bool Equals(object other) => other is Tile tile && Equals(tile);
+        public override int GetHashCode() => (Y * 64 + Z) * 64 + X;
+    }
+
+    /// <summary>A straight flight, four tiles long. Turn 0 climbs toward +Z, and each turn is 90 degrees clockwise.</summary>
+    public readonly struct Stairs
+    {
+        public const int Length = 4;
+        public readonly Tile Foot;
+        public readonly int Turn;
+
+        public Stairs(Tile foot, int turn)
+        {
+            Foot = foot;
+            Turn = turn & 3;
+        }
+
+        int StepX => Turn == 1 ? 1 : Turn == 3 ? -1 : 0;
+        int StepZ => Turn == 0 ? 1 : Turn == 2 ? -1 : 0;
+
+        public IEnumerable<Tile> Tiles
+        {
+            get
+            {
+                for (int i = 0; i < Length; i++) yield return new Tile(Foot.X + StepX * i, Foot.Z + StepZ * i, Foot.Y);
+            }
+        }
+
+        public Vector3 Center => Foot.Center + new Vector3(StepX, 0, StepZ) * ((Length - 1) / 2f);
+    }
+
+    /// <summary>Connects a pressure plate to a trap. Stepping on one sets off the other.</summary>
+    public readonly struct Wire
+    {
+        public readonly Tile Plate, Trap;
+        public Wire(Tile plate, Tile trap) { Plate = plate; Trap = trap; }
     }
 
     /// <summary>Small fits a pocket, Medium takes the off hand, Big takes both hands.</summary>
@@ -43,10 +102,9 @@ namespace WhileYouWereOut.Rules
 
     public sealed class LootDef
     {
-        public string Name;
+        public string Id, Name, Model;
         public LootSize Size;
         public int Value;
-        public string Model;
         public Vector3 Position; // bottom center, or center of the back for things on a wall
         public float Yaw; // which way its front faces
         public Vector3 Box; // stands in until there's a model
@@ -57,18 +115,29 @@ namespace WhileYouWereOut.Rules
 
     public sealed class CameraDef
     {
-        public string Name;
-        public string Model;
+        public string Name, Model;
         public Vector3 Position, LookAt; // where the picture is taken from, and what it's aimed at
         public Vector3 Mount; // where it's fixed to the wall
         public float MountYaw;
         public bool Smashable;
         public float FieldOfView = 75;
+
+        /// <summary>A camera whose head turns on a joint just off the wall.</summary>
+        public static CameraDef Indoor(string name, float view, Vector3 mount, float yaw, Vector3 lookAt)
+        {
+            const float joint = 0.12f, lens = 0.24f; // out from the wall, then out along the head
+            var head = mount + HouseLayout.Facing(yaw) * joint;
+            return new CameraDef
+            {
+                Name = name, Model = "camera_indoor", Smashable = true, FieldOfView = view, Mount = mount, MountYaw = yaw,
+                Position = head + Vector3.Normalize(lookAt - head) * lens, LookAt = lookAt,
+            };
+        }
     }
 
     public sealed class FurnitureDef
     {
-        public string Name, Model;
+        public string Id, Name, Model;
         public Vector3 Position; // bottom center
         public float Yaw;
         public Vector3 Box;
@@ -78,20 +147,124 @@ namespace WhileYouWereOut.Rules
     public sealed class HouseLayout
     {
         public const float StoryHeight = 3f;
+        public const int LotSize = 16, MaxStories = 5, MaxCameras = 8;
 
         public readonly List<Tile> Floors = new List<Tile>();
-        public readonly List<Tile> Pits = new List<Tile>();
+        public readonly List<Tile> Pits = new List<Tile>(); // deadly on the ground floor, just holes above it
         public readonly List<Tile> Plates = new List<Tile>();
-        public readonly List<Tile> ElectricFloors = new List<Tile>(); // all wired to every plate
+        public readonly List<Tile> ElectricFloors = new List<Tile>();
+        public readonly List<Wire> Wires = new List<Wire>();
         public readonly List<Edge> Edges = new List<Edge>();
+        public readonly List<Stairs> Stairs = new List<Stairs>();
         public readonly List<LootDef> Loot = new List<LootDef>();
         public readonly List<CameraDef> Cameras = new List<CameraDef>();
         public readonly List<FurnitureDef> Furniture = new List<FurnitureDef>();
         public readonly List<Vector3> Lights = new List<Vector3>();
-        public int MinX, MinZ, MaxX, MaxZ;
-        public Vector3 Van, Start, AlarmPanel;
+        public bool HasAlarmPanel;
+        public Vector3 AlarmPanel;
         public float AlarmPanelYaw;
 
-        public bool IsInside(Vector3 p) => p.X > MinX && p.X < MaxX && p.Z > MinZ && p.Z < MaxZ;
+        public Vector3 Van = new Vector3(4f, 0, -5.5f), Start = new Vector3(7f, 0, -4.5f);
+
+        /// <summary>The owner has made it to everything and back out, and nothing has changed since.</summary>
+        public bool Proved;
+
+        HashSet<Tile> _rooms;
+
+        /// <summary>Everywhere that counts as being in the house: floors, holes, stairs and the space over them.</summary>
+        public HashSet<Tile> Rooms
+        {
+            get
+            {
+                if (_rooms != null) return _rooms;
+                _rooms = new HashSet<Tile>(Floors.Concat(Pits));
+                foreach (var tile in Stairs.SelectMany(s => s.Tiles))
+                {
+                    _rooms.Add(tile);
+                    _rooms.Add(tile.Above);
+                }
+                return _rooms;
+            }
+        }
+
+        /// <summary>Tiles walled in on every side, which get a roof if there's nothing built above them.</summary>
+        public HashSet<Tile> Enclosed()
+        {
+            var walls = new HashSet<(int, int, int, bool)>(Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX)));
+            var outside = new HashSet<Tile>();
+            var next = new Stack<Tile>();
+            void Reach(int x, int z, int y)
+            {
+                var tile = new Tile(x, z, y);
+                if (x >= -1 && z >= -1 && x <= LotSize && z <= LotSize && outside.Add(tile)) next.Push(tile);
+            }
+            for (int y = 0; y <= MaxStories; y++)
+            {
+                Reach(-1, -1, y);
+                while (next.Count > 0)
+                {
+                    var t = next.Pop();
+                    if (!walls.Contains((t.X, t.Z, y, false))) Reach(t.X - 1, t.Z, y);
+                    if (!walls.Contains((t.X + 1, t.Z, y, false))) Reach(t.X + 1, t.Z, y);
+                    if (!walls.Contains((t.X, t.Z, y, true))) Reach(t.X, t.Z - 1, y);
+                    if (!walls.Contains((t.X, t.Z + 1, y, true))) Reach(t.X, t.Z + 1, y);
+                }
+            }
+            return new HashSet<Tile>(Rooms.Where(t => !outside.Contains(t)));
+        }
+
+        public bool IsInside(Vector3 p) => Rooms.Contains(Tile.At(p));
+
+        public static int StoryOf(float height) => Math.Max(0, (int)MathF.Floor((height + 0.2f) / StoryHeight));
+
+        public static Vector3 Facing(float yaw) =>
+            new Vector3(MathF.Sin(yaw * MathF.PI / 180), 0, MathF.Cos(yaw * MathF.PI / 180));
+
+        /// <summary>The front door and the way out of it, or false if there isn't one that leads outside.</summary>
+        public bool TryGetFrontDoor(out Edge door, out Vector3 outward)
+        {
+            foreach (var edge in Edges)
+            {
+                if (edge.Kind != EdgeKind.FrontDoor) continue;
+                door = edge;
+                bool front = Rooms.Contains(edge.Front), back = Rooms.Contains(edge.Back);
+                outward = front ? -edge.Normal : edge.Normal;
+                return front != back;
+            }
+            door = default;
+            outward = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Call after any change. Adds the things a house gets by itself: the front door camera, which is
+        /// always first, and the cash in the vault, which is always last.
+        /// </summary>
+        public void Settle()
+        {
+            _rooms = null;
+            Cameras.RemoveAll(c => !c.Smashable);
+            if (TryGetFrontDoor(out var door, out var outward))
+            {
+                var mount = door.Center + outward * 0.1f + Vector3.UnitY * 2.5f;
+                var left = new Vector3(outward.Z, 0, -outward.X);
+                Cameras.Insert(0, new CameraDef
+                {
+                    Name = "Front door", Model = "camera_front_door", Smashable = false, FieldOfView = 85,
+                    Mount = mount, MountYaw = MathF.Atan2(outward.X, outward.Z) * 180 / MathF.PI,
+                    Position = mount + outward * 0.52f,
+                    LookAt = door.Center + outward * 5.5f + left * 0.5f + Vector3.UnitY * 0.4f,
+                });
+            }
+
+            Loot.RemoveAll(l => l.InVault);
+            foreach (var vault in Furniture.Where(f => f.Id == Catalog.Vault))
+                Loot.Add(new LootDef
+                {
+                    Id = "vault_cash", Name = "Vault cash", Size = LootSize.Small, Value = 2000, HoldSeconds = 2.5f, InVault = true,
+                    Position = vault.Position + Facing(vault.Yaw) * 0.63f + Vector3.UnitY * 0.21f,
+                    Yaw = vault.Yaw, Box = new Vector3(0.7f, 0.96f, 0.06f),
+                });
+        }
     }
 }

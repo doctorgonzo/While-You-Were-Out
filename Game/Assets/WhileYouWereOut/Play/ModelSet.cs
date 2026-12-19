@@ -10,9 +10,18 @@ namespace WhileYouWereOut.Play
     public sealed class ModelSet : ScriptableObject
     {
         public List<GameObject> All = new List<GameObject>();
+        public List<Texture2D> Art = new List<Texture2D>();
+        public List<AnimationClip> BurglarClips = new List<AnimationClip>();
+
+        [System.NonSerialized] Dictionary<string, GameObject> _found;
 
         /// <summary>The model with this file name, or null if it hasn't been made yet.</summary>
-        public GameObject Find(string model) => All.Find(m => m && m.name == model);
+        public GameObject Find(string model) 
+        {
+            _found ??= new Dictionary<string, GameObject>();
+            if (_found.TryGetValue(model, out var known) && known) return known;
+            return _found[model] = All.Find(m => m && m.name == model);
+        }
 
         static ModelSet _current;
 

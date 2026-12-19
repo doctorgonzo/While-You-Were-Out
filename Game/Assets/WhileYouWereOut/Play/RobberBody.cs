@@ -1,0 +1,171 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// The burglar as other people see them, on tapes. Each recorded moment moves the animation on by the
+    /// same amount, so the burglar freezes when a tape is paused and keeps step when it's sped up.
+    /// </summary>
+    public sealed class RobberBody : MonoBehaviour
+    {
+        const float FadeTime = 0.15f, PitBottom = -3f;
+
+        sealed class Pose
+        {
+            public AnimationClipPlayable Clip;
+            public float Length, Time, Weight;
+            public float Stride; // meters walked in one loop, or 0 for poses that play by the clock
+            public bool Loops;
+        }
+
+        readonly Dictionary<string, Pose> _poses = new Dictionary<string, Pose>();
+        PlayableGraph _graph;
+        AnimationMixerPlayable _mixer;
+        Pose _pose;
+        Light _light;
+        GameObject _crowbar;
+        Vector3 _last;
+        bool _dead;
+
+        public void Build()
+        {
+            var model = ModelSet.Current.Find("burglar");
+            if (model)
+            {
+                var body = Instantiate(model, transform);
+                body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.updateWhenOffscreen = true;
+                var tool = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
+                if (tool) _crowbar = AddCrowbar(tool, Vector3.zero, Quaternion.identity);
+                foreach (var part in body.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
+                BuildPoses(body);
+                // With the arms hanging, the crowbar points ahead and a little down, hook underneath.
+                if (_crowbar && _poses.TryGetValue("idle", out _pose))
+                {
+                    _pose.Weight = 1;
+                    LateUpdate();
+                    _crowbar.transform.rotation = transform.rotation * Quaternion.LookRotation(new Vector3(0, -0.94f, -0.34f), new Vector3(0, -0.34f, 0.94f));
+                }
+            }
+            else Look.Box("Body", transform, Vector3.up * 0.9f, new Vector3(0.45f, 1.8f, 0.3f), Color.black, Layers.Robber, collides: false);
+
+            _light = new GameObject("Flashlight").AddComponent<Light>();
+            _light.transform.SetParent(transform, false);
+            Flashlight(_light);
+            gameObject.SetActive(false);
+        }
+
+        void BuildPoses(GameObject body)
+        {
+            var animator = body.TryGetComponent<Animator>(out var had) ? had : body.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _graph = PlayableGraph.Create("Burglar");
+            _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var clips = ModelSet.Current.BurglarClips.Where(c => c).ToList();
+            _mixer = AnimationMixerPlayable.Create(_graph, clips.Count);
+            for (int i = 0; i < clips.Count; i++)
+            {
+                string name = clips[i].name.Substring(clips[i].name.IndexOf('|') + 1); // "burglar_rig|walk"
+                var playable = AnimationClipPlayable.Create(_graph, clips[i]);
+                _graph.Connect(playable, 0, _mixer, i);
+                _poses[name] = new Pose
+                {
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run",
+                    Stride = name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0,
+                };
+            }
+            AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
+        }
+
+        void OnDestroy()
+        {
+            if (_graph.IsValid()) _graph.Destroy();
+        }
+
+        public static GameObject AddCrowbar(Transform hand, Vector3 at, Quaternion rotation)
+        {
+            var model = ModelSet.Current.Find("crowbar");
+            var crowbar = model
+                ? Instantiate(model, hand)
+                : Look.Box("Crowbar", hand, Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red, Layers.Robber, collides: false);
+            crowbar.transform.SetLocalPositionAndRotation(at, rotation);
+            foreach (var part in crowbar.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
+            return crowbar;
+        }
+
+        public static void Flashlight(Light light)
+        {
+            light.type = LightType.Spot;
+            light.spotAngle = 48;
+            light.innerSpotAngle = 20;
+            light.range = 14;
+            light.intensity = 22;
+            light.color = new Color(1f, 0.95f, 0.85f);
+            light.shadows = LightShadows.Soft;
+        }
+
+        static string PoseFor(RobberFlags flags, float speed, float height)
+        {
+            bool Is(RobberFlags flag) => (flags & flag) != 0;
+            if (Is(RobberFlags.Dead)) return height < -1 ? "fall" : "shocked";
+            if (Is(RobberFlags.Airborne)) return Is(RobberFlags.Crouched) ? "climb" : "jump";
+            if (Is(RobberFlags.Swinging)) return "swing";
+            if (Is(RobberFlags.Carrying)) return "carry_walk"; // standing still, it just stops mid-step
+            if (Is(RobberFlags.Crouched)) return speed > 0.2f ? "crouch_walk" : "crouch_idle";
+            return speed > 3.2f ? "run" : speed > 0.2f ? "walk" : "idle";
+        }
+
+        public void Show(EntityState state)
+        {
+            var flags = (RobberFlags)state.State;
+            var position = state.Position.ToUnity();
+            float moved = Vector3.Distance(new Vector3(position.x, 0, position.z), new Vector3(_last.x, 0, _last.z));
+            bool jumped = moved > 1; // out of shot for a while, or a different part of the tape
+            _last = position;
+            _dead = (flags & RobberFlags.Dead) != 0;
+
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
+            _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
+            _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
+            if (_crowbar) _crowbar.SetActive((flags & RobberFlags.Carrying) == 0);
+
+            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / Surveillance.Interval, position.y), out var pose)) return;
+            if (pose != _pose && !pose.Loops) pose.Time = 0;
+            _pose = pose;
+            Advance(Surveillance.Interval, jumped ? 0 : moved, jumped);
+        }
+
+        void Advance(float time, float moved, bool atOnce)
+        {
+            _pose.Time += _pose.Stride > 0 ? moved / _pose.Stride * _pose.Length : time;
+            _pose.Time = _pose.Loops ? Mathf.Repeat(_pose.Time, _pose.Length) : Mathf.Min(_pose.Time, _pose.Length);
+            foreach (var pose in _poses.Values)
+                pose.Weight = atOnce ? pose == _pose ? 1 : 0 : Mathf.MoveTowards(pose.Weight, pose == _pose ? 1 : 0, time / FadeTime);
+        }
+
+        void LateUpdate()
+        {
+            if (_pose == null) return;
+            if (_dead)
+            {
+                // The recording stops at the moment of death, so the rest plays out by itself.
+                Advance(Time.deltaTime, 0, false);
+                if (_last.y < -1) transform.position = Vector3.MoveTowards(transform.position, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
+            }
+            float total = _poses.Values.Sum(p => p.Weight);
+            int input = 0;
+            foreach (var pose in _poses.Values)
+            {
+                pose.Clip.SetTime(pose.Time);
+                _mixer.SetInputWeight(input++, total > 0 ? pose.Weight / total : pose == _pose ? 1 : 0);
+            }
+            _graph.Evaluate();
+        }
+    }
+}

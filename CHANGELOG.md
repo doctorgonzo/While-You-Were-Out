@@ -7,6 +7,18 @@ What's new in each version, newest first. The plan for what comes next is in
 
 Nothing yet.
 
+## 0.2: Build a house (December 2026)
+
+- A build mode, with rooms, floors, walls, doors, windows, stairs, furniture, traps, cameras and
+  valuables, on a 16 x 16 lot up to five stories high.
+- Wires connect a pressure plate to whichever traps you choose.
+- Pits upstairs drop people into the room below.
+- Five houses to save, saved after every change, with undo. The house from 0.1 is there as an example.
+- "Prove it": reach everything worth stealing and get back out alive, or nobody can rob the house.
+- Models for the traps and wires, real hands, and an animated burglar on the tapes.
+- A real van, fences, streetlight, yard and lights, and art in the paintings.
+- Stairs, more than one story, and inside doors when robbing a house.
+
 ## 0.1: One house to rob (December 2026)
 
 - Rob a hard-coded house in first person, with jumping, crouching and a flashlight.

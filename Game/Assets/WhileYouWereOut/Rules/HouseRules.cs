@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>What makes a house allowed.</summary>
+    public static class HouseRules
+    {
+        /// <summary>Why this house can't be proved yet. Empty if it can.</summary>
+        public static List<string> Problems(HouseLayout house)
+        {
+            var problems = new List<string>();
+            bool hasDoor = house.Edges.Any(e => e.Kind == EdgeKind.FrontDoor);
+            if (!hasDoor) problems.Add("Needs a front door");
+            else if (!house.TryGetFrontDoor(out _, out _)) problems.Add("The front door has to lead outside");
+            if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("Needs a vault");
+            int floating = Floating(house).Select(t => t.Y).DefaultIfEmpty(0).Min();
+            if (floating > 0) problems.Add($"Story {floating + 1} has floor hanging in the air");
+            return problems;
+        }
+
+        /// <summary>Upstairs floor that isn't joined to any floor with a wall under it.</summary>
+        public static List<Tile> Floating(HouseLayout house)
+        {
+            var left = new HashSet<Tile>(house.Floors.Concat(house.Pits).Where(t => t.Y > 0));
+            var held = new HashSet<Tile>(house.Edges.SelectMany(e => new[] { e.Front.Above, e.Back.Above }));
+            var floating = new List<Tile>();
+            while (left.Count > 0)
+            {
+                var group = new List<Tile>();
+                var next = new Stack<Tile>();
+                next.Push(left.First());
+                left.Remove(next.Peek());
+                while (next.Count > 0)
+                {
+                    var t = next.Pop();
+                    group.Add(t);
+                    foreach (var n in new[] { new Tile(t.X + 1, t.Z, t.Y), new Tile(t.X - 1, t.Z, t.Y), new Tile(t.X, t.Z + 1, t.Y), new Tile(t.X, t.Z - 1, t.Y) })
+                        if (left.Remove(n)) next.Push(n);
+                }
+                if (!group.Any(held.Contains)) floating.AddRange(group);
+            }
+            return floating;
+        }
+
+        /// <summary>Clears away whatever the last change left standing on nothing, then settles the house.</summary>
+        public static void Tidy(HouseLayout house)
+        {
+            var climb = new HashSet<Tile>(house.Stairs.SelectMany(s => s.Tiles));
+            var open = new HashSet<Tile>(climb.Select(t => t.Above));
+            house.Floors.RemoveAll(open.Contains);
+            house.Pits.RemoveAll(t => open.Contains(t) || climb.Contains(t));
+
+            var floors = new HashSet<Tile>(house.Floors);
+            house.Stairs.RemoveAll(s => !s.Tiles.All(floors.Contains));
+            house.Settle();
+            var rooms = house.Rooms;
+            house.Edges.RemoveAll(e => e.Y > 0 && !rooms.Contains(e.Front) && !rooms.Contains(e.Back));
+            house.Plates.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
+            house.ElectricFloors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
+            house.Wires.RemoveAll(w => !house.Plates.Contains(w.Plate) || !house.ElectricFloors.Contains(w.Trap));
+            house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
+
+            house.Furniture.RemoveAll(f => !Fits(house, f.Box, f.Position, f.Yaw, f));
+            house.Loot.RemoveAll(l => l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position)));
+            house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw));
+            house.HasAlarmPanel &= OnAWall(house, house.AlarmPanel, house.AlarmPanelYaw);
+            foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault)) Drop(house, loot);
+            house.Settle();
+        }
+
+        /// <summary>True if a thing can stand here: all on floor, off the stairs, and clear of walls and furniture.</summary>
+        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null)
+        {
+            const float slack = 0.02f, wall = 0.1f;
+            var half = Footprint(box, yaw) - new Vector3(slack, 0, slack);
+            int story = HouseLayout.StoryOf(at.Y);
+            for (int x = (int)MathF.Floor(at.X - half.X); x <= (int)MathF.Floor(at.X + half.X); x++)
+                for (int z = (int)MathF.Floor(at.Z - half.Z); z <= (int)MathF.Floor(at.Z + half.Z); z++)
+                {
+                    var tile = new Tile(x, z, story);
+                    if (!house.Floors.Contains(tile) || house.Stairs.Any(s => s.Tiles.Contains(tile))) return false;
+                }
+            foreach (var e in house.Edges)
+            {
+                if (e.Y != story) continue;
+                var off = at - e.Center;
+                if (Math.Abs(off.X) < half.X + (e.AlongX ? 0.5f : wall) && Math.Abs(off.Z) < half.Z + (e.AlongX ? wall : 0.5f)) return false;
+            }
+            foreach (var f in house.Furniture)
+            {
+                if (f == itself || HouseLayout.StoryOf(f.Position.Y) != story) continue;
+                var other = Footprint(f.Box, f.Yaw);
+                if (Math.Abs(at.X - f.Position.X) < half.X + other.X - slack && Math.Abs(at.Z - f.Position.Z) < half.Z + other.Z - slack) return false;
+            }
+            return true;
+        }
+
+        /// <summary>True if a point is over a piece of furniture.</summary>
+        public static bool Covers(FurnitureDef f, Vector3 p)
+        {
+            var half = Footprint(f.Box, f.Yaw);
+            return Math.Abs(p.X - f.Position.X) <= half.X && Math.Abs(p.Z - f.Position.Z) <= half.Z;
+        }
+
+        /// <summary>Half the floor space a box takes up once it's turned.</summary>
+        static Vector3 Footprint(Vector3 box, float yaw)
+        {
+            var facing = HouseLayout.Facing(yaw);
+            float x = Math.Abs(facing.X), z = Math.Abs(facing.Z);
+            return new Vector3(box.X * z + box.Z * x, 0, box.X * x + box.Z * z) / 2;
+        }
+
+        static bool OnAWall(HouseLayout house, Vector3 at, float yaw)
+        {
+            var behind = at - HouseLayout.Facing(yaw) * 0.1f;
+            foreach (var e in house.Edges)
+            {
+                if (e.Kind != EdgeKind.Wall || e.Y != HouseLayout.StoryOf(at.Y)) continue;
+                var off = behind - e.Center;
+                float across = e.AlongX ? off.Z : off.X, along = e.AlongX ? off.X : off.Z;
+                if (Math.Abs(across) < 0.05f && Math.Abs(along) <= 0.51f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Lowers loot onto the floor if the furniture it was standing on has gone.</summary>
+        static void Drop(HouseLayout house, LootDef loot)
+        {
+            float floor = HouseLayout.StoryOf(loot.Position.Y) * HouseLayout.StoryHeight;
+            if (loot.Position.Y < floor + 0.01f) return;
+            if (house.Furniture.Any(f => Covers(f, loot.Position) && HouseLayout.StoryOf(f.Position.Y) == HouseLayout.StoryOf(floor) && Catalog.Find(f.Id).Surface > 0)) return;
+            loot.Position.Y = floor;
+        }
+    }
+}

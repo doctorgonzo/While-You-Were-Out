@@ -1,0 +1,792 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// Build mode: looks down at one story at a time, and changes the house with whichever tool is picked.
+    /// Every change is saved at once, and can be undone.
+    /// </summary>
+    public sealed class Builder : MonoBehaviour
+    {
+        public enum Wish { None, Prove, Rob }
+
+        const int Slots = 5, MaxLights = 12;
+        const float PanelWidth = 150, RowHeight = 25;
+        const float MountHeight = 1.5f, CameraHeight = 2.45f, LightHeight = 2.4f;
+        static readonly Color Good = new Color(0.3f, 1f, 0.45f, 0.35f), Wrong = new Color(1f, 0.25f, 0.2f, 0.45f);
+
+        /// <summary>What a tool does while the mouse moves and when it's clicked or let go.</summary>
+        sealed class Tool
+        {
+            public string Name, Tip;
+            public bool Drags; // acts on release, over everything dragged across
+            public Catalog Item;
+            public Action Preview, Use;
+        }
+
+        struct Button
+        {
+            public Rect Area;
+            public string Label;
+            public bool On, Faded;
+            public Action Press;
+        }
+
+        readonly List<(string name, Tool[] tools)> _groups = new List<(string, Tool[])>();
+        readonly List<Button> _buttons = new List<Button>();
+        readonly Stack<string> _undo = new Stack<string>(), _redo = new Stack<string>();
+        List<string> _problems = new List<string>();
+        List<Tile> _floating = new List<Tile>();
+        HashSet<Tile> _enclosed = new HashSet<Tile>();
+        Camera _eyes;
+        Mesh _cube;
+        HouseView _view;
+        GameObject _ghost;
+        Tool _tool;
+        int _group, _story, _slot, _turn, _wokeOn;
+        bool _tallWalls, _dragging;
+        float _yaw, _pitch = 62, _distance = 19;
+        Vector3 _pivot = new Vector3(8, 0, 7), _point, _dragFrom;
+        bool _onLot;
+        Tile? _wireFrom;
+        CameraDef _aiming;
+
+        public HouseLayout House { get; private set; }
+        public Wish Wants { get; private set; }
+
+        public static Builder Open()
+        {
+            var builder = new GameObject("Builder").AddComponent<Builder>();
+            builder.Setup();
+            return builder;
+        }
+
+        void Setup()
+        {
+            _eyes = new GameObject("Builder's eyes").AddComponent<Camera>();
+            _eyes.transform.SetParent(transform, false);
+            _eyes.gameObject.AddComponent<AudioListener>();
+            _eyes.fieldOfView = 45;
+            _eyes.clearFlags = CameraClearFlags.SolidColor;
+            _eyes.backgroundColor = new Color(0.45f, 0.58f, 0.68f);
+            _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            MakeTools();
+            Pick(_groups[0].tools[0]);
+            LoadSlot(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1));
+        }
+
+        void OnEnable() => _wokeOn = Time.frameCount;
+
+        void OnDestroy()
+        {
+            if (_view) Destroy(_view.gameObject);
+            if (_ghost) Destroy(_ghost);
+        }
+
+        // Saving
+
+        static string PathOf(int slot) => Path.Combine(Application.persistentDataPath, $"house-{slot + 1}.txt");
+
+        void LoadSlot(int slot)
+        {
+            _slot = slot;
+            PlayerPrefs.SetInt("Slot", slot);
+            _undo.Clear();
+            _redo.Clear();
+            House = null;
+            string path = PathOf(slot);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    House = HouseFile.Read(File.ReadAllText(path));
+                }
+                catch (Exception e) when (e is FormatException || e is OverflowException || e is IOException)
+                {
+                    // Set it aside instead of saving over it.
+                    Debug.LogWarning($"Couldn't read {path}: {e.Message}");
+                    File.Copy(path, path + ".broken", true);
+                }
+            }
+            // The first slot starts with the example house, and the rest with an empty lot.
+            House ??= slot == 0 ? DemoHouse.Create() : new HouseLayout();
+            _story = 0;
+            Rebuild();
+        }
+
+        public void Save()
+        {
+            // Written beside the old file and swapped in, so a crash can't leave half a house.
+            string path = PathOf(_slot), fresh = path + ".new";
+            File.WriteAllText(fresh, HouseFile.Write(House));
+            if (File.Exists(path)) File.Replace(fresh, path, null);
+            else File.Move(fresh, path);
+        }
+
+        public void MarkProved()
+        {
+            House.Proved = true;
+            Save();
+        }
+
+        // Changing the house
+
+        void Change(Action edit)
+        {
+            string before = HouseFile.Write(House);
+            edit();
+            HouseRules.Tidy(House);
+            House.Proved = false;
+            if (HouseFile.Write(House).Replace("proved", "") == before.Replace("proved", ""))
+            {
+                House = HouseFile.Read(before);
+                return;
+            }
+            _undo.Push(before);
+            _redo.Clear();
+            Save();
+            Rebuild();
+        }
+
+        void Step(Stack<string> from, Stack<string> to)
+        {
+            if (from.Count == 0) return;
+            to.Push(HouseFile.Write(House));
+            House = HouseFile.Read(from.Pop());
+            Save();
+            Rebuild();
+        }
+
+        void Rebuild()
+        {
+            _wireFrom = null;
+            _aiming = null;
+            _problems = HouseRules.Problems(House);
+            _floating = HouseRules.Floating(House);
+            _enclosed = House.Enclosed();
+            if (_view) Destroy(_view.gameObject);
+            var breakIn = new BreakIn(House);
+            _view = HouseView.Build(breakIn, _story, _tallWalls);
+            _view.Show(breakIn.States);
+            _view.HideOtherStories();
+        }
+
+        void GoTo(int story)
+        {
+            story = Mathf.Clamp(story, 0, HouseLayout.MaxStories - 1);
+            if (story == _story) return;
+            _story = story;
+            _dragging = false;
+            Rebuild();
+        }
+
+        // Tools
+
+        void Pick(Tool tool)
+        {
+            _tool = tool;
+            _dragging = false;
+            _wireFrom = null;
+            _aiming = null;
+            if (_ghost) Destroy(_ghost);
+            _ghost = tool.Item == null ? null : HouseView.Ghost(tool.Item.Id);
+        }
+
+        void MakeTools()
+        {
+            _groups.Add(("Building", new[]
+            {
+                new Tool { Name = "Room", Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
+                new Tool { Name = "Floor", Tip = "Drag out some floor", Drags = true, Preview = ShowTiles, Use = AddFloor },
+                new Tool { Name = "Wall", Tip = "Drag along the grid lines", Drags = true, Preview = ShowWalls, Use = () => { foreach (var e in DraggedWalls()) AddEdge(e, false); } },
+                EdgeTool("Window", "Click a grid line", EdgeKind.Window),
+                EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
+                EdgeTool("Door", "Click a grid line", EdgeKind.Door),
+                EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
+                new Tool { Name = "Stairs", Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
+                EraseTool(),
+            }));
+            _groups.Add(("Traps", new[]
+            {
+                new Tool { Name = "Pit", Tip = "Drag. Deadly on the ground floor. Upstairs, it drops people into the room below", Drags = true, Preview = ShowTiles, Use = AddPits },
+                new Tool { Name = "Pressure plate", Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => AddTrap(House.Plates, House.ElectricFloors) },
+                new Tool { Name = "Electric floor", Tip = "Drag over floor. Harmless until a plate it's wired to is stepped on", Drags = true, Preview = ShowTiles,
+                    Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors, House.Plates); } },
+                new Tool { Name = "Wire", Tip = "Click a plate, then each trap it should set off. Click a trap again to unwire it", Preview = ShowWire, Use = UseWire },
+                EraseTool(),
+            }));
+            _groups.Add(("Security", new[]
+            {
+                new Tool { Name = "Camera", Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
+                new Tool { Name = "Alarm panel", Tip = "Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
+                new Tool { Name = "Ceiling light", Tip = $"Click a floor tile. Up to {MaxLights}", Preview = ShowTile, Use = AddLight },
+                EraseTool(),
+            }));
+            _groups.Add(("Furniture", Catalog.All.Where(c => !c.IsLoot).Select(ItemTool).Append(EraseTool()).ToArray()));
+            _groups.Add(("Valuables", Catalog.All.Where(c => c.IsLoot).Select(ItemTool).Append(EraseTool()).ToArray()));
+        }
+
+        Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone", Drags = true, Preview = ShowTiles, Use = Erase };
+
+        Tool EdgeTool(string name, string tip, EdgeKind kind) => new Tool
+        {
+            Name = name, Tip = tip,
+            Preview = () => { if (NearestEdge(kind, out var e)) ShowEdge(e, kind != EdgeKind.FrontDoor || _story == 0); },
+            Use = () =>
+            {
+                if (!NearestEdge(kind, out var e) || kind == EdgeKind.FrontDoor && _story > 0) return;
+                Change(() =>
+                {
+                    if (kind == EdgeKind.FrontDoor)
+                    {
+                        // Moving the door closes up the old hole.
+                        foreach (var old in House.Edges.Where(o => o.Kind == EdgeKind.FrontDoor).ToList())
+                            AddEdge(new Edge(old.X, old.Z, old.AlongX, EdgeKind.Wall, old.Y), true);
+                    }
+                    AddEdge(e, true);
+                });
+            },
+        };
+
+        Tool ItemTool(Catalog item) => new Tool
+        {
+            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item,
+            Tip = item.OnWall ? "Click a wall" : item.IsLoot ? "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
+            Preview = () =>
+            {
+                bool fits = PlaceFor(item, out var at, out float yaw);
+                if (_ghost) _ghost.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+                var size = item.Box.ToUnity();
+                var middle = item.OnWall ? Vector3.forward * size.z / 2 : Vector3.up * size.y / 2;
+                Block(at + Quaternion.Euler(0, yaw, 0) * middle, size + Vector3.one * 0.04f, fits ? Good : Wrong, yaw);
+            },
+            Use = () =>
+            {
+                if (!PlaceFor(item, out var at, out float yaw)) return;
+                Change(() =>
+                {
+                    if (item.Id == Catalog.Vault) House.Furniture.RemoveAll(f => f.Id == Catalog.Vault);
+                    item.Place(House, at.ToRules(), yaw);
+                });
+            },
+        };
+
+        // Where the mouse is
+
+        float FloorHeight => _story * HouseLayout.StoryHeight;
+        Tile Under => new Tile(Mathf.FloorToInt(_point.x), Mathf.FloorToInt(_point.z), _story);
+
+        void Point()
+        {
+            var mouse = Mouse.current.position.ReadValue();
+            var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
+            _onLot = false;
+            if (!new Plane(Vector3.up, Vector3.up * FloorHeight).Raycast(ray, out float far)) return;
+            _point = ray.GetPoint(far);
+            _onLot = _point.x >= -0.3f && _point.z >= -0.3f && _point.x <= HouseLayout.LotSize + 0.3f && _point.z <= HouseLayout.LotSize + 0.3f;
+            _point.x = Mathf.Clamp(_point.x, 0, HouseLayout.LotSize - 0.001f);
+            _point.z = Mathf.Clamp(_point.z, 0, HouseLayout.LotSize - 0.001f);
+        }
+
+        IEnumerable<Tile> DraggedTiles()
+        {
+            var from = _dragging ? _dragFrom : _point;
+            int x0 = Mathf.FloorToInt(Mathf.Min(from.x, _point.x)), x1 = Mathf.FloorToInt(Mathf.Max(from.x, _point.x));
+            int z0 = Mathf.FloorToInt(Mathf.Min(from.z, _point.z)), z1 = Mathf.FloorToInt(Mathf.Max(from.z, _point.z));
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                    yield return new Tile(x, z, _story);
+        }
+
+        IEnumerable<Edge> DraggedWalls()
+        {
+            if (!_dragging) yield break;
+            int x0 = Mathf.RoundToInt(_dragFrom.x), z0 = Mathf.RoundToInt(_dragFrom.z);
+            int x1 = Mathf.RoundToInt(_point.x), z1 = Mathf.RoundToInt(_point.z);
+            if (Mathf.Abs(x1 - x0) >= Mathf.Abs(z1 - z0))
+                for (int x = Mathf.Min(x0, x1); x < Mathf.Max(x0, x1); x++) yield return new Edge(x, z0, true, EdgeKind.Wall, _story);
+            else
+                for (int z = Mathf.Min(z0, z1); z < Mathf.Max(z0, z1); z++) yield return new Edge(x0, z, false, EdgeKind.Wall, _story);
+        }
+
+        bool NearestEdge(EdgeKind kind, out Edge edge)
+        {
+            int lineX = Mathf.RoundToInt(_point.x), lineZ = Mathf.RoundToInt(_point.z);
+            bool alongX = Mathf.Abs(_point.z - lineZ) < Mathf.Abs(_point.x - lineX);
+            edge = alongX ? new Edge(Mathf.FloorToInt(_point.x), lineZ, true, kind, _story) : new Edge(lineX, Mathf.FloorToInt(_point.z), false, kind, _story);
+            return _onLot;
+        }
+
+        /// <summary>A spot on the wall nearest the mouse, on the side the mouse is on.</summary>
+        bool OnWall(float height, out Vector3 at, out float yaw)
+        {
+            NearestEdge(EdgeKind.Wall, out var edge);
+            var center = edge.Center.ToUnity();
+            var normal = edge.Normal.ToUnity();
+            if (Vector3.Dot(_point - center, normal) < 0) normal = -normal;
+            at = center + normal * 0.1f + Vector3.up * height;
+            yaw = Mathf.Repeat(Mathf.Atan2(normal.x, normal.z) * Mathf.Rad2Deg, 360);
+            var spot = at;
+            bool taken = House.Cameras.Select(c => c.Mount).Concat(House.Loot.Where(l => l.OnWall).Select(l => l.Position))
+                .Append(House.HasAlarmPanel ? House.AlarmPanel : new System.Numerics.Vector3(0, -99, 0))
+                .Any(p => Vector3.Distance(p.ToUnity(), spot) < 0.5f);
+            return _onLot && !taken && House.Edges.Any(e => e.Kind == EdgeKind.Wall && e.SamePlace(edge));
+        }
+
+        bool PlaceFor(Catalog item, out Vector3 at, out float yaw)
+        {
+            if (item.OnWall) return OnWall(MountHeight, out at, out yaw);
+            yaw = _turn * (item.IsLoot ? 45 : 90) % 360;
+            float snap = item.IsLoot ? 0.05f : 0.25f;
+            at = new Vector3(Mathf.Round(_point.x / snap) * snap, FloorHeight, Mathf.Round(_point.z / snap) * snap);
+            if (!item.IsLoot)
+            {
+                at = AgainstWall(item, at, yaw);
+                return _onLot && HouseRules.Fits(House, item.Box, at.ToRules(), yaw);
+            }
+            foreach (var f in House.Furniture)
+            {
+                var kind = Catalog.Find(f.Id);
+                if (kind.Surface <= 0 || HouseLayout.StoryOf(f.Position.Y) != _story || !HouseRules.Covers(f, at.ToRules())) continue;
+                at.y = f.Position.Y + kind.Surface;
+                return _onLot;
+            }
+            return _onLot && HouseRules.Fits(House, item.Box, at.ToRules(), yaw);
+        }
+
+        /// <summary>Nudges furniture that's touching a wall until it stands flush against it.</summary>
+        Vector3 AgainstWall(Catalog item, Vector3 at, float yaw)
+        {
+            if (HouseRules.Fits(House, item.Box, at.ToRules(), yaw)) return at;
+            for (float nudge = 0.02f; nudge < 0.6f; nudge += 0.02f)
+                foreach (var way in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+                    if (HouseRules.Fits(House, item.Box, (at + way * nudge).ToRules(), yaw)) return at + way * nudge;
+            // In a corner, it has to move both ways at once.
+            for (float x = -0.5f; x <= 0.5f; x += 0.1f)
+                for (float z = -0.5f; z <= 0.5f; z += 0.1f)
+                    if (HouseRules.Fits(House, item.Box, (at + new Vector3(x, 0, z)).ToRules(), yaw)) return at + new Vector3(x, 0, z);
+            return at;
+        }
+
+        // What each tool does
+
+        void AddFloor()
+        {
+            foreach (var t in DraggedTiles())
+            {
+                House.Pits.Remove(t);
+                if (!House.Floors.Contains(t)) House.Floors.Add(t);
+            }
+        }
+
+        void AddPits()
+        {
+            foreach (var t in DraggedTiles())
+            {
+                // A pit belongs in a floor, so it can't be dug into the lawn.
+                if (House.Floors.Remove(t)) House.Pits.Add(t);
+            }
+        }
+
+        void AddWallsAround()
+        {
+            var tiles = new HashSet<Tile>(DraggedTiles());
+            foreach (var t in tiles)
+            {
+                if (!tiles.Contains(new Tile(t.X - 1, t.Z, _story))) AddEdge(new Edge(t.X, t.Z, false, EdgeKind.Wall, _story), false);
+                if (!tiles.Contains(new Tile(t.X + 1, t.Z, _story))) AddEdge(new Edge(t.X + 1, t.Z, false, EdgeKind.Wall, _story), false);
+                if (!tiles.Contains(new Tile(t.X, t.Z - 1, _story))) AddEdge(new Edge(t.X, t.Z, true, EdgeKind.Wall, _story), false);
+                if (!tiles.Contains(new Tile(t.X, t.Z + 1, _story))) AddEdge(new Edge(t.X, t.Z + 1, true, EdgeKind.Wall, _story), false);
+            }
+        }
+
+        void AddEdge(Edge edge, bool replace)
+        {
+            int old = House.Edges.FindIndex(e => e.SamePlace(edge));
+            if (old >= 0 && !replace) return;
+            if (old >= 0) House.Edges.RemoveAt(old);
+            House.Edges.Add(edge);
+        }
+
+        bool StairsHere(out Stairs stairs)
+        {
+            var here = stairs = new Stairs(Under, _turn);
+            return _onLot && stairs.Tiles.All(t => House.Floors.Contains(t) && !House.Stairs.Any(s => s.Tiles.Contains(t)));
+        }
+
+        void AddStairs()
+        {
+            if (StairsHere(out var stairs)) Change(() => House.Stairs.Add(stairs));
+        }
+
+        void AddTrap(List<Tile> to, List<Tile> instead)
+        {
+            if (_onLot) Change(() => AddTrap(Under, to, instead));
+        }
+
+        void AddTrap(Tile tile, List<Tile> to, List<Tile> instead)
+        {
+            if (!House.Floors.Contains(tile) || to.Contains(tile)) return;
+            instead.Remove(tile);
+            to.Add(tile);
+        }
+
+        void UseWire()
+        {
+            var tile = Under;
+            if (House.Plates.Contains(tile))
+            {
+                _wireFrom = tile;
+                return;
+            }
+            if (!(_wireFrom is Tile plate) || !House.ElectricFloors.Contains(tile)) return;
+            Change(() =>
+            {
+                if (House.Wires.RemoveAll(w => w.Plate.Equals(plate) && w.Trap.Equals(tile)) == 0) House.Wires.Add(new Wire(plate, tile));
+            });
+            _wireFrom = plate; // ready for the next trap
+        }
+
+        void UseCamera()
+        {
+            if (_aiming != null)
+            {
+                if (!Aim(out var target)) return;
+                int number = 1;
+                while (House.Cameras.Any(c => c.Name == "Camera " + number)) number++;
+                var mount = _aiming;
+                Change(() => House.Cameras.Add(CameraDef.Indoor("Camera " + number, 75, mount.Mount, mount.MountYaw, target.ToRules())));
+            }
+            else if (House.Cameras.Count < HouseLayout.MaxCameras && OnWall(CameraHeight, out var at, out float yaw))
+                _aiming = new CameraDef { Mount = at.ToRules(), MountYaw = yaw };
+        }
+
+        bool Aim(out Vector3 target)
+        {
+            target = _point + Vector3.up * 0.8f;
+            var away = target - _aiming.Mount.ToUnity();
+            away.y = 0;
+            return away.magnitude > 0.4f && Vector3.Dot(away.normalized, Quaternion.Euler(0, _aiming.MountYaw, 0) * Vector3.forward) > 0.15f;
+        }
+
+        void AddPanel()
+        {
+            if (!OnWall(MountHeight, out var at, out float yaw)) return;
+            Change(() =>
+            {
+                House.HasAlarmPanel = true;
+                House.AlarmPanel = at.ToRules();
+                House.AlarmPanelYaw = yaw;
+            });
+        }
+
+        void AddLight()
+        {
+            var tile = Under;
+            if (!_onLot || House.Lights.Count >= MaxLights || !House.Floors.Contains(tile) || House.Lights.Any(l => Tile.At(l).Equals(tile))) return;
+            Change(() => House.Lights.Add(tile.Center + System.Numerics.Vector3.UnitY * LightHeight));
+        }
+
+        void Erase()
+        {
+            var tiles = new HashSet<Tile>(DraggedTiles());
+            if (tiles.Count == 1)
+            {
+                EraseOne();
+                return;
+            }
+            House.Loot.RemoveAll(l => tiles.Contains(Tile.At(l.Position)));
+            House.Furniture.RemoveAll(f => tiles.Contains(Tile.At(f.Position)));
+            House.Cameras.RemoveAll(c => tiles.Contains(Tile.At(c.Mount)));
+            House.Lights.RemoveAll(l => tiles.Contains(Tile.At(l)));
+            if (tiles.Contains(Tile.At(House.AlarmPanel))) House.HasAlarmPanel = false;
+            House.Plates.RemoveAll(tiles.Contains);
+            House.ElectricFloors.RemoveAll(tiles.Contains);
+            House.Stairs.RemoveAll(s => s.Tiles.Any(tiles.Contains));
+            House.Floors.RemoveAll(tiles.Contains);
+            House.Pits.RemoveAll(tiles.Contains);
+            // Walls shared with floor that's staying, stay.
+            var rooms = new HashSet<Tile>(House.Floors.Concat(House.Pits));
+            House.Edges.RemoveAll(e => (tiles.Contains(e.Front) || tiles.Contains(e.Back)) && !rooms.Contains(e.Front) && !rooms.Contains(e.Back));
+        }
+
+        /// <summary>Removes the one thing that's most on top at the mouse.</summary>
+        void EraseOne()
+        {
+            var here = _point.ToRules();
+            float Away(System.Numerics.Vector3 p) => HouseLayout.StoryOf(p.Y) != _story ? 99 : new Vector2(p.X - _point.x, p.Z - _point.z).magnitude;
+
+            var loot = House.Loot.Where(l => !l.InVault).OrderBy(l => Away(l.Position)).FirstOrDefault();
+            if (loot != null && Away(loot.Position) < Mathf.Max(0.2f, loot.Box.X / 2)) { House.Loot.Remove(loot); return; }
+            var camera = House.Cameras.Where(c => c.Smashable).OrderBy(c => Away(c.Mount)).FirstOrDefault();
+            if (camera != null && Away(camera.Mount) < 0.3f) { House.Cameras.Remove(camera); return; }
+            if (House.HasAlarmPanel && Away(House.AlarmPanel) < 0.3f) { House.HasAlarmPanel = false; return; }
+            var furniture = House.Furniture.FirstOrDefault(f => HouseLayout.StoryOf(f.Position.Y) == _story && HouseRules.Covers(f, here));
+            if (furniture != null) { House.Furniture.Remove(furniture); return; }
+
+            NearestEdge(EdgeKind.Wall, out var edge);
+            var off = _point - edge.Center.ToUnity();
+            if (Mathf.Abs(edge.AlongX ? off.z : off.x) < 0.2f && House.Edges.RemoveAll(e => e.SamePlace(edge)) > 0) return;
+
+            var tile = Under;
+            int light = House.Lights.FindIndex(l => Tile.At(l).Equals(tile));
+            if (light >= 0) { House.Lights.RemoveAt(light); return; }
+            if (House.Plates.Remove(tile) || House.ElectricFloors.Remove(tile)) return;
+            if (House.Stairs.RemoveAll(s => s.Tiles.Contains(tile)) > 0) return;
+            if (House.Pits.Remove(tile)) { House.Floors.Add(tile); return; }
+            House.Floors.Remove(tile);
+        }
+
+        // Previews
+
+        void Block(Vector3 center, Vector3 size, Color color, float yaw = 0) =>
+            Graphics.RenderMesh(new RenderParams(Look.Material(color, "Glass")), _cube, 0, Matrix4x4.TRS(center, Quaternion.Euler(0, yaw, 0), size));
+
+        void Line(Vector3 from, Vector3 to, Color color, float width = 0.05f)
+        {
+            if ((to - from).sqrMagnitude < 0.001f) return;
+            Graphics.RenderMesh(new RenderParams(Look.Material(color, "Glow")), _cube, 0,
+                Matrix4x4.TRS((from + to) / 2, Quaternion.LookRotation(to - from), new Vector3(width, width, (to - from).magnitude)));
+        }
+
+        void ShowTiles()
+        {
+            if (!_onLot && !_dragging) return;
+            var tiles = DraggedTiles().ToList();
+            var a = tiles[0].Center.ToUnity();
+            var b = tiles[tiles.Count - 1].Center.ToUnity();
+            Block((a + b) / 2 + Vector3.up * 0.06f, new Vector3(b.x - a.x + 1, 0.1f, b.z - a.z + 1), _tool.Name == "Remove" ? Wrong : Good);
+        }
+
+        void ShowTile()
+        {
+            if (_onLot) Block(Under.Center.ToUnity() + Vector3.up * 0.06f, new Vector3(1, 0.1f, 1), House.Floors.Contains(Under) ? Good : Wrong);
+        }
+
+        void ShowEdge(Edge edge, bool good = true)
+        {
+            float tall = _tallWalls ? HouseLayout.StoryHeight : 1.2f;
+            Block(edge.Center.ToUnity() + Vector3.up * tall / 2, edge.AlongX ? new Vector3(1, tall, 0.3f) : new Vector3(0.3f, tall, 1), good ? Good : Wrong);
+        }
+
+        void ShowWalls()
+        {
+            if (!_dragging)
+            {
+                if (_onLot) Block(new Vector3(Mathf.Round(_point.x), FloorHeight + 0.5f, Mathf.Round(_point.z)), new Vector3(0.25f, 1, 0.25f), Good);
+                return;
+            }
+            foreach (var edge in DraggedWalls()) ShowEdge(edge);
+        }
+
+        void ShowStairs()
+        {
+            if (!_onLot) return;
+            bool good = StairsHere(out var stairs);
+            int step = 0;
+            foreach (var t in stairs.Tiles)
+            {
+                float tall = 0.75f * ++step;
+                Block(t.Center.ToUnity() + Vector3.up * tall / 2, new Vector3(0.95f, tall, 0.95f), good ? Good : Wrong);
+            }
+        }
+
+        void ShowMounted(float height, Vector3 size)
+        {
+            bool good = OnWall(height, out var at, out float yaw);
+            if (_onLot) Block(at + Quaternion.Euler(0, yaw, 0) * Vector3.forward * size.z / 2, size, good ? Good : Wrong, yaw);
+        }
+
+        void ShowCamera()
+        {
+            if (_aiming == null)
+            {
+                ShowMounted(CameraHeight, new Vector3(0.2f, 0.2f, 0.4f));
+                return;
+            }
+            bool good = Aim(out var target);
+            Line(_aiming.Mount.ToUnity(), target, good ? Gui.Accent : Gui.Bad);
+        }
+
+        void ShowWire()
+        {
+            ShowTile();
+            if (_wireFrom is Tile plate) Line(plate.Center.ToUnity() + Vector3.up * 0.2f, _point + Vector3.up * 0.2f, Gui.Accent);
+        }
+
+        void ShowPlans()
+        {
+            foreach (var t in _floating.Where(t => t.Y == _story)) Block(t.Center.ToUnity() + Vector3.up * 0.04f, new Vector3(0.96f, 0.1f, 0.96f), Wrong);
+            foreach (var w in House.Wires.Where(w => w.Plate.Y == _story))
+                Line(w.Plate.Center.ToUnity() + Vector3.up * 0.12f, w.Trap.Center.ToUnity() + Vector3.up * 0.12f, new Color(0.3f, 0.7f, 1f), 0.035f);
+            foreach (var c in House.Cameras.Where(c => HouseLayout.StoryOf(c.Mount.Y) == _story))
+                Line(c.Position.ToUnity(), Vector3.MoveTowards(c.Position.ToUnity(), c.LookAt.ToUnity(), 1.5f), Gui.Accent, 0.025f);
+        }
+
+        // Every frame
+
+        void Update()
+        {
+            if (Wants != Wish.None || Mouse.current == null || Keyboard.current == null) return;
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            MoveCamera(keys, mouse);
+            LayOutButtons();
+
+            bool ctrl = keys.leftCtrlKey.isPressed || keys.rightCtrlKey.isPressed;
+            if (ctrl && keys.zKey.wasPressedThisFrame) Step(_undo, _redo);
+            else if (ctrl && keys.yKey.wasPressedThisFrame) Step(_redo, _undo);
+            else if (keys.qKey.wasPressedThisFrame) GoTo(_story - 1);
+            else if (keys.eKey.wasPressedThisFrame) GoTo(_story + 1);
+            else if (keys.rKey.wasPressedThisFrame) _turn++;
+            else if (keys.xKey.wasPressedThisFrame) Pick(_groups[_group].tools.Last());
+            else if (keys.hKey.wasPressedThisFrame)
+            {
+                _tallWalls = !_tallWalls;
+                Rebuild();
+            }
+
+            Point();
+            bool overPanel = _buttons.Any(b => b.Area.Contains(Gui.Pointer));
+            if (_ghost) _ghost.SetActive(_onLot && !overPanel);
+            ShowPlans();
+            if (!overPanel || _dragging) _tool.Preview();
+
+            bool fresh = Time.frameCount <= _wokeOn + 1; // the click that closed the pause screen
+            if (mouse.leftButton.wasPressedThisFrame && !fresh)
+            {
+                if (overPanel)
+                {
+                    var button = _buttons.Last(b => b.Area.Contains(Gui.Pointer));
+                    if (!button.Faded) button.Press?.Invoke();
+                }
+                else if (_tool.Drags && _onLot)
+                {
+                    _dragging = true;
+                    _dragFrom = _point;
+                }
+                else if (!_tool.Drags) _tool.Use();
+            }
+            if (mouse.leftButton.wasReleasedThisFrame && _dragging)
+            {
+                Change(_tool.Use);
+                _dragging = false;
+            }
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                _dragging = false;
+                _aiming = null;
+                _wireFrom = null;
+            }
+        }
+
+        void MoveCamera(Keyboard keys, Mouse mouse)
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (mouse.rightButton.isPressed)
+            {
+                var turn = mouse.delta.ReadValue() * 0.25f;
+                _yaw += turn.x;
+                _pitch = Mathf.Clamp(_pitch - turn.y, 25, 89);
+            }
+            float wheel = mouse.scroll.y.ReadValue();
+            if (wheel != 0) _distance = Mathf.Clamp(_distance * (wheel > 0 ? 0.88f : 1.14f), 5, 34);
+            if (!keys.leftCtrlKey.isPressed)
+            {
+                var way = new Vector3((keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0), 0, (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
+                _pivot += Quaternion.Euler(0, _yaw, 0) * way * _distance * 0.7f * dt;
+            }
+            _pivot = new Vector3(Mathf.Clamp(_pivot.x, -2, 18), Mathf.MoveTowards(_pivot.y, FloorHeight, 20 * dt), Mathf.Clamp(_pivot.z, -4, 18));
+            var look = Quaternion.Euler(_pitch, _yaw, 0);
+            _eyes.transform.SetPositionAndRotation(_pivot - look * Vector3.forward * _distance, look);
+        }
+
+        // The panels
+
+        void LayOutButtons()
+        {
+            _buttons.Clear();
+            void Add(float x, float y, float w, string label, Action press, bool on = false, bool faded = false) =>
+                _buttons.Add(new Button { Area = new Rect(x, y, w, RowHeight - 2), Label = label, Press = press, On = on, Faded = faded });
+
+            float y = 14;
+            for (int i = 0; i < _groups.Count; i++, y += RowHeight)
+            {
+                int group = i;
+                Add(14, y, PanelWidth, _groups[i].name, () => { _group = group; Pick(_groups[group].tools[0]); }, i == _group);
+            }
+            y += 10;
+            foreach (var tool in _groups[_group].tools)
+            {
+                var pick = tool;
+                Add(26, y, PanelWidth - 12, tool.Name, () => Pick(pick), tool == _tool);
+                y += RowHeight;
+            }
+
+            float x = Gui.Width - 14 - PanelWidth, half = PanelWidth / 2 - 1;
+            y = 14;
+            Add(x, y, PanelWidth, House.Proved ? "Proved" : "Prove it", () => { Save(); Wants = Wish.Prove; }, false, _problems.Count > 0 || House.Proved);
+            Add(x, y += RowHeight, PanelWidth, "Rob it", () => Wants = Wish.Rob, false, !House.Proved);
+            y += RowHeight + 10;
+            Add(x, y, half, "Down  Q", () => GoTo(_story - 1), false, _story == 0);
+            Add(x + half + 2, y, half, "Up  E", () => GoTo(_story + 1), false, _story == HouseLayout.MaxStories - 1);
+            y += RowHeight;
+            Add(x, y, half, "Undo", () => Step(_undo, _redo), false, _undo.Count == 0);
+            Add(x + half + 2, y, half, "Redo", () => Step(_redo, _undo), false, _redo.Count == 0);
+            y += RowHeight + 10;
+            float slotWidth = PanelWidth / Slots;
+            for (int i = 0; i < Slots; i++)
+            {
+                int slot = i;
+                Add(x + i * slotWidth, y, slotWidth - 2, (i + 1).ToString(), () => LoadSlot(slot), i == _slot);
+            }
+            y += RowHeight;
+            Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
+            Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
+        }
+
+        /// <summary>Swaps in a whole different house. Undo brings the old one back.</summary>
+        void Replace(HouseLayout house)
+        {
+            _undo.Push(HouseFile.Write(House));
+            _redo.Clear();
+            House = house;
+            _story = 0;
+            Save();
+            Rebuild();
+        }
+
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Gui.Begin();
+            foreach (var b in _buttons)
+            {
+                bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
+                Gui.Fill(b.Area, b.On ? new Color(0.55f, 0.36f, 0.08f, 0.95f) : over ? new Color(0.3f, 0.3f, 0.32f, 0.95f) : new Color(0.12f, 0.12f, 0.14f, 0.85f));
+                Gui.Text(b.Area, b.Label, 14, b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, b.On);
+            }
+
+            float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
+            Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
+            y += 30;
+            foreach (var problem in _problems)
+            {
+                Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), problem, 13, Gui.Bad, TextAnchor.UpperRight, true);
+                y += 19;
+            }
+            if (House.Rooms.Any(t => t.Y == _story && !_enclosed.Contains(t)))
+                Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
+
+            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : _tool.Tip, 16, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 686, w, 22), "WASD move    Right-drag turn    Wheel zoom    X remove    H wall height    Ctrl+Z undo    Esc pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
+        }
+    }
+}
