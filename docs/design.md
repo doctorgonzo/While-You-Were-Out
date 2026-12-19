@@ -95,7 +95,7 @@ Proposed:
 Every price and fee is in `Shop.cs`, and all of them are guesses until we've played with them.
 
 Decided: nice things at home earn you a higher paycheck. Without that, a careful player would bank everything and own
-nothing worth robbing. It comes in the version after 0.3.0. How it works: only valuables count, only in a proved house, and only where a
+nothing worth robbing. How it works: only valuables count, only in a proved house, and only where a
 burglar can get to them. The pay grows for every day the house goes without being robbed. A long enough streak also
 earns a bonus and a "Yard of the Month" sign out front, which tells the whole street you're loaded.
 

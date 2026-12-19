@@ -30,19 +30,39 @@ namespace WhileYouWereOut.Play
             ['Y'] = new[] { "10001", "01010", "00100", "00100", "00100" }, ['Z'] = new[] { "1111", "0001", "0110", "1000", "1111" },
         };
 
-        public static void Write(Transform sign, string name)
+        /// <summary>The name on all four faces of a street sign.</summary>
+        public static void Write(Transform sign, string name) => Write(sign, name, Out, Widest, Tallest, new Color(0.93f, 0.92f, 0.88f),
+            (Vector3.back, LowBlade), (Vector3.forward, LowBlade), (Vector3.left, HighBlade), (Vector3.right, HighBlade));
+
+        /// <summary>For the best house on the street. The board and stakes are only here until there's a model with the words on it.</summary>
+        public static void PutUpYardOfTheMonth(Transform at)
+        {
+            if (HouseView.Model("yard_of_the_month") is GameObject model && model)
+            {
+                HouseView.AddModel(model, at, Vector3.zero, Color.gray);
+                return;
+            }
+            foreach (float x in new[] { -0.25f, 0.25f }) Look.Box("Stake", at, new Vector3(x, 0.35f, 0), new Vector3(0.04f, 0.7f, 0.03f), new Color(0.5f, 0.36f, 0.22f), collides: false);
+            Look.Box("Border", at, new Vector3(0, 0.66f, 0), new Vector3(0.74f, 0.5f, 0.04f), new Color(0.12f, 0.36f, 0.18f), collides: false);
+            Look.Box("Board", at, new Vector3(0, 0.66f, 0), new Vector3(0.68f, 0.44f, 0.05f), new Color(0.95f, 0.94f, 0.88f), collides: false);
+            var green = new Color(0.1f, 0.32f, 0.15f);
+            foreach (var (words, height, tall) in new[] { ("Yard", 0.79f, 0.11f), ("of the", 0.665f, 0.07f), ("Month", 0.54f, 0.11f) })
+                Write(at, words, 0.028f, 0.58f, tall, green, (Vector3.back, height), (Vector3.forward, height));
+        }
+
+        static void Write(Transform sign, string name, float outward, float widest, float tallest, Color color, params (Vector3 facing, float height)[] faces)
         {
             name = name.ToUpperInvariant();
             int Wide(char c) => Letters.TryGetValue(c, out var shape) ? shape[0].Length : Space;
             int cells = name.Sum(Wide) + name.Length - 1;
-            float wide = Mathf.Min(Widest / cells, 0.02f), tall = Tallest / Rows;
+            float tall = tallest / Rows, wide = Mathf.Min(widest / cells, tall);
 
             var corners = new List<Vector3>();
             var triangles = new List<int>();
-            foreach (var (facing, height) in new[] { (Vector3.back, LowBlade), (Vector3.forward, LowBlade), (Vector3.left, HighBlade), (Vector3.right, HighBlade) })
+            foreach (var (facing, height) in faces)
             {
                 var right = Vector3.Cross(Vector3.up, -facing);
-                Vector3 At(float x, float y) => facing * Out + right * ((x - cells / 2f) * wide) + Vector3.up * (height + (Rows / 2f - y) * tall);
+                Vector3 At(float x, float y) => facing * outward + right * ((x - cells / 2f) * wide) + Vector3.up * (height + (Rows / 2f - y) * tall);
                 int from = 0;
                 foreach (char c in name)
                 {
@@ -66,7 +86,7 @@ namespace WhileYouWereOut.Play
             var letters = new GameObject("Name", typeof(MeshFilter), typeof(MeshRenderer));
             letters.transform.SetParent(sign, false);
             letters.GetComponent<MeshFilter>().sharedMesh = mesh;
-            letters.GetComponent<Renderer>().sharedMaterial = Look.Material(new Color(0.93f, 0.92f, 0.88f));
+            letters.GetComponent<Renderer>().sharedMaterial = Look.Material(color);
         }
     }
 }

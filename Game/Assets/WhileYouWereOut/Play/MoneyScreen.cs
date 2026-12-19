@@ -239,7 +239,7 @@ namespace WhileYouWereOut.Play
         void DrawMoney(float x)
         {
             var purse = _home.Purse;
-            void Title(float at, string text) => Gui.Text(new Rect(at, 138, 400, 34), text, 24, Gui.Accent, bold: true);
+            void Title(float at, string text, float y = 138) => Gui.Text(new Rect(at, y, 400, 34), text, 24, Gui.Accent, bold: true);
             Gui.Text(new Rect(x, 60, 700, 50), "$" + purse.Cash.ToString("n0"), 44, Gui.Ink, bold: true);
             Gui.Text(new Rect(x + 320, 76, 800, 30), _message, 18, _bad ? Gui.Bad : Gui.Accent, bold: true);
 
@@ -269,7 +269,17 @@ namespace WhileYouWereOut.Play
 
             Title(x + 800, "Day job");
             Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
-            Gui.Text(new Rect(x + 800, 316, 340, 24), $"Your paycheck is ${Shop.Paycheck} a day on top, for showing up", 14, Gui.Dim);
+            Gui.Text(new Rect(x + 800, 316, 340, 24), "Easy, dull, and always hiring", 14, Gui.Dim);
+
+            Title(x + 800, "Paycheck", 372);
+            Gui.Text(new Rect(x + 800, 416, 340, 26), $"${Shop.Paycheck + _home.NicePay:n0} a day", 18, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x + 800, 444, 340, 22), _home.NicePay > 0 ? $"${_home.NicePay:n0} of it is for your nice things" : "It's more with nice things in a house you've proved", 14, Gui.Dim);
+            if (_home.NicePay > 0)
+            {
+                int days = _home.CleanDays, left = NiceThings.BonusEvery - days % NiceThings.BonusEvery;
+                Gui.Text(new Rect(x + 800, 464, 340, 22), days == 0 ? "It grows every day you aren't robbed" : $"{days} {(days == 1 ? "day" : "days")} without a robbery{(days < NiceThings.MostCleanDays ? ", and growing" : "")}", 14, Gui.Dim);
+                Gui.Text(new Rect(x + 800, 484, 340, 22), $"Bonus in {left} {(left == 1 ? "day" : "days")}", 14, Gui.Accent);
+            }
         }
 
         void DrawWork(float w)

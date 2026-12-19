@@ -22,7 +22,7 @@ namespace WhileYouWereOut.Play
         public sealed class Lot
         {
             public int Number;
-            public bool IsMine, CanRob;
+            public bool IsMine, CanRob, HasSign;
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
             public string Label => IsMine ? "Your house" : Neighbor != null ? $"{Neighbor.Name}, number {Number}" : "Number " + Number;
             public HouseLayout House;
@@ -69,7 +69,7 @@ namespace WhileYouWereOut.Play
                 var neighbor = plan?.Neighbors.Find(n => n.Lot == i);
                 var lot = new Lot
                 {
-                    IsMine = isMine,
+                    IsMine = isMine, HasSign = i == plan?.YardLot,
                     Neighbor = neighbor,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob),
                     Number = 100 + along * 4 + (north ? 1 : 2),
@@ -94,6 +94,15 @@ namespace WhileYouWereOut.Play
             lot.View.ShowNumber(lot.Number);
             lot.View.transform.SetParent(transform, false);
             lot.View.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
+            if (lot.HasSign)
+            {
+                // On the lawn, off to the side of the front door that has more room.
+                var sign = new GameObject("Yard of the Month").transform;
+                sign.SetParent(lot.View.transform, false);
+                float door = lot.House.TryGetFrontDoor(out var edge, out _) ? edge.Center.X : 0;
+                sign.SetLocalPositionAndRotation(new Vector3(door + (door < HouseLayout.LotSize / 2f ? 2.5f : -2.5f), -0.03f, -1.4f), Quaternion.Euler(0, 180, 0));
+                StreetSign.PutUpYardOfTheMonth(sign);
+            }
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);

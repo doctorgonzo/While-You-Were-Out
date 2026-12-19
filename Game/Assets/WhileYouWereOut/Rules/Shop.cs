@@ -77,6 +77,35 @@ namespace WhileYouWereOut.Rules
     }
 
     /// <summary>
+    /// Having nice things pays, as long as a burglar could get at them. A house only goes live once its owner has
+    /// touched everything in it and walked out again, so everything in a live house counts.
+    /// </summary>
+    public static class NiceThings
+    {
+        public const int DailyPercent = 5, PercentPerCleanDay = 10, MostCleanDays = 10; // ten days without a robbery doubles it
+        public const int BonusEvery = 7, BonusDays = 5; // each week without one pays five days' worth on top
+        public const int YardDays = 3, YardValue = 1000; // what it takes to get the sign
+
+        /// <summary>The second of anything counts half as much as the first, the third half of that, and so on. Cash isn't nice, it's cash.</summary>
+        public static int Value(HouseLayout live)
+        {
+            if (live == null) return 0;
+            var seen = new Dictionary<string, int>();
+            float total = 0;
+            foreach (var item in live.Loot.Where(l => !l.InVault && l.Id != "cash_stack"))
+            {
+                seen.TryGetValue(item.Id, out int before);
+                seen[item.Id] = before + 1;
+                total += item.Value * (float)Math.Pow(0.5, before);
+            }
+            return (int)total;
+        }
+
+        /// <summary>What they add to a day's paycheck.</summary>
+        public static int Pay(int value, int cleanDays) => value * DailyPercent * (100 + PercentPerCleanDay * Math.Min(Math.Max(cleanDays, 0), MostCleanDays)) / 10000;
+    }
+
+    /// <summary>
     /// What somebody has apart from their house. Anything they take out of the house goes into storage, and
     /// comes back out of it before anything new is bought, so moving a wall never costs a thing.
     /// </summary>

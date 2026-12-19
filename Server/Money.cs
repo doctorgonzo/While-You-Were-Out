@@ -13,8 +13,11 @@ public sealed class Money(Database database, Accounts accounts)
     public sealed class Wallet
     {
         public readonly Purse Purse = new();
-        public int DebtDay, PayDay, ShiftDay, Shifts;
+        public int DebtDay, PayDay, ShiftDay, Shifts, CleanDay;
         public string News = "";
+
+        /// <summary>How many days it's been since anything was stolen, or since the house first went live.</summary>
+        public int CleanDays => CleanDay == 0 ? 0 : Math.Max(0, Database.Today - CleanDay);
 
         public void Tell(string news) => News = News == "" ? news : News + "    " + news;
     }
@@ -28,6 +31,7 @@ public sealed class Money(Database database, Accounts accounts)
     // Filled in by Houses, which knows.
     public Func<long, bool> IsBeingRobbed = _ => false;
     public Func<long, string, int> StillInLiveHouse = (_, _) => 0;
+    public Func<long, string?> LiveHouse = _ => null;
 
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
@@ -43,11 +47,11 @@ public sealed class Money(Database database, Accounts accounts)
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
-            var w = new Wallet { DebtDay = row.GetInt32(3), PayDay = row.GetInt32(4), ShiftDay = row.GetInt32(5), Shifts = row.GetInt32(6), News = row.GetString(8) };
+            var w = new Wallet { DebtDay = row.GetInt32(3), PayDay = row.GetInt32(4), ShiftDay = row.GetInt32(5), Shifts = row.GetInt32(6), News = row.GetString(8), CleanDay = row.GetInt32(9) };
             (w.Purse.Vault, w.Purse.Bank, w.Purse.Debt) = (row.GetInt32(0), row.GetInt32(1), row.GetInt32(2));
             w.Purse.ReadStorage(row.GetString(7));
             return w;
@@ -66,16 +70,31 @@ public sealed class Money(Database database, Accounts accounts)
     }
 
     public void Save(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
-        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News));
+        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay));
 
     /// <summary>What the game gets to see of it.</summary>
-    public static object Show(Wallet w, string news = "") => new
+    public object Show(long who, Wallet w, string news = "") => new
     {
+        nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
         w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), shifts = DayJob.ShiftsADay - w.Shifts, news,
     };
+
+    HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
+
+    /// <summary>One day's pay, however long they've been away. A clean week pays its bonus the first time they look after it.</summary>
+    void PayUp(long who, Wallet w)
+    {
+        int value = NiceThings.Value(Live(who)), clean = w.CleanDays, nice = NiceThings.Pay(value, clean);
+        int weeks = w.CleanDay == 0 ? 0 : clean / NiceThings.BonusEvery - Math.Max(0, w.PayDay - w.CleanDay) / NiceThings.BonusEvery;
+        int bonus = Math.Max(0, weeks) * NiceThings.BonusDays * nice;
+        w.PayDay = Database.Today;
+        w.Purse.Earn(Shop.Paycheck + nice + bonus);
+        w.Tell($"Payday: ${Shop.Paycheck:n0}{(nice > 0 ? $", and ${nice:n0} for your nice things" : "")}.");
+        if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
+    }
 
     public static string Sum(Wallet w) => $"Vault ${w.Purse.Vault}, bank ${w.Purse.Bank}{(w.Purse.Debt > 0 ? $", owes ${w.Purse.Debt}" : "")}";
 
@@ -88,15 +107,13 @@ public sealed class Money(Database database, Accounts accounts)
             var w = Load(who.Id);
             if (w.PayDay < Database.Today)
             {
-                w.PayDay = Database.Today;
-                w.Purse.Earn(Shop.Paycheck);
-                w.Tell($"Payday: ${Shop.Paycheck}.");
+                PayUp(who.Id, w);
                 Terminal.Say("CASH", $"{Terminal.Name(who)} got their paycheck. {Sum(w)}");
             }
             string news = w.News;
             w.News = "";
             Save(who.Id, w);
-            return Results.Ok(Show(w, news));
+            return Results.Ok(Show(who.Id, w, news));
         }
     }
 
@@ -135,7 +152,7 @@ public sealed class Money(Database database, Accounts accounts)
             }
             Save(who.Id, w);
             Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : "$" + given.Amount)}. {Sum(w)}");
-            return Results.Ok(Show(w));
+            return Results.Ok(Show(who.Id, w));
         }
     }
 
@@ -169,7 +186,7 @@ public sealed class Money(Database database, Accounts accounts)
             w.Purse.Earn(DayJob.Pay);
             Save(who.Id, w);
             Terminal.Say("CASH", $"{Terminal.Name(who)} worked a {DayJob.NameOf(shift.Kind)} shift for ${DayJob.Pay}. {Sum(w)}");
-            return Results.Ok(Show(w));
+            return Results.Ok(Show(who.Id, w));
         }
     }
 

@@ -38,6 +38,7 @@ namespace WhileYouWereOut.Play
             public Transform Body;
             public GameObject Whole, Broken;
             public Renderer[] Glowing;
+            public TvScreen Tv;
             public Transform Hinge;
             public Quaternion Shut, Open; // for a safe's door
             public Collider[] Colliders;
@@ -740,6 +741,10 @@ namespace WhileYouWereOut.Play
                     if (AddProp(loot.Model, root.transform, Layers.Touchable) is GameObject thing)
                     {
                         if (loot.OnWall) HangArt(thing, loot.Id, info.Index);
+                        if (loot.Model.Contains("tv") && thing.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_screen")) is Renderer glass && glass)
+                        {
+                            item.Tv = TvScreen.Add(glass, root.transform, info.Index);
+                        }
                         if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "safe_door") is Transform safeDoor && safeDoor)
                         {
                             item.Hinge = safeDoor;
@@ -942,6 +947,7 @@ namespace WhileYouWereOut.Play
                     else _load.Remove(id);
                     if (item.Body.gameObject.activeSelf != visible) item.Body.gameObject.SetActive(visible);
                     foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
+                    if (item.Tv && item.Tv.On != (state.State == LootState.Loose && state.Position == def.Position)) item.Tv.On = !item.Tv.On;
                     if (!visible || loaded) break;
                     // A painting that's been put down lies on its back.
                     bool flat = def.OnWall && state.State == LootState.Loose && state.Position != def.Position;

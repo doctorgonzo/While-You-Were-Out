@@ -27,6 +27,7 @@ namespace WhileYouWereOut.Play
         public sealed class StreetPlan
         {
             public int MyLot;
+            public int YardLot = -1; // who has the sign, if anyone does
             public readonly List<Neighbor> Neighbors = new List<Neighbor>();
         }
 
@@ -43,6 +44,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Your money and storage. Build mode spends from it at once, and the server's answer settles it.</summary>
         public Purse Purse { get; } = new Purse();
         public int ShiftsLeft { get; private set; }
+
+        /// <summary>What your nice things add to a day's pay, and how long it's been since a robbery.</summary>
+        public int NicePay { get; private set; }
+        public int CleanDays { get; private set; }
 
         /// <summary>What happened to your money since you last looked, or empty.</summary>
         public string News { get; private set; } = "";
@@ -171,7 +176,7 @@ namespace WhileYouWereOut.Play
             if (money == null) return;
             (Purse.Vault, Purse.Bank, Purse.Debt) = (money.vault, money.bank, money.debt);
             Purse.ReadStorage(money.storage);
-            ShiftsLeft = money.shifts;
+            (ShiftsLeft, NicePay, CleanDays) = (money.shifts, money.nice, money.cleanDays);
             News = money.news ?? "";
         }
 
@@ -205,6 +210,7 @@ namespace WhileYouWereOut.Play
             var plan = new StreetPlan();
             foreach (var lot in found.lots)
             {
+                if (lot.yard) plan.YardLot = lot.lot;
                 if (lot.mine) plan.MyLot = lot.lot;
                 else
                 {
@@ -303,7 +309,7 @@ namespace WhileYouWereOut.Play
 #pragma warning disable 0649 // filled in by JsonUtility
         [Serializable] sealed class HouseText { public string house; public long robbed; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts; public string storage, news; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays; public string storage, news; }
         [Serializable] sealed class MoveText { public string what, id; public int amount; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
@@ -315,7 +321,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TapeList { public TapeEntry[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes; public float hour; }
         [Serializable] sealed class OthersText { public Passersby.Spot[] others; }
-        [Serializable] sealed class LotText { public int lot; public string name, house; public bool mine; }
+        [Serializable] sealed class LotText { public int lot; public string name, house; public bool mine, yard; }
         [Serializable] sealed class StreetText { public long time; public LotText[] lots; }
 #pragma warning restore 0649
     }

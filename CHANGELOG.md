@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.3.1: Showing off
+
+- Nice things pay. Valuables in a house you've proved add 5% of what they're worth to your daily paycheck. The second
+  of the same thing counts half, the third a quarter, and so on. Cash doesn't count.
+- It grows by a tenth for every day you go without being robbed, up to double after ten. Each clean week pays a bonus
+  of five days' worth.
+- The Yard of the Month sign goes on the lawn of whoever's gone longest without a robbery, after at least three days
+  and with $1,000 of valuables. Everyone can see it.
+- TVs are on while you're out, and go dark when somebody picks them up.
+
 ## 0.3.0: Money and stakes
 
 **Everyone starts over.** Every house on the server is cleared when this version's server first starts, and everyone

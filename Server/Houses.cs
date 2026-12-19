@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Houses(Database database, Accounts accounts, Money money)
 {
-    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed);
+    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay);
     readonly ConcurrentDictionary<long, (string live, string outside)> _outsides = new();
 
     /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
@@ -22,6 +22,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
     {
         money.IsBeingRobbed = account => IsBeingRobbed(account);
         money.StillInLiveHouse = StillInLive;
+        money.LiveHouse = account => Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault()?.Live;
         app.MapGet("/house", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Claim(who) is var row ? Results.Ok(new Text(row.House, row.Robbed)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
@@ -75,7 +76,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
                 ("$house", text), ("$proved", house.Proved), ("$account", who.Id));
             money.Save(who.Id, wallet);
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
-            return Results.Ok(new { house.Proved, money = Money.Show(wallet) });
+            return Results.Ok(new { house.Proved, money = money.Show(who.Id, wallet) });
         }
     }
 
@@ -84,12 +85,20 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         Claim(who);
-        var lots = Rows("").Select(row => new
+        var rows = Rows("");
+        long? yard = YardOfTheMonth(rows);
+        var lots = rows.Select(row => new
         {
+            yard = row.Account == yard,
             row.Lot, row.Name, mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
     }
+
+    /// <summary>Whoever has gone longest without a robbery gets the sign, if they have anything worth taking.</summary>
+    static long? YardOfTheMonth(List<Row> rows) => rows
+        .Where(r => r.Live != null && r.CleanDay > 0 && Database.Today - r.CleanDay >= NiceThings.YardDays).OrderBy(r => r.CleanDay)
+        .FirstOrDefault(r => NiceThings.Value(HouseFile.Read(r.Live!)) >= NiceThings.YardValue)?.Account;
 
     public Row Find(Account who) => Claim(who);
     public Row? OnLot(int lot) => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault();
@@ -101,8 +110,13 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
         string unproved = HouseFile.Write(proved);
         proved.Proved = true;
         lock (database.Changing)
+        {
+            var wallet = money.Load(account);
+            if (wallet.CleanDay == 0) wallet.CleanDay = Database.Today;
+            money.Save(account, wallet);
             database.Run("UPDATE houses SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$live", HouseFile.Write(proved)), ("$was", unproved), ("$account", account));
+        }
     }
 
     /// <summary>Takes what was stolen out of the house, and out of whatever its owner has been building since.</summary>
@@ -129,6 +143,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
             var after = Shop.Count(house == null ? null : HouseFile.Read(house));
             foreach (string kind in stolen.Where(l => !l.InVault).Select(l => l.Id).Union(before.Keys))
                 wallet.Purse.Store(kind, before.GetValueOrDefault(kind) - after.GetValueOrDefault(kind) - stolen.Count(l => l.Id == kind));
+            wallet.CleanDay = Database.Today;
             money.Save(account, wallet);
             database.Run("UPDATE houses SET house = $house, live = $live, robbed = robbed + 1 WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)Without(row.Live) ?? DBNull.Value), ("$account", account));
@@ -167,12 +182,12 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
     }
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
-        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed FROM houses h JOIN accounts a ON a.id = h.account {where} ORDER BY h.lot", command =>
+        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, COALESCE(m.clean_day, 0) FROM houses h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
         {
             using var row = command.ExecuteReader();
             var rows = new List<Row>();
             while (row.Read())
-                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5)));
+                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6)));
             return rows;
         }, values);
 }
