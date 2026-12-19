@@ -1,0 +1,31 @@
+# Unity
+Game/[Ll]ibrary/
+Game/[Tt]emp/
+Game/[Oo]bj/
+Game/[Ll]ogs/
+Game/[Uu]ser[Ss]ettings/
+Game/[Bb]uild/
+Game/[Bb]uilds/
+Game/*.csproj
+Game/*.sln
+Game/*.slnx
+Game/.vs/
+Game/.vscode/
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+
+# Secrets and server data: this repo is public, so never commit either.
+.env
+*.env
+secrets*
+*.pfx
+*.pem
+*.keystore
+Server/data/
