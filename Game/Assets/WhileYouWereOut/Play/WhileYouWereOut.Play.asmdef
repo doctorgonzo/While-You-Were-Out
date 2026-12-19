@@ -1,0 +1,11 @@
+{
+    "name": "WhileYouWereOut.Play",
+    "rootNamespace": "WhileYouWereOut.Play",
+    "references": [
+        "WhileYouWereOut.Rules",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "autoReferenced": true
+}

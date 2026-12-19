@@ -1,0 +1,153 @@
+using UnityEngine;
+
+namespace WhileYouWereOut.Play
+{
+    public struct MoveInput
+    {
+        public Vector2 Direction; // x is right, y is forward
+        public bool Sprint, Crouch, Jump;
+    }
+
+    /// <summary>
+    /// Moves the robber. Tuned so a running jump clears one tile but never two, which is what makes
+    /// floor traps work: see docs/design.md. JumpTests checks it.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class RobberMotor : MonoBehaviour
+    {
+        public const float StandHeight = 1.8f, CrouchHeight = 1.1f, Radius = 0.25f;
+        const float Walk = 2.6f, Sprint = 4f, Crouch = 1.5f, Burdened = 1.7f, AirSpeed = 2.7f;
+        const float Gravity = 25f, JumpHeight = 0.8f;
+        const float Acceleration = 28f, AirControl = 5f;
+
+        CharacterController _body;
+        Vector3 _planar;
+        float _rise;
+        bool _jumping;
+
+        public bool Grounded { get; private set; }
+        public bool Crouched { get; private set; }
+        public bool Landed { get; private set; }
+        public float Speed => _planar.magnitude;
+
+        /// <summary>Both hands full: slow, and no jumping.</summary>
+        public bool IsBurdened;
+
+        public static RobberMotor Create(Vector3 at)
+        {
+            var robber = new GameObject("Robber") { layer = Layers.Robber };
+            robber.transform.position = at;
+            var body = robber.AddComponent<CharacterController>();
+            body.radius = Radius;
+            body.height = StandHeight;
+            body.center = Vector3.up * StandHeight / 2;
+            body.skinWidth = 0.02f;
+            body.slopeLimit = 45;
+            body.minMoveDistance = 0;
+            return robber.AddComponent<RobberMotor>();
+        }
+
+        void Awake() => _body = GetComponent<CharacterController>();
+
+        public void Step(MoveInput input, float yaw, float dt)
+        {
+            // Small steps keep the jump the same length at any frame rate.
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt / (1 / 60f)));
+            bool landed = false;
+            for (int i = 0; i < steps; i++)
+            {
+                StepOnce(input, yaw, dt / steps);
+                landed |= Landed;
+                input.Jump = false;
+            }
+            Landed = landed;
+        }
+
+        void StepOnce(MoveInput input, float yaw, float dt)
+        {
+            SetCrouched(input.Crouch);
+            float top = IsBurdened ? Burdened : Crouched ? Crouch : input.Sprint ? Sprint : Walk;
+            var wish = Quaternion.Euler(0, yaw, 0) * new Vector3(input.Direction.x, 0, input.Direction.y);
+            wish = Vector3.ClampMagnitude(wish, 1);
+
+            if (Grounded)
+            {
+                _planar = Vector3.MoveTowards(_planar, wish * top, Acceleration * dt);
+                _rise = -2;
+                if (input.Jump && !IsBurdened && !Crouched)
+                {
+                    _rise = Mathf.Sqrt(2 * Gravity * JumpHeight);
+                    _jumping = true;
+                    Grounded = false;
+                }
+            }
+            if (!Grounded)
+            {
+                _planar = Vector3.MoveTowards(_planar, wish * Mathf.Min(top, AirSpeed), AirControl * dt);
+                _planar = Vector3.ClampMagnitude(_planar, AirSpeed);
+            }
+
+            _body.stepOffset = Grounded ? 0.25f : 0.01f;
+            float fall = _rise * dt - (Grounded ? 0 : 0.5f * Gravity * dt * dt);
+            var hit = _body.Move(_planar * dt + Vector3.up * fall);
+            if (!Grounded) _rise -= Gravity * dt;
+            if ((hit & CollisionFlags.Above) != 0 && _rise > 0) _rise = 0;
+
+            bool was = Grounded;
+            Grounded = (hit & CollisionFlags.Below) != 0 && (_rise <= 0 || !_jumping);
+            if (Grounded && !HasFooting(out var away))
+            {
+                // Only the edge of a foot is on something. Slide off rather than hover over the drop.
+                Grounded = false;
+                _body.Move(away * 1.5f * dt);
+            }
+            if (was && !Grounded && !_jumping) _rise = 0;
+            Landed = Grounded && !was;
+            if (Grounded) _jumping = false;
+        }
+
+        /// <summary>True if there's ground under the robber's middle, give or take a toe.</summary>
+        bool HasFooting(out Vector3 away)
+        {
+            away = Vector3.zero;
+            const float toe = 0.1f;
+            int mask = 1 << Layers.Solid | 1 << Layers.Touchable;
+            var from = transform.position + Vector3.up * 0.4f;
+            bool Under(Vector3 offset) => Physics.Raycast(from + offset, Vector3.down, 0.8f, mask, QueryTriggerInteraction.Ignore);
+            if (Under(Vector3.zero)) return true;
+            bool any = false;
+            for (int i = 0; i < 8; i++)
+            {
+                var direction = Quaternion.Euler(0, i * 45, 0) * Vector3.forward;
+                if (Under(direction * toe)) any = true;
+                else away += direction;
+            }
+            away = away.normalized;
+            return any;
+        }
+
+        void SetCrouched(bool crouch)
+        {
+            if (crouch == Crouched) return;
+            if (!crouch)
+            {
+                var low = transform.position + Vector3.up * (CrouchHeight - Radius);
+                if (Physics.SphereCast(low, Radius * 0.9f, Vector3.up, out _, StandHeight - CrouchHeight,
+                        1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore)) return;
+            }
+            Crouched = crouch;
+            _body.height = crouch ? CrouchHeight : StandHeight;
+            _body.center = Vector3.up * _body.height / 2;
+        }
+
+        /// <summary>Puts the robber somewhere directly, for climbing through windows.</summary>
+        public void Teleport(Vector3 to)
+        {
+            _body.enabled = false;
+            transform.position = to;
+            _body.enabled = true;
+            _planar = Vector3.zero;
+            _rise = 0;
+        }
+    }
+}

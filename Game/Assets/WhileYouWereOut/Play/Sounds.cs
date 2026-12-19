@@ -1,0 +1,77 @@
+using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>Placeholder sounds, made from noise and tones so there are no audio files yet.</summary>
+    [NoAutoStaticsCleanup] // cleared in Reset
+    public static class Sounds
+    {
+        const int Rate = 22050;
+        static readonly Dictionary<string, AudioClip> Clips = new Dictionary<string, AudioClip>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset()
+        {
+            Clips.Clear();
+            if (Application.isBatchMode) AudioListener.volume = 0; // test runs with no window stay silent
+        }
+
+        public static void Play(string name, Vector3 at, float volume = 0.7f) =>
+            AudioSource.PlayClipAtPoint(Clip(name), at, volume);
+
+        public static AudioSource Loop(string name, Transform parent, Vector3 at, float volume)
+        {
+            var source = new GameObject("Loop " + name).AddComponent<AudioSource>();
+            source.transform.SetParent(parent, false);
+            source.transform.localPosition = at;
+            source.playOnAwake = false;
+            source.clip = Clip(name);
+            source.loop = true;
+            source.spatialBlend = 1;
+            source.minDistance = 0.8f;
+            source.maxDistance = 9;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.volume = volume;
+            return source;
+        }
+
+        static AudioClip Clip(string name)
+        {
+            if (Clips.TryGetValue(name, out var clip) && clip) return clip;
+            return Clips[name] = name switch
+            {
+                "step" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),
+                "land" => Make(name, 0.25f, noise: 0.9f, tone: 60, fade: 18, smooth: 0.9f),
+                "thud" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
+                "take" => Make(name, 0.16f, noise: 0.15f, tone: 620, fade: 24, smooth: 0.5f),
+                "door" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
+                "swing" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
+                "clank" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
+                "smash" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
+                "click" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
+                "zap" => Make(name, 0.9f, noise: 0.9f, tone: 110, fade: 3, smooth: 0.1f),
+                "buzz" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
+                _ => Make(name, 0.1f, 0.5f, 440, 30, 0.5f),
+            };
+        }
+
+        static AudioClip Make(string name, float seconds, float noise, float tone, float fade, float smooth)
+        {
+            var random = new System.Random(name.GetHashCode());
+            var data = new float[(int)(seconds * Rate)];
+            float low = 0, gain = 1 / Mathf.Max(0.2f, 1 - smooth * 0.8f);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate;
+                low = Mathf.Lerp((float)random.NextDouble() * 2 - 1, low, smooth);
+                float wave = tone > 0 ? Mathf.Sin(2 * Mathf.PI * tone * t) * 0.4f : 0;
+                data[i] = Mathf.Clamp((low * noise * gain + wave) * Mathf.Exp(-fade * t), -1, 1);
+            }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+    }
+}

@@ -1,0 +1,7 @@
+{
+    "name": "WhileYouWereOut.Editor",
+    "rootNamespace": "WhileYouWereOut.Editor",
+    "references": ["WhileYouWereOut.Rules", "WhileYouWereOut.Play"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

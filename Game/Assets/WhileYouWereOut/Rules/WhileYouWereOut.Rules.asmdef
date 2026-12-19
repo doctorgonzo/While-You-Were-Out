@@ -1,0 +1,7 @@
+{
+    "name": "WhileYouWereOut.Rules",
+    "rootNamespace": "WhileYouWereOut.Rules",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

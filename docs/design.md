@@ -8,42 +8,109 @@
 - Other players do the same, and break into each other's houses to steal.
 - You can watch break-ins through your security system.
 - The Castle Doctrine is the main inspiration. The move to 3D is the main difference.
+- Break-ins happen in real time, not in steps, and are played in first person.
+- Houses are built on a grid of 1 x 1 unit tiles. Pieces have centered pivots.
+- Walls sit on the lines between tiles, not inside tiles.
+- Houses can have several floors. Towers are possible.
+- Lots start at 16 x 16 tiles, with five stories at most. Both can grow later.
+- Players can jump.
+- Loot is physical. Your stuff sits around the house, and burglars have to carry it out.
+- Dying on a job costs you what you were carrying: your tools and any loot. Your house survives.
+- Tapes show only what your cameras saw. Two things make sure you always learn something:
+  - Every house has one free camera on the front door that can't be smashed.
+  - The alarm panel keeps a plain log of what happened and when, such as "2:14 AM, pit triggered".
+- The server always keeps a complete recording of every break-in, whatever the cameras saw. Players
+  never see it. It is there to catch cheaters and settle disputes.
+- A house can be robbed only while its owner is out.
+  - Being home protects you only while you are building or testing. Go idle for a few minutes and the
+    house counts as empty.
+  - If you come back during a break-in, you wait outside and watch your cameras live.
+- Other players can case your house, even while you are in it. They can walk around outside, look and
+  take photos through the windows, and fly a drone. They can't come in. The owner can see them doing it.
+- The look: low-poly 3D, chunky, slightly exaggerated early-'90s suburbia.
+
+Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
+
+### What real time means for the build
+
+- The original's replay trick (store the moves, run them again) won't work, because Unity physics
+  doesn't promise identical results on every machine.
+- The server has to run each break-in itself and decide what happened. The robber's computer sends
+  input and shows the result.
+- Tapes are recordings of positions and events, so they take more storage than the original's.
+- The server makes a player's tape from the complete recording, and sends only the parts their cameras
+  could see. Sending everything and hiding the rest would let a modified client see it all.
+- Casing puts two players at one house at the same moment, so the server has to keep both up to date.
+  Nobody can be hurt, so small delays don't matter much.
+- Someone outside should be sent only the rooms they can see into. Otherwise a modified client could
+  read the whole house from the sidewalk.
+- The server should send the robber only what they could know about. Anything else can be read by a
+  modified client.
 
 ## Open
 
-Nothing below is decided. Each entry says what the original did and what the choice affects.
+Nothing below is decided.
 
-### 1. Real time or steps?
-The original is turn-based: the world moves only when the robber does, and there is no randomness.
-Its replays and its anti-cheat both rest on that (see the reference notes). Real time feels far more
-natural in 3D, but it needs a different way to do both.
+### 1. The details of dying
+Proposed:
 
-### 2. Camera
-First person hides what's around the corner by itself. A higher camera makes traps easier to read,
-but then the game has to hide rooms the robber hasn't seen.
+- The homeowner gets your tools, plus a bounty that grows with how much you have stolen.
+- You are locked out of that house for a while, so nobody can beat a trap by dying at it repeatedly.
+- Tools cost enough that losing a full kit hurts.
+- Dying while testing your own house costs nothing.
 
-### 3. What does dying cost?
-In the original, everything: you lose your house and start a new life. It made the game tense, and
-was one of the harshest things about it.
+Still to solve: someone who has lost all their money and tools needs a way back into the game, and it
+mustn't be something a second account can farm.
 
-### 4. Must you beat your own house?
+### 2. Must you beat your own house?
 The original makes the owner reach their own vault, without tools, before the house goes live. Dying
 in the attempt is a real death. This is the rule that stops people sealing the vault in concrete.
 
-### 5. Can you be home during a break-in?
-Never, in the original: a house can't be robbed while its owner is in it. Live break-ins (watching
-cameras, setting off traps by hand) would be new, and would need real-time networking.
+With physical loot, one vault is no longer enough to check: people could seal their valuables in a
+closet. Proposed: the owner has to get within reach of the vault and every valuable, then get back
+out alive, in a single run without tools.
 
-### 6. What is "your stuff"?
-The original has cash, tools and paintings. In 3D, the loot could be physical objects that sit in
-rooms and have to be carried out.
+### 3. How does casing work?
+Proposed:
 
-### 7. Who lives there?
+- Photos are kept, so you can plan from them later. They show the house as it was, and the owner may
+  have moved things since.
+- Curtains and blinds block the view. Windows are a trade: light and looks against being watched.
+- Drones are loud and have a short battery. They are the way to see into upper floors.
+- There is a limit on how long one person can hang around a house.
+
+- The owner can answer back without a fight: close the blinds, turn on the porch light or sprinklers,
+  or build a decoy while being watched and change it later.
+
+### 4. How does carrying loot work?
+Proposed:
+
+| Size | Examples | Carrying it |
+| --- | --- | --- |
+| Small | Jewelry, cash, watches | Goes in a pocket |
+| Medium | VCR, stereo, game console | One hand, so no tool in that hand |
+| Big | TV, large painting, safe | Both hands; slow, and no jumping |
+
+Also proposed: a vault still exists, for cash, as the big score deep in the house. Loot counts as
+stolen only once it leaves the house. If the burglar dies, it stays.
+
+### 5. Who lives there?
 The original has a wife and two children who can be killed. It was its most argued-over feature.
 
-### 8. What does a break-in show you?
-A replay from anywhere, as in the original, or only what your cameras could see? The second makes
-camera placement, blind spots and camera-smashing part of the game.
+### 6. How do cameras work?
+Can they be blinded or have their power cut, as well as smashed? Do they turn, see in the dark, or
+record sound? What does the log leave out, so that cameras are still worth buying? How long are
+tapes kept?
 
-### 9. Building
-Free placement, or a grid? One floor or several? How big?
+### 7. Floating floors
+Can a floor hang in the air? Proposed: no, every floor tile needs a wall or another floor touching
+it, but there is no real structural physics.
+
+### 8. How far can you jump?
+Proposed: a running jump clears one tile but never two, and a jump gets you about 0.8 units up. One
+tile of pit or electric floor is then a test of nerve, and two tiles in a row is a real barrier that
+needs a tool. Landing could make noise, so jumping has a cost.
+
+### 9. Pits on upper floors
+Does a hole upstairs drop the robber into the room below, alive, or is it deadly like a ground-floor
+pit?

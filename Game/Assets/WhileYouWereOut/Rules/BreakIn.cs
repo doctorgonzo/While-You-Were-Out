@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera }
+
+    [Flags]
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16 }
+
+    public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3; }
+
+    public struct EntityState
+    {
+        public Vector3 Position;
+        public float Yaw, Pitch;
+        public int State; // RobberFlags, LootState, or 0/1 for open, smashed, pressed, live
+    }
+
+    public readonly struct EntityInfo
+    {
+        public readonly EntityKind Kind;
+        public readonly int Index; // into the matching list in the layout
+        public EntityInfo(EntityKind kind, int index) { Kind = kind; Index = index; }
+    }
+
+    public readonly struct LogLine
+    {
+        public readonly float Time;
+        public readonly string Text;
+        public LogLine(float time, string text) { Time = time; Text = text; }
+    }
+
+    public enum Outcome { InProgress, Escaped, Died }
+
+    /// <summary>
+    /// One break-in, and the only place that decides what happens in it. It knows nothing about Unity,
+    /// so it can move to a server unchanged. The game reports where the robber is and what they are
+    /// trying to do; every Try method checks the attempt and returns false if it isn't allowed.
+    /// </summary>
+    public sealed class BreakIn
+    {
+        public const float Reach = 2.7f;
+        public const float VanReach = 4f;
+        public const float EyeHeight = 1.65f;
+
+        /// <summary>How much of a live tile's rim is safe, so a landing that looks clear is clear.</summary>
+        public const float ElectricRim = 0.15f;
+
+        public readonly HouseLayout House;
+        public readonly EntityInfo[] Entities;
+        public readonly EntityState[] States;
+        public readonly List<LogLine> Log = new List<LogLine>();
+        public readonly List<Edge> Doors, Windows;
+
+        public float Time { get; private set; }
+        public Outcome Outcome { get; private set; }
+        public string CauseOfDeath { get; private set; }
+        public bool Over => Outcome != Outcome.InProgress;
+
+        /// <summary>Index of the loot in hand, or -1.</summary>
+        public int Held { get; private set; } = -1;
+
+        readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
+        bool _noticedInside;
+
+        public BreakIn(HouseLayout house)
+        {
+            House = house;
+            Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor).ToList();
+            Windows = house.Edges.Where(e => e.Kind == EdgeKind.Window).ToList();
+
+            var infos = new List<EntityInfo>();
+            var states = new List<EntityState>();
+            void Add(EntityKind kind, int index, Vector3 position)
+            {
+                _ids[(kind, index)] = infos.Count;
+                infos.Add(new EntityInfo(kind, index));
+                states.Add(new EntityState { Position = position });
+            }
+
+            Add(EntityKind.Robber, 0, house.Start);
+            for (int i = 0; i < house.Loot.Count; i++) Add(EntityKind.Loot, i, house.Loot[i].Position);
+            for (int i = 0; i < Doors.Count; i++) Add(EntityKind.Door, i, Doors[i].Center + Vector3.UnitY);
+            for (int i = 0; i < Windows.Count; i++) Add(EntityKind.Window, i, Windows[i].Center + Vector3.UnitY * 1.5f);
+            for (int i = 0; i < house.Plates.Count; i++) Add(EntityKind.Plate, i, house.Plates[i].Center);
+            for (int i = 0; i < house.ElectricFloors.Count; i++) Add(EntityKind.ElectricFloor, i, house.ElectricFloors[i].Center);
+            for (int i = 0; i < house.Cameras.Count; i++) Add(EntityKind.Camera, i, house.Cameras[i].Position);
+
+            Entities = infos.ToArray();
+            States = states.ToArray();
+        }
+
+        public int Id(EntityKind kind, int index) => _ids[(kind, index)];
+        public int StateOf(EntityKind kind, int index) => States[Id(kind, index)].State;
+
+        public bool HasBothHandsFull => Held >= 0 && House.Loot[Held].Size == LootSize.Big;
+        public bool CanJump => !HasBothHandsFull;
+        public bool CanSwing => !HasBothHandsFull;
+
+        /// <summary>What has left the house for good, plus what would if the robber drove off now.</summary>
+        public IEnumerable<LootDef> Stolen =>
+            House.Loot.Where((_, i) => IsStolen(StateOf(EntityKind.Loot, i)));
+
+        bool IsStolen(int state) =>
+            state == LootState.InVan ||
+            Outcome != Outcome.Died && (state == LootState.Held || state == LootState.Pocketed);
+
+        public int StolenValue => Stolen.Sum(l => l.Value);
+
+        /// <summary>Reports where the robber is now. Traps go off from here.</summary>
+        public void MoveRobber(Vector3 position, float yaw, float pitch, RobberFlags flags, float dt)
+        {
+            if (Over) return;
+            Time += dt;
+
+            States[0] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags };
+            if (Held >= 0) CarryHeld(yaw);
+
+            bool onFloor = (flags & RobberFlags.Airborne) == 0 && Math.Abs(position.Y) < 0.1f;
+
+            if (!_noticedInside && onFloor && House.IsInside(position))
+            {
+                _noticedInside = true;
+                Write("Movement inside");
+            }
+
+            if (onFloor)
+            {
+                for (int i = 0; i < House.Plates.Count; i++)
+                    if (House.Plates[i].Contains(position))
+                        Press(i);
+
+                for (int i = 0; i < House.ElectricFloors.Count; i++)
+                    if (StateOf(EntityKind.ElectricFloor, i) == 1 && House.ElectricFloors[i].Contains(position, ElectricRim))
+                    {
+                        Die("Electrocuted", "Electric floor hit someone");
+                        return;
+                    }
+            }
+
+            if (position.Y < -2f)
+                Die("Fell in the pit", "Pit triggered");
+        }
+
+        public bool TryUseDoor(int door)
+        {
+            if (Over || !InReach(EntityKind.Door, door)) return false;
+            bool open = StateOf(EntityKind.Door, door) == 0;
+            Set(EntityKind.Door, door, open ? 1 : 0);
+            Write(open ? "Front door opened" : "Front door closed");
+            return true;
+        }
+
+        public bool TrySmashWindow(int window)
+        {
+            if (Over || !CanSwing || StateOf(EntityKind.Window, window) == 1 || !InReach(EntityKind.Window, window)) return false;
+            Set(EntityKind.Window, window, 1);
+            Write("Window broken");
+            return true;
+        }
+
+        public bool CanClimb(int window) =>
+            !Over && Held < 0 && StateOf(EntityKind.Window, window) == 1 && InReach(EntityKind.Window, window);
+
+        public bool TrySmashCamera(int camera)
+        {
+            if (Over || !CanSwing || !House.Cameras[camera].Smashable) return false;
+            if (StateOf(EntityKind.Camera, camera) == 1 || !InReach(EntityKind.Camera, camera)) return false;
+            Set(EntityKind.Camera, camera, 1);
+            Write($"Lost signal: {House.Cameras[camera].Name} camera");
+            return true;
+        }
+
+        public bool CanTake(int loot)
+        {
+            if (Over || StateOf(EntityKind.Loot, loot) != LootState.Loose || !InReach(EntityKind.Loot, loot)) return false;
+            return House.Loot[loot].Size == LootSize.Small || Held < 0;
+        }
+
+        public bool TryTake(int loot)
+        {
+            if (!CanTake(loot)) return false;
+            if (House.Loot[loot].Size == LootSize.Small)
+            {
+                Set(EntityKind.Loot, loot, LootState.Pocketed);
+            }
+            else
+            {
+                Held = loot;
+                Set(EntityKind.Loot, loot, LootState.Held);
+                CarryHeld(States[0].Yaw);
+            }
+            return true;
+        }
+
+        /// <summary>Puts down or tosses what's in hand. The game works out where it lands.</summary>
+        public bool TryDrop(Vector3 landing, float yaw)
+        {
+            if (Over || Held < 0 || Flat(landing - States[0].Position).Length() > 2.2f) return false;
+            int id = Id(EntityKind.Loot, Held);
+            States[id] = new EntityState { Position = landing, Yaw = yaw, State = LootState.Loose };
+            Held = -1;
+            return true;
+        }
+
+        public bool NearVan => Flat(House.Van - States[0].Position).Length() < VanReach;
+
+        public bool TryLoadVan()
+        {
+            if (Over || Held < 0 || !NearVan) return false;
+            Set(EntityKind.Loot, Held, LootState.InVan);
+            Held = -1;
+            return true;
+        }
+
+        public bool TryDriveOff()
+        {
+            if (Over || !NearVan) return false;
+            Outcome = Outcome.Escaped;
+            return true;
+        }
+
+        void Press(int plate)
+        {
+            if (StateOf(EntityKind.Plate, plate) == 1) return;
+            Set(EntityKind.Plate, plate, 1);
+            for (int i = 0; i < House.ElectricFloors.Count; i++)
+                Set(EntityKind.ElectricFloor, i, 1);
+            Write("Pressure plate stepped on. Electric floor live");
+        }
+
+        void Die(string cause, string log)
+        {
+            Outcome = Outcome.Died;
+            CauseOfDeath = cause;
+            States[0].State |= (int)RobberFlags.Dead;
+            Write(log);
+        }
+
+        void CarryHeld(float yaw)
+        {
+            var radians = yaw * MathF.PI / 180f;
+            var forward = new Vector3(MathF.Sin(radians), 0, MathF.Cos(radians));
+            var right = new Vector3(forward.Z, 0, -forward.X);
+            bool big = House.Loot[Held].Size == LootSize.Big;
+            var offset = big ? forward * 0.55f + Vector3.UnitY * 0.9f : forward * 0.3f - right * 0.35f + Vector3.UnitY * 0.85f;
+            int id = Id(EntityKind.Loot, Held);
+            States[id].Position = States[0].Position + offset;
+            States[id].Yaw = yaw;
+        }
+
+        bool InReach(EntityKind kind, int index)
+        {
+            var eye = States[0].Position + Vector3.UnitY * EyeHeight;
+            return (States[Id(kind, index)].Position - eye).Length() <= Reach;
+        }
+
+        void Set(EntityKind kind, int index, int state) => States[Id(kind, index)].State = state;
+        void Write(string text) => Log.Add(new LogLine(Time, text));
+        static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0, v.Z);
+
+        /// <summary>Break-ins start at 2:14 AM on the house's clock.</summary>
+        public static string Clock(float time)
+        {
+            int total = 14 * 60 + (int)time;
+            return $"{2 + total / 3600}:{total / 60 % 60:00}:{total % 60:00} AM";
+        }
+    }
+}

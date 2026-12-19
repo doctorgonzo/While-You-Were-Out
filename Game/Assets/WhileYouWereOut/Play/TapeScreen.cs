@@ -1,0 +1,267 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// What the owner comes home to: the tapes, the alarm log, and a list of what's gone. It is given
+    /// only the tapes and the log, never the full recording.
+    /// </summary>
+    public sealed class TapeScreen : MonoBehaviour
+    {
+        const int PictureWidth = 800, PictureHeight = 600;
+
+        HouseView _view;
+        HouseLayout _house;
+        EntityState[] _before;
+        List<Tape> _tapes;
+        List<LogLine> _log;
+        List<LootDef> _stolen;
+        string _headline;
+        Camera _camera;
+        RenderTexture _raw, _picture;
+        Material _cctv;
+        Texture2D[] _activity;
+        int _tape, _shown = -1;
+        float _time, _speed = 1;
+        Rect _bar;
+
+        public bool Playing = true;
+        public bool WantsAnotherGo { get; private set; }
+        public int Selected => _tape;
+        public IReadOnlyList<Tape> Tapes => _tapes;
+
+        public static TapeScreen Open(HouseView view, HouseLayout house, EntityState[] before,
+            List<Tape> tapes, List<LogLine> log, List<LootDef> stolen, string headline)
+        {
+            var screen = new GameObject("Tape screen").AddComponent<TapeScreen>();
+            screen._view = view;
+            screen._house = house;
+            screen._before = before;
+            screen._tapes = tapes;
+            screen._log = log;
+            screen._stolen = stolen;
+            screen._headline = headline;
+            screen.Setup();
+            return screen;
+        }
+
+        void Setup()
+        {
+            _raw = new RenderTexture(PictureWidth, PictureHeight, 24);
+            _picture = new RenderTexture(PictureWidth, PictureHeight, 0);
+            _cctv = new Material(Resources.Load<Shader>("Prototype/Cctv"));
+            _camera = new GameObject("Security camera").AddComponent<Camera>();
+            _camera.transform.SetParent(transform, false);
+            _camera.targetTexture = _raw;
+            _camera.nearClipPlane = 0.2f;
+            _camera.farClipPlane = 40;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+            _activity = _tapes.Select(DrawActivity).ToArray();
+
+            // Start on the camera that saw the most, just before anything happens.
+            int best = 0;
+            for (int i = 1; i < _tapes.Count; i++)
+                if (Sightings(i) > Sightings(best)) best = i;
+            Select(best);
+            Seek(FirstSighting(0) - 1);
+        }
+
+        int Sightings(int tape) => _tapes[tape].Frames.Count(f => f.SawRobber);
+
+        /// <summary>A strip showing when the burglar was on camera, and when the signal was gone.</summary>
+        static Texture2D DrawActivity(Tape tape)
+        {
+            var strip = new Texture2D(400, 1) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var colors = Enumerable.Repeat(new Color(0.25f, 0.26f, 0.25f), strip.width).ToArray();
+            foreach (var frame in tape.Frames)
+            {
+                int x = Mathf.Min(strip.width - 1, (int)(frame.Time / Mathf.Max(0.01f, tape.Length) * strip.width));
+                if (!frame.Signal) colors[x] = new Color(0.45f, 0.12f, 0.1f);
+                else if (frame.SawRobber) colors[x] = Gui.Accent;
+            }
+            strip.SetPixels(colors);
+            strip.Apply();
+            return strip;
+        }
+
+        public void Select(int tape)
+        {
+            _tape = tape;
+            var def = _house.Cameras[_tapes[tape].Camera];
+            _camera.transform.SetPositionAndRotation(def.Position.ToUnity(), Quaternion.LookRotation((def.LookAt - def.Position).ToUnity()));
+            _camera.fieldOfView = def.FieldOfView;
+            _camera.aspect = Surveillance.Aspect;
+            _cctv.SetFloat("_Gain", _house.IsInside(def.Position) ? 1.3f : 4); // night mode outdoors
+            _shown = -1;
+            Show();
+        }
+
+        public void Seek(float time)
+        {
+            _time = Mathf.Clamp(time, 0, _tapes[_tape].Length);
+            Show();
+        }
+
+        /// <summary>The next time the burglar walks into shot, or the end.</summary>
+        float FirstSighting(float after)
+        {
+            var frames = _tapes[_tape].Frames;
+            for (int i = 1; i < frames.Count; i++)
+                if (frames[i].Time > after && frames[i].SawRobber && !frames[i - 1].SawRobber)
+                    return frames[i].Time;
+            return after <= 0 ? 0 : _tapes[_tape].Length;
+        }
+
+        int FrameAt(float time)
+        {
+            var frames = _tapes[_tape].Frames;
+            int low = 0, high = frames.Count - 1;
+            while (low < high)
+            {
+                int mid = (low + high + 1) / 2;
+                if (frames[mid].Time <= time) low = mid;
+                else high = mid - 1;
+            }
+            return low;
+        }
+
+        /// <summary>Puts the house as this camera last saw it. Things it never saw move stay put.</summary>
+        void Show()
+        {
+            var frames = _tapes[_tape].Frames;
+            int target = FrameAt(_time);
+            bool jumped = target < _shown || _shown < 0 || target > _shown + 30;
+            if (target < _shown || _shown < 0)
+            {
+                _view.Show(_before);
+                _shown = -1;
+            }
+            for (int i = _shown + 1; i <= target; i++)
+                foreach (var seen in frames[i].Seen)
+                    _view.Show(seen.Entity, seen.State);
+            _shown = target;
+            _view.Robber.gameObject.SetActive(frames[target].SawRobber);
+            if (jumped) _view.Settle();
+        }
+
+        void Update()
+        {
+            ReadControls();
+            if (Playing)
+            {
+                float length = _tapes[_tape].Length;
+                _time = Mathf.Min(_time + Time.deltaTime * _speed, length);
+                if (_time >= length) Playing = false;
+            }
+            Show();
+            _cctv.SetFloat("_Static", _tapes[_tape].Frames[_shown].Signal ? 0 : 1);
+            _cctv.SetFloat("_Clock", Time.unscaledTime);
+            Graphics.Blit(_raw, _picture, _cctv);
+        }
+
+        void ReadControls()
+        {
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            if (keys == null) return;
+            if (keys.digit1Key.wasPressedThisFrame) Select(0);
+            if (keys.digit2Key.wasPressedThisFrame && _tapes.Count > 1) Select(1);
+            if (keys.digit3Key.wasPressedThisFrame && _tapes.Count > 2) Select(2);
+            if (keys.spaceKey.wasPressedThisFrame)
+            {
+                if (_time >= _tapes[_tape].Length) Seek(0);
+                Playing = !Playing;
+            }
+            if (keys.leftArrowKey.wasPressedThisFrame) Seek(_time - 3);
+            if (keys.rightArrowKey.wasPressedThisFrame) Seek(_time + 3);
+            if (keys.nKey.wasPressedThisFrame)
+            {
+                Seek(FirstSighting(_time + 0.6f) - 0.5f);
+                Playing = true;
+            }
+            _speed = keys.leftShiftKey.isPressed ? 4 : 1;
+            if (keys.rKey.wasPressedThisFrame) WantsAnotherGo = true;
+
+            if (mouse == null || !mouse.leftButton.isPressed) return;
+            var p = Gui.Pointer;
+            if (_bar.Contains(p)) Seek((p.x - _bar.x) / _bar.width * _tapes[_tape].Length);
+            if (!mouse.leftButton.wasPressedThisFrame) return;
+            for (int i = 0; i < _tapes.Count; i++)
+                if (TabAt(i).Contains(p)) Select(i);
+        }
+
+        static Rect Picture => new Rect(30, 80, 680, 510);
+        static Rect TabAt(int i) => new Rect(Picture.x + i * 172, 40, 166, 30);
+
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Gui.Begin();
+            Gui.Fill(new Rect(0, 0, Gui.Width, 720), new Color(0.07f, 0.07f, 0.08f));
+            var tape = _tapes[_tape];
+
+            for (int i = 0; i < _tapes.Count; i++)
+            {
+                var tab = TabAt(i);
+                Gui.Fill(tab, i == _tape ? new Color(0.55f, 0.36f, 0.08f) : new Color(0.2f, 0.2f, 0.2f));
+                Gui.Text(tab, $"{i + 1}  {_tapes[i].Name}", 16, i == _tape ? Color.white : Gui.Dim, TextAnchor.MiddleCenter, true);
+            }
+
+            GUI.DrawTexture(Picture, _picture);
+            if (!tape.Frames[_shown].Signal) Gui.Text(Picture, "NO SIGNAL", 44, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(Picture.x + 14, Picture.y + 10, 400, 30), tape.Name.ToUpperInvariant(), 20, Gui.Ink, bold: true);
+            Gui.Text(new Rect(Picture.xMax - 214, Picture.y + 10, 200, 30), BreakIn.Clock(_time), 20, Gui.Ink, TextAnchor.UpperRight, true);
+
+            _bar = new Rect(Picture.x, Picture.yMax + 12, Picture.width, 20);
+            GUI.DrawTexture(_bar, _activity[_tape]);
+            float length = Mathf.Max(0.01f, tape.Length);
+            Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
+            Gui.Text(new Rect(_bar.x, _bar.yMax + 10, 700, 24),
+                "1-3 camera    Space play    Arrows skip    N next sighting    Shift fast", 15, Gui.Dim);
+
+            float x = Picture.xMax + 36, w = Gui.Width - x - 24, y = 40;
+            Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
+            y += 36;
+            Gui.Text(new Rect(x, y, w, 26), _headline, 17, Gui.Accent);
+            y += 44;
+
+            Gui.Text(new Rect(x, y, w, 24), "MISSING", 14, Gui.Dim, bold: true);
+            y += 22;
+            if (_stolen.Count == 0)
+            {
+                Gui.Text(new Rect(x, y, w, 24), "Nothing", 17, Gui.Ink);
+                y += 22;
+            }
+            foreach (var loot in _stolen)
+            {
+                Gui.Text(new Rect(x, y, w, 24), loot.Name, 17, Gui.Ink);
+                Gui.Text(new Rect(x, y, w, 24), $"${loot.Value:n0}", 17, Gui.Bad, TextAnchor.UpperRight);
+                y += 22;
+            }
+            y += 22;
+
+            Gui.Text(new Rect(x, y, w, 24), "ALARM LOG", 14, Gui.Dim, bold: true);
+            y += 22;
+            foreach (var line in _log)
+            {
+                if (y > 630) break;
+                bool past = line.Time <= _time;
+                Gui.Text(new Rect(x, y, w, 20), BreakIn.Clock(line.Time), 13, Gui.Dim);
+                Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, past ? Gui.Ink : Gui.Dim);
+                y += 19;
+            }
+            Gui.Text(new Rect(x, 664, w, 30), "R  Rob it again", 19, Gui.Accent, bold: true);
+        }
+
+        void OnDestroy()
+        {
+            if (_raw) _raw.Release();
+            if (_picture) _picture.Release();
+        }
+    }
+}
