@@ -4,14 +4,15 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief is open in each list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md), then [art brief 7](briefs/art-07-2026-12-19.md), then [art brief 8](briefs/art-08-2026-12-19.md), then [art brief 11](briefs/art-11-2026-12-19.md). Skip 9 and 10.
+- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md), then [art brief 7](briefs/art-07-2026-12-19.md), then [art brief 8](briefs/art-08-2026-12-19.md), then [art brief 11](briefs/art-11-2026-12-19.md), then [art brief 12](briefs/art-12-2026-12-19.md). Skip 9 and 10.
   **Before making any icons, read part 1 of brief 7:** most of the tool icons aren't needed any more.
-- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md).
+- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md), then [sound brief 7](briefs/sound-07-2026-12-19.md).
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 12](briefs/art-12-2026-12-19.md) | 2026-12-19 | **Open**, after 11 | Window blinds, and water on a camera lens |
 | [Art 11](briefs/art-11-2026-12-19.md) | 2026-12-19 | **Open**, after 8 | An animation for flying the drone |
 | [Art 10](briefs/art-10-2026-12-19.md) | 2026-12-19 | Replaced by 11 | The same, with a wrong bone name |
 | [Art 9](briefs/art-09-2026-12-19.md) | 2026-12-19 | Replaced by 11 | The same, with a wrong bone name |
@@ -28,6 +29,7 @@ More than one brief is open in each list. Do the lowest number first. They don't
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 7](briefs/sound-07-2026-12-19.md) | 2026-12-19 | **Open**, after 6 | Sprinklers, blinds, someone outside, a soaked camera and drone |
 | [Sound 6](briefs/sound-06-2026-12-19.md) | 2026-12-19 | **Open**, after 5 | The drone |
 | [Sound 5](briefs/sound-05-2026-12-19.md) | 2026-12-19 | **Open**, after 4 | The alarm counting down, police sirens, getting busted, taking photos |
 | [Sound 4](briefs/sound-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A falling piano, paint cans, gas, a motion sensor, a gas mask |
