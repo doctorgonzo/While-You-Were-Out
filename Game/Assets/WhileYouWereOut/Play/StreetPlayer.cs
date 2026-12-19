@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
     public sealed class StreetPlayer : MonoBehaviour
     {
-        public enum Wish { None, Build, Rob }
+        public enum Wish { None, Build, Rob, Tapes }
 
         const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
         const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
@@ -33,6 +33,10 @@ namespace WhileYouWereOut.Play
         public string Prompt { get; private set; }
         public string OtherPrompt { get; private set; }
         public bool Dark { get; set; } = true;
+
+        /// <summary>How many break-ins you haven't watched yet.</summary>
+        public int Unwatched { get; set; }
+        public bool HasTapes { get; set; }
 
         /// <summary>The controls, for tests to drive with instead of a keyboard.</summary>
         public System.Func<RobberInput> Controls;
@@ -160,6 +164,9 @@ namespace WhileYouWereOut.Play
             {
                 Prompt = "Go in and build";
                 if (input.Use) Wants = Wish.Build;
+                if (!HasTapes) return;
+                OtherPrompt = Unwatched > 0 ? "Watch what happened while you were out" : "Watch the last tapes again";
+                if (Wants == Wish.None && input.CrackHeld) Wants = Wish.Tapes;
             }
         }
 

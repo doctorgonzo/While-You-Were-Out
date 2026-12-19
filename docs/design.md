@@ -15,7 +15,11 @@
 - Lots start at 16 x 16 tiles, with five stories at most. Both can grow later.
 - Players can jump.
 - Loot is physical. Your stuff sits around the house, and burglars have to carry it out.
-- Dying on a job costs you what you were carrying: your tools and any loot. Your house survives.
+- Dying on a job costs you what you were carrying, tools and loot both. Your van is impounded with whatever
+  is in it, and the stolen goods go back to the owner. You pay a flat impound fee to get the van back,
+  and a hospital fee of 10% of the cash you have. Your house survives.
+- If you can't afford the impound fee, you owe it, and pay it back with interest.
+- Quitting in the middle of a job is the same as dying.
 - Tapes show only what your cameras saw. Two things make sure you always learn something:
   - Every house has one free camera on the front door that can't be smashed.
   - The alarm panel keeps a plain log of what happened and when, such as "2:14 AM, pit triggered".
@@ -62,7 +66,10 @@ Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
 - The whole street is in view at once, so from the sidewalk the game gets only the outsides of houses,
   plus whatever rooms can be seen into.
 - The server should send the robber only what they could know about. Anything else can be read by a
-  modified client.
+  modified client. So far that covers what's in a safe. The rest of the house, traps included, still goes
+  to the robber's game in one piece when the robbery starts.
+- The server doesn't run Unity. It checks every move against the house's own plan: walls, closed doors,
+  windows, fences, floors, speed and jump height. Furniture doesn't stop anyone as far as it's concerned.
 
 ## Open
 
@@ -75,6 +82,9 @@ Proposed:
 - You are locked out of that house for a while, so nobody can beat a trap by dying at it repeatedly.
 - Tools cost enough that losing a full kit hurts.
 - Dying while testing your own house costs nothing.
+
+Not settled about the fees: how big the impound fee is, how much interest a debt grows by and how often,
+and whether there's a limit to how much you can owe.
 
 Still to solve: someone who has lost all their money and tools needs a way back into the game, and it
 mustn't be something a second account can farm.

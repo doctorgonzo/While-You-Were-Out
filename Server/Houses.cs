@@ -7,20 +7,23 @@ namespace WhileYouWereOut.Server;
 /// Everyone's houses, and the street they're on. An owner gets their whole house. Everyone else gets
 /// only what they could see from outside, until they rob it.
 /// </summary>
-public sealed class Houses(Database database, Accounts accounts, ILogger<Houses> log)
+public sealed class Houses(Database database, Accounts accounts)
 {
-    sealed record Row(long Account, int Lot, string? House, string? Live, string Name);
+    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed);
     readonly ConcurrentDictionary<long, (string live, string outside)> _outsides = new();
-    readonly Lock _claiming = new();
+    readonly Lock _changing = new();
 
-    public sealed record Text(string? House);
+    /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
+    public sealed record Text(string? House, long Robbed);
+
+    // Filled in by Robberies, which knows.
+    public Func<long, bool> IsBeingRobbed = _ => false, IsHome = _ => false;
 
     public void Map(WebApplication app)
     {
-        app.MapGet("/house", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Results.Ok(new Text(Claim(who).House)) : Results.Unauthorized());
+        app.MapGet("/house", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Claim(who) is var row ? Results.Ok(new Text(row.House, row.Robbed)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
-        app.MapPost("/street/{lot:int}/rob", Rob);
     }
 
     IResult Save(HttpRequest request, Text given)
@@ -38,17 +41,22 @@ public sealed class Houses(Database database, Accounts accounts, ILogger<Houses>
         if (HouseRules.Refusal(house) is { } why) return Results.BadRequest(why);
 
         // The game tidies as it goes, so this only changes a house that came from somewhere else.
-        string before = HouseFile.Write(house);
         HouseRules.Tidy(house);
-        if (HouseFile.Write(house) != before) house.Proved = false;
-
-        // Until the server runs break-ins itself, it has to take the game's word that a house was proved.
-        string text = HouseFile.Write(house);
-        bool live = house.Proved && HouseRules.Problems(house).Count == 0;
-        Claim(who);
-        database.Run("UPDATE houses SET house = $house, live = CASE WHEN $goes THEN $house ELSE live END WHERE account = $account", c => c.ExecuteNonQuery(),
-            ("$house", text), ("$goes", live), ("$account", who.Id));
-        return Results.NoContent();
+        lock (_changing)
+        {
+            var row = Claim(who);
+            if (IsBeingRobbed(who.Id) || given.Robbed != row.Robbed) return Results.Conflict();
+            // Proved means it's the same as the house that was. Saying so isn't enough.
+            house.Proved = true;
+            string text = HouseFile.Write(house);
+            if (text != row.Live)
+            {
+                house.Proved = false;
+                text = HouseFile.Write(house);
+            }
+            database.Run("UPDATE houses SET house = $house WHERE account = $account", c => c.ExecuteNonQuery(), ("$house", text), ("$account", who.Id));
+            return Results.Ok(new { house.Proved });
+        }
     }
 
     /// <summary>Every lot that's taken. A neighbor's house is the last one they proved, or nothing if they haven't yet.</summary>
@@ -58,19 +66,43 @@ public sealed class Houses(Database database, Accounts accounts, ILogger<Houses>
         Claim(who);
         var lots = Rows("").Select(row => new
         {
-            row.Lot, row.Name, mine = row.Account == who.Id, house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
+            row.Lot, row.Name, mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
     }
 
-    /// <summary>Hands over the whole house. This goes away once break-ins run on the server.</summary>
-    IResult Rob(HttpRequest request, int lot)
+    public Row Find(Account who) => Claim(who);
+    public Row? OnLot(int lot) => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault();
+
+    /// <summary>The owner has made it through this version, so it's the one that gets robbed from now on.</summary>
+    public void GoLive(long account, string house)
     {
-        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault() is not { Live: not null } row) return Results.BadRequest("There's nothing there to rob.");
-        if (row.Account == who.Id) return Results.BadRequest("That's your own house.");
-        log.LogInformation("Account {Robber} is robbing lot {Lot}", who.Id, lot);
-        return Results.Ok(new Text(row.Live));
+        var proved = HouseFile.Read(house);
+        string unproved = HouseFile.Write(proved);
+        proved.Proved = true;
+        lock (_changing)
+            database.Run("UPDATE houses SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE account = $account", c => c.ExecuteNonQuery(),
+                ("$live", HouseFile.Write(proved)), ("$was", unproved), ("$account", account));
+    }
+
+    /// <summary>Takes what was stolen out of the house, and out of whatever its owner has been building since.</summary>
+    public void Lose(long account, IReadOnlyList<LootDef> stolen)
+    {
+        if (stolen.All(l => l.InVault)) return; // the vault's cash comes back by itself, until there's money in the game
+        string? Without(string? text)
+        {
+            if (text == null) return null;
+            var house = HouseFile.Read(text);
+            // Things in a stolen safe go with it, so the safe has to be last.
+            foreach (var item in stolen.OrderBy(l => l.IsSafe)) house.Lose(item);
+            return HouseFile.Write(house);
+        }
+        lock (_changing)
+        {
+            var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            database.Run("UPDATE houses SET house = $house, live = $live, robbed = robbed + 1 WHERE account = $account", c => c.ExecuteNonQuery(),
+                ("$house", (object?)Without(row.House) ?? DBNull.Value), ("$live", (object?)Without(row.Live) ?? DBNull.Value), ("$account", account));
+        }
     }
 
     string OutsideOf(long account, string live)
@@ -86,7 +118,7 @@ public sealed class Houses(Database database, Accounts accounts, ILogger<Houses>
     {
         Row? Mine() => Rows("WHERE h.account = $account", ("$account", who.Id)).FirstOrDefault();
         if (Mine() is { } mine) return mine;
-        lock (_claiming)
+        lock (_changing)
         {
             var taken = Rows("").Select(r => r.Lot).ToHashSet();
             int lot = 0;
@@ -97,12 +129,12 @@ public sealed class Houses(Database database, Accounts accounts, ILogger<Houses>
     }
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
-        $"SELECT h.account, h.lot, h.house, h.live, a.name FROM houses h JOIN accounts a ON a.id = h.account {where} ORDER BY h.lot", command =>
+        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed FROM houses h JOIN accounts a ON a.id = h.account {where} ORDER BY h.lot", command =>
         {
             using var row = command.ExecuteReader();
             var rows = new List<Row>();
             while (row.Read())
-                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4)));
+                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5)));
             return rows;
         }, values);
 }

@@ -245,7 +245,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Window when _breakIn.CanClimb(info.Index):
                         Prompt = "Climb through";
-                        use = () => StartClimb(_breakIn.Windows[info.Index]);
+                        use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(_breakIn.Windows[info.Index]); };
                         break;
                 }
             }
@@ -324,6 +324,14 @@ namespace WhileYouWereOut.Play
             var landing = transform.position + forward * distance;
             if (Physics.Raycast(landing + Vector3.up * 1.2f, Vector3.down, out var ground, 6, Layers.SightMask)) landing = ground.point;
             if (_breakIn.TryDrop(landing.ToRules(), Yaw)) Sounds.Play("thud", landing);
+        }
+
+        /// <summary>Stands them somewhere else, whatever they were doing.</summary>
+        public void PutBack(Vector3 at)
+        {
+            _climb = -1;
+            _holdTime = _crackTime = 0;
+            _motor.Teleport(at + Vector3.up * 0.02f);
         }
 
         void StartClimb(Edge window)

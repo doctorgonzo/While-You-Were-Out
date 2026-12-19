@@ -1,0 +1,216 @@
+using System;
+using System.Globalization;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// Tells the server everything that happens during a break-in, a few times a second. The game carries on
+    /// without waiting for an answer, and puts things right if the server says it went differently.
+    /// </summary>
+    public sealed class OnlineJob : IDisposable
+    {
+        const float StepTime = 1 / 15f;
+        const int SendEvery = 80, StillHereEvery = 5000, GiveUpAfter = 35;
+
+        readonly Online _online;
+        readonly string _path;
+        readonly StringBuilder _news = new StringBuilder();
+        readonly CancellationTokenSource _closing = new CancellationTokenSource();
+        float _sinceStep;
+        int _flags, _logged, _number;
+
+        public BreakIn Job { get; }
+
+        /// <summary>True once the server has had the last word on how it ended.</summary>
+        public bool Settled { get; private set; }
+
+        /// <summary>The server says the burglar is really here.</summary>
+        public event Action<Vector3> PutBack;
+
+        /// <summary>It turns out what this piece of loot is.</summary>
+        public event Action<int> Revealed;
+
+        public OnlineJob(Online online, string id, BreakIn job)
+        {
+            _online = online;
+            _path = "/robbery/" + id;
+            Job = job;
+            job.Moved = Moved;
+            job.Did = Did;
+            _ = Run();
+        }
+
+        public void Dispose()
+        {
+            Job.Moved = null;
+            Job.Did = null;
+            if (_closing.IsCancellationRequested) return;
+            _closing.Cancel();
+            if (!Settled) _ = Leave();
+        }
+
+        async Task Leave()
+        {
+            try
+            {
+                await _online.Ask(HttpMethod.Delete, _path);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
+            {
+                // The server works it out for itself after a while.
+            }
+        }
+
+        void Moved(float dt)
+        {
+            _sinceStep += dt;
+            int flags = Job.States[0].State;
+            if (_sinceStep < StepTime && flags == _flags && Job.Log.Count == _logged && !Job.Over) return;
+            WriteStep();
+        }
+
+        void WriteStep()
+        {
+            var me = Job.States[0];
+            _flags = me.State;
+            _logged = Job.Log.Count;
+            if (_sinceStep < 0.00001f) return;
+            _news.Append(FormattableString.Invariant($"move {_sinceStep:0.######} {me.Position.X:0.####} {me.Position.Y:0.####} {me.Position.Z:0.####} {me.Yaw:0.#} {me.Pitch:0.#} {me.State}\n"));
+            _sinceStep = 0;
+        }
+
+        void Did(string what)
+        {
+            WriteStep();
+            _news.Append(what).Append('\n');
+        }
+
+        async Task Run()
+        {
+            int quiet = 0;
+            try
+            {
+                while (!Settled)
+                {
+                    await Task.Delay(SendEvery, _closing.Token);
+                    quiet += SendEvery;
+                    if (_news.Length == 0 && quiet < StillHereEvery && !Job.Over) continue;
+                    quiet = 0;
+                    string news = _news.ToString();
+                    _news.Clear();
+                    bool last = Job.Over;
+                    string reply = await Tell(news);
+                    if (_closing.IsCancellationRequested) return;
+                    bool corrected = Read(reply);
+                    if (!last || Settled || corrected) continue;
+                    // The server doesn't think it's over. Being dead isn't something to argue about, but anything else is.
+                    if (Job.Outcome == Outcome.Died)
+                    {
+                        Settled = true;
+                        await Leave();
+                    }
+                    else Job.CorrectRobber(Job.States[0], Job.Held);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The game is closing, or the player left.
+            }
+            catch (Online.Refused e)
+            {
+                Cut(e.Message.TrimEnd('.'));
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                Cut("Lost the connection");
+            }
+            catch (Exception e) when (e is FormatException || e is IndexOutOfRangeException)
+            {
+                Debug.LogException(e);
+                Cut("Lost the connection");
+            }
+        }
+
+        void Cut(string why)
+        {
+            if (_closing.IsCancellationRequested) return;
+            Job.End(Outcome.Died, why);
+            WasCut = true;
+            Settled = true;
+        }
+
+        /// <summary>It ended because the server went away, so nothing was taken.</summary>
+        public bool WasCut { get; private set; }
+
+        /// <summary>Keeps trying for a while. The number lets the server spot something it has already heard.</summary>
+        async Task<string> Tell(string news)
+        {
+            string json = JsonUtility.ToJson(new Report { number = ++_number, text = news });
+            var since = DateTime.UtcNow;
+            while (true)
+            {
+                try
+                {
+                    return JsonUtility.FromJson<Answer>(await _online.Ask(HttpMethod.Post, _path, json)).reply;
+                }
+                catch (Exception e) when (Online.Unreachable(e) && (DateTime.UtcNow - since).TotalSeconds < GiveUpAfter)
+                {
+                    await Task.Delay(500, _closing.Token);
+                }
+            }
+        }
+
+        /// <summary>Returns true if something the game thought happened didn't.</summary>
+        bool Read(string reply)
+        {
+            bool corrected = false;
+            foreach (string line in (reply ?? "").Split('\n'))
+            {
+                var words = line.Split(' ');
+                int Number(int i) => int.Parse(words[i], CultureInfo.InvariantCulture);
+                switch (words[0])
+                {
+                    case "is":
+                        Job.Correct((EntityKind)Number(1), Number(2), StateText.Read(words, 3));
+                        break;
+                    case "checked":
+                        Job.CorrectChecked(Array.ConvertAll(line.Substring(8).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), int.Parse));
+                        break;
+                    case "held":
+                        Job.CorrectRobber(Job.States[0], Number(1));
+                        break;
+                    case "back":
+                        var me = StateText.Read(words, 1);
+                        Job.CorrectRobber(me, Job.Held);
+                        // Everything since then followed from something that didn't happen.
+                        _news.Clear();
+                        _sinceStep = 0;
+                        corrected = true;
+                        PutBack?.Invoke(me.Position.ToUnity());
+                        break;
+                    case "reveal":
+                        Job.Reveal(Number(1), words[2]);
+                        Revealed?.Invoke(Number(1));
+                        break;
+                    case "over":
+                        Enum.TryParse(words[1], out Outcome outcome);
+                        Job.End(outcome, words.Length > 2 && words[2] != "" ? line.Substring(words[0].Length + words[1].Length + 2) : null);
+                        Settled = true;
+                        break;
+                }
+            }
+            return corrected;
+        }
+
+#pragma warning disable 0649 // filled in by JsonUtility
+        [Serializable] sealed class Report { public int number; public string text; }
+        [Serializable] sealed class Answer { public string reply; }
+#pragma warning restore 0649
+    }
+}

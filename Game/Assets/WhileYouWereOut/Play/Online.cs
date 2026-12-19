@@ -58,6 +58,9 @@ namespace WhileYouWereOut.Play
             public Refused(string why) : base(why) { }
         }
 
+        /// <summary>Things have changed on the server since this game last looked.</summary>
+        public sealed class OutOfDate : Exception { }
+
         /// <summary>True for the errors that mean there's no server to talk to right now.</summary>
         public static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
 
@@ -68,6 +71,7 @@ namespace WhileYouWereOut.Play
             string answer = await reply.Content.ReadAsStringAsync();
             if (reply.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("You're not signed in any more. Restart the game to sign in.");
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused(answer.Trim('"'));
+            if (reply.StatusCode == HttpStatusCode.Conflict) throw new OutOfDate();
             reply.EnsureSuccessStatusCode();
             return answer;
         }

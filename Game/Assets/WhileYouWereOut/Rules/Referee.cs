@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// Runs a break-in for the server. The burglar's game says where they went and what they did, one line
+    /// each. This works out whether that was possible, what it led to, and what the cameras saw. If
+    /// something wasn't possible it didn't happen, and the game is told how things really stand.
+    /// </summary>
+    public sealed class Referee
+    {
+        const float Fastest = 4.2f, FastestLoaded = 1.9f, Slack = 0.6f, ClimbTime = 1.2f;
+        const float JumpSpeed = 6.33f, Gravity = 25, HoverTime = 0.4f;
+
+        readonly Solids _solids;
+        readonly TapeDeck _deck;
+        readonly float[] _reachedAt;
+        float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
+        int _climbing = -1;
+
+        public BreakIn Job { get; }
+        public List<Tape> Tapes => _deck.Tapes;
+
+        /// <summary>How many times something impossible was reported.</summary>
+        public int Refusals { get; private set; }
+
+        public Referee(HouseLayout house, bool proving, float startHour)
+        {
+            if (!proving) house.FillSafes(Catalog.EmptySlot);
+            Job = new BreakIn(house, proving) { StartHour = startHour };
+            _solids = new Solids(Job);
+            _deck = new TapeDeck(Job, _solids);
+            _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
+            _airFrom = house.Start.Y;
+        }
+
+        /// <summary>The house as the burglar's game should get it: everything but what's in the safes.</summary>
+        public string HouseForBurglar()
+        {
+            if (Job.Proving) return HouseFile.Write(Job.House);
+            return string.Join("\n", HouseFile.Write(Job.House).Split('\n').Where(l => !l.StartsWith("stored ")));
+        }
+
+        /// <summary>
+        /// Goes through what's been reported, and returns what the game needs to be told. secondsLeft is how
+        /// much time can really have passed since the last report.
+        /// </summary>
+        public string Hear(string report, float secondsLeft)
+        {
+            var reply = new StringBuilder();
+            foreach (var line in report.Split('\n'))
+            {
+                if (line.Length == 0 || Job.Over) continue;
+                bool ok;
+                try
+                {
+                    ok = Hear(line.Split(' '), ref secondsLeft, reply);
+                }
+                catch (Exception e) when (e is FormatException || e is OverflowException || e is IndexOutOfRangeException)
+                {
+                    ok = false;
+                }
+                _deck.Watch();
+                if (ok) continue;
+                // Whatever came after this was based on something that didn't happen.
+                Refusals++;
+                foreach (var (kind, index, id) in Job.Everything())
+                    if (id > 0 && !IsSecret(kind, index)) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+                if (Job.Proving) reply.Append("checked ").Append(string.Join(" ", Enumerable.Range(0, Job.House.Loot.Count).Where(Job.HasChecked))).Append('\n');
+                reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
+                reply.Append("back ").Append(StateText.Write(Job.States[0])).Append('\n');
+                break;
+            }
+            if (Job.Over)
+            {
+                _deck.Finish();
+                foreach (int safe in Job.LockedSafes) Reveal(safe, reply);
+                reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n');
+            }
+            return reply.ToString();
+        }
+
+        /// <summary>The burglar left without driving off, or their game went quiet. Nothing they had goes with them.</summary>
+        public void Abandon()
+        {
+            Job.Abandon();
+            _deck.Finish();
+        }
+
+        bool Hear(string[] words, ref float secondsLeft, StringBuilder reply)
+        {
+            float Number(int i)
+            {
+                float n = float.Parse(words[i], CultureInfo.InvariantCulture);
+                return Math.Abs(n) < 10000 ? n : throw new FormatException(); // also throws for NaN
+            }
+            if (words[0] == "move")
+            {
+                float dt = Number(1);
+                secondsLeft -= dt;
+                return dt > 0 && dt <= 0.3f && secondsLeft >= 0 &&
+                    Move(dt, new Vector3(Number(2), Number(3), Number(4)), Number(5), Number(6), (RobberFlags)int.Parse(words[7]));
+            }
+            int index = words.Length == 2 ? int.Parse(words[1]) : 0;
+            switch (words[0])
+            {
+                case "door": return CanTouch(EntityKind.Door, index) && Job.TryUseDoor(index);
+                case "window": return CanTouch(EntityKind.Window, index) && Job.TrySmashWindow(index);
+                case "camera": return CanTouch(EntityKind.Camera, index) && Job.TrySmashCamera(index);
+                case "check": return CanTouch(EntityKind.Loot, index) && Job.TryCheck(index);
+                case "take": return CanTouch(EntityKind.Loot, index) && WaitedFor(index, Job.House.Loot[index].HoldSeconds) && Job.TryTake(index);
+                case "climb":
+                    if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;
+                    _climbing = index;
+                    _climbEnds = Job.Time + ClimbTime;
+                    return true;
+                case "crack":
+                    if (!CanTouch(EntityKind.Loot, index) || !WaitedFor(index, BreakIn.CrackTime) || !Job.TryCrack(index)) return false;
+                    Reveal(index, reply);
+                    return true;
+                case "drop":
+                    var landing = new Vector3(Number(1), Number(2), Number(3));
+                    var here = Job.States[0].Position;
+                    return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 &&
+                        !_solids.Hides(here + Vector3.UnitY, new Vector3(landing.X, here.Y + 1, landing.Z), true, true) && Job.TryDrop(landing, Number(4));
+                case "load": return Job.TryLoadVan();
+                case "drive": return Job.TryDriveOff();
+                default: return false;
+            }
+        }
+
+        bool Move(float dt, Vector3 to, float yaw, float pitch, RobberFlags flags)
+        {
+            var from = Job.States[0].Position;
+            if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
+
+            // Running speed, with a little saved up for bumps in the connection.
+            _stride = Math.Min(_stride, Slack) + dt * (Job.HasBothHandsFull ? FastestLoaded : Fastest);
+            float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+            if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
+            _stride -= far;
+
+            // Nobody hangs in the air. Someone who says they're up there for longer than a jump lasts is
+            // really on whatever is below them.
+            float support = _solids.Support(new Vector3(to.X, Math.Max(from.Y, to.Y), to.Z));
+            bool indoors = _solids.IsOverHouse(to);
+            float y = Math.Max(to.Y, support - 0.05f);
+            bool air = (flags & RobberFlags.Airborne) != 0;
+            if (_climbing >= 0)
+            {
+                _airFrom = y;
+                _airTime = _hover = 0;
+            }
+            else if (air)
+            {
+                _airTime += dt;
+                float highest = _airFrom + JumpSpeed * _airTime - Gravity / 2 * _airTime * _airTime + 0.4f;
+                if (!indoors && support < 0) highest = Math.Max(highest, -0.03f);
+                if (y > highest)
+                {
+                    y = Math.Max(support, highest);
+                    air = y > support + 0.1f;
+                }
+            }
+            else if (y - support <= Solids.StepUp || !indoors && y < 1.4f) // bushes and bins can be stood on
+            {
+                _airFrom = y;
+                _airTime = _hover = 0;
+            }
+            else if ((_hover += dt) > HoverTime) y = Math.Max(support, y - 2);
+
+            const RobberFlags theirs = RobberFlags.Crouched | RobberFlags.Light | RobberFlags.Swinging;
+            Job.MoveRobber(new Vector3(to.X, y, to.Z), yaw, pitch, flags & theirs | (air || _climbing >= 0 ? RobberFlags.Airborne : 0), dt);
+            for (int i = 0; i < _reachedAt.Length; i++)
+            {
+                var loot = Job.House.Loot[i];
+                if (loot.HoldSeconds <= 0 && !loot.IsSafe) continue;
+                if (!Job.IsInReach(EntityKind.Loot, i)) _reachedAt[i] = -1;
+                else if (_reachedAt[i] < 0) _reachedAt[i] = Job.Time;
+            }
+            return Job.Over || Math.Abs(y - to.Y) < 0.5f;
+        }
+
+        /// <summary>Some things take a while, so they need to have been within reach for that long.</summary>
+        bool WaitedFor(int loot, float seconds) => seconds <= 0 || _reachedAt[loot] >= 0 && Job.Time - _reachedAt[loot] >= seconds * 0.9f;
+
+        /// <summary>True if there isn't a wall or a floor in the way of it.</summary>
+        bool CanTouch(EntityKind kind, int index)
+        {
+            if (!Job.Has(kind, index)) return false;
+            if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe) index = Job.House.Loot.IndexOf(safe);
+            var at = Job.States[Job.Id(kind, index)];
+            var points = new List<Vector3> { at.Position };
+            if (kind == EntityKind.Loot)
+            {
+                var box = Job.House.Loot[index].Box;
+                var ahead = HouseLayout.Facing(at.Yaw);
+                var side = new Vector3(ahead.Z, 0, -ahead.X) * box.X * 0.45f;
+                foreach (float up in new[] { 0.1f, 0.9f })
+                    foreach (float across in new[] { -1f, 0, 1 })
+                        points.Add(at.Position + Vector3.UnitY * box.Y * up + side * across + ahead * (Job.House.Loot[index].OnWall ? 0.1f : 0));
+            }
+            foreach (float eye in new[] { BreakIn.EyeHeight, 0.95f })
+                foreach (var point in points)
+                {
+                    var from = Job.States[0].Position + Vector3.UnitY * eye;
+                    var way = point - from;
+                    float far = way.Length();
+                    if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true)) return true;
+                }
+            return false;
+        }
+
+        /// <summary>Even whether a safe is empty is a secret until it's open.</summary>
+        bool IsSecret(EntityKind kind, int index) =>
+            !Job.Proving && kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe && !Job.IsCracked(Job.House.Loot.IndexOf(safe));
+
+        void Reveal(int safe, StringBuilder reply)
+        {
+            for (int i = 0; i < Job.House.Loot.Count; i++)
+                if (Job.House.Loot[i].Inside == Job.House.Loot[safe])
+                    reply.Append(FormattableString.Invariant($"reveal {i} {Job.House.Loot[i].Id}\n"));
+        }
+    }
+}

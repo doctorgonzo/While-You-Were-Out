@@ -10,6 +10,9 @@ namespace WhileYouWereOut.Rules
     {
         public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[] { Bungalow, TwoStory, DemoHouse.Create, Ranch, Corner };
 
+        /// <summary>Which of them is on a lot. The first five around your own are all different.</summary>
+        public static HouseLayout For(int lot) => All[(lot > 2 ? lot - 1 : lot) % All.Count]();
+
         static HouseLayout Bungalow()
         {
             var h = Start(4, 4, 12, 11);

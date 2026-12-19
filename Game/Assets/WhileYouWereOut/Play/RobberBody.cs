@@ -135,10 +135,10 @@ namespace WhileYouWereOut.Play
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
             if (_crowbar) _crowbar.SetActive((flags & RobberFlags.Carrying) == 0);
 
-            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / Surveillance.Interval, position.y), out var pose)) return;
+            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / TapeDeck.Interval, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
-            Advance(Surveillance.Interval, jumped ? 0 : moved, jumped);
+            Advance(TapeDeck.Interval, jumped ? 0 : moved, jumped);
         }
 
         void Advance(float time, float moved, bool atOnce)

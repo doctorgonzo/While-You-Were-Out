@@ -34,6 +34,7 @@ namespace WhileYouWereOut.Play
         readonly string _unsentPath;
         readonly CancellationTokenSource _closing = new CancellationTokenSource();
         string _unsent;
+        long _robbed; // how often the server said it had been, when we last got the house
         bool _hurry;
         Task _sending = Task.CompletedTask;
 
@@ -41,6 +42,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Why the latest changes aren't on the server, or null if all is well.</summary>
         public string Trouble { get; private set; }
+        /// <summary>The house was robbed while changes were being made, so the changes had to go.</summary>
+        public bool Overtaken { get; private set; }
+
         public bool Saving => _unsent != null || !_sending.IsCompleted;
 
         /// <summary>How far ahead the server's clock is.</summary>
@@ -65,7 +69,10 @@ namespace WhileYouWereOut.Play
             {
                 try
                 {
-                    Save(HouseFile.Read(File.ReadAllText(_unsentPath)));
+                    // The first line is how often it had been robbed. Older versions didn't write it.
+                    var lines = File.ReadAllText(_unsentPath).Split(new[] { '\n' }, 2);
+                    bool counted = long.TryParse(lines[0], out _robbed);
+                    Save(HouseFile.Read(counted ? lines[1] : string.Join("\n", lines)));
                     return;
                 }
                 catch (Exception e) when (e is FormatException || e is OverflowException || e is IOException)
@@ -75,16 +82,17 @@ namespace WhileYouWereOut.Play
                     File.Delete(_unsentPath);
                 }
             }
-            string text = JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Get, "/house")).house;
-            if (string.IsNullOrEmpty(text)) Save(Builder.Current());
-            else House = HouseFile.Read(text);
+            var found = JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Get, "/house"));
+            _robbed = found.robbed;
+            if (string.IsNullOrEmpty(found.house)) Save(Builder.Current());
+            else House = HouseFile.Read(found.house);
         }
 
         public void Save(HouseLayout house)
         {
             House = house;
             _unsent = HouseFile.Write(house);
-            File.WriteAllText(_unsentPath, _unsent);
+            File.WriteAllText(_unsentPath, _robbed + "\n" + _unsent);
             if (_sending.IsCompleted) _sending = Send();
         }
 
@@ -100,9 +108,21 @@ namespace WhileYouWereOut.Play
                     _unsent = null;
                     try
                     {
-                        await _online.Ask(HttpMethod.Put, "/house", JsonUtility.ToJson(new HouseText { house = text }));
+                        string answer = await _online.Ask(HttpMethod.Put, "/house", JsonUtility.ToJson(new HouseText { house = text, robbed = _robbed }));
                         Trouble = null;
+                        // Only the server can say a house has been proved.
+                        if (_unsent == null) House.Proved = JsonUtility.FromJson<SavedText>(answer).proved;
                         if (_unsent == null) File.Delete(_unsentPath);
+                    }
+                    catch (Online.OutOfDate)
+                    {
+                        _unsent = null;
+                        if (File.Exists(_unsentPath))
+                        {
+                            File.Copy(_unsentPath, _unsentPath + ".overtaken", true);
+                            File.Delete(_unsentPath);
+                        }
+                        Overtaken = true;
                     }
                     catch (Online.Refused e)
                     {
@@ -129,7 +149,7 @@ namespace WhileYouWereOut.Play
             _hurry = true;
             try
             {
-                while (Saving && Trouble == null) await Task.Delay(30, _closing.Token);
+                while (Saving && Trouble == null && !Overtaken) await Task.Delay(30, _closing.Token);
             }
             finally
             {
@@ -140,8 +160,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Who lives where, as of now. Loads your own house first if it hasn't been.</summary>
         public async Task<StreetPlan> FindStreet()
         {
-            if (House == null) await Load();
-            await Flush();
+            await Refresh();
             var found = JsonUtility.FromJson<StreetText>(await _online.Ask(HttpMethod.Get, "/street"));
             Ahead = DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow;
             var plan = new StreetPlan();
@@ -157,12 +176,94 @@ namespace WhileYouWereOut.Play
             return plan;
         }
 
-        /// <summary>The whole of somebody's house, to rob it.</summary>
-        public async Task<HouseLayout> Rob(int lot) =>
-            HouseFile.Read(JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob")).house);
+        /// <summary>Sends any changes, then gets the house as it is now.</summary>
+        public async Task Refresh()
+        {
+            if (House != null || File.Exists(_unsentPath))
+            {
+                if (House == null) await Load();
+                await Flush();
+            }
+            // Changes the server won't take are kept, so there's a chance to fix them.
+            if (Trouble == null || Overtaken) await Load();
+            Overtaken = false;
+            await Flush();
+        }
+
+        /// <summary>Says whether you're in. Nobody can break in while you are, and you can't go in while somebody is.</summary>
+        public async Task<(bool burglar, bool robbed)> SayHome(bool home)
+        {
+            var answer = JsonUtility.FromJson<HomeText>(await _online.Ask(HttpMethod.Post, "/home", JsonUtility.ToJson(new AtHome { home = home })));
+            return (answer.burglar, answer.robbed != _robbed);
+        }
+
+        /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
+        public async Task<(string id, float hour, HouseLayout house)> Rob(int lot)
+        {
+            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob"));
+            var house = HouseFile.Read(job.house);
+            house.FillSafes(Catalog.UnknownSlot);
+            return (job.id, job.hour, house);
+        }
+
+        /// <summary>Starts proving your own house, as the server has it.</summary>
+        public async Task<(string id, HouseLayout house)> Prove()
+        {
+            await Flush();
+            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, "/prove"));
+            return (job.id, HouseFile.Read(job.house));
+        }
+
+        public OnlineJob Follow(string id, BreakIn job) => new OnlineJob(_online, id, job);
+
+        /// <summary>One break-in at your house, as far as your cameras and your alarm can tell.</summary>
+        public sealed class Recorded
+        {
+            public HouseLayout House;
+            public float Hour;
+            public string Headline;
+            public List<Tape> Tapes;
+            public readonly List<LogLine> Log = new List<LogLine>();
+            public readonly List<LootDef> Stolen = new List<LootDef>();
+        }
+
+        /// <summary>Break-ins at your house, newest first.</summary>
+        public async Task<List<(long id, bool seen)>> ListTapes()
+        {
+            var found = new List<(long, bool)>();
+            foreach (var tape in JsonUtility.FromJson<TapeList>(await _online.Ask(HttpMethod.Get, "/tapes")).tapes) found.Add((tape.id, tape.seen));
+            return found;
+        }
+
+        public async Task<Recorded> Watch(long id)
+        {
+            var found = JsonUtility.FromJson<TapeText>(await _online.Ask(HttpMethod.Get, "/tapes/" + id));
+            var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Tapes = Tape.Read(found.tapes) };
+            recorded.House.FillSafes(Catalog.EmptySlot); // numbered the way the server numbers things
+            foreach (string line in found.log.Split('\n'))
+            {
+                var words = line.Split(new[] { ' ' }, 2);
+                if (words.Length == 2) recorded.Log.Add(new LogLine(float.Parse(words[0], System.Globalization.CultureInfo.InvariantCulture), words[1]));
+            }
+            foreach (string line in found.stolen.Split('\n'))
+            {
+                var words = line.Split(new[] { ' ' }, 2);
+                if (words.Length == 2) recorded.Stolen.Add(new LootDef { Value = int.Parse(words[0]), Name = words[1] });
+            }
+            bool died = found.outcome == nameof(Outcome.Died) && !found.log.Contains("has gone");
+            recorded.Headline = died ? "Your house got one." : recorded.Stolen.Count > 0 ? "Someone's been here." : "Someone had a look around.";
+            return recorded;
+        }
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class HouseText { public string house; }
+        [Serializable] sealed class HouseText { public string house; public long robbed; }
+        [Serializable] sealed class SavedText { public bool proved; }
+        [Serializable] sealed class AtHome { public bool home; }
+        [Serializable] sealed class HomeText { public bool burglar; public long robbed; }
+        [Serializable] sealed class JobText { public string id, house; public float hour; }
+        [Serializable] sealed class TapeEntry { public long id; public bool seen; }
+        [Serializable] sealed class TapeList { public TapeEntry[] tapes; }
+        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes; public float hour; }
         [Serializable] sealed class LotText { public int lot; public string name, house; public bool mine; }
         [Serializable] sealed class StreetText { public long time; public LotText[] lots; }
 #pragma warning restore 0649

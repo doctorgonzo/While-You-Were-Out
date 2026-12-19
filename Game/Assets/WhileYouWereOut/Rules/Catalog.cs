@@ -12,6 +12,9 @@ namespace WhileYouWereOut.Rules
     public sealed class Catalog
     {
         public const string Vault = "vault", Safe = "safe";
+
+        /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
+        public const string EmptySlot = "empty", UnknownSlot = "unknown";
         const string Kitchen = "Kitchen and bath", Decor = "Decor";
 
         public readonly string Id, Name;

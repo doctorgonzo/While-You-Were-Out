@@ -48,6 +48,9 @@ namespace WhileYouWereOut.Play
         public IReadOnlyList<Lot> Lots => _lots;
         public Lot Mine { get; private set; }
 
+        /// <summary>What the server calls it.</summary>
+        public int NumberOf(Lot lot) => _lots.IndexOf(lot);
+
         /// <summary>How far the street is turned at the moment.</summary>
         public float Turn => transform.eulerAngles.y;
 
@@ -58,7 +61,6 @@ namespace WhileYouWereOut.Play
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
             street.BuildGround();
-            var others = StandIns.All;
             for (int i = 0; i < street._perSide * 2; i++)
             {
                 bool north = i % 2 == 0, isMine = i == myLot;
@@ -70,7 +72,7 @@ namespace WhileYouWereOut.Play
                     Neighbor = neighbor,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob),
                     Number = 100 + along * 4 + (north ? 1 : 2),
-                    House = isMine ? mine : neighbor != null ? neighbor.House : others[(i > 2 ? i - 1 : i) % others.Count](),
+                    House = isMine ? mine : neighbor != null ? neighbor.House : StandIns.For(i),
                     Yaw = north ? 0 : 180,
                     At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
                         : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),

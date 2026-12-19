@@ -3,6 +3,21 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.5: Robbed for real (December 2026)
+
+- Break-ins run on the server when you're signed in. What gets stolen is gone from the owner's house for
+  good. The vault's cash still comes back, until there's money in the game.
+- Come home to the tapes: what your cameras saw, the alarm log and what's missing. They never say who it
+  was. Press R at your front door to watch them.
+- Nobody can rob you while you're building or testing your house. Do nothing for three minutes and it
+  counts as empty. You can't go in while someone's robbing it.
+- The server checks where a burglar goes and what they do. Anything impossible didn't happen, and puts
+  them back where they were. What's in a safe isn't sent until it's been cracked.
+- A house only goes live if the server saw its owner get through it.
+- Dying on a job loses everything you took, including what's already in the van. It all goes back to the owner.
+- Leaving in the middle of a robbery, or losing the connection for too long, leaves everything behind.
+- Online, pausing doesn't stop a robbery, and you get to your house by walking to your front door.
+
 ## 0.2.4: Real neighbors (December 2026)
 
 - Houses live on the server. Sign in and everyone with an account is on the same street, which gets longer

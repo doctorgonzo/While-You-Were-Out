@@ -113,6 +113,15 @@ namespace WhileYouWereOut.Rules
         public bool InVault; // out of sight until the vault is opened
         public LootDef Inside; // the safe it's in, or null
         public bool IsSafe => Id == Catalog.Safe;
+
+        public void Become(Catalog item)
+        {
+            Id = Model = item.Id;
+            Name = item.Name;
+            Size = item.Size;
+            Value = item.Value;
+            Box = item.Box;
+        }
     }
 
     public sealed class CameraDef
@@ -262,6 +271,35 @@ namespace WhileYouWereOut.Rules
             item.Place(this, safe.Position, safe.Yaw);
             Loot[Loot.Count - 1].Inside = safe;
             return true;
+        }
+
+        /// <summary>
+        /// Makes every safe hold as many things as it can, with stand-ins for what isn't there, and puts them
+        /// last. Then everything else has the same number whether or not you know what's in the safes.
+        /// </summary>
+        public void FillSafes(string standIn)
+        {
+            var all = Loot.Where(l => l.Inside == null).ToList();
+            foreach (var safe in all.Where(l => l.IsSafe).ToList())
+            {
+                var stored = StoredIn(safe).ToList();
+                while (stored.Count < SafeRoom)
+                    stored.Add(new LootDef { Id = standIn, Name = "Something", Size = LootSize.Small, Inside = safe, Position = safe.Position + SafeSlot(stored.Count, safe.Yaw), Yaw = safe.Yaw });
+                all.AddRange(stored);
+            }
+            Loot.Clear();
+            Loot.AddRange(all);
+        }
+
+        /// <summary>Takes out something that was stolen. If it has been moved since, any other one like it goes.</summary>
+        public void Lose(LootDef stolen)
+        {
+            if (stolen.InVault) return;
+            bool stored = stolen.Inside != null;
+            var same = Loot.Where(l => l.Id == stolen.Id && !l.InVault).OrderBy(l => (l.Inside != null) == stored ? 0 : 1).ThenBy(l => (l.Position - stolen.Position).Length()).FirstOrDefault();
+            if (same == null) return;
+            Loot.RemoveAll(l => l == same || l.Inside == same);
+            Settle();
         }
 
         /// <summary>Where something goes in a safe turned this way: two on the shelf, then two on the bottom.</summary>

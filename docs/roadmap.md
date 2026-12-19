@@ -51,7 +51,8 @@ The riskiest part, so it comes early.
 What makes it hurt.
 
 - Cash, a shop, prices, and selling what you steal.
-- Dying costs you your tools and loot. Bounties, and the lockout after you die in someone's house.
+- Dying costs you your tools, your loot and your van: a flat impound fee to get it back, and a hospital fee of
+  10% of your cash. If you can't pay the impound fee, you owe it with interest. Quitting a job counts as dying. Bounties, and the lockout after you die in someone's house.
 - Tools as things you buy and lose: crowbar, saw, brick, and whatever else 0.5 needs.
 - A way back for someone who is broke, that a second account can't farm.
 - Insurance against one bad night: how much a single burglar can take before the house gets a break.
@@ -137,7 +138,7 @@ grid pieces, so the server can check for itself whether a burglar walked through
 
 My pick comes first. None of these is settled until you say so.
 
-**Settled:** people sign in with Discord or Google (0.3). Everyone on a server lives in a neighborhood
+**Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
 
 | Before | Question | Options |
@@ -145,7 +146,6 @@ you can walk around, with no list of houses (0.3). People can run their own serv
 | 0.4 | How do we stop people farming their own second accounts? Discord and Google accounts are free to make | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
 | 0.4 | What does a new player start with? | **An empty lot and cash**, or a starter house |
 | 0.4 | Way back from broke? | **Small legal jobs with a daily limit**, or a loan, or start over |
-| 0.4 | Is dying ever permanent? | **No, you lose what you carried**, or lose everything as in the original |
 | 0.5 | The final trap and tool list | I'll draft it, you pick |
 | 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |

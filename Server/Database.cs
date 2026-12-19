@@ -19,7 +19,16 @@ public sealed class Database
                 token TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, expires INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS houses (
                 account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL UNIQUE, house TEXT, live TEXT);
+            CREATE TABLE IF NOT EXISTS robberies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, robber INTEGER NOT NULL,
+                at INTEGER NOT NULL, hour REAL NOT NULL, outcome TEXT NOT NULL, house TEXT NOT NULL, log TEXT NOT NULL, stolen TEXT NOT NULL,
+                tapes BLOB NOT NULL, reports BLOB NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX IF NOT EXISTS robberies_by_owner ON robberies (owner, id);
             """, c => c.ExecuteNonQuery());
+
+        // Added after the first houses were saved.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'robbed'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE houses ADD COLUMN robbed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
     }
 
     public static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();

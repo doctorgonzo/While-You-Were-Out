@@ -16,6 +16,8 @@ builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Houses>();
+builder.Services.AddSingleton<Robberies>();
+builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 512 * 1024); // the biggest house is well under this
 
 var app = builder.Build();
@@ -29,4 +31,5 @@ app.Use((context, next) =>
 app.MapGet("/", () => Results.Redirect("/signin"));
 app.Services.GetRequiredService<SignIn>().Map(app);
 app.Services.GetRequiredService<Houses>().Map(app);
+app.Services.GetRequiredService<Robberies>().Map(app);
 app.Run();

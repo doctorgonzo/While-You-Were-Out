@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Rules
     [Flags]
     public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32 }
 
-    public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4; }
+    public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
     public struct EntityState
     {
@@ -37,8 +37,8 @@ namespace WhileYouWereOut.Rules
 
     /// <summary>
     /// One break-in, and the only place that decides what happens in it. It knows nothing about Unity,
-    /// so it can move to a server unchanged. The game reports where the robber is and what they are
-    /// trying to do; every Try method checks the attempt and returns false if it isn't allowed.
+    /// so the server runs the same thing to check what a burglar's game says happened. The game reports
+    /// where the robber is and what they are trying to do; every Try method checks the attempt and returns false if it isn't allowed.
     /// </summary>
     public sealed class BreakIn
     {
@@ -78,6 +78,12 @@ namespace WhileYouWereOut.Rules
         readonly HashSet<int> _checked = new HashSet<int>();
         public int Checked => _checked.Count;
 
+        /// <summary>Called with a line of text for everything the robber manages to do, for telling a server.</summary>
+        public Action<string> Did;
+
+        /// <summary>Called after every move, with how long it took.</summary>
+        public Action<float> Moved;
+
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside;
 
@@ -110,17 +116,19 @@ namespace WhileYouWereOut.Rules
             Entities = infos.ToArray();
             States = states.ToArray();
             for (int i = 0; i < house.Loot.Count; i++)
-                if (house.Loot[i].Inside != null) Set(EntityKind.Loot, i, LootState.InSafe);
+                if (house.Loot[i].Inside != null) Set(EntityKind.Loot, i, house.Loot[i].Id == Catalog.EmptySlot ? LootState.Nothing : LootState.InSafe);
         }
 
         public int Id(EntityKind kind, int index) => _ids[(kind, index)];
+        public bool Has(EntityKind kind, int index) => _ids.ContainsKey((kind, index));
+        public IEnumerable<(EntityKind kind, int index, int id)> Everything() => _ids.Select(e => (e.Key.Item1, e.Key.Item2, e.Value));
         public int StateOf(EntityKind kind, int index) => States[Id(kind, index)].State;
 
         public bool HasBothHandsFull => Held >= 0 && House.Loot[Held].Size == LootSize.Big;
         public bool CanJump => !HasBothHandsFull;
         public bool CanSwing => !HasBothHandsFull && !Proving;
 
-        /// <summary>What has left the house for good, plus what would if the robber drove off now.</summary>
+        /// <summary>What's gone for good, or would be if the robber drove off now.</summary>
         public IEnumerable<LootDef> Stolen =>
             House.Loot.Where((_, i) => IsStolen(i));
 
@@ -128,8 +136,8 @@ namespace WhileYouWereOut.Rules
         {
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe) return IsStolen(SafeOf(loot)); // wherever the safe went, it went too
-            return state == LootState.InVan ||
-                Outcome != Outcome.Died && (state == LootState.Held || state == LootState.Pocketed);
+            // Dying loses the lot. The van gets impounded, and what's in it goes back to the owner.
+            return Outcome != Outcome.Died && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed);
         }
 
         int SafeOf(int loot) => House.Loot.IndexOf(House.Loot[loot].Inside);
@@ -154,6 +162,12 @@ namespace WhileYouWereOut.Rules
         public void MoveRobber(Vector3 position, float yaw, float pitch, RobberFlags flags, float dt)
         {
             if (Over) return;
+            Step(position, yaw, pitch, flags, dt);
+            Moved?.Invoke(dt);
+        }
+
+        void Step(Vector3 position, float yaw, float pitch, RobberFlags flags, float dt)
+        {
             Time += dt;
 
             if (HasBothHandsFull) flags |= RobberFlags.Carrying;
@@ -199,6 +213,7 @@ namespace WhileYouWereOut.Rules
             bool open = StateOf(EntityKind.Door, door) == 0;
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
+            Did?.Invoke($"door {door}");
             return true;
         }
 
@@ -207,11 +222,20 @@ namespace WhileYouWereOut.Rules
             if (Over || !CanSwing || StateOf(EntityKind.Window, window) == 1 || !InReach(EntityKind.Window, window)) return false;
             Set(EntityKind.Window, window, 1);
             Write("Window broken");
+            Did?.Invoke($"window {window}");
             return true;
         }
 
         public bool CanClimb(int window) =>
             !Over && Held < 0 && StateOf(EntityKind.Window, window) == 1 && InReach(EntityKind.Window, window);
+
+        /// <summary>Starts through a broken window. The game moves the robber across.</summary>
+        public bool TryClimb(int window)
+        {
+            if (!CanClimb(window)) return false;
+            Did?.Invoke($"climb {window}");
+            return true;
+        }
 
         public bool TrySmashCamera(int camera)
         {
@@ -219,6 +243,7 @@ namespace WhileYouWereOut.Rules
             if (StateOf(EntityKind.Camera, camera) == 1 || !InReach(EntityKind.Camera, camera)) return false;
             Set(EntityKind.Camera, camera, 1);
             Write($"Lost signal: {House.Cameras[camera].Name} camera");
+            Did?.Invoke($"camera {camera}");
             return true;
         }
 
@@ -229,12 +254,14 @@ namespace WhileYouWereOut.Rules
         {
             if (Over || !Proving || !InReach(EntityKind.Loot, loot)) return false;
             if (House.Loot[loot].IsSafe) _checked.UnionWith(Contents(loot));
-            return _checked.Add(loot);
+            if (!_checked.Add(loot)) return false;
+            Did?.Invoke($"check {loot}");
+            return true;
         }
 
         public bool CanTake(int loot)
         {
-            if (Over || Proving || !InReach(EntityKind.Loot, loot)) return false;
+            if (Over || Proving || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot) return false;
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe ? !IsCracked(SafeOf(loot)) || StateOf(EntityKind.Loot, SafeOf(loot)) != LootState.Loose : state != LootState.Loose) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;
@@ -253,6 +280,7 @@ namespace WhileYouWereOut.Rules
                 Set(EntityKind.Loot, loot, LootState.Held);
                 CarryHeld(States[0].Yaw);
             }
+            Did?.Invoke($"take {loot}");
             return true;
         }
 
@@ -264,6 +292,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!CanCrack(loot)) return false;
             Set(EntityKind.SafeDoor, loot, 1);
+            Did?.Invoke($"crack {loot}");
             return true;
         }
 
@@ -275,6 +304,7 @@ namespace WhileYouWereOut.Rules
             States[id] = new EntityState { Position = landing, Yaw = yaw, State = LootState.Loose };
             MoveContents(Held);
             Held = -1;
+            Did?.Invoke(FormattableString.Invariant($"drop {landing.X:0.###} {landing.Y:0.###} {landing.Z:0.###} {yaw:0.#}"));
             return true;
         }
 
@@ -285,6 +315,7 @@ namespace WhileYouWereOut.Rules
             if (Over || Held < 0 || !NearVan) return false;
             Set(EntityKind.Loot, Held, LootState.InVan);
             Held = -1;
+            Did?.Invoke("load");
             return true;
         }
 
@@ -292,7 +323,49 @@ namespace WhileYouWereOut.Rules
         {
             if (Over || !NearVan) return false;
             Outcome = Outcome.Escaped;
+            Did?.Invoke("drive");
             return true;
+        }
+
+        /// <summary>The robber is gone, and left everything behind.</summary>
+        public void Abandon()
+        {
+            if (!Over) Die("Gave up", "Whoever it was has gone");
+        }
+
+        // What a server says happened, when that isn't what the game thought.
+
+        public void Correct(EntityKind kind, int index, EntityState state)
+        {
+            if (Has(kind, index)) States[Id(kind, index)] = state;
+        }
+
+        public void CorrectRobber(EntityState state, int held)
+        {
+            States[0] = state;
+            Held = held;
+            if ((state.State & (int)RobberFlags.Dead) == 0) Outcome = Outcome.InProgress;
+        }
+
+        public void CorrectChecked(IEnumerable<int> loot)
+        {
+            _checked.Clear();
+            _checked.UnionWith(loot);
+        }
+
+        public void End(Outcome outcome, string cause)
+        {
+            Outcome = outcome;
+            CauseOfDeath = cause;
+            if (outcome == Outcome.Died) States[0].State |= (int)RobberFlags.Dead;
+        }
+
+        /// <summary>Fills in what's really in one of a safe's slots.</summary>
+        public void Reveal(int loot, string itemId)
+        {
+            var def = House.Loot[loot];
+            if (Catalog.Find(itemId) is { } item) def.Become(item);
+            else Set(EntityKind.Loot, loot, LootState.Nothing);
         }
 
         void Press(int plate)
@@ -344,6 +417,8 @@ namespace WhileYouWereOut.Rules
                 States[id].Yaw = safe.Yaw;
             }
         }
+
+        public bool IsInReach(EntityKind kind, int index) => InReach(kind, index);
 
         bool InReach(EntityKind kind, int index)
         {

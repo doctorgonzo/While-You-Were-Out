@@ -956,6 +956,16 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Swaps in the real model for something that was a mystery until now.</summary>
+        public void Refit(int id, BreakIn breakIn)
+        {
+            if (_items[id].Info.Kind != EntityKind.Loot) return;
+            Destroy(_items[id].Body.gameObject);
+            _items[id] = BuildItem(id, breakIn);
+            _items[id].Body.gameObject.SetActive(false);
+            Show(id, breakIn.States[id]);
+        }
+
         public Transform BodyOf(int id) => _items[id].Body;
 
         /// <summary>Finishes any swinging door at once, for jumping around in a tape.</summary>

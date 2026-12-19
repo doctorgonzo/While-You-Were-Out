@@ -21,6 +21,8 @@ namespace WhileYouWereOut.Play
         List<LogLine> _log;
         List<LootDef> _stolen;
         string _headline;
+        System.Func<float, string> _clock;
+        bool _cameHome;
         Camera _camera, _eyes;
         Transform _monitorScreen;
         RenderTexture _raw, _picture;
@@ -35,11 +37,15 @@ namespace WhileYouWereOut.Play
         public bool Playing = true;
         public bool WantsAnotherGo { get; private set; }
         public bool WantsToBuild { get; private set; }
+
+        /// <summary>Done watching what the server recorded. There's no going again on that one.</summary>
+        public bool WantsOut { get; private set; }
         public int Selected => _tape;
         public IReadOnlyList<Tape> Tapes => _tapes;
 
         public static TapeScreen Open(HouseView view, HouseLayout house, EntityState[] before,
-            List<Tape> tapes, List<LogLine> log, List<LootDef> stolen, string headline)
+            List<Tape> tapes, List<LogLine> log, List<LootDef> stolen, string headline,
+            System.Func<float, string> clock = null, bool cameHome = false)
         {
             var screen = new GameObject("Tape screen").AddComponent<TapeScreen>();
             screen._view = view;
@@ -49,6 +55,8 @@ namespace WhileYouWereOut.Play
             screen._log = log;
             screen._stolen = stolen;
             screen._headline = headline;
+            screen._clock = clock ?? BreakIn.Clock;
+            screen._cameHome = cameHome;
             screen.Setup();
             return screen;
         }
@@ -139,7 +147,7 @@ namespace WhileYouWereOut.Play
             var def = _house.Cameras[_tapes[tape].Camera];
             _camera.transform.SetPositionAndRotation(def.Position.ToUnity(), Quaternion.LookRotation((def.LookAt - def.Position).ToUnity()));
             _camera.fieldOfView = def.FieldOfView;
-            _camera.aspect = Surveillance.Aspect;
+            _camera.aspect = TapeDeck.Aspect;
             _cctv.SetFloat("_Gain", _house.IsInside(def.Position) ? 1.3f : 4); // night mode outdoors
             _shown = -1;
             Show();
@@ -235,8 +243,9 @@ namespace WhileYouWereOut.Play
                 Playing = true;
             }
             _speed = keys.leftShiftKey.isPressed ? 4 : 1;
-            if (keys.rKey.wasPressedThisFrame) WantsAnotherGo = true;
-            if (keys.bKey.wasPressedThisFrame) WantsToBuild = true;
+            if (_cameHome) WantsOut |= keys.enterKey.wasPressedThisFrame;
+            else if (keys.rKey.wasPressedThisFrame) WantsAnotherGo = true;
+            else if (keys.bKey.wasPressedThisFrame) WantsToBuild = true;
 
             if (mouse == null || !mouse.leftButton.isPressed) return;
             var p = Gui.Pointer;
@@ -272,7 +281,7 @@ namespace WhileYouWereOut.Play
             if (!_monitorScreen) GUI.DrawTexture(Picture, _picture);
             if (!tape.Frames[_shown].Signal) Gui.Text(Picture, "NO SIGNAL", 44, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(Picture.x + 14, Picture.y + 10, 400, 30), tape.Name.ToUpperInvariant(), 20, Gui.Ink, bold: true);
-            Gui.Text(new Rect(Picture.xMax - 214, Picture.y + 10, 200, 30), BreakIn.Clock(_time), 20, Gui.Ink, TextAnchor.UpperRight, true);
+            Gui.Text(new Rect(Picture.xMax - 214, Picture.y + 10, 200, 30), _clock(_time), 20, Gui.Ink, TextAnchor.UpperRight, true);
 
             _bar = new Rect(Picture.x, 582, Picture.width, 20);
             GUI.DrawTexture(_bar, _activity[_tape]);
@@ -308,11 +317,11 @@ namespace WhileYouWereOut.Play
             {
                 if (y > 630) break;
                 bool past = line.Time <= _time;
-                Gui.Text(new Rect(x, y, w, 20), BreakIn.Clock(line.Time), 13, Gui.Dim);
+                Gui.Text(new Rect(x, y, w, 20), _clock(line.Time), 13, Gui.Dim);
                 Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, past ? Gui.Ink : Gui.Dim);
                 y += 19;
             }
-            Gui.Text(new Rect(x, 664, w, 30), "R  Rob it again     B  Build", 19, Gui.Accent, bold: true);
+            Gui.Text(new Rect(x, 664, w, 30), _cameHome ? "Enter  Done" : "R  Rob it again     B  Build", 19, Gui.Accent, bold: true);
         }
 
         void OnDestroy()

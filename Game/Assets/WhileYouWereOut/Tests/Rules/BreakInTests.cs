@@ -89,7 +89,7 @@ public sealed class BreakInTests
     }
 
     [Test]
-    public void DyingLosesWhatYouCarryButNotWhatIsInTheVan()
+    public void DyingLosesEverythingEvenWhatIsInTheVan()
     {
         StandBy(Vcr);
         _job.TryTake(Vcr);
@@ -98,7 +98,7 @@ public sealed class BreakInTests
         StandBy(Watch);
         _job.TryTake(Watch);
         Stand(8.5f, 10.5f, -2.5f, RobberFlags.Airborne);
-        CollectionAssert.AreEqual(new[] { "VCR" }, _job.Stolen.Select(l => l.Name));
+        Assert.IsEmpty(_job.Stolen);
     }
 
     [Test]
@@ -114,25 +114,18 @@ public sealed class BreakInTests
     [Test]
     public void ATapeHoldsOnlyWhatItsCameraSaw()
     {
-        var recording = new Recording();
-        var seenBy = new uint[_job.Entities.Length];
+        var deck = new TapeDeck(_job);
+        Stand(7, 4.5f);
+        deck.Watch();
         Stand(7, 4);
-        seenBy[0] = 1u << LivingCamera;
-        recording.Add(_job, seenBy);
         Assert.IsTrue(_job.TrySmashCamera(LivingCamera));
-        Stand(7, 4.1f);
-        seenBy[0] |= 1; // the front door camera sees this one too
-        recording.Add(_job, seenBy);
+        deck.Watch();
 
-        var living = Tape.Cut(recording, _job, LivingCamera);
-        Assert.AreEqual(1, living.Frames[0].Seen.Count);
+        var living = deck.Tapes[LivingCamera];
         Assert.IsTrue(living.Frames[0].SawRobber);
         Assert.IsFalse(living.Frames[1].Signal);
         Assert.IsEmpty(living.Frames[1].Seen, "a smashed camera records nothing");
-
-        var front = Tape.Cut(recording, _job, 0);
-        Assert.IsEmpty(front.Frames[0].Seen);
-        Assert.IsTrue(front.Frames[1].SawRobber);
+        Assert.IsFalse(deck.Tapes[0].Frames.Any(f => f.SawRobber), "the front door camera can't see indoors");
     }
 
     [Test]
