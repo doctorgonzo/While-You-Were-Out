@@ -33,6 +33,9 @@ public sealed class Money(Database database, Accounts accounts)
     public Func<long, string, int> StillInLiveHouse = (_, _) => 0;
     public Func<long, string?> LiveHouse = _ => null;
 
+    // Filled in by Robberies, from what Walkers knows.
+    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false;
+
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
     public void Map(WebApplication app)
@@ -47,13 +50,14 @@ public sealed class Money(Database database, Accounts accounts)
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
             var w = new Wallet { DebtDay = row.GetInt32(3), PayDay = row.GetInt32(4), ShiftDay = row.GetInt32(5), Shifts = row.GetInt32(6), News = row.GetString(8), CleanDay = row.GetInt32(9) };
             (w.Purse.Vault, w.Purse.Bank, w.Purse.Debt) = (row.GetInt32(0), row.GetInt32(1), row.GetInt32(2));
             w.Purse.ReadStorage(row.GetString(7));
+            w.Purse.ReadVan(row.GetString(10));
             return w;
         }, ("$account", who));
         if (found == null)
@@ -70,16 +74,16 @@ public sealed class Money(Database database, Accounts accounts)
     }
 
     public void Save(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
-        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay));
+        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()));
 
     /// <summary>What the game gets to see of it.</summary>
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), shifts = DayJob.ShiftsADay - w.Shifts, news,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), shifts = DayJob.ShiftsADay - w.Shifts, news,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
@@ -141,7 +145,12 @@ public sealed class Money(Database database, Accounts accounts)
                 case "repay":
                     purse.Debt -= purse.Pay(Math.Min(given.Amount, purse.Debt));
                     break;
+                case "unload":
+                    if (!IsVanAtStorage(who.Id)) return Results.BadRequest("The van has to be at the storage lot.");
+                    purse.Unload();
+                    break;
                 case "sell":
+                    if (!IsAtStorage(who.Id)) return Results.BadRequest("You sell things from the phone in your storage unit.");
                     if (given.Id is not { } id || !Shop.Sells(id) || given.Amount > purse.Stored(id)) return Results.BadRequest("You don't have that many in storage.");
                     // Burglars walk around the last house that was proved. Nobody sells the TV they're about to steal.
                     if (given.Amount > purse.Stored(id) - StillInLiveHouse(who.Id, id)) return Results.BadRequest("That's still in the house burglars see. Prove the new one first.");
@@ -151,7 +160,7 @@ public sealed class Money(Database database, Accounts accounts)
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What == "unload" ? "the van, into storage" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }
@@ -197,7 +206,7 @@ public sealed class Money(Database database, Accounts accounts)
         lock (database.Changing) return Load(who).Purse.Vault;
     }
 
-    /// <summary>The burglar made it home. The goods go into their storage, to keep or to sell.</summary>
+    /// <summary>The burglar made it home. The goods stay in their van until it's unloaded at the storage lot.</summary>
     public void Gain(long robber, IReadOnlyList<LootDef> stolen)
     {
         if (stolen.Count == 0) return;
@@ -207,9 +216,9 @@ public sealed class Money(Database database, Accounts accounts)
             int cash = stolen.Where(l => l.InVault).Sum(l => l.Value);
             var goods = stolen.Where(l => !l.InVault).ToList();
             w.Purse.Vault += cash;
-            foreach (var item in goods) w.Purse.Store(item.Id, 1);
+            foreach (var item in goods) w.Purse.Load(item.Id);
             if (cash > 0) w.Tell($"${cash:n0} in cash for your vault.");
-            if (goods.Count > 0) w.Tell("What you stole is in your storage, to keep or sell.");
+            if (goods.Count > 0) w.Tell("What you stole is in your van. Unload it at the storage lot, past the west end of the street.");
             Save(robber, w);
         }
     }
@@ -223,6 +232,9 @@ public sealed class Money(Database database, Accounts accounts)
             int hospital = w.Purse.Pay(w.Purse.Cash * Shop.HospitalPercent / 100), paid = w.Purse.Pay(Shop.ImpoundFee), owed = Shop.ImpoundFee - paid;
             w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
             w.Tell($"Hospital: ${hospital:n0}. Getting your van back: ${Shop.ImpoundFee:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");
+            // They found the van, and everything in it.
+            if (w.Purse.InVan > 0) w.Tell("What was still in your van is gone too.");
+            w.Purse.Van.Clear();
             Save(robber, w);
             Terminal.Say("CASH", $"{name} paid ${hospital} to the hospital and ${paid} to the impound lot{(owed > 0 ? $", and owes ${owed} more" : "")}. {Sum(w)}");
         }

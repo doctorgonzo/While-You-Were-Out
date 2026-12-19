@@ -67,7 +67,8 @@ namespace WhileYouWereOut.Play
             {
                 var collider = box.GetComponent<Collider>();
                 collider.enabled = false;
-                Object.Destroy(collider);
+                if (Application.isPlaying) Object.Destroy(collider);
+                else Object.DestroyImmediate(collider); // for looking at things in the editor
             }
             return box;
         }

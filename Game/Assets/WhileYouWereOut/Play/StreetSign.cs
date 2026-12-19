@@ -50,7 +50,7 @@ namespace WhileYouWereOut.Play
                 Write(at, words, 0.028f, 0.58f, tall, green, (Vector3.back, height), (Vector3.forward, height));
         }
 
-        static void Write(Transform sign, string name, float outward, float widest, float tallest, Color color, params (Vector3 facing, float height)[] faces)
+        internal static void Write(Transform sign, string name, float outward, float widest, float tallest, Color color, params (Vector3 facing, float height)[] faces)
         {
             name = name.ToUpperInvariant();
             int Wide(char c) => Letters.TryGetValue(c, out var shape) ? shape[0].Length : Space;

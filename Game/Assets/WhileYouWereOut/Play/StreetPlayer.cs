@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Play
         RobberMotor _motor;
         Transform _van;
         Light _flashlight, _headlights;
-        AudioSource _night;
+        AudioSource _night, _hum;
         float _yaw, _pitch, _vanYaw, _speed, _strideLeft, _chaseYaw;
         bool _settled;
 
@@ -38,6 +38,21 @@ namespace WhileYouWereOut.Play
         /// <summary>How many break-ins you haven't watched yet.</summary>
         public int Unwatched { get; set; }
         public bool HasTapes { get; set; }
+
+        /// <summary>Your money and storage, or null offline, where there's no storage unit.</summary>
+        public OnlineHouse Home { get; set; }
+
+        /// <summary>For things to say that aren't about what's in front of you.</summary>
+        public System.Action<string> Tell = _ => { };
+
+        public bool InUnit { get; private set; }
+        public FenceCall Call { get; private set; }
+        public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
+
+        /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
+        public string Looking { get; private set; }
+        public string LookingDetail { get; private set; }
+        bool _unloading, _held;
 
         /// <summary>The controls, for tests to drive with instead of a keyboard.</summary>
         public System.Func<RobberInput> Controls;
@@ -60,6 +75,7 @@ namespace WhileYouWereOut.Play
             Eyes.clearFlags = CameraClearFlags.SolidColor;
             Eyes.gameObject.AddComponent<AudioListener>();
             _night = Sounds.FlatLoop("night_outside", transform);
+            _hum = Sounds.FlatLoop("storage_inside", transform);
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
             _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
@@ -151,7 +167,7 @@ namespace WhileYouWereOut.Play
         public void Describe(Passersby.Spot spot)
         {
             var at = Feet;
-            spot.how = Driving ? "van" : "foot";
+            spot.how = Driving ? "van" : InUnit ? "in" : "foot";
             (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (at.x, at.y, at.z, Driving ? _vanYaw : _yaw, Driving ? 0 : _pitch);
             (spot.vanX, spot.vanZ, spot.vanYaw) = (_van.position.x, _van.position.z, _vanYaw);
             var flags = RobberFlags.None;
@@ -169,8 +185,15 @@ namespace WhileYouWereOut.Play
             if (Wants != Wish.None) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
-            Prompt = OtherPrompt = null;
-            Sounds.Fade(_night, "night_outside", Dark, dt);
+            Prompt = OtherPrompt = Looking = LookingDetail = null;
+            Sounds.Fade(_night, "night_outside", Dark && !InUnit, dt);
+            Sounds.Fade(_hum, "storage_inside", InUnit, dt);
+            if (Call)
+            {
+                if (!Call.Done) return;
+                Destroy(Call.gameObject);
+                Call = null;
+            }
             if (Driving) Drive(input, dt);
             else Walk(input, dt);
         }
@@ -192,11 +215,27 @@ namespace WhileYouWereOut.Play
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
 
+            bool pressed = input.CrackHeld && !_held; // once for each press
+            _held = input.CrackHeld;
+            if (InUnit)
+            {
+                LookAround(input);
+                return;
+            }
+            var storage = _street.Storage;
+            if (storage.IsOpening) return;
+
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
             if (byVan)
             {
                 Prompt = "Get in the van";
+                int loaded = Home?.Purse.InVan ?? 0;
+                if (loaded > 0 && storage.Contains(_van.position))
+                {
+                    OtherPrompt = $"Unload the van ({loaded} {(loaded == 1 ? "thing" : "things")})";
+                    if (pressed && !_unloading) Unload();
+                }
                 if (!input.Use) return;
                 Sounds.PlayFlat("van_door");
                 Destroy(_motor.gameObject);
@@ -205,6 +244,12 @@ namespace WhileYouWereOut.Play
                 Driving = true;
                 _settled = false;
                 _headlights.enabled = Dark;
+                return;
+            }
+            if (Home != null && Vector3.ProjectOnPlane(here - storage.Outside, Vector3.up).magnitude < 1.7f)
+            {
+                Prompt = "Open your storage unit";
+                if (input.Use) GoInUnit();
                 return;
             }
             if (Nearby == null) return;
@@ -217,6 +262,70 @@ namespace WhileYouWereOut.Play
                 if (!HasTapes) return;
                 OtherPrompt = Unwatched > 0 ? "Watch what happened while you were out" : "Watch the last tapes again";
                 if (Wants == Wish.None && input.CrackHeld) Wants = Wish.Tapes;
+            }
+        }
+
+        // Your storage unit
+
+        void GoInUnit()
+        {
+            var storage = _street.Storage;
+            storage.Stock(Home.Purse);
+            storage.Roll(true, () =>
+            {
+                if (!this || !_motor) return;
+                InUnit = true;
+                storage.SetBulb(true);
+                _motor.Teleport(storage.Inside);
+                (_yaw, _pitch) = (0, 0);
+            });
+        }
+
+        /// <summary>Inside: look at what you've got, use the phone, or leave.</summary>
+        void LookAround(RobberInput input)
+        {
+            var storage = _street.Storage;
+            var here = _motor.transform.position;
+            if (Vector3.ProjectOnPlane(here - storage.Phone, Vector3.up).magnitude < 1.4f && Vector3.Angle(Eyes.transform.forward, storage.Phone - Eyes.transform.position) < 35)
+            {
+                Prompt = "Call the man";
+                if (input.Use) Call = FenceCall.Open(Home, () => storage.Stock(Home.Purse));
+                return;
+            }
+            if (Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, 5, 1 << Layers.Solid | 1 << Layers.Touchable) &&
+                hit.collider.GetComponentInParent<StorageYard.Stored>() is StorageYard.Stored thing && thing)
+            {
+                (Looking, LookingDetail) = (thing.Label, thing.Detail);
+                return;
+            }
+            if (here.z > storage.Inside.z + 0.8f || Mathf.Abs(Mathf.DeltaAngle(_yaw, 180)) > 60) return;
+            Prompt = "Leave";
+            if (!input.Use) return;
+            InUnit = false;
+            storage.SetBulb(false);
+            _motor.Teleport(storage.Outside);
+            (_yaw, _pitch) = (180, 0);
+            storage.Roll(false);
+        }
+
+        async void Unload()
+        {
+            _unloading = true;
+            try
+            {
+                int count = Home.Purse.InVan;
+                await Home.MoveMoney("unload", null, 1);
+                if (!this) return;
+                for (int i = 0; i < Mathf.Min(count, 5); i++) Sounds.PlayFlat("storage_drop", i * 0.35f);
+                Tell($"It's all in your unit, number {_street.Storage.Number}.");
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Tell(e is Online.Refused ? e.Message : "Can't reach the server.");
+            }
+            finally
+            {
+                _unloading = false;
             }
         }
 
@@ -266,6 +375,13 @@ namespace WhileYouWereOut.Play
                 Sounds.PlayFlat("van_door");
                 _headlights.enabled = false;
                 _yaw = _van.position.z > 0 ? 0 : 180;
+                if (_van.position.z > Neighborhood.RoadHalf)
+                {
+                    // In front of the storage units. Out of whichever side is nearer the road.
+                    var side = _van.right * (VanHalfWidth + 0.8f);
+                    StandAt(_van.position + (side.z > 0 ? -side : side) + Vector3.up * 0.02f);
+                    return;
+                }
                 StandAt(new Vector3(_van.position.x, 0, Mathf.Sign(_van.position.z) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
                 return;
             }
@@ -291,7 +407,8 @@ namespace WhileYouWereOut.Play
             {
                 var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
                 if (_street.HitsCar(corner)) return false;
-                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || Mathf.Abs(corner.x) > halfLength + 10) return false;
+                if (_street.Storage.IsPaved(corner)) continue;
+                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || corner.x > halfLength + 10 || corner.x < _street.West - 10) return false;
             }
             return true;
         }

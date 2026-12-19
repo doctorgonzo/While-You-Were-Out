@@ -53,6 +53,7 @@ public sealed class Robberies : BackgroundService
         (_database, _accounts, _houses, _walkers, _money) = (database, accounts, houses, walkers, money);
         walkers.IsBusy = account => IsHome(account) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsBeingRobbed = IsBeingRobbed;
+        (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
         houses.IsHome = IsHome;
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Server;
 
@@ -83,6 +84,11 @@ public sealed class Walkers(Accounts accounts)
             lock (person)
                 if (person.At is { } at) person.At = at with { How = Indoors };
     }
+
+    /// <summary>At the storage lot, or inside a unit there.</summary>
+    public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How != Driving && StorageLot.Contains(at.X);
+
+    public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanX);
 
     /// <summary>Forgets people whose games have stopped saying anything.</summary>
     public void Tidy()

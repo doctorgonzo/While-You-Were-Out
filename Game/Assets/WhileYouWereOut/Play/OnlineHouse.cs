@@ -176,6 +176,7 @@ namespace WhileYouWereOut.Play
             if (money == null) return;
             (Purse.Vault, Purse.Bank, Purse.Debt) = (money.vault, money.bank, money.debt);
             Purse.ReadStorage(money.storage);
+            Purse.ReadVan(money.van);
             (ShiftsLeft, NicePay, CleanDays) = (money.shifts, money.nice, money.cleanDays);
             News = money.news ?? "";
         }
@@ -187,7 +188,7 @@ namespace WhileYouWereOut.Play
             Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Get, "/money")));
         }
 
-        /// <summary>What is deposit, withdraw, repay or sell. Only selling needs an id.</summary>
+        /// <summary>What is deposit, withdraw, repay, unload or sell. Only selling needs an id.</summary>
         public async Task MoveMoney(string what, string id, int amount)
         {
             await Flush();
@@ -309,7 +310,7 @@ namespace WhileYouWereOut.Play
 #pragma warning disable 0649 // filled in by JsonUtility
         [Serializable] sealed class HouseText { public string house; public long robbed; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays; public string storage, news; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays; public string storage, van, news; }
         [Serializable] sealed class MoveText { public string what, id; public int amount; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }

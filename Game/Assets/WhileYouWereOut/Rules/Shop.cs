@@ -114,6 +114,22 @@ namespace WhileYouWereOut.Rules
         public int Vault, Bank, Debt;
         public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
 
+        /// <summary>Stolen, and not unloaded yet. It can't be used or sold until it is.</summary>
+        public readonly Dictionary<string, int> Van = new Dictionary<string, int>();
+        public int InVan => Van.Values.Sum();
+
+        public void Load(string id)
+        {
+            Van.TryGetValue(id, out int had);
+            Van[id] = had + 1;
+        }
+
+        public void Unload()
+        {
+            foreach (var item in Van) Store(item.Key, item.Value);
+            Van.Clear();
+        }
+
         public int Cash => Vault + Bank;
 
         public int Stored(string id) => Storage.TryGetValue(id, out int count) ? count : 0;
@@ -162,15 +178,21 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>As "couch 1,floor 12".</summary>
-        public string WriteStorage() => string.Join(",", Storage.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + " " + s.Value));
+        public string WriteStorage() => Write(Storage);
+        public string WriteVan() => Write(Van);
 
-        public void ReadStorage(string text)
+        static string Write(Dictionary<string, int> things) => string.Join(",", things.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + " " + s.Value));
+
+        public void ReadStorage(string text) => Read(text, Storage);
+        public void ReadVan(string text) => Read(text, Van);
+
+        static void Read(string text, Dictionary<string, int> things)
         {
-            Storage.Clear();
+            things.Clear();
             foreach (string entry in (text ?? "").Split(','))
             {
                 var words = entry.Split(' ');
-                if (words.Length == 2 && Shop.Sells(words[0]) && int.TryParse(words[1], out int count)) Store(words[0], count);
+                if (words.Length == 2 && Shop.Sells(words[0]) && int.TryParse(words[1], out int count) && count > 0) things[words[0]] = count;
             }
         }
     }

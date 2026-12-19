@@ -24,11 +24,11 @@ def sign_pole(bm):
     cyl(bm, (0, 0, 2.465), .035, .03, "Z", "metal", 8)
 def sign_blades(bm):                                        # crossed blades; local z 0 = bottom blade's centre
     B(bm, (-.45, -.012, -.08), (.45, .012, .08), "sign_green")
-    B(bm, (-.44, -.013, -.07), (.44, -.012, .07), "porcelain"); B(bm, (-.43, -.014, -.06), (.43, -.013, .06), "sign_green")  # white border
-    for sgn in (1,):
-        m = Matrix.Translation((0, 0, .19)) @ Matrix.Rotation(pi/2, 4, "Z")
-        B(bm, (-.45, -.012, -.08), (.45, .012, .08), "sign_green", mat=m)
-        B(bm, (-.44, -.013, -.07), (.44, -.012, .07), "porcelain", mat=m); B(bm, (-.43, -.014, -.06), (.43, -.013, .06), "sign_green", mat=m)
+    for m in (Matrix.Identity(4), Matrix.Translation((0, 0, .19)) @ Matrix.Rotation(pi/2, 4, "Z")):   # two crossed blades
+        if m is not None and m != Matrix.Identity(4): B(bm, (-.45, -.012, -.08), (.45, .012, .08), "sign_green", mat=m)
+        for s in (-1, 1):                                                                       # white border on BOTH faces
+            B(bm, (-.44, min(s*.012, s*.013), -.07), (.44, max(s*.012, s*.013), .07), "porcelain", mat=m)
+            B(bm, (-.43, min(s*.013, s*.014), -.06), (.43, max(s*.013, s*.014), .06), "sign_green", mat=m)
     cyl(bm, (0, 0, .095), .04, .03, "Z", "metal", 8)
 p = item("street_sign", sign_pole); child(p, "street_sign_blades", sign_blades, (0, 0, 2.33))
 

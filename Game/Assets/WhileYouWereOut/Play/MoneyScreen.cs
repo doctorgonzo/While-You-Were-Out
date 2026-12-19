@@ -33,6 +33,7 @@ namespace WhileYouWereOut.Play
         List<(string question, string answer)> _tasks;
         List<string> _answers;
         DayJobKind _job;
+        Texture2D _workplace;
         string _typed = "";
         float _began, _backspace;
         Keyboard _listeningTo;
@@ -72,7 +73,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Move(string what, int amount, string id = null) => Ask(() => _home.MoveMoney(what, id, amount));
+        void Move(string what, int amount) => Ask(() => _home.MoveMoney(what, null, amount));
 
         // Work
 
@@ -81,6 +82,7 @@ namespace WhileYouWereOut.Play
             int seed = await _home.StartShift(kind);
             if (!this) return;
             _job = kind;
+            _workplace = Resources.Load<Texture2D>("Jobs/" + (kind switch { DayJobKind.DataEntry => "job_data_entry", DayJobKind.Register => "job_register", _ => "job_filing" }));
             _tasks = DayJob.Shift(kind, seed);
             _answers = new List<string>();
             _typed = "";
@@ -202,14 +204,6 @@ namespace WhileYouWereOut.Play
             if (purse.Debt > 0) Add(x, 448, 174, "Pay what you can", () => Move("repay", purse.Debt), purse.Cash <= 0);
 
             float row = 182;
-            foreach (var (id, count) in Stored())
-            {
-                Add(x + 596, row, 64, "Sell 1", () => Move("sell", 1, id));
-                Add(x + 664, row, 64, "Sell all", () => Move("sell", count, id));
-                row += RowHeight;
-            }
-
-            row = 182;
             foreach (DayJobKind kind in Enum.GetValues(typeof(DayJobKind)))
             {
                 Add(x + 800, row, 180, DayJob.NameOf(kind), () => Ask(() => GoToWork(kind)), _home.ShiftsLeft <= 0);
@@ -256,6 +250,7 @@ namespace WhileYouWereOut.Play
             }
 
             Title(x + 350, "Storage");
+            Gui.Text(new Rect(x + 465, 138, 340, 34), "Sell it from the phone in your unit", 14, Gui.Dim, TextAnchor.MiddleLeft);
             float row = 182;
             foreach (var (id, count) in Stored())
             {
@@ -263,7 +258,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 500, row, 86, 26), $"${Shop.WorthOf(id):n0} each", 14, Gui.Dim, TextAnchor.MiddleRight);
                 row += RowHeight;
             }
-            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row, 330, 26), "Nothing in here. What you steal ends up here,", 15, Gui.Dim);
+            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row, 330, 26), "Nothing in here. What you unload ends up here,", 15, Gui.Dim);
             if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row + 20, 330, 26), "and so does what you take out of the house.", 15, Gui.Dim);
             else if (purse.Storage.Count > Rows) Gui.Text(new Rect(x + 350, row + 4, 330, 24), $"{purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim);
 
@@ -284,6 +279,11 @@ namespace WhileYouWereOut.Play
 
         void DrawWork(float w)
         {
+            if (_workplace)
+            {
+                GUI.DrawTexture(new Rect(0, 0, w, 720), _workplace, ScaleMode.ScaleAndCrop);
+                Gui.Fill(new Rect(w / 2 - 360, 90, 720, 400), new Color(0, 0, 0, 0.55f));
+            }
             Gui.Text(new Rect(0, 110, w, 40), DayJob.NameOf(_job), 30, Gui.Accent, TextAnchor.MiddleCenter, true);
             bool over = _answers.Count == _tasks.Count;
             Gui.Text(new Rect(0, 152, w, 28), over ? "Waiting for the clock..." : DayJob.HowTo(_job), 17, Gui.Dim, TextAnchor.MiddleCenter);

@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.3.2: No questions asked
+
+- There's a self-storage lot past the west end of Larceny Lane, and one of its eight units is yours. Nobody can rob it.
+- What you steal stays in your van until you drive there and unload. Die on another job first, or walk out on one,
+  and what's in the van is gone.
+- Inside your unit, everything you own is on the shelves and the floor. Look at something to see what it's worth.
+- Selling happens over the payphone in there now, to a man who won't give his name.
+- Other people can see somebody go in, but not who.
+- The day jobs have somewhere dreary to happen, and the street has manholes and a neighborhood watch sign.
+
 ## 0.3.1: Showing off
 
 - Nice things pay. Valuables in a house you've proved add 5% of what they're worth to your daily paycheck. The second

@@ -619,7 +619,7 @@ namespace WhileYouWereOut.Play
         /// <summary>
         /// Adds a model with one box around it to bump into or use. Returns null if there's no such model.
         /// </summary>
-        static GameObject AddProp(string name, Transform parent, int layer)
+        internal static GameObject AddProp(string name, Transform parent, int layer)
         {
             var model = Model(name);
             if (!model) return null;
@@ -838,7 +838,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Puts a picture on a painting's canvas. The same house always gets the same ones.</summary>
-        static void HangArt(GameObject painting, string id, int index)
+        internal static void HangArt(GameObject painting, string id, int index)
         {
             var art = ModelSet.Current.Art.Where(a => a && a.name.StartsWith(id == "painting_large" ? "art_large" : id == "family_photo" ? id : "art_small")).ToList();
             var canvas = painting.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_canvas"));

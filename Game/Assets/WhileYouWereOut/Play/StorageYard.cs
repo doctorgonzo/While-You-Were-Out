@@ -1,0 +1,276 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// The self-storage lot past the west end of the street, and the inside of your own unit. The unit is bigger
+    /// than the space behind its door, so it's really a room far below the street.
+    /// </summary>
+    public sealed class StorageYard : MonoBehaviour
+    {
+        public const float HalfWidth = 12, FrontAt = Neighborhood.RoadHalf + HouseView.SidewalkWidth + 11; // how wide the forecourt is, and where the doors are
+        const float RowWidth = 12, RowDepth = 6.2f, RowHeight = 3.4f, DoorSize = 2.6f, DoorApart = 3, RollTime = 0.7f;
+        const float Down = -40, RoomHalfWidth = 2.5f, RoomHalfDepth = 3, RoomHeight = 3;
+        const float ShelfWidth = 2, ShelfDepth = 0.5f, RolledUp = 0.08f;
+        const int MostOfEach = 4, PiecesToABox = 25, MostBoxes = 6;
+
+        static readonly float[] Boards = { 0.12f, 0.68f, 1.24f, 1.8f };
+        static readonly (float side, float z)[] Shelves = { (-1, 1.9f), (1, 1.9f), (-1, -0.3f), (1, -0.3f) };
+        static readonly Color Orange = new Color(0.85f, 0.36f, 0.08f), Steel = new Color(0.45f, 0.47f, 0.5f), Concrete = new Color(0.42f, 0.42f, 0.4f),
+            Cardboard = new Color(0.6f, 0.45f, 0.28f), Block = new Color(0.55f, 0.54f, 0.5f);
+
+        readonly List<Transform> _doors = new List<Transform>();
+        readonly List<Light> _lamps = new List<Light>();
+        Transform _room, _things;
+        Light _bulb;
+        int _mine;
+
+        /// <summary>Which of the doors is yours, from 1.</summary>
+        public int Number => _mine + 1;
+
+        /// <summary>Just outside your door, and just inside it.</summary>
+        public Vector3 Outside => transform.localPosition + new Vector3(DoorX(_mine), 0, FrontAt - 1.2f);
+        public Vector3 Inside => transform.localPosition + _room.localPosition + new Vector3(0, 0.02f, -RoomHalfDepth + 0.9f);
+        public Vector3 Phone => _room.position + new Vector3(RoomHalfWidth - 0.1f, 1.45f, -RoomHalfDepth + 0.9f);
+        public bool IsOpening { get; private set; }
+
+        /// <summary>At is the middle of the lot, along the road.</summary>
+        public static StorageYard Build(Transform street, float at, int myLot)
+        {
+            var yard = new GameObject("Storage").AddComponent<StorageYard>();
+            yard.transform.SetParent(street, false);
+            yard.transform.localPosition = new Vector3(at, 0, 0);
+            yard._mine = StorageLot.DoorOf(myLot) - 1;
+            yard.BuildOutside();
+            yard.BuildRoom();
+            return yard;
+        }
+
+        static float DoorX(int door) => (door < 4 ? -1 : 1) * (RowWidth / 2 + 0.1f) + (door % 4 - 1.5f) * DoorApart;
+
+        /// <summary>The paved part, where vans can go.</summary>
+        public bool IsPaved(Vector3 p) => Mathf.Abs(p.x - transform.localPosition.x) < HalfWidth && p.z > 0 && p.z < FrontAt - 0.4f;
+
+        public bool Contains(Vector3 p) => Mathf.Abs(p.x - transform.localPosition.x) < StorageLot.Length / 2 + 0.5f;
+
+        static void Box(string name, Transform parent, Vector3 center, Vector3 size, Color color, bool collides = true, string kind = "Solid") =>
+            Look.Box(name, parent, center, size, color, kind: kind, collides: collides);
+
+        void BuildOutside()
+        {
+            foreach (int side in new[] { -1, 1 })
+            {
+                float x = side * (RowWidth / 2 + 0.1f);
+                Box("Storage building", transform, new Vector3(x, RowHeight / 2 - 0.1f, FrontAt + RowDepth / 2), new Vector3(RowWidth, RowHeight, RowDepth), Block);
+                Box("Roof", transform, new Vector3(x, RowHeight - 0.05f, FrontAt + RowDepth / 2 - 0.2f), new Vector3(RowWidth + 0.2f, 0.14f, RowDepth + 0.6f), Steel);
+                Box("Lamp", transform, new Vector3(x, RowHeight - 0.25f, FrontAt - 0.3f), new Vector3(0.5f, 0.1f, 0.2f), new Color(1, 0.85f, 0.6f), false, "Glow");
+                AddLamp(transform, new Vector3(x, RowHeight - 0.5f, FrontAt - 1.4f), 14, 11, new Color(1, 0.8f, 0.55f));
+            }
+            for (int i = 0; i < StorageLot.Doors; i++)
+            {
+                float x = DoorX(i);
+                Box("Opening", transform, new Vector3(x, DoorSize / 2, FrontAt - 0.005f), new Vector3(DoorSize, DoorSize, 0.02f), new Color(0.02f, 0.02f, 0.025f), false);
+                _doors.Add(MakeDoor(transform, new Vector3(x, DoorSize, FrontAt - 0.04f)));
+                var digit = HouseView.Model("house_number_" + (i + 1));
+                if (!digit) continue;
+                var number = new GameObject("Door number").transform;
+                number.SetParent(transform, false);
+                number.SetLocalPositionAndRotation(new Vector3(x, DoorSize + 0.25f, FrontAt - 0.02f), Quaternion.Euler(0, 180, 0));
+                number.localScale = Vector3.one * 2.2f;
+                HouseView.AddModel(digit, number, Vector3.zero, Color.white);
+            }
+
+            // By the road, and read from along it.
+            var sign = new GameObject("Storage sign").transform;
+            sign.SetParent(transform, false);
+            sign.SetLocalPositionAndRotation(new Vector3(HalfWidth + 1, 0, Neighborhood.RoadHalf + HouseView.SidewalkWidth + 1.8f), Quaternion.Euler(0, 90, 0));
+            foreach (float x in new[] { -1.2f, 1.2f }) Box("Post", sign, new Vector3(x, 1.6f, 0), new Vector3(0.14f, 3.2f, 0.14f), Steel);
+            Box("Board", sign, new Vector3(0, 3.6f, 0), new Vector3(3, 1.8f, 0.3f), Orange);
+            foreach (var (words, height, tall) in new[] { ("Self", 4.1f, 0.4f), ("Storage", 3.6f, 0.4f), ("No questions", 3.05f, 0.2f) })
+                StreetSign.Write(sign, words, 0.16f, 2.6f, tall, new Color(1, 0.95f, 0.85f), (Vector3.back, height), (Vector3.forward, height));
+            foreach (int side in new[] { -1, 1 }) AddLamp(sign, new Vector3(0, 3.4f, side * 2.2f), 5, 6, Color.white);
+        }
+
+        static Transform MakeDoor(Transform parent, Vector3 top)
+        {
+            var door = new GameObject("Roll-up door").transform;
+            door.SetParent(parent, false);
+            door.localPosition = top;
+            Box("Door", door, new Vector3(0, -DoorSize / 2, 0), new Vector3(DoorSize, DoorSize, 0.05f), Orange, false);
+            for (float y = 0.2f; y < DoorSize; y += 0.2f) Box("Rib", door, new Vector3(0, -y, 0), new Vector3(DoorSize, 0.025f, 0.07f), Orange * 0.7f, false);
+            Box("Handle", door, new Vector3(0, -DoorSize + 0.3f, 0), new Vector3(0.3f, 0.05f, 0.14f), Steel, false);
+            return door;
+        }
+
+        void AddLamp(Transform parent, Vector3 at, float intensity, float range, Color color) => _lamps.Add(MakeLight(parent, at, intensity, range, color));
+
+        static Light MakeLight(Transform parent, Vector3 at, float intensity, float range, Color color)
+        {
+            var lamp = new GameObject("Light").AddComponent<Light>();
+            lamp.transform.SetParent(parent, false);
+            lamp.transform.localPosition = at;
+            (lamp.type, lamp.intensity, lamp.range, lamp.color, lamp.shadows) = (LightType.Point, intensity, range, color, LightShadows.None);
+            return lamp;
+        }
+
+        public void SetLamps(bool on)
+        {
+            foreach (var lamp in _lamps) lamp.enabled = on;
+        }
+
+        // Inside
+
+        void BuildRoom()
+        {
+            _room = new GameObject("Your unit").transform;
+            _room.SetParent(transform, false);
+            _room.localPosition = new Vector3(0, Down, FrontAt);
+            const float w = RoomHalfWidth, d = RoomHalfDepth, h = RoomHeight, thick = 0.2f;
+            Box("Sidewalk", _room, new Vector3(0, -thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Concrete); // sounds like one underfoot
+            Box("Ceiling", _room, new Vector3(0, h + thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Steel * 0.8f);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Box("Wall", _room, new Vector3(side * (w + thick / 2), h / 2, 0), new Vector3(thick, h, d * 2 + 1), Steel);
+                Box("Wall", _room, new Vector3(0, h / 2, side * (d + thick / 2)), new Vector3(w * 2 + 1, h, thick), Steel);
+                for (float z = -d + 0.25f; z < d; z += 0.5f) // corrugated
+                    Box("Rib", _room, new Vector3(side * (w - 0.01f), h / 2, z), new Vector3(0.04f, h, 0.2f), Steel * 0.9f, false);
+            }
+            for (float x = -w + 0.25f; x < w; x += 0.5f) Box("Rib", _room, new Vector3(x, h / 2, d - 0.01f), new Vector3(0.2f, h, 0.04f), Steel * 0.9f, false);
+            MakeDoor(_room, new Vector3(0, DoorSize, -d + 0.05f)).localRotation = Quaternion.Euler(0, 180, 0);
+
+            Box("Cord", _room, new Vector3(0, h - 0.25f, 0), new Vector3(0.02f, 0.5f, 0.02f), Color.black, false);
+            Box("Bulb", _room, new Vector3(0, h - 0.55f, 0), new Vector3(0.09f, 0.12f, 0.09f), new Color(1, 0.85f, 0.6f), false, "Glow");
+            _bulb = MakeLight(_room, new Vector3(0, h - 0.7f, 0), 7, 9, new Color(1, 0.86f, 0.66f));
+            _bulb.enabled = false;
+
+            foreach (var (side, z) in Shelves)
+            {
+                var shelf = new GameObject("Shelf").transform;
+                shelf.SetParent(_room, false);
+                shelf.SetLocalPositionAndRotation(OnShelf(side, z, 0, 0), FromWall(side));
+                foreach (float y in Boards) Box("Board", shelf, new Vector3(0, y - 0.02f, 0), new Vector3(ShelfWidth, 0.04f, ShelfDepth), Steel * 1.1f, false);
+                foreach (int x in new[] { -1, 1 })
+                    foreach (int deep in new[] { -1, 1 })
+                        Box("Post", shelf, new Vector3(x * (ShelfWidth / 2 - 0.02f), 1, deep * (ShelfDepth / 2 - 0.02f)), new Vector3(0.04f, 2, 0.04f), Steel * 0.6f, false);
+                // To bump into, without getting in the way of pointing at what's on it.
+                Look.Box("Solid", shelf, Vector3.up, new Vector3(ShelfWidth, 2, ShelfDepth), Steel, Layers.Glass).GetComponent<Renderer>().enabled = false;
+            }
+
+            var phone = new GameObject("Payphone").transform;
+            phone.SetParent(_room, false);
+            phone.position = Phone;
+            phone.localRotation = FromWall(1);
+            Box("Case", phone, Vector3.zero, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f), false);
+            Box("Plate", phone, new Vector3(0.06f, 0.02f, 0.105f), new Vector3(0.22f, 0.5f, 0.01f), Steel * 1.3f, false);
+            for (int i = 0; i < 12; i++) Box("Key", phone, new Vector3(0.12f - i % 3 * 0.055f, 0.12f - i / 3 * 0.055f, 0.115f), new Vector3(0.04f, 0.04f, 0.015f), new Color(0.2f, 0.2f, 0.22f), false);
+            Box("Receiver", phone, new Vector3(-0.13f, 0.06f, 0.13f), new Vector3(0.06f, 0.3f, 0.06f), Color.black, false);
+        }
+
+        static Quaternion FromWall(float side) => Quaternion.Euler(0, side > 0 ? 270 : 90, 0);
+
+        static Vector3 OnShelf(float side, float z, float y, float along) =>
+            new Vector3(side * (RoomHalfWidth - ShelfDepth / 2 - 0.05f), y, z) + FromWall(side) * new Vector3(along, 0, 0);
+
+        /// <summary>Puts what's in storage on the shelves, the good stuff first, and what doesn't fit there on the floor.</summary>
+        public void Stock(Purse purse)
+        {
+            if (_things) Destroy(_things.gameObject);
+            _things = new GameObject("Things").transform;
+            _things.SetParent(_room, false);
+
+            // Eye level first.
+            var spots = new List<(float side, float z, float y, float from)>();
+            foreach (float y in new[] { Boards[2], Boards[1], Boards[3], Boards[0] })
+                foreach (var (side, z) in Shelves) spots.Add((side, z, y, -ShelfWidth / 2 + 0.06f));
+            const float widest = 1.75f;
+            float floorX = -widest, floorZ = RoomHalfDepth - 0.1f, deepest = 0;
+            int pieces = 0;
+            foreach (var (id, count) in purse.Storage.OrderByDescending(s => Shop.WorthOf(s.Key)).Select(s => (s.Key, s.Value)))
+            {
+                var kind = Catalog.Find(id);
+                if (kind == null || kind.Flat || kind.OnWindow || !HouseView.Model(kind.Model))
+                {
+                    pieces += count;
+                    continue;
+                }
+                bool leans = kind.OnWall && kind.Box.Y > 0.3f;
+                float wide = kind.Box.X, depth = leans ? 0.3f : kind.Box.Z;
+                for (int n = 0; n < Mathf.Min(count, MostOfEach); n++)
+                {
+                    int spot = leans || depth > ShelfDepth || kind.Box.Y > 0.5f ? -1 : spots.FindIndex(s => s.from + wide + 0.04f < ShelfWidth / 2);
+                    Vector3 at;
+                    Quaternion turn;
+                    if (spot >= 0)
+                    {
+                        var (side, z, y, from) = spots[spot];
+                        (at, turn) = (OnShelf(side, z, y, from + wide / 2), FromWall(side));
+                        spots[spot] = (side, z, y, from + wide + 0.08f);
+                    }
+                    else
+                    {
+                        // Rows along the back, coming forward.
+                        if (floorX + wide > widest) (floorX, floorZ, deepest) = (-widest, floorZ - deepest - 0.1f, 0);
+                        if (floorZ - depth < -0.4f || floorX + wide > widest) break; // leave room to stand
+                        at = new Vector3(floorX + wide / 2, leans ? kind.Box.Y / 2 + 0.04f : 0, floorZ - depth / 2);
+                        turn = Quaternion.Euler(leans ? -12 : 0, 180, 0);
+                        floorX += wide + 0.1f;
+                        deepest = Mathf.Max(deepest, depth);
+                    }
+                    var thing = AddThing(id, count, at, turn);
+                    var copy = HouseView.AddProp(kind.Model, thing, Layers.Touchable);
+                    if (kind.IsLoot && kind.OnWall) HouseView.HangArt(copy, id, n);
+                }
+            }
+
+            // Walls, floors and the rest come flat-packed.
+            for (int i = 0; i < Mathf.Min(MostBoxes, (pieces + PiecesToABox - 1) / PiecesToABox); i++)
+            {
+                var box = AddThing(null, pieces, new Vector3(-2.15f + i / 3 * 0.55f, i % 3 * 0.4f, -2.3f), Quaternion.Euler(0, i * 37 % 9 - 4, 0));
+                Look.Box("Cardboard box", box, new Vector3(0, 0.2f, 0), new Vector3(0.5f, 0.39f, 0.4f), Cardboard, Layers.Touchable);
+                Box("Tape", box, new Vector3(0, 0.395f, 0), new Vector3(0.5f, 0.005f, 0.06f), Cardboard * 1.3f, false);
+            }
+            Physics.SyncTransforms();
+        }
+
+        Transform AddThing(string id, int count, Vector3 at, Quaternion turn)
+        {
+            var thing = new GameObject(id ?? "Building supplies").AddComponent<Stored>();
+            thing.transform.SetParent(_things, false);
+            thing.transform.SetLocalPositionAndRotation(at, turn);
+            thing.Label = id == null ? "Building supplies" : Shop.NameOf(id) + (count > 1 ? $", one of {count}" : "");
+            thing.Detail = id == null ? count + (count == 1 ? " piece" : " pieces") : $"The man on the phone pays ${Shop.WorthOf(id):n0}";
+            return thing.transform;
+        }
+
+        /// <summary>Something in storage, to look at.</summary>
+        public sealed class Stored : MonoBehaviour
+        {
+            public string Label, Detail;
+        }
+
+        /// <summary>Rolls your door up or down, then does what's next.</summary>
+        public void Roll(bool up, System.Action then = null)
+        {
+            Sounds.Play(up ? "storage_door_up" : "storage_door_down", transform.TransformPoint(new Vector3(DoorX(_mine), 1, FrontAt)));
+            StartCoroutine(Rolling(up, then));
+        }
+
+        System.Collections.IEnumerator Rolling(bool up, System.Action then)
+        {
+            IsOpening = true;
+            for (float t = 0; t < 1; t += Time.deltaTime / RollTime)
+            {
+                _doors[_mine].localScale = new Vector3(1, Mathf.Lerp(up ? 1 : RolledUp, up ? RolledUp : 1, t), 1);
+                yield return null;
+            }
+            _doors[_mine].localScale = new Vector3(1, up ? RolledUp : 1, 1);
+            IsOpening = false;
+            then?.Invoke();
+        }
+
+        public void SetBulb(bool on) => _bulb.enabled = on;
+    }
+}

@@ -302,6 +302,7 @@ namespace WhileYouWereOut.Play
         {
             Walker = StreetPlayer.Open(Street, drivingFrom);
             if (Passersby) Passersby.You = Walker;
+            (Walker.Home, Walker.Tell) = (_home, Notify);
             Walker.HasTapes = _tapes.Count > 0;
             Walker.Unwatched = _tapes.Count(t => !t.seen);
             if (Walker.Unwatched > 0 && drivingFrom == null) Notify("Someone's been in your house. The tapes are inside.");
@@ -371,7 +372,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        bool _askingToRob;
+        bool _askingToRob, _onPhone;
 
         void Notify(string notice)
         {
@@ -487,7 +488,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             _paused = paused;
-            bool playing = !paused && Tapes == null && Builder == null && _ended < 0;
+            bool playing = !paused && !(Walker && Walker.Call) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             Time.timeScale = paused && _job == null ? 0 : 1; // the server's clock doesn't stop
             AudioListener.pause = paused && _job == null;
@@ -553,6 +554,12 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             if (Walker)
             {
+                bool onPhone = Walker.Call;
+                if (_onPhone != onPhone)
+                {
+                    _onPhone = onPhone;
+                    SetPaused(false); // the phone needs the pointer
+                }
                 if (Walker.Wants == StreetPlayer.Wish.Build && !_goingHome)
                 {
                     _goingHome = true;
@@ -705,6 +712,14 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
             if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.CanRob || Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
+            if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Call) return;
+            if (Walker.Looking != null)
+            {
+                Gui.Text(new Rect(0, 400, w, 30), Walker.Looking, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(0, 428, w, 30), Walker.LookingDetail, 17, Gui.Accent, TextAnchor.MiddleCenter);
+            }
             if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float y = Walker.Driving ? 600 : 400;
             if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), "E   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);

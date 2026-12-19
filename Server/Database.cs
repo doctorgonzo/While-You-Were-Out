@@ -40,6 +40,10 @@ public sealed class Database
                 ALTER TABLE money ADD COLUMN clean_day INTEGER NOT NULL DEFAULT 0;
                 UPDATE money SET clean_day = $today WHERE account IN (SELECT account FROM houses WHERE live IS NOT NULL);
                 """, c => c.ExecuteNonQuery(), ("$today", Today));
+
+        // Stolen goods that haven't been unloaded yet.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = 'van'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE money ADD COLUMN van TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
     }
 
     /// <summary>

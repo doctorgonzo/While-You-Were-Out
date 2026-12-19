@@ -102,8 +102,9 @@ def dolphins(w, h, seed):
 def covered_bridge(w, h, seed):
     rnd = random.Random(seed); s, c = surf(w, h)
     vgrad(c, w, h, [(0, '#d9e4ec'), (1, '#f2e2c4')], 0, h*.5)
+    vgrad(c, w, h, [(0, '#c98a3e'), (.5, '#8c5a2b'), (1, '#4f5a2e')], h*.3, h*.72)          # woods base, no gaps behind the trees
     strokes(c, rnd, 900, (0, h*.15, w, h*.6), ['#d2691e', '#e8a33d', '#b33a2b', '#8c6d2f', '#f1c757'], 14, 30, 20, 60, None, (.5, .85))
-    vgrad(c, w, h, [(0, '#5d7f8f'), (1, '#33525e')], h*.7, h)
+    vgrad(c, w, h, [(0, '#6d8f9c'), (1, '#33525e')], h*.6, h)                             # water reaches up under the bridge
     strokes(c, rnd, 300, (0, h*.7, w, h), ['#e8a33d', '#8fb0bd', '#b33a2b'], 3, 6, 30, 90, 0, (.2, .45))
     poly(c, [(0, h*.6), (w*.25, h*.58), (w*.3, h*.72), (0, h*.74)], '#6b6b3a'); poly(c, [(w, h*.6), (w*.75, h*.58), (w*.7, h*.72), (w, h*.74)], '#6b6b3a')
     bx0, bx1, by = w*.22, w*.78, h*.6
@@ -133,7 +134,7 @@ def rose(w, h, seed):
 # ---- small 05: red barn and wheat ----
 def barn(w, h, seed):
     rnd = random.Random(seed); s, c = surf(w, h)
-    vgrad(c, w, h, [(0, '#8fc1e3'), (1, '#f3e6c6')], 0, h*.55)
+    vgrad(c, w, h, [(0, '#8fc1e3'), (1, '#f3e6c6')], 0, h*.62)
     poly(c, [(0, h*.55), (w*.4, h*.48), (w, h*.56), (w, h*.6), (0, h*.6)], '#6f9a55')
     vgrad(c, w, h, [(0, '#e7c25a'), (1, '#b88a2e')], h*.58, h)
     strokes(c, rnd, 900, (0, h*.6, w, h), ['#f3d77a', '#a87a24', '#d9a944'], 2, 4, 30, 70, -math.pi/2.2, (.4, .8))

@@ -46,6 +46,11 @@ namespace WhileYouWereOut.Play
 
         public float HalfLength => _perSide * Plot / 2;
 
+        /// <summary>The far end of the storage lot. The houses start at its other end.</summary>
+        public float West => -HalfLength - StorageLot.Length;
+
+        public StorageYard Storage { get; private set; }
+
         public IReadOnlyList<Lot> Lots => _lots;
         public Lot Mine { get; private set; }
 
@@ -62,6 +67,7 @@ namespace WhileYouWereOut.Play
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
             street.BuildGround();
+            street.Storage = StorageYard.Build(street.transform, street.West + StorageLot.Length / 2, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
             {
                 bool north = i % 2 == 0, isMine = i == myLot;
@@ -139,6 +145,7 @@ namespace WhileYouWereOut.Play
             if (Time.time < _nextLook) return;
             _nextLook = Time.time + 0.25f;
             var here = transform.InverseTransformPoint(eyes);
+            Storage.SetLamps(dark && here.x < -HalfLength + SeeThings);
             foreach (var lot in _lots)
             {
                 var p = lot.FromStreet(here);
@@ -171,9 +178,10 @@ namespace WhileYouWereOut.Play
             }
 
             const float curb = 4; // one piece stretched to this, or there'd be hundreds
-            for (float x = -end; x < end - 1; x += curb)
+            float court = West + StorageLot.Length / 2; // no curb where vans drive in
+            for (float x = court - StorageYard.HalfWidth - 10 * curb; x < end - 1; x += curb)
             {
-                Put("curb", new Vector3(x + curb / 2, top, RoadHalf + 0.1f), 180, stretch: curb);
+                if (Mathf.Abs(x + curb / 2 - court) > StorageYard.HalfWidth) Put("curb", new Vector3(x + curb / 2, top, RoadHalf + 0.1f), 180, stretch: curb);
                 Put("curb", new Vector3(x + curb / 2, top, -RoadHalf - 0.1f), 0, stretch: curb);
             }
 
@@ -199,17 +207,20 @@ namespace WhileYouWereOut.Play
                 }
             }
 
+            for (float x = -HalfLength + Plot * 0.75f; x < HalfLength; x += Plot * 2) Put("manhole", new Vector3(x, top, 1.9f), 0);
+            Put("neighborhood_watch_sign", new Vector3(-HalfLength + 1, top, -RoadHalf - 0.6f), 90, new Vector3(0.1f, 2.3f, 0.1f)); // watching the storage lot
+
             // In the gap between two yards, away from the cars.
             Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));
             Put("fire_hydrant", new Vector3(-HalfLength + Plot - 2, top, -RoadHalf - 0.5f), 0, new Vector3(0.35f, 0.75f, 0.35f));
 
             // One at each end, on the right, facing whoever's about to drive off the edge of the world.
-            float stop = HalfLength + Beyond - 2.5f;
+            float stop = HalfLength + Beyond - 2.5f, westStop = West - Beyond + 2.5f;
             Put("stop_sign", new Vector3(stop, top, -RoadHalf - 0.6f), 270, new Vector3(0.1f, 2.4f, 0.1f));
-            Put("stop_sign", new Vector3(-stop, top, RoadHalf + 0.6f), 90, new Vector3(0.1f, 2.4f, 0.1f));
+            Put("stop_sign", new Vector3(westStop, top, RoadHalf + 0.6f), 90, new Vector3(0.1f, 2.4f, 0.1f));
 
             // Across the road from each of those.
-            foreach (var at in new[] { new Vector3(stop, top, RoadHalf + 0.6f), new Vector3(-stop, top, -RoadHalf - 0.6f) })
+            foreach (var at in new[] { new Vector3(stop, top, RoadHalf + 0.6f), new Vector3(westStop, top, -RoadHalf - 0.6f) })
             {
                 var sign = Put("street_sign", at, 0, new Vector3(0.1f, 2.6f, 0.1f));
                 if (sign) StreetSign.Write(sign.transform, StreetName);
@@ -222,14 +233,14 @@ namespace WhileYouWereOut.Play
 
         void BuildGround()
         {
-            float end = HalfLength + 50;
+            float end = HalfLength + 50, westEnd = West - 50;
             const float top = -0.03f, back = Front + HouseLayout.LotSize + HouseLayout.Yard;
             var grass = new Color(0.16f, 0.24f, 0.13f);
             void Ground(string name, float x0, float x1, float z0, float z1, Color color) =>
                 Play.Look.Box(name, transform, new Vector3((x0 + x1) / 2, top - 0.2f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.4f, z1 - z0), color);
 
             // In lengths, because only so many lamps can light one piece.
-            for (float x = -end; x < end - 1; x += Plot / 2)
+            for (float x = westEnd; x < end - 1; x += Plot / 2)
             {
                 float to = Mathf.Min(x + Plot / 2, end);
                 Ground("Street", x, to, -RoadHalf, RoadHalf, HouseView.StreetColor);
@@ -241,7 +252,15 @@ namespace WhileYouWereOut.Play
             foreach (int side in new[] { -1, 1 })
             {
                 void Grass(float x0, float x1, float near, float far) => Ground("Lawn", x0, x1, side > 0 ? near : -far, side > 0 ? far : -near, grass);
-                Grass(-end, -HalfLength, verge, back + 45);
+                if (side < 0) Grass(westEnd, -HalfLength, verge, back + 45);
+                else
+                {
+                    float court = West + StorageLot.Length / 2, from = court - StorageYard.HalfWidth, to = court + StorageYard.HalfWidth;
+                    Grass(westEnd, from, verge, back + 45);
+                    Grass(to, -HalfLength, verge, back + 45);
+                    Grass(from, to, StorageYard.FrontAt, back + 45);
+                    Ground("Street", from, to, verge, StorageYard.FrontAt, HouseView.StreetColor);
+                }
                 Grass(HalfLength, end, verge, back + 45);
                 Grass(-HalfLength, HalfLength, back, back + 45);
             }
@@ -249,11 +268,11 @@ namespace WhileYouWereOut.Play
             Furnish(end, top);
 
             // You can't go past these.
-            float reach = HalfLength + Beyond;
+            float reach = HalfLength + Beyond, westReach = West - Beyond, middle = (reach + westReach) / 2, whole = reach - westReach;
             foreach (var (center, size) in new[]
             {
-                (new Vector3(reach, 18, 0), new Vector3(0.2f, 40, 100)), (new Vector3(-reach, 18, 0), new Vector3(0.2f, 40, 100)),
-                (new Vector3(0, 18, back + 2), new Vector3(end * 2, 40, 0.2f)), (new Vector3(0, 18, -back - 2), new Vector3(end * 2, 40, 0.2f)),
+                (new Vector3(reach, 18, 0), new Vector3(0.2f, 40, 100)), (new Vector3(westReach, 18, 0), new Vector3(0.2f, 40, 100)),
+                (new Vector3(middle, 18, back + 2), new Vector3(whole, 40, 0.2f)), (new Vector3(middle, 18, -back - 2), new Vector3(whole, 40, 0.2f)),
             })
                 Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
 
@@ -270,11 +289,12 @@ namespace WhileYouWereOut.Play
                 root.localScale = Vector3.one * Any(1.1f, 1.9f);
                 HouseView.AddModel(trees[random.Next(trees.Count)], root, Vector3.zero, grass);
             }
-            for (float x = -reach - 8; x <= reach + 8; x += 4.5f)
+            for (float x = westReach - 8; x <= reach + 8; x += 4.5f)
                 foreach (int side in new[] { -1, 1 }) Tree(x + Any(-1.5f, 1.5f), side * (back + Any(4.5f, 11)));
             for (float z = -back; z <= back; z += 4.5f)
                 foreach (int side in new[] { -1, 1 })
-                    Tree(side * (reach + (Mathf.Abs(z) < verge + 2 ? 18 : 0) + Any(3, 9)), z + Any(-1, 1));
+                    Tree((side > 0 ? reach : westReach) + side * ((Mathf.Abs(z) < verge + 2 ? 18 : 0) + Any(3, 9)), z + Any(-1, 1));
+            for (int i = 0; i < 9; i++) Tree(West + Any(1, StorageLot.Length - 2), -Any(verge + 3, back - 2)); // across from the storage lot
         }
     }
 }
