@@ -3,7 +3,7 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next (0.6.0)
+## 0.6.0: Casing the neighborhood
 
 - Alarm panels call the police now. Open a door, break a window or walk around inside, and the panel beeps for 20 seconds before it makes the
   call. Cut the power in that time and nobody comes. A house without a panel never calls anyone.

@@ -1,6 +1,6 @@
 # The road to 1.0
 
-Where the game is now: **0.5.1** is released, and most of **0.6** is built but not out yet. You can build and wire up a
+Where the game is now: **0.6.0**. Casing, the police and the owner's side are out, and the rest of 0.6 comes next. You can build and wire up a
 house, prove it, case your neighbors, rob them online, sell what you took, and watch the tapes of whoever robbed you.
 
 **1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
