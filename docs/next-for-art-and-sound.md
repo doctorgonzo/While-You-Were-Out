@@ -4,13 +4,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief is open in each list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md).
-- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md).
+- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md).
+- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md).
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 6](briefs/art-06-2026-12-19.md) | 2026-12-19 | **Open**, after 5 | A falling piano, paint cans, gas, a motion sensor, a gas mask, one animation |
 | [Art 5](briefs/art-05-2026-12-19.md) | 2026-12-19 | **Open**, after 4 | Trapdoors, slamming doors, boxes for the walls, four tools |
 | [Art 4](briefs/art-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A workbench, a sawn wall, police tape, one icon |
 | [Art 3](briefs/art-03-2026-12-19.md) | 2026-12-19 | **Open, do this first** | A headlamp and a lawn sign, the storage units, TV shows, the toolbelt, things worth stealing |
@@ -21,6 +22,7 @@ More than one brief is open in each list. Do the lowest number first. They don't
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 4](briefs/sound-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A falling piano, paint cans, gas, a motion sensor, a gas mask |
 | [Sound 3](briefs/sound-03-2026-12-19.md) | 2026-12-19 | **Open**, after 2 | Traps going off, and four tools |
 | [Sound 2](briefs/sound-02-2026-12-19.md) | 2026-12-19 | **Open**, after 1 | Sawing and throwing bricks |
 | [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Open, do this first** | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
