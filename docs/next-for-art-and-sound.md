@@ -2,14 +2,17 @@
 
 Art and sound have separate briefs, each with its own numbers. Work from the one that's yours.
 
-- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)** is the newest.
-- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)** is the newest.
+Two briefs are open in each list. Do the lower number first. They don't overlap.
+
+- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), which is short.
+- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), which is shorter.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 3](briefs/art-03-2026-12-19.md) | 2026-12-19 | **Current** | A headlamp and a lawn sign, the storage units, TV shows, the toolbelt, things worth stealing |
+| [Art 4](briefs/art-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A workbench, a sawn wall, police tape, one icon |
+| [Art 3](briefs/art-03-2026-12-19.md) | 2026-12-19 | **Open, do this first** | A headlamp and a lawn sign, the storage units, TV shows, the toolbelt, things worth stealing |
 | [Art 2](briefs/art-02-2026-12-19.md) | 2026-12-19 | Finished. Its parts 6 to 9, the headlamp and the lawn sign were added late, and are in 3 | Three small fixes, street corners, day job backgrounds, icons, things for the yard |
 | [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | Finished, except fixes that moved to 2 | The brick walls' colors, a driver for the van, logo and menus, wall art, the drone |
 
@@ -17,7 +20,8 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Current** | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
+| [Sound 2](briefs/sound-02-2026-12-19.md) | 2026-12-19 | **Open**, after 1 | Sawing and throwing bricks |
+| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Open, do this first** | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
 
 ## From before they were split
 
@@ -27,5 +31,5 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 | [2](briefs/02-2026-12-19.md) | 2026-12-19 | Replaced by 3 | Sound check, kitchen and bathroom, more loot, the street, menus and logo |
 | [1](briefs/01-2026-12-19.md) | 2026-12-19 | Finished | Traps, hands and burglar, the yard, painting art, the first sounds |
 
-Each new brief gets the next number in its own list, and this page always points to the newest of each.
+Each new brief gets the next number in its own list, and this page always says which ones are open.
 A brief never changes once it's here. Anything new goes in the next one.
