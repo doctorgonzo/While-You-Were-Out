@@ -27,6 +27,16 @@ public static class Terminal
     static readonly Thread Writer = new(Write) { IsBackground = true, Name = "Terminal" };
     static readonly long Started = Stopwatch.GetTimestamp();
 
+    /// <summary>
+    /// Whether the window says who's who. It doesn't, unless the settings ask for it: whoever runs a server is a player
+    /// on it too, and gets told no more than any other. Then only the server's own lines and its troubles are shown.
+    /// </summary>
+    public static bool Full;
+    static long _asked;
+
+    /// <summary>How many requests there have been since this was last asked.</summary>
+    public static long TakeAsked() => Interlocked.Exchange(ref _asked, 0);
+
     public static TimeSpan Uptime => Stopwatch.GetElapsedTime(Started);
 
     /// <summary>Whether the window is in color, and if not, what stopped it.</summary>
@@ -58,6 +68,7 @@ public static class Terminal
     /// <summary>One line. The text can hold anything a player sent: it can't change the window's colors or move its cursor.</summary>
     public static void Say(string tag, string text, Shade shade = Shade.Normal)
     {
+        if (!Full && tag is not ("SYS" or "WARN" or "ERROR")) return;
         string time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         text = Clean(text);
         if (!Color)
@@ -72,7 +83,7 @@ public static class Terminal
         Lines.Writer.TryWrite($"{Dim}{time} {Dark}│ {label}{tag,-5} {Dark}│ {words}{text}{EndOfLine}\n");
     }
 
-    public static string Name(Account who) => $"{who.Name}#{who.Id}";
+    public static string Name(Account who) => Full ? $"{who.Name}#{who.Id}" : "somebody";
 
     public static string Size(long bytes) => bytes < 1000 ? $"{bytes} B" : bytes < 1_000_000 ? $"{bytes / 1000.0:0.0} kB" : $"{bytes / 1_000_000.0:0.0} MB";
 
@@ -81,6 +92,7 @@ public static class Terminal
     /// <summary>Where a request came from. Everything from outside arrives through the tunnel, which says who sent it.</summary>
     public static string From(HttpContext context)
     {
+        if (!Full) return "somewhere";
         string sender = context.Request.Headers["CF-Connecting-IP"].ToString(), country = context.Request.Headers["CF-IPCountry"].ToString();
         if (sender.Length == 0) return context.Connection.RemoteIpAddress is { } near && !IPAddress.IsLoopback(near) ? near.ToString() : "this PC";
         return (IPAddress.TryParse(sender, out var far) ? far.ToString() : "?") + (country.Length == 2 && country.All(char.IsAsciiLetter) ? " " + country.ToUpperInvariant() : "");
@@ -106,7 +118,10 @@ public static class Terminal
         }
         finally
         {
-            if (!context.Items.ContainsKey(NoLine) || status >= 400)
+            Interlocked.Increment(ref _asked);
+            // Without names, a request that broke the server still gets a line, with nothing in it about who sent it.
+            if (!Full && status >= 500) Say("ERROR", $"{context.Request.Method} {Short((context.Request.Path.Value ?? "").Split('/').ElementAtOrDefault(1) ?? "", 20)} failed with {status}", Shade.Fail);
+            else if (Full && (!context.Items.ContainsKey(NoLine) || status >= 400))
             {
                 var request = context.Request;
                 string path = request.Path.Value ?? "";

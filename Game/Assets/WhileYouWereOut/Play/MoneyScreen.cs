@@ -269,7 +269,7 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(x + 800, 316, 340, 24), "Easy, dull, and always hiring", 14, Gui.Dim);
 
             Title(x + 800, "Paycheck", 372);
-            Gui.Text(new Rect(x + 800, 416, 340, 26), $"${Shop.Paycheck + _home.NicePay:n0} a day", 18, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x + 800, 416, 340, 26), $"${_home.Paycheck + _home.NicePay:n0} a day", 18, Gui.Ink, bold: true);
             Gui.Text(new Rect(x + 800, 444, 340, 22), _home.NicePay > 0 ? $"${_home.NicePay:n0} of it is for your nice things" : "It's more with nice things in a house you've proved", 14, Gui.Dim);
             if (_home.NicePay > 0)
             {

@@ -15,6 +15,8 @@ namespace WhileYouWereOut.Play
     /// <summary>
     /// Gets newer versions of the game from the server it plays on. It downloads the new game, checks it, and
     /// leaves a small script to swap it in once this one has closed. Only a Windows build can do it.
+    /// Whoever runs the server can't slip in a program of their own: a version has to carry our signature, for
+    /// exactly the file that arrives, or the game won't touch it.
     /// </summary>
     public sealed class Updater : IDisposable
     {
@@ -22,7 +24,10 @@ namespace WhileYouWereOut.Play
 
         readonly HttpClient _http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         readonly CancellationTokenSource _closing = new CancellationTokenSource();
+        readonly string _server;
         Latest _latest;
+
+        public Updater(string server) => _server = server;
 
         public string NewVersion => _latest?.version;
 
@@ -50,11 +55,12 @@ namespace WhileYouWereOut.Play
             {
                 using var slow = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
                 slow.CancelAfter(8000);
-                using var reply = await _http.GetAsync(Online.Server + "/update", slow.Token);
+                using var reply = await _http.GetAsync(_server + "/update", slow.Token);
                 if (!reply.IsSuccessStatusCode) return false;
                 var latest = JsonUtility.FromJson<Latest>(await reply.Content.ReadAsStringAsync());
                 if (latest?.version == null || latest.sha256 == null || !Regex.IsMatch(latest.sha256, @"\A[0-9a-f]{64}\z") || latest.size <= 0 || latest.size > 1L << 31) return false;
                 if (!Regex.IsMatch(latest.version, @"\A\d{1,4}(\.\d{1,4}){1,3}\z") || !Version.TryParse(Application.version, out var mine)) return false;
+                if (!Rules.Signed.IsOurs(latest.version, latest.sha256, latest.size, latest.signature)) return false;
                 _latest = latest;
                 return Version.Parse(latest.version) > mine;
             }
@@ -99,7 +105,7 @@ namespace WhileYouWereOut.Play
 
         async Task Download(string zip)
         {
-            using var reply = await _http.GetAsync($"{Online.Server}/update/{_latest.version}", HttpCompletionOption.ResponseHeadersRead, _closing.Token);
+            using var reply = await _http.GetAsync($"{_server}/update/{_latest.version}", HttpCompletionOption.ResponseHeadersRead, _closing.Token);
             if (!reply.IsSuccessStatusCode) throw new Failed("The server couldn't send the update. Try again in a minute.");
             using var from = await reply.Content.ReadAsStreamAsync();
             using var to = File.Create(zip);
@@ -155,7 +161,7 @@ namespace WhileYouWereOut.Play
             "");
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Latest { public string version, sha256; public long size; }
+        [Serializable] sealed class Latest { public string version, sha256, signature; public long size; }
 #pragma warning restore 0649
     }
 }

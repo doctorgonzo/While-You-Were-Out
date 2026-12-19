@@ -1,0 +1,70 @@
+using System.Globalization;
+using System.Net;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// What whoever runs this server has set for it: its name, its house rules, and whether they can watch. All of it
+/// comes from the settings file, and players are told all of it before they sign in.
+/// </summary>
+public sealed class Town
+{
+    public string Name { get; }
+    public int StartingCash { get; }
+    public int Paycheck { get; }
+
+    /// <summary>How long the police take here, next to how long they usually take. 1 is the usual.</summary>
+    public float Police { get; }
+
+    /// <summary>Operators can see into every house, live. Off unless it's asked for, and players are told when it's on.</summary>
+    public bool Watch { get; }
+
+    /// <summary>Signing in with the key each game keeps, which needs nothing set up. On when there's no other way in.</summary>
+    public bool Keys { get; }
+
+    public Town(IConfiguration settings)
+    {
+        int Whole(string name, int usual, int least, int most) => int.TryParse(settings[name], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Clamp(n, least, most) : usual;
+        Name = Clean(settings["name"], 40) ?? "";
+        StartingCash = Whole("rules:startingCash", Shop.StartingCash, 0, 1_000_000);
+        Paycheck = Whole("rules:paycheck", Shop.Paycheck, 0, 100_000);
+        Police = Whole("rules:policePercent", 100, 25, 400) / 100f;
+        Watch = settings["watch"] is "true" or "True";
+        bool others = Ready(settings, "discord") || Ready(settings, "google");
+        Keys = settings["keys"] is "true" or "True" || !others && settings["keys"] is not ("false" or "False");
+    }
+
+    public static bool Ready(IConfiguration settings, string provider) =>
+        Filled(settings[$"{provider}:clientId"]) && Filled(settings[$"{provider}:clientSecret"]);
+
+    static bool Filled(string? value) => !string.IsNullOrWhiteSpace(value) && !value.StartsWith("PASTE");
+
+    /// <summary>A name somebody typed, made fit to show: one line, no odd characters, and not too long. Null if nothing's left.</summary>
+    public static string? Clean(string? name, int longest)
+    {
+        if (name == null) return null;
+        var kept = new System.Text.StringBuilder();
+        foreach (char c in name.Normalize())
+        {
+            if (char.IsControl(c) || c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\u2028' or '\u2029' or '\u200B' or '\uFEFF') continue;
+            if (char.IsWhiteSpace(c))
+            {
+                if (kept.Length > 0 && kept[^1] != ' ') kept.Append(' ');
+            }
+            else kept.Append(c);
+            if (kept.Length >= longest) break;
+        }
+        string clean = kept.ToString().Trim();
+        return clean.Length == 0 ? null : clean;
+    }
+
+    /// <summary>True for a game running on the same PC as the server, and asking for it by that name. Anything a tunnel or a proxy passed on doesn't count.</summary>
+    public static bool IsThisPc(HttpContext context)
+    {
+        var headers = context.Request.Headers;
+        if (headers.ContainsKey("X-Forwarded-For") || headers.ContainsKey("CF-Connecting-IP") || headers.ContainsKey("Forwarded") || headers.ContainsKey("X-Real-IP")) return false;
+        if (context.Connection.RemoteIpAddress is not { } from || !IPAddress.IsLoopback(from)) return false;
+        return context.Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]";
+    }
+}

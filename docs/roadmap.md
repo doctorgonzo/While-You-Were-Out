@@ -87,9 +87,8 @@ What the first game never had.
 - Fences, gates and hedges. **Built.**
 - Reasons to stay at home: appliances that work, hiding places, TV channels.
 - Hold a grudge against whoever robbed you.
-- Run your own server for your friends: one download, with sign-in that works without any setup.
-- Signed updates, so a server somebody else runs can't hand players a different program. Today the game
-  trusts whatever its server gives it.
+- Run your own server for your friends: one download, with sign-in that works without any setup. **Built.**
+- Signed updates, so a server somebody else runs can't hand players a different program. **Built.**
 
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.

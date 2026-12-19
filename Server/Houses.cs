@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Server;
 /// Everyone's houses, and the street they're on. An owner gets their whole house. Everyone else gets
 /// only what they could see from outside, until they rob it.
 /// </summary>
-public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards)
+public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards, Town town)
 {
     public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil, bool Disarmed, int Number)
     {
@@ -90,9 +90,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     }
 
     /// <summary>Every lot that's taken. A neighbor's house is the last one they proved, or nothing if they haven't yet.</summary>
-    IResult Street(HttpRequest request)
+    IResult Street(HttpRequest request, bool full = false)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        full &= SeesAll(who);
         Claim(who);
         var rows = Rows("");
         long? yard = YardOfTheMonth(rows);
@@ -100,14 +101,18 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var lots = rows.Select(row => new
         {
             yard = row.Account == yard, taped = row.IsTaped,
-            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
-            yours = thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
+            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : full ? row.Live : OutsideOf(row.Account, row.Live),
+            yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
         });
-        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
+        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots });
     }
 
+    /// <summary>An operator, on a server that's set to let them watch. They get every house whole, not just what shows from the street.</summary>
+    public bool SeesAll(Account who) => who.Operator && town.Watch;
+
     /// <summary>One house as it looks from outside right now.</summary>
-    IResult Look(HttpRequest request, int lot) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
+    IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
+        : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, yours = Array.Empty<int>() })
         : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>

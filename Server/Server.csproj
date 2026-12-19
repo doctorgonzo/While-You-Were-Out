@@ -10,4 +10,9 @@
     <ProjectReference Include="../Rules/Rules.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- What the server keeps while it runs. None of it belongs in a build. -->
+    <Content Remove="data/**" />
+    <None Remove="data/**" />
+  </ItemGroup>
 </Project>

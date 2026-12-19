@@ -13,10 +13,10 @@ using UnityEngine;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>The game's line to the server: signing in through the browser, and staying signed in.</summary>
+    /// <summary>The game's line to a server: signing in, with the game's own key or through the browser, and staying signed in.</summary>
     public sealed class Online : IDisposable
     {
-        /// <summary>The address in server.txt beside the game's files, or a server on this computer.</summary>
+        /// <summary>The server the game came with: the address in server.txt beside the game's files, or a server on this computer.</summary>
         public static string Server
         {
             get
@@ -25,8 +25,6 @@ namespace WhileYouWereOut.Play
                 return (set ?? (File.Exists(file) ? File.ReadAllText(file) : "http://localhost:5180")).Trim().TrimEnd('/');
             }
         }
-        public static string TokenPath => Path.Combine(Application.persistentDataPath, "signin.txt");
-
         readonly string _server, _tokenPath;
         readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
@@ -35,11 +33,22 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Whether you run this server. The server checks it again for anything that matters.</summary>
         public bool IsOperator { get; private set; }
+
+        /// <summary>You run it, and it's set to let you see into every house.</summary>
+        public bool CanWatch { get; private set; }
+
+        /// <summary>Which server this is.</summary>
+        public Servers.Entry At { get; }
+
+        /// <summary>How long the police take here, next to the usual. The street says.</summary>
+        public float Police { get; set; } = 1;
         public long Id { get; private set; }
         public bool Remembered => File.Exists(_tokenPath);
 
-        public Online(string server, string tokenPath)
+        public Online(Servers.Entry at)
         {
+            At = at;
+            (string server, string tokenPath) = (at.Address, at.TokenPath);
             // Two at a time is the usual limit. A robbery and the street need one each, all the time.
             ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 8);
             _server = server;
@@ -64,6 +73,55 @@ namespace WhileYouWereOut.Play
             Name = me.name;
             Id = me.id;
             IsOperator = me.@operator;
+            CanWatch = me.watch;
+        }
+
+        /// <summary>What a server says about itself before anybody signs in.</summary>
+        [Serializable]
+        public sealed class Welcome
+        {
+            public string game, name;
+            public string[] signin = Array.Empty<string>();
+            public bool watched;
+            public int startingCash = Rules.Shop.StartingCash, paycheck = Rules.Shop.Paycheck, policePercent = 100;
+            public bool HasOwnRules => startingCash != Rules.Shop.StartingCash || paycheck != Rules.Shop.Paycheck || policePercent != 100;
+        }
+
+        /// <summary>Asks the server what it is. Refused if there's something at that address, and it isn't one of these.</summary>
+        public async Task<Welcome> Hello()
+        {
+            using var reply = await Send(HttpMethod.Get, "/hello", null);
+            // Servers from before there was any choice of them don't know the question. They take Discord and Google.
+            if (reply.StatusCode == HttpStatusCode.NotFound) return new Welcome { signin = new[] { "discord", "google" } };
+            Welcome found = null;
+            if (reply.IsSuccessStatusCode)
+            {
+                try
+                {
+                    found = JsonUtility.FromJson<Welcome>(await reply.Content.ReadAsStringAsync());
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+            if (found?.game != "While You Were Out") throw new Refused("That isn't a While You Were Out server.");
+            found.signin ??= Array.Empty<string>();
+            return found;
+        }
+
+        /// <summary>
+        /// Signs in with this game's key for this server. False if the server doesn't know the key yet, and wants a name
+        /// to go with it.
+        /// </summary>
+        public async Task<bool> SignInWithKey(string key, string name)
+        {
+            using var reply = await Send(HttpMethod.Post, "/session/key", null, JsonUtility.ToJson(new KeyIn { key = key, name = name ?? "" }));
+            if (reply.StatusCode == HttpStatusCode.NotFound) return false;
+            if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
+            reply.EnsureSuccessStatusCode();
+            File.WriteAllText(_tokenPath, JsonUtility.FromJson<Session>(await reply.Content.ReadAsStringAsync()).token);
+            await Check();
+            return true;
         }
 
         /// <summary>The server understood, and said no. The message says why.</summary>
@@ -204,7 +262,8 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch; }
+        [Serializable] sealed class KeyIn { public string key, name; }
         [Serializable] sealed class Session { public string token; }
         [Serializable] sealed class TradeIn { public string code, verifier; }
 #pragma warning restore 0649

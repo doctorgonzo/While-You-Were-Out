@@ -3,6 +3,27 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.6.4: Your own server
+
+- Run a street of your own for your friends. It's one download: unzip it, run it, and its window shows the address to give them. Nothing to
+  install, no account anywhere, and no router settings. Our server hands it out at `/download/server`.
+- It reaches the internet through Cloudflare's tunnel program, which comes in the same folder. That address is a new one every time the
+  server starts. Friends on your own network can use your PC's address instead.
+- Signing in on somebody's server takes a name, and nothing else. Your game keeps one key, in a file called key.txt, and gives every server a
+  different key made from it. No server ever holds one that works anywhere else. "Back up my key" on the start screen shows you the file. If
+  it's lost, nobody can get the account back.
+- Choose your server at the bottom of the start screen. Type or paste an address. It remembers the one you played on last and the three
+  before it. A server that's moved still knows you: choose "It has a new address".
+- Every server says what it is before you sign in: its name, its house rules, and whether whoever runs it can watch.
+- Updates are signed. From this version on, the game only installs a version we signed, whichever server hands it over. Other people's
+  servers fetch new versions from ours and pass them on.
+- House rules, for whoever runs a server: what everybody starts with, a day's pay, and how long the police take.
+- Whoever runs a server sees no more than a player would. Its window shows no names, no addresses, and nothing about who's robbing whom.
+  The first person to sign in from the server's own PC gets the admin options.
+- If a server is set to allow watching, its operator can fly through the walls, see every break-in as it happens, and put every camera on
+  the street on one wall of screens. Every player is told so, in red, before they sign in. It's off unless somebody turns it on.
+- That's a default and not a lock. A server's database is a file on its owner's PC, so play on servers run by people you'd trust with that.
+
 ## 0.6.3: Grudges
 
 - A cork board for your wall ($20, under decorations). Everyone who's been seen robbing you gets a card on it, and it's the same card every

@@ -35,6 +35,18 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Whether you run this server.</summary>
         public bool IsOperator => _online.IsOperator;
+
+        /// <summary>You run this server, and it's set to let you see into every house.</summary>
+        public bool CanWatch => _online.CanWatch;
+
+        /// <summary>You're looking, so houses come whole, and not as they show from the street.</summary>
+        public bool SeesAll { get; set; }
+
+        /// <summary>How long the police take here, next to the usual.</summary>
+        public float Police => _online.Police;
+
+        /// <summary>A day's pay on this server, before anything for your nice things.</summary>
+        public int Paycheck { get; private set; } = Shop.Paycheck;
         readonly string _unsentPath;
         readonly CancellationTokenSource _closing = new CancellationTokenSource();
         string _unsent;
@@ -74,7 +86,7 @@ namespace WhileYouWereOut.Play
         public OnlineHouse(Online online)
         {
             _online = online;
-            _unsentPath = Path.Combine(Application.persistentDataPath, $"unsent-{online.Id}.txt");
+            _unsentPath = Path.Combine(Application.persistentDataPath, $"unsent-{online.At.Prefix}{online.Id}.txt");
         }
 
         public void Dispose()
@@ -191,6 +203,7 @@ namespace WhileYouWereOut.Play
             Toolbelt.Read(money.belt, Purse.Belt);
             (ShiftsLeft, NicePay, CleanDays, Bounty) = (money.shifts, money.nice, money.cleanDays, money.bounty);
             News = money.news ?? "";
+            if (money.pay > 0) Paycheck = money.pay;
         }
 
         /// <summary>Gets your money as it is now, with any news about it. Changes to the house that haven't been paid for yet go first.</summary>
@@ -218,7 +231,8 @@ namespace WhileYouWereOut.Play
         public async Task<StreetPlan> FindStreet()
         {
             await Refresh();
-            var found = JsonUtility.FromJson<StreetText>(await _online.Ask(HttpMethod.Get, "/street"));
+            var found = JsonUtility.FromJson<StreetText>(await _online.Ask(HttpMethod.Get, SeesAll ? "/street?full=true" : "/street"));
+            if (found.policePercent > 0) _online.Police = found.policePercent / 100f;
             Ahead = DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow;
             var plan = new StreetPlan();
             foreach (var lot in found.lots)
@@ -293,7 +307,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A neighbor's house as it looks from outside now, or null if there's nothing to see. Look is which version it is.</summary>
         public async Task<(int look, HouseLayout house)> LookAgain(int lot)
         {
-            var found = JsonUtility.FromJson<LotText>(await _online.Ask(HttpMethod.Get, $"/street/{lot}/look"));
+            var found = JsonUtility.FromJson<LotText>(await _online.Ask(HttpMethod.Get, $"/street/{lot}/look" + (SeesAll ? "?full=true" : "")));
             return (found.look, string.IsNullOrEmpty(found.house) ? null : Claim(HouseFile.Read(found.house), found.yours));
         }
 
@@ -393,7 +407,21 @@ namespace WhileYouWereOut.Play
             JsonUtility.FromJson<CasedText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/photo", JsonUtility.ToJson(new PhotoText { x = from.X, y = from.Y, z = from.Z, yaw = yaw, pitch = pitch }))).things;
 
         /// <summary>Keeps one account's things on this computer apart from another's.</summary>
-        public string Id => _online.Id.ToString();
+        public string Id => _online.At.Prefix + _online.Id;
+
+        /// <summary>A break-in as an operator who's watching gets it: where everything in the house is, this moment.</summary>
+        [Serializable]
+        public sealed class LiveJob
+        {
+            public int lot;
+            public string key, house, states;
+            public bool proving;
+            public float time, hour;
+        }
+
+        /// <summary>Every break-in on the server, right now. Have is the ones whose houses we've got already.</summary>
+        public async Task<LiveJob[]> WatchAll(IEnumerable<string> have) =>
+            JsonUtility.FromJson<LiveJobs>(await _online.Ask(HttpMethod.Get, "/operator/live?have=" + string.Join(",", have))).jobs ?? Array.Empty<LiveJob>();
 
         public OnlineJob Follow(string id, BreakIn job) => new OnlineJob(_online, id, job);
 
@@ -463,7 +491,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HouseText { public string house; public long robbed; public bool disarmed; }
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty; public bool drone; public string storage, van, bench, belt, news; }
+        [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay; public bool drone; public string storage, van, bench, belt, news; }
         [Serializable] sealed class MoveText { public string what, id; public int amount; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
@@ -484,7 +513,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class FrontAnswer { public float rest; }
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
         [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped; public int[] yours; }
-        [Serializable] sealed class StreetText { public long time; public LotText[] lots; }
+        [Serializable] sealed class StreetText { public long time; public int policePercent; public LotText[] lots; }
 #pragma warning restore 0649
     }
 }

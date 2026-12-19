@@ -1,17 +1,29 @@
 using WhileYouWereOut.Rules;
 using WhileYouWereOut.Server;
 
-Terminal.Open();
-var builder = WebApplication.CreateBuilder(args);
-
-// Kept outside the repository, because this repository is public. See README.md in this folder.
+// The download has settings.json beside the program, and keeps everything in that folder. Run from its source, the
+// server keeps its secrets outside the repository, because the repository is public. See README.md in this folder.
+string beside = AppContext.BaseDirectory;
+bool packaged = File.Exists(Path.Combine(beside, "settings.json"));
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = packaged ? beside : null });
 string secrets = Environment.GetEnvironmentVariable("WYWO_SECRETS")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "WhileYouWereOut-secrets", "signin.json");
-builder.Configuration.AddJsonFile(secrets, optional: true, reloadOnChange: true);
-builder.Configuration.AddJsonFile(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(secrets))!, "server.json"), optional: true);
+if (packaged) builder.Configuration.AddJsonFile(Path.Combine(beside, "settings.json"), optional: true);
+else
+{
+    builder.Configuration.AddJsonFile(secrets, optional: true, reloadOnChange: true);
+    builder.Configuration.AddJsonFile(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(secrets))!, "server.json"), optional: true);
+}
 builder.Configuration.AddCommandLine(args);
-builder.Configuration["address"] ??= "http://localhost:5180";
-builder.WebHost.UseUrls(builder.Configuration["listen"] ?? "http://localhost:5180");
+
+// The window says nothing about who anybody is unless it's asked to, and it has to be opened knowing which.
+Terminal.Full = builder.Configuration["console"] == "full";
+Terminal.Open();
+
+string listen = builder.Configuration["listen"] ?? (packaged ? "http://0.0.0.0:5180" : "http://localhost:5180");
+int port = Uri.TryCreate(listen.Replace("0.0.0.0", "localhost").Replace("*", "localhost").Replace("+", "localhost"), UriKind.Absolute, out var listening) ? listening.Port : 5180;
+builder.Configuration["address"] ??= $"http://localhost:{port}";
+builder.WebHost.UseUrls(listen);
 builder.Logging.ClearProviders();
 builder.Logging.AddProvider(new Terminal.Provider());
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
@@ -22,6 +34,7 @@ var database = new Database(databasePath);
 builder.Services.AddSingleton(database);
 builder.Services.AddSingleton(new Operators(Path.Combine(Path.GetDirectoryName(databasePath)!, "operators.txt")));
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton<Town>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Cards>();
@@ -61,16 +74,37 @@ var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT
     row.Read();
     return (accounts: row.GetInt64(0), houses: row.GetInt64(1), live: row.GetInt64(2), robberies: row.GetInt64(3));
 });
+var town = app.Services.GetRequiredService<Town>();
+var updates = app.Services.GetRequiredService<Updates>();
+var operators = app.Services.GetRequiredService<Operators>();
 // Says whether sign-in is set up, and never what with.
-string Ready(string provider) => string.IsNullOrWhiteSpace(app.Configuration[provider + ":clientId"]) || string.IsNullOrWhiteSpace(app.Configuration[provider + ":clientSecret"]) ? "not set up" : "ready";
-Terminal.Say("SYS", $"address     {app.Configuration["address"]}", Shade.Loud);
+string Ready(string provider) => Town.Ready(app.Configuration, provider) ? "ready" : "not set up";
+if (Updates.Mine is { } mine) Terminal.Say("SYS", $"version     {mine}");
+if (packaged)
+{
+    Terminal.Say("SYS", $"address     on this PC         http://localhost:{port}   (play here yourself)", Shade.Loud);
+    foreach (string near in Tunnel.Nearby(port)) Terminal.Say("SYS", $"            on your network    {near}", Shade.Loud);
+    bool tunnel = app.Configuration["tunnel"] != "off" && Tunnel.Open(beside, Path.GetDirectoryName(databasePath)!, port,
+        far => Terminal.Say("SYS", $"            ANYWHERE ELSE      {far}   (give your friends this one. It's a new one every time the server starts)", Shade.Loud),
+        () => Terminal.Say("WARN", "address     the tunnel stopped, so nobody outside your network can reach the server. Starting it again in a moment, with a new address", Shade.Warn),
+        app.Lifetime.ApplicationStopping);
+    Terminal.Say("SYS", tunnel ? "            anywhere else      asking Cloudflare for an address..."
+        : app.Configuration["tunnel"] == "off" ? $"            anywhere else      the tunnel is off. Forward port {port} on your router, and give your friends your own address"
+        : $"            anywhere else      cloudflared.exe is missing from this folder, so there's no tunnel. Forward port {port} on your router, or unzip the server again");
+}
+else Terminal.Say("SYS", $"address     {app.Configuration["address"]}", Shade.Loud);
+if (town.Name != "") Terminal.Say("SYS", $"name        {town.Name}");
 Terminal.Say("SYS", $"window      {Terminal.Mode}");
+Terminal.Say("SYS", $"console     {(Terminal.Full ? "full: names, addresses, and who's doing what to whom" : "anonymous: no names, no addresses, and nothing about who's doing what")}");
 Terminal.Say("SYS", $"database    {databasePath}");
 Terminal.Say("SYS", $"            {counts.accounts} accounts, {counts.houses} houses built, {counts.live} of them open to burglars, {counts.robberies} break-ins on tape");
-Terminal.Say("SYS", $"sign-in     Discord {Ready("discord")}, Google {Ready("google")}");
-Terminal.Say("SYS", $"operators   {app.Services.GetRequiredService<Operators>().Count}");
-Terminal.Say("SYS", $"updates     {(app.Services.GetRequiredService<Updates>().NewestVersion is { } newest ? "players get version " + newest : "nothing released yet")}");
+Terminal.Say("SYS", $"sign-in     Discord {Ready("discord")}, Google {Ready("google")}, the game's own key {(town.Keys ? "ready" : "off")}");
+Terminal.Say("SYS", operators.Count > 0 ? $"operators   {operators.Count}" : $"operators   nobody yet. Sign in from the game on this PC, at http://localhost:{port}, and it's you", operators.Count > 0 ? Shade.Normal : Shade.Loud);
+Terminal.Say("SYS", $"watching    {(town.Watch ? "operators can see into every house, and players are told so" : "off: operators see the street, and no further")}");
+Terminal.Say("SYS", $"rules       ${town.StartingCash:n0} to start, ${town.Paycheck:n0} a day, police take {town.Police * 100:0}% of the usual time");
+Terminal.Say("SYS", $"updates     {(updates.NewestVersion is { } newest ? $"players get version {newest}{(updates.NewestIsSigned ? "" : ", WHICH ISN'T SIGNED: games from 0.6.4 on will refuse it")}" : "nothing released yet")}");
 Terminal.Say("SYS", $"town clock  {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}");
+if (app.Configuration["updatesFrom"] is { Length: > 0 } from) _ = updates.KeepUp(from, app.Lifetime.ApplicationStopping);
 app.Run();
 Terminal.Say("SYS", $"closed after {Terminal.Uptime:d\\.hh\\:mm\\:ss}");
 Terminal.Close();

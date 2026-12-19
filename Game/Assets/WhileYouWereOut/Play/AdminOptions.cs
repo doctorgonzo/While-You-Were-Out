@@ -6,7 +6,8 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// For whoever runs the server, from the pause screen: names over people's heads, whose house you're looking at, and
-    /// flying. The names only come if the server agrees that's who you are.
+    /// flying. On a server that's set to let them watch, also seeing into every house, and the wall of screens. The
+    /// server decides what any of them get: these are only the switches.
     /// </summary>
     public sealed class AdminOptions
     {
@@ -14,6 +15,7 @@ namespace WhileYouWereOut.Play
         const float FarthestHouse = 70;
 
         readonly Prototype _game;
+        readonly bool _canWatch;
 
         public bool Open { get; set; }
         public bool ShowsNames { get; private set; } = PlayerPrefs.GetInt(NamesKey, 0) == 1;
@@ -21,8 +23,15 @@ namespace WhileYouWereOut.Play
         /// <summary>It's off again the next time you play.</summary>
         public bool Flies { get; private set; }
 
-        public AdminOptions(Prototype game) => _game = game;
+        /// <summary>Houses come whole, with whoever's in them, and flying goes through walls. Off again the next time you play.</summary>
+        public bool SeesIn { get; private set; }
 
+        /// <summary>The wall of screens was asked for. Whoever opens it sets this back.</summary>
+        public bool WantsWall { get; set; }
+
+        public AdminOptions(Prototype game, bool canWatch) => (_game, _canWatch) = (game, canWatch);
+
+        int Rows => _canWatch ? 4 : 2;
         static Rect Switch(int row, float w) => new Rect(w / 2 - 190, 290 + row * 52, 380, 42);
 
         /// <summary>One of the switches was clicked. False if it was anywhere else.</summary>
@@ -34,6 +43,13 @@ namespace WhileYouWereOut.Play
                 PlayerPrefs.SetInt(NamesKey, ShowsNames ? 1 : 0);
             }
             else if (Switch(1, w).Contains(Gui.Pointer)) Flies = !Flies;
+            else if (_canWatch && Switch(2, w).Contains(Gui.Pointer)) SeesIn = !SeesIn;
+            else if (_canWatch && Switch(3, w).Contains(Gui.Pointer) && _game.Walker)
+            {
+                // There's nothing on the screens without it.
+                SeesIn = true;
+                WantsWall = true;
+            }
             else return false;
             Sounds.PlayFlat("switch_flip");
             return true;
@@ -43,17 +59,25 @@ namespace WhileYouWereOut.Play
         {
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 215, w, 50), "Admin options", 32, Gui.Ink, TextAnchor.MiddleCenter, true);
-            void Row(int row, string name, bool on)
+            void Row(int row, string name, string state, bool on)
             {
                 var area = Switch(row, w);
                 Gui.Fill(area, new Color(1, 1, 1, area.Contains(Gui.Pointer) ? 0.16f : 0.08f));
                 Gui.Text(new Rect(area.x + 16, area.y, 300, area.height), name, 19, Gui.Ink, TextAnchor.MiddleLeft);
-                Gui.Text(new Rect(area.x, area.y, area.width - 16, area.height), on ? "On" : "Off", 19, on ? Gui.Accent : Gui.Dim, TextAnchor.MiddleRight, true);
+                Gui.Text(new Rect(area.x, area.y, area.width - 16, area.height), state, 19, on ? Gui.Accent : Gui.Dim, TextAnchor.MiddleRight, true);
             }
-            Row(0, "Names over people's heads", ShowsNames);
-            Row(1, "Flying", Flies);
-            Gui.Text(new Rect(0, 400, w, 28), Flies ? "Space up     Ctrl down     Shift faster     Only out on the street" : "Look at any house to see whose it is", 16, Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(0, 440, w, 28), "Click anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
+            Row(0, "Names over people's heads", ShowsNames ? "On" : "Off", ShowsNames);
+            Row(1, "Flying", Flies ? "On" : "Off", Flies);
+            if (_canWatch)
+            {
+                Row(2, "See into every house", SeesIn ? "On" : "Off", SeesIn);
+                Row(3, "Wall of screens", _game.Walker ? "Open" : "Out on the street", _game.Walker);
+            }
+            float y = 296 + Rows * 52;
+            string hint = Flies ? $"Space up     Ctrl down     Shift faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : "Look at any house to see whose it is";
+            Gui.Text(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
+            if (_canWatch) Gui.Text(new Rect(0, y + 28, w, 28), "Everybody on this server was told you can do this", 16, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), "Click anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
         /// <summary>The names, over whatever can be seen of the street from here.</summary>
@@ -67,7 +91,7 @@ namespace WhileYouWereOut.Play
                     if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24, 400, 24), name, spot.z < 25 ? 18 : 14, Gui.Accent, TextAnchor.LowerCenter, true);
                 }
             if (LookedAt(eyes) is { Neighbor: { Name: { Length: > 0 } owner } } lot)
-                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{owner}'s house, number {lot.Number}", 18, Gui.Accent, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{owner}'s house, number {lot.Number}{(lot.Watched != null ? ". Somebody's in there" : "")}", 18, lot.Watched != null ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>The nearest house in the middle of the view.</summary>

@@ -26,6 +26,8 @@ namespace WhileYouWereOut.Play
         float _ended = -1, _help = 14;
         bool _paused;
         AdminOptions _admin; // null unless you run the server
+        Watcher _watcher; // goes when the street does
+        ScreenWall _wall;
         int _logged;
         int[] _heard; // what state everything was in last frame
         Light _moon;
@@ -902,6 +904,38 @@ namespace WhileYouWereOut.Play
             Cursor.visible = !playing;
         }
 
+        /// <summary>
+        /// For whoever runs a server that's set to let them: houses come whole, break-ins show as they happen, and the wall of
+        /// screens goes up and comes down. The switches are in the admin options. The server's the one that decides.
+        /// </summary>
+        void KeepWatch()
+        {
+            if (_admin == null || _home == null) return;
+            if (_wall && (_wall.Done || !Walker || !Street))
+            {
+                Destroy(_wall.gameObject);
+                _wall = null;
+                if (Street) Street.ShowAll = false;
+                if (Walker) Walker.Watching = false;
+                SetPaused(false);
+            }
+            if (!Street) return;
+            if (_home.SeesAll != _admin.SeesIn)
+            {
+                _home.SeesAll = _admin.SeesIn;
+                Street.MarkAllStale();
+            }
+            if (_admin.SeesIn && !_watcher) _watcher = Watcher.Open(Street, _home);
+            else if (!_admin.SeesIn && _watcher) Destroy(_watcher.gameObject);
+            if (!_admin.WantsWall) return;
+            _admin.WantsWall = false;
+            _admin.Open = false;
+            if (!Walker || _wall) return;
+            _wall = ScreenWall.Open(Street);
+            (Street.ShowAll, Walker.Watching) = (true, true);
+            SetPaused(false);
+        }
+
         void Update()
         {
             if (_start)
@@ -911,7 +945,7 @@ namespace WhileYouWereOut.Play
                 {
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
-                    if (_home.IsOperator) _admin = new AdminOptions(this);
+                    if (_home.IsOperator) _admin = new AdminOptions(this, _home.CanWatch);
                 }
                 Destroy(_start.gameObject);
                 _start = null;
@@ -922,10 +956,12 @@ namespace WhileYouWereOut.Play
             KeepHouse();
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             var keys = Keyboard.current;
-            if (Walker) Walker.Flies = _admin?.Flies == true;
+            if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
+            KeepWatch();
             if (keys != null && keys.escapeKey.wasPressedThisFrame)
             {
                 if (_admin?.Open == true) _admin.Open = false;
+                else if (_wall) _wall.Leave();
                 else SetPaused(!_paused);
             }
             if (_paused && _admin?.Open == true)
@@ -1204,7 +1240,7 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _start) return;
+            if (Event.current.type != EventType.Repaint || _start || _wall) return; // the wall of screens has the whole screen
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
@@ -1249,7 +1285,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Flying) return;
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, police in about {Minutes(Police.Average(Street.NumberOf(Walker.Nearby)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + (Walker.Nearby.Neighbor?.Taped == true ? ", taped off by the police" : ", nothing to rob yet"), 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby)) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + (Walker.Nearby.Neighbor?.Taped == true ? ", taped off by the police" : ", nothing to rob yet"), 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);

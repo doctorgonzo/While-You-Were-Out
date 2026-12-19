@@ -10,7 +10,7 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.6.1 | Somebody's home | Out. Needs two people playing it |
 | 0.6.2 | Reasons to stay in | Out. Needs an evening at home |
 | 0.6.3 | Grudges | Out. Needs two people with a reason |
-| 0.6.4 | Your own server | Decisions 2 and 3 |
+| 0.6.4 | Your own server | Out. Needs a friend to run one |
 | 0.7.0 | Plays on your machine | Nothing |
 | 0.7.1 | Looks the part | The open art and sound briefs |
 | 0.7.2 | The first ten minutes | 0.7.0 |
@@ -76,21 +76,38 @@ Fences, gates and hedges were on the list for 0.6. They've been in since 0.5.
 
 ### 0.6.4: Your own server
 
-1. **One download.** A server program that makes its own database and shows the address to give your friends. No other setup.
-2. **Sign-in that just works.** Our Discord and Google secrets can't ship with it (decision 2).
-3. **Choosing a server in the game**, with the last one remembered.
-4. **Signed updates.** Every version gets signed with a key that never leaves our machine, and the game refuses a version that isn't. After this,
-   nobody running a server can hand players a different program.
-   The server already knows who its operator is, from a file next to its database. It already gives them names and flying out on the street.
-5. **The operator's view.** The game itself, signed in as the operator: fly around the street and through the houses, and watch everyone live.
-6. **The wall of screens.** Every camera in the neighborhood at once, one screen for each house, split when a house has more than one
-   camera. For operators only.
-7. **House rules.** Starting cash, police speed and paycheck, in one settings file.
+Released 2026-12-19. All seven are in.
 
-Whoever runs a server can see everything on it, with or without 5 and 6. Players should be told that when they join.
+1. **One download.** One zip: the server, its settings file, a README, and Cloudflare's tunnel program. Unzip it and run it. It makes its own
+   database and prints three addresses: for this PC, for your network, and one from Cloudflare for everybody else. Nothing to install, no
+   account, no router settings. The Cloudflare address is a new one every time the server starts.
+2. **Sign-in that just works** (decision 2). Our Discord and Google secrets can't ship with it, so the game signs in by itself. It makes one
+   secret key the first time, and gives every server a different key made from it. A server only ever sees its own, so whoever runs one
+   learns nothing that works anywhere else. You pick a name, and that's the whole sign-up. The key is one small file, and copying it to
+   another computer moves you there. Lose it and the account's gone, since nobody else holds a copy.
+3. **Choosing a server in the game.** At the bottom of the start screen. Type or paste an address. The last one is remembered, and so are
+   the three before it. A server whose address changed keeps your account: "It has a new address".
+4. **Signed updates.** Every version is signed with a key that never leaves our machine, and the game refuses a version that isn't. Other
+   people's servers fetch our signed versions and pass them on, so their players stay up to date and nobody can hand them a different
+   program.
+5. **The operator's view.** The game itself, signed in as the operator. Whoever signs in first from the server's own PC is the operator.
+   Names over heads, whose house is whose, and flying, as before. On a server set to allow watching: fly through the walls and see every
+   break-in as it happens.
+6. **The wall of screens.** Every camera on the street at once, one screen for each house, split when a house has more than one camera, with
+   a red border where somebody's inside. Click one to make it big. Same setting as 5.
+7. **House rules.** Starting cash, paycheck and police speed, in the settings file. The start screen shows them when they aren't the usual.
+
+**What an operator sees** (decision 3). As little as a stranger would, unless they say otherwise where everyone can read it:
+
+- The server's window shows no names, no addresses, and nothing about who's doing what. Only that it's running, and anything that went wrong.
+- Watching (5 and 6) is off. Turning it on is one line in the settings file, and then every player gets a line in red on the start screen
+  before they sign in: whoever runs this server can see into every house on it.
+- This is the default, not a lock. The database is a file on the operator's own disk, and the code is public. Somebody who wants to look can.
+  The README says so to operators, and the game's README says so to players.
+
+Still open: whether watching should be something any operator can turn on, or ours alone.
 
 **Done when:** a friend runs a server for their friends, and never has to ask us anything.
-**Goes first if we're short:** 7, then 6.
 
 ### Before 0.6 is finished
 
@@ -162,8 +179,8 @@ My pick is in bold. None of it is settled until you say so.
 | # | Before | Question | Options |
 | --- | --- | --- | --- |
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
-| 2 | 0.6.4 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps, or only a name and an invite code |
-| 3 | 0.6.4 | How much does an operator get to see? | **Everything, and players are told when they join**, or only the street |
+| 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
+| 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
 | 4 | 0.7.4 | Price, and where to sell it | **Paid once, on Steam**, or free |
 | 5 | 0.7.3 | Can a posted tape give away somebody's house? | **Yes, it's a tape of your own house and your own problem**, or wait a day before it can be saved |
 | 6 | 0.7.4 | Is there an official server too? | **Both ours and other people's**, or only people's own |

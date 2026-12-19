@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// Who has how much, what's in their storage, and what they owe. Prices are in Rules/Shop.cs, which the game
 /// uses too.
 /// </summary>
-public sealed class Money(Database database, Accounts accounts, Cards cards)
+public sealed class Money(Database database, Accounts accounts, Cards cards, Town town)
 {
     public sealed class Wallet
     {
@@ -78,8 +78,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards)
         if (found == null)
         {
             found = new Wallet { PayDay = today };
-            found.Purse.Vault = Shop.StartingCash;
-            found.Tell($"You've got ${Shop.StartingCash:n0} and an empty lot. Go in and build something.");
+            found.Purse.Vault = town.StartingCash;
+            found.Tell($"You've got ${town.StartingCash:n0} and an empty lot. Go in and build something.");
         }
         for (; found.DebtDay < today && found.Purse.Debt is > 0 and < Shop.MostDebt; found.DebtDay++)
             found.Purse.Debt = Math.Min(Shop.MostDebt, found.Purse.Debt + Math.Max(1, found.Purse.Debt * Shop.DebtInterestPercent / 100));
@@ -100,7 +100,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards)
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, shifts = DayJob.ShiftsADay - w.Shifts, news,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
@@ -112,8 +112,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards)
         int weeks = w.CleanDay == 0 ? 0 : clean / NiceThings.BonusEvery - Math.Max(0, w.PayDay - w.CleanDay) / NiceThings.BonusEvery;
         int bonus = Math.Max(0, weeks) * NiceThings.BonusDays * nice;
         w.PayDay = Database.Today;
-        w.Purse.Earn(Shop.Paycheck + nice + bonus);
-        w.Tell($"Payday: ${Shop.Paycheck:n0}{(nice > 0 ? $", and ${nice:n0} for your nice things" : "")}.");
+        w.Purse.Earn(town.Paycheck + nice + bonus);
+        w.Tell($"Payday: ${town.Paycheck:n0}{(nice > 0 ? $", and ${nice:n0} for your nice things" : "")}.");
         if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
     }
 

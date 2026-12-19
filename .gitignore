@@ -30,6 +30,9 @@ secrets*
 *.keystore
 Server/data/
 
+# Other people's programs that ship with the server's download. Server/README.md says where each comes from.
+Server/tools/
+
 # Sounds made from the Sonniss bundle. Its license allows them in the game, but not in a public repo.
 Game/Assets/Sounds/
 Game/Assets/Sounds.meta

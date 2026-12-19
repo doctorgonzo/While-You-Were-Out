@@ -2,7 +2,21 @@
 
 Holds accounts, houses and the street they're on, and decides what happens in every break-in.
 
-## Running it
+There are two ways to run it. Anybody can run the download, which needs no setup. Running it from this repository is for working on
+it, and for a server with Discord and Google sign-in.
+
+## The download
+
+A release packs the server into one zip: the program with its .NET runtime inside it, `settings.json`, `README.txt`, and Cloudflare's
+tunnel program. A server that has it hands it out at `/download/server`, and `/server` says which version that is.
+
+Unzipped and run, it makes its own database in a `data` folder beside it, answers on port 5180 to this PC and the network it's on, and
+asks Cloudflare for an address that works from anywhere. That address is a new one every time. Its `README.txt` says the rest, and is
+made from [ServerReadme.txt](../Game/Assets/WhileYouWereOut/Editor/ServerReadme.txt).
+
+The program knows it's the download because `settings.json` is beside it. It then reads that file, and nothing from your user folder.
+
+## From this repository
 
 1. Make a file called `signin.json` in a folder called `WhileYouWereOut-secrets` in your user folder:
 
@@ -18,21 +32,49 @@ Holds accounts, houses and the street they're on, and decides what happens in ev
    `http://localhost:5180/signin/discord` and `http://localhost:5180/signin/google`.
 3. `Server/run.ps1` starts it, and `-Stop` and `-Restart` do what they say. Open <http://localhost:5180> to try signing in.
 
-## Letting other people in
-
-The server only answers on this PC. To give it an address on the internet:
+Run this way, the server only answers on this PC. To give it an address on the internet:
 
 1. Point a Cloudflare tunnel's hostname at `http://localhost:5180`. `run.ps1` starts the tunnel if it isn't running.
-2. Make `server.json` beside `signin.json`, holding `{ "address": "https://your.address" }`.
+2. Make `server.json` beside `signin.json`, holding `{ "address": "https://your.address" }`. The other settings go in the same file.
 3. Allow `https://your.address/signin/discord` and `https://your.address/signin/google` in the developer pages too.
 4. Put the address in `Game/Assets/StreamingAssets/server.txt` before making a build. Git ignores that file.
 
-Anyone who has the address and a Discord or Google account can join.
+## Settings
+
+In `settings.json` for the download, or `server.json` in the secrets folder otherwise. All of them can also be given when starting
+it, as `--name "Elm Street"`. The server reads them once, when it starts.
+
+| Setting | What it does | If it's left out |
+| --- | --- | --- |
+| `name` | What the street is called on the game's first screen | No name, and the game shows the address |
+| `rules` | `startingCash`, `paycheck`, and `policePercent`: how long the police take, as a percentage of the usual, from 25 to 400 | 5000, 150 and 100 |
+| `watch` | `true` lets operators fly through houses and see every camera. Players are told before they sign in | Off |
+| `console` | `"full"` has the window show everything, with names. See [The window](#the-window) | Anonymous |
+| `keys` | `true` or `false`: whether the game's own key is a way to sign in | On, unless Discord or Google is set up |
+| `tunnel` | `"off"` stops the download from starting Cloudflare's tunnel | On, in the download only |
+| `listen` | Where it answers | Port 5180: everywhere for the download, this PC only otherwise |
+| `address` | The server's address on the internet, which Discord and Google send people back to | `http://localhost:5180` |
+| `updatesFrom` | Another server's address, to fetch signed versions of the game from | Fetches nothing. The download comes with ours filled in |
+
+Every game is told the name, the rules and whether `watch` is on, at `/hello`, before anybody signs in.
+
+## Signing in
+
+- **Discord and Google**, when their secrets are in `signin.json`. The secrets can't ship with the download, so other people's servers
+  don't have these.
+- **The game's own key.** Each game makes one secret and keeps it in `key.txt`. It gives every server a different key, made from that
+  secret and the server's address as it was first typed in. The server keeps only a fingerprint of the key. So no server ever holds
+  anything that works on another one, and there's no password to steal. A new player sends a name with the key, and that's the account.
+  At most 30 new accounts a minute.
 
 ## The window
 
-The server's window shows everything as it happens, in green on black, with the time to the millisecond. The
-time is this PC's own, not UTC.
+By default the window is anonymous. Whoever runs a server is a player on it too, and the window tells them no more than a player gets to
+know. It shows `SYS`, `WARN` and `ERROR` lines: that it's running, how many people are about, and anything that went wrong. It has no
+names, no addresses, and nothing about who's doing what.
+
+With `"console": "full"` it shows everything as it happens, in green on black, with the time to the millisecond. The time is this PC's
+own, not UTC.
 
 | Label | What it's about |
 | --- | --- |
@@ -49,9 +91,9 @@ time is this PC's own, not UTC.
 Dim lines are the ones that never stop. Bright ones are worth a look, amber ones were turned down, and red
 ones are the server's own trouble.
 
-- It shows who is breaking in where. The game never tells a house's owner that, so if you play on your own
-  server, the window knows more than you're meant to.
-- It never shows sign-in tokens, the secrets, or anything after the `?` in an address.
+- The full window shows who is breaking in where. The game never tells a house's owner that, which is why it isn't the default.
+- Anonymous is a default and not a lock. The database is a file on the same PC, and this code is public.
+- It never shows sign-in tokens, keys, the secrets, or anything after the `?` in an address.
 - Whatever a player sends is cleaned before it's shown, so a name or an address can't recolor the window.
 - Nothing is written to disk. To keep a copy, send the output to a file: it's then plain text, unless
   `FORCE_COLOR=1` is set.
@@ -61,30 +103,56 @@ ones are the server's own trouble.
 
 ## Updates
 
-`release.ps1` at the top of the repository builds the game, puts it in `Server/data/updates`, and restarts the
-server. Every player's game asks `/update` when it starts, and fetches the new version if there is one.
-`/update/` and a version number, for example `/update/0.2.6`, is the whole game as a zip, so that address is
-also a download link for someone new.
+`release.ps1` at the top of the repository builds the game and the server's download, signs the game, puts both in
+`Server/data/updates`, and restarts the server. Every player's game asks `/update` when it starts, and fetches the new version if there is
+one. `/update/` and a version number, for example `/update/0.6.4`, is the whole game as a zip, so that address is also a download link for
+someone new.
 
-A game takes whatever its server hands it, checked only against the size and SHA-256 that the same server
-gives. That's fine while the only server is ours and it's reached over HTTPS. Before other people run servers,
-updates have to be signed, so a server can't hand players a different program.
+Every version is signed: its number, its SHA-256 and its size, with a key that is only on the machine that makes releases. From 0.6.4
+on, the game installs nothing without that signature, whichever server hands it over. The public half of the key is in
+[Signed.cs](../Game/Assets/WhileYouWereOut/Rules/Signed.cs).
+
+- The private half is `update-key.xml` in the secrets folder. A release won't start without it. Keep a copy somewhere safe: if it's
+  lost, no game from 0.6.4 on can ever be updated again, and if it leaks, anybody can sign one.
+- A server with `updatesFrom` set asks that address every half hour, and fetches a newer version only if its signature is right. That's
+  how other people's servers keep their players up to date.
+- The server doesn't replace itself. When there's a newer one, its window says so.
+
+## Cloudflare's tunnel program
+
+The download includes `cloudflared.exe`, so nobody has to go and find it. It isn't in this repository. Before a release, put these in
+`Server/tools/cloudflared`, which git ignores:
+
+- `cloudflared.exe`: `cloudflared-windows-amd64.exe` from <https://github.com/cloudflare/cloudflared/releases>, renamed. Check that
+  Windows shows it as signed by Cloudflare, Inc.
+- `cloudflared-LICENSE.txt`: the `LICENSE` file from the same repository. It's Apache 2.0, which lets it be passed on as long as the
+  license goes with it.
+
+The server starts it with empty settings of its own, so a tunnel that's already set up on the same PC doesn't get in the way. Windows
+ends it when the server ends, however that happens.
 
 ## What it keeps
 
-An account number from Discord or Google, a display name, and when the account was made. No email
-addresses or passwords. For each account, it also keeps its lot, the house as it is now, and the last
-version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete
-recording, and the tapes cut from it, which are all the owner gets to see. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
-things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `Server/data/game.db`, which git ignores.
+For each account: how they sign in, a display name, and when the account was made. That's an account number from Discord or Google, or a
+fingerprint of the game's key. No email addresses or passwords. For each account, it also keeps its lot, the house as it is now, and the
+last version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete recording, and the tapes
+cut from it, which are all the owner gets to see. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
+things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `data/game.db`, which git
+ignores.
 
 ## Who runs it
 
-`data/operators.txt`, next to the database, says which accounts are operators. It's read when the server starts, and git ignores it. There's one
-account on each line, by how they sign in, and a house number if they should always have the same one:
+`data/operators.txt`, next to the database, says which accounts are operators. It's read when the server starts, and git ignores it. There's
+one account on each line, by how they sign in, and a house number if they should always have the same one:
 
 ```
 discord:their-discord-id 420
 ```
 
-It goes by the id and not the name, since anybody can change their name. Operators can't do anything extra yet.
+It goes by the id and not the name, since anybody can change their name.
+
+On a server with no operators yet, the first person to sign in with the game's key from the server's own PC becomes one, and is written
+to that file. Somebody coming in through a tunnel or from another PC never is.
+
+Operators get the admin options on the game's pause screen: names over people's heads, whose house is whose, and flying. With `watch` on
+they can also fly through walls, see every break-in as it happens, and open the wall of screens, which is every camera on the street.

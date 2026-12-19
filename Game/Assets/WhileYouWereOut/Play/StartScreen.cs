@@ -8,16 +8,27 @@ using UnityEngine.InputSystem;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>The first thing you see: sign in, carry on as whoever you were, or play offline.</summary>
+    /// <summary>The first thing you see: pick a server, sign in, carry on as whoever you were, or play offline.</summary>
     public sealed class StartScreen : MonoBehaviour
     {
+        const int LongestAddress = 200, LongestName = 24;
+
         readonly List<(string label, Action act)> _buttons = new List<(string, Action)>();
+        Servers.Entry _at;
         Online _online;
+        Online.Welcome _hello;
         CancellationTokenSource _signingIn;
         string _message = "";
         Updater _updater;
-        bool _updating;
+        bool _updating, _busy;
         Texture2D _logo, _street;
+
+        // Something being typed: an address or a name.
+        Keyboard _listeningTo;
+        string _typed;
+        int _longest;
+        Action<string> _then;
+        float _backspace;
 
         /// <summary>Set once the player has picked how to play.</summary>
         public bool Done { get; private set; }
@@ -34,28 +45,31 @@ namespace WhileYouWereOut.Play
             screen.gameObject.AddComponent<AudioListener>();
             screen._logo = Resources.Load<Texture2D>("Title/logo");
             screen._street = Resources.Load<Texture2D>("Title/title_background");
-            screen._online = new Online(Online.Server, Online.TokenPath);
-            if (Updater.Possible) screen.LookForUpdate();
-            else screen.Begin();
+            screen.Connect(Servers.Current());
             return screen;
         }
 
-        void Begin()
+        void Connect(Servers.Entry at)
         {
-            if (_online.Remembered) Recall();
-            else Offer();
+            _online?.Dispose();
+            _updater?.Dispose();
+            (_at, _hello, _updater) = (at, null, null);
+            _online = new Online(at);
+            if (Updater.Possible) LookForUpdate();
+            else Greet();
         }
 
         async void LookForUpdate()
         {
+            var at = _at;
             Show("Checking for a newer version...");
-            _updater = new Updater();
+            _updater = new Updater(at.Address);
             bool newer = await _updater.Check();
-            if (!this) return;
-            if (!newer) Begin();
+            if (!this || at != _at) return;
+            if (!newer) Greet();
             // Started with -update, it doesn't ask.
             else if (Environment.GetCommandLineArgs().Contains("-update")) GetUpdate();
-            else OfferUpdate($"Version {_updater.NewVersion} is out. You need it to play online.");
+            else OfferUpdate($"Version {_updater.NewVersion} is out. You need it to play here.");
         }
 
         void OfferUpdate(string message) => Show(message, ("Update", GetUpdate), ("Play offline", () => Done = true));
@@ -89,33 +103,85 @@ namespace WhileYouWereOut.Play
         void Show(string message, params (string, Action)[] buttons)
         {
             if (!this) return; // left while waiting for the server
+            StopTyping();
+            _busy = buttons.Length == 0;
             _message = message;
             _buttons.Clear();
             _buttons.AddRange(buttons);
         }
 
-        void Offer(string message = "") => Show(message,
-            ("Discord", () => SignIn("discord")), ("Google", () => SignIn("google")), ("Play offline", () => Done = true));
-
-        void Welcome() => Show("Signed in as " + _online.Name, ("Play", () =>
+        /// <summary>Asks the server what it is and how to sign in, then carries on as whoever was signed in last time.</summary>
+        async void Greet()
         {
-            SignedIn = _online;
-            _online = null;
-            Done = true;
-        }), ("Sign out", SignOut));
+            var at = _at;
+            Show("Reaching the server...");
+            try
+            {
+                _hello = await _online.Hello();
+                if (!this || at != _at) return;
+                if (_online.Remembered) Recall();
+                else Offer();
+            }
+            catch (Online.Refused e)
+            {
+                if (this && at == _at) Show(e.Message, ("Another server", ChooseServer), ("Play offline", () => Done = true));
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                if (this && at == _at) CantReach();
+            }
+        }
+
+        void CantReach()
+        {
+            var buttons = new List<(string, Action)> { ("Try again", Greet) };
+            if (!_at.BuiltIn) buttons.Add(("It has a new address", AskNewAddress));
+            buttons.Add(("Play offline", () => Done = true));
+            Show("Can't reach the server.", buttons.ToArray());
+        }
+
+        void Offer(string message = "")
+        {
+            var buttons = new List<(string, Action)>();
+            var ways = _hello?.signin ?? Array.Empty<string>();
+            if (ways.Contains("discord")) buttons.Add(("Discord", () => SignIn("discord")));
+            if (ways.Contains("google")) buttons.Add(("Google", () => SignIn("google")));
+            if (ways.Contains("key")) buttons.Add((buttons.Count == 0 ? "Sign in" : "No account", () => SignInWithKey()));
+            buttons.Add(("Play offline", () => Done = true));
+            Show(message, buttons.ToArray());
+        }
+
+        void Welcome()
+        {
+            var buttons = new List<(string, Action)>
+            {
+                ("Play", () =>
+                {
+                    SignedIn = _online;
+                    _online = null;
+                    Done = true;
+                }),
+                ("Sign out", SignOut),
+            };
+            // The key is the whole account. Losing it loses the house.
+            if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add(("Back up my key", () => Application.OpenURL("file:///" + Servers.Folder.Replace('\\', '/'))));
+            Show("Signed in as " + _online.Name, buttons.ToArray());
+        }
 
         async void Recall()
         {
+            var at = _at;
             Show("Signing in...", ("Play offline", () => Done = true));
             try
             {
                 await _online.Check();
+                if (!this || at != _at) return;
                 if (_online.Name != null) Welcome();
                 else Offer("Sign in again to keep playing online.");
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                Show("Can't reach the server.", ("Try again", Recall), ("Play offline", () => Done = true));
+                if (this && at == _at) CantReach();
             }
         }
 
@@ -151,6 +217,29 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>With the key this game keeps for this server. Somebody new here gets asked what to be called.</summary>
+        async void SignInWithKey(string name = null)
+        {
+            var at = _at;
+            Show("Signing in...");
+            try
+            {
+                bool known = await _online.SignInWithKey(Servers.KeyFor(at), name);
+                if (!this || at != _at) return;
+                if (!known) Type("What should this street call you?", "", LongestName, typed => SignInWithKey(typed), () => Offer());
+                else if (_online.Name != null) Welcome();
+                else Offer("That didn't work. Try again.");
+            }
+            catch (Online.Refused e)
+            {
+                if (this && at == _at) Offer(e.Message);
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                if (this && at == _at) Offer("Can't reach the server.");
+            }
+        }
+
         async void SignOut()
         {
             Offer();
@@ -164,11 +253,108 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static Rect ButtonAt(int i) => new Rect(Gui.Width / 2 - 130, 350 + i * 58, 260, 46);
+        // Servers
+
+        void ChooseServer()
+        {
+            _signingIn?.Cancel();
+            var buttons = new List<(string, Action)>();
+            var all = Servers.All();
+            // The one the game came with, and the last few added.
+            foreach (var entry in all.Take(1).Concat(all.Skip(Math.Max(1, all.Count - 3))))
+                buttons.Add(((entry.KnownAs == _at.KnownAs ? "> " : "") + entry.Host, () => Pick(entry)));
+            buttons.Add(("Add a server", () => Type("Type or paste the server's address", "", LongestAddress, Add, ChooseServer)));
+            if (!_at.BuiltIn) buttons.Add(("Forget " + Short(_at.Host, 18), () =>
+            {
+                Servers.Forget(_at);
+                Connect(Servers.Current());
+            }));
+            buttons.Add(("Back", () => Connect(_at)));
+            Show("Which server?", buttons.ToArray());
+        }
+
+        void Pick(Servers.Entry entry)
+        {
+            Servers.Choose(entry);
+            Connect(entry);
+        }
+
+        void Add(string typed)
+        {
+            if (Servers.Add(typed) is { } entry) Connect(entry);
+            else Type("That isn't an address. Type or paste the server's address", typed, LongestAddress, Add, ChooseServer);
+        }
+
+        void AskNewAddress() => Type("Its new address. It'll still know you", "", LongestAddress, typed =>
+        {
+            if (Servers.Move(_at, typed)) Connect(_at);
+            else CantReach();
+        }, CantReach);
+
+        static string Short(string text, int length) => text.Length <= length ? text : text.Substring(0, length - 1) + "…";
+
+        // Typing
+
+        void Type(string prompt, string start, int longest, Action<string> then, Action back)
+        {
+            Show(prompt, ("OK", Typed), ("Back", back));
+            (_typed, _longest, _then, _listeningTo) = (start ?? "", longest, then, Keyboard.current);
+            if (_listeningTo != null) _listeningTo.onTextInput += Hear;
+        }
+
+        void StopTyping()
+        {
+            if (_listeningTo != null) _listeningTo.onTextInput -= Hear;
+            (_listeningTo, _then, _typed) = (null, null, null);
+        }
+
+        void Hear(char c)
+        {
+            if (_typed != null && !char.IsControl(c) && _typed.Length < _longest) _typed += c;
+        }
+
+        void Typed()
+        {
+            var (then, typed) = (_then, (_typed ?? "").Trim());
+            if (then == null || typed.Length == 0) return;
+            StopTyping();
+            then(typed);
+        }
+
+        bool Typing => _then != null;
+
+        Rect ButtonAt(int i)
+        {
+            bool many = _buttons.Count > 5;
+            return new Rect(Gui.Width / 2 - 130, 350 + (Typing ? 58 : 0) + i * (many ? 46 : 58), 260, many ? 38 : 46);
+        }
+
+        static Rect QuitAt => new Rect(20, 672, 80, 32);
+        static Rect ServerAt => new Rect(Gui.Width / 2 - 220, 674, 440, 28);
+        bool CanChange => !_updating && !Typing;
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) _signingIn?.Cancel();
+            var keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) _signingIn?.Cancel();
+            if (Typing && keys != null)
+            {
+                if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && Time.unscaledTime > _backspace)
+                {
+                    _backspace = Time.unscaledTime + (keys.backspaceKey.wasPressedThisFrame ? 0.35f : 0.04f);
+                    if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
+                }
+                if ((keys.leftCtrlKey.isPressed || keys.rightCtrlKey.isPressed) && keys.vKey.wasPressedThisFrame)
+                {
+                    string pasted = new string((GUIUtility.systemCopyBuffer ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+                    _typed = (_typed + pasted).Substring(0, Mathf.Min(_longest, _typed.Length + pasted.Length));
+                }
+                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+                {
+                    Typed();
+                    return;
+                }
+            }
             if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
             for (int i = 0; i < _buttons.Count; i++)
             {
@@ -177,9 +363,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (QuitAt.Contains(Gui.Pointer)) Prototype.Quit();
+            else if (ServerAt.Contains(Gui.Pointer) && CanChange) ChooseServer();
         }
-
-        static Rect QuitAt => new Rect(20, 672, 80, 32);
 
         void OnGUI()
         {
@@ -195,19 +380,45 @@ namespace WhileYouWereOut.Play
             else Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
             string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
             Gui.Text(new Rect(0, 304, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
+            if (Typing)
+            {
+                var box = new Rect(w / 2 - 260, 350, 520, 46);
+                Gui.Fill(box, new Color(0.05f, 0.05f, 0.07f, 0.92f));
+                string shown = _typed.Length > 44 ? "…" + _typed.Substring(_typed.Length - 43) : _typed;
+                Gui.Text(box, shown + (Time.unscaledTime % 1 < 0.5f ? "|" : " "), 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            }
             for (int i = 0; i < _buttons.Count; i++)
             {
                 var at = ButtonAt(i);
                 bool over = at.Contains(Gui.Pointer);
                 Gui.Fill(at, over ? Gui.Accent : new Color(0.12f, 0.12f, 0.16f, 0.85f));
-                Gui.Text(at, _buttons[i].label, 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Text(at, _buttons[i].label, _buttons.Count > 5 ? 17 : 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
             }
+            DrawNotes(w);
             Gui.Text(QuitAt, "Quit", 18, QuitAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim);
+            if (_at != null)
+                Gui.Text(ServerAt, (string.IsNullOrEmpty(_hello?.name) ? "" : _hello.name + "   ") + Short(_at.Host, 40) + (CanChange ? "   change" : ""), 15,
+                    CanChange && ServerAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
+        }
+
+        /// <summary>What whoever runs this server has set that a player ought to know before moving in.</summary>
+        void DrawNotes(float w)
+        {
+            if (_hello == null || _busy || _buttons.Count > 5) return;
+            float y = 628;
+            if (_hello.watched)
+            {
+                Gui.Text(new Rect(0, y, w, 22), "Whoever runs this server can see into every house on it.", 15, Gui.Bad, TextAnchor.MiddleCenter, true);
+                y += 20;
+            }
+            if (_hello.HasOwnRules)
+                Gui.Text(new Rect(0, y, w, 22), $"House rules: ${_hello.startingCash:n0} to start, ${_hello.paycheck:n0} a day, police take {_hello.policePercent}% of the usual time.", 15, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
         void OnDestroy()
         {
+            StopTyping();
             _signingIn?.Cancel();
             _online?.Dispose();
             _updater?.Dispose();

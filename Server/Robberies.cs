@@ -54,14 +54,16 @@ public sealed class Robberies : BackgroundService
     readonly Money _money;
     readonly Casings _casings;
     readonly Cards _cards;
+    readonly Town _town;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     readonly ConcurrentDictionary<long, int> _lots = new(); // of everyone who's been home. Nobody moves
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town)
     {
+        _town = town;
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
@@ -84,6 +86,7 @@ public sealed class Robberies : BackgroundService
         app.MapPost("/robbery/{id}", Hear);
         app.MapDelete("/robbery/{id}", Leave);
         app.MapGet("/watch", Watch);
+        app.MapGet("/operator/live", Live);
         app.MapPost("/walkin", WalkIn);
         app.MapPost("/walkin/say", HearOwner);
         app.MapDelete("/walkin", WalkOut);
@@ -173,7 +176,7 @@ public sealed class Robberies : BackgroundService
         disarmed &= layout.HasAlarmPanel;
         string tools = proving ? "" : _money.BeltOf(who.Id);
         int cased = proving ? 0 : _casings.SecondsAt(who.Id, lot, owner);
-        float? police = proving ? null : Police.Response(lot, Random.Shared.NextDouble()) + cased;
+        float? police = proving ? null : Police.Response(lot, Random.Shared.NextDouble()) * _town.Police + cased;
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
@@ -426,6 +429,32 @@ public sealed class Robberies : BackgroundService
         }
     }
 
+    /// <summary>
+    /// For an operator on a server that's set to let them watch: every break-in going on, as it stands this moment. Have
+    /// is the ones their game has the house for already. Anybody else is told there's no such thing.
+    /// </summary>
+    IResult Live(HttpRequest request, string have = "")
+    {
+        if (_accounts.WhoIs(request) is not { } who || !_houses.SeesAll(who)) return Results.NotFound();
+        Terminal.NoRequestLine(request.HttpContext); // several of these every second
+        var known = have.Split(',');
+        var jobs = new List<object>();
+        foreach (var job in _jobs.Values)
+        {
+            if (job.Ended) continue;
+            lock (job)
+            {
+                var now = job.Referee.Job;
+                string key = job.Id[..8];
+                var states = new StringBuilder();
+                foreach (var (kind, index, id) in now.Everything())
+                    states.Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(now.States[id])).Append('\n');
+                jobs.Add(new { job.Lot, key, proving = now.Proving, time = now.Time, hour = job.Hour, house = known.Contains(key) ? "" : HouseFile.Write(now.House), states = states.ToString() });
+            }
+        }
+        return Results.Ok(new { jobs });
+    }
+
     /// <summary>Marks a tape from since there were places to hide things, which have numbers of their own.</summary>
     const string Hiding = HouseLayout.Hiding;
 
@@ -524,7 +553,7 @@ public sealed class Robberies : BackgroundService
                 _walkers.Tidy();
                 // Once a minute, so a quiet window still shows it's alive.
                 if (tick % 12 == 0)
-                    Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  " +
+                    Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  requests {Terminal.TakeAsked()}  " +
                         $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}", Shade.Chatter);
                 foreach (var job in _jobs.Values)
                 {

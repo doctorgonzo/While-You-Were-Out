@@ -45,6 +45,9 @@ namespace WhileYouWereOut.Play
         /// <summary>No gravity, for whoever runs the server. Solid things are still solid.</summary>
         public bool Flies;
 
+        /// <summary>While flying, walls and roofs don't stop you.</summary>
+        public bool Ghost;
+
         /// <summary>Both hands full: slow, and no jumping.</summary>
         public bool IsBurdened;
 
@@ -76,7 +79,12 @@ namespace WhileYouWereOut.Play
                 SetCrouched(false);
                 var way = Vector3.ClampMagnitude(Quaternion.Euler(0, yaw, 0) * new Vector3(input.Direction.x, climb, input.Direction.y), 1) * (input.Sprint ? FlyFast : FlySpeed);
                 if (transform.position.y > Ceiling) way.y = Mathf.Min(way.y, 0);
-                _body.Move(way * dt);
+                if (Ghost)
+                {
+                    var to = transform.position + way * dt;
+                    Teleport(new Vector3(to.x, Mathf.Max(to.y, 0.05f), to.z));
+                }
+                else _body.Move(way * dt);
                 (Grounded, Landed, _jumping, _rise, _planar) = (false, false, false, 0, Vector3.zero);
                 return;
             }

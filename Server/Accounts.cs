@@ -19,6 +19,9 @@ public sealed class Accounts(Database database, Operators operators)
         """, c => Read(c)!,
         ("$provider", provider), ("$subject", subject), ("$name", name ?? $"Neighbor {RandomNumberGenerator.GetInt32(1000, 10000)}"), ("$now", Database.Now));
 
+    public bool Exists(string provider, string subject) => database.Run("SELECT COUNT(*) FROM accounts WHERE provider = $provider AND subject = $subject",
+        c => (long)c.ExecuteScalar()! > 0, ("$provider", provider), ("$subject", subject));
+
     /// <summary>Signs an account in. The token is the only copy; the database keeps a fingerprint of it.</summary>
     public string SignIn(long account)
     {

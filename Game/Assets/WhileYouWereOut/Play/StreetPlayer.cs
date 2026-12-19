@@ -45,12 +45,18 @@ namespace WhileYouWereOut.Play
         /// <summary>For whoever runs the server, while you're on foot.</summary>
         public bool Flies { get; set; }
 
+        /// <summary>For whoever runs a server that lets them watch: flying goes through walls, and into houses.</summary>
+        public bool Ghost { get; set; }
+
+        /// <summary>The wall of screens is up, so you stay where you are.</summary>
+        public bool Watching { get; set; }
+
         public bool InUnit { get; private set; }
         public FenceCall Call { get; private set; }
         public PackingScreen Packing { get; private set; }
 
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing;
+        public bool HasScreen => Call || Packing || Watching;
         public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
 
         /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
@@ -345,7 +351,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            if (Wants != Wish.None) return;
+            if (Wants != Wish.None || Watching) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = Looking = LookingDetail = null;
@@ -498,11 +504,15 @@ namespace WhileYouWereOut.Play
 
             var before = _motor.transform.position;
             _motor.Flies = Flies && !InUnit;
+            _motor.Ghost = Ghost;
             _motor.Step(input.Move, _yaw, dt, input.Climb);
             var here = _motor.transform.position;
             Nearby = _street.LotAt(here);
-            // Looking is allowed. Going in isn't, even where there's no door in the way.
-            if (Nearby != null && (here.y < -0.3f || Nearby.House.IsInside(Nearby.FromStreet(here).ToRules()))) _motor.Teleport(before);
+            // Looking is allowed. Going in isn't, even where there's no door in the way. Somebody who was flying about in there
+            // and has stopped is put out on the doorstep.
+            bool ghost = _motor.Flies && Ghost;
+            if (!ghost && Nearby != null && (here.y < -0.3f || Nearby.House.IsInside(Nearby.FromStreet(here).ToRules())))
+                _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
 

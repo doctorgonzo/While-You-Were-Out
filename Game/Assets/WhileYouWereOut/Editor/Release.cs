@@ -10,8 +10,9 @@ using UnityEngine;
 namespace WhileYouWereOut.Editor
 {
     /// <summary>
-    /// Makes the build that players get, and puts it on this PC's server as the newest version. Their games
-    /// find it there the next time they start. release.ps1 at the top of the repository runs this.
+    /// Makes the build that players get, signs it, and puts it on this PC's server as the newest version. Their games
+    /// find it there the next time they start. It also packs the server itself, for anyone who'd like a street of
+    /// their own. release.ps1 at the top of the repository runs this.
     /// </summary>
     public static class Release
     {
@@ -34,6 +35,92 @@ namespace WhileYouWereOut.Editor
             ["vcruntime140.dll"] = VisualC, ["vcruntime140_1.dll"] = VisualC, ["vcruntime140_threads.dll"] = VisualC,
             ["dstorage.dll"] = DirectStorage, ["dstoragecore.dll"] = DirectStorage,
         };
+
+        const string ServerName = "While You Were Out Server";
+
+        /// <summary>The same, for the server's own download.</summary>
+        static readonly Dictionary<string, string> ServerShips = new Dictionary<string, string>
+        {
+            ["WhileYouWereOut.Server.exe"] = "The server. The .NET runtime it needs is inside it, so there's nothing to install.",
+            ["settings.json"] = "Your settings. SETTINGS, above, says what each one does.",
+            ["cloudflared.exe"] = "Cloudflare's tunnel program, as Cloudflare released it and signed it. The server starts it to get an address your friends can reach.",
+            ["cloudflared-LICENSE.txt"] = "The license Cloudflare gives that program under, which says a copy of it has to come along.",
+            ["README.txt"] = "This file.",
+        };
+
+        /// <summary>The key that signs every release. It stays on this PC, outside the repository.</summary>
+        static string KeyPath => Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "WhileYouWereOut-secrets", "update-key.xml");
+
+        /// <summary>Our signature on one version, or null if it can't be made, or doesn't check against the key the game carries.</summary>
+        static string Sign(string version, string hash, long size)
+        {
+            try
+            {
+                using var key = new RSACryptoServiceProvider();
+                key.FromXmlString(File.ReadAllText(KeyPath));
+                string signature = System.Convert.ToBase64String(key.SignData(Rules.Signed.Words(version, hash, size), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+                return Rules.Signed.IsOurs(version, hash, size, signature) ? signature : null;
+            }
+            catch (System.Exception e) when (e is IOException || e is CryptographicException || e is System.FormatException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Builds the server as one program, with its settings and its README, and zips it. Returns what went wrong, or null.</summary>
+        static string PackServer(string version, string address, out string zip)
+        {
+            zip = Path.GetFullPath($"Builds/{ServerName} {version}.zip");
+            string top = Path.GetFullPath("Builds/Server"), folder = Path.Combine(top, ServerName);
+            if (Directory.Exists(top)) Directory.Delete(top, true);
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet",
+                "publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true " +
+                $"-p:EnableCompressionInSingleFile=true -p:DebugType=none -p:Version={version} -o \"{folder}\"")
+            {
+                WorkingDirectory = Path.GetFullPath("../Server"), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            };
+            try
+            {
+                using var dotnet = System.Diagnostics.Process.Start(start);
+                string said = dotnet.StandardOutput.ReadToEnd();
+                dotnet.WaitForExit();
+                if (dotnet.ExitCode != 0) return "the server didn't build: " + (said.Split('\n').FirstOrDefault(l => l.Contains("error")) ?? "dotnet publish failed").Trim();
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return "dotnet isn't installed, so the server can't be built";
+            }
+
+            // Cloudflare's tunnel, so nobody has to go and find it. It's kept beside the server's source, and out of the repository.
+            foreach (string tool in new[] { "cloudflared.exe", "cloudflared-LICENSE.txt" })
+            {
+                string from = Path.GetFullPath("../Server/tools/cloudflared/" + tool);
+                if (!File.Exists(from)) return $"{tool} isn't in Server/tools/cloudflared. Server/README.md says where it comes from";
+                File.Copy(from, Path.Combine(folder, tool), true);
+            }
+
+            // What a web project leaves behind, which this has no use for.
+            foreach (string extra in Directory.GetFiles(folder).Where(f => f.EndsWith("web.config") || f.EndsWith(".staticwebassets.endpoints.json"))) File.Delete(extra);
+            File.WriteAllText(Path.Combine(folder, "settings.json"), string.Join("\r\n",
+                "{",
+                "  // README.txt says what each of these does. Start the server again after changing one.",
+                "  \"name\": \"\",",
+                "  \"rules\": { \"startingCash\": 5000, \"paycheck\": 150, \"policePercent\": 100 },",
+                "  \"watch\": false,",
+                "  \"tunnel\": \"auto\",",
+                "  \"listen\": \"http://0.0.0.0:5180\",",
+                $"  \"updatesFrom\": \"{address}\"",
+                "}", ""));
+            File.WriteAllText(Path.Combine(folder, "README.txt"), "");
+            var files = Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).OrderBy(f => f).ToList();
+            if (files.Find(f => !ServerShips.ContainsKey(f)) is string unknown) return $"{unknown} is in the server's folder, and Release.cs doesn't say why. Add it to ServerShips";
+            string list = string.Concat(files.Select(f => $"  {f}\n      {ServerShips[f]}\n"));
+            string readme = File.ReadAllText("Assets/WhileYouWereOut/Editor/ServerReadme.txt").Replace("{version}", version).Replace("{files}", list);
+            File.WriteAllText(Path.Combine(folder, "README.txt"), readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            File.Delete(zip);
+            ZipFile.CreateFromDirectory(folder, zip, System.IO.Compression.CompressionLevel.Optimal, true);
+            return null;
+        }
 
         [MenuItem("While You Were Out/Release to Players")]
         public static void FromMenu() => Debug.Log("Release: " + Build());
@@ -64,6 +151,8 @@ namespace WhileYouWereOut.Editor
             string version = PlayerSettings.bundleVersion, updates = Path.GetFullPath("../Server/data/updates");
             if (!System.Version.TryParse(version, out _)) return $"failed: the version, {version}, has to be numbers and dots";
             if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
+            if (Sign(version, new string('0', 64), 1) == null) return "failed: the key that signs updates isn't in WhileYouWereOut-secrets, or isn't the one the game checks against";
+            if (PackServer(version, File.ReadAllText(server).Trim().TrimEnd('/'), out string serverZip) is string trouble) return "failed: " + trouble;
 
             PrototypeSetup.SetUp();
             string game = $"{Folder}/{Name}";
@@ -99,9 +188,14 @@ namespace WhileYouWereOut.Editor
             Directory.CreateDirectory(updates);
             File.Copy(zip, Path.Combine(updates, version + ".zip"));
             string latest = Path.Combine(updates, "latest.json");
-            File.WriteAllText(latest + ".new", $"{{\"version\":\"{version}\",\"sha256\":\"{hash}\",\"size\":{new FileInfo(zip).Length}}}");
+            long size = new FileInfo(zip).Length;
+            File.WriteAllText(latest + ".new", $"{{\"version\":\"{version}\",\"sha256\":\"{hash}\",\"size\":{size},\"signature\":\"{Sign(version, hash, size)}\"}}");
             File.Delete(latest);
             File.Move(latest + ".new", latest);
+
+            // And the server, for whoever asks this one for it.
+            File.Copy(serverZip, Path.Combine(updates, "server.zip"), true);
+            File.WriteAllText(Path.Combine(updates, "server.json"), $"{{\"version\":\"{version}\"}}");
             return "ok " + version;
         }
     }

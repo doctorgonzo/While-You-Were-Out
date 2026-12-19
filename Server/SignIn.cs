@@ -7,12 +7,16 @@ using System.Text.RegularExpressions;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// Signing in with Discord or Google. The game opens /signin in the browser and listens on a port of its
+/// Signing in. A server with nothing set up takes the key each game keeps for it: the game makes one secret, on the
+/// player's PC, and from it a different key for every server, so whoever runs one server can't use it on another. Only
+/// a fingerprint of the key is kept here.
+///
+/// With Discord or Google set up, the game opens /signin in the browser and listens on a port of its
 /// own. When Discord or Google says who it is, the browser is sent back to that port with a code that
 /// works once, and only for the game that started it. So a sign-in link sent to someone else is useless:
 /// it would come back to their computer, not the sender's.
 /// </summary>
-public sealed partial class SignIn(Accounts accounts, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
+public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
 {
     const string Cookie = "wywo_signin";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
@@ -35,7 +39,10 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
         app.MapGet("/signin/{provider}/start", Start);
         app.MapGet("/signin/{provider}", Finish);
         app.MapPost("/session", Trade);
-        app.MapGet("/me", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Results.Ok(who) : Results.Unauthorized());
+        app.MapPost("/session/key", WithKey);
+        app.MapGet("/hello", Hello);
+        app.MapGet("/me", (HttpRequest r) => accounts.WhoIs(r) is { } who
+            ? Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch }) : Results.Unauthorized());
         app.MapDelete("/session", (HttpRequest r) =>
         {
             if (Accounts.Token(r) is { } t) accounts.SignOut(t);
@@ -149,6 +156,47 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
             ticket.Ends < DateTime.UtcNow || ticket.Challenge != Accounts.Fingerprint(given.Verifier)) return Results.Unauthorized();
         Terminal.Say("AUTH", $"account #{ticket.Account}'s game has its sign-in");
         return Results.Ok(new { token = accounts.SignIn(ticket.Account) });
+    }
+
+    /// <summary>What a game is told before anybody signs in: how to, and what whoever runs this place has set.</summary>
+    IResult Hello()
+    {
+        var ways = Providers.Keys.Where(p => Id(p) != null && Secret(p) != null).ToList();
+        if (town.Keys) ways.Add("key");
+        return Results.Ok(new { game = "While You Were Out", town.Name, signin = ways, watched = town.Watch, town.StartingCash, town.Paycheck, policePercent = (int)MathF.Round(town.Police * 100) });
+    }
+
+    public sealed record KeyIn(string? Key, string? Name);
+    const int MostNewAMinute = 30;
+    readonly Lock _counting = new();
+    DateTime _minute;
+    int _made;
+
+    /// <summary>
+    /// Signs in with the game's key for this server. Somebody new has to say what to call them, so without a name
+    /// they get a 404, and the game asks and tries again.
+    /// </summary>
+    IResult WithKey(KeyIn given, HttpContext context)
+    {
+        if (!town.Keys) return Results.BadRequest("This server doesn't take that kind of sign-in.");
+        if (given.Key == null || !Code().IsMatch(given.Key)) return Results.BadRequest("That key isn't right.");
+        string subject = Accounts.Fingerprint(given.Key);
+        string? name = null;
+        if (!accounts.Exists("key", subject))
+        {
+            name = Town.Clean(given.Name, 24);
+            if (name == null) return Results.NotFound();
+            lock (_counting)
+            {
+                if (DateTime.UtcNow - _minute > TimeSpan.FromMinutes(1)) (_minute, _made) = (DateTime.UtcNow, 0);
+                if (++_made > MostNewAMinute) return Results.BadRequest("Too many people are moving in at once. Try again in a minute.");
+            }
+        }
+        var account = accounts.FindOrCreate("key", subject, name);
+        if (operators.Count == 0 && Town.IsThisPc(context) && operators.Claim("key", subject))
+            Terminal.Say("SYS", "operators   whoever just signed in on this PC runs this server now. Their admin options are on the pause screen", Shade.Loud);
+        Terminal.Say("AUTH", $"{Terminal.Name(account)} signed in with their game's key{(name != null ? ", for the first time" : "")}", Shade.Loud);
+        return Results.Ok(new { token = accounts.SignIn(account.Id) });
     }
 
     static bool Sensible(int port, string challenge, string state) =>

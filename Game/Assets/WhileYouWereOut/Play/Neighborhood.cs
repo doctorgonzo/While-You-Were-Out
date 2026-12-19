@@ -39,6 +39,9 @@ namespace WhileYouWereOut.Play
             /// <summary>Which version of a neighbor's house this is, and the newest there is.</summary>
             public int Look, NewestLook;
 
+            /// <summary>The break-in an operator's being shown in here, as the server names it, or null.</summary>
+            public string Watched;
+
             public Sprinklers Sprinklers;
             public bool SprinklersOn => Sprinklers;
 
@@ -62,6 +65,11 @@ namespace WhileYouWereOut.Play
         int _perSide;
 
         public float HalfLength => _perSide * Plot / 2;
+
+        /// <summary>Everything in every house is put out and lit, however far off. For the wall of screens, which looks at all of it.</summary>
+        public bool ShowAll { get; set; }
+
+        public bool IsCentered(Lot lot) => lot == _centered;
 
         /// <summary>The far end of the storage lot. The houses start at its other end.</summary>
         public float West => -HalfLength - StorageLot.Length;
@@ -127,7 +135,23 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A house that's changed since it was put up here, or null. If it's yours, that wasn't you.</summary>
-        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.NewestLook > l.Look);
+        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.Watched == null && l.NewestLook > l.Look);
+
+        /// <summary>Has every neighbor's house fetched again, because how much of them we're given has changed.</summary>
+        public void MarkAllStale()
+        {
+            foreach (var lot in _lots)
+                if (lot.Neighbor != null && lot != _centered) lot.Look = -1;
+        }
+
+        /// <summary>The break-in that was being shown here is over. The house goes back up as it is now.</summary>
+        public void StopShowing(Lot lot)
+        {
+            lot.Watched = null;
+            if (lot == _centered) return;
+            Rebuild(lot);
+            lot.Look = -1;
+        }
 
         /// <summary>True if somebody's sprinklers are hitting this spot.</summary>
         public bool IsSprayed(Vector3 p)
@@ -136,11 +160,12 @@ namespace WhileYouWereOut.Play
             return lot != null && lot.SprinklersOn && Rules.Front.Sprays(NumberOf(lot), p.x + HalfLength, p.y, p.z);
         }
 
-        /// <summary>Puts a lot's house up again, with everything back where it was.</summary>
-        public void Rebuild(Lot lot, bool living = false)
+        /// <summary>Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.</summary>
+        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null)
         {
             if (lot.View) Destroy(lot.View.gameObject);
-            lot.Job = new BreakIn(lot.House, living: living);
+            lot.Watched = null;
+            lot.Job = showing ?? new BreakIn(lot.House, living: living);
             lot.View = HouseView.Build(lot.Job, onStreet: true);
             lot.View.ShowNumber(lot.Number);
             lot.View.transform.SetParent(transform, false);
@@ -199,8 +224,8 @@ namespace WhileYouWereOut.Play
                 var p = lot.FromStreet(here);
                 const float size = HouseLayout.LotSize;
                 var away = new Vector2(p.x - Mathf.Clamp(p.x, 0, size), p.z - Mathf.Clamp(p.z, 0, size));
-                lot.View.SetLamps(dark, away.magnitude < SeeInside);
-                lot.View.ShowInside(away.magnitude < SeeThings);
+                lot.View.SetLamps(dark, ShowAll || away.magnitude < SeeInside);
+                lot.View.ShowInside(ShowAll || away.magnitude < SeeThings);
             }
         }
 

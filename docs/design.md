@@ -63,7 +63,10 @@
 - Every house has a strip of yard around its 16 x 16 tiles, and fences go there.
 - Lots nobody has taken have houses of ours on them, which can be cased and robbed. This is for now: 1.0
   may have empty lots with For Sale signs instead.
-- People will be able to run their own server for their friends. Until then, the only server is ours.
+- Anybody can run a server for their friends. The game signs in to those with a key of its own, different for every server, so
+  whoever runs one learns nothing that works anywhere else.
+- Whoever runs a server is a player on it, and is told no more than a player. Watching other people's houses has to be turned on, and
+  then every player is told before they sign in.
 
 Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
 
