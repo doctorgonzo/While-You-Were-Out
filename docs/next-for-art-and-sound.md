@@ -9,7 +9,7 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | **Current** | Two names to fix, a driver for the van, logo and menus, wall art, the drone |
+| [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | **Current** | The brick walls' colors, a driver for the van, logo and menus, wall art, the drone |
 
 ## Sound
 
