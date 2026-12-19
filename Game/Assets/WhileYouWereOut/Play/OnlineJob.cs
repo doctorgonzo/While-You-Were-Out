@@ -200,6 +200,21 @@ namespace WhileYouWereOut.Play
                         corrected = true;
                         PutBack?.Invoke(me.Position.ToUnity());
                         break;
+                    case "their":
+                        Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));
+                        break;
+                    case "owner":
+                        Job.HearOther(words.Length > 2 ? StateText.Read(words, 2) : (EntityState?)null, words[1] == "seen");
+                        break;
+                    case "grabbed":
+                        Job.HearGrab(Number(1) == 1);
+                        break;
+                    case "spotted":
+                        Job.Spotted = true;
+                        break;
+                    case "panel":
+                        Job.Disarmed = Number(1) == 1;
+                        break;
                     case "reveal":
                         Job.Reveal(Number(1), words[2]);
                         Revealed?.Invoke(Number(1));

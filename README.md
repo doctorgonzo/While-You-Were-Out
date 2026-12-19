@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.6.0:** start with an empty lot and $5,000. Build a house, wire its traps together, prove it can be beaten, then walk the neighborhood, case the other houses with your camera or a drone, and rob them from your van before the police come. Sign in and your neighbors are real, and so is what they steal. Haul it to your storage unit, sell it over the phone, and pack tools for the next job. Go broke and there's always data entry. If you're home, you can see who's casing your place, shut the blinds, or turn the sprinklers on them. Open the project in Unity
+**Version 0.6.1:** start with an empty lot and $5,000. Build a house, wire its traps together, prove it can be beaten, then walk the neighborhood, case the other houses with your camera or a drone, and rob them from your van before the police come. Sign in and your neighbors are real, and so is what they steal. Haul it to your storage unit, sell it over the phone, and pack tools for the next job. Go broke and there's always data entry. Walk around your own house, see who's casing it, shut the blinds, or turn the sprinklers on them. Come home at the wrong moment and you'll walk in on a burglar: grab them before they shove you over and run, if you notice them at all. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here

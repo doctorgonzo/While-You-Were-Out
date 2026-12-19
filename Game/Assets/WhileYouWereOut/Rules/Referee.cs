@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Rules
     /// each. This works out whether that was possible, what it led to, and what the cameras saw. If
     /// something wasn't possible it didn't happen, and the game is told how things really stand.
     /// </summary>
-    public sealed class Referee
+    public sealed partial class Referee
     {
         const float Fastest = 4.2f, FastestLoaded = 1.9f, Slack = 0.6f, ClimbTime = 1.2f;
         const float JumpSpeed = 6.33f, Gravity = 25, HoverTime = 0.4f;
@@ -33,10 +33,10 @@ namespace WhileYouWereOut.Rules
         readonly bool _knowsTime;
         (float, float?) _told = (-1, null);
 
-        public Referee(HouseLayout house, bool proving, float startHour, string tools = "", float? policeTake = null, bool knowsTime = false)
+        public Referee(HouseLayout house, bool proving, float startHour, string tools = "", float? policeTake = null, bool knowsTime = false, bool disarmed = false)
         {
             if (!proving) house.FillSafes(Catalog.EmptySlot);
-            Job = new BreakIn(house, proving) { StartHour = startHour, PoliceTake = policeTake };
+            Job = new BreakIn(house, proving) { StartHour = startHour, PoliceTake = policeTake, Disarmed = disarmed };
             _knowsTime = knowsTime;
             Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
@@ -48,6 +48,7 @@ namespace WhileYouWereOut.Rules
             _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
             _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
             _airFrom = house.Start.Y;
+            _toldBurglar.disarmed = disarmed;
         }
 
         /// <summary>The house as the burglar's game should get it: everything but what's in the safes.</summary>
@@ -81,7 +82,7 @@ namespace WhileYouWereOut.Rules
                 // Whatever came after this was based on something that didn't happen.
                 Refusals++;
                 foreach (var (kind, index, id) in Job.Everything())
-                    if (id > 0 && !IsSecret(kind, index) && kind != EntityKind.Wall) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+                    if (id > 0 && id != Job.OtherId && !IsSecret(kind, index) && kind != EntityKind.Wall) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
                 if (Job.Proving) reply.Append("checked ").Append(string.Join(" ", Enumerable.Range(0, Job.House.Loot.Count).Where(Job.HasChecked))).Append('\n');
                 reply.Append("sawn ").Append(string.Join(" ", Enumerable.Range(0, Job.Walls.Count).Where(i => Job.StateOf(EntityKind.Wall, i) == 1))).Append('\n');
                 reply.Append("tools ").Append(Toolbelt.Write(Job.Tools)).Append('\n');
@@ -89,6 +90,7 @@ namespace WhileYouWereOut.Rules
                 reply.Append("back ").Append(StateText.Write(Job.States[0])).Append('\n');
                 break;
             }
+            TellBurglar(reply);
             var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
             if (alarm != _told)
             {
@@ -161,6 +163,7 @@ namespace WhileYouWereOut.Rules
                     var here = Job.States[0].Position;
                     return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 &&
                         !_solids.Hides(here + Vector3.UnitY, new Vector3(landing.X, here.Y + 1, landing.Z), true, true) && Job.TryDrop(landing, Number(4));
+                case "shove": return Job.TryShove();
                 case "load": return Job.TryLoadVan();
                 case "drive": return Job.TryDriveOff();
                 default: return false;
@@ -181,7 +184,7 @@ namespace WhileYouWereOut.Rules
             if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
 
             // Running speed, with a little saved up for bumps in the connection.
-            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
+            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
             if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
             _stride -= far;
@@ -246,7 +249,7 @@ namespace WhileYouWereOut.Rules
         bool CanTouch(EntityKind kind, int index, bool thrown = false)
         {
             if (!Job.Has(kind, index)) return false;
-            if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe) index = Job.House.Loot.IndexOf(safe);
+            if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe && Job.StateOf(kind, index) == LootState.InSafe) index = Job.House.Loot.IndexOf(safe);
             var at = Job.States[Job.Id(kind, index)];
             var points = new List<Vector3> { at.Position };
             if (kind == EntityKind.Loot)

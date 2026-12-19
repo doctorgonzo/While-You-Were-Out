@@ -32,6 +32,9 @@ public sealed class Database
         // Added after the first houses were saved.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'robbed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN robbed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        // Whether the alarm panel was left on home.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'disarmed'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE houses ADD COLUMN disarmed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
         if (Run("SELECT COUNT(*) FROM sqlite_master WHERE name = 'money'", c => (long)c.ExecuteScalar()!) == 0) StartOver(path);
 
         // The day a house last started going without a robbery, or 0 if it never went live.

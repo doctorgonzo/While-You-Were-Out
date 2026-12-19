@@ -32,6 +32,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Who's signed in, or null.</summary>
         public string Name { get; private set; }
+
+        /// <summary>Whether you run this server. It doesn't do anything yet, and the server has to check it for itself when it does.</summary>
+        public bool IsOperator { get; private set; }
         public long Id { get; private set; }
         public bool Remembered => File.Exists(_tokenPath);
 
@@ -60,6 +63,7 @@ namespace WhileYouWereOut.Play
             var me = JsonUtility.FromJson<Me>(await reply.Content.ReadAsStringAsync());
             Name = me.name;
             Id = me.id;
+            IsOperator = me.@operator;
         }
 
         /// <summary>The server understood, and said no. The message says why.</summary>
@@ -200,7 +204,7 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator; }
         [Serializable] sealed class Session { public string token; }
         [Serializable] sealed class TradeIn { public string code, verifier; }
 #pragma warning restore 0649

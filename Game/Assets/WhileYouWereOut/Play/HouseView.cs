@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1;
+        public const int Van = -1, Panel = -2;
         public int Entity;
     }
 
@@ -80,6 +80,11 @@ namespace WhileYouWereOut.Play
 
         public RobberBody Robber { get; private set; }
 
+        /// <summary>In the owner's own game, the other one is the burglar. Anywhere else it's the owner, who's got nothing on them.</summary>
+        public bool OtherIsBurglar { get; set; }
+        RobberBody _other;
+        float _otherTime = TapeDeck.Interval;
+
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
         public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false)
         {
@@ -117,8 +122,14 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A copy of a model to show where it would go, with nothing to bump into.</summary>
-        public static GameObject Ghost(string model) =>
-            Model(model) ? AddModel(Model(model), null, Vector3.zero, FurnitureColor) : null;
+        public static GameObject Ghost(string model)
+        {
+            if (Model(model)) return AddModel(Model(model), null, Vector3.zero, FurnitureColor);
+            if (Catalog.Find(model) is not { OnWindow: true }) return null;
+            var ghost = new GameObject(model);
+            Hang(model, ghost.transform);
+            return ghost;
+        }
 
         void BuildYard()
         {
@@ -684,13 +695,52 @@ namespace WhileYouWereOut.Play
             return root;
         }
 
+        readonly Dictionary<FurnitureDef, Transform> _coverings = new Dictionary<FurnitureDef, Transform>(); // blinds and curtains
+
+        /// <summary>Shows blinds or curtains the way they are now, once they've been pulled.</summary>
+        public void Pulled(FurnitureDef covering)
+        {
+            if (!_coverings.TryGetValue(covering, out var root)) return;
+            foreach (Transform part in root) Destroy(part.gameObject);
+            Hang(covering.Id, root);
+        }
+
+        /// <summary>Until there are models, blinds are made of slats.</summary>
+        static void Hang(string id, Transform root)
+        {
+            if (Model(id))
+            {
+                AddModel(Model(id), root, Vector3.zero, FurnitureColor);
+                return;
+            }
+            bool shut = Catalog.Find(id).IsShut;
+            const int slats = 27;
+            const float top = 0.72f, wide = 0.98f;
+            var (white, cord) = (new Color(0.86f, 0.84f, 0.77f), new Color(0.7f, 0.67f, 0.58f));
+            Look.Box("Rail", root, new Vector3(0, top, 0.03f), new Vector3(1, 0.06f, 0.06f), white, collides: false);
+            for (int i = 0; i < slats; i++)
+            {
+                // Pulled up, they all sit in a stack under the rail.
+                float y = top - 0.05f - i * (shut ? 0.0525f : 0.007f);
+                var slat = Look.Box("Slat", root, new Vector3(0, y, 0.03f), new Vector3(wide, 0.004f, 0.056f), white, collides: false);
+                if (shut) slat.transform.localRotation = Quaternion.Euler(68, 0, 0);
+            }
+            Look.Box("Cord", root, new Vector3(0.43f, shut ? 0.25f : 0.05f, 0.07f), new Vector3(0.008f, shut ? 0.85f : 1.25f, 0.008f), cord, collides: false);
+        }
+
         void BuildFurniture()
         {
             foreach (var f in _house.Furniture.Where(f => Shown(HouseLayout.StoryOf(f.Position.Y))))
             {
                 var root = Root(f.Name, f.Position.ToUnity(), f.Yaw);
                 var kind = Catalog.Find(f.Id);
-                if (kind.Flat || kind.OnWall || kind.OnWindow)
+                if (kind.OnWindow)
+                {
+                    _coverings[f] = root;
+                    Hang(f.Id, root);
+                    continue;
+                }
+                if (kind.Flat || kind.OnWall)
                 {
                     if (Model(f.Model)) AddModel(Model(f.Model), root, Vector3.zero, FurnitureColor);
                     else Look.Box(f.Name, root, kind.Flat ? Vector3.up * f.Box.Y / 2 : Vector3.forward * f.Box.Z / 2, f.Box.ToUnity(), FurnitureColor, collides: false);
@@ -716,7 +766,9 @@ namespace WhileYouWereOut.Play
         void BuildAlarmPanel()
         {
             if (!_house.HasAlarmPanel || !Shown(HouseLayout.StoryOf(_house.AlarmPanel.Y))) return;
-            var prop = AddProp("alarm_panel", Root("Alarm panel", _house.AlarmPanel.ToUnity(), _house.AlarmPanelYaw), Layers.Touchable);
+            var panel = Root("Alarm panel", _house.AlarmPanel.ToUnity(), _house.AlarmPanelYaw);
+            panel.gameObject.AddComponent<Usable>().Entity = Usable.Panel;
+            var prop = AddProp("alarm_panel", panel, Layers.Touchable);
             var screen = prop ? prop.transform.Find("alarm_panel_screen") : null;
             if (!screen) return;
             var canvas = new GameObject("Log").AddComponent<Canvas>();
@@ -739,8 +791,8 @@ namespace WhileYouWereOut.Play
         public void ShowLog(IReadOnlyList<LogLine> log, float time)
         {
             if (!_logText) return;
-            string text = "ARMED";
-            for (int i = log.Count - 1, shown = 0; i >= 0 && shown < 4; i--)
+            string text = _ids.Disarmed ? "HOME" : "ARMED";
+            for (int i = log.Count - 1, shown = 0; i >= 0 && shown < 4 && !_ids.Disarmed; i--)
             {
                 if (log[i].Time > time) continue;
                 text = shown++ == 0 ? "" : text + "\n";
@@ -763,6 +815,7 @@ namespace WhileYouWereOut.Play
             bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Gear;
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
+            if (info.Kind == EntityKind.Other) return item; // not until there's somebody to show
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
 
             switch (info.Kind)
@@ -1263,6 +1316,18 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Robber:
                     Robber.Show(state);
                     break;
+                case EntityKind.Other:
+                    bool here = (state.State & (int)RobberFlags.Absent) == 0;
+                    if (here && !_other)
+                    {
+                        _other = item.Body.gameObject.AddComponent<RobberBody>();
+                        _other.EmptyHanded = !OtherIsBurglar;
+                        _other.Build();
+                    }
+                    if (!_other) break;
+                    if (_other.gameObject.activeSelf != here) _other.gameObject.SetActive(here);
+                    if (here) _other.Show(state, _otherTime);
+                    break;
                 case EntityKind.SafeDoor:
                     ShowSafe(item.Info.Index);
                     break;
@@ -1277,7 +1342,7 @@ namespace WhileYouWereOut.Play
                     }
                     if (def.InVault && _vaultDoor)
                     {
-                        bool shut = state.State == LootState.Loose;
+                        bool shut = state.State == LootState.Loose && state.Position == def.Position; // it can also be all over the floor
                         _hinges[_vaultDoor] = shut ? _vaultShut : _vaultOpen;
                         if (shut && _vaultCash)
                         {
@@ -1386,6 +1451,14 @@ namespace WhileYouWereOut.Play
             }
             if (item.Whole.activeSelf == sawn) item.Whole.SetActive(!sawn);
             if (item.Broken.activeSelf != sawn) item.Broken.SetActive(sawn);
+        }
+
+        /// <summary>Somebody who's really here, and not on a tape, this long after the last time.</summary>
+        public void ShowOther(int id, EntityState state, float time)
+        {
+            _otherTime = time;
+            Show(id, state);
+            _otherTime = TapeDeck.Interval;
         }
 
         public void Show(EntityState[] states)

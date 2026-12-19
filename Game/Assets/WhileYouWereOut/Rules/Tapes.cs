@@ -122,7 +122,13 @@ namespace WhileYouWereOut.Rules
             {
                 var state = _job.States[id];
                 bool same = _last[c][id] is EntityState last && last.State == state.State && last.Position == state.Position && last.Yaw == state.Yaw;
-                if (same && id != 0 || !Sees(c, id)) continue;
+                if (same && id != 0) continue;
+                if (!Sees(c, id))
+                {
+                    // An owner who's walked out of shot isn't standing where they were last seen.
+                    if (id != _job.OtherId || _last[c][id] is { } seen && (seen.State & (int)RobberFlags.Absent) != 0) continue;
+                    state = new EntityState { Position = state.Position, State = (int)RobberFlags.Absent };
+                }
                 frame.Seen.Add(new Tape.Sighting(id, state));
                 _last[c][id] = state;
                 if (id == 0) frame.SawRobber = true;
@@ -137,6 +143,8 @@ namespace WhileYouWereOut.Rules
             switch (_job.Entities[id].Kind)
             {
                 case EntityKind.Robber:
+                case EntityKind.Other:
+                    if ((state.State & (int)RobberFlags.Absent) != 0) return false;
                     float squash = ((RobberFlags)state.State & RobberFlags.Crouched) != 0 ? 0.6f : 1;
                     foreach (float height in RobberHeights)
                         if (Sees(camera, state.Position + Vector3.UnitY * height * squash)) return true;

@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// The owner's half of a break-in they've walked in on. Their game reports what they do, the same way the burglar's does.
+    /// Each of the two only gets told about the other what they could see or hear for themselves.
+    /// </summary>
+    public sealed partial class Referee
+    {
+        const float SavedTime = 1.5f, PlateNews = 1, JumpHeight = 1.3f, JumpTime = 1.2f;
+
+        readonly SortedSet<int> _ownersDoing = new SortedSet<int>(); // what the burglar hasn't heard about yet
+        EntityState?[] _toldOwner;
+        (float, float?) _toldOwnerAlarm;
+        (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
+        float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
+        bool _dropped, _ownerHeld, _ownerDown;
+
+        /// <summary>The owner comes in by the front door. Returns everything their game needs to know.</summary>
+        public string WalkIn()
+        {
+            Job.House.TryGetFrontDoor(out var door, out var outward);
+            Job.OtherArrives(door.Center + outward * 1.2f, MathF.Atan2(-outward.X, -outward.Z) * 180 / MathF.PI);
+            _toldOwner = new EntityState?[Job.States.Length];
+            _toldOwnerAlarm = (-1, null);
+            (_ownerTime, _ownerStride, _ownerAir, _ownerGround, _ownerHeld, _ownerDown) = (SavedTime, Slack, 0, 0, false, false);
+            return "back " + StateText.Write(Job.Other) + "\n" + TellOwner(null);
+        }
+
+        public void WalkOut()
+        {
+            if (Job.OtherIn) Job.OtherLeaves();
+        }
+
+        /// <summary>Goes through what the owner did. Died is what killed them, if anything did.</summary>
+        public string HearOwner(string report, float elapsed, out string died)
+        {
+            died = null;
+            _ownerTime = Math.Min(_ownerTime + elapsed, SavedTime);
+            bool ok = true;
+            foreach (var line in report.Split('\n'))
+            {
+                if (line.Length == 0 || Job.Over || !Job.OtherIn) continue;
+                var before = (EntityState[])Job.States.Clone();
+                try
+                {
+                    ok = HearOwner(line.Split(' '), ref died);
+                }
+                catch (Exception e) when (e is FormatException || e is OverflowException || e is IndexOutOfRangeException)
+                {
+                    ok = false;
+                }
+                for (int id = 1; id < before.Length; id++)
+                    if (id != Job.OtherId && !Same(before[id], Job.States[id])) _ownersDoing.Add(id);
+                if (died != null)
+                {
+                    Job.OtherLeaves();
+                    break;
+                }
+                if (ok) continue;
+                Array.Clear(_toldOwner, 0, _toldOwner.Length); // their game has it wrong, so it gets told everything again
+                break;
+            }
+            // Someone standing still on a plate is still standing on it.
+            if (Job.OtherIn && Job.Time > _plateNews)
+            {
+                _plateNews = Job.Time + PlateNews;
+                for (int i = 0; i < Job.House.Plates.Count; i++)
+                    if (Job.House.Plates[i].Contains(Job.Other.Position) && (Job.StateOf(EntityKind.Plate, i) & FloorState.On) != 0) _ownersDoing.Add(Job.Id(EntityKind.Plate, i));
+            }
+            return (ok ? "" : "back " + StateText.Write(Job.Other) + "\n") + TellOwner(died);
+        }
+
+        bool HearOwner(string[] words, ref string died)
+        {
+            float Number(int i)
+            {
+                float n = float.Parse(words[i], CultureInfo.InvariantCulture);
+                return Math.Abs(n) < 10000 ? n : throw new FormatException(); // also throws for NaN
+            }
+            switch (words[0])
+            {
+                case "move":
+                    float dt = Number(1);
+                    _ownerTime -= dt;
+                    return dt > 0 && dt <= 0.3f && _ownerTime >= 0 && MoveOwner(dt, new Vector3(Number(2), Number(3), Number(4)), Number(5), Number(6), (RobberFlags)int.Parse(words[7]), ref died);
+                case "door": return Job.OtherUsesDoor(int.Parse(words[1]));
+                case "flip": return Job.OtherFlips(int.Parse(words[1]));
+                case "panel": return Job.OtherSetsPanel(words[1] == "1");
+                case "grab":
+                    Job.Look();
+                    if (Job.OtherGrabs()) _dropped = true;
+                    return true; // a miss is only a miss
+                default: return false;
+            }
+        }
+
+        bool MoveOwner(float dt, Vector3 to, float yaw, float pitch, RobberFlags flags, ref string died)
+        {
+            var from = Job.Other.Position;
+            _ownerStride = Math.Min(_ownerStride, Slack) + dt * (Job.IsOtherDown ? 0.5f : Fastest);
+            float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
+            if (far > _ownerStride || _solids.StopsWalking(from, to, -1)) return false;
+            _ownerStride -= far;
+            float support = _solids.Support(new Vector3(to.X, Math.Max(from.Y, to.Y), to.Z)), y = Math.Max(to.Y, support - 0.05f);
+            if (y - support <= Solids.StepUp) (_ownerAir, _ownerGround) = (0, y);
+            else if ((_ownerAir += dt) > JumpTime) y = Math.Max(support, y - 2);
+            y = Math.Min(y, Math.Max(support, _ownerGround + JumpHeight));
+            died = Job.MoveOther(new Vector3(to.X, y, to.Z), yaw, pitch, flags, dt);
+            return Math.Abs(y - to.Y) < 0.5f;
+        }
+
+        static bool Same(EntityState a, EntityState b) => a.State == b.State && a.Position == b.Position && a.Yaw == b.Yaw && a.Pitch == b.Pitch;
+
+        /// <summary>What's changed in their house, and whoever's in it, as far as they can tell.</summary>
+        string TellOwner(string died)
+        {
+            var reply = new StringBuilder();
+            reply.Append(FormattableString.Invariant($"time {Job.Time:0.###}\n"));
+            bool sees = died == null && Job.Look();
+            foreach (var (kind, index, id) in Job.Everything())
+            {
+                if (id == 0 || id == Job.OtherId) continue;
+                var now = Job.States[id];
+                // Something missing is something missing. Where it went is for them to find out.
+                if (kind == EntityKind.Loot && (now.State == LootState.Pocketed || now.State == LootState.InVan || now.State == LootState.Held && !sees))
+                    now = new EntityState { Position = _toldOwner[id]?.Position ?? Job.House.Loot[index].Position, State = LootState.Pocketed };
+                if (_toldOwner[id] is { } told && Same(told, now)) continue;
+                _toldOwner[id] = now;
+                reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(now)).Append('\n');
+            }
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && Job.Time >= Job.PoliceAt - Police.SirensFor ? Job.PoliceAt : (float?)null);
+            if (alarm != _toldOwnerAlarm)
+            {
+                _toldOwnerAlarm = alarm;
+                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}\n"));
+            }
+            if (died != null) reply.Append("died ").Append(died).Append('\n');
+            bool dead = Job.Over && Job.Outcome == Outcome.Died;
+            if (dead || sees && !Job.Over) reply.Append("them 1 ").Append(StateText.Write(Job.States[0])).Append('\n');
+            else if (Job.OwnerHears && !Job.Over) reply.Append("them 0 ").Append(StateText.Write(new EntityState { Position = Job.States[0].Position })).Append('\n');
+            else reply.Append("nobody\n");
+            if (Job.Grabbed != _ownerHeld) reply.Append("hold ").Append((_ownerHeld = Job.Grabbed) ? 1 : 0).Append('\n');
+            if (Job.IsOtherDown != _ownerDown && (_ownerDown = Job.IsOtherDown)) reply.Append(FormattableString.Invariant($"down {Job.DownSeconds:0.##}\n"));
+            if (Job.Over) reply.Append("over ").Append(Job.Outcome).Append('\n');
+            return reply.ToString();
+        }
+
+        /// <summary>The same for the burglar. The house can also change because of something the owner did.</summary>
+        void TellBurglar(StringBuilder reply)
+        {
+            if (_dropped) reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
+            _dropped = false;
+            foreach (int id in _ownersDoing)
+            {
+                var info = Job.Entities[id];
+                if (!IsSecret(info.Kind, info.Index)) reply.Append("their ").Append((int)info.Kind).Append(' ').Append(info.Index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+            }
+            _ownersDoing.Clear();
+            string owner = !Job.OtherIn ? "gone" : Job.BurglarCanSee ? "seen " + StateText.Write(Job.Other) : Job.BurglarHears ? "heard " + StateText.Write(new EntityState { Position = Job.Other.Position }) : "quiet";
+            if (owner != _toldBurglar.owner && (owner != "gone" || _toldBurglar.owner != null)) reply.Append("owner ").Append(owner).Append('\n');
+            else owner = _toldBurglar.owner;
+            if (Job.Grabbed != _toldBurglar.held) reply.Append("grabbed ").Append(Job.Grabbed ? 1 : 0).Append('\n');
+            if (Job.Spotted && !_toldBurglar.spotted) reply.Append("spotted\n");
+            if (Job.Disarmed != _toldBurglar.disarmed) reply.Append("panel ").Append(Job.Disarmed ? 1 : 0).Append('\n');
+            _toldBurglar = (Job.Grabbed, Job.Spotted, Job.Disarmed, owner);
+        }
+    }
+}

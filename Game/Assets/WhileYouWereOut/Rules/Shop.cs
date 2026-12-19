@@ -11,6 +11,7 @@ namespace WhileYouWereOut.Rules
         public const int StartingCash = 5000, Paycheck = 150;
         public const int HospitalPercent = 10, ImpoundFee = 250;
         public const int Fine = 150; // for getting busted
+        public const int OwnHospital = 25; // for getting caught in your own traps
         public const int DronePrice = 7500; // one is all anybody needs, and it never wears out
         public const string Drone = "drone";
         public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
@@ -37,7 +38,7 @@ namespace WhileYouWereOut.Rules
             ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
             ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
             ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,
-            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["houseplant"] = 15, ["clock_wall"] = 15, ["phone_wall"] = 20,
+            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["blinds_open"] = 25, ["blinds_closed"] = 25, ["houseplant"] = 15, ["clock_wall"] = 15, ["phone_wall"] = 20,
         };
 
         public static string PieceOf(EdgeKind kind) => kind switch
@@ -87,7 +88,7 @@ namespace WhileYouWereOut.Rules
             Add("panel", house.HasAlarmPanel ? 1 : 0);
             foreach (var e in house.Edges) Add(PieceOf(e.Kind));
             foreach (var f in house.Fences) Add(PieceOf(f.Style));
-            foreach (var f in house.Furniture) Add(f.Id);
+            foreach (var f in house.Furniture) Add(Catalog.Open(f.Id));
             foreach (var l in house.Loot.Where(l => !l.InVault)) Add(l.Id);
             return found;
         }
@@ -223,7 +224,10 @@ namespace WhileYouWereOut.Rules
             foreach (string entry in (text ?? "").Split(','))
             {
                 var words = entry.Split(' ');
-                if (words.Length == 2 && Shop.Sells(words[0]) && int.TryParse(words[1], out int count) && count > 0) things[words[0]] = count;
+                if (words.Length != 2 || !Shop.Sells(words[0]) || !int.TryParse(words[1], out int count) || count <= 0) continue;
+                string id = Catalog.Open(words[0]); // closed curtains used to be something of their own
+                things.TryGetValue(id, out int had);
+                things[id] = had + count;
             }
         }
     }

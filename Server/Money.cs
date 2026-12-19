@@ -143,7 +143,7 @@ public sealed class Money(Database database, Accounts accounts)
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         lock (database.Changing)
         {
-            if (IsBeingRobbed(who.Id)) return Results.BadRequest("Not while someone's in your house.");
+            if (IsBeingRobbed(who.Id)) return Results.BadRequest("The bank's line is busy. Try again in a few minutes.");
             if (given.Amount <= 0) return Results.BadRequest("How much?");
             var w = Load(who.Id);
             var purse = w.Purse;
@@ -283,8 +283,7 @@ public sealed class Money(Database database, Accounts accounts)
             var theirs = Load(home);
             foreach (var tool in left) Toolbelt.Add(theirs.Purse.Bench, tool.Key, tool.Value);
             theirs.Purse.Vault += bounty;
-            if (bounty > 0) theirs.Tell($"Your house stopped a wanted burglar. The ${bounty:n0} bounty is in your vault.");
-            if (left.Count > 0) theirs.Tell($"A burglar left {Toolbelt.Describe(left)} behind. It's on your bench at the storage lot.");
+            // Nobody tells the homeowner. They'll see it on the tapes, or notice what's on their bench and in their vault.
             Save(home, theirs);
             if (bounty > 0) Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }
@@ -333,6 +332,19 @@ public sealed class Money(Database database, Accounts accounts)
             if (cash > 0) w.Tell($"${cash:n0} in cash for your vault.");
             if (goods.Count > 0) w.Tell("What you stole is in your van. Unload it at the storage lot, past the west end of the street.");
             Save(robber, w);
+        }
+    }
+
+    /// <summary>For walking into their own traps. Returns what it came to.</summary>
+    public int PayOwnHospital(long who, string name)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            int paid = w.Purse.Pay(Math.Min(Shop.OwnHospital, w.Purse.Cash));
+            Save(who, w);
+            Terminal.Say("CASH", $"{name} paid the hospital ${paid}, thanks to their own house. {Sum(w)}");
+            return paid;
         }
     }
 

@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Walkers(Accounts accounts)
 {
-    public const string OnFoot = "foot", Driving = "van", Indoors = "in"; // robbing a house: only the van can be seen
+    public const string OnFoot = "foot", Driving = "van", Indoors = "in", AtHome = "home"; // indoors is robbing a house, when only the van can be seen. At home they can be seen through the windows
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
     const float FarthestSeen = 130, Plot = 22; // meters, and how much of the road one lot takes up
 
@@ -20,7 +20,7 @@ public sealed class Walkers(Accounts accounts)
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
         bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0)
     {
-        public bool IsSensible => How is OnFoot or Driving or Indoors && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
+        public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
             (!Drone || Math.Abs(DroneX - X) < 100 && Math.Abs(DroneY) < 40 && Math.Abs(DroneZ) < 100 && float.IsFinite(DroneYaw));
     }
@@ -42,11 +42,11 @@ public sealed class Walkers(Accounts accounts)
     // Filled in by Robberies, which knows.
     public Func<long, bool> IsBusy = _ => false;
     public Func<long, string> BeltOf = _ => "";
-    public Func<long, bool> HasDrone = _ => false, IsBeingRobbed = _ => false;
+    public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
 
-    // Filled in by Fronts: whose blinds are shut, and how many more seconds of sprinkler there are.
-    public Func<IEnumerable<(int lot, bool blinds, float sprinklers)>> Fronts = () => [];
+    // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
+    public Func<IEnumerable<(int lot, int look, float sprinklers)>> Fronts = () => [];
 
     public int CountOut => _people.Values.Count(p => p.Out);
 
@@ -70,6 +70,7 @@ public sealed class Walkers(Accounts accounts)
             me.HasDrone = HasDrone(who.Id);
         }
         if (given.Drone && !me.HasDrone) given = given with { Drone = false };
+        if (given.How == AtHome && HomeLot(who.Id) == null) given = given with { How = Indoors };
         var fronts = Fronts().ToList();
         lock (me)
         {
@@ -80,8 +81,8 @@ public sealed class Walkers(Accounts accounts)
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);
             string place = $"by lot {NearestLot(spot)}";
             if (isNew)
-                Terminal.Say("WALK", $"{me.Name} {(spot.How == OnFoot ? "is out on foot" : spot.How == Driving ? "is at the wheel" : "has left the van outside")} {place}");
-            else if (now > me.NextLine && spot.How != Indoors)
+                Terminal.Say("WALK", $"{me.Name} {(spot.How == OnFoot ? "is out on foot" : spot.How == Driving ? "is at the wheel" : spot.How == AtHome ? "is walking around at home" : "has left the van outside")} {place}");
+            else if (now > me.NextLine && spot.How is OnFoot or Driving)
                 Terminal.Say("WALK", FormattableString.Invariant($"{me.Name} {spot.How,-4} x {(spot.How == Driving ? spot.VanX : spot.X),6:0.0}  z {(spot.How == Driving ? spot.VanZ : spot.Z),6:0.0}  {place}"), Shade.Chatter);
             if (isNew || now > me.NextLine) me.NextLine = now.AddSeconds(5);
         }
@@ -101,7 +102,7 @@ public sealed class Walkers(Accounts accounts)
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = at.DroneX, droneY = at.DroneY, droneZ = at.DroneZ, droneYaw = at.DroneYaw,
             });
         }
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.blinds, f.sprinklers }), burglar = IsBeingRobbed(who.Id) });
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers }) });
     }
 
     /// <summary>They've gone into their own house. The van stays outside.</summary>
@@ -109,7 +110,7 @@ public sealed class Walkers(Accounts accounts)
     {
         if (_people.TryGetValue(account, out var person))
             lock (person)
-                if (person.At is { } at) person.At = at with { How = Indoors };
+                if (person.At is { How: not AtHome } at) person.At = at with { How = Indoors };
     }
 
     /// <summary>At the storage lot, or inside a unit there.</summary>

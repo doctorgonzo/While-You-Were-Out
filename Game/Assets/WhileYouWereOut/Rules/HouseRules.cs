@@ -8,19 +8,46 @@ namespace WhileYouWereOut.Rules
     /// <summary>What makes a house allowed.</summary>
     public static class HouseRules
     {
-        /// <summary>Why this house can't be proved yet. Empty if it can.</summary>
+        /// <summary>Why this house can't be proved yet. Empty if it can. Each one says what's wrong, then what to do about it.</summary>
         public static List<string> Problems(HouseLayout house)
         {
             var problems = new List<string>();
-            bool hasDoor = house.Edges.Any(e => e.Kind == EdgeKind.FrontDoor);
-            if (!hasDoor) problems.Add("Needs a front door");
-            else if (!house.TryGetFrontDoor(out _, out _)) problems.Add("The front door has to lead outside");
-            else if (!CanReachDoor(house)) problems.Add("The fence has to leave a way to the front door");
-            if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("Needs a vault");
-            if (house.UsesPower && house.Gears.All(g => g.Kind != GearKind.Breaker)) problems.Add("Anything electric needs a breaker box");
-            int floating = Floating(house).Select(t => t.Y).DefaultIfEmpty(0).Min();
-            if (floating > 0) problems.Add($"Story {floating + 1} has floor hanging in the air");
+            var doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor).ToList();
+            if (house.Rooms.Count == 0) problems.Add("There's no house here yet. Pick Room under Building, and drag one out on the lot.");
+            else if (doors.Count == 0) problems.Add("There's no front door. Pick Front door under Building, then click an outside wall on story 1.");
+            else if (!house.TryGetFrontDoor(out _, out _))
+                problems.Add($"The front door ({Place(doors[0].Center)}) doesn't lead outside. It needs a room on one side and the yard on the other.");
+            else if (!CanReachDoor(house)) problems.Add($"Nobody can walk from the sidewalk to the front door ({Place(doors[0].Center)}). Open up the fence, or put a gate in it.");
+            if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("There's no vault, and that's where your cash is kept. Pick one under Vault, and put it on any floor you can walk to.");
+            if (house.UsesPower && house.Gears.All(g => g.Kind != GearKind.Breaker))
+                problems.Add($"There's no breaker box to run your {string.Join(", ", Powered(house))}. Pick Breaker box under Wiring, then click an inside wall.");
+            var floating = Floating(house).OrderBy(t => t.Y).ToList();
+            if (floating.Count > 0) problems.Add($"{Count(floating.Count, "floor tile")} on story {floating[0].Y + 1} {(floating.Count == 1 ? "has" : "have")} nothing underneath to hold it up ({Place(floating[0].Center)}). It's marked in red. Build walls below it on story {floating[0].Y}, or take it out.");
             return problems;
+        }
+
+        static string Count(int n, string thing) => n == 1 ? "1 " + thing : $"{n} {thing}s";
+
+        /// <summary>Everything in the house that needs electricity, by name.</summary>
+        static IEnumerable<string> Powered(HouseLayout house)
+        {
+            if (house.ElectricFloors.Count > 0) yield return "electric floor";
+            if (house.Trapdoors.Count > 0) yield return "trapdoors";
+            if (house.Hangings.Any(h => h.Kind == HangingKind.Piano)) yield return "piano";
+            if (house.Hangings.Any(h => h.Kind != HangingKind.Piano)) yield return "paint cans";
+            if (house.Edges.Any(e => e.Kind == EdgeKind.SlamDoor)) yield return "slamming doors";
+            if (house.Cameras.Any(c => c.Smashable)) yield return "cameras";
+            if (house.Gears.Any(g => !g.LooksLikeBreaker)) yield return "wiring boxes";
+        }
+
+        /// <summary>Roughly where something is, the way somebody standing in the street would say it.</summary>
+        public static string Place(Vector3 at)
+        {
+            if (!(Math.Abs(at.X) < 1000 && Math.Abs(at.Y) < 1000 && Math.Abs(at.Z) < 1000)) return "nowhere on the lot";
+            const float third = HouseLayout.LotSize / 3f;
+            string side = at.X < third ? "left" : at.X < third * 2 ? "" : "right", depth = at.Z < third ? "front" : at.Z < third * 2 ? "" : "back";
+            string spot = side == "" && depth == "" ? "in the middle" : side == "" ? $"at the {depth}" : depth == "" ? $"on the {side}" : $"at the {depth} {side}";
+            return $"story {HouseLayout.StoryOf(at.Y) + 1}, {spot}";
         }
 
         const int MostThings = 600;
@@ -28,33 +55,77 @@ namespace WhileYouWereOut.Rules
         /// <summary>Why a house couldn't have come from the game at all, or null if it's fine. For a server, which can't trust what it's sent.</summary>
         public static string Refusal(HouseLayout house)
         {
-            const string broken = "This house has something where it can't be.";
-            if (house.Furniture.Count + house.Loot.Count > MostThings) return "There are too many things in this house.";
-            if (house.Cameras.Count > HouseLayout.MaxCameras || house.Lights.Count > HouseLayout.MaxLights) return "This house has too many cameras or lights.";
+            // Anything here means the game let something through that it shouldn't have, so each one says enough to track it down.
+            const string bug = " Undo your last change, or take it out. The game shouldn't have allowed it, so it's a bug worth reporting.";
+            static string Over(int have, int most, string things) => $"This house has {have} {things}, and the most it can have is {most}. Take out {have - most}.";
+            string Off(string what, Vector3 at) => FormattableString.Invariant($"The {what} at {at.X:0.#}, {at.Z:0.#} ({Place(at)}) is off the property.") + bug;
+            string Twice(string what, Vector3 at) => $"There are two {what} in the same spot ({Place(at)}).{bug}";
+
+            int things = house.Furniture.Count + house.Loot.Count;
+            if (things > MostThings) return Over(things, MostThings, "pieces of furniture and valuables");
+            if (house.Cameras.Count > HouseLayout.MaxCameras) return Over(house.Cameras.Count, HouseLayout.MaxCameras, "cameras, counting the one by the front door");
+            if (house.Lights.Count > HouseLayout.MaxLights) return Over(house.Lights.Count, HouseLayout.MaxLights, "ceiling lights");
+            if (house.Gears.Count > Gear.Most) return Over(house.Gears.Count, Gear.Most, "wiring boxes");
+            if (house.Hangings.Count > Hanging.Most) return Over(house.Hangings.Count, Hanging.Most, "pianos and paint cans");
+            if (house.Wires.Count > 4000) return Over(house.Wires.Count, 4000, "wires");
 
             static bool Near(Vector3 p) => p.X > -4 && p.Z > -4 && p.X < HouseLayout.LotSize + 4 && p.Z < HouseLayout.LotSize + 4 &&
                 p.Y > -1 && p.Y < HouseLayout.StoryHeight * (HouseLayout.MaxStories + 1); // false for numbers that aren't numbers
             static bool OnLot(Tile t) => t.X >= 0 && t.Z >= 0 && t.Y >= 0 && t.X < HouseLayout.LotSize && t.Z < HouseLayout.LotSize && t.Y < HouseLayout.MaxStories;
-            static bool AllDifferent<T>(IEnumerable<T> things)
+            static int Repeat<T>(IReadOnlyList<T> all)
             {
                 var seen = new HashSet<T>();
-                return things.All(seen.Add);
+                for (int i = 0; i < all.Count; i++)
+                    if (!seen.Add(all[i])) return i;
+                return -1;
+            }
+            string Tiles(string what, IEnumerable<Tile> tiles)
+            {
+                var all = tiles.ToList();
+                foreach (var t in all)
+                    if (!OnLot(t)) return Off(what, t.Center);
+                return Repeat(all) is int i && i >= 0 ? Twice(what + " tiles", all[i].Center) : null;
             }
 
-            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).Concat(house.Hangings.Select(h => h.Tile)).All(OnLot)) return broken;
-            if (house.Gears.Count > Gear.Most) return "There are too many boxes on the walls in this house.";
-            if (house.Hangings.Count > Hanging.Most || !AllDifferent(house.Hangings.Select(h => h.Tile))) return broken;
-            if (!AllDifferent(house.Gears.Select(g => g.Tile)) || house.Gears.Count(g => g.Kind == GearKind.Breaker) > 1 || house.Gears.Any(g => g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait)) return broken;
-            if (!AllDifferent(house.Floors.Concat(house.Pits)) || !AllDifferent(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)))) return broken;
-            if (!AllDifferent(house.Wires.Select(w => (w.From, w.To))) || house.Wires.Count > 4000) return broken;
-            if (!house.Edges.All(e => e.X >= 0 && e.Z >= 0 && e.Y >= 0 && e.Y < HouseLayout.MaxStories && Enum.IsDefined(typeof(EdgeKind), e.Kind) &&
-                    e.X < HouseLayout.LotSize + (e.AlongX ? 0 : 1) && e.Z < HouseLayout.LotSize + (e.AlongX ? 1 : 0))) return broken;
-            if (!AllDifferent(house.Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX))) || house.Edges.Count(e => e.Kind == EdgeKind.FrontDoor) > 1) return broken;
-            if (!AllDifferent(house.Fences.Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)))) return broken;
-            if (house.Stairs.Any(s => s.Foot.Y >= HouseLayout.MaxStories - 1) || !AllDifferent(house.Stairs.SelectMany(s => s.Tiles))) return broken;
-            if (!house.Furniture.All(f => Near(f.Position) && Math.Abs(f.Yaw) < 1000) || !house.Loot.All(l => Near(l.Position) && Math.Abs(l.Yaw) < 1000)) return broken;
-            if (!house.Cameras.All(c => Near(c.Mount) && Near(c.LookAt) && Near(c.Position) && Math.Abs(c.MountYaw) < 1000 && c.FieldOfView >= 20 && c.FieldOfView <= 120 && c.Name.Length <= 40)) return broken;
-            return house.Lights.All(Near) && (!house.HasAlarmPanel || Near(house.AlarmPanel) && Math.Abs(house.AlarmPanelYaw) < 1000) ? null : broken;
+            string wrong = Tiles("floor", house.Floors) ?? Tiles("pit", house.Pits) ?? Tiles("pressure plate", house.Plates) ?? Tiles("electric floor", house.ElectricFloors) ??
+                Tiles("trapdoor", house.Trapdoors) ?? Tiles("tripwire", house.Tripwires.Select(t => t.Tile)) ?? Tiles("wiring box", house.Gears.Select(g => g.Tile)) ??
+                Tiles("piano or paint can", house.Hangings.Select(h => h.Tile)) ?? Tiles("floor and pit", house.Floors.Concat(house.Pits)) ??
+                Tiles("floor trap", house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)));
+            if (wrong != null) return wrong;
+
+            var breakers = house.Gears.Where(g => g.Kind == GearKind.Breaker).ToList();
+            if (breakers.Count > 1) return $"This house has {breakers.Count} breaker boxes, and it can only have one. The second is at {Place(breakers[1].Mount)}.{bug}";
+            foreach (var g in house.Gears)
+                if (g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait) return $"The timer at {Place(g.Mount)} is set to {g.Seconds} seconds. It has to be from 1 to {Gear.LongestWait}.{bug}";
+            if (Repeat(house.Wires.Select(w => (w.From, w.To)).ToList()) is int wire && wire >= 0) return Twice("wires", house.Wires[wire].From.Tile.Center);
+
+            foreach (var e in house.Edges)
+                if (!(e.X >= 0 && e.Z >= 0 && e.Y >= 0 && e.Y < HouseLayout.MaxStories && Enum.IsDefined(typeof(EdgeKind), e.Kind) &&
+                    e.X < HouseLayout.LotSize + (e.AlongX ? 0 : 1) && e.Z < HouseLayout.LotSize + (e.AlongX ? 1 : 0))) return Off("wall, door or window", e.Center);
+            if (Repeat(house.Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX)).ToList()) is int edge && edge >= 0) return Twice("walls, doors or windows", house.Edges[edge].Center);
+            var fronts = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor).ToList();
+            if (fronts.Count > 1) return $"This house has {fronts.Count} front doors, and it can only have one. The second is at {Place(fronts[1].Center)}.{bug}";
+            if (Repeat(house.Fences.Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)).ToList()) is int fence && fence >= 0) return Twice("pieces of fence", house.Fences[fence].Line.Center);
+            foreach (var s in house.Stairs)
+                if (s.Foot.Y >= HouseLayout.MaxStories - 1) return $"The stairs at {Place(s.Center)} go up past story {HouseLayout.MaxStories}, the highest there is.{bug}";
+            var steps = house.Stairs.SelectMany(s => s.Tiles).ToList();
+            if (Repeat(steps) is int step && step >= 0) return Twice("sets of stairs", steps[step].Center);
+
+            foreach (var f in house.Furniture)
+                if (!Near(f.Position) || !(Math.Abs(f.Yaw) < 1000)) return Off(Catalog.Find(f.Id)?.Name ?? f.Id, f.Position);
+            foreach (var l in house.Loot)
+                if (!Near(l.Position) || !(Math.Abs(l.Yaw) < 1000)) return Off(l.Name, l.Position);
+            // The one by the front door isn't the player's doing. It comes with the door, and can look out past the edge of the lot.
+            foreach (var c in house.Cameras.Where(c => c.Smashable))
+            {
+                if (c.Name.Length > 40) return $"The name of the camera at {Place(c.Mount)} is too long. It can be up to 40 letters.";
+                if (!Near(c.Mount) || !Near(c.Position) || !(Math.Abs(c.MountYaw) < 1000)) return Off(c.Name + " camera", c.Mount);
+                if (!Near(c.LookAt)) return $"The {c.Name} camera ({Place(c.Mount)}) is pointed at something off the property. Take it out, and aim it somewhere closer.";
+                if (!(c.FieldOfView >= 20 && c.FieldOfView <= 120)) return $"The {c.Name} camera ({Place(c.Mount)}) has a lens that doesn't exist.{bug}";
+            }
+            foreach (var l in house.Lights)
+                if (!Near(l)) return Off("ceiling light", l);
+            return house.HasAlarmPanel && (!Near(house.AlarmPanel) || !(Math.Abs(house.AlarmPanelYaw) < 1000)) ? Off("alarm panel", house.AlarmPanel) : null;
         }
 
         /// <summary>True if someone on the sidewalk can walk to the front door.</summary>
@@ -169,14 +240,17 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        static bool TakesFloor(FurnitureDef f)
+        internal static bool TakesFloor(FurnitureDef f)
         {
             var kind = Catalog.Find(f.Id);
             return !kind.Flat && !kind.OnWall && !kind.OnWindow;
         }
 
         /// <summary>True if a thing can stand here: all on floor, off the stairs, and clear of walls and furniture.</summary>
-        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false)
+        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false) => WhyNotFit(house, box, at, yaw, itself, flat) == null;
+
+        /// <summary>What's in the way of a thing standing here, or null if nothing is.</summary>
+        public static string WhyNotFit(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false)
         {
             const float slack = 0.02f, wall = 0.1f;
             var half = Footprint(box, yaw) - new Vector3(slack, 0, slack);
@@ -185,21 +259,23 @@ namespace WhileYouWereOut.Rules
                 for (int z = (int)MathF.Floor(at.Z - half.Z); z <= (int)MathF.Floor(at.Z + half.Z); z++)
                 {
                     var tile = new Tile(x, z, story);
-                    if (!house.Floors.Contains(tile) || house.Trapdoors.Contains(tile) || house.Stairs.Any(s => s.Tiles.Contains(tile))) return false;
+                    if (!house.Floors.Contains(tile)) return house.Pits.Contains(tile) ? "Part of it would be over a pit" : "It all has to be on floor";
+                    if (house.Trapdoors.Contains(tile)) return "Part of it would be on a trapdoor";
+                    if (house.Stairs.Any(s => s.Tiles.Contains(tile))) return "The stairs are in the way";
                 }
             foreach (var e in house.Edges)
             {
                 if (e.Y != story) continue;
                 var off = at - e.Center;
-                if (Math.Abs(off.X) < half.X + (e.AlongX ? 0.5f : wall) && Math.Abs(off.Z) < half.Z + (e.AlongX ? wall : 0.5f)) return false;
+                if (Math.Abs(off.X) < half.X + (e.AlongX ? 0.5f : wall) && Math.Abs(off.Z) < half.Z + (e.AlongX ? wall : 0.5f)) return e.IsWall ? "There's a wall in the way" : e.IsDoor ? "It would block a door" : "There's a window or doorway in the way";
             }
             foreach (var f in house.Furniture)
             {
                 if (flat || f == itself || HouseLayout.StoryOf(f.Position.Y) != story || !TakesFloor(f)) continue;
                 var other = Footprint(f.Box, f.Yaw);
-                if (Math.Abs(at.X - f.Position.X) < half.X + other.X - slack && Math.Abs(at.Z - f.Position.Z) < half.Z + other.Z - slack) return false;
+                if (Math.Abs(at.X - f.Position.X) < half.X + other.X - slack && Math.Abs(at.Z - f.Position.Z) < half.Z + other.Z - slack) return $"The {Catalog.Find(f.Id).Name.ToLowerInvariant()} is in the way";
             }
-            return true;
+            return null;
         }
 
         /// <summary>True if a point is over a piece of furniture.</summary>
@@ -210,7 +286,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Half the floor space a box takes up once it's turned.</summary>
-        static Vector3 Footprint(Vector3 box, float yaw)
+        public static Vector3 Footprint(Vector3 box, float yaw)
         {
             var facing = HouseLayout.Facing(yaw);
             float x = Math.Abs(facing.X), z = Math.Abs(facing.Z);
@@ -220,7 +296,7 @@ namespace WhileYouWereOut.Rules
         static bool OnAWall(HouseLayout house, Vector3 at, float yaw, EdgeKind kind = EdgeKind.Wall) => TryGetEdgeBehind(house, at, yaw, kind, out _);
 
         /// <summary>The wall or window that something is hung on.</summary>
-        internal static bool TryGetEdgeBehind(HouseLayout house, Vector3 at, float yaw, EdgeKind kind, out Edge edge)
+        public static bool TryGetEdgeBehind(HouseLayout house, Vector3 at, float yaw, EdgeKind kind, out Edge edge)
         {
             var behind = at - HouseLayout.Facing(yaw) * 0.1f;
             foreach (var e in house.Edges)

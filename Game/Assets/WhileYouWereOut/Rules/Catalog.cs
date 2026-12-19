@@ -28,8 +28,17 @@ namespace WhileYouWereOut.Rules
         public readonly int Value;
         public readonly float Surface; // how high things stand on it, or 0 if they can't
 
-        /// <summary>Hangs inside a window.</summary>
+        /// <summary>Hangs inside a window, and can be pulled open or shut. Each way is an item of its own, and they're hung open.</summary>
         public bool OnWindow { get; private set; }
+
+        /// <summary>Blinds or curtains that nobody can see through.</summary>
+        public bool IsShut { get; private set; }
+
+        /// <summary>The same thing hanging open, for counting what somebody has. Anything else is just itself.</summary>
+        public static string Open(string id) => Find(id) is { IsShut: true } ? Pulled(id, false) : id;
+
+        /// <summary>Blinds or curtains, pulled one way or the other.</summary>
+        public static string Pulled(string id, bool shut) => id.Substring(0, id.IndexOf('_')) + (shut ? "_closed" : "_open");
 
         /// <summary>Lies on the floor, and everything else can stand on it.</summary>
         public bool Flat { get; private set; }
@@ -83,8 +92,10 @@ namespace WhileYouWereOut.Rules
 
             new Catalog("rug_large", "Large rug", 2f, 0.015f, 1.4f) { Group = Decor, Flat = true },
             new Catalog("rug_small", "Small rug", 1f, 0.015f, 0.7f) { Group = Decor, Flat = true },
-            new Catalog("curtain_open", "Open curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true },
-            new Catalog("curtain_closed", "Closed curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true },
+            new Catalog("curtain_open", "Curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true },
+            new Catalog("curtain_closed", "Curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true, IsShut = true },
+            new Catalog("blinds_open", "Blinds", 1f, 1.5f, 0.06f) { Group = Decor, OnWindow = true },
+            new Catalog("blinds_closed", "Blinds", 1f, 1.5f, 0.06f) { Group = Decor, OnWindow = true, IsShut = true },
             new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
             new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
             new Catalog("phone_wall", "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },

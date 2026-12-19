@@ -22,12 +22,11 @@ public sealed class Casings
     readonly Accounts _accounts;
     readonly Houses _houses;
     readonly Walkers _walkers;
-    readonly Fronts _fronts;
     readonly ConcurrentDictionary<long, DateTime> _last = new();
 
-    public Casings(Database database, Accounts accounts, Houses houses, Walkers walkers, Fronts fronts)
+    public Casings(Database database, Accounts accounts, Houses houses, Walkers walkers)
     {
-        (_database, _accounts, _houses, _walkers, _fronts) = (database, accounts, houses, walkers, fronts);
+        (_database, _accounts, _houses, _walkers) = (database, accounts, houses, walkers);
         database.Run("CREATE TABLE IF NOT EXISTS cased (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, thing TEXT NOT NULL, PRIMARY KEY (account, lot, thing))",
             c => c.ExecuteNonQuery());
     }
@@ -65,7 +64,7 @@ public sealed class Casings
         var row = _houses.OnLot(lot);
         if (row != null && (row.Account == who.Id || row.Live == null)) return Results.BadRequest("There's nothing there to case.");
         var house = HouseOn(lot, row);
-        var casing = new Casing(_fronts.BlindsShut(lot) ? Front.WithBlindsShut(house) : house);
+        var casing = new Casing(house);
         var shown = casing.InFrame(new(given.X, given.Y, given.Z), given.Yaw, given.Pitch);
         foreach (var subject in shown)
             _database.Run("INSERT OR IGNORE INTO cased VALUES ($account, $lot, $thing)", c => c.ExecuteNonQuery(), ("$account", who.Id), ("$lot", lot), ("$thing", subject.Id));

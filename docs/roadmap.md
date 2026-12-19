@@ -1,6 +1,7 @@
 # The road to 1.0
 
-Where the game is now: **0.6.0**. Casing, the police and the owner's side are out, and the rest of 0.6 comes next. You can build and wire up a
+Where the game is now: **0.6.1**. Casing, the police, the owner's side and walking in on burglars are out, and the rest of 0.6 comes next.
+[The plan for 0.6 and 0.7](plan-0.6-0.7.md) goes through it release by release. You can build and wire up a
 house, prove it, case your neighbors, rob them online, sell what you took, and watch the tapes of whoever robbed you.
 
 **1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
@@ -82,9 +83,10 @@ What the first game never had.
 - The owner sees who is out there, and can close the blinds or turn on the sprinklers. **Built.**
 - Police response time: each street, or part of one, has an average. Casing a house first gets you more time. If you're
   still around when it runs out, you're busted. **Built.**
-- Come home mid-robbery, and watch your cameras live from outside. **Built.** Watching is all you can do for now.
-  Whether owners can do more is [still to be decided](design.md#7-what-can-you-do-when-you-come-home-mid-robbery).
-- Fences, gates and hedges, if they aren't in already. See who robbed you, and hold a grudge.
+- Be in your own house, walk in on a burglar, and grab them. **Built.**
+- Fences, gates and hedges. **Built.**
+- Reasons to stay at home: appliances that work, hiding places, TV channels.
+- Hold a grudge against whoever robbed you.
 - Run your own server for your friends: one download, with sign-in that works without any setup.
 - Signed updates, so a server somebody else runs can't hand players a different program. Today the game
   trusts whatever its server gives it.
@@ -153,14 +155,14 @@ My pick comes first. None of these is settled until you say so.
 
 **Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
-There are no guns, and nobody's home: a guard dog may come after 1.0. The traps and tools are in
+There are no guns. Robberies can't start while the owner's home, but the owner can walk in on one, and there's no calling the police yourself (0.6). A guard dog may come after 1.0. The traps and tools are in
 [the list](traps-draft.md) (0.5). The police clock starts when the alarm trips, and cutting the power in time stops it. Getting busted
 costs your belt, your loot and a fine. Photos taken from outside buy more time. Drones are a luxury: they cost a lot, and not everyone has one (0.6).
 
 | Before | Question | Options |
 | --- | --- | --- |
 | 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
-| Not set | What can you do when you come home while you're being robbed? | Undecided. For now you watch your cameras from outside, and you can't call the police |
+| 0.6 | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
 | 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
 | 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |

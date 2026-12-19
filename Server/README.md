@@ -77,3 +77,14 @@ addresses or passwords. For each account, it also keeps its lot, the house as it
 version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete
 recording, and the tapes cut from it, which are all the owner gets to see. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
 things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `Server/data/game.db`, which git ignores.
+
+## Who runs it
+
+`data/operators.txt`, next to the database, says which accounts are operators. It's read when the server starts, and git ignores it. There's one
+account on each line, by how they sign in, and a house number if they should always have the same one:
+
+```
+discord:their-discord-id 420
+```
+
+It goes by the id and not the name, since anybody can change their name. Operators can't do anything extra yet.

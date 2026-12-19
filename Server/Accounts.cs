@@ -5,17 +5,17 @@ using Microsoft.Data.Sqlite;
 
 namespace WhileYouWereOut.Server;
 
-public sealed record Account(long Id, string Name);
+public sealed record Account(long Id, string Name, bool Operator);
 
 /// <summary>Who has an account, and who is signed in. Holds no passwords, and only fingerprints of sign-in tokens.</summary>
-public sealed class Accounts(Database database)
+public sealed class Accounts(Database database, Operators operators)
 {
     static readonly TimeSpan SignInLasts = TimeSpan.FromDays(30);
 
     /// <summary>The account for someone Discord or Google has vouched for, made on their first visit.</summary>
     public Account FindOrCreate(string provider, string subject, string? name) => database.Run("""
         INSERT INTO accounts (provider, subject, name, created) VALUES ($provider, $subject, $name, $now)
-        ON CONFLICT (provider, subject) DO UPDATE SET subject = subject RETURNING id, name
+        ON CONFLICT (provider, subject) DO UPDATE SET subject = subject RETURNING id, name, provider, subject
         """, c => Read(c)!,
         ("$provider", provider), ("$subject", subject), ("$name", name ?? $"Neighbor {RandomNumberGenerator.GetInt32(1000, 10000)}"), ("$now", Database.Now));
 
@@ -41,7 +41,7 @@ public sealed class Accounts(Database database)
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;
 
     Account? WhoIs(string token) => database.Run("""
-        SELECT a.id, a.name FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now
+        SELECT a.id, a.name, a.provider, a.subject FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now
         """, Read, ("$token", Fingerprint(token)), ("$now", Database.Now));
 
     public void SignOut(string token) => database.Run("DELETE FROM sessions WHERE token = $token", c => c.ExecuteNonQuery(), ("$token", Fingerprint(token)));
@@ -50,9 +50,9 @@ public sealed class Accounts(Database database)
     public static string Fingerprint(string secret) => Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
     static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    static Account? Read(SqliteCommand command)
+    Account? Read(SqliteCommand command)
     {
         using var row = command.ExecuteReader();
-        return row.Read() ? new Account(row.GetInt64(0), row.GetString(1)) : null;
+        return row.Read() ? new Account(row.GetInt64(0), row.GetString(1), operators.Has(row.GetString(2), row.GetString(3))) : null;
     }
 }

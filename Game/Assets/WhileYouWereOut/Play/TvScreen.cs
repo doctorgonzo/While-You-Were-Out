@@ -40,6 +40,9 @@ namespace WhileYouWereOut.Play
             return tv;
         }
 
+        /// <summary>Turns to the next channel. It comes back around to the first.</summary>
+        public void Flip() => _show++;
+
         public bool On
         {
             get => enabled;

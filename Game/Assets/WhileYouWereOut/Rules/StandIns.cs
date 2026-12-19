@@ -13,6 +13,32 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which of them is on a lot. The first five around your own are all different.</summary>
         public static HouseLayout For(int lot) => All[(lot > 2 ? lot - 1 : lot) % All.Count]();
 
+        /// <summary>Layouts for anybody who'd sooner not draw their own. Walls, doors, windows, lights and a vault. The rest is up to them.</summary>
+        public static IReadOnlyList<(string name, string about, HouseLayout house)> Starters => new[]
+        {
+            ("Bungalow", "Three rooms on one floor", Bare(Bungalow())),
+            ("Ranch", "Long and low, with three rooms in a row", Bare(Ranch())),
+            ("Two-story", "Five rooms, two of them up the stairs", Bare(TwoStory())),
+        };
+
+        static HouseLayout Bare(HouseLayout h)
+        {
+            h.Floors.AddRange(h.Pits);
+            h.Pits.Clear();
+            h.Plates.Clear();
+            h.ElectricFloors.Clear();
+            h.Wires.Clear();
+            h.Gears.Clear();
+            h.Fences.Clear();
+            h.Loot.Clear();
+            h.Cameras.Clear();
+            h.HasAlarmPanel = false;
+            h.Furniture.RemoveAll(f => f.Id != Catalog.Vault);
+            Finish(h);
+            h.Proved = false;
+            return h;
+        }
+
         static HouseLayout Bungalow()
         {
             var h = Start(4, 4, 12, 11);

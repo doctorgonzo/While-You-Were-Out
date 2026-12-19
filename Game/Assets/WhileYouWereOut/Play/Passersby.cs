@@ -15,6 +15,9 @@ namespace WhileYouWereOut.Play
         const float SendEvery = 0.1f, Behind = 0.25f, GoneAfter = 3;
         const string OnFoot = "foot", Driving = "van", Indoors = "in";
 
+        /// <summary>In their own house, where they can be seen if somebody's looking in.</summary>
+        public const string AtHome = "home";
+
         sealed class Person
         {
             public readonly List<Spot> Heard = new List<Spot>();
@@ -39,8 +42,8 @@ namespace WhileYouWereOut.Play
         public bool Dark { get; set; }
         public int Count => _people.Count;
 
-        /// <summary>Somebody's in your house.</summary>
-        public bool Burglar { get; private set; }
+        /// <summary>You, while you're at home.</summary>
+        public Homebody Resident { get; set; }
 
         public static Passersby Open(Neighborhood street, OnlineHouse home)
         {
@@ -76,6 +79,7 @@ namespace WhileYouWereOut.Play
             {
                 var spot = new Spot { how = Indoors };
                 if (You) You.Describe(spot);
+                else if (Resident) Resident.Describe(spot);
                 spot.x += _street.HalfLength;
                 spot.vanX += _street.HalfLength;
                 spot.droneX += _street.HalfLength;
@@ -84,9 +88,15 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
                 _street.Hear(heard.fronts);
-                Burglar = heard.burglar;
+                if (_street.OutOfDate is { } lot)
+                {
+                    var (look, house) = await _home.LookAgain(_street.NumberOf(lot));
+                    if (!this || _street.OutOfDate != lot) return; // you're in there by now
+                    lot.Becomes(house ?? new HouseLayout(), look);
+                    _street.Rebuild(lot);
+                }
             }
-            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
             {
                 _wait = 2; // they fade out of sight until the server's back
             }
@@ -173,13 +183,15 @@ namespace WhileYouWereOut.Play
             person.VanSolid.enabled = solid;
         }
 
+        static bool IsOut(Spot spot) => spot.how == OnFoot || spot.how == AtHome;
+
         void ShowBody(Person person, Spot a, Spot b, float t, float dt)
         {
-            bool visible = b.how == OnFoot && (a.how == OnFoot || t >= 1);
+            bool visible = IsOut(b) && (IsOut(a) || t >= 1);
             if (person.Body.gameObject.activeSelf != visible) person.Body.gameObject.SetActive(visible);
             if (!visible) return;
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
-            var at = a.how != OnFoot || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
+            var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
             var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | (RobberFlags)Toolbelt.WornMask);
             person.Body.Show(new EntityState

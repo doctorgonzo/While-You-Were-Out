@@ -5,8 +5,8 @@ using System.Numerics;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>
-    /// What an owner can do about somebody hanging around outside: shut the blinds, or turn on the sprinklers.
-    /// Both only work while they're home.
+    /// What an owner can do about somebody hanging around outside: pull whatever's hanging in the window, or turn on the
+    /// sprinklers. Both only work while they're home, and the blinds stay how they were left.
     /// </summary>
     public static class Front
     {
@@ -17,22 +17,19 @@ namespace WhileYouWereOut.Rules
 
         const float Road = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard, Deep = 1.5f + HouseLayout.LotSize + 2 * HouseLayout.Yard;
 
-        /// <summary>The same house with every window covered, wherever there weren't closed curtains already.</summary>
-        public static HouseLayout WithBlindsShut(HouseLayout house)
+        /// <summary>What a window is called when somebody pulls the blinds. It only depends on where the window is.</summary>
+        public static string NameOf(Edge window) => FormattableString.Invariant($"{window.X},{window.Z},{window.Y},{(window.AlongX ? 1 : 0)}");
+
+        /// <summary>The blinds or curtains on a window, or null if it's bare.</summary>
+        public static FurnitureDef CoveringOn(HouseLayout house, string window) => house.Furniture.FirstOrDefault(f =>
+            Catalog.Find(f.Id).OnWindow && HouseRules.TryGetEdgeBehind(house, f.Position, f.Yaw, EdgeKind.Window, out var behind) && NameOf(behind) == window);
+
+        /// <summary>Pulls the blinds or curtains on a window. False if there aren't any, or they're like that already.</summary>
+        public static bool Pull(HouseLayout house, string window, bool shut)
         {
-            var shut = HouseFile.Read(HouseFile.Write(house));
-            var closed = Catalog.Find("curtain_closed");
-            var enclosed = shut.Enclosed();
-            foreach (var window in shut.Edges.Where(e => e.Kind == EdgeKind.Window && enclosed.Contains(e.Front) != enclosed.Contains(e.Back)).ToList())
-            {
-                bool Covers(FurnitureDef f) => Catalog.Find(f.Id).OnWindow && HouseRules.TryGetEdgeBehind(shut, f.Position, f.Yaw, EdgeKind.Window, out var behind) && behind.Center == window.Center && behind.AlongX == window.AlongX;
-                if (shut.Furniture.Any(f => f.Id == closed.Id && Covers(f))) continue;
-                shut.Furniture.RemoveAll(Covers);
-                var inward = enclosed.Contains(window.Front) ? window.Normal : -window.Normal;
-                float yaw = MathF.Atan2(inward.X, inward.Z) * 180 / MathF.PI;
-                closed.Place(shut, window.Center + Vector3.UnitY * 1.5f + inward * 0.1f, yaw);
-            }
-            return shut;
+            if (CoveringOn(house, window) is not { } hung || Catalog.Find(hung.Id).IsShut == shut) return false;
+            hung.Id = hung.Model = Catalog.Pulled(hung.Id, shut);
+            return true;
         }
 
         /// <summary>

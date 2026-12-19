@@ -1,0 +1,28 @@
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// Who runs this server, from operators.txt beside the database. Each line is how somebody signs in, and the house number
+/// they always get if they want one: "discord:1234 420". It goes by the account's id and never by its name, since names can be changed.
+/// Operators can't do anything special yet.
+/// </summary>
+public sealed class Operators
+{
+    readonly Dictionary<string, int> _numbers = [];
+
+    public Operators(string path)
+    {
+        if (!File.Exists(path)) return;
+        foreach (string line in File.ReadLines(path))
+        {
+            var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0 || words[0].StartsWith('#')) continue;
+            _numbers[words[0]] = words.Length > 1 && int.TryParse(words[1], out int number) ? number : 0;
+        }
+    }
+
+    public int Count => _numbers.Count;
+    public bool Has(string provider, string subject) => _numbers.ContainsKey($"{provider}:{subject}");
+
+    /// <summary>The number on their house, or 0 if it goes by where on the street it is.</summary>
+    public int NumberOf(string provider, string subject) => _numbers.GetValueOrDefault($"{provider}:{subject}");
+}

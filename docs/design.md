@@ -35,10 +35,10 @@
 - The server always keeps a complete recording of every break-in, whatever the cameras saw. Players
   never see it. It is there to catch cheaters and settle disputes.
 - A house can be robbed only while its owner is out.
-  - Being home protects you only while you are building or testing. Go idle for a few minutes and the
+  - Being home protects you, whatever you are doing in there. Go idle for a few minutes and the
     house counts as empty.
-  - If you come back during a break-in, you wait outside and watch your cameras live. You can't call the police.
-    This is how it works for now, and [question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) is about changing it.
+  - If you come back during a break-in, you walk in on it. You can't call the police.
+    [Question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) has the details.
 - An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. If
   they're still there when the police arrive, they're busted: they lose their belt and the loot, and pay a fine.
   Everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
@@ -154,7 +154,40 @@ tile of pit or electric floor is then a test of nerve, and two tiles in a row is
 needs a tool. Landing could make noise, so jumping has a cost.
 
 ### 7. What can you do when you come home mid-robbery?
-Today you can't go in. You stand outside and watch your cameras live, with the alarm log and how long the police will
-be. Calling the police yourself was considered, and the answer is no, at least for now.
+You walk in on them. Robberies can't start while you're home, but one that's going doesn't stop because you came back. Nothing tells you
+there's somebody in there. Calling the police yourself was considered, and the answer is no, at least for now.
 
-How being in your own house works during a robbery is still to be decided. Until it is, don't build on either answer.
+Decided and built:
+
+- An owner can grab a burglar, which makes them drop everything, pockets included. The burglar can shove the owner down and run.
+  Being grabbed doesn't end the job.
+- An owner's own traps work on them. They wake up on their front lawn with a small hospital bill, and the robbery goes on. They can walk back in.
+- Both of them can hear the other. The server only says where somebody is to a player who could see or hear them.
+- The burglar can hide. Crouched in the dark, the owner can't see them at all. Walking into them finds them, and once they've been seen they
+  can't disappear again for the rest of that job.
+
+Numbers to argue about after playing it:
+
+| What | Now |
+| --- | --- |
+| Dark means this far from a working ceiling light, or a bare window by day | 3 m |
+| An owner's headlamp finds people up to | 12 m, if they're in the beam |
+| Outside at night, the porch light reaches | 4 m |
+| Walking into somebody | 0.75 m |
+| Grabbing, and shoving | 1.6 m, and 1.8 m |
+| Held for at least | 1.2 s |
+| Between one shove and the next | 6 s |
+| On the floor after a shove | 2.5 s |
+| Footsteps carry: creeping, walking, running | 2.5 m, 9 m, 14 m |
+
+### 8. Why would you stay home?
+
+Being in your house needs reasons beyond it being neat. Decided: the TV has different things on different channels, and the
+toilet, shower, sinks, stove, fridge and microwave should all do something. There should always be something to do in there.
+What each of them is for is still open.
+
+Built: carrying your own things around by hand. A moved thing is still proved if you could walk to its new spot from something
+already proved, without crossing a trap or getting through a locked door. Furniture can block the way to other things, so it's
+only moved in build mode, and that means proving the house again.
+
+Built: blinds and curtains you buy, hang, and pull by hand. Tapes only play on a TV. Without one, there's the alarm panel's log.

@@ -14,7 +14,7 @@ public sealed class Robberies : BackgroundService
 {
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), HomeLasts = TimeSpan.FromSeconds(50);
     const int LongestReport = 100_000;
-    const float ConnectionSlack = 1.5f;
+    const float ConnectionSlack = 1.5f, OwnerGoneQuiet = 6;
 
     sealed class Job
     {
@@ -34,6 +34,12 @@ public sealed class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
+
+        // The owner, if they've walked in on it
+        public bool OwnerIn;
+        public DateTime OwnerHeard;
+        public int OwnerNumber;
+        public string OwnerReply = "";
     }
 
     public sealed record Report(int Number, string? Text);
@@ -45,19 +51,18 @@ public sealed class Robberies : BackgroundService
     readonly Walkers _walkers;
     readonly Money _money;
     readonly Casings _casings;
-    readonly Fronts _fronts;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     readonly ConcurrentDictionary<long, int> _lots = new(); // of everyone who's been home. Nobody moves
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Fronts fronts)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings)
     {
-        (_database, _accounts, _houses, _walkers, _money, _casings, _fronts) = (database, accounts, houses, walkers, money, casings, fronts);
-        walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
+        (_database, _accounts, _houses, _walkers, _money, _casings) = (database, accounts, houses, walkers, money, casings);
+        walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
-        (walkers.HasDrone, walkers.IsBeingRobbed) = (money.HasDrone, IsBeingRobbed);
+        walkers.HasDrone = money.HasDrone;
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
         houses.IsBeingRobbed = IsBeingRobbed;
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
@@ -68,13 +73,18 @@ public sealed class Robberies : BackgroundService
     public void Map(WebApplication app)
     {
         app.MapPost("/home", Home);
+        app.MapPost("/hospital", Hospital);
         app.MapPost("/street/{lot:int}/rob", Rob);
         app.MapPost("/prove", Prove);
         app.MapPost("/robbery/{id}", Hear);
         app.MapDelete("/robbery/{id}", Leave);
         app.MapGet("/watch", Watch);
+        app.MapPost("/walkin", WalkIn);
+        app.MapPost("/walkin/say", HearOwner);
+        app.MapDelete("/walkin", WalkOut);
         app.MapGet("/tapes", List);
         app.MapGet("/tapes/{id:long}", Tapes);
+        app.MapGet("/tapes/{id:long}/log", AlarmLog);
     }
 
     bool IsBeingRobbed(long account) => _jobs.Values.Any(j => j.Owner == account && !j.Ended);
@@ -98,12 +108,19 @@ public sealed class Robberies : BackgroundService
             else
             {
                 _home.TryRemove(who.Id, out _);
-                if (_lots.TryGetValue(who.Id, out int mine)) _fronts.Leave(mine);
             }
             if (was != IsHome(who.Id)) Terminal.Say("HOUSE", $"{Terminal.Name(who)} {(was ? "went out" : "is home")}");
             var row = _houses.Find(who);
             return Results.Ok(new { burglar, robbed = row.Robbed, outside = _walkers.CountOutside(row.Lot, who.Id) });
         }
+    }
+
+    /// <summary>Their own house got them. It's only their word for it, but nobody would lie to pay a bill.</summary>
+    IResult Hospital(HttpRequest request)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (!IsHome(who.Id)) return Results.BadRequest("You have to be home for that.");
+        return Results.Ok(new { paid = _money.PayOwnHospital(who.Id, Terminal.Name(who)) });
     }
 
     IResult Rob(HttpRequest request, int lot)
@@ -127,7 +144,7 @@ public sealed class Robberies : BackgroundService
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_money.IsLockedOut(who.Id, lot)) return No("You died in there today. They'll be watching for you until tomorrow.");
             if (row == null && _money.IsCleanedOut(who.Id, lot)) return No("You cleaned this place out. Give them until tomorrow.");
-            return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false);
+            return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true);
         }
     }
 
@@ -140,24 +157,25 @@ public sealed class Robberies : BackgroundService
         return Begin(who, null, row.Lot, text, true);
     }
 
-    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false)
     {
         float hour = TownClock.HourAt(DateTime.UtcNow);
         var layout = HouseFile.Read(house);
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
+        disarmed &= layout.HasAlarmPanel;
         string tools = proving ? "" : _money.BeltOf(who.Id);
         int cased = proving ? 0 : _casings.SecondsAt(who.Id, lot, owner);
         float? police = proving ? null : Police.Response(lot, Random.Shared.NextDouble()) + cased;
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour, tools, police, cased > 0),
+            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
-            : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing", Shade.Loud);
-        return Results.Ok(new { job.Id, hour, tools, cased, house = job.Referee.HouseForBurglar() });
+            : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
+        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, house = job.Referee.HouseForBurglar() });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -172,6 +190,7 @@ public sealed class Robberies : BackgroundService
             if (given.Number != job.Number + 1 || job.Ended) return Results.BadRequest("That's over.");
             job.Number = given.Number;
             job.Heard = DateTime.UtcNow;
+            if (job.OwnerIn && (job.Heard - job.OwnerHeard).TotalSeconds > OwnerGoneQuiet) Out(job, "'s game went quiet, so they're out of the house");
             job.Reports.Append(text).Append('\n');
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Job.Time;
             long began = Stopwatch.GetTimestamp();
@@ -183,6 +202,64 @@ public sealed class Robberies : BackgroundService
             if (job.Referee.Job.Over) End(job);
             return Results.Ok(new { reply = job.Reply });
         }
+    }
+
+    /// <summary>The owner comes home to find somebody in there. Nothing tells them so. They open the door, and look.</summary>
+    IResult WalkIn(HttpRequest request)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (_jobs.Values.FirstOrDefault(j => j.Owner == who.Id && !j.Ended) is not { } job) return Results.BadRequest("There's nobody in there.");
+        lock (job)
+        {
+            if (job.Ended) return Results.BadRequest("There's nobody in there.");
+            _home.TryRemove(who.Id, out _);
+            _walkers.WentIn(who.Id);
+            (job.OwnerIn, job.OwnerHeard, job.OwnerNumber, job.OwnerReply) = (true, DateTime.UtcNow, 0, "");
+            job.Reports.Append("owner in\n");
+            Terminal.Say("HEIST", $"lot {job.Lot} ► {Terminal.Name(who)} JUST WALKED IN ON {job.RobberName}", Shade.Loud);
+            string state = job.Referee.WalkIn();
+            return Results.Ok(new { hour = job.Hour, house = job.House, disarmed = job.Referee.Job.Disarmed, state });
+        }
+    }
+
+    IResult HearOwner(HttpRequest request, Report given)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (_jobs.Values.Where(j => j.Owner == who.Id).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("That's over.");
+        if (given.Text is not { Length: < LongestReport } text) return Results.BadRequest("That's too much at once.");
+        lock (job)
+        {
+            Terminal.NoRequestLine(request.HttpContext);
+            if (given.Number == job.OwnerNumber) return Results.Ok(new { reply = job.OwnerReply });
+            if (given.Number != job.OwnerNumber + 1 || !job.OwnerIn && !job.Ended) return Results.BadRequest("That's over.");
+            job.OwnerNumber = given.Number;
+            float elapsed = (float)(DateTime.UtcNow - job.OwnerHeard).TotalSeconds;
+            job.OwnerHeard = DateTime.UtcNow;
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries)) job.Reports.Append("owner ").Append(line).Append('\n');
+            job.OwnerReply = job.Referee.HearOwner(text, elapsed, out string? died);
+            Tell(job);
+            if (died == null) return Results.Ok(new { reply = job.OwnerReply });
+            job.OwnerReply += $"bill {_money.PayOwnHospital(who.Id, Terminal.Name(who))}\n";
+            Out(job, $" was got by their own house: {died}. The burglar's still in there");
+            return Results.Ok(new { reply = job.OwnerReply });
+        }
+    }
+
+    IResult WalkOut(HttpRequest request)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        foreach (var job in _jobs.Values.Where(j => j.Owner == who.Id))
+            lock (job)
+                if (job.OwnerIn) Out(job, " went back out");
+        return Results.NoContent();
+    }
+
+    static void Out(Job job, string how)
+    {
+        job.OwnerIn = false;
+        job.Referee.WalkOut();
+        job.Reports.Append("owner out\n");
+        Terminal.Say("HEIST", $"lot {job.Lot} ◄ {job.OwnerName}{how}", Shade.Loud);
     }
 
     IResult Leave(HttpRequest request, string id)
@@ -222,6 +299,12 @@ public sealed class Robberies : BackgroundService
     void End(Job job, bool theirDoing = true)
     {
         job.Ended = true;
+        if (job.OwnerIn && job.Owner is { } inside)
+        {
+            job.OwnerIn = false; // they've got the place to themselves again
+            _lots[inside] = job.Lot;
+            _home[inside] = DateTime.UtcNow;
+        }
         var result = job.Referee.Job;
         Tell(job);
         string took = $"{result.Time:0.0}s inside, put back {job.Referee.Refusals} times";
@@ -299,6 +382,18 @@ public sealed class Robberies : BackgroundService
             return found;
         }, ("$owner", who.Id));
         return Results.Ok(new { tapes });
+    }
+
+    /// <summary>What's on the alarm panel about a break-in, for an owner with nothing to play the tape on.</summary>
+    IResult AlarmLog(HttpRequest request, long id)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        var found = _database.Run("SELECT hour, log FROM robberies WHERE id = $id AND owner = $owner", command =>
+        {
+            using var row = command.ExecuteReader();
+            return !row.Read() ? null : new { hour = row.GetFloat(0), log = row.GetString(1) };
+        }, ("$id", id), ("$owner", who.Id));
+        return found == null ? Results.BadRequest("There's no such tape.") : Results.Ok(found);
     }
 
     /// <summary>One break-in, as the owner gets to see it. It never says who it was.</summary>

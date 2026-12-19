@@ -80,13 +80,18 @@ namespace WhileYouWereOut.Play
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
         AudioSource _wheel, _night, _indoors, _air;
-        bool _down;
+        bool _down, _caught;
         float _roll, _nextCough;
 
         public Camera Eyes { get; private set; }
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public RobberMotor Motor => _motor;
+        public bool LightOn => _light.enabled;
+
+        /// <summary>Knows what there is to do around the house, when it's your own.</summary>
+        public Homebody Home;
+        bool _otherHeld;
 
         /// <summary>Crickets only sing at night.</summary>
         public bool Dark = true;
@@ -109,6 +114,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What holding R would do right now, or null.</summary>
         public string OtherPrompt { get; private set; }
+
+        /// <summary>What pressing G would do right now, or null. It's only for moving your own things.</summary>
+        public string LiftPrompt { get; private set; }
         public float HoldProgress { get; private set; }
 
         public static RobberPlayer Create(BreakIn breakIn)
@@ -198,6 +206,10 @@ namespace WhileYouWereOut.Play
                 if (!_down) Sounds.Play("can_hit", Eyes.transform.position);
             }
             _down = _breakIn.IsDown;
+            bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
+            if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
+            if (caught && !_caught) Sounds.Play("take", Eyes.transform.position);
+            _caught = caught;
             _roll = Mathf.MoveTowards(_roll, _down ? 70 : 0, (_down ? 420 : 110) * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
             {
@@ -227,17 +239,36 @@ namespace WhileYouWereOut.Play
             flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
-            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown) Act(input, dt);
+            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught) Act(input, dt);
             else
             {
-                Prompt = OtherPrompt = ToolPrompt = null;
+                Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
+                if (Home) Home.Arranging.Clear();
                 StopSawing();
                 StopPicking();
                 _holdTime = _crackTime = _swingLeft = HoldProgress = 0;
                 if (_wheel.isPlaying) _wheel.Stop();
+                if (caught && _climb < 0 && !_breakIn.Over)
+                {
+                    HoldProgress = _breakIn.Struggle;
+                    if (_breakIn.CanShove) Prompt = "Shove them off";
+                    if (_breakIn.CanShove && input.Use) Shove();
+                }
             }
             AnimateHands(dt);
         }
+
+        void Shove()
+        {
+            if (!_breakIn.TryShove()) return;
+            Sounds.Play("swing", transform.position);
+            Sounds.Play("thud", _breakIn.Other.Position.ToUnity());
+            _reach = 1;
+        }
+
+        /// <summary>Whether the other one is right in front of you.</summary>
+        bool IsFacingOther => _breakIn.OtherIn && _breakIn.OtherSeen &&
+            Vector3.Dot(Eyes.transform.forward, (_breakIn.Other.Position.ToUnity() + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
 
         Usable LookingAt(out RaycastHit hit)
         {
@@ -250,7 +281,9 @@ namespace WhileYouWereOut.Play
         {
             SwitchTools(input);
             var target = LookingAt(out var seen);
-            Prompt = OtherPrompt = ToolPrompt = null;
+            bool other = input.CrackHeld && !_otherHeld; // once for each press
+            _otherHeld = input.CrackHeld;
+            Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
             float hold = 0;
             int safe = -1;
             bool turning = false;
@@ -307,6 +340,8 @@ namespace WhileYouWereOut.Play
                             if (_breakIn.TryUseDoor(info.Index)) Sounds.Play(wasOpen ? "door_close" : "door_open", target.transform.position);
                         };
                         break;
+                    case EntityKind.Loot when _breakIn.Living:
+                        break;
                     case EntityKind.Loot when _breakIn.Proving:
                         if (_breakIn.HasChecked(info.Index)) break;
                         Prompt = $"Touch the {_breakIn.House.Loot[info.Index].Name}";
@@ -327,12 +362,48 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Loot:
                         Prompt = "Hands full";
                         break;
-                    case EntityKind.Window when _breakIn.CanClimb(info.Index):
+                    case EntityKind.Window when _breakIn.CanClimb(info.Index) && !_breakIn.Visiting:
                         Prompt = "Climb through";
                         use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(_breakIn.Windows[info.Index]); };
                         break;
                 }
             }
+
+            if (Home && _breakIn.Held >= 0)
+            {
+                // Doors still open with your hands full. You've got elbows.
+                bool door = use != null, safeHere = target && target.Entity > 0 && _breakIn.Entities[target.Entity].Kind == EntityKind.Loot && _breakIn.House.Loot[_breakIn.Entities[target.Entity].Index].IsSafe;
+                if (input.Next != 0) Home.Arranging.Turn(input.Next * 15);
+                if (other) Home.Arranging.Turn(45);
+                if (door) Home.Arranging.Hide();
+                else
+                {
+                    if (safeHere) (Prompt, use) = Home.Arranging.OfferSafe(_breakIn.Entities[target.Entity].Index, target.transform);
+                    bool stowing = Prompt != null;
+                    if (stowing) Home.Arranging.Hide();
+                    else (Prompt, use) = Home.Arranging.Aim(Eyes, transform.position.y);
+                    if (use != null && input.Drop) input.Use = true;
+                    if (!stowing && _breakIn.Held >= 0 && !_breakIn.House.Loot[_breakIn.Held].OnWall) OtherPrompt = "Turn it";
+                }
+            }
+            else if (Home && target)
+            {
+                System.Action lift;
+                (LiftPrompt, lift) = Home.Arranging.OfferLift(target);
+                if (input.Drop) lift?.Invoke();
+                var offer = Home.Offer(target);
+                if (offer.Use != null) (Prompt, use) = (offer.Prompt, offer.Use);
+                OtherPrompt = offer.OtherPrompt;
+                if (other && offer.OtherPrompt != null) offer.Other();
+            }
+
+            if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
+            {
+                if (!_breakIn.TryGrab()) return;
+                Sounds.Play("swing", transform.position);
+                _reach = 1;
+            });
+            else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
 
             var floor = FloorLookedAt(seen);
             if (use == null && floor is Tile gap && _breakIn.TryGetHole(gap, out var hole, out int which) && _breakIn.CanLift(hole, which))
@@ -371,7 +442,7 @@ namespace WhileYouWereOut.Play
                 if (_crackTime >= BreakIn.CrackTime && _breakIn.TryCrack(safe)) Sounds.Play("vault_open", target.transform.position);
             }
 
-            if (input.Drop && _breakIn.Held >= 0) Drop();
+            if (input.Drop && _breakIn.Held >= 0 && !Home) Drop();
 
             if (Tool == Toolbelt.Saw) Saw(input, seen, dt);
             else StopSawing();
@@ -583,6 +654,8 @@ namespace WhileYouWereOut.Play
             if (_breakIn.TryDrop(landing.ToRules(), Yaw)) Sounds.Play("thud", landing);
         }
 
+        public void Face(float yaw, float pitch = 0) => (Yaw, Pitch) = (Mathf.Repeat(yaw, 360), pitch);
+
         /// <summary>Stands them somewhere else, whatever they were doing.</summary>
         public void PutBack(Vector3 at)
         {
@@ -631,7 +704,7 @@ namespace WhileYouWereOut.Play
 
         void AnimateHands(float dt)
         {
-            bool big = _breakIn.HasBothHandsFull;
+            bool big = _breakIn.HasBothHandsFull && !(Home && Home.Arranging.Lowered);
             float swing = _swingLeft > 0 ? Mathf.Sin((1 - _swingLeft / SwingTime) * Mathf.PI) : 0;
             var down = new Vector3(0, big ? -0.95f : 0, 0);
             _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);

@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Play
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
     public sealed class StreetPlayer : MonoBehaviour
     {
-        public enum Wish { None, Build, Rob, Tapes, Watch }
+        public enum Wish { None, Home, Rob }
 
         const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
         const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
@@ -35,10 +35,6 @@ namespace WhileYouWereOut.Play
         public string Prompt { get; private set; }
         public string OtherPrompt { get; private set; }
         public bool Dark { get; set; } = true;
-
-        /// <summary>How many break-ins you haven't watched yet.</summary>
-        public int Unwatched { get; set; }
-        public bool HasTapes { get; set; }
 
         /// <summary>Your money and storage, or null offline, where there's no storage unit.</summary>
         public OnlineHouse Home { get; set; }
@@ -86,9 +82,6 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Offline, everyone has one.</summary>
         public bool HasDrone => Home == null || Home.Purse.HasDrone;
-
-        /// <summary>Somebody's in your house right now.</summary>
-        public bool Burglar { get; set; }
 
         /// <summary>How many seconds until your camera dries out.</summary>
         public float Wet { get; private set; }
@@ -207,16 +200,26 @@ namespace WhileYouWereOut.Play
         /// <summary>The controls, for tests to drive with instead of a keyboard.</summary>
         public System.Func<RobberInput> Controls;
 
-        /// <summary>Starts beside your own front door, or in the van outside somebody's house.</summary>
-        public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null)
+        /// <summary>Somewhere on the street, and which way it's turned.</summary>
+        public struct Pose
+        {
+            public Vector3 At;
+            public float Yaw, Pitch;
+        }
+
+        /// <summary>Where you've left the van.</summary>
+        public Pose Parked => new Pose { At = _van.position, Yaw = _vanYaw };
+
+        /// <summary>Starts in the van outside somebody's house, or at a spot on foot, which is beside your own front door if nothing else.</summary>
+        public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
         {
             var player = new GameObject("You").AddComponent<StreetPlayer>();
             player._street = street;
-            player.Setup(drivingFrom);
+            player.Setup(drivingFrom, at, van);
             return player;
         }
 
-        void Setup(Neighborhood.Lot drivingFrom)
+        void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
             Eyes.transform.SetParent(transform, false);
@@ -233,8 +236,9 @@ namespace WhileYouWereOut.Play
             _flashlight.enabled = false;
 
             var parked = drivingFrom ?? _street.Mine;
-            _vanYaw = parked.Yaw + 270;
-            BuildVan(parked.ToStreet(parked.House.Van.ToUnity()));
+            var left = van ?? new Pose { At = parked.ToStreet(parked.House.Van.ToUnity()), Yaw = parked.Yaw + 270 };
+            _vanYaw = left.Yaw;
+            BuildVan(left.At);
             if (drivingFrom != null)
             {
                 Driving = true;
@@ -242,8 +246,9 @@ namespace WhileYouWereOut.Play
             }
             else
             {
-                _yaw = parked.Yaw + 180;
-                StandAt(parked.Doorstep);
+                var stand = at ?? new Pose { At = parked.Doorstep, Yaw = parked.Yaw + 180 };
+                StandAt(stand.At);
+                (_yaw, _pitch) = (stand.Yaw, stand.Pitch);
             }
         }
 
@@ -541,17 +546,8 @@ namespace WhileYouWereOut.Play
             bool atDoor = Vector3.ProjectOnPlane(here - Nearby.Doorstep, Vector3.up).magnitude < 1.8f;
             if (Nearby.IsMine && (atDoor || !hasDoor))
             {
-                if (Burglar)
-                {
-                    Prompt = "Watch your cameras";
-                    if (input.Use) Wants = Wish.Watch;
-                    return;
-                }
-                Prompt = "Go in and build";
-                if (input.Use) Wants = Wish.Build;
-                if (!HasTapes) return;
-                OtherPrompt = Unwatched > 0 ? "Watch what happened while you were out" : "Watch the last tapes again";
-                if (Wants == Wish.None && input.CrackHeld) Wants = Wish.Tapes;
+                Prompt = hasDoor ? "Go in" : "Build";
+                if (input.Use) Wants = Wish.Home;
             }
         }
 

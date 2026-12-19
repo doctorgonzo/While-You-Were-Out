@@ -11,8 +11,6 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Outside
     {
-        const string ClosedCurtains = "curtain_closed";
-
         sealed class Sight
         {
             readonly Dictionary<(int, int, int, bool), EdgeKind> _edges = new Dictionary<(int, int, int, bool), EdgeKind>();
@@ -21,7 +19,7 @@ namespace WhileYouWereOut.Rules
             public Sight(HouseLayout house)
             {
                 foreach (var e in house.Edges) _edges[Key(e)] = e.Kind;
-                foreach (var f in house.Furniture.Where(f => f.Id == ClosedCurtains))
+                foreach (var f in house.Furniture.Where(f => Catalog.Find(f.Id).IsShut))
                     if (HouseRules.TryGetEdgeBehind(house, f.Position, f.Yaw, EdgeKind.Window, out var window)) _curtained.Add(Key(window));
             }
 

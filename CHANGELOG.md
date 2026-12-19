@@ -3,6 +3,48 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.6.1: Somebody's home
+
+- Your house is somewhere you can be now. Open your own front door and walk in. Step back out of it and you're on the street, at the same
+  spot, with your van where you left it.
+- Build mode is the B key, anywhere inside. Press Go inside when you're done and you're back where you were standing.
+- Move your things around by hand. G picks up anything a burglar could steal, and you'll see where it would go before you put it down. R or the
+  mouse wheel turns it. Paintings go on any bit of wall, and small things go in the safe. Furniture is still for build mode.
+- Moving something doesn't mean proving your house again, as long as you could walk to its new spot from something that's already proved without
+  crossing a trap or a locked door. If not, you're told before you put it down, and burglars get the house as it was until you prove it.
+- Blinds and curtains are things you buy and hang in a window. Walk up to pull them open or shut, or to peek through when they're shut.
+  They stay how you leave them, and a bare window has nothing to shut. Curtains used to come open or closed, and now they're one thing.
+- Look out of any window, or the peephole in the front door.
+- People outside see your house change as it happens: blinds going down, or a TV that isn't in the window any more.
+- The TV changes channels, and it's the only place to play your tapes. If somebody took the TV, you can't watch them until you get another
+  one. The alarm panel lets you read the log of the last break-in.
+- The alarm panel has two settings. On home, nothing electric goes off: no live floors, trapdoors, sensors, gas or slamming doors, and no
+  police. On away, everything does. A pit is a pit either way. The panel stays how you leave it, so if you go out with it on home, burglars get
+  a house that's switched off.
+- Your own traps work on you. You wake up on your lawn with a $25 hospital bill.
+- People outside can see you through your windows while you're walking around in there.
+- Nothing tells you that you've been robbed any more, or that you're being robbed. You notice, or you don't.
+- Come home while somebody's robbing you, and you walk right in on them. You can't watch your cameras from the porch any more.
+- Press E to grab a burglar. They drop everything they've got on them, and they can't go anywhere until they shove you off.
+- If you're the burglar, E shoves an owner who's close enough. They're on the floor for two and a half seconds, so run. You need at least one
+  hand free, and you can only do it every six seconds.
+- Burglars can hide. Crouch in the dark with nothing big in your arms and your headlamp off, and the owner can't see you at all. Lamps, the
+  owner's headlamp and daylight from a window give you away. So does the owner walking into you. Once they've seen you, hiding is over for
+  the rest of that job.
+- You can hear the other one's footsteps, and what they do to the house. Running is loud, and creeping hardly makes a sound.
+- Owners can work their own doors, switches, breaker box and alarm panel during a robbery. Setting the panel to home before it's done
+  beeping means no police.
+- An owner's own traps still work on them, burglar or not. You wake up on the lawn with the $25 bill, and the robbery goes on without you. You
+  can walk back in.
+- Three ready-made houses in build mode, from $1,360: walls, doors, windows, lights and a vault. No valuables and no traps. Undo brings your old
+  house back.
+- Fixed: a house with its front door close to the street couldn't be saved. The game blamed "something where it can't be", and it was the
+  camera that comes with the door, looking out past the edge of the property.
+- Whoever runs a server can be marked as its operator there, and have a house number of their own. Operators can't do anything extra yet.
+- Errors in build mode say what's wrong, where it is, and what to do about it. If something won't go where you're pointing, it says why.
+- Hanging things on walls is easier. The walls come up by themselves, and it goes by the wall you're pointing at, not by the floor behind it.
+- Do nothing at home for three minutes and you end up back outside, whether or not anybody's been in.
+
 ## 0.6.0: Casing the neighborhood
 
 - Alarm panels call the police now. Open a door, break a window or walk around inside, and the panel beeps for 20 seconds before it makes the

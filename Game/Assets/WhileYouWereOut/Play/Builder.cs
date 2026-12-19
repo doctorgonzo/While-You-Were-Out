@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class Builder : MonoBehaviour
     {
-        public enum Wish { None, Prove, Rob, Outside, Look }
+        public enum Wish { None, Prove, Rob, Outside, Inside }
 
         const int Slots = 5;
         const float PanelWidth = 150, RowHeight = 25;
@@ -26,6 +26,7 @@ namespace WhileYouWereOut.Play
         {
             public string Name, Tip;
             public string[] Pieces; // what it puts up, for the price
+            public bool OnWalls; // goes on a wall, so the walls have to be up
             public bool InYard; // reaches past the lot, as far as a fence can go
             public bool Drags; // acts on release, over everything dragged across
             public Catalog Item;
@@ -47,6 +48,7 @@ namespace WhileYouWereOut.Play
         readonly Stack<string> _undo = new Stack<string>(), _redo = new Stack<string>();
         List<string> _problems = new List<string>();
         List<Tile> _floating = new List<Tile>();
+        string _why; // what's wrong with the spot under the mouse
         HashSet<Tile> _enclosed = new HashSet<Tile>();
         Camera _eyes;
         Mesh _cube;
@@ -57,7 +59,8 @@ namespace WhileYouWereOut.Play
         bool _tallWalls, _dragging;
         float _yaw, _pitch = 62, _distance = 19;
         Vector3 _pivot = new Vector3(8, 0, 7), _point, _dragFrom;
-        bool _onLot, _canLook;
+        Ray _ray; // from your eyes through the mouse
+        bool _onLot, _canGoIn;
         Node? _wireFrom;
         CameraDef _aiming;
         MoneyScreen _money;
@@ -86,7 +89,8 @@ namespace WhileYouWereOut.Play
             _eyes.backgroundColor = new Color(0.45f, 0.58f, 0.68f);
             _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             MakeTools();
-            Pick(_groups[0].tools[0]);
+            _group = 1; // past the ready-made houses
+            Pick(_groups[_group].tools[0]);
             if (_home == null)
             {
                 LoadSlot(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1));
@@ -150,9 +154,17 @@ namespace WhileYouWereOut.Play
                 _home.Save(House);
                 return;
             }
+            Keep(_slot, House);
+        }
+
+        /// <summary>Saves the house you were last working on, when there's no server to do it.</summary>
+        public static void Keep(HouseLayout house) => Keep(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1), house);
+
+        static void Keep(int slot, HouseLayout house)
+        {
             // Written beside the old file and swapped in, so a crash can't leave half a house.
-            string path = PathOf(_slot), fresh = path + ".new";
-            File.WriteAllText(fresh, HouseFile.Write(House));
+            string path = PathOf(slot), fresh = path + ".new";
+            File.WriteAllText(fresh, HouseFile.Write(house));
             if (File.Exists(path)) File.Replace(fresh, path, null);
             else File.Move(fresh, path);
         }
@@ -225,10 +237,10 @@ namespace WhileYouWereOut.Play
             _problems = HouseRules.Problems(House);
             _floating = HouseRules.Floating(House);
             _enclosed = House.Enclosed();
-            _canLook = Lookout.CanLook(House);
+            _canGoIn = Homebody.CanLive(House);
             if (_view) Destroy(_view.gameObject);
             var breakIn = new BreakIn(House);
-            _view = HouseView.Build(breakIn, _story, _tallWalls);
+            _view = HouseView.Build(breakIn, _story, _builtUp = WallsUp);
             _view.Show(breakIn.States);
             _view.Settle();
             _view.HideOtherStories();
@@ -253,10 +265,20 @@ namespace WhileYouWereOut.Play
             _aiming = null;
             if (_ghost) Destroy(_ghost);
             _ghost = tool.Item == null ? null : HouseView.Ghost(tool.Item.Model);
+            if (_view && WallsUp != _builtUp) Rebuild();
         }
+
+        /// <summary>You can't hang something on a wall that's been cut off at the knees.</summary>
+        bool WallsUp => _tallWalls || _tool != null && _tool.OnWalls;
+        bool _builtUp;
 
         void MakeTools()
         {
+            _groups.Add(("Ready-made", StandIns.Starters.Select(s => LookTool($"{s.name}  ${Shop.Count(s.house).Sum(p => p.Value * Shop.PriceOf(p.Key)):n0}", () => false, () =>
+            {
+                House = HouseFile.Read(HouseFile.Write(s.house));
+                _story = 0;
+            })).Append(EraseTool()).ToArray()));
             _groups.Add(("Building", new[]
             {
                 new Tool { Name = "Room", Pieces = new[] { "floor", "wall" }, Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
@@ -316,12 +338,12 @@ namespace WhileYouWereOut.Play
             }));
             _groups.Add(("Security", new[]
             {
-                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
-                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
+                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
+                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
-            foreach (var group in Catalog.All.GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
+            foreach (var group in Catalog.All.Where(c => !c.IsShut).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
         }
 
         Tool FenceTool(string name, string tip, FenceStyle style) => new Tool
@@ -337,7 +359,7 @@ namespace WhileYouWereOut.Play
 
         Tool GearTool(string name, string tip, GearKind kind) => new Tool
         {
-            Name = name, Tip = "Click a wall. " + tip, Pieces = new[] { Shop.PieceOf(kind) },
+            Name = name, Tip = "Click a wall. " + tip, Pieces = new[] { Shop.PieceOf(kind) }, OnWalls = true,
             Preview = () =>
             {
                 bool good = GearHere(kind, out var gear);
@@ -384,14 +406,23 @@ namespace WhileYouWereOut.Play
             },
         };
 
-        bool CanHang(Hanging h) => House.Hangings.Count < Hanging.Most && HouseRules.CanHang(House, h) && !House.Lights.Any(l => Tile.At(l).Equals(h.Tile));
+        bool CanHang(Hanging h)
+        {
+            _why = !_onLot ? "That's off your property" : House.Hangings.Count >= Hanging.Most ? $"A house can have {Hanging.Most} pianos and paint cans, and this one does" :
+                !House.Floors.Contains(h.Tile) ? "There has to be floor under it" : House.Lights.Any(l => Tile.At(l).Equals(h.Tile)) ? "There's a ceiling light in the way" :
+                !HouseRules.CanHang(House, h) ? "It needs solid ceiling above it, clear of walls, stairs and anything else that's hanging" : null;
+            return _why == null;
+        }
 
         bool GearHere(GearKind kind, out Gear gear)
         {
             bool good = OnWall(Gear.Height, out var at, out float yaw);
             var tile = Tile.At((at + Quaternion.Euler(0, yaw, 0) * Vector3.forward * 0.4f).ToRules());
             gear = new Gear(kind, tile, Mathf.RoundToInt(yaw / 90), kind == GearKind.Timer ? Wait : 0);
-            return good && House.Gears.Count < Gear.Most && House.Floors.Contains(tile) && !House.Gears.Any(g => g.Tile.Equals(tile) && (kind != GearKind.Breaker || g.Kind != kind));
+            if (!good) return false;
+            _why = House.Gears.Count >= Gear.Most ? $"A house can have {Gear.Most} wiring boxes, and this one does" : !House.Floors.Contains(tile) ? "It has to go on the inside of a wall, over floor" :
+                House.Gears.Any(g => g.Tile.Equals(tile) && (kind != GearKind.Breaker || g.Kind != kind)) ? "There's already a wiring box over this floor tile" : null;
+            return _why == null;
         }
 
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
@@ -401,7 +432,7 @@ namespace WhileYouWereOut.Play
         Tool EdgeTool(string name, string tip, EdgeKind kind) => new Tool
         {
             Name = name, Tip = tip, Pieces = new[] { Shop.PieceOf(kind) },
-            Preview = () => { if (NearestEdge(kind, out var e)) ShowEdge(e, kind != EdgeKind.FrontDoor || _story == 0); },
+            Preview = () => { if (NearestEdge(kind, out var e)) ShowEdge(e, kind != EdgeKind.FrontDoor || _story == 0); if (kind == EdgeKind.FrontDoor && _story > 0) _why = "The front door goes on story 1"; },
             Use = () =>
             {
                 if (!NearestEdge(kind, out var e) || kind == EdgeKind.FrontDoor && _story > 0) return;
@@ -420,12 +451,13 @@ namespace WhileYouWereOut.Play
 
         Tool ItemTool(Catalog item) => new Tool
         {
-            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id },
-            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side the curtains go" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
+            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
+            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
             Preview = () =>
             {
                 if (SafeHere(item) is LootDef safe)
                 {
+                    _why = House.StoredIn(safe).Count() < HouseLayout.SafeRoom ? null : $"That safe's full. It holds {HouseLayout.SafeRoom} things";
                     int stored = House.StoredIn(safe).Count();
                     bool room = stored < HouseLayout.SafeRoom;
                     if (_ghost) _ghost.transform.SetPositionAndRotation((safe.Position + HouseLayout.SafeSlot(Mathf.Min(stored, HouseLayout.SafeRoom - 1), safe.Yaw)).ToUnity(), Quaternion.Euler(0, safe.Yaw, 0));
@@ -464,6 +496,7 @@ namespace WhileYouWereOut.Play
             var mouse = Mouse.current.position.ReadValue();
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
             _onLot = false;
+            _ray = ray;
             if (!new Plane(Vector3.up, Vector3.up * FloorHeight).Raycast(ray, out float far)) return;
             _point = ray.GetPoint(far);
             float min = _tool.InYard && _story == 0 ? -HouseLayout.Yard : 0, max = HouseLayout.LotSize - min;
@@ -501,13 +534,54 @@ namespace WhileYouWereOut.Play
             return _onLot;
         }
 
-        /// <summary>A spot on the wall nearest the mouse, on the side the mouse is on.</summary>
+        /// <summary>
+        /// The wall or window you're pointing at, and which side of it. That's whichever one the mouse is really over. If it isn't
+        /// over one, it's the closest to where it meets the floor. Things go on the inside, unless it's a camera.
+        /// </summary>
+        bool PointedWall(EdgeKind kind, bool outsideToo, out Edge wall, out Vector3 normal)
+        {
+            (wall, normal) = (default, default);
+            float closest = float.MaxValue, beside = 1.3f;
+            bool found = false;
+            foreach (var e in House.Edges)
+            {
+                if (e.Y != _story || e.Kind != kind && !(kind == EdgeKind.Wall && e.IsWall)) continue;
+                var center = e.Center.ToUnity();
+                var out1 = e.Normal.ToUnity();
+                if (!new Plane(out1, center).Raycast(_ray, out float far) || far >= closest) continue;
+                var hit = _ray.GetPoint(far) - center;
+                float up = _ray.GetPoint(far).y - FloorHeight;
+                if (Mathf.Abs(e.AlongX ? hit.x : hit.z) > 0.5f || up < 0 || up > HouseLayout.StoryHeight) continue;
+                (closest, found, wall, normal) = (far, true, e, Vector3.Dot(_ray.origin - center, out1) < 0 ? -out1 : out1);
+            }
+            if (!found && _onLot)
+                foreach (var e in House.Edges)
+                {
+                    if (e.Y != _story || e.Kind != kind && !(kind == EdgeKind.Wall && e.IsWall)) continue;
+                    var off = _point - e.Center.ToUnity();
+                    float along = Mathf.Max(0, Mathf.Abs(e.AlongX ? off.x : off.z) - 0.5f), away = new Vector2(along, e.AlongX ? off.z : off.x).magnitude;
+                    if (away >= beside) continue;
+                    var out1 = e.Normal.ToUnity();
+                    (beside, found, wall, normal) = (away, true, e, Vector3.Dot(off, out1) < 0 ? -out1 : out1);
+                }
+            if (!found || outsideToo) return found;
+            var middle = wall.Center.ToUnity();
+            middle.y = FloorHeight;
+            bool Indoors(Vector3 way) => House.Rooms.Contains(Tile.At((middle + way * 0.4f).ToRules()));
+            if (!Indoors(normal) && Indoors(-normal)) normal = -normal;
+            return true;
+        }
+
+        /// <summary>A spot on the wall you're pointing at.</summary>
         bool OnWall(float height, out Vector3 at, out float yaw, EdgeKind kind = EdgeKind.Wall)
         {
-            NearestEdge(kind, out var edge);
+            bool wall = PointedWall(kind, height == CameraHeight, out var edge, out var normal);
+            if (!wall)
+            {
+                NearestEdge(kind, out edge);
+                normal = edge.Normal.ToUnity();
+            }
             var center = edge.Center.ToUnity();
-            var normal = edge.Normal.ToUnity();
-            if (Vector3.Dot(_point - center, normal) < 0) normal = -normal;
             at = center + normal * 0.1f + Vector3.up * height;
             yaw = Mathf.Repeat(Mathf.Atan2(normal.x, normal.z) * Mathf.Rad2Deg, 360);
             var spot = at;
@@ -515,7 +589,8 @@ namespace WhileYouWereOut.Play
                 .Concat(House.Furniture.Where(Hangs).Select(f => f.Position))
                 .Append(House.HasAlarmPanel ? House.AlarmPanel : new System.Numerics.Vector3(0, -99, 0))
                 .Any(p => Vector3.Distance(p.ToUnity(), spot) < 0.5f);
-            return _onLot && !taken && House.Edges.Any(e => (e.Kind == kind || kind == EdgeKind.Wall && e.IsWall) && e.SamePlace(edge));
+            _why = !wall ? !_onLot ? "That's off your property" : kind == EdgeKind.Window ? "There's no window there. Point at one" : "There's no wall there. Point at one" : taken ? "Something's already hanging there" : null;
+            return _why == null;
         }
 
         static bool Hangs(FurnitureDef f) => Catalog.Find(f.Id).OnWall || Catalog.Find(f.Id).OnWindow;
@@ -542,16 +617,23 @@ namespace WhileYouWereOut.Play
             if (!item.IsLoot)
             {
                 if (!item.Flat) at = AgainstWall(item, at, yaw);
-                return _onLot && HouseRules.Fits(House, item.Box, at.ToRules(), yaw, null, item.Flat);
+                return CanStand(item, at, yaw);
             }
             foreach (var f in House.Furniture)
             {
                 var kind = Catalog.Find(f.Id);
                 if (kind.Surface <= 0 || HouseLayout.StoryOf(f.Position.Y) != _story || !HouseRules.Covers(f, at.ToRules())) continue;
                 at.y = f.Position.Y + kind.Surface;
+                _why = null;
                 return _onLot;
             }
-            return _onLot && HouseRules.Fits(House, item.Box, at.ToRules(), yaw);
+            return CanStand(item, at, yaw);
+        }
+
+        bool CanStand(Catalog item, Vector3 at, float yaw)
+        {
+            _why = _onLot ? HouseRules.WhyNotFit(House, item.Box, at.ToRules(), yaw, null, item.Flat) : "That's off your property";
+            return _why == null;
         }
 
         /// <summary>Nudges furniture that's touching a wall until it stands flush against it.</summary>
@@ -847,7 +929,7 @@ namespace WhileYouWereOut.Play
 
         void ShowEdge(Edge edge, bool good = true)
         {
-            float tall = _tallWalls ? HouseLayout.StoryHeight : 1.2f;
+            float tall = WallsUp ? HouseLayout.StoryHeight : 1.2f;
             Block(edge.Center.ToUnity() + Vector3.up * tall / 2, edge.AlongX ? new Vector3(1, tall, 0.3f) : new Vector3(0.3f, tall, 1), good ? Good : Wrong);
         }
 
@@ -944,7 +1026,7 @@ namespace WhileYouWereOut.Play
             else if (keys.xKey.wasPressedThisFrame) Pick(_groups[_group].tools.Last());
             else if (keys.hKey.wasPressedThisFrame)
             {
-                _tallWalls = !_tallWalls;
+                _tallWalls = !WallsUp;
                 Rebuild();
             }
 
@@ -952,6 +1034,7 @@ namespace WhileYouWereOut.Play
             bool overPanel = _buttons.Any(b => b.Area.Contains(Gui.Pointer));
             if (_ghost) _ghost.SetActive(_onLot && !overPanel);
             ShowPlans();
+            _why = null;
             if (!overPanel || _dragging) _tool.Preview();
 
             bool fresh = Time.frameCount <= _wokeOn + 1; // the click that closed the pause screen
@@ -1015,7 +1098,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _groups.Count; i++, y += RowHeight)
             {
                 int group = i;
-                Add(14, y, PanelWidth, _groups[i].name, () => { _group = group; Pick(_groups[group].tools[0]); }, i == _group);
+                Add(14, y, PanelWidth, _groups[i].name, () => { _group = group; Pick(_groups[group].tools.First(t => t.Now == null)); }, i == _group);
             }
             y += 10;
             foreach (var tool in _groups[_group].tools)
@@ -1027,12 +1110,8 @@ namespace WhileYouWereOut.Play
 
             float x = Gui.Width - 14 - PanelWidth, half = PanelWidth / 2 - 1;
             y = 14;
-            if (_home == null) Add(x, y, PanelWidth, "Go outside", () => { Save(); Wants = Wish.Outside; });
-            else
-            {
-                Add(x, y, half, "Go out", () => { Save(); Wants = Wish.Outside; });
-                Add(x + half + 2, y, half, "Look out", () => { Save(); Wants = Wish.Look; }, _home.Outside > 0, !_canLook);
-            }
+            Add(x, y, half, "Go inside", () => { Save(); Wants = Wish.Inside; }, false, !_canGoIn);
+            Add(x + half + 2, y, half, "Go out", () => { Save(); Wants = Wish.Outside; });
             Add(x, y += RowHeight, PanelWidth, House.Proved ? "Proved" : "Prove it", () => { Save(); Wants = Wish.Prove; }, false, _problems.Count > 0 || House.Proved);
             Add(x, y += RowHeight, PanelWidth, "Rob it", () => Wants = Wish.Rob, false, !House.Proved);
             y += RowHeight + 10;
@@ -1068,6 +1147,28 @@ namespace WhileYouWereOut.Play
             Rebuild();
         }
 
+        /// <summary>The first sentence on a line of its own, and the rest in lines short enough to read.</summary>
+        static IEnumerable<string> Lines(string text, int most)
+        {
+            int end = text.IndexOf(". ", StringComparison.Ordinal);
+            if (end > 0)
+            {
+                foreach (string line in Lines(text.Substring(0, end + 1), most)) yield return line;
+                text = text.Substring(end + 2);
+            }
+            var now = new System.Text.StringBuilder();
+            foreach (string word in text.Split(' '))
+            {
+                if (now.Length > 0 && now.Length + 1 + word.Length > most)
+                {
+                    yield return now.ToString();
+                    now.Clear();
+                }
+                now.Append(now.Length > 0 ? " " : "").Append(word);
+            }
+            if (now.Length > 0) yield return now.ToString();
+        }
+
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || _money) return;
@@ -1080,7 +1181,6 @@ namespace WhileYouWereOut.Play
             }
 
             float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
-            if (_home?.Outside > 0) Gui.Text(new Rect(0, 14, w, 30), _home.Outside == 1 ? "Someone's outside" : $"{_home.Outside} people are outside", 20, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
             Gui.Text(new Rect(x, y += 24, PanelWidth, 22), _home != null ? $"Vault  ${_home.Purse.Vault:n0}" : $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
             if (_home != null) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"Bank  ${_home.Purse.Bank:n0}", 14, Gui.Ink);
@@ -1088,17 +1188,26 @@ namespace WhileYouWereOut.Play
             y += 30;
             if (_home?.Trouble != null)
             {
-                Gui.Text(new Rect(x - 550, y, PanelWidth + 550, 20), _home.Trouble, 13, Gui.Bad, TextAnchor.UpperRight, true);
-                y += 19;
+                Say(_home.Trouble);
             }
-            foreach (var problem in _problems)
+            foreach (var problem in _problems) Say(problem);
+
+            // What's wrong in bold, and what to do about it underneath.
+            void Say(string text)
             {
-                Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), problem, 13, Gui.Bad, TextAnchor.UpperRight, true);
-                y += 19;
+                bool first = true;
+                foreach (string line in Lines(text, 78))
+                {
+                    Gui.Text(new Rect(x - 550, y, PanelWidth + 550, 20), line, 13, first ? Gui.Bad : Gui.Ink, TextAnchor.UpperRight, first);
+                    first = false;
+                    y += 17;
+                }
+                y += 6;
             }
             if (House.Rooms.Any(t => t.Y == _story && !_enclosed.Contains(t)))
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
 
+            if (_why != null && Time.unscaledTime >= _sorryUntil) Gui.Text(new Rect(0, 632, w, 24), _why, 17, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : (_tool.Name == "Timer" ? $"{Wait} seconds.    " : "") + _tool.Tip + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 686, w, 22), "WASD move    Right-drag turn    Wheel zoom    X remove    H wall height    Ctrl+Z undo    Esc pause", 13, Gui.Ink, TextAnchor.MiddleCenter);

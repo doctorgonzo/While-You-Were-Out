@@ -13,6 +13,7 @@ namespace WhileYouWereOut.Play
     public sealed class Neighborhood : MonoBehaviour
     {
         public const string StreetName = "Larceny Lane";
+        const int DevelopersNumber = 420; // on your own house, while playing in the editor
         const int FewestPerSide = 3;
         public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
         const float Beyond = 11; // how far you can go past the last house
@@ -35,22 +36,14 @@ namespace WhileYouWereOut.Play
             public Casing Casing => _casing ??= new Casing(House);
             Casing _casing;
 
-            /// <summary>The house with its blinds open, while they're shut.</summary>
-            HouseLayout _open;
-            public bool BlindsShut => _open != null;
+            /// <summary>Which version of a neighbor's house this is, and the newest there is.</summary>
+            public int Look, NewestLook;
 
             public Sprinklers Sprinklers;
             public bool SprinklersOn => Sprinklers;
 
-            public void SetBlinds(bool shut)
-            {
-                if (shut == BlindsShut) return;
-                (House, _open) = shut ? (Rules.Front.WithBlindsShut(House), House) : (_open, null);
-                _casing = null;
-                if (!shut || !HouseView.Model("blinds_closed")) return;
-                foreach (var f in House.Furniture)
-                    if (f.Id == "curtain_closed" && _open.Furniture.All(o => o.Position != f.Position)) f.Model = "blinds_closed";
-            }
+            /// <summary>They've drawn the curtains, or moved something.</summary>
+            public void Becomes(HouseLayout house, int look) => (House, Look, _casing) = (house, look, null);
 
             public readonly HashSet<string> Filmed = new HashSet<string>();
 
@@ -102,12 +95,13 @@ namespace WhileYouWereOut.Play
                     IsMine = isMine, HasSign = i == plan?.YardLot,
                     Neighbor = neighbor,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob),
-                    Number = 100 + along * 4 + (north ? 1 : 2),
+                    Number = isMine && Application.isEditor ? DevelopersNumber : (isMine ? plan?.MyNumber : neighbor?.Number) is int given and > 0 ? given : 100 + along * 4 + (north ? 1 : 2),
                     House = isMine ? mine : neighbor != null ? neighbor.House : StandIns.For(i),
                     Yaw = north ? 0 : 180,
                     At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
                         : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
                 };
+                lot.Look = lot.NewestLook = neighbor?.Look ?? 0;
                 if (isMine) street.Mine = lot;
                 street._lots.Add(lot);
                 street.Rebuild(lot);
@@ -115,26 +109,25 @@ namespace WhileYouWereOut.Play
             return street;
         }
 
-        /// <summary>Shuts people's blinds and turns on their sprinklers, or the other way around.</summary>
+        /// <summary>Turns on people's sprinklers, and notes whose houses look different by now.</summary>
         public void Hear(OnlineHouse.FrontText[] fronts)
         {
             for (int i = 0; i < _lots.Count; i++)
             {
                 var lot = _lots[i];
-                if (lot == _centered) continue;
+                bool living = lot == _centered && lot.Job.Living;
+                if (lot == _centered && !living) continue;
                 var front = System.Array.Find(fronts, f => f.lot == i);
-                bool shut = front != null && front.blinds;
-                if (shut != lot.BlindsShut)
-                {
-                    lot.SetBlinds(shut);
-                    Rebuild(lot);
-                }
+                if (front != null) lot.NewestLook = front.look;
                 if (front == null || front.sprinklers <= 0) continue;
                 float until = Time.unscaledTime + front.sprinklers;
                 if (lot.Sprinklers) lot.Sprinklers.Until = until;
                 else lot.Sprinklers = Sprinklers.TurnOn(transform, lot.At, lot.Yaw, until);
             }
         }
+
+        /// <summary>A neighbor whose house has changed since it was put up here, or null.</summary>
+        public Lot OutOfDate => _lots.Find(l => l.Neighbor != null && l != _centered && l.NewestLook > l.Look);
 
         /// <summary>True if somebody's sprinklers are hitting this spot.</summary>
         public bool IsSprayed(Vector3 p)
@@ -144,10 +137,10 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Puts a lot's house up again, with everything back where it was.</summary>
-        public void Rebuild(Lot lot)
+        public void Rebuild(Lot lot, bool living = false)
         {
             if (lot.View) Destroy(lot.View.gameObject);
-            lot.Job = new BreakIn(lot.House);
+            lot.Job = new BreakIn(lot.House, living: living);
             lot.View = HouseView.Build(lot.Job, onStreet: true);
             lot.View.ShowNumber(lot.Number);
             lot.View.transform.SetParent(transform, false);
