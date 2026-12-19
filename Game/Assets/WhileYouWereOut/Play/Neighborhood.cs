@@ -1,18 +1,19 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// One street with a house on every lot. Houses on the south side are turned around to face the road.
+    /// One street with a house on every lot, which grows as people move in. Houses on the south side are turned around to face the road.
     /// The rules always have a house at the middle of the world, so for a robbery the whole street is
     /// moved until the house being robbed is there.
     /// </summary>
     public sealed class Neighborhood : MonoBehaviour
     {
-        public const int PerSide = 3;
-        public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard, HalfLength = PerSide * Plot / 2;
+        const int FewestPerSide = 3;
+        public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
         const float Beyond = 11; // how far you can go past the last house
         const float Front = RoadHalf + HouseView.SidewalkWidth + HouseLayout.Yard; // from the middle of the road to the lot
         const float SeeInside = 24, SeeThings = 42;
@@ -20,7 +21,9 @@ namespace WhileYouWereOut.Play
         public sealed class Lot
         {
             public int Number;
-            public bool IsMine;
+            public bool IsMine, CanRob;
+            public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
+            public string Label => IsMine ? "Your house" : Neighbor != null ? $"{Neighbor.Name}, number {Number}" : "Number " + Number;
             public HouseLayout House;
             public HouseView View;
             public BreakIn Job;
@@ -38,6 +41,9 @@ namespace WhileYouWereOut.Play
 
         readonly List<Lot> _lots = new List<Lot>();
         float _nextLook;
+        int _perSide;
+
+        public float HalfLength => _perSide * Plot / 2;
 
         public IReadOnlyList<Lot> Lots => _lots;
         public Lot Mine { get; private set; }
@@ -45,23 +51,29 @@ namespace WhileYouWereOut.Play
         /// <summary>How far the street is turned at the moment.</summary>
         public float Turn => transform.eulerAngles.y;
 
-        public static Neighborhood Open(HouseLayout mine)
+        /// <summary>Lots are numbered along the road, with even ones on the north side. Without a plan, you're offline.</summary>
+        public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
+            int myLot = plan?.MyLot ?? 2, last = plan == null ? myLot : plan.Neighbors.Select(n => n.Lot).Append(myLot).Max();
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
+            street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
             street.BuildGround();
             var others = StandIns.All;
-            for (int i = 0, other = 0; i < PerSide * 2; i++)
+            for (int i = 0; i < street._perSide * 2; i++)
             {
-                bool north = i < PerSide, isMine = i == PerSide / 2;
-                int along = i % PerSide;
+                bool north = i % 2 == 0, isMine = i == myLot;
+                int along = i / 2;
+                var neighbor = plan?.Neighbors.Find(n => n.Lot == i);
                 var lot = new Lot
                 {
                     IsMine = isMine,
+                    Neighbor = neighbor,
+                    CanRob = !isMine && (neighbor == null || neighbor.CanRob),
                     Number = 100 + along * 4 + (north ? 1 : 2),
-                    House = isMine ? mine : others[other++ % others.Count](),
+                    House = isMine ? mine : neighbor != null ? neighbor.House : others[(i > 2 ? i - 1 : i) % others.Count](),
                     Yaw = north ? 0 : 180,
-                    At = north ? new Vector3(-HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
-                        : new Vector3(-HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
+                    At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
+                        : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
                 };
                 if (isMine) street.Mine = lot;
                 street._lots.Add(lot);
@@ -105,7 +117,7 @@ namespace WhileYouWereOut.Play
         public Lot LotBeside(Vector3 p)
         {
             int along = Mathf.FloorToInt((p.x + HalfLength) / Plot);
-            return along < 0 || along >= PerSide || Mathf.Abs(p.z) > Front + HouseLayout.LotSize + HouseLayout.Yard ? null : _lots[p.z > 0 ? along : along + PerSide];
+            return along < 0 || along >= _perSide || Mathf.Abs(p.z) > Front + HouseLayout.LotSize + HouseLayout.Yard ? null : _lots[along * 2 + (p.z > 0 ? 0 : 1)];
         }
 
         /// <summary>Lights what's worth lighting from here, and leaves out what's too far off to see.</summary>
@@ -126,7 +138,8 @@ namespace WhileYouWereOut.Play
 
         void BuildGround()
         {
-            const float end = HalfLength + 50, top = -0.03f, back = Front + HouseLayout.LotSize + HouseLayout.Yard;
+            float end = HalfLength + 50;
+            const float top = -0.03f, back = Front + HouseLayout.LotSize + HouseLayout.Yard;
             var grass = new Color(0.16f, 0.24f, 0.13f);
             void Ground(string name, float x0, float x1, float z0, float z1, Color color) =>
                 Play.Look.Box(name, transform, new Vector3((x0 + x1) / 2, top - 0.2f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.4f, z1 - z0), color);
@@ -154,7 +167,7 @@ namespace WhileYouWereOut.Play
             foreach (var (center, size) in new[]
             {
                 (new Vector3(reach, 18, 0), new Vector3(0.2f, 40, 100)), (new Vector3(-reach, 18, 0), new Vector3(0.2f, 40, 100)),
-                (new Vector3(0, 18, back + 2), new Vector3(120, 40, 0.2f)), (new Vector3(0, 18, -back - 2), new Vector3(120, 40, 0.2f)),
+                (new Vector3(0, 18, back + 2), new Vector3(end * 2, 40, 0.2f)), (new Vector3(0, 18, -back - 2), new Vector3(end * 2, 40, 0.2f)),
             })
                 Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
 

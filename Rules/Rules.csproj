@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game's own rules, built a second time for the server, so both always agree. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <RootNamespace>WhileYouWereOut.Rules</RootNamespace>
+    <AssemblyName>WhileYouWereOut.Rules</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Game/Assets/WhileYouWereOut/Rules/**/*.cs" />
+  </ItemGroup>
+</Project>

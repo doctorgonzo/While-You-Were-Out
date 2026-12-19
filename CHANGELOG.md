@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.4: Real neighbors (December 2026)
+
+- Houses live on the server. Sign in and everyone with an account is on the same street, which gets longer
+  as people move in. Playing offline still works, with houses kept on your computer.
+- The first time you sign in, the house you were building offline moves in with you.
+- Neighbors see the last house you proved. Anything you've changed since stays private until you prove it.
+- From the street, the game is sent only what could be seen by walking around a house and looking in.
+- Closed curtains on a window hide what's behind it.
+- Build mode no longer lets you put stairs on the top story.
+
 ## 0.2.3: The neighborhood (December 2026)
 
 - A neighborhood: one street, with your house and five of ours. Walk around and look in the windows, or

@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Play
     /// <summary>The game's line to the server: signing in through the browser, and staying signed in.</summary>
     public sealed class Online : IDisposable
     {
-        public const string Server = "http://localhost:5180";
+        public static string Server => Environment.GetEnvironmentVariable("WYWO_SERVER") ?? "http://localhost:5180";
         public static string TokenPath => Path.Combine(Application.persistentDataPath, "signin.txt");
 
         readonly string _server, _tokenPath;
@@ -24,6 +24,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Who's signed in, or null.</summary>
         public string Name { get; private set; }
+        public long Id { get; private set; }
         public bool Remembered => File.Exists(_tokenPath);
 
         public Online(string server, string tokenPath)
@@ -46,7 +47,29 @@ namespace WhileYouWereOut.Play
                 return;
             }
             reply.EnsureSuccessStatusCode();
-            Name = JsonUtility.FromJson<Me>(await reply.Content.ReadAsStringAsync()).name;
+            var me = JsonUtility.FromJson<Me>(await reply.Content.ReadAsStringAsync());
+            Name = me.name;
+            Id = me.id;
+        }
+
+        /// <summary>The server understood, and said no. The message says why.</summary>
+        public sealed class Refused : Exception
+        {
+            public Refused(string why) : base(why) { }
+        }
+
+        /// <summary>True for the errors that mean there's no server to talk to right now.</summary>
+        public static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
+
+        /// <summary>Asks the server for something as whoever's signed in, and returns its answer.</summary>
+        public async Task<string> Ask(HttpMethod method, string path, string json = null)
+        {
+            using var reply = await Send(method, path, Remembered ? File.ReadAllText(_tokenPath).Trim() : null, json);
+            string answer = await reply.Content.ReadAsStringAsync();
+            if (reply.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused(answer.Trim('"'));
+            reply.EnsureSuccessStatusCode();
+            return answer;
         }
 
         /// <summary>
@@ -163,7 +186,7 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public string name; }
+        [Serializable] sealed class Me { public long id; public string name; }
         [Serializable] sealed class Session { public string token; }
         [Serializable] sealed class TradeIn { public string code, verifier; }
 #pragma warning restore 0649

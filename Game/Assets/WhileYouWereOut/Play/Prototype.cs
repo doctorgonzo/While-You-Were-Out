@@ -20,7 +20,11 @@ namespace WhileYouWereOut.Play
         HouseLayout _house;
         StartScreen _start;
         Neighborhood.Lot _robbing; // the neighbor being robbed, or null
-        string _who;
+        OnlineHouse _home; // your house on the server, or null offline
+        string _who, _waitingFor, _notice;
+        float _noticeLeft;
+        System.Action _retry;
+        GameObject _waitingEyes;
 
         public BreakIn BreakIn { get; private set; }
         public HouseView View { get; private set; }
@@ -33,7 +37,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The hour in the neighborhood. Tests can set it.</summary>
         public float? FixedHour { get; set; }
-        float Hour => FixedHour ?? TownClock.HourAt(System.DateTime.UtcNow);
+        float Hour => FixedHour ?? TownClock.HourAt(System.DateTime.UtcNow + (_home?.Ahead ?? System.TimeSpan.Zero));
 
         /// <summary>Set before Start to drive the burglar with something other than a person.</summary>
         public IRobberControls Controls;
@@ -53,7 +57,7 @@ namespace WhileYouWereOut.Play
 
         void OpenBuilder()
         {
-            Builder = Builder.Open();
+            Builder = Builder.Open(_home);
             SetDaylight(true);
             SetPaused(false);
         }
@@ -67,16 +71,69 @@ namespace WhileYouWereOut.Play
             _help = 14;
             if (wants == Builder.Wish.Outside)
             {
-                OpenStreet(_house);
+                GoOutside();
                 return;
             }
             SetDaylight(false);
             BeginBreakIn(wants == Builder.Wish.Prove);
         }
 
-        void OpenStreet(HouseLayout mine)
+        /// <summary>Opens the street, after asking the server who lives on it.</summary>
+        async void GoOutside()
         {
-            Street = Neighborhood.Open(mine);
+            if (_home == null)
+            {
+                OpenStreet(Builder.Current());
+                return;
+            }
+            Wait("Finding your street...");
+            try
+            {
+                var plan = await _home.FindStreet();
+                if (!this || !_waitingEyes) return;
+                StopWaiting();
+                OpenStreet(_home.House, plan);
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is System.FormatException)
+            {
+                if (!this || !_waitingEyes) return;
+                _waitingFor = e is Online.Refused ? e.Message : e is System.FormatException ? "This version of the game can't read the street. Is it up to date?" : "Can't reach the server.";
+                _retry = GoOutside;
+            }
+        }
+
+        void Wait(string forWhat)
+        {
+            _waitingFor = forWhat;
+            _retry = null;
+            if (_waitingEyes) return;
+            _waitingEyes = new GameObject("Waiting");
+            var eyes = _waitingEyes.AddComponent<Camera>();
+            eyes.clearFlags = CameraClearFlags.SolidColor;
+            eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
+            eyes.cullingMask = 0;
+            _waitingEyes.AddComponent<AudioListener>();
+        }
+
+        void StopWaiting()
+        {
+            DestroyImmediate(_waitingEyes);
+            _waitingEyes = null;
+            _retry = null;
+        }
+
+        void GoOffline()
+        {
+            _home.Dispose();
+            _home = null;
+            _who = null;
+            StopWaiting();
+            GoOutside();
+        }
+
+        void OpenStreet(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
+        {
+            Street = Neighborhood.Open(mine, plan);
             GoWalking(null);
         }
 
@@ -87,6 +144,43 @@ namespace WhileYouWereOut.Play
             _ended = -1;
             _help = 14;
             SetPaused(false);
+        }
+
+        /// <summary>From outside, only the outside of a neighbor's house is known. The rest comes once you're robbing it.</summary>
+        async void BeginRobbing(Neighborhood.Lot lot)
+        {
+            var walker = Walker;
+            if (lot.Neighbor != null)
+            {
+                _askingToRob = true;
+                try
+                {
+                    var house = await _home.Rob(lot.Neighbor.Lot);
+                    if (!this || !walker || Walker != walker) return;
+                    lot.House = house;
+                    Street.Rebuild(lot);
+                }
+                catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is System.FormatException)
+                {
+                    if (!this || !walker || Walker != walker) return;
+                    Notify(e is Online.Refused ? e.Message : "Can't reach the server.");
+                    walker.NeverMind();
+                    return;
+                }
+                finally
+                {
+                    _askingToRob = false;
+                }
+            }
+            BeginRobbery(lot);
+        }
+
+        bool _askingToRob;
+
+        void Notify(string notice)
+        {
+            _notice = notice;
+            _noticeLeft = 5;
         }
 
         void BeginRobbery(Neighborhood.Lot lot)
@@ -114,6 +208,7 @@ namespace WhileYouWereOut.Play
             Destroy(Surveillance.gameObject);
             View = null;
             Street.Center(null);
+            if (lot.Neighbor != null) lot.House = lot.Neighbor.House;
             Street.Rebuild(lot);
             GoWalking(died ? null : lot);
         }
@@ -194,10 +289,14 @@ namespace WhileYouWereOut.Play
             if (_start)
             {
                 if (!_start.Done) return;
-                _who = _start.Name;
+                if (_start.SignedIn != null)
+                {
+                    _who = _start.SignedIn.Name;
+                    _home = new OnlineHouse(_start.SignedIn);
+                }
                 Destroy(_start.gameObject);
                 _start = null;
-                OpenStreet(Builder.Current());
+                GoOutside();
                 return;
             }
 
@@ -206,8 +305,16 @@ namespace WhileYouWereOut.Play
             if (_paused)
             {
                 if (keys != null && keys.qKey.wasPressedThisFrame) Quit();
-                else if (keys != null && keys.bKey.wasPressedThisFrame && !Builder && Controls == null) GoBuild();
+                else if (keys != null && keys.bKey.wasPressedThisFrame && !Builder && !_waitingEyes && Controls == null) GoBuild();
                 else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) SetPaused(false);
+                return;
+            }
+
+            if (_waitingEyes)
+            {
+                if (_retry == null) return;
+                if (keys != null && keys.oKey.wasPressedThisFrame) GoOffline();
+                else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) _retry();
                 return;
             }
 
@@ -226,10 +333,11 @@ namespace WhileYouWereOut.Play
 
             if (Street) SetSky();
             _help -= Time.deltaTime;
+            _noticeLeft -= Time.deltaTime;
             if (Walker)
             {
                 if (Walker.Wants == StreetPlayer.Wish.Build) GoBuild();
-                else if (Walker.Wants == StreetPlayer.Wish.Rob) BeginRobbery(Walker.Target);
+                else if (Walker.Wants == StreetPlayer.Wish.Rob && !_askingToRob) BeginRobbing(Walker.Target);
                 return;
             }
 
@@ -326,6 +434,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            _home?.Dispose();
             Time.timeScale = 1;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -337,20 +446,28 @@ namespace WhileYouWereOut.Play
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
-            if (Walker) DrawStreet(w);
+            if (_waitingEyes) DrawWaiting(w);
+            else if (Walker) DrawStreet(w);
             else if (!Tapes && !Builder) DrawPlaying(w);
             if (!_paused) return;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 355, w, 30), Builder || Controls != null ? "Click to go back     Q to quit" : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 355, w, 30), Builder || _waitingEyes || Controls != null ? "Click to go back     Q to quit" : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
 
+        void DrawWaiting(float w)
+        {
+            Gui.Text(new Rect(0, 320, w, 34), _waitingFor, 22, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (_retry != null) Gui.Text(new Rect(0, 360, w, 28), "Click to try again     O to play offline", 18, Gui.Dim, TextAnchor.MiddleCenter);
+        }
+
         void DrawStreet(float w)
         {
+            if (_noticeLeft > 0) Gui.Text(new Rect(0, 300, w, 30), _notice, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 328, 52, 300, 26), Walker.Nearby.IsMine ? "Your house" : "Number " + Walker.Nearby.Number, 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.CanRob || Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float y = Walker.Driving ? 600 : 400;
             if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), "E   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);

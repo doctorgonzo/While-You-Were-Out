@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Play
     {
         public enum Wish { None, Prove, Rob, Outside }
 
-        const int Slots = 5, MaxLights = 12;
+        const int Slots = 5;
         const float PanelWidth = 150, RowHeight = 25;
         const float MountHeight = 1.5f, CameraHeight = 2.45f, LightHeight = 2.4f;
         static readonly Color Good = new Color(0.3f, 1f, 0.45f, 0.35f), Wrong = new Color(1f, 0.25f, 0.2f, 0.45f);
@@ -57,13 +57,15 @@ namespace WhileYouWereOut.Play
         bool _onLot;
         Tile? _wireFrom;
         CameraDef _aiming;
+        OnlineHouse _home; // where the house is kept, or null for the slots on this computer
 
         public HouseLayout House { get; private set; }
         public Wish Wants { get; private set; }
 
-        public static Builder Open()
+        public static Builder Open(OnlineHouse home = null)
         {
             var builder = new GameObject("Builder").AddComponent<Builder>();
+            builder._home = home;
             builder.Setup();
             return builder;
         }
@@ -79,7 +81,13 @@ namespace WhileYouWereOut.Play
             _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             MakeTools();
             Pick(_groups[0].tools[0]);
-            LoadSlot(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1));
+            if (_home == null)
+            {
+                LoadSlot(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1));
+                return;
+            }
+            House = _home.House;
+            Rebuild();
         }
 
         void OnEnable() => _wokeOn = Time.frameCount;
@@ -130,6 +138,11 @@ namespace WhileYouWereOut.Play
 
         public void Save()
         {
+            if (_home != null)
+            {
+                _home.Save(House);
+                return;
+            }
             // Written beside the old file and swapped in, so a crash can't leave half a house.
             string path = PathOf(_slot), fresh = path + ".new";
             File.WriteAllText(fresh, HouseFile.Write(House));
@@ -235,7 +248,7 @@ namespace WhileYouWereOut.Play
             {
                 new Tool { Name = "Camera", Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
                 new Tool { Name = "Alarm panel", Tip = "Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
-                new Tool { Name = "Ceiling light", Tip = $"Click a floor tile. Up to {MaxLights}", Preview = ShowTile, Use = AddLight },
+                new Tool { Name = "Ceiling light", Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
             foreach (var group in Catalog.All.GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
@@ -464,7 +477,7 @@ namespace WhileYouWereOut.Play
         bool StairsHere(out Stairs stairs)
         {
             var here = stairs = new Stairs(Under, _turn);
-            return _onLot && stairs.Tiles.All(t => House.Floors.Contains(t) && !House.Stairs.Any(s => s.Tiles.Contains(t)));
+            return _onLot && _story < HouseLayout.MaxStories - 1 && stairs.Tiles.All(t => House.Floors.Contains(t) && !House.Stairs.Any(s => s.Tiles.Contains(t)));
         }
 
         void AddStairs()
@@ -536,7 +549,7 @@ namespace WhileYouWereOut.Play
         void AddLight()
         {
             var tile = Under;
-            if (!_onLot || House.Lights.Count >= MaxLights || !House.Floors.Contains(tile) || House.Lights.Any(l => Tile.At(l).Equals(tile))) return;
+            if (!_onLot || House.Lights.Count >= HouseLayout.MaxLights || !House.Floors.Contains(tile) || House.Lights.Any(l => Tile.At(l).Equals(tile))) return;
             Change(() => House.Lights.Add(tile.Center + System.Numerics.Vector3.UnitY * LightHeight));
         }
 
@@ -805,7 +818,8 @@ namespace WhileYouWereOut.Play
             Add(x + half + 2, y, half, "Redo", () => Step(_redo, _undo), false, _redo.Count == 0);
             y += RowHeight + 10;
             float slotWidth = PanelWidth / Slots;
-            for (int i = 0; i < Slots; i++)
+            if (_home != null) Add(x, y, PanelWidth, "Copy offline house", () => Replace(Current()));
+            for (int i = 0; i < Slots && _home == null; i++)
             {
                 int slot = i;
                 Add(x + i * slotWidth, y, slotWidth - 2, (i + 1).ToString(), () => LoadSlot(slot), i == _slot);
@@ -839,8 +853,13 @@ namespace WhileYouWereOut.Play
 
             float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
             Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
+            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), $"{(_home != null ? "Online" : "House " + (_slot + 1))}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
             y += 30;
+            if (_home?.Trouble != null)
+            {
+                Gui.Text(new Rect(x - 550, y, PanelWidth + 550, 20), _home.Trouble, 13, Gui.Bad, TextAnchor.UpperRight, true);
+                y += 19;
+            }
             foreach (var problem in _problems)
             {
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), problem, 13, Gui.Bad, TextAnchor.UpperRight, true);

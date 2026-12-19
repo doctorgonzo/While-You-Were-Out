@@ -35,10 +35,10 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
         app.MapGet("/signin/{provider}/start", Start);
         app.MapGet("/signin/{provider}", Finish);
         app.MapPost("/session", Trade);
-        app.MapGet("/me", (HttpRequest r) => Token(r) is { } t && accounts.WhoIs(t) is { } who ? Results.Ok(who) : Results.Unauthorized());
+        app.MapGet("/me", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Results.Ok(who) : Results.Unauthorized());
         app.MapDelete("/session", (HttpRequest r) =>
         {
-            if (Token(r) is { } t) accounts.SignOut(t);
+            if (Accounts.Token(r) is { } t) accounts.SignOut(t);
             return Results.NoContent();
         });
     }
@@ -47,9 +47,6 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
     string? Secret(string provider) => Filled(settings[$"{provider}:clientSecret"]);
     static string? Filled(string? value) => string.IsNullOrWhiteSpace(value) || value.StartsWith("PASTE") ? null : value.Trim();
     string Return(string provider) => $"{settings["address"]}/signin/{provider}";
-
-    static string? Token(HttpRequest request) =>
-        AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;
 
     /// <summary>The page with the two buttons. Without a port, it's only a test that sign-in works.</summary>
     IResult Choose(int port = 0, string challenge = "", string state = "")

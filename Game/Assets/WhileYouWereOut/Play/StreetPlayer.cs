@@ -107,6 +107,9 @@ namespace WhileYouWereOut.Play
             _pitch = 0;
         }
 
+        /// <summary>It can't be done after all, so carry on.</summary>
+        public void NeverMind() => Wants = Wish.None;
+
         void Update()
         {
             if (Wants != Wish.None) return;
@@ -208,7 +211,7 @@ namespace WhileYouWereOut.Play
                 StandAt(new Vector3(_van.position.x, 0, Mathf.Sign(_van.position.z) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
                 return;
             }
-            if (Nearby == null || Nearby.IsMine) return;
+            if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
             OtherPrompt = "Rob number " + Nearby.Number;
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keyboard.current.rKey.wasPressedThisFrame;
             if (!rob) return;
@@ -222,13 +225,14 @@ namespace WhileYouWereOut.Play
             _van.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
         }
 
-        static bool OnRoad(Vector3 at, float yaw)
+        bool OnRoad(Vector3 at, float yaw)
         {
+            float halfLength = _street.HalfLength;
             var turn = Quaternion.Euler(0, yaw, 0);
             for (int i = 0; i < 4; i++)
             {
                 var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, i < 2 ? -VanHalfLength : VanHalfLength);
-                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || Mathf.Abs(corner.x) > Neighborhood.HalfLength + 10) return false;
+                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || Mathf.Abs(corner.x) > halfLength + 10) return false;
             }
             return true;
         }

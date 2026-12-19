@@ -149,7 +149,7 @@ namespace WhileYouWereOut.Rules
     public sealed class HouseLayout
     {
         public const float StoryHeight = 3f;
-        public const int LotSize = 16, MaxStories = 5, MaxCameras = 8;
+        public const int LotSize = 16, MaxStories = 5, MaxCameras = 8, MaxLights = 12;
 
         /// <summary>How wide the strip of yard around the lot is. Fences go in it, or along the lot's own edge.</summary>
         public const int Yard = 3;

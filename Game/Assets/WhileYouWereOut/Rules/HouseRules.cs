@@ -22,6 +22,37 @@ namespace WhileYouWereOut.Rules
             return problems;
         }
 
+        const int MostThings = 600;
+
+        /// <summary>Why a house couldn't have come from the game at all, or null if it's fine. For a server, which can't trust what it's sent.</summary>
+        public static string Refusal(HouseLayout house)
+        {
+            const string broken = "This house has something where it can't be.";
+            if (house.Furniture.Count + house.Loot.Count > MostThings) return "There are too many things in this house.";
+            if (house.Cameras.Count > HouseLayout.MaxCameras || house.Lights.Count > HouseLayout.MaxLights) return "This house has too many cameras or lights.";
+
+            static bool Near(Vector3 p) => p.X > -4 && p.Z > -4 && p.X < HouseLayout.LotSize + 4 && p.Z < HouseLayout.LotSize + 4 &&
+                p.Y > -1 && p.Y < HouseLayout.StoryHeight * (HouseLayout.MaxStories + 1); // false for numbers that aren't numbers
+            static bool OnLot(Tile t) => t.X >= 0 && t.Z >= 0 && t.Y >= 0 && t.X < HouseLayout.LotSize && t.Z < HouseLayout.LotSize && t.Y < HouseLayout.MaxStories;
+            static bool AllDifferent<T>(IEnumerable<T> things)
+            {
+                var seen = new HashSet<T>();
+                return things.All(seen.Add);
+            }
+
+            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).All(OnLot)) return broken;
+            if (!AllDifferent(house.Floors.Concat(house.Pits)) || !AllDifferent(house.Plates.Concat(house.ElectricFloors))) return broken;
+            if (!AllDifferent(house.Wires.Select(w => (w.Plate, w.Trap))) || house.Wires.Count > 4000) return broken;
+            if (!house.Edges.All(e => e.X >= 0 && e.Z >= 0 && e.Y >= 0 && e.Y < HouseLayout.MaxStories && Enum.IsDefined(typeof(EdgeKind), e.Kind) &&
+                    e.X < HouseLayout.LotSize + (e.AlongX ? 0 : 1) && e.Z < HouseLayout.LotSize + (e.AlongX ? 1 : 0))) return broken;
+            if (!AllDifferent(house.Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX))) || house.Edges.Count(e => e.Kind == EdgeKind.FrontDoor) > 1) return broken;
+            if (!AllDifferent(house.Fences.Select(e => (e.X, e.Z, e.AlongX)))) return broken;
+            if (house.Stairs.Any(s => s.Foot.Y >= HouseLayout.MaxStories - 1) || !AllDifferent(house.Stairs.SelectMany(s => s.Tiles))) return broken;
+            if (!house.Furniture.All(f => Near(f.Position) && Math.Abs(f.Yaw) < 1000) || !house.Loot.All(l => Near(l.Position) && Math.Abs(l.Yaw) < 1000)) return broken;
+            if (!house.Cameras.All(c => Near(c.Mount) && Near(c.LookAt) && Near(c.Position) && Math.Abs(c.MountYaw) < 1000 && c.FieldOfView >= 20 && c.FieldOfView <= 120 && c.Name.Length <= 40)) return broken;
+            return house.Lights.All(Near) && (!house.HasAlarmPanel || Near(house.AlarmPanel) && Math.Abs(house.AlarmPanelYaw) < 1000) ? null : broken;
+        }
+
         /// <summary>True if someone on the sidewalk can walk to the front door.</summary>
         static bool CanReachDoor(HouseLayout house)
         {
@@ -156,7 +187,10 @@ namespace WhileYouWereOut.Rules
             return new Vector3(box.X * z + box.Z * x, 0, box.X * x + box.Z * z) / 2;
         }
 
-        static bool OnAWall(HouseLayout house, Vector3 at, float yaw, EdgeKind kind = EdgeKind.Wall)
+        static bool OnAWall(HouseLayout house, Vector3 at, float yaw, EdgeKind kind = EdgeKind.Wall) => TryGetEdgeBehind(house, at, yaw, kind, out _);
+
+        /// <summary>The wall or window that something is hung on.</summary>
+        internal static bool TryGetEdgeBehind(HouseLayout house, Vector3 at, float yaw, EdgeKind kind, out Edge edge)
         {
             var behind = at - HouseLayout.Facing(yaw) * 0.1f;
             foreach (var e in house.Edges)
@@ -164,8 +198,10 @@ namespace WhileYouWereOut.Rules
                 if (e.Kind != kind || e.Y != HouseLayout.StoryOf(at.Y)) continue;
                 var off = behind - e.Center;
                 float across = e.AlongX ? off.Z : off.X, along = e.AlongX ? off.X : off.Z;
+                edge = e;
                 if (Math.Abs(across) < 0.05f && Math.Abs(along) <= 0.51f) return true;
             }
+            edge = default;
             return false;
         }
 

@@ -11,9 +11,12 @@ builder.WebHost.UseUrls(builder.Configuration["listen"] ?? "http://localhost:518
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
-builder.Services.AddSingleton(new Accounts(builder.Configuration["database"] ?? Path.Combine(builder.Environment.ContentRootPath, "data", "game.db")));
+builder.Services.AddSingleton(new Database(builder.Configuration["database"] ?? Path.Combine(builder.Environment.ContentRootPath, "data", "game.db")));
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
+builder.Services.AddSingleton<Houses>();
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 512 * 1024); // the biggest house is well under this
 
 var app = builder.Build();
 app.Use((context, next) =>
@@ -25,4 +28,5 @@ app.Use((context, next) =>
 });
 app.MapGet("/", () => Results.Redirect("/signin"));
 app.Services.GetRequiredService<SignIn>().Map(app);
+app.Services.GetRequiredService<Houses>().Map(app);
 app.Run();

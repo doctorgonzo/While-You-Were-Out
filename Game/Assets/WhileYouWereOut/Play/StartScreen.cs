@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -18,8 +17,8 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Set once the player has picked how to play.</summary>
         public bool Done { get; private set; }
-        /// <summary>Who they're signed in as, or null when offline.</summary>
-        public string Name { get; private set; }
+        /// <summary>The line to the server for whoever signed in, or null when offline. Whoever takes it has to close it.</summary>
+        public Online SignedIn { get; private set; }
 
         public static StartScreen Open()
         {
@@ -48,7 +47,8 @@ namespace WhileYouWereOut.Play
 
         void Welcome() => Show("Signed in as " + _online.Name, ("Play", () =>
         {
-            Name = _online.Name;
+            SignedIn = _online;
+            _online = null;
             Done = true;
         }), ("Sign out", SignOut));
 
@@ -61,7 +61,7 @@ namespace WhileYouWereOut.Play
                 if (_online.Name != null) Welcome();
                 else Offer("Sign in again to keep playing online.");
             }
-            catch (Exception e) when (Unreachable(e))
+            catch (Exception e) when (Online.Unreachable(e))
             {
                 Show("Can't reach the server.", ("Try again", Recall), ("Play offline", () => Done = true));
             }
@@ -88,7 +88,7 @@ namespace WhileYouWereOut.Play
             {
                 Offer();
             }
-            catch (Exception e) when (Unreachable(e))
+            catch (Exception e) when (Online.Unreachable(e))
             {
                 Offer("Can't reach the server.");
             }
@@ -106,13 +106,11 @@ namespace WhileYouWereOut.Play
             {
                 await _online.SignOut();
             }
-            catch (Exception e) when (Unreachable(e))
+            catch (Exception e) when (Online.Unreachable(e))
             {
                 // Forgotten on this computer, which is what was asked for.
             }
         }
-
-        static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
 
         static Rect ButtonAt(int i) => new Rect(Gui.Width / 2 - 130, 330 + i * 58, 260, 46);
 
