@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Rules
     public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384 }
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29 } // 15 to 28 are what's on the belt
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Rules
         public LogLine(float time, string text) { Time = time; Text = text; }
     }
 
-    public enum Outcome { InProgress, Escaped, Died, Proved }
+    public enum Outcome { InProgress, Escaped, Died, Proved, Busted }
 
     /// <summary>
     /// One break-in, and the only place that decides what happens in it. It knows nothing about Unity,
@@ -100,6 +100,18 @@ namespace WhileYouWereOut.Rules
         public string CauseOfDeath { get; private set; }
         public bool Over => Outcome != Outcome.InProgress;
 
+        /// <summary>Seconds the police take once the alarm goes off. Null when a server is keeping the time, or there's none to keep.</summary>
+        public float? PoliceTake;
+
+        /// <summary>When the alarm went off, or -1. Its panel beeps for a while before it calls anyone.</summary>
+        public float AlarmAt { get; private set; } = -1;
+
+        /// <summary>When the police get here, as far as anyone's said.</summary>
+        public float PoliceAt { get; private set; } = float.MaxValue;
+
+        /// <summary>The police are on their way, and nothing will stop them.</summary>
+        public bool HasCalled => AlarmAt >= 0 && Time >= AlarmAt + Police.CallDelay;
+
         /// <summary>Index of the loot in hand, or -1.</summary>
         public int Held { get; private set; } = -1;
 
@@ -116,6 +128,7 @@ namespace WhileYouWereOut.Rules
 
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside;
+        readonly HashSet<int> _picked = new HashSet<int>(); // doors the alarm doesn't know are unlocked
         readonly float[] _liveUntil, _snappedUntil, _sawUntil; // for each plate, tripwire and box
         readonly bool[] _hasHit; // for each thing hanging
         readonly Dictionary<(int, int, int, bool), (EntityKind kind, int index)> _lines = new Dictionary<(int, int, int, bool), (EntityKind, int)>(); // what's on each line of the grid, if it can open
@@ -308,16 +321,20 @@ namespace WhileYouWereOut.Rules
                 {
                     _sawUntil[i] = Time + LiveSeconds;
                     if (!was) Note("A motion sensor went off");
+                    Trip();
                 }
                 Set(EntityKind.Gear, i, Powered && Time < _sawUntil[i] ? 1 : 0);
             }
         }
 
+        /// <summary>Standing still, or crouched and taking it slowly.</summary>
+        static bool IsQuiet(float speed, RobberFlags flags) => speed < 0.3f || (flags & RobberFlags.Crouched) != 0 && speed < CreepSpeed;
+
         bool SeesMoving(Gear sensor, Vector3 from, RobberFlags flags, float dt)
         {
             var me = States[0].Position;
             float speed = (me - from).Length() / Math.Max(dt, 0.001f);
-            if (speed < 0.3f || (flags & RobberFlags.Crouched) != 0 && speed < CreepSpeed) return false;
+            if (IsQuiet(speed, flags)) return false;
             var ahead = HouseLayout.Facing(sensor.Yaw);
             var eye = sensor.Mount + ahead * 0.1f;
             var off = Flat(me - eye);
@@ -423,6 +440,16 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>Sets the alarm off, if there is one and it has power.</summary>
+        void Trip()
+        {
+            if (PoliceTake is not float take || AlarmAt >= 0 || Proving || !House.HasAlarmPanel || !Powered) return;
+            (AlarmAt, PoliceAt) = (Time, Time + take);
+        }
+
+        /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>
+        public void HearAlarm(float at, float? police) => (AlarmAt, PoliceAt) = (at, police ?? float.MaxValue);
+
         bool IsInDoorway(Edge door)
         {
             var off = States[0].Position - door.Center;
@@ -454,8 +481,8 @@ namespace WhileYouWereOut.Rules
         {
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe) return IsStolen(SafeOf(loot)); // wherever the safe went, it went too
-            // Dying loses the lot. The van gets impounded, and what's in it goes back to the owner.
-            return Outcome != Outcome.Died && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed);
+            // Dying or getting busted loses the lot. The van gets searched, and what's in it goes back to the owner.
+            return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed);
         }
 
         int SafeOf(int loot) => House.Loot.IndexOf(House.Loot[loot].Inside);
@@ -498,10 +525,11 @@ namespace WhileYouWereOut.Rules
             bool grounded = (flags & RobberFlags.Airborne) == 0;
             bool On(Tile tile, float rim = 0) => Math.Abs(position.Y - tile.Center.Y) < 0.1f && tile.Contains(position, rim);
 
-            if (!_noticedInside && grounded && House.IsInside(position))
+            if (!_noticedInside && grounded && Powered && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
             {
                 _noticedInside = true;
                 Write("Movement inside");
+                Trip();
             }
 
             if (grounded)
@@ -549,6 +577,14 @@ namespace WhileYouWereOut.Rules
                 return;
             }
 
+            if (Time >= PoliceAt)
+            {
+                Outcome = Outcome.Busted;
+                CauseOfDeath = "Busted";
+                Write("The police got here");
+                return;
+            }
+
             if (Proving && _checked.Count == House.Loot.Count && grounded && position.Y < 0.5f && !House.IsInside(position))
                 Outcome = Outcome.Proved;
         }
@@ -562,6 +598,7 @@ namespace WhileYouWereOut.Rules
             bool open = StateOf(EntityKind.Door, door) != DoorState.Open;
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
+            if (open && !_picked.Contains(door)) Trip();
             Did?.Invoke($"door {door}");
             return true;
         }
@@ -571,6 +608,7 @@ namespace WhileYouWereOut.Rules
             if (Over || !CanSwing || StateOf(EntityKind.Window, window) == 1 || !InReach(EntityKind.Window, window)) return false;
             Set(EntityKind.Window, window, 1);
             Write("Window broken");
+            Trip();
             Did?.Invoke($"window {window}");
             return true;
         }
@@ -581,7 +619,13 @@ namespace WhileYouWereOut.Rules
             if (Over || IsDown || !House.Gears[gear].ByHand || !InReach(EntityKind.Gear, gear)) return false;
             int now = 1 - StateOf(EntityKind.Gear, gear);
             Set(EntityKind.Gear, gear, now);
-            if (gear == _breaker) Note(now == 1 ? "The power went out" : "The power came back on");
+            if (gear == _breaker)
+            {
+                Note(now == 1 ? "The power went out" : "The power came back on");
+                _noticedInside &= now == 0;
+                // In time, if the panel hadn't got as far as calling.
+                if (now == 1 && !HasCalled) (AlarmAt, PoliceAt) = (-1, float.MaxValue);
+            }
             else if (now == 1 && House.Gears[gear].Kind == GearKind.Decoy) Note("Somebody fell for the decoy breaker box");
             Did?.Invoke($"flip {gear}");
             return true;
@@ -610,6 +654,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!CanPick(door) || !UseUp(Toolbelt.Picks)) return false;
             Set(EntityKind.Door, door, DoorState.Shut);
+            _picked.Add(door);
             Did?.Invoke($"pick {door}");
             return true;
         }
@@ -689,6 +734,7 @@ namespace WhileYouWereOut.Rules
             {
                 Set(kind, index, 1);
                 Write(kind == EntityKind.Window ? "Window broken" : $"Lost signal: {House.Cameras[index].Name} camera");
+                if (kind == EntityKind.Window) Trip();
             }
             Did?.Invoke($"throw {(int)kind} {index}");
             return true;
@@ -836,10 +882,13 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>In the log of a house that didn't have to do anything about it.</summary>
+        public const string JustLeft = "Whoever it was has gone";
+
         /// <summary>The robber is gone, and left everything behind.</summary>
         public void Abandon()
         {
-            if (!Over) Die("Gave up", "Whoever it was has gone");
+            if (!Over) Die("Gave up", JustLeft);
         }
 
         // What a server says happened, when that isn't what the game thought.

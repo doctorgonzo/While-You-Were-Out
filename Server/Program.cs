@@ -26,6 +26,8 @@ builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
+builder.Services.AddSingleton<Fronts>();
+builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
@@ -44,8 +46,10 @@ app.MapGet("/", () => Results.Redirect("/signin"));
 app.Services.GetRequiredService<SignIn>().Map(app);
 app.Services.GetRequiredService<Houses>().Map(app);
 app.Services.GetRequiredService<Money>().Map(app);
+app.Services.GetRequiredService<Casings>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
+app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);
 
 var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM houses WHERE house IS NOT NULL), (SELECT COUNT(*) FROM houses WHERE live IS NOT NULL), (SELECT COUNT(*) FROM robberies)", command =>

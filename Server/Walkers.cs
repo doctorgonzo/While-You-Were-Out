@@ -13,11 +13,16 @@ public sealed class Walkers(Accounts accounts)
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
     const float FarthestSeen = 130, Plot = 22; // meters, and how much of the road one lot takes up
 
-    /// <summary>X is measured from the west end of the street, which stays put when the street grows. Time is the sender's own clock.</summary>
-    public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw)
+    /// <summary>
+    /// X is measured from the west end of the street, which stays put when the street grows. Time is the sender's own clock.
+    /// Games from before there were drones don't send the last few.
+    /// </summary>
+    public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0)
     {
         public bool IsSensible => How is OnFoot or Driving or Indoors && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
-            float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw);
+            float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
+            (!Drone || Math.Abs(DroneX - X) < 100 && Math.Abs(DroneY) < 40 && Math.Abs(DroneZ) < 100 && float.IsFinite(DroneYaw));
     }
 
     sealed class Person
@@ -28,7 +33,8 @@ public sealed class Walkers(Accounts accounts)
         public DateTime Heard, NextLine;
         public bool Out;
         public int Worn; // what they've got on their belt
-        public DateTime NextLook;
+        public bool HasDrone;
+        public DateTime NextLook, WetUntil;
     }
 
     readonly ConcurrentDictionary<long, Person> _people = new();
@@ -36,6 +42,11 @@ public sealed class Walkers(Accounts accounts)
     // Filled in by Robberies, which knows.
     public Func<long, bool> IsBusy = _ => false;
     public Func<long, string> BeltOf = _ => "";
+    public Func<long, bool> HasDrone = _ => false, IsBeingRobbed = _ => false;
+    public Func<long, int?> HomeLot = _ => null; // if they're in
+
+    // Filled in by Fronts: whose blinds are shut, and how many more seconds of sprinkler there are.
+    public Func<IEnumerable<(int lot, bool blinds, float sprinklers)>> Fronts = () => [];
 
     public int CountOut => _people.Values.Count(p => p.Out);
 
@@ -56,13 +67,17 @@ public sealed class Walkers(Accounts accounts)
             var belt = new Dictionary<string, int>();
             Toolbelt.Read(BeltOf(who.Id), belt);
             me.Worn = Toolbelt.Worn(belt);
+            me.HasDrone = HasDrone(who.Id);
         }
+        if (given.Drone && !me.HasDrone) given = given with { Drone = false };
+        var fronts = Fronts().ToList();
         lock (me)
         {
             // Someone robbing a house left their van where it was. Their game hasn't got anything newer to say.
             var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time } : given;
             bool isNew = !me.Out || me.At?.How != spot.How;
             (me.At, me.Heard, me.Out) = (spot, now, true);
+            if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);
             string place = $"by lot {NearestLot(spot)}";
             if (isNew)
                 Terminal.Say("WALK", $"{me.Name} {(spot.How == OnFoot ? "is out on foot" : spot.How == Driving ? "is at the wheel" : "has left the van outside")} {place}");
@@ -71,7 +86,7 @@ public sealed class Walkers(Accounts accounts)
             if (isNew || now > me.NextLine) me.NextLine = now.AddSeconds(5);
         }
 
-        float x = me.At!.How == OnFoot ? me.At.X : me.At.VanX;
+        float x = HomeLot(who.Id) is { } home ? (home / 2 + 0.5f) * Plot : me.At!.How == OnFoot ? me.At.X : me.At.VanX;
         var others = new List<object>();
         foreach (var (id, person) in _people)
         {
@@ -83,9 +98,10 @@ public sealed class Walkers(Accounts accounts)
             {
                 key = person.Key, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 vanX = at.VanX, vanZ = at.VanZ, vanYaw = at.VanYaw,
+                drone = at.Drone && at.How == OnFoot && !quiet, droneX = at.DroneX, droneY = at.DroneY, droneZ = at.DroneZ, droneYaw = at.DroneYaw,
             });
         }
-        return Results.Ok(new { others });
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.blinds, f.sprinklers }), burglar = IsBeingRobbed(who.Id) });
     }
 
     /// <summary>They've gone into their own house. The van stays outside.</summary>
@@ -100,6 +116,22 @@ public sealed class Walkers(Accounts accounts)
     public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How != Driving && StorageLot.Contains(at.X);
 
     public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanX);
+
+    /// <summary>Out of the van, with them or their drone somewhere a photo of this lot could be taken from.</summary>
+    public bool IsOnFootBy(long account, int lot)
+    {
+        bool By(float x) => x > lot / 2 * Plot - 12 && x < (lot / 2 + 1) * Plot + 12;
+        return _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter && By(at.Drone ? at.DroneX : at.X);
+    }
+
+    /// <summary>Their camera's no use until it dries out. A little early, because their game heard about the water late.</summary>
+    public bool IsWet(long account) => _people.TryGetValue(account, out var p) && p.WetUntil > DateTime.UtcNow.AddSeconds(2);
+
+    public bool IsFlying(long account) => _people.TryGetValue(account, out var p) && p.At is { Drone: true };
+
+    /// <summary>How many people are hanging around outside this lot, counting drones whose pilot's standing somewhere else.</summary>
+    public int CountOutside(int lot, long but) => _people.Count(p => p.Key != but && p.Value.At is { How: OnFoot } at && DateTime.UtcNow - p.Value.Heard < GoneAfter &&
+        (Front.IsOutside(lot, at.X, at.Z) || at.Drone && Front.IsOutside(lot, at.DroneX, at.DroneZ)));
 
     /// <summary>Forgets people whose games have stopped saying anything.</summary>
     public void Tidy()

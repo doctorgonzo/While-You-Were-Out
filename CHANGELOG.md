@@ -3,6 +3,31 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## Next (0.6.0)
+
+- Alarm panels call the police now. Open a door, break a window or walk around inside, and the panel beeps for 20 seconds before it makes the
+  call. Cut the power in that time and nobody comes. A house without a panel never calls anyone.
+- A door you've picked the lock of doesn't set the alarm off, and neither does creeping around crouched.
+- The police take between a minute and a half and three minutes, depending on which part of the street it is. You'll hear the sirens for
+  the last 30 seconds. If you're still there when they arrive, you're busted: everything you took goes back, they keep what's on your
+  belt, and there's a $150 fine. What was already in your van is safe.
+- Case a house before you rob it. Hold the right mouse button on foot to raise your camera, and click to take a photo. Every door, window,
+  security camera, alarm panel, breaker box and motion sensor you get on film buys 6 more seconds, up to a minute, and lets you see the
+  countdown while you're in there. It's all used up by your next job at that house.
+- Hold Tab to look through your photos, on the street or in the middle of a job. They show the house as it was when you took them.
+- Drones, for people who can afford one. The man on the phone sells them for $7,500. You only need to buy it once, and nothing takes it
+  away from you. Press Q on foot to send it up, and Q again to bring it home. It's how you see in upstairs, and its camera counts for casing
+  just like yours. The battery lasts a minute and takes a minute and a half to charge. It reaches about 45 meters, it can't go
+  inside, and everybody on the street can hear it and see it.
+- Other people on the street can see you taking photos.
+- While you're building, the game tells you when somebody's hanging around outside. Press Look out to go to a window, or to
+  the peephole in your front door, and see who it is and what they're up to.
+- At the window, B shuts the blinds on the whole house. Nobody can see in, not even with a drone. They open again when you go out.
+- R turns on the sprinklers for 10 seconds. Anyone on your lawn or the sidewalk gets a wet camera and can't take photos for 20 seconds, and
+  a drone below 4 meters goes home with a dead battery. They need a minute to fill up again.
+- Come home while someone's robbing you, and you can watch your cameras live from your front door, with the alarm log and how long the police
+  will be.
+
 ## 0.5.1: Look up
 
 - Falling pianos ($500). One hangs at the ceiling until whatever it's wired to goes off, then lands on whoever's under it. You get about a

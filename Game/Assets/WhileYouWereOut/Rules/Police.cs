@@ -1,0 +1,21 @@
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>How long the police take. It depends on which part of the street it is, and it's never quite the same twice.</summary>
+    public static class Police
+    {
+        /// <summary>The alarm panel beeps for this long before it calls anyone. Cutting the power in that time stops it.</summary>
+        public const float CallDelay = 20;
+
+        /// <summary>How long before they arrive the sirens can be heard, and how fast they come.</summary>
+        public const float SirensFor = 30, Speed = 11;
+
+        const int LotsPerPart = 4;
+        static readonly int[] Averages = { 150, 120, 135, 105 };
+
+        /// <summary>Seconds from the alarm going off until they're there, on average.</summary>
+        public static int Average(int lot) => Averages[lot / LotsPerPart % Averages.Length];
+
+        /// <summary>For one break-in. Chance is from 0 to 1.</summary>
+        public static float Response(int lot, double chance) => Average(lot) * (0.9f + 0.2f * (float)chance);
+    }
+}

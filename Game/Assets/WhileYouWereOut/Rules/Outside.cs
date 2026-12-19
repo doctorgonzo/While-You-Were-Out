@@ -6,7 +6,7 @@ using System.Numerics;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>
-    /// What anyone could learn about a house by walking all the way around it and looking in. The server
+    /// What anyone could learn about a house by walking or flying all the way around it and looking in. The server
     /// sends neighbors this and nothing more, so there's no secret in it for a modified game to find.
     /// </summary>
     public static class Outside
@@ -76,8 +76,8 @@ namespace WhileYouWereOut.Rules
                 LookIn(e, front, sight, seen, seenEdges);
             }
 
-            // From the ground, all you can see through an upstairs window is walls and lights.
-            bool Seen(Tile t) => t.Y == 0 && seen.Contains(t) || !enclosed.Contains(t);
+            // Upstairs counts too, now that there are drones.
+            bool Seen(Tile t) => seen.Contains(t) || !enclosed.Contains(t);
             bool SeenThing(Vector3 at, float yaw, Vector3 box)
             {
                 var ahead = HouseLayout.Facing(yaw);

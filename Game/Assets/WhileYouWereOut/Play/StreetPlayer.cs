@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using WhileYouWereOut.Rules;
@@ -7,7 +8,7 @@ namespace WhileYouWereOut.Play
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
     public sealed class StreetPlayer : MonoBehaviour
     {
-        public enum Wish { None, Build, Rob, Tapes }
+        public enum Wish { None, Build, Rob, Tapes, Watch }
 
         const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
         const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
@@ -57,6 +58,151 @@ namespace WhileYouWereOut.Play
         public string Looking { get; private set; }
         public string LookingDetail { get; private set; }
         bool _unloading, _held;
+
+        // Casing a house
+
+        const float Unzoomed = 70, BetweenPhotos = 1.1f;
+        float _nextPhoto, _nextLook;
+        Light _flash;
+
+        // The drone
+
+        const float DroneSpeed = 5.5f, DroneClimb = 3, DroneRange = 45, DroneCeiling = 14, DroneSize = 0.24f, ComesHomeAt = 10;
+        public const float BatterySeconds = 60, ChargeSeconds = 90;
+        const float EnoughToFly = 0.25f;
+        Drone _drone;
+        CharacterController _droneBody;
+        Vector3 _droneMove;
+        float _droneYaw, _dronePitch;
+
+        /// <summary>You're looking out of the drone. Your body's still standing where you left it.</summary>
+        public bool Flying { get; private set; }
+
+        /// <summary>From 1 to 0. It charges whenever the drone's with you.</summary>
+        public float Battery { get; private set; } = 1;
+
+        /// <summary>From 1, right beside you, to 0, as far as it goes.</summary>
+        public float Signal { get; private set; } = 1;
+
+        /// <summary>Offline, everyone has one.</summary>
+        public bool HasDrone => Home == null || Home.Purse.HasDrone;
+
+        /// <summary>Somebody's in your house right now.</summary>
+        public bool Burglar { get; set; }
+
+        /// <summary>How many seconds until your camera dries out.</summary>
+        public float Wet { get; private set; }
+
+        float LookYaw => Flying ? _droneYaw : _yaw;
+        float LookPitch => Flying ? _dronePitch : _pitch;
+
+        void RunDrone(RobberInput input, float dt)
+        {
+            if (!_drone)
+            {
+                Battery = Mathf.Min(1, Battery + dt / ChargeSeconds);
+                if (!input.Drone || Driving || InUnit || Aiming || !_motor.Grounded || _street.Storage.IsOpening) return;
+                if (!HasDrone) Tell($"You don't have a drone. The man on the phone sells them, for ${Shop.DronePrice:n0}.");
+                else if (Battery < EnoughToFly) Tell("The drone's still charging.");
+                else Launch();
+                return;
+            }
+            if (Flying)
+            {
+                Battery = Mathf.Max(0, Battery - dt / BatterySeconds);
+                if (input.Drone) BringHome();
+                else if (_street.IsSprayed(_drone.transform.position))
+                {
+                    Battery = 0;
+                    BringHome();
+                    Sounds.PlayFlat("drone_soaked");
+                    Tell("The sprinklers got your drone. It's limping home.");
+                }
+                else if (Battery <= 0)
+                {
+                    BringHome();
+                    Tell("The drone's battery is dying, so it's coming home.");
+                }
+                return;
+            }
+            // On its way back, over whatever's in between.
+            var to = Feet + Vector3.up * 1.8f - _drone.transform.position;
+            float flat = new Vector2(to.x, to.z).magnitude;
+            if (flat > 4 && _drone.transform.position.y < 8) to = new Vector3(to.x, 8, to.z);
+            if (to.magnitude > 0.5f)
+            {
+                _drone.transform.position += Vector3.ClampMagnitude(to.normalized * ComesHomeAt * dt, to.magnitude);
+                return;
+            }
+            Destroy(_drone.gameObject);
+            _drone = null;
+        }
+
+        void Launch()
+        {
+            _drone = Drone.Build(transform);
+            _drone.transform.position = _motor.transform.position + Vector3.up * 2.1f;
+            _droneBody = _drone.gameObject.AddComponent<CharacterController>();
+            (_droneBody.radius, _droneBody.height, _droneBody.stepOffset, _droneBody.skinWidth, _droneBody.minMoveDistance) = (DroneSize, DroneSize * 2, 0, 0.02f, 0);
+            _drone.gameObject.layer = Layers.Robber;
+            Physics.IgnoreCollision(_droneBody, _motor.GetComponent<Collider>());
+            _drone.ShowBody(false);
+            (Flying, _droneYaw, _dronePitch, _droneMove) = (true, _yaw, 0, Vector3.zero);
+            Sounds.PlayFlat("drone_up");
+        }
+
+        void BringHome()
+        {
+            Flying = false;
+            Destroy(_droneBody);
+            _drone.ShowBody(true);
+        }
+
+        void Fly(RobberInput input, float dt)
+        {
+            _motor.Step(default, _yaw, dt);
+            if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
+            _droneYaw = Mathf.Repeat(_droneYaw + input.Turn.x, 360);
+            _dronePitch = Mathf.Clamp(_dronePitch + input.Turn.y, -60, 89);
+            if (input.Light) _flashlight.enabled = !_flashlight.enabled;
+
+            bool busy = Album && Album.Open; // it hovers
+            var wish = busy ? Vector3.zero : Vector3.ClampMagnitude(Quaternion.Euler(0, _droneYaw, 0) * new Vector3(input.Move.Direction.x, 0, input.Move.Direction.y), 1) * DroneSpeed + Vector3.up * input.Climb * DroneClimb;
+            _droneMove = Vector3.Lerp(_droneMove, wish, 1 - Mathf.Exp(-3 * dt)); // it drifts
+            var before = _drone.transform.position;
+            _droneBody.Move(_droneMove * dt);
+            var at = _drone.transform.position;
+            var lot = _street.LotBeside(at);
+            var away = Vector3.ProjectOnPlane(at - Feet, Vector3.up);
+            bool tooFar = away.magnitude > DroneRange && away.magnitude > Vector3.ProjectOnPlane(before - Feet, Vector3.up).magnitude;
+            // It can look in, but there's no flying in, even where somebody left a wall out.
+            if (tooFar || at.y > DroneCeiling && at.y > before.y || at.y < 0.2f && at.y < before.y || lot != null && lot.House.IsInside(lot.FromStreet(at).ToRules()))
+            {
+                _droneBody.enabled = false;
+                _drone.transform.position = before;
+                _droneBody.enabled = true;
+                _droneMove = Vector3.zero;
+            }
+            Signal = 1 - Mathf.Clamp01(away.magnitude / DroneRange);
+            _drone.transform.rotation = Quaternion.Euler(0, _droneYaw, 0);
+            Nearby = lot;
+            Eyes.transform.SetPositionAndRotation(_drone.transform.position, Quaternion.Euler(_dronePitch, _droneYaw, -Vector3.Dot(_droneMove, _drone.transform.right) * 1.2f));
+            Photograph(input, dt);
+        }
+
+        /// <summary>The camera's up.</summary>
+        public bool Aiming { get; private set; }
+
+        /// <summary>The house in the picture, and what's worth having in it.</summary>
+        public Neighborhood.Lot Framed { get; private set; }
+        public List<Casing.Subject> InFrame { get; private set; } = new List<Casing.Subject>();
+
+        /// <summary>How the last photo came out, and how long ago it was taken.</summary>
+        public string PhotoNote { get; private set; }
+        public float PhotoAge { get; private set; } = 99;
+
+        public PhotoAlbum Album { get; set; }
+        public string AlbumOwner => Home?.Id ?? "offline";
 
         /// <summary>The controls, for tests to drive with instead of a keyboard.</summary>
         public System.Func<RobberInput> Controls;
@@ -178,7 +324,12 @@ namespace WhileYouWereOut.Play
             if (_motor && _motor.Crouched) flags |= RobberFlags.Crouched;
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
             if (_flashlight.enabled) flags |= RobberFlags.Light;
+            if (Aiming && !Flying) flags |= RobberFlags.Filming;
             spot.flags = (int)flags;
+            spot.drone = _drone;
+            if (!_drone) return;
+            var up = _drone.transform.position;
+            (spot.droneX, spot.droneY, spot.droneZ, spot.droneYaw) = (up.x, up.y, up.z, _drone.transform.eulerAngles.y);
         }
 
         /// <summary>It can't be done after all, so carry on.</summary>
@@ -204,14 +355,135 @@ namespace WhileYouWereOut.Play
                 Destroy(Packing.gameObject);
                 Packing = null;
             }
+            bool soaked = !Driving && !InUnit && _street.IsSprayed(Feet);
+            if (soaked && Wet < Front.WetFor - 1) Sounds.PlayFlat("lens_wet");
+            Wet = soaked ? Front.WetFor : Mathf.Max(0, Wet - dt);
+            LookAtPhotos(input);
+            RunDrone(input, dt);
             if (Driving) Drive(input, dt);
+            else if (Flying) Fly(input, dt);
             else Walk(input, dt);
+        }
+
+        /// <summary>Photos of whichever house you're outside.</summary>
+        void LookAtPhotos(RobberInput input)
+        {
+            if (!Album) return;
+            var lot = Framed ?? Nearby ?? _street.LotBeside(Eyes.transform.position);
+            bool open = input.Album && lot != null && !lot.IsMine && !InUnit;
+            Album.Hold(open, AlbumOwner, open ? _street.NumberOf(lot) : 0, open ? "Number " + lot.Number : null, input.Next);
+        }
+
+        /// <summary>The camera, for as long as it's held up.</summary>
+        bool Photograph(RobberInput input, float dt)
+        {
+            PhotoAge += dt;
+            if (_flash) _flash.enabled = Dark && PhotoAge < 0.07f;
+            Aiming = input.Aim && !InUnit && !(Album && Album.Open);
+            Eyes.fieldOfView = Mathf.MoveTowards(Eyes.fieldOfView, Aiming ? Casing.ZoomedView : Unzoomed, 260 * dt);
+            if (!Aiming)
+            {
+                Framed = null;
+                _nextLook = 0;
+                return false;
+            }
+            if (Time.time > _nextLook || input.Swing)
+            {
+                _nextLook = Time.time + 0.1f;
+                Frame();
+            }
+            if (input.Swing && Time.time > _nextPhoto) TakePhoto();
+            return true;
+        }
+
+        void Frame()
+        {
+            (Framed, InFrame) = (null, new List<Casing.Subject>());
+            foreach (var lot in _street.Lots)
+            {
+                var eye = lot.FromStreet(Eyes.transform.position);
+                if (lot.IsMine || Vector3.Distance(eye, new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f)) > 28) continue;
+                var found = lot.Casing.InFrame(eye.ToRules(), LookYaw - lot.Yaw, LookPitch);
+                if (found.Count > InFrame.Count) (Framed, InFrame) = (lot, found);
+            }
+        }
+
+        void TakePhoto()
+        {
+            _nextPhoto = Time.time + BetweenPhotos;
+            PhotoAge = 0;
+            PhotoNote = null;
+            Sounds.PlayFlat("camera_shutter");
+            if (Wet > 0 && !Flying)
+            {
+                PhotoNote = "The lens is soaked";
+                return;
+            }
+            // Anything else through the window is worth a picture too. It just doesn't buy any time.
+            var lot = Framed;
+            if (lot == null && Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, 30, 1 << Layers.Solid | 1 << Layers.Touchable)) lot = _street.LotBeside(hit.point);
+            if (lot != null && lot.IsMine) lot = null;
+            var picture = Shoot();
+            if (lot != null && Album) Album.Add(AlbumOwner, _street.NumberOf(lot), picture);
+            Destroy(picture);
+            if (Framed != null) Report(Framed, InFrame);
+            else PhotoNote = lot != null ? "Kept, but there's nothing in it that buys time" : "There's nothing in that one";
+        }
+
+        Texture2D Shoot()
+        {
+            if (!_flash)
+            {
+                _flash = new GameObject("Flash").AddComponent<Light>();
+                _flash.transform.SetParent(Eyes.transform, false);
+                (_flash.type, _flash.spotAngle, _flash.range, _flash.intensity) = (LightType.Spot, 70, 18, 45);
+            }
+            _flash.enabled = Dark;
+            var paper = RenderTexture.GetTemporary(PhotoAlbum.Width, PhotoAlbum.Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var old = RenderTexture.active;
+            float zoom = Eyes.fieldOfView;
+            (Eyes.fieldOfView, Eyes.targetTexture) = (Casing.ZoomedView, paper);
+            Eyes.Render();
+            RenderTexture.active = paper;
+            var picture = new Texture2D(PhotoAlbum.Width, PhotoAlbum.Height, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, PhotoAlbum.Width, PhotoAlbum.Height), 0, 0);
+            RenderTexture.active = old;
+            (Eyes.fieldOfView, Eyes.targetTexture) = (zoom, null);
+            RenderTexture.ReleaseTemporary(paper);
+            return picture;
+        }
+
+        /// <summary>Finds out what the photo's worth. Online, that's the server's call.</summary>
+        async void Report(Neighborhood.Lot lot, List<Casing.Subject> shown)
+        {
+            int before = lot.Casing.Seconds(lot.Filmed);
+            var fresh = shown.FindAll(s => !lot.Filmed.Contains(s.Id));
+            if (Home == null) lot.Filmed.UnionWith(shown.ConvertAll(s => s.Id));
+            else
+            {
+                try
+                {
+                    var things = await Home.Photograph(_street.NumberOf(lot), lot.FromStreet(Eyes.transform.position).ToRules(), Mathf.Repeat(LookYaw - lot.Yaw, 360), LookPitch);
+                    if (!this) return;
+                    lot.Filmed.Clear();
+                    lot.Filmed.UnionWith(things);
+                }
+                catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+                {
+                    if (this) PhotoNote = e is Online.Refused ? e.Message : "Can't reach the server.";
+                    return;
+                }
+            }
+            fresh.RemoveAll(s => !lot.Filmed.Contains(s.Id));
+            int more = lot.Casing.Seconds(lot.Filmed) - before;
+            PhotoNote = fresh.Count == 0 ? "Nothing new in that one" : $"Got {Casing.Describe(fresh)}" + (more > 0 ? $", {more} more seconds" : "");
         }
 
         // On foot
 
         void Walk(RobberInput input, float dt)
         {
+            if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
             if (input.Light) _flashlight.enabled = !_flashlight.enabled;
@@ -225,6 +497,7 @@ namespace WhileYouWereOut.Play
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
 
+            if (Photograph(input, dt)) return;
             bool pressed = input.CrackHeld && !_held; // once for each press
             _held = input.CrackHeld;
             if (InUnit)
@@ -233,7 +506,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var storage = _street.Storage;
-            if (storage.IsOpening) return;
+            if (storage.IsOpening || _drone) return;
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
@@ -251,6 +524,7 @@ namespace WhileYouWereOut.Play
                 Destroy(_motor.gameObject);
                 _motor = null;
                 _flashlight.enabled = false;
+                Eyes.fieldOfView = Unzoomed;
                 Driving = true;
                 _settled = false;
                 _headlights.enabled = Dark;
@@ -267,6 +541,12 @@ namespace WhileYouWereOut.Play
             bool atDoor = Vector3.ProjectOnPlane(here - Nearby.Doorstep, Vector3.up).magnitude < 1.8f;
             if (Nearby.IsMine && (atDoor || !hasDoor))
             {
+                if (Burglar)
+                {
+                    Prompt = "Watch your cameras";
+                    if (input.Use) Wants = Wish.Watch;
+                    return;
+                }
                 Prompt = "Go in and build";
                 if (input.Use) Wants = Wish.Build;
                 if (!HasTapes) return;

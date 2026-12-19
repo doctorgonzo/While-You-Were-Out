@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class FenceCall : MonoBehaviour
     {
         const int Rows = 12, GoodSale = 200;
-        const float Top = 200, ToolRow = 61, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
+        const float Top = 200, ToolRow = 54, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
             Empty = { "You called me with nothing? Nothing?", "Call me when you've got something.", "I don't do small talk." },
@@ -102,6 +102,28 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        async void BuyDrone()
+        {
+            if (_busy) return;
+            _busy = true;
+            try
+            {
+                await _home.MoveMoney("drone", null, 1);
+                if (!this) return;
+                _made -= Shop.DronePrice;
+                Say("Careful with that. I don't do refunds.");
+                Sounds.PlayFlat("cash_register");
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. Can't reach the server.", true);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
         void HangUp()
         {
             Sounds.PlayFlat("phone_hangup");
@@ -150,7 +172,7 @@ namespace WhileYouWereOut.Play
         void LayOut()
         {
             _buttons.Clear();
-            _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 70, 640, 140, 28), Label = "Hang up", Press = HangUp });
+            _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 70, 648, 140, 28), Label = "Hang up", Press = HangUp });
             if (!_answered) return;
             _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 146, 152, 140, 28), Label = "Sell", Press = () => _buying = false, Lit = !_buying });
             _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 + 6, 152, 140, 28), Label = "Buy tools", Press = () => _buying = true, Lit = _buying });
@@ -162,6 +184,7 @@ namespace WhileYouWereOut.Play
                     _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = () => Buy(tool), Faded = _busy || tool.Price > _home.Purse.Cash || Toolbelt.Count(_home.Purse.Bench, tool.Id) >= Toolbelt.MostOwned });
                     row += ToolRow;
                 }
+                if (!_home.Purse.HasDrone) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = BuyDrone, Faded = _busy || Shop.DronePrice > _home.Purse.Cash });
                 return;
             }
             foreach (var (id, count) in Offers())
@@ -195,6 +218,10 @@ namespace WhileYouWereOut.Play
                         Gui.Text(new Rect(x + 340, row + 6, 92, 28), $"${tool.Price:n0}", 17, Gui.Accent, TextAnchor.MiddleRight);
                         row += ToolRow;
                     }
+                    ToolPictures.Draw(new Rect(x - 30, row, 46, 46), Shop.Drone);
+                    Gui.Text(new Rect(x + 26, row, 300, 26), "Drone", 17, Gui.Ink, TextAnchor.MiddleLeft);
+                    Gui.Text(new Rect(x + 26, row + 24, 380, 22), "Looks in upstairs windows. Yours for good", 13, Gui.Dim, TextAnchor.MiddleLeft);
+                    Gui.Text(new Rect(x + (_home.Purse.HasDrone ? 400 : 340), row + 6, _home.Purse.HasDrone ? 120 : 92, 28), _home.Purse.HasDrone ? "You have one" : $"${Shop.DronePrice:n0}", 17, _home.Purse.HasDrone ? Gui.Dim : Gui.Accent, TextAnchor.MiddleRight);
                 }
                 else foreach (var (id, count) in Offers())
                 {

@@ -22,6 +22,7 @@ namespace WhileYouWereOut.Play
             public Transform Van;
             public Light Headlights;
             public Collider VanSolid;
+            public Drone Drone;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
             public Vector3 Feet;
@@ -37,6 +38,9 @@ namespace WhileYouWereOut.Play
         public StreetPlayer You { get; set; }
         public bool Dark { get; set; }
         public int Count => _people.Count;
+
+        /// <summary>Somebody's in your house.</summary>
+        public bool Burglar { get; private set; }
 
         public static Passersby Open(Neighborhood street, OnlineHouse home)
         {
@@ -74,10 +78,13 @@ namespace WhileYouWereOut.Play
                 if (You) You.Describe(spot);
                 spot.x += _street.HalfLength;
                 spot.vanX += _street.HalfLength;
+                spot.droneX += _street.HalfLength;
                 spot.time = Time.unscaledTimeAsDouble;
-                var others = await _home.SayHere(spot);
+                var heard = await _home.SayHere(spot);
                 if (!this) return;
-                foreach (var other in others) Hear(other);
+                foreach (var other in heard.others) Hear(other);
+                _street.Hear(heard.fronts);
+                Burglar = heard.burglar;
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
             {
@@ -130,6 +137,20 @@ namespace WhileYouWereOut.Play
             float t = b.time > a.time ? Mathf.Clamp01((float)((person.Clock - a.time) / (b.time - a.time))) : 1;
             ShowVan(person, a, b, t, dt);
             ShowBody(person, a, b, t, dt);
+            ShowDrone(person, a, b, t);
+        }
+
+        void ShowDrone(Person person, Spot a, Spot b, float t)
+        {
+            if (!b.drone)
+            {
+                if (person.Drone) Destroy(person.Drone.gameObject);
+                person.Drone = null;
+                return;
+            }
+            if (!person.Drone) person.Drone = Drone.Build(transform);
+            Vector3 from = OnStreet(a.droneX, a.droneY, a.droneZ), to = OnStreet(b.droneX, b.droneY, b.droneZ);
+            person.Drone.transform.SetLocalPositionAndRotation(a.drone ? Vector3.Lerp(from, to, t) : to, Quaternion.Euler(0, Mathf.LerpAngle(a.droneYaw, b.droneYaw, t), 0));
         }
 
         void ShowVan(Person person, Spot a, Spot b, float t, float dt)
@@ -160,7 +181,7 @@ namespace WhileYouWereOut.Play
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = a.how != OnFoot || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
-            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | (RobberFlags)Toolbelt.WornMask);
+            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | (RobberFlags)Toolbelt.WornMask);
             person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
@@ -181,6 +202,7 @@ namespace WhileYouWereOut.Play
         {
             Destroy(person.Body.gameObject);
             Destroy(person.Van.gameObject);
+            if (person.Drone) Destroy(person.Drone.gameObject);
         }
 
         /// <summary>Where somebody is. X is measured from the west end of the street, which stays put when the street grows.</summary>
@@ -191,6 +213,8 @@ namespace WhileYouWereOut.Play
             public string how;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
+            public bool drone;
+            public float droneX, droneY, droneZ, droneYaw;
         }
     }
 }

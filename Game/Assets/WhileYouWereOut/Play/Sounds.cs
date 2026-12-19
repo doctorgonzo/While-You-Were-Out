@@ -25,6 +25,11 @@ namespace WhileYouWereOut.Play
             "house_inside" or "storage_inside" => 0.2f,
             "tape_hiss" => 0.06f,
             "tape_static" => 0.2f,
+            "siren" => 0.55f,
+            "drone_fly" => 0.45f,
+            "sprinkler" => 0.4f,
+            "alarm_beep" => 0.4f,
+            "photo_flip" => 0.35f,
             _ => 0.7f,
         };
 
@@ -108,6 +113,18 @@ namespace WhileYouWereOut.Play
             if (Clips.TryGetValue(name, out var clip) && clip) return clip;
             return Clips[name] = name switch
             {
+                "siren" => Wail(name, 4),
+                "sprinkler" => Make(name, 0.3f, noise: 0.8f, tone: 0, fade: 9, smooth: 0.1f),
+                "blinds_shut" or "blinds_open" => Make(name, 0.4f, noise: 0.7f, tone: 0, fade: 7, smooth: 0.3f),
+                "someone_outside" => Make(name, 0.4f, noise: 0, tone: 780, fade: 8, smooth: 0.2f),
+                "drone_soaked" => Make(name, 0.7f, noise: 0.8f, tone: 140, fade: 5, smooth: 0.2f),
+                "lens_wet" => Make(name, 0.25f, noise: 0.7f, tone: 0, fade: 14, smooth: 0.6f),
+                "drone_fly" => Make(name, 1, noise: 0.25f, tone: 190, fade: 0, smooth: 0.6f),
+                "drone_up" => Make(name, 0.5f, noise: 0.5f, tone: 240, fade: 4, smooth: 0.5f),
+                "alarm_beep" => Make(name, 0.16f, noise: 0, tone: 1850, fade: 6, smooth: 0.2f),
+                "alarm_called" => Make(name, 1.2f, noise: 0, tone: 1500, fade: 1.5f, smooth: 0.2f),
+                "busted" => Make(name, 0.5f, noise: 0.5f, tone: 700, fade: 11, smooth: 0.3f),
+                "camera_shutter" or "photo_flip" => Make(name, 0.13f, noise: 0.8f, tone: 0, fade: 30, smooth: 0.4f),
                 "step_wood" or "step_grass" or "step_path" or "window_climb" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),
                 "land" => Make(name, 0.25f, noise: 0.9f, tone: 60, fade: 18, smooth: 0.9f),
                 "thud" or "pit_fall" or "storage_drop" or "brick_hit" or "saw_through" or "piano_crash" or "can_hit" or "cough" or "gassed" or "plank_down" or "plank_up" or "trapdoor_open" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
@@ -125,6 +142,21 @@ namespace WhileYouWereOut.Play
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
                 _ => null,
             };
+        }
+
+        /// <summary>Up and down, once, so that it loops.</summary>
+        static AudioClip Wail(string name, float seconds)
+        {
+            var data = new float[(int)(seconds * Rate)];
+            float phase = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                phase += (900 - 350 * Mathf.Cos(2 * Mathf.PI * i / data.Length)) / Rate;
+                data[i] = Mathf.Clamp(Mathf.Sin(2 * Mathf.PI * phase) * 1.6f, -0.8f, 0.8f);
+            }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         static AudioClip Make(string name, float seconds, float noise, float tone, float fade, float smooth)

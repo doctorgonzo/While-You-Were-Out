@@ -31,7 +31,7 @@ namespace WhileYouWereOut.Play
         GameObject _crowbar;
         readonly Dictionary<RobberFlags, GameObject> _tools = new Dictionary<RobberFlags, GameObject>(); // the others
         Transform _headlamp;
-        GameObject _mask;
+        GameObject _mask, _camera;
         // Where tools hang when they aren't in hand: around the belt for small ones, and across the back for the rest.
         readonly List<Transform> _belt = new List<Transform>();
         readonly Dictionary<string, Transform> _back = new Dictionary<string, Transform>();
@@ -67,6 +67,9 @@ namespace WhileYouWereOut.Play
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.04f, 0.1f);
                     _mask.SetActive(false);
+                    _camera = AddTool("photo_camera", head);
+                    _camera.transform.localPosition = new Vector3(0, -0.04f, 0.17f);
+                    _camera.SetActive(false);
                 }
                 if (_headlamp) _lens = _headlamp.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("lens", System.StringComparison.OrdinalIgnoreCase));
                 if (_lens) _lensOff = _lens.sharedMaterial;
@@ -315,6 +318,7 @@ namespace WhileYouWereOut.Play
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
             if (_mask) _mask.SetActive((flags & RobberFlags.Masked) != 0);
+            if (_camera) _camera.SetActive((flags & RobberFlags.Filming) != 0);
             bool free = !EmptyHanded && (flags & RobberFlags.Carrying) == 0, other = false;
             foreach (var tool in _tools)
             {

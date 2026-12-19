@@ -40,7 +40,7 @@ time is this PC's own, not UTC.
 | `NET` | Every request: what was asked, the answer, how long it took, who asked and from where |
 | `AUTH` | Sign-ins |
 | `WALK` | People on the street, on foot or in their vans. A line each every five seconds |
-| `HOUSE` | Moving in, saving a house, coming home and going out |
+| `HOUSE` | Moving in, saving a house, coming home and going out, blinds and sprinklers |
 | `HEIST` | Break-ins: every report from the burglar's game, and what came of it |
 | `TAPE` | Tapes made and watched |
 | `PATCH` | A game fetching a newer version |
@@ -75,4 +75,5 @@ updates have to be signed, so a server can't hand players a different program.
 An account number from Discord or Google, a display name, and when the account was made. No email
 addresses or passwords. For each account, it also keeps its lot, the house as it is now, and the last
 version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete
-recording, and the tapes cut from it, which are all the owner gets to see. The database is `Server/data/game.db`, which git ignores.
+recording, and the tapes cut from it, which are all the owner gets to see. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
+things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `Server/data/game.db`, which git ignores.

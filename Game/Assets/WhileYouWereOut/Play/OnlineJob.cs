@@ -204,6 +204,10 @@ namespace WhileYouWereOut.Play
                         Job.Reveal(Number(1), words[2]);
                         Revealed?.Invoke(Number(1));
                         break;
+                    case "alarm":
+                        float at = float.Parse(words[1], CultureInfo.InvariantCulture), police = float.Parse(words[2], CultureInfo.InvariantCulture);
+                        Job.HearAlarm(at, police < 0 ? (float?)null : police);
+                        break;
                     case "worth":
                         Job.House.Loot[Number(1)].Value = Number(2);
                         break;

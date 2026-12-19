@@ -10,6 +10,9 @@ namespace WhileYouWereOut.Rules
     {
         public const int StartingCash = 5000, Paycheck = 150;
         public const int HospitalPercent = 10, ImpoundFee = 250;
+        public const int Fine = 150; // for getting busted
+        public const int DronePrice = 7500; // one is all anybody needs, and it never wears out
+        public const string Drone = "drone";
         public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
         public const int BankFeePercent = 10; // for paying in. Taking out is free
         public const int BountyPercent = 20, MostBounty = 2000; // of what's stolen from real people, for whoever stops the burglar
@@ -126,6 +129,7 @@ namespace WhileYouWereOut.Rules
     public sealed class Purse
     {
         public int Vault, Bank, Debt;
+        public bool HasDrone;
         public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
 
         /// <summary>Stolen, and not unloaded yet. It can't be used or sold until it is.</summary>

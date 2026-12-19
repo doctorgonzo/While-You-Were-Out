@@ -29,10 +29,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>How many times something impossible was reported.</summary>
         public int Refusals { get; private set; }
 
-        public Referee(HouseLayout house, bool proving, float startHour, string tools = "")
+        /// <summary>They've cased the place, so they know exactly how long they've got. Anyone else only finds out from the sirens.</summary>
+        readonly bool _knowsTime;
+        (float, float?) _told = (-1, null);
+
+        public Referee(HouseLayout house, bool proving, float startHour, string tools = "", float? policeTake = null, bool knowsTime = false)
         {
             if (!proving) house.FillSafes(Catalog.EmptySlot);
-            Job = new BreakIn(house, proving) { StartHour = startHour };
+            Job = new BreakIn(house, proving) { StartHour = startHour, PoliceTake = policeTake };
+            _knowsTime = knowsTime;
             Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
             Job.DownSeconds -= 0.3f;
@@ -83,6 +88,12 @@ namespace WhileYouWereOut.Rules
                 reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
                 reply.Append("back ").Append(StateText.Write(Job.States[0])).Append('\n');
                 break;
+            }
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
+            if (alarm != _told)
+            {
+                _told = alarm;
+                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}\n"));
             }
             if (Job.Over)
             {

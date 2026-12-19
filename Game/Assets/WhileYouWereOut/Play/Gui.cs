@@ -42,6 +42,14 @@ namespace WhileYouWereOut.Play
             GUI.color = old;
         }
 
+        /// <summary>Dark writing, for on paper.</summary>
+        public static void Print(Rect rect, string text, int size, TextAnchor anchor)
+        {
+            (_style.fontSize, _style.alignment, _style.fontStyle) = (size, anchor, FontStyle.Italic);
+            _style.normal.textColor = new Color(0.12f, 0.12f, 0.16f);
+            GUI.Label(rect, text, _style);
+        }
+
         public static void Text(Rect rect, string text, int size, Color color, TextAnchor anchor = TextAnchor.UpperLeft, bool bold = false)
         {
             _style.fontSize = size;

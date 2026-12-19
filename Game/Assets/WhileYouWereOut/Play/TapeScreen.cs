@@ -61,6 +61,67 @@ namespace WhileYouWereOut.Play
             return screen;
         }
 
+        // Watching it happen
+
+        const float AskEvery = 0.35f, LiveDelay = 0.7f;
+        OnlineHouse _live; // where the rest of it comes from, or null for a tape
+        float _heardTo, _nextAsk, _police = -1;
+        bool _asking, _over;
+
+        /// <summary>The same cameras, while the burglar's still in there.</summary>
+        public static TapeScreen OpenLive(HouseView view, HouseLayout house, EntityState[] before, OnlineHouse.Live first, OnlineHouse home, System.Func<float, string> clock)
+        {
+            var screen = new GameObject("Live cameras").AddComponent<TapeScreen>();
+            (screen._view, screen._house, screen._before, screen._tapes, screen._log, screen._stolen) = (view, house, before, first.Tapes, first.Log, new List<LootDef>());
+            (screen._headline, screen._clock, screen._cameHome, screen._live) = ("Someone's in there right now.", clock, true, home);
+            (screen._heardTo, screen._police, screen._over) = (first.Time, first.Police, first.Over);
+            screen.Setup();
+            screen._time = Mathf.Max(0, first.Time - LiveDelay);
+            screen.Show();
+            return screen;
+        }
+
+        async void AskForMore()
+        {
+            _asking = true;
+            _nextAsk = Time.unscaledTime + AskEvery;
+            try
+            {
+                var more = await _live.WatchLive(_heardTo);
+                if (!this) return;
+                for (int i = 0; i < _tapes.Count && i < more.Tapes.Count; i++) _tapes[i].Frames.AddRange(more.Tapes[i].Frames);
+                _log.AddRange(more.Log);
+                (_heardTo, _police) = (Mathf.Max(_heardTo, more.Time), more.Police);
+                if (more.Over) End(more.Outcome);
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is System.FormatException)
+            {
+                if (!this) return;
+                if (e is Online.Refused) End(null);
+                else _nextAsk = Time.unscaledTime + 2;
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+
+        void End(string outcome)
+        {
+            _over = true;
+            _police = -1;
+            _headline = outcome == nameof(Outcome.Busted) ? "The police got them." : outcome == nameof(Outcome.Died) && _log.All(l => l.Text != BreakIn.JustLeft) ? "Your house got them." : "They've gone.";
+        }
+
+        void RunLive(float dt)
+        {
+            if (!_over && !_asking && Time.unscaledTime > _nextAsk) AskForMore();
+            float aim = Mathf.Max(0, _heardTo - (_over ? 0 : LiveDelay));
+            _time += _time < _heardTo ? dt : 0;
+            _time = Mathf.Abs(aim - _time) > 2 ? aim : _time + (aim - _time) * (1 - Mathf.Exp(-1.5f * dt));
+            if (_police > 0) _police = Mathf.Max(0, _police - dt);
+        }
+
         void Setup()
         {
             _raw = new RenderTexture(PictureWidth, PictureHeight, 24);
@@ -205,7 +266,8 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             ReadControls();
-            if (Playing)
+            if (_live != null) RunLive(Time.deltaTime);
+            else if (Playing)
             {
                 float length = _tapes[_tape].Length;
                 _time = Mathf.Min(_time + Time.deltaTime * _speed, length);
@@ -230,14 +292,14 @@ namespace WhileYouWereOut.Play
             if (keys == null) return;
             for (int i = 0; i < _tapes.Count && i < 9; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) Select(i);
-            if (keys.spaceKey.wasPressedThisFrame)
+            if (_live == null && keys.spaceKey.wasPressedThisFrame)
             {
                 if (_time >= _tapes[_tape].Length) Seek(0);
                 Playing = !Playing;
             }
-            if (keys.leftArrowKey.wasPressedThisFrame) Seek(_time - 3);
-            if (keys.rightArrowKey.wasPressedThisFrame) Seek(_time + 3);
-            if (keys.nKey.wasPressedThisFrame)
+            if (_live == null && keys.leftArrowKey.wasPressedThisFrame) Seek(_time - 3);
+            if (_live == null && keys.rightArrowKey.wasPressedThisFrame) Seek(_time + 3);
+            if (_live == null && keys.nKey.wasPressedThisFrame)
             {
                 Seek(FirstSighting(_time + 0.6f) - 0.5f);
                 Playing = true;
@@ -249,7 +311,7 @@ namespace WhileYouWereOut.Play
 
             if (mouse == null || !mouse.leftButton.isPressed) return;
             var p = Gui.Pointer;
-            if (_bar.Contains(p)) Seek((p.x - _bar.x) / _bar.width * _tapes[_tape].Length);
+            if (_live == null && _bar.Contains(p)) Seek((p.x - _bar.x) / _bar.width * _tapes[_tape].Length);
             if (!mouse.leftButton.wasPressedThisFrame) return;
             for (int i = 0; i < _tapes.Count; i++)
                 if (TabAt(i).Contains(p)) Select(i);
@@ -284,6 +346,11 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(Picture.xMax - 214, Picture.y + 10, 200, 30), _clock(_time), 20, Gui.Ink, TextAnchor.UpperRight, true);
 
             _bar = new Rect(Picture.x, 582, Picture.width, 20);
+            if (_live != null)
+            {
+                DrawLive(tape);
+                return;
+            }
             GUI.DrawTexture(_bar, _activity[_tape]);
             float length = Mathf.Max(0.01f, tape.Length);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
@@ -322,6 +389,33 @@ namespace WhileYouWereOut.Play
                 y += 19;
             }
             Gui.Text(new Rect(x, 664, w, 30), _cameHome ? "Enter  Done" : "R  Rob it again     B  Build", 19, Gui.Accent, bold: true);
+        }
+
+        /// <summary>The right-hand side, and the light that says it's really happening.</summary>
+        void DrawLive(Tape tape)
+        {
+            if (!_over && Time.unscaledTime % 1 < 0.6f) Gui.Fill(new Rect(Picture.x + 16, 586, 12, 12), Gui.Bad);
+            Gui.Text(new Rect(Picture.x + 36, 578, 300, 28), _over ? "It's over" : "LIVE", 18, _over ? Gui.Dim : Gui.Bad, TextAnchor.MiddleLeft, true);
+            Gui.Text(new Rect(Picture.x, 654, 700, 24), "Number keys camera", 15, Gui.Dim);
+
+            float x = 775, w = Gui.Width - x - 24, y = 40;
+            Gui.Text(new Rect(x, y, w, 34), "Your cameras", 26, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x, y += 36, w, 26), _headline, 17, Gui.Accent);
+            y += 44;
+            if (!_over)
+            {
+                Gui.Text(new Rect(x, y, w, 26), _police >= 0 ? $"Police in {(int)_police / 60}:{(int)_police % 60:00}" : "Nobody's called the police", 17, _police >= 0 ? Gui.Ink : Gui.Dim, bold: true);
+                y += 40;
+            }
+            Gui.Text(new Rect(x, y, w, 24), "ALARM LOG", 14, Gui.Dim, bold: true);
+            y += 22;
+            foreach (var line in _log.Where(l => l.Time <= _time + 0.1f).Reverse().Take(24).Reverse())
+            {
+                Gui.Text(new Rect(x, y, w, 20), _clock(line.Time), 13, Gui.Dim);
+                Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, Gui.Ink);
+                y += 19;
+            }
+            Gui.Text(new Rect(x, 664, w, 30), _over ? "Enter  Go and see" : "Enter  Stop watching", 19, Gui.Accent, bold: true);
         }
 
         void OnDestroy()

@@ -31,6 +31,29 @@ namespace WhileYouWereOut.Play
             public Vector3 At; // of the lot's own corner, on the street
             public float Yaw;
 
+            /// <summary>What there is to photograph, and what you have. It goes by the house as it looks from outside.</summary>
+            public Casing Casing => _casing ??= new Casing(House);
+            Casing _casing;
+
+            /// <summary>The house with its blinds open, while they're shut.</summary>
+            HouseLayout _open;
+            public bool BlindsShut => _open != null;
+
+            public Sprinklers Sprinklers;
+            public bool SprinklersOn => Sprinklers;
+
+            public void SetBlinds(bool shut)
+            {
+                if (shut == BlindsShut) return;
+                (House, _open) = shut ? (Rules.Front.WithBlindsShut(House), House) : (_open, null);
+                _casing = null;
+                if (!shut || !HouseView.Model("blinds_closed")) return;
+                foreach (var f in House.Furniture)
+                    if (f.Id == "curtain_closed" && _open.Furniture.All(o => o.Position != f.Position)) f.Model = "blinds_closed";
+            }
+
+            public readonly HashSet<string> Filmed = new HashSet<string>();
+
             public Vector3 ToStreet(Vector3 p) => At + Quaternion.Euler(0, Yaw, 0) * p;
             public Vector3 FromStreet(Vector3 p) => Quaternion.Euler(0, -Yaw, 0) * (p - At);
 
@@ -42,6 +65,7 @@ namespace WhileYouWereOut.Play
 
         readonly List<Lot> _lots = new List<Lot>();
         float _nextLook;
+        Lot _centered; // being robbed
         int _perSide;
 
         public float HalfLength => _perSide * Plot / 2;
@@ -91,6 +115,34 @@ namespace WhileYouWereOut.Play
             return street;
         }
 
+        /// <summary>Shuts people's blinds and turns on their sprinklers, or the other way around.</summary>
+        public void Hear(OnlineHouse.FrontText[] fronts)
+        {
+            for (int i = 0; i < _lots.Count; i++)
+            {
+                var lot = _lots[i];
+                if (lot == _centered) continue;
+                var front = System.Array.Find(fronts, f => f.lot == i);
+                bool shut = front != null && front.blinds;
+                if (shut != lot.BlindsShut)
+                {
+                    lot.SetBlinds(shut);
+                    Rebuild(lot);
+                }
+                if (front == null || front.sprinklers <= 0) continue;
+                float until = Time.unscaledTime + front.sprinklers;
+                if (lot.Sprinklers) lot.Sprinklers.Until = until;
+                else lot.Sprinklers = Sprinklers.TurnOn(transform, lot.At, lot.Yaw, until);
+            }
+        }
+
+        /// <summary>True if somebody's sprinklers are hitting this spot.</summary>
+        public bool IsSprayed(Vector3 p)
+        {
+            var lot = LotBeside(p);
+            return lot != null && lot.SprinklersOn && Rules.Front.Sprays(NumberOf(lot), p.x + HalfLength, p.y, p.z);
+        }
+
         /// <summary>Puts a lot's house up again, with everything back where it was.</summary>
         public void Rebuild(Lot lot)
         {
@@ -120,6 +172,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves the street so this lot is where the rules expect a house to be. Null puts it back.</summary>
         public void Center(Lot lot)
         {
+            _centered = lot;
             if (lot == null) transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             else
             {

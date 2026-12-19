@@ -33,13 +33,14 @@ namespace WhileYouWereOut.Rules
         public readonly List<Frame> Frames = new List<Frame>();
         public float Length => Frames.Count == 0 ? 0 : Frames[Frames.Count - 1].Time;
 
-        public static string Write(IEnumerable<Tape> tapes)
+        /// <summary>With a time, it's only what was filmed since then.</summary>
+        public static string Write(IEnumerable<Tape> tapes, float after = -1)
         {
             var text = new StringBuilder();
             foreach (var tape in tapes)
             {
                 text.Append(FormattableString.Invariant($"tape {tape.Camera} {tape.Name}\n"));
-                foreach (var f in tape.Frames)
+                foreach (var f in tape.Frames.Where(f => f.Time > after))
                 {
                     text.Append(FormattableString.Invariant($"at {f.Time:0.###} {(f.Signal ? 1 : 0)} {(f.SawRobber ? 1 : 0)}\n"));
                     foreach (var s in f.Seen) text.Append("see ").Append(s.Entity).Append(' ').Append(StateText.Write(s.State)).Append('\n');

@@ -11,6 +11,8 @@ namespace WhileYouWereOut.Play
         public MoveInput Move;
         public Vector2 Turn; // degrees this frame: x is yaw, y is pitch
         public bool Use, UseHeld, CrackHeld, Swing, SwingHeld, Drop, Light;
+        public bool Aim, Album, Drone; // holding up the camera, looking at photos, and sending the drone up or home
+        public float Climb; // up or down, in the air
         public int Slot; // the tool asked for by number, from 1, or 0
         public int Next; // one tool along, or one back
     }
@@ -43,6 +45,10 @@ namespace WhileYouWereOut.Play
             input.CrackHeld = keys.rKey.isPressed;
             input.Swing = mouse.leftButton.wasPressedThisFrame;
             input.SwingHeld = mouse.leftButton.isPressed;
+            input.Aim = mouse.rightButton.isPressed;
+            input.Album = keys.tabKey.isPressed;
+            input.Drone = keys.qKey.wasPressedThisFrame;
+            input.Climb = Axis(keys.leftCtrlKey, keys.spaceKey);
             for (int i = 0; i <= Toolbelt.All.Length; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) input.Slot = i + 1;
             float wheel = mouse.scroll.y.ReadValue();
@@ -93,6 +99,10 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What clicking would do, if it isn't obvious.</summary>
         public string ToolPrompt { get; private set; }
+
+        /// <summary>Looking at photos of the place, and which way they're being turned.</summary>
+        public bool WantsAlbum { get; private set; }
+        public int AlbumTurn { get; private set; }
 
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
@@ -169,12 +179,16 @@ namespace WhileYouWereOut.Play
             Sounds.Fade(_air, "mask_breathing", _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
             if (_breakIn.Over)
             {
+                WantsAlbum = false;
                 _wheel.Stop();
                 _saw.Stop();
                 _picks.Stop();
                 return;
             }
             var input = Controls.Read();
+            WantsAlbum = input.Album;
+            AlbumTurn = input.Album ? input.Next : 0;
+            if (input.Album) (input.Next, input.Swing, input.SwingHeld) = (0, false, false); // both hands are on the photos
             Yaw = Mathf.Repeat(Yaw + input.Turn.x, 360);
             Pitch = Mathf.Clamp(Pitch + input.Turn.y, -85, 85);
             if (input.Light) _light.enabled = !_light.enabled;

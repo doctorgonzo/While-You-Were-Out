@@ -44,7 +44,7 @@ namespace WhileYouWereOut.Play
             camera.targetTexture = target;
             try
             {
-                foreach (string id in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar))
+                foreach (string id in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone))
                     if (!Pictures.TryGetValue(id, out var taken) || !taken) Pictures[id] = Take(id, studio, camera);
             }
             finally
@@ -74,6 +74,7 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Cutters => (Quaternion.Euler(0, 180, 0), -35),
                 Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
                 Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
+                Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
                 _ => (Quaternion.Euler(0, 165, 0), -15),
             };
             stand.localRotation = Quaternion.AngleAxis(lean, Vector3.forward) * side;

@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class Builder : MonoBehaviour
     {
-        public enum Wish { None, Prove, Rob, Outside }
+        public enum Wish { None, Prove, Rob, Outside, Look }
 
         const int Slots = 5;
         const float PanelWidth = 150, RowHeight = 25;
@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Play
         bool _tallWalls, _dragging;
         float _yaw, _pitch = 62, _distance = 19;
         Vector3 _pivot = new Vector3(8, 0, 7), _point, _dragFrom;
-        bool _onLot;
+        bool _onLot, _canLook;
         Node? _wireFrom;
         CameraDef _aiming;
         MoneyScreen _money;
@@ -225,6 +225,7 @@ namespace WhileYouWereOut.Play
             _problems = HouseRules.Problems(House);
             _floating = HouseRules.Floating(House);
             _enclosed = House.Enclosed();
+            _canLook = Lookout.CanLook(House);
             if (_view) Destroy(_view.gameObject);
             var breakIn = new BreakIn(House);
             _view = HouseView.Build(breakIn, _story, _tallWalls);
@@ -316,7 +317,7 @@ namespace WhileYouWereOut.Play
             _groups.Add(("Security", new[]
             {
                 new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
-                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
+                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
@@ -1026,7 +1027,12 @@ namespace WhileYouWereOut.Play
 
             float x = Gui.Width - 14 - PanelWidth, half = PanelWidth / 2 - 1;
             y = 14;
-            Add(x, y, PanelWidth, "Go outside", () => { Save(); Wants = Wish.Outside; });
+            if (_home == null) Add(x, y, PanelWidth, "Go outside", () => { Save(); Wants = Wish.Outside; });
+            else
+            {
+                Add(x, y, half, "Go out", () => { Save(); Wants = Wish.Outside; });
+                Add(x + half + 2, y, half, "Look out", () => { Save(); Wants = Wish.Look; }, _home.Outside > 0, !_canLook);
+            }
             Add(x, y += RowHeight, PanelWidth, House.Proved ? "Proved" : "Prove it", () => { Save(); Wants = Wish.Prove; }, false, _problems.Count > 0 || House.Proved);
             Add(x, y += RowHeight, PanelWidth, "Rob it", () => Wants = Wish.Rob, false, !House.Proved);
             y += RowHeight + 10;
@@ -1074,6 +1080,7 @@ namespace WhileYouWereOut.Play
             }
 
             float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
+            if (_home?.Outside > 0) Gui.Text(new Rect(0, 14, w, 30), _home.Outside == 1 ? "Someone's outside" : $"{_home.Outside} people are outside", 20, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
             Gui.Text(new Rect(x, y += 24, PanelWidth, 22), _home != null ? $"Vault  ${_home.Purse.Vault:n0}" : $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
             if (_home != null) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"Bank  ${_home.Purse.Bank:n0}", 14, Gui.Ink);

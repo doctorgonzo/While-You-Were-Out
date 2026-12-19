@@ -37,11 +37,17 @@
 - A house can be robbed only while its owner is out.
   - Being home protects you only while you are building or testing. Go idle for a few minutes and the
     house counts as empty.
-  - If you come back during a break-in, you wait outside and watch your cameras live.
+  - If you come back during a break-in, you wait outside and watch your cameras live. You can't call the police.
+    This is how it works for now, and [question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) is about changing it.
+- An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. If
+  they're still there when the police arrive, they're busted: they lose their belt and the loot, and pay a fine.
+  Everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
+- Casing a house buys time. Each new thing photographed from outside adds some, up to a limit.
 - Out on the street you can see the other players and their vans, but nothing says who anyone is. The
   tapes don't say either.
 - Other players can case your house, even while you are in it. They can walk around outside, look and
   take photos through the windows, and fly a drone. They can't come in. The owner can see them doing it.
+- Drones are a luxury. They're very expensive, and not everyone has one.
 - Before a house goes live, its owner has to get within reach of the vault and every valuable, then get
   back out alive, in a single run without tools.
 - Floors can't hang in the air. Every floor has to connect to something held up by walls. There are no
@@ -104,16 +110,23 @@ burglar can get to them. The pay grows for every day the house goes without bein
 earns a bonus and a "Yard of the Month" sign out front, which tells the whole street you're loaded.
 
 ### 2. How does casing work?
-Proposed:
+Built, with numbers that are guesses:
 
-- Photos are kept, so you can plan from them later. They show the house as it was, and the owner may
-  have moved things since.
-- Curtains and blinds block the view. Windows are a trade: light and looks against being watched.
-- Drones are loud and have a short battery. They are the way to see into upper floors.
-- There is a limit on how long one person can hang around a house.
+- Photos are kept, so you can plan from them later, even in the middle of the job. They show the house as it was, and
+  the owner may have moved things since.
+- Each door, window, security camera, alarm panel, breaker box and motion sensor on film is worth 6 seconds, up to a minute. One job uses it all up.
+- The police take between a minute and a half and three minutes, depending on the part of the street.
+- Drones cost $7,500, once, and are yours for good. They're loud, the battery lasts a minute, and they can't go inside.
+  They're the way to see into upper floors.
+- Curtains block the view. Windows are a trade: light and looks against being watched.
+- An owner who's home is told when somebody's outside, and can look out of any window, or the peephole in the front door.
+- They can shut the blinds on the whole house for as long as they're home. That hides what's inside, but doors and windows still count in a photo.
+- They can run the sprinklers for 10 seconds, about once a minute. That ruins a burglar's camera for 20 seconds and brings down a low drone.
 
-- The owner can answer back without a fight: close the blinds, turn on the porch light or sprinklers,
-  or build a decoy while being watched and change it later.
+Not built, and not decided:
+
+- A limit on how long one person can hang around a house.
+- A porch light that the owner can turn on.
 
 ### 3. How does carrying loot work?
 Proposed:
@@ -139,3 +152,9 @@ tapes kept?
 Proposed: a running jump clears one tile but never two, and a jump gets you about 0.8 units up. One
 tile of pit or electric floor is then a test of nerve, and two tiles in a row is a real barrier that
 needs a tool. Landing could make noise, so jumping has a cost.
+
+### 7. What can you do when you come home mid-robbery?
+Today you can't go in. You stand outside and watch your cameras live, with the alarm log and how long the police will
+be. Calling the police yourself was considered, and the answer is no, at least for now.
+
+How being in your own house works during a robbery is still to be decided. Until it is, don't build on either answer.
