@@ -12,6 +12,8 @@ namespace WhileYouWereOut.Rules
         public const int HospitalPercent = 10, ImpoundFee = 250;
         public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
         public const int BankFeePercent = 10; // for paying in. Taking out is free
+        public const int BountyPercent = 20, MostBounty = 2000; // of what's stolen from real people, for whoever stops the burglar
+        public const int TapedPercent = 50, TapedHours = 24; // losing this much of a house in that long brings the police, and they stay that long
         public const int StandInCash = 300; // in the vaults of the houses that aren't anybody's
 
         static readonly Dictionary<string, (string name, int price)> Pieces = new Dictionary<string, (string, int)>
@@ -117,6 +119,19 @@ namespace WhileYouWereOut.Rules
         /// <summary>Stolen, and not unloaded yet. It can't be used or sold until it is.</summary>
         public readonly Dictionary<string, int> Van = new Dictionary<string, int>();
         public int InVan => Van.Values.Sum();
+
+        /// <summary>Tools on the bench in the storage unit, where they're safe, and on the belt, where they aren't.</summary>
+        public readonly Dictionary<string, int> Bench = new Dictionary<string, int>(), Belt = new Dictionary<string, int>();
+
+        /// <summary>Moves one tool to the belt, or back to the bench. False if it isn't there or doesn't fit.</summary>
+        public bool TryPack(string id, bool onBelt)
+        {
+            var (from, to) = onBelt ? (Bench, Belt) : (Belt, Bench);
+            if (Toolbelt.Find(id) is not { } tool || Toolbelt.Count(from, id) == 0 || onBelt && Toolbelt.RoomTaken(Belt) + tool.Room > Toolbelt.Room) return false;
+            Toolbelt.Add(from, id, -1);
+            Toolbelt.Add(to, id, 1);
+            return true;
+        }
 
         public void Load(string id)
         {

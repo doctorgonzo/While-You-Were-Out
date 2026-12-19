@@ -5,10 +5,10 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32 }
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128 }
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
@@ -48,6 +48,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>Seconds it takes to crack a safe.</summary>
         public const float CrackTime = 6f;
 
+        /// <summary>Seconds it takes to saw through a wall.</summary>
+        public const float SawTime = 5f;
+
+        /// <summary>How far a brick goes.</summary>
+        public const float ThrowReach = 9.5f;
+
         public const float EyeHeight = 1.65f;
 
         /// <summary>How much of a live tile's rim is safe, so a landing that looks clear is clear.</summary>
@@ -60,7 +66,10 @@ namespace WhileYouWereOut.Rules
         public readonly EntityInfo[] Entities;
         public readonly EntityState[] States;
         public readonly List<LogLine> Log = new List<LogLine>();
-        public readonly List<Edge> Doors, Windows;
+        public readonly List<Edge> Doors, Windows, Walls;
+
+        /// <summary>What's left on the burglar's belt, apart from the crowbar.</summary>
+        public readonly Dictionary<string, int> Tools = new Dictionary<string, int>();
 
         public float Time { get; private set; }
 
@@ -98,6 +107,7 @@ namespace WhileYouWereOut.Rules
             _liveUntil = new float[house.Plates.Count];
             Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor || e.Kind == EdgeKind.Door).ToList();
             Windows = house.Edges.Where(e => e.Kind == EdgeKind.Window).ToList();
+            Walls = house.Edges.Where(e => e.Kind == EdgeKind.Wall).ToList();
 
             var infos = new List<EntityInfo>();
             var states = new List<EntityState>();
@@ -117,6 +127,8 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < house.Cameras.Count; i++) Add(EntityKind.Camera, i, house.Cameras[i].Position);
             for (int i = 0; i < house.Loot.Count; i++)
                 if (house.Loot[i].IsSafe) Add(EntityKind.SafeDoor, i, house.Loot[i].Position + Vector3.UnitY * 0.25f);
+            // Walls go last, so that everything on tapes from before there were saws keeps its number.
+            for (int i = 0; i < Walls.Count; i++) Add(EntityKind.Wall, i, Walls[i].Center + Vector3.UnitY);
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -236,6 +248,78 @@ namespace WhileYouWereOut.Rules
             Set(EntityKind.Window, window, 1);
             Write("Window broken");
             Did?.Invoke($"window {window}");
+            return true;
+        }
+
+        bool UseUp(string tool)
+        {
+            if (Over || !CanSwing || Toolbelt.Count(Tools, tool) == 0) return false;
+            Toolbelt.Add(Tools, tool, -1);
+            return true;
+        }
+
+        /// <summary>
+        /// Throws a brick at a window, a camera or a pressure plate. Anything else it could hit is the robber, which
+        /// stands for nothing in particular. Either way the brick is gone.
+        /// </summary>
+        public bool TryThrow(EntityKind kind, int index)
+        {
+            if (Over || !Has(kind, index)) return false;
+            bool hits = kind == EntityKind.Window || kind == EntityKind.Plate || kind == EntityKind.Camera && House.Cameras[index].Smashable;
+            if (!hits && kind != EntityKind.Robber) return false;
+            if (hits && !InReach(kind, index, ThrowReach) || !UseUp(Toolbelt.Brick)) return false;
+            if (kind == EntityKind.Plate)
+            {
+                Press(index);
+                _liveUntil[index] = Time + LiveSeconds;
+            }
+            else if (hits && StateOf(kind, index) == 0)
+            {
+                Set(kind, index, 1);
+                Write(kind == EntityKind.Window ? "Window broken" : $"Lost signal: {House.Cameras[index].Name} camera");
+            }
+            Did?.Invoke($"throw {(int)kind} {index}");
+            return true;
+        }
+
+        /// <summary>Which wall this point is on the face of, or -1.</summary>
+        public int WallAt(Vector3 p)
+        {
+            for (int i = 0; i < Walls.Count; i++)
+            {
+                var off = p - Walls[i].Center;
+                if (off.Y > 0 && off.Y < HouseLayout.StoryHeight && Math.Abs(Walls[i].AlongX ? off.X : off.Z) <= 0.5f && Math.Abs(Walls[i].AlongX ? off.Z : off.X) < 0.2f) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>What stops a saw from going through this wall, or null if nothing does.</summary>
+        public string WhyNotSaw(int wall)
+        {
+            var edge = Walls[wall];
+            if (!House.Rooms.Contains(edge.Front) || !House.Rooms.Contains(edge.Back)) return "Outside walls are too thick";
+            bool IsOn(Vector3 p, float wide)
+            {
+                var off = p - edge.Center;
+                return off.Y > -0.1f && off.Y < HouseLayout.StoryHeight && Math.Abs(edge.AlongX ? off.X : off.Z) < 0.45f + wide / 2 && Math.Abs(edge.AlongX ? off.Z : off.X) < 0.25f;
+            }
+            bool hung = House.HasAlarmPanel && IsOn(House.AlarmPanel, 0.2f) || House.Cameras.Any(c => IsOn(c.Mount, 0.1f)) ||
+                House.Furniture.Any(f => Catalog.Find(f.Id) is { OnWall: true } && IsOn(f.Position, f.Box.X));
+            for (int i = 0; i < House.Loot.Count && !hung; i++)
+                hung = House.Loot[i].OnWall && StateOf(EntityKind.Loot, i) == LootState.Loose && IsOn(States[Id(EntityKind.Loot, i)].Position, House.Loot[i].Box.X);
+            return hung ? "Something's hanging there" : null;
+        }
+
+        public bool CanSaw(int wall) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Saw) > 0 && StateOf(EntityKind.Wall, wall) == 0 && InReach(EntityKind.Wall, wall) && WhyNotSaw(wall) == null;
+
+        /// <summary>Opens up a wall, which takes the saw with it.</summary>
+        public bool TrySaw(int wall)
+        {
+            if (!CanSaw(wall) || !UseUp(Toolbelt.Saw)) return false;
+            Set(EntityKind.Wall, wall, 1);
+            Write("Something came through a wall");
+            Did?.Invoke($"saw {wall}");
             return true;
         }
 
@@ -366,6 +450,11 @@ namespace WhileYouWereOut.Rules
             _checked.UnionWith(loot);
         }
 
+        public void CorrectSawn(ICollection<int> walls)
+        {
+            for (int i = 0; i < Walls.Count; i++) Set(EntityKind.Wall, i, walls.Contains(i) ? 1 : 0);
+        }
+
         public void End(Outcome outcome, string cause)
         {
             Outcome = outcome;
@@ -445,10 +534,10 @@ namespace WhileYouWereOut.Rules
 
         public bool IsInReach(EntityKind kind, int index) => InReach(kind, index);
 
-        bool InReach(EntityKind kind, int index)
+        bool InReach(EntityKind kind, int index, float reach = Reach)
         {
             var eye = States[0].Position + Vector3.UnitY * EyeHeight;
-            return (States[Id(kind, index)].Position - eye).Length() <= Reach;
+            return (States[Id(kind, index)].Position - eye).Length() <= reach;
         }
 
         void Set(EntityKind kind, int index, int state) => States[Id(kind, index)].State = state;

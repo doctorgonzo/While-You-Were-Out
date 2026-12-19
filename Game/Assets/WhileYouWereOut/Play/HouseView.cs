@@ -46,6 +46,7 @@ namespace WhileYouWereOut.Play
 
         HouseLayout _house;
         Item[] _items;
+        readonly Dictionary<(int, int, int, bool), Transform> _walls = new Dictionary<(int, int, int, bool), Transform>();
         EntityState[] _now; // what each thing was last shown as
         BreakIn _ids;
         Material _electricOff, _electricOn;
@@ -103,7 +104,7 @@ namespace WhileYouWereOut.Play
         {
             Robber.gameObject.SetActive(false);
             for (int id = 1; id < _items.Length; id++)
-                if (!Shown(HouseLayout.StoryOf(_items[id].Body.localPosition.y))) _items[id].Body.gameObject.SetActive(false);
+                if (_items[id].Info.Kind != EntityKind.Wall && !Shown(HouseLayout.StoryOf(_items[id].Body.localPosition.y))) _items[id].Body.gameObject.SetActive(false);
         }
 
         /// <summary>A copy of a model to show where it would go, with nothing to bump into.</summary>
@@ -371,6 +372,24 @@ namespace WhileYouWereOut.Play
             return root;
         }
 
+        /// <summary>The police have been, and crossed the front door off.</summary>
+        public void TapeOff()
+        {
+            if (!_house.TryGetFrontDoor(out var door, out var outward)) return;
+            var at = new GameObject("Police tape").transform;
+            at.SetParent(transform, false);
+            at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.16f, Quaternion.LookRotation(-outward.ToUnity()));
+            var yellow = new Color(1, 0.8f, 0.05f);
+            foreach (var (height, tilt) in new[] { (0.95f, 14f), (1.25f, -18f), (1.65f, 6f) })
+            {
+                var strip = new GameObject("Strip").transform;
+                strip.SetParent(at, false);
+                strip.SetLocalPositionAndRotation(new Vector3(0, height, height * -0.005f), Quaternion.Euler(0, 0, tilt));
+                Look.Box("Tape", strip, Vector3.zero, new Vector3(1.15f, 0.085f, 0.004f), yellow, collides: false);
+                StreetSign.Write(strip, "Police line", 0.06f, 0.95f, 0.05f, Color.black, (Vector3.back, 0));
+            }
+        }
+
         /// <summary>Puts brass numbers on the wall beside the front door.</summary>
         public void ShowNumber(int number)
         {
@@ -501,6 +520,7 @@ namespace WhileYouWereOut.Play
             foreach (var edge in _house.Edges.Where(e => Shown(e.Y)))
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
+                if (edge.Kind == EdgeKind.Wall) _walls[(edge.X, edge.Z, edge.Y, edge.AlongX)] = piece;
                 // Outside walls are plain on the inside, and turned so the siding or brick faces out.
                 bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
                 var model = !outside || _house.Walls == WallStyle.Plain ? null :
@@ -723,6 +743,12 @@ namespace WhileYouWereOut.Play
         {
             var info = breakIn.Entities[id];
             var item = new Item { Info = info };
+            if (info.Kind == EntityKind.Wall)
+            {
+                var wall = breakIn.Walls[info.Index];
+                if (_walls.TryGetValue((wall.X, wall.Z, wall.Y, wall.AlongX), out var piece)) item.Body = piece;
+                return item;
+            }
             var root = new GameObject(info.Kind + " " + info.Index);
             bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor;
             root.transform.SetParent(loose ? _inside : transform, false);
@@ -961,6 +987,9 @@ namespace WhileYouWereOut.Play
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
                     if (item.Broken.activeSelf != (state.State == 1)) item.Broken.SetActive(state.State == 1);
                     break;
+                case EntityKind.Wall:
+                    ShowSawn(item, state.State == 1);
+                    break;
                 case EntityKind.Plate:
                     item.Body.localScale = new Vector3(1, state.State == 1 ? 0.3f : 1, 1);
                     break;
@@ -969,6 +998,36 @@ namespace WhileYouWereOut.Play
                         strip.sharedMaterial = state.State == 1 ? _electricOn : _electricOff;
                     break;
             }
+        }
+
+        /// <summary>A hole the size of a person, with rough edges. It's only made once somebody saws one.</summary>
+        void ShowSawn(Item item, bool sawn)
+        {
+            if (!item.Body || !sawn && !item.Broken) return;
+            if (!item.Broken)
+            {
+                item.Whole = new GameObject("Whole");
+                item.Whole.transform.SetParent(item.Body, false);
+                foreach (var part in item.Body.Cast<Transform>().Where(t => t != item.Whole.transform).ToList()) part.SetParent(item.Whole.transform, false);
+                item.Broken = new GameObject("Sawn");
+                var hole = item.Broken.transform;
+                hole.SetParent(item.Body, false);
+                var wood = new Color(0.78f, 0.6f, 0.38f);
+                const float side = (1 - OpeningWidth) / 2;
+                foreach (int x in new[] { -1, 1 })
+                {
+                    Look.Box("Wall", hole, new Vector3(x * (1 - side) / 2, Story / 2, 0), new Vector3(side, Story, Wall), WallColor);
+                    for (int i = 0; i < 7; i++) // it wasn't a careful job
+                        Look.Box("Edge", hole, new Vector3(x * (OpeningWidth / 2 - 0.008f), (i + 0.5f) * DoorTop / 7, 0), new Vector3(0.02f + i * 5 % 3 * 0.012f, DoorTop / 7, Wall * 0.96f), wood, collides: false);
+                }
+                Look.Box("Wall", hole, new Vector3(0, (DoorTop + Story) / 2, 0), new Vector3(OpeningWidth, Story - DoorTop, Wall), WallColor);
+                for (int i = 0; i < 5; i++)
+                    Look.Box("Edge", hole, new Vector3((i - 2) * OpeningWidth / 5, DoorTop - 0.01f, 0), new Vector3(OpeningWidth / 5, 0.02f + i * 3 % 4 * 0.014f, Wall * 0.96f), wood, collides: false);
+                foreach (int z in new[] { -1, 1 })
+                    Look.Box("Sawdust", hole, new Vector3(0.05f * z, 0.008f, z * 0.2f), new Vector3(0.55f, 0.012f, 0.22f), wood, collides: false);
+            }
+            if (item.Whole.activeSelf == sawn) item.Whole.SetActive(!sawn);
+            if (item.Broken.activeSelf != sawn) item.Broken.SetActive(sawn);
         }
 
         public void Show(EntityState[] states)

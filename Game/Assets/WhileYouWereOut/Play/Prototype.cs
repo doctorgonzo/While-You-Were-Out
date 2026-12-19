@@ -329,6 +329,7 @@ namespace WhileYouWereOut.Play
                     lot.House = job.house;
                     Street.Rebuild(lot);
                     lot.Job.StartHour = job.hour;
+                    Toolbelt.Read(job.tools, lot.Job.Tools);
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
@@ -372,7 +373,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        bool _askingToRob, _onPhone;
+        bool _askingToRob, _onScreen;
 
         void Notify(string notice)
         {
@@ -466,6 +467,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts the burglar outside the house that's been set up. With an id, the server follows along.</summary>
         void BeginPlaying(string id = null)
         {
+            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1", BreakIn.Tools); // on the house, when nobody's counting
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
@@ -488,7 +490,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             _paused = paused;
-            bool playing = !paused && !(Walker && Walker.Call) && Tapes == null && Builder == null && _ended < 0;
+            bool playing = !paused && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             Time.timeScale = paused && _job == null ? 0 : 1; // the server's clock doesn't stop
             AudioListener.pause = paused && _job == null;
@@ -554,10 +556,10 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             if (Walker)
             {
-                bool onPhone = Walker.Call;
-                if (_onPhone != onPhone)
+                bool onScreen = Walker.HasScreen;
+                if (_onScreen != onScreen)
                 {
-                    _onPhone = onPhone;
+                    _onScreen = onScreen;
                     SetPaused(false); // the phone needs the pointer
                 }
                 if (Walker.Wants == StreetPlayer.Wish.Build && !_goingHome)
@@ -710,11 +712,13 @@ namespace WhileYouWereOut.Play
         void DrawStreet(float w)
         {
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.CanRob || Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.CanRob || Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Label + (Walker.Nearby.Neighbor?.Taped == true ? ", taped off by the police" : ", nothing to rob yet"), 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (Walker.Call) return;
+            if (_home != null && Toolbelt.Describe(_home.Purse.Belt) is string packed) Gui.Text(new Rect(w - 628, _home.Purse.InVan > 0 ? 130 : 104, 600, 26), "On your belt: " + packed, 17, Gui.Dim, TextAnchor.UpperRight);
+            if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"Wanted: ${_home.Bounty:n0} for whoever stops you", 16, Gui.Bad);
+            if (Walker.HasScreen) return;
             if (Walker.Looking != null)
             {
                 Gui.Text(new Rect(0, 400, w, 30), Walker.Looking, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -729,6 +733,23 @@ namespace WhileYouWereOut.Play
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
             Gui.Text(new Rect(28, 60, 900, 26), "WASD move or drive    Shift run    Space jump    Ctrl crouch    E use    F headlamp    Esc pause", 16, ink);
+        }
+
+        /// <summary>What's on the belt, with the one in hand lit up. Just a crowbar isn't worth mentioning.</summary>
+        void DrawBelt(float w)
+        {
+            var belt = Player.Belt;
+            if (belt.Count < 2 || BreakIn.HasBothHandsFull) return;
+            const float wide = 104, apart = 8;
+            float x = w / 2 - (belt.Count * (wide + apart) - apart) / 2;
+            for (int i = 0; i < belt.Count; i++, x += wide + apart)
+            {
+                bool held = belt[i] == Player.Tool;
+                var area = new Rect(x, 664, wide, 34);
+                Gui.Fill(area, held ? Gui.Accent : new Color(0, 0, 0, 0.45f));
+                int count = Toolbelt.Count(BreakIn.Tools, belt[i]);
+                Gui.Text(area, $"{i + 1}  {Toolbelt.Find(belt[i])?.Name ?? "Crowbar"}" + (count > 1 ? " x" + count : ""), 15, held ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, held);
+            }
         }
 
         void DrawPlaying(float w)
@@ -755,6 +776,9 @@ namespace WhileYouWereOut.Play
             if (BreakIn.Proving)
                 Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);
 
+            if (!BreakIn.Proving) DrawBelt(w);
+            if (Player.ToolPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Player.ToolPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+
             float y = 676;
             var pocketed = BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).ToList();
             if (BreakIn.Held >= 0)
@@ -770,7 +794,7 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    F headlamp    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-3 or wheel switch tools    F headlamp    Esc pause", 16, ink);
         }
     }
 }

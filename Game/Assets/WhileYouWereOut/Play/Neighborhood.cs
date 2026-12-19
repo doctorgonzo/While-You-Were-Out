@@ -109,6 +109,7 @@ namespace WhileYouWereOut.Play
                 sign.SetLocalPositionAndRotation(new Vector3(door + (door < HouseLayout.LotSize / 2f ? 2.5f : -2.5f), -0.03f, -1.4f), Quaternion.Euler(0, 180, 0));
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
+            if (lot.Neighbor != null && lot.Neighbor.Taped) lot.View.TapeOff();
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);

@@ -26,6 +26,8 @@
   Annoying and stupid, but easy, and they get your money back.
 - Stolen goods go to your own storage unit, which is a real place on the street that you drive to. You sell them from
   there, over the phone. Other people can see you go in.
+- Your tools live there too. Before a job, you pick what goes on your belt. What stays on the bench is safe, and
+  what's on the belt goes to the homeowner if you die. The crowbar is free and always with you.
 - Nothing stops second accounts for now. That gets settled before strangers arrive (0.8).
 - Tapes show only what your cameras saw. Two things make sure you always learn something:
   - Every house has one free camera on the front door that can't be smashed.
@@ -85,10 +87,12 @@ Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
 Nothing below is decided.
 
 ### 1. The details of dying
-Proposed:
+Built, with numbers that are guesses:
 
-- The homeowner gets your tools, plus a bounty that grows with how much you have stolen.
-- You are locked out of that house for a while, so nobody can beat a trap by dying at it repeatedly.
+- The homeowner gets your tools, plus a bounty that grows with how much you have stolen from real people: 20% of it, up to
+  $2,000, and once a day for each house.
+- You are locked out of that house until the next day, so nobody can beat a trap by dying at it repeatedly.
+- A house that loses half of what it's worth within a day is taped off by the police until its owner comes home, or for 24 hours.
 - Tools cost enough that losing a full kit hurts.
 - Dying while testing your own house costs nothing.
 

@@ -10,19 +10,20 @@ namespace WhileYouWereOut.Play
     /// <summary>On the phone with the man who buys things and never gives his name.</summary>
     public sealed class FenceCall : MonoBehaviour
     {
-        const int Rows = 13, GoodSale = 200;
-        const float RowHeight = 30, DialTime = 1.2f, RingTime = 3;
+        const int Rows = 12, GoodSale = 200;
+        const float Top = 200, ToolRow = 64, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
             Empty = { "You called me with nothing? Nothing?", "Call me when you've got something.", "I don't do small talk." },
             Cheap = { "That's garbage, but it's my kind of garbage.", "For that? Fine. I'm being nice.", "My mother has one of those. Hers works.", "Leave it by the door." },
-            Good = { "Now we're talking.", "Very nice. I never saw it.", "Somebody's going to miss that. Not my problem.", "Pleasure. Don't write anything down." };
+            Good = { "Now we're talking.", "Very nice. I never saw it.", "Somebody's going to miss that. Not my problem.", "Pleasure. Don't write anything down." },
+            Supplies = { "It's on your bench. Don't ask how.", "Never been used. Not by anyone you know.", "You didn't get that from me.", "Careful with that. Or don't be." };
 
         struct Button
         {
             public Rect Area;
             public string Label;
-            public bool Faded;
+            public bool Faded, Lit;
             public Action Press;
         }
 
@@ -32,7 +33,7 @@ namespace WhileYouWereOut.Play
         string _line = "";
         float _began;
         int _scroll, _pausedOn = -9, _made;
-        bool _busy, _answered, _bad, _rang;
+        bool _busy, _answered, _bad, _rang, _buying;
 
         public bool Done { get; private set; }
 
@@ -78,6 +79,29 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        async void Buy(Tool tool)
+        {
+            if (_busy) return;
+            _busy = true;
+            try
+            {
+                await _home.MoveMoney("buy", tool.Id, 1);
+                if (!this) return;
+                _made -= tool.Price;
+                Say(Any(Supplies));
+                Sounds.PlayFlat("cash_register");
+                _sold();
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. Can't reach the server.", true);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
         void HangUp()
         {
             Sounds.PlayFlat("phone_hangup");
@@ -101,6 +125,7 @@ namespace WhileYouWereOut.Play
             if (!_answered && since > DialTime + RingTime)
             {
                 _answered = true;
+                _buying = _home.Purse.Storage.Count == 0;
                 Say(Any(_home.Purse.Storage.Count == 0 ? Empty : Hello));
             }
             LayOut();
@@ -127,7 +152,18 @@ namespace WhileYouWereOut.Play
             _buttons.Clear();
             _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 70, 640, 140, 28), Label = "Hang up", Press = HangUp });
             if (!_answered) return;
-            float row = 190;
+            _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 146, 152, 140, 28), Label = "Sell", Press = () => _buying = false, Lit = !_buying });
+            _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 + 6, 152, 140, 28), Label = "Buy tools", Press = () => _buying = true, Lit = _buying });
+            float row = Top;
+            if (_buying)
+            {
+                foreach (var tool in Toolbelt.All)
+                {
+                    _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = () => Buy(tool), Faded = _busy || tool.Price > _home.Purse.Cash || Toolbelt.Count(_home.Purse.Bench, tool.Id) >= Toolbelt.MostOwned });
+                    row += ToolRow;
+                }
+                return;
+            }
             foreach (var (id, count) in Offers())
             {
                 _buttons.Add(new Button { Area = new Rect(Left + 370, row, 70, 26), Label = "Sell 1", Press = () => Sell(id, 1), Faded = _busy });
@@ -146,21 +182,32 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(0, 84, w, 34), line, 22, _bad ? Gui.Bad : _answered ? Gui.Ink : Gui.Dim, TextAnchor.MiddleCenter, true);
             if (_answered)
             {
-                Gui.Text(new Rect(0, 124, w, 26), $"${_home.Purse.Cash:n0}" + (_made > 0 ? $"     ${_made:n0} from this call" : ""), 17, Gui.Accent, TextAnchor.MiddleCenter, true);
-                float row = 190;
-                foreach (var (id, count) in Offers())
+                Gui.Text(new Rect(0, 124, w, 26), $"${_home.Purse.Cash:n0}" + (_made > 0 ? $"     ${_made:n0} from this call" : _made < 0 ? $"     ${-_made:n0} spent on this call" : ""), 17, Gui.Accent, TextAnchor.MiddleCenter, true);
+                float row = Top;
+                if (_buying)
+                {
+                    foreach (var tool in Toolbelt.All)
+                    {
+                        int have = Toolbelt.Count(_home.Purse.Bench, tool.Id) + Toolbelt.Count(_home.Purse.Belt, tool.Id);
+                        Gui.Text(new Rect(x, row, 300, 26), tool.Name + (have > 0 ? $"   (you have {have})" : ""), 17, Gui.Ink, TextAnchor.MiddleLeft);
+                        Gui.Text(new Rect(x, row + 24, 400, 22), tool.Blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
+                        Gui.Text(new Rect(x + 340, row + 6, 92, 28), $"${tool.Price:n0}", 17, Gui.Accent, TextAnchor.MiddleRight);
+                        row += ToolRow;
+                    }
+                }
+                else foreach (var (id, count) in Offers())
                 {
                     Gui.Text(new Rect(x, row, 220, 26), $"{count} x {Shop.NameOf(id)}", 17, Gui.Ink, TextAnchor.MiddleLeft);
                     Gui.Text(new Rect(x + 220, row, 136, 26), $"${Shop.WorthOf(id):n0} each", 15, Gui.Dim, TextAnchor.MiddleRight);
                     row += RowHeight;
                 }
-                if (_home.Purse.Storage.Count > Rows) Gui.Text(new Rect(0, row + 6, w, 24), $"{_home.Purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim, TextAnchor.MiddleCenter);
+                if (!_buying && _home.Purse.Storage.Count > Rows) Gui.Text(new Rect(0, row + 6, w, 24), $"{_home.Purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim, TextAnchor.MiddleCenter);
             }
             foreach (var b in _buttons)
             {
                 bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
-                Gui.Fill(b.Area, over ? Gui.Accent : new Color(1, 1, 1, b.Faded ? 0.04f : 0.12f));
-                Gui.Text(b.Area, b.Label, 14, over ? Color.black : b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, over);
+                Gui.Fill(b.Area, over || b.Lit ? Gui.Accent : new Color(1, 1, 1, b.Faded ? 0.04f : 0.12f));
+                Gui.Text(b.Area, b.Label, 14, over || b.Lit ? Color.black : b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, over || b.Lit);
             }
         }
     }

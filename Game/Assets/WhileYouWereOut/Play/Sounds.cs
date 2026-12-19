@@ -110,14 +110,16 @@ namespace WhileYouWereOut.Play
             {
                 "step_wood" or "step_grass" or "step_path" or "window_climb" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),
                 "land" => Make(name, 0.25f, noise: 0.9f, tone: 60, fade: 18, smooth: 0.9f),
-                "thud" or "pit_fall" or "storage_drop" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
+                "thud" or "pit_fall" or "storage_drop" or "brick_hit" or "saw_through" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
                 "take" => Make(name, 0.16f, noise: 0.15f, tone: 620, fade: 24, smooth: 0.5f),
                 "door_open" or "door_close" or "van_door" or "vault_open" or "storage_door_up" or "storage_door_down" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
-                "swing" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
+                "swing" or "brick_throw" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
                 "clank" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
                 "smash_glass" or "smash_camera" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
                 "plate_click" or "phone_pickup" or "phone_hangup" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
                 "zap" => Make(name, 0.9f, noise: 0.9f, tone: 110, fade: 3, smooth: 0.1f),
+                "tool_switch" => Make(name, 0.14f, noise: 0.6f, tone: 0, fade: 26, smooth: 0.75f),
+                "saw_cutting" => Make(name, 0.45f, noise: 0.8f, tone: 0, fade: 5, smooth: 0.35f),
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
                 _ => null,
             };

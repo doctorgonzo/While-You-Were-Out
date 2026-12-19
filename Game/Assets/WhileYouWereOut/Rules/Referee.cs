@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Rules
 
         readonly Solids _solids;
         readonly TapeDeck _deck;
-        readonly float[] _reachedAt;
+        readonly float[] _reachedAt, _byWallAt;
         float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
         int _climbing = -1;
 
@@ -29,14 +29,16 @@ namespace WhileYouWereOut.Rules
         /// <summary>How many times something impossible was reported.</summary>
         public int Refusals { get; private set; }
 
-        public Referee(HouseLayout house, bool proving, float startHour)
+        public Referee(HouseLayout house, bool proving, float startHour, string tools = "")
         {
             if (!proving) house.FillSafes(Catalog.EmptySlot);
             Job = new BreakIn(house, proving) { StartHour = startHour };
+            Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
             _solids = new Solids(Job);
             _deck = new TapeDeck(Job, _solids);
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
+            _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
             _airFrom = house.Start.Y;
         }
 
@@ -71,8 +73,10 @@ namespace WhileYouWereOut.Rules
                 // Whatever came after this was based on something that didn't happen.
                 Refusals++;
                 foreach (var (kind, index, id) in Job.Everything())
-                    if (id > 0 && !IsSecret(kind, index)) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+                    if (id > 0 && !IsSecret(kind, index) && kind != EntityKind.Wall) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
                 if (Job.Proving) reply.Append("checked ").Append(string.Join(" ", Enumerable.Range(0, Job.House.Loot.Count).Where(Job.HasChecked))).Append('\n');
+                reply.Append("sawn ").Append(string.Join(" ", Enumerable.Range(0, Job.Walls.Count).Where(i => Job.StateOf(EntityKind.Wall, i) == 1))).Append('\n');
+                reply.Append("tools ").Append(Toolbelt.Write(Job.Tools)).Append('\n');
                 reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
                 reply.Append("back ").Append(StateText.Write(Job.States[0])).Append('\n');
                 break;
@@ -107,6 +111,7 @@ namespace WhileYouWereOut.Rules
                 return dt > 0 && dt <= 0.3f && secondsLeft >= 0 &&
                     Move(dt, new Vector3(Number(2), Number(3), Number(4)), Number(5), Number(6), (RobberFlags)int.Parse(words[7]));
             }
+            int Whole(int i) => int.Parse(words[i]);
             int index = words.Length == 2 ? int.Parse(words[1]) : 0;
             switch (words[0])
             {
@@ -115,6 +120,12 @@ namespace WhileYouWereOut.Rules
                 case "camera": return CanTouch(EntityKind.Camera, index) && Job.TrySmashCamera(index);
                 case "check": return CanTouch(EntityKind.Loot, index) && Job.TryCheck(index);
                 case "take": return CanTouch(EntityKind.Loot, index) && WaitedFor(index, Job.House.Loot[index].HoldSeconds) && Take(index, reply);
+                case "throw":
+                    var kind = (EntityKind)Whole(1);
+                    return (kind == EntityKind.Robber || CanTouch(kind, Whole(2), true)) && Job.TryThrow(kind, Whole(2));
+                case "saw":
+                    if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < BreakIn.SawTime * 0.9f) return false;
+                    return Job.TrySaw(index);
                 case "climb":
                     if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;
                     _climbing = index;
@@ -183,7 +194,9 @@ namespace WhileYouWereOut.Rules
             }
             else if ((_hover += dt) > HoverTime) y = Math.Max(support, y - 2);
 
-            const RobberFlags theirs = RobberFlags.Crouched | RobberFlags.Light | RobberFlags.Swinging;
+            var theirs = RobberFlags.Crouched | RobberFlags.Light | RobberFlags.Swinging;
+            foreach (var tool in Toolbelt.All)
+                if (Toolbelt.Count(Job.Tools, tool.Id) > 0) theirs |= tool.Flag;
             Job.MoveRobber(new Vector3(to.X, y, to.Z), yaw, pitch, flags & theirs | (air || _climbing >= 0 ? RobberFlags.Airborne : 0), dt);
             for (int i = 0; i < _reachedAt.Length; i++)
             {
@@ -192,6 +205,11 @@ namespace WhileYouWereOut.Rules
                 if (!Job.IsInReach(EntityKind.Loot, i)) _reachedAt[i] = -1;
                 else if (_reachedAt[i] < 0) _reachedAt[i] = Job.Time;
             }
+            for (int i = 0; i < _byWallAt.Length && Toolbelt.Count(Job.Tools, Toolbelt.Saw) > 0; i++)
+            {
+                if (!Job.IsInReach(EntityKind.Wall, i)) _byWallAt[i] = -1;
+                else if (_byWallAt[i] < 0) _byWallAt[i] = Job.Time;
+            }
             return Job.Over || Math.Abs(y - to.Y) < 0.5f;
         }
 
@@ -199,7 +217,7 @@ namespace WhileYouWereOut.Rules
         bool WaitedFor(int loot, float seconds) => seconds <= 0 || _reachedAt[loot] >= 0 && Job.Time - _reachedAt[loot] >= seconds * 0.9f;
 
         /// <summary>True if there isn't a wall or a floor in the way of it.</summary>
-        bool CanTouch(EntityKind kind, int index)
+        bool CanTouch(EntityKind kind, int index, bool thrown = false)
         {
             if (!Job.Has(kind, index)) return false;
             if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe) index = Job.House.Loot.IndexOf(safe);
@@ -214,13 +232,19 @@ namespace WhileYouWereOut.Rules
                     foreach (float across in new[] { -1f, 0, 1 })
                         points.Add(at.Position + Vector3.UnitY * box.Y * up + side * across + ahead * (Job.House.Loot[index].OnWall ? 0.1f : 0));
             }
+            else if (kind == EntityKind.Window || kind == EntityKind.Wall || kind == EntityKind.Plate)
+            {
+                var edge = kind == EntityKind.Window ? Job.Windows[index] : kind == EntityKind.Wall ? Job.Walls[index] : default;
+                foreach (float along in new[] { -0.3f, 0.3f })
+                    points.Add(at.Position + (kind == EntityKind.Plate || edge.AlongX ? Vector3.UnitX : Vector3.UnitZ) * along);
+            }
             foreach (float eye in new[] { BreakIn.EyeHeight, 0.95f })
                 foreach (var point in points)
                 {
                     var from = Job.States[0].Position + Vector3.UnitY * eye;
                     var way = point - from;
                     float far = way.Length();
-                    if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true)) return true;
+                    if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true, thrown)) return true;
                 }
             return false;
         }

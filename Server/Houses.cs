@@ -9,7 +9,10 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Houses(Database database, Accounts accounts, Money money)
 {
-    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay);
+    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil)
+    {
+        public bool IsTaped => TapedUntil > Database.Now;
+    }
     readonly ConcurrentDictionary<long, (string live, string outside)> _outsides = new();
 
     /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
@@ -89,7 +92,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
         long? yard = YardOfTheMonth(rows);
         var lots = rows.Select(row => new
         {
-            yard = row.Account == yard,
+            yard = row.Account == yard, taped = row.IsTaped,
             row.Lot, row.Name, mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
@@ -136,6 +139,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
             var row = Rows("WHERE h.account = $account", ("$account", account)).First();
             string? house = Without(row.House);
             var wallet = money.Load(account);
+            wallet.TakeHit((row.Live == null ? 0 : HouseFile.Read(row.Live).Loot.Where(l => !l.InVault).Sum(l => l.Value)) + wallet.Purse.Vault, stolen.Sum(l => l.Value));
             wallet.Purse.Vault -= Math.Min(wallet.Purse.Vault, stolen.Where(l => l.InVault).Sum(l => l.Value));
             // If they've been rebuilding, what was stolen may be in storage by now. It's gone either way. And a
             // safe in the new version may have had other things in it, which weren't stolen.
@@ -182,12 +186,12 @@ public sealed class Houses(Database database, Accounts accounts, Money money)
     }
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
-        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, COALESCE(m.clean_day, 0) FROM houses h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
+        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, COALESCE(m.clean_day, 0), COALESCE(m.taped_until, 0) FROM houses h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
         {
             using var row = command.ExecuteReader();
             var rows = new List<Row>();
             while (row.Read())
-                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6)));
+                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6), row.GetInt64(7)));
             return rows;
         }, values);
 }

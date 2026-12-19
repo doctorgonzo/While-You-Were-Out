@@ -13,11 +13,22 @@ public sealed class Money(Database database, Accounts accounts)
     public sealed class Wallet
     {
         public readonly Purse Purse = new();
-        public int DebtDay, PayDay, ShiftDay, Shifts, CleanDay;
+        public int DebtDay, PayDay, ShiftDay, Shifts, CleanDay, Bounty, HitWorth, HitLost;
+        public long HitAt, TapedUntil;
         public string News = "";
 
         /// <summary>How many days it's been since anything was stolen, or since the house first went live.</summary>
         public int CleanDays => CleanDay == 0 ? 0 : Math.Max(0, Database.Today - CleanDay);
+
+        /// <summary>Counts what was just stolen. Losing too much in one go brings the police, who keep everyone else out for a while.</summary>
+        public void TakeHit(int worth, int lost)
+        {
+            if (Database.Now - HitAt > Shop.TapedHours * 3600) (HitAt, HitWorth, HitLost) = (Database.Now, worth, 0);
+            HitLost += lost;
+            if (HitLost * 100L < HitWorth * (long)Shop.TapedPercent) return;
+            TapedUntil = Database.Now + Shop.TapedHours * 3600;
+            Tell("You lost so much that the police taped off your house, and nobody could rob it again before you got home.");
+        }
 
         public void Tell(string news) => News = News == "" ? news : News + "    " + news;
     }
@@ -34,7 +45,7 @@ public sealed class Money(Database database, Accounts accounts)
     public Func<long, string?> LiveHouse = _ => null;
 
     // Filled in by Robberies, from what Walkers knows.
-    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false;
+    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, IsOnJob = _ => false;
 
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
@@ -50,7 +61,7 @@ public sealed class Money(Database database, Accounts accounts)
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
@@ -58,6 +69,9 @@ public sealed class Money(Database database, Accounts accounts)
             (w.Purse.Vault, w.Purse.Bank, w.Purse.Debt) = (row.GetInt32(0), row.GetInt32(1), row.GetInt32(2));
             w.Purse.ReadStorage(row.GetString(7));
             w.Purse.ReadVan(row.GetString(10));
+            Toolbelt.Read(row.GetString(11), w.Purse.Bench);
+            Toolbelt.Read(row.GetString(12), w.Purse.Belt);
+            (w.Bounty, w.HitWorth, w.HitLost, w.HitAt, w.TapedUntil) = (row.GetInt32(13), row.GetInt32(14), row.GetInt32(15), row.GetInt64(16), row.GetInt64(17));
             return w;
         }, ("$account", who));
         if (found == null)
@@ -74,16 +88,18 @@ public sealed class Money(Database database, Accounts accounts)
     }
 
     public void Save(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
-        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()));
+        ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()),
+        ("$bench", Toolbelt.Write(w.Purse.Bench)), ("$belt", Toolbelt.Write(w.Purse.Belt)),
+        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil));
 
     /// <summary>What the game gets to see of it.</summary>
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), shifts = DayJob.ShiftsADay - w.Shifts, news,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, shifts = DayJob.ShiftsADay - w.Shifts, news,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
@@ -157,10 +173,23 @@ public sealed class Money(Database database, Accounts accounts)
                     purse.Store(id, -given.Amount);
                     purse.Earn(Shop.WorthOf(id) * given.Amount);
                     break;
+                case "buy":
+                    if (!IsAtStorage(who.Id)) return Results.BadRequest("You buy tools from the phone in your storage unit.");
+                    if (Toolbelt.Find(given.Id) is not { } tool) return Results.BadRequest("He doesn't sell those.");
+                    if (Toolbelt.Count(purse.Bench, tool.Id) + (long)given.Amount > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
+                    if (tool.Price * given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
+                    purse.Pay(tool.Price * given.Amount);
+                    Toolbelt.Add(purse.Bench, tool.Id, given.Amount);
+                    break;
+                case "pack":
+                case "unpack":
+                    if (!IsAtStorage(who.Id) || IsOnJob(who.Id)) return Results.BadRequest("You pack for a job at the bench in your storage unit.");
+                    if (!purse.TryPack(given.Id!, given.What == "pack")) return Results.BadRequest("That doesn't fit.");
+                    break;
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What == "unload" ? "the van, into storage" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }
@@ -204,6 +233,77 @@ public sealed class Money(Database database, Accounts accounts)
     public int VaultOf(long who)
     {
         lock (database.Changing) return Load(who).Purse.Vault;
+    }
+
+    /// <summary>What they've packed for a job.</summary>
+    public string BeltOf(long who)
+    {
+        lock (database.Changing) return Toolbelt.Write(Load(who).Purse.Belt);
+    }
+
+    /// <summary>They got away, with whatever tools they didn't use.</summary>
+    public void ComeBack(long robber, Dictionary<string, int> left)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(robber);
+            w.Purse.Belt.Clear();
+            foreach (var tool in left) w.Purse.Belt[tool.Key] = tool.Value;
+            Save(robber, w);
+        }
+    }
+
+    /// <summary>They died in there. The homeowner keeps their tools and collects the bounty, and they can't try this house again today.</summary>
+    public void Caught(long robber, long? owner, int lot, Dictionary<string, int> left)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(robber);
+            if (left.Count > 0) w.Tell($"You lost {Toolbelt.Describe(left)}.");
+            w.Purse.Belt.Clear();
+            int bounty = owner == null ? 0 : w.Bounty;
+            if (bounty > 0) w.Tell($"The homeowner collected the ${bounty:n0} on your head.");
+            w.Bounty -= bounty;
+            Save(robber, w);
+            database.Run("INSERT OR REPLACE INTO locked_out VALUES ($account, $lot, $day)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today));
+            if (owner is not { } home || left.Count == 0 && bounty == 0) return;
+            var theirs = Load(home);
+            foreach (var tool in left) Toolbelt.Add(theirs.Purse.Bench, tool.Key, tool.Value);
+            theirs.Purse.Vault += bounty;
+            if (bounty > 0) theirs.Tell($"Your house stopped a wanted burglar. The ${bounty:n0} bounty is in your vault.");
+            if (left.Count > 0) theirs.Tell($"A burglar left {Toolbelt.Describe(left)} behind. It's on your bench at the storage lot.");
+            Save(home, theirs);
+            if (bounty > 0) Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
+        }
+    }
+
+    public bool IsLockedOut(long robber, int lot) => database.Run("SELECT COUNT(*) FROM locked_out WHERE account = $account AND lot = $lot AND day = $day",
+        c => (long)c.ExecuteScalar()!, ("$account", robber), ("$lot", lot), ("$day", Database.Today)) > 0;
+
+    /// <summary>Stealing from real people puts a price on your head. It only goes up once a day for each house.</summary>
+    public void RaiseBounty(long robber, int lot, int stolen)
+    {
+        lock (database.Changing)
+        {
+            if (IsCleanedOut(robber, lot)) return;
+            CleanOut(robber, lot);
+            var w = Load(robber);
+            w.Bounty = Math.Min(Shop.MostBounty, w.Bounty + stolen * Shop.BountyPercent / 100);
+            if (w.Bounty > 0) w.Tell($"There's a ${w.Bounty:n0} bounty on you. Whoever's house stops you gets it.");
+            Save(robber, w);
+        }
+    }
+
+    /// <summary>Coming home takes the police tape down, and starts the count again.</summary>
+    public void TakeTapeDown(long who)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            if (w.HitAt == 0 && w.TapedUntil == 0) return;
+            w.HitAt = w.TapedUntil = 0;
+            Save(who, w);
+        }
     }
 
     /// <summary>The burglar made it home. The goods stay in their van until it's unloaded at the storage lot.</summary>

@@ -18,13 +18,13 @@ namespace WhileYouWereOut.Play
         const int MostOfEach = 4, PiecesToABox = 25, MostBoxes = 6;
 
         static readonly float[] Boards = { 0.12f, 0.68f, 1.24f, 1.8f };
-        static readonly (float side, float z)[] Shelves = { (-1, 1.9f), (1, 1.9f), (-1, -0.3f), (1, -0.3f) };
+        static readonly (float side, float z)[] Shelves = { (-1, 1.9f), (1, 1.9f), (1, -0.3f) };
         static readonly Color Orange = new Color(0.85f, 0.36f, 0.08f), Steel = new Color(0.45f, 0.47f, 0.5f), Concrete = new Color(0.42f, 0.42f, 0.4f),
             Cardboard = new Color(0.6f, 0.45f, 0.28f), Block = new Color(0.55f, 0.54f, 0.5f);
 
         readonly List<Transform> _doors = new List<Transform>();
         readonly List<Light> _lamps = new List<Light>();
-        Transform _room, _things;
+        Transform _room, _things, _bench;
         Light _bulb;
         int _mine;
 
@@ -35,6 +35,8 @@ namespace WhileYouWereOut.Play
         public Vector3 Outside => transform.localPosition + new Vector3(DoorX(_mine), 0, FrontAt - 1.2f);
         public Vector3 Inside => transform.localPosition + _room.localPosition + new Vector3(0, 0.02f, -RoomHalfDepth + 0.9f);
         public Vector3 Phone => _room.position + new Vector3(RoomHalfWidth - 0.1f, 1.45f, -RoomHalfDepth + 0.9f);
+        public Vector3 Bench => _bench.position + Vector3.up * BenchHeight;
+        const float BenchHeight = 0.9f, BenchDepth = 0.6f;
         public bool IsOpening { get; private set; }
 
         /// <summary>At is the middle of the lot, along the road.</summary>
@@ -159,6 +161,20 @@ namespace WhileYouWereOut.Play
                 Look.Box("Solid", shelf, Vector3.up, new Vector3(ShelfWidth, 2, ShelfDepth), Steel, Layers.Glass).GetComponent<Renderer>().enabled = false;
             }
 
+            // The workbench, with a board over it to hang the saws on.
+            _bench = new GameObject("Workbench").transform;
+            _bench.SetParent(_room, false);
+            _bench.SetLocalPositionAndRotation(new Vector3(-(w - BenchDepth / 2 - 0.05f), 0, -0.35f), FromWall(-1));
+            var plank = new Color(0.5f, 0.36f, 0.22f);
+            Box("Top", _bench, new Vector3(0, BenchHeight - 0.04f, 0), new Vector3(1.8f, 0.08f, BenchDepth), plank);
+            Box("Low shelf", _bench, new Vector3(0, 0.25f, 0), new Vector3(1.7f, 0.04f, BenchDepth - 0.1f), plank * 0.8f);
+            foreach (int x in new[] { -1, 1 })
+                foreach (int deep in new[] { -1, 1 })
+                    Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
+            Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + 0.01f), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
+            foreach (float x in new[] { -0.6f, 0.6f }) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
+            Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
+
             var phone = new GameObject("Payphone").transform;
             phone.SetParent(_room, false);
             phone.position = Phone;
@@ -225,6 +241,8 @@ namespace WhileYouWereOut.Play
                 }
             }
 
+            LayOutTools(purse);
+
             // Walls, floors and the rest come flat-packed.
             for (int i = 0; i < Mathf.Min(MostBoxes, (pieces + PiecesToABox - 1) / PiecesToABox); i++)
             {
@@ -233,6 +251,31 @@ namespace WhileYouWereOut.Play
                 Box("Tape", box, new Vector3(0, 0.395f, 0), new Vector3(0.5f, 0.005f, 0.06f), Cardboard * 1.3f, false);
             }
             Physics.SyncTransforms();
+        }
+
+        /// <summary>What's staying lies at the back of the bench or hangs over it. What's coming along is lined up in front.</summary>
+        void LayOutTools(Purse purse)
+        {
+            void Put(string id, Vector3 at, Quaternion turn)
+            {
+                var spot = new GameObject("Tool").transform;
+                spot.SetParent(_things, false);
+                spot.SetPositionAndRotation(_bench.TransformPoint(at), _bench.rotation * turn);
+                foreach (var part in RobberBody.AddTool(id, spot).GetComponentsInChildren<Transform>()) part.gameObject.layer = 0;
+            }
+            int spare = Toolbelt.Count(purse.Bench, Toolbelt.Brick);
+            for (int i = 0; i < spare; i++) // stacked four wide
+                Put(Toolbelt.Brick, new Vector3(-0.72f + i % 4 * 0.235f, BenchHeight + 0.035f + i / 4 * 0.068f, -0.2f), Quaternion.Euler(0, i * 37 % 7 - 3, 0));
+            for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Saw), 6); i++)
+                Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + 0.05f), Quaternion.identity);
+
+            float along = -0.75f;
+            Put(Toolbelt.Crowbar, new Vector3(along + 0.35f, BenchHeight + 0.02f, 0.2f), Quaternion.Euler(0, 0, 90));
+            along += 0.95f;
+            for (int i = 0; i < Toolbelt.Count(purse.Belt, Toolbelt.Brick); i++)
+                Put(Toolbelt.Brick, new Vector3(along + i % 3 * 0.13f, BenchHeight + 0.035f + i / 3 * 0.068f, 0.18f), Quaternion.Euler(0, 90, 0));
+            for (int i = 0; i < Toolbelt.Count(purse.Belt, Toolbelt.Saw); i++)
+                Put(Toolbelt.Saw, new Vector3(0.85f, BenchHeight + 0.015f + i * 0.03f, 0.02f + i * 0.04f), Quaternion.Euler(90, 0, 0));
         }
 
         Transform AddThing(string id, int count, Vector3 at, Quaternion turn)

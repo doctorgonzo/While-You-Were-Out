@@ -54,6 +54,7 @@ public sealed class Robberies : BackgroundService
         walkers.IsBusy = account => IsHome(account) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsBeingRobbed = IsBeingRobbed;
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
+        money.IsOnJob = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsHome = IsHome;
     }
 
@@ -82,6 +83,7 @@ public sealed class Robberies : BackgroundService
             {
                 _home[who.Id] = DateTime.UtcNow;
                 _walkers.WentIn(who.Id);
+                if (!was) _money.TakeTapeDown(who.Id);
             }
             else _home.TryRemove(who.Id, out _);
             if (was != IsHome(who.Id)) Terminal.Say("HOUSE", $"{Terminal.Name(who)} {(was ? "went out" : "is home")}");
@@ -107,6 +109,8 @@ public sealed class Robberies : BackgroundService
             if (row is { Live: null }) return No("There's nothing there to rob.");
             if (row != null && IsHome(row.Account)) return No("Someone's home.");
             if (row != null && IsBeingRobbed(row.Account)) return No("Someone else is already in there.");
+            if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
+            if (_money.IsLockedOut(who.Id, lot)) return No("You died in there today. They'll be watching for you until tomorrow.");
             if (row == null && _money.IsCleanedOut(who.Id, lot)) return No("You cleaned this place out. Give them until tomorrow.");
             return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false);
         }
@@ -127,15 +131,16 @@ public sealed class Robberies : BackgroundService
         var layout = HouseFile.Read(house);
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
+        string tools = proving ? "" : _money.BeltOf(who.Id);
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour),
+            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour, tools),
         };
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
             : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}", Shade.Loud);
-        return Results.Ok(new { job.Id, hour, house = job.Referee.HouseForBurglar() });
+        return Results.Ok(new { job.Id, hour, tools, house = job.Referee.HouseForBurglar() });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -216,12 +221,15 @@ public sealed class Robberies : BackgroundService
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
         if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen);
         else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
+        if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
+        else if (theirDoing) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);
         if (job.Owner is not { } owner)
         {
             if (stolen.Count > 0) _money.CleanOut(job.Robber, job.Lot);
             return;
         }
 
+        if (stolen.Count > 0) _money.RaiseBounty(job.Robber, job.Lot, stolen.Sum(l => l.Value));
         _houses.Lose(owner, stolen);
         byte[] tapes = Squeeze(Tape.Write(job.Referee.Tapes)), reports = Squeeze(job.Reports.ToString());
         Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");

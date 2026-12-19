@@ -47,6 +47,10 @@ namespace WhileYouWereOut.Play
 
         public bool InUnit { get; private set; }
         public FenceCall Call { get; private set; }
+        public PackingScreen Packing { get; private set; }
+
+        /// <summary>Something on screen needs the pointer.</summary>
+        public bool HasScreen => Call || Packing;
         public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
 
         /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
@@ -194,6 +198,12 @@ namespace WhileYouWereOut.Play
                 Destroy(Call.gameObject);
                 Call = null;
             }
+            if (Packing)
+            {
+                if (!Packing.Done) return;
+                Destroy(Packing.gameObject);
+                Packing = null;
+            }
             if (Driving) Drive(input, dt);
             else Walk(input, dt);
         }
@@ -290,6 +300,12 @@ namespace WhileYouWereOut.Play
             {
                 Prompt = "Call the man";
                 if (input.Use) Call = FenceCall.Open(Home, () => storage.Stock(Home.Purse));
+                return;
+            }
+            if (Vector3.ProjectOnPlane(here - storage.Bench, Vector3.up).magnitude < 1.7f && Vector3.Angle(Eyes.transform.forward, storage.Bench - Eyes.transform.position) < 40)
+            {
+                Prompt = "Pack for a job";
+                if (input.Use) Packing = PackingScreen.Open(Home, () => storage.Stock(Home.Purse));
                 return;
             }
             if (Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, 5, 1 << Layers.Solid | 1 << Layers.Touchable) &&

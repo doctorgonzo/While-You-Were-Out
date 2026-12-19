@@ -57,7 +57,8 @@ What makes it hurt.
 - A storage lot on the street, with a unit of your own. You bring stolen goods there in your van, walk around in it, and
   sell to a fence over the phone.
 - A toolbelt, for switching between what you've brought. The headlamp isn't on it.
-- Tools as things you buy and lose: crowbar, saw, brick, and whatever else 0.5 needs.
+- Tools as things you buy and lose: crowbar, saw, brick, and whatever else 0.5 needs. They're kept at your storage unit,
+  where you pick what to bring on each job. What you leave there is safe.
 - A way back for someone who is broke, that a second account can't farm.
 - Insurance against one bad night: how much a single burglar can take before the house gets a break.
 
@@ -79,6 +80,8 @@ What the first game never had.
 
 - Case a house from outside, with the owner home or not: windows, photos, the drone.
 - The owner sees who is out there, and can close the blinds or turn on the sprinklers.
+- Police response time: each street, or part of one, has an average. Casing a house first gets you more time. If you're
+  still around when it runs out, you're busted.
 - Come home mid-robbery, and watch your cameras live from outside.
 - Fences, gates and hedges, if they aren't in already. See who robbed you, and hold a grudge.
 - Run your own server for your friends: one download, with sign-in that works without any setup.
@@ -155,6 +158,8 @@ you can walk around, with no list of houses (0.3). People can run their own serv
 | 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
 | 0.5 | The final trap and tool list | I'll draft it, you pick |
 | 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
+| 0.6 | When does the police clock start? | **When the alarm trips**, or when you pull up |
+| 0.6 | What does getting busted cost? | Your belt, your loot and a fine, or the same as dying |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
 | 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
 | 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |

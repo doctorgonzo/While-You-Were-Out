@@ -32,6 +32,7 @@ namespace WhileYouWereOut.Rules
             foreach (var e in house.Edges) _edges[(e.X, e.Z, e.Y, e.AlongX)] = (e.Kind, -1);
             for (int i = 0; i < job.Doors.Count; i++) Number(job.Doors[i], i);
             for (int i = 0; i < job.Windows.Count; i++) Number(job.Windows[i], i);
+            for (int i = 0; i < job.Walls.Count; i++) Number(job.Walls[i], i);
             void Number(Edge e, int index) => _edges[(e.X, e.Z, e.Y, e.AlongX)] = (e.Kind, index);
 
             foreach (var f in house.Fences) _fences[(f.Line.X, f.Line.Z, f.Line.AlongX)] = f;
@@ -72,7 +73,9 @@ namespace WhileYouWereOut.Rules
                 if (!_edges.TryGetValue((x, z, story, alongX), out var edge)) continue;
                 switch (edge.kind)
                 {
-                    case EdgeKind.Wall: return true;
+                    case EdgeKind.Wall:
+                        if (!IsSawn(edge.index)) return true;
+                        break;
                     case EdgeKind.Door:
                     case EdgeKind.FrontDoor:
                         if (_job.StateOf(EntityKind.Door, edge.index) == 0) return true;
@@ -85,6 +88,8 @@ namespace WhileYouWereOut.Rules
             }
             return false;
         }
+
+        bool IsSawn(int wall) => _job.StateOf(EntityKind.Wall, wall) == 1;
 
         /// <summary>The highest thing that could hold someone whose feet are at this height.</summary>
         public float Support(Vector3 at)
@@ -154,7 +159,7 @@ namespace WhileYouWereOut.Rules
                 if (!loose && _fences.TryGetValue((x, z, alongX), out var fence) && fence.BlocksView && height < fence.Height) return true;
                 int story = Math.Max(0, (int)MathF.Floor(height / HouseLayout.StoryHeight));
                 if (!_edges.TryGetValue((x, z, story, alongX), out var edge)) continue;
-                if (edge.kind == EdgeKind.Wall) return true;
+                if (edge.kind == EdgeKind.Wall && !IsSawn(edge.index)) return true;
                 if ((edge.kind == EdgeKind.Door || edge.kind == EdgeKind.FrontDoor) && _job.StateOf(EntityKind.Door, edge.index) == 0) return true;
                 if (glassStops && edge.kind == EdgeKind.Window && _job.StateOf(EntityKind.Window, edge.index) == 0) return true;
                 if (loose) continue;

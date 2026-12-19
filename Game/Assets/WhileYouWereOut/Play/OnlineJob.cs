@@ -182,6 +182,12 @@ namespace WhileYouWereOut.Play
                     case "checked":
                         Job.CorrectChecked(Array.ConvertAll(line.Substring(8).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), int.Parse));
                         break;
+                    case "sawn":
+                        Job.CorrectSawn(Array.ConvertAll(line.Substring(5).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), int.Parse));
+                        break;
+                    case "tools":
+                        Toolbelt.Read(line.Substring(6), Job.Tools);
+                        break;
                     case "held":
                         Job.CorrectRobber(Job.States[0], Number(1));
                         break;

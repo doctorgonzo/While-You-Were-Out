@@ -44,6 +44,18 @@ public sealed class Database
         // Stolen goods that haven't been unloaded yet.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = 'van'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE money ADD COLUMN van TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
+
+        // Tools, at the storage unit and on the way to a job.
+        foreach (string column in new[] { "bench", "belt" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE money ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
+
+        // The price on a burglar's head, and how a house's last bad night is going: what it was worth before, what's gone, and since when.
+        foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE money ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        Run("CREATE TABLE IF NOT EXISTS locked_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot))",
+            c => c.ExecuteNonQuery());
     }
 
     /// <summary>

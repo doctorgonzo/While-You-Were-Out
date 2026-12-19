@@ -3,6 +3,20 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.4.0: What it costs
+
+- Tools. The man on the phone sells bricks for $25 and saws for $200. Throw a brick at a window, a camera or a pressure
+  plate. A saw cuts a hole through one inside wall, if nothing's hanging on it. Each is good for one use.
+- Pack for a job at the workbench in your storage unit. A belt has room for six, and a saw takes up two. What you leave on the
+  bench is safe. Your crowbar is free, and always comes along.
+- Switch tools with the number keys or the mouse wheel.
+- If you die in somebody's house, they keep what was on your belt.
+- Stealing from real people puts a bounty on you: 20% of what you took, up to $2,000, once a day for each house.
+  Whoever's house stops you gets it.
+- Die in a house, and you can't try that one again until tomorrow.
+- A house that loses half of what it's worth gets taped off by the police. Nobody can rob it until its owner comes home, or for
+  a day.
+
 ## 0.3.2: No questions asked
 
 - There's a self-storage lot past the west end of Larceny Lane, and one of its eight units is yours. Nobody can rob it.

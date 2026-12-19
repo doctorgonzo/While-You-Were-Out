@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
         Pose _pose;
         Light _light;
         GameObject _crowbar;
+        readonly Dictionary<RobberFlags, GameObject> _tools = new Dictionary<RobberFlags, GameObject>(); // the others
         Transform _headlamp;
         Renderer _lens;
         Material _lensOff;
@@ -47,7 +48,11 @@ namespace WhileYouWereOut.Play
                 body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.updateWhenOffscreen = true;
                 var tool = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
-                if (tool) _crowbar = AddCrowbar(tool, Vector3.zero, Quaternion.identity);
+                if (tool)
+                {
+                    _crowbar = AddTool("crowbar", tool);
+                    foreach (var other in Toolbelt.All) (_tools[other.Flag] = AddTool(other.Id, tool)).SetActive(false);
+                }
                 var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
                 if (head) _headlamp = AddHeadlamp(head);
                 if (_headlamp) _lens = _headlamp.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("lens", System.StringComparison.OrdinalIgnoreCase));
@@ -60,6 +65,8 @@ namespace WhileYouWereOut.Play
                     _pose.Weight = 1;
                     LateUpdate();
                     _crowbar.transform.rotation = transform.rotation * Quaternion.LookRotation(new Vector3(0, -0.94f, -0.34f), new Vector3(0, -0.34f, 0.94f));
+                    // The saw's blade runs along its -X, with the teeth underneath.
+                    foreach (var other in _tools.Values) other.transform.rotation = transform.rotation * Quaternion.LookRotation(Vector3.right, new Vector3(0, 0.87f, 0.5f));
                 }
             }
             else Look.Box("Body", transform, Vector3.up * 0.9f, new Vector3(0.45f, 1.8f, 0.3f), Color.black, Layers.Robber, collides: false);
@@ -101,15 +108,16 @@ namespace WhileYouWereOut.Play
             if (_graph.IsValid()) _graph.Destroy();
         }
 
-        public static GameObject AddCrowbar(Transform hand, Vector3 at, Quaternion rotation)
+        /// <summary>Puts a tool in a hand.</summary>
+        public static GameObject AddTool(string id, Transform hand)
         {
-            var model = ModelSet.Current.Find("crowbar");
-            var crowbar = model
+            var model = ModelSet.Current.Find(id);
+            var tool = model
                 ? Instantiate(model, hand)
-                : Look.Box("Crowbar", hand, Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red, Layers.Robber, collides: false);
-            crowbar.transform.SetLocalPositionAndRotation(at, rotation);
-            foreach (var part in crowbar.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
-            return crowbar;
+                : Look.Box(id, hand, Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red, Layers.Robber, collides: false);
+            tool.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            foreach (var part in tool.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
+            return tool;
         }
 
         /// <summary>The pivot is in the middle of the strap, so it goes around whatever head it's given.</summary>
@@ -182,7 +190,14 @@ namespace WhileYouWereOut.Play
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
-            if (_crowbar) _crowbar.SetActive(!EmptyHanded && (flags & RobberFlags.Carrying) == 0);
+            bool free = !EmptyHanded && (flags & RobberFlags.Carrying) == 0, other = false;
+            foreach (var tool in _tools)
+            {
+                bool held = free && (flags & tool.Key) != 0;
+                tool.Value.SetActive(held);
+                other |= held;
+            }
+            if (_crowbar) _crowbar.SetActive(free && !other);
 
             if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;

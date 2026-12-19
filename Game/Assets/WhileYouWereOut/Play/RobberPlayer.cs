@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,7 +10,9 @@ namespace WhileYouWereOut.Play
     {
         public MoveInput Move;
         public Vector2 Turn; // degrees this frame: x is yaw, y is pitch
-        public bool Use, UseHeld, CrackHeld, Swing, Drop, Light;
+        public bool Use, UseHeld, CrackHeld, Swing, SwingHeld, Drop, Light;
+        public int Slot; // the tool asked for by number, from 1, or 0
+        public int Next; // one tool along, or one back
     }
 
     public interface IRobberControls
@@ -39,6 +42,11 @@ namespace WhileYouWereOut.Play
             input.UseHeld = keys.eKey.isPressed;
             input.CrackHeld = keys.rKey.isPressed;
             input.Swing = mouse.leftButton.wasPressedThisFrame;
+            input.SwingHeld = mouse.leftButton.isPressed;
+            for (int i = 0; i <= Toolbelt.All.Length; i++)
+                if (keys[Key.Digit1 + i].wasPressedThisFrame) input.Slot = i + 1;
+            float wheel = mouse.scroll.y.ReadValue();
+            input.Next = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;
             input.Drop = keys.gKey.wasPressedThisFrame;
             input.Light = keys.fKey.wasPressedThisFrame;
             return input;
@@ -55,7 +63,11 @@ namespace WhileYouWereOut.Play
         BreakIn _breakIn;
         RobberMotor _motor;
         Light _light;
-        Transform _hands, _rightHand, _leftHand, _carryHands, _crowbar;
+        Transform _hands, _rightHand, _leftHand, _carryHands;
+        readonly Dictionary<string, Transform> _tools = new Dictionary<string, Transform>();
+        float _sawed, _reach; // how long at this wall, and how far the hand has come up with the tool
+        int _sawing = -1;
+        AudioSource _saw;
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
         AudioSource _wheel, _night, _indoors;
@@ -67,6 +79,15 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Crickets only sing at night.</summary>
         public bool Dark = true;
+
+        /// <summary>Which tool is in hand.</summary>
+        public string Tool { get; private set; } = Toolbelt.Crowbar;
+
+        /// <summary>Everything on the belt, in order. The crowbar is always first.</summary>
+        public List<string> Belt => Toolbelt.All.Where(t => Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).Prepend(Toolbelt.Crowbar).ToList();
+
+        /// <summary>What clicking would do, if it isn't obvious.</summary>
+        public string ToolPrompt { get; private set; }
 
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
@@ -96,6 +117,7 @@ namespace WhileYouWereOut.Play
             Eyes.clearFlags = CameraClearFlags.SolidColor;
             Eyes.gameObject.AddComponent<AudioListener>();
             _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
+            _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
             _night = Sounds.FlatLoop("night_outside", transform);
             _indoors = Sounds.FlatLoop("house_inside", transform);
 
@@ -110,7 +132,11 @@ namespace WhileYouWereOut.Play
             _hands.gameObject.SetActive(!_breakIn.Proving); // the owner goes in with no tools
             _rightHand = Hand("hand_right", _hands);
             _leftHand = Hand("hand_left", _hands);
-            _crowbar = RobberBody.AddCrowbar(_rightHand, Vector3.zero, Quaternion.identity).transform;
+            foreach (string tool in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar))
+            {
+                _tools[tool] = RobberBody.AddTool(tool, _rightHand).transform;
+                _tools[tool].gameObject.SetActive(tool == Tool);
+            }
             _carryHands = Hand("hands_carry", transform);
             AnimateHands(0);
             foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -136,6 +162,7 @@ namespace WhileYouWereOut.Play
             if (_breakIn.Over)
             {
                 _wheel.Stop();
+                _saw.Stop();
                 return;
             }
             var input = Controls.Read();
@@ -161,11 +188,16 @@ namespace WhileYouWereOut.Play
             if (_motor.Crouched || _climb >= 0) flags |= RobberFlags.Crouched;
             if (!_motor.Grounded || _climb >= 0) flags |= RobberFlags.Airborne;
             if (_light.enabled) flags |= RobberFlags.Light;
-            if (_swingLeft > 0) flags |= RobberFlags.Swinging;
+            if (_swingLeft > 0 || _sawing >= 0) flags |= RobberFlags.Swinging;
+            flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
             if (_climb < 0 && !_breakIn.Over) Act(input, dt);
-            else Prompt = OtherPrompt = null;
+            else
+            {
+                Prompt = OtherPrompt = ToolPrompt = null;
+                StopSawing();
+            }
             AnimateHands(dt);
         }
 
@@ -178,8 +210,9 @@ namespace WhileYouWereOut.Play
 
         void Act(RobberInput input, float dt)
         {
-            var target = LookingAt(out _);
-            Prompt = OtherPrompt = null;
+            SwitchTools(input);
+            var target = LookingAt(out var seen);
+            Prompt = OtherPrompt = ToolPrompt = null;
             float hold = 0;
             int safe = -1;
             bool turning = false;
@@ -273,6 +306,7 @@ namespace WhileYouWereOut.Play
                 if (hold <= 0 && input.Use) use?.Invoke();
             }
 
+            if (cracking) Hold(Toolbelt.Crowbar);
             _crackTime = cracking ? _crackTime + dt : 0;
             if (cracking)
             {
@@ -282,17 +316,95 @@ namespace WhileYouWereOut.Play
 
             if (input.Drop && _breakIn.Held >= 0) Drop();
 
-            if (input.Swing && _swingLeft <= 0 && _breakIn.CanSwing)
+            if (Tool == Toolbelt.Saw) Saw(input, seen, dt);
+            else StopSawing();
+
+            if (Tool != Toolbelt.Saw && input.Swing && _swingLeft <= 0 && _breakIn.CanSwing)
             {
                 _swingLeft = SwingTime;
-                Sounds.Play("swing", transform.position);
+                Sounds.Play(Tool == Toolbelt.Brick ? "brick_throw" : "swing", transform.position);
             }
             else if (_swingLeft > 0)
             {
                 bool before = _swingLeft > SwingTime * 0.6f;
                 _swingLeft -= dt;
-                if (before && _swingLeft <= SwingTime * 0.6f) Hit();
+                if (before && _swingLeft <= SwingTime * 0.6f)
+                {
+                    if (Tool == Toolbelt.Brick) Throw();
+                    else Hit();
+                }
             }
+        }
+
+        void SwitchTools(RobberInput input)
+        {
+            if (_swingLeft > 0) return;
+            var belt = Belt;
+            int now = belt.IndexOf(Tool);
+            if (now < 0) Hold(Toolbelt.Crowbar); // that was the last one
+            else if (input.Slot > 0 && input.Slot <= belt.Count) Hold(belt[input.Slot - 1]);
+            else if (input.Next != 0) Hold(belt[(now + input.Next + belt.Count) % belt.Count]);
+        }
+
+        void Hold(string tool)
+        {
+            if (Tool == tool) return;
+            Tool = tool;
+            foreach (var each in _tools) each.Value.gameObject.SetActive(each.Key == tool);
+            _reach = 1;
+            Sounds.Play("tool_switch", transform.position);
+        }
+
+        /// <summary>Keep at it for long enough and there's a hole.</summary>
+        void Saw(RobberInput input, RaycastHit seen, float dt)
+        {
+            int wall = seen.collider && _breakIn.CanSwing ? _breakIn.WallAt(seen.point.ToRules()) : -1;
+            if (wall < 0 || !_breakIn.IsInReach(EntityKind.Wall, wall) || _breakIn.StateOf(EntityKind.Wall, wall) == 1)
+            {
+                StopSawing();
+                return;
+            }
+            string no = _breakIn.WhyNotSaw(wall);
+            ToolPrompt = no ?? "Hold to saw through";
+            if (no != null || !input.SwingHeld || input.UseHeld || input.CrackHeld)
+            {
+                StopSawing();
+                return;
+            }
+            if (_sawing != wall) (_sawing, _sawed) = (wall, 0);
+            if (!_saw.isPlaying) _saw.Play();
+            _sawed += dt;
+            HoldProgress = Mathf.Clamp01(_sawed / BreakIn.SawTime);
+            if (_sawed < BreakIn.SawTime) return;
+            if (_breakIn.TrySaw(wall)) Sounds.Play("saw_through", seen.point);
+            StopSawing();
+        }
+
+        void StopSawing()
+        {
+            (_sawing, _sawed) = (-1, 0);
+            if (_saw.isPlaying) _saw.Stop();
+        }
+
+        /// <summary>The brick goes where you're looking, and breaks what it hits.</summary>
+        void Throw()
+        {
+            var from = Eyes.transform.position;
+            var ahead = Eyes.transform.forward;
+            bool hits = Physics.Raycast(from, ahead, out var hit, BreakIn.ThrowReach - 1, Layers.UseMask, QueryTriggerInteraction.Ignore);
+            var (kind, index) = (EntityKind.Robber, 0);
+            if (hits)
+            {
+                var target = hit.collider.GetComponentInParent<Usable>();
+                var info = target && target.Entity > 0 ? _breakIn.Entities[target.Entity] : default;
+                if (info.Kind == EntityKind.Window && _breakIn.StateOf(info.Kind, info.Index) == 0 || info.Kind == EntityKind.Camera && _breakIn.House.Cameras[info.Index].Smashable) (kind, index) = (info.Kind, info.Index);
+                else if (hit.normal.y > 0.5f && _breakIn.House.Plates.IndexOf(Tile.At(hit.point.ToRules())) is int plate && plate >= 0 && Mathf.Abs(hit.point.y - _breakIn.House.Plates[plate].Center.Y) < 0.2f) (kind, index) = (EntityKind.Plate, plate);
+            }
+            if (!_breakIn.TryThrow(kind, index) && !_breakIn.TryThrow(EntityKind.Robber, 0)) return;
+            var end = hits ? hit.point + hit.normal * 0.06f : from + ahead * (BreakIn.ThrowReach - 1);
+            ThrownBrick.Throw(_tools[Toolbelt.Brick].position, end);
+            Sounds.Play(kind == EntityKind.Window ? "smash_glass" : kind == EntityKind.Camera ? "smash_camera" : "brick_hit", end);
+            _reach = 1;
         }
 
         void Hit()
@@ -381,8 +493,12 @@ namespace WhileYouWereOut.Play
             _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);
             _rightHand.localRotation = Quaternion.Euler(-10 + swing * 18, -swing * 25, 0);
             // Leaned away from the fist, or it stands up in the middle of the view. Most of a swing is in the wrist.
-            _crowbar.localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
-            _rightHand.localPosition = new Vector3(0.24f - swing * 0.12f, -0.26f + swing * 0.12f, 0.42f + swing * 0.15f);
+            _tools[Toolbelt.Crowbar].localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
+            _tools[Toolbelt.Saw].localRotation = Quaternion.Euler(0, 78, 0);
+            _tools[Toolbelt.Brick].SetLocalPositionAndRotation(new Vector3(-0.02f, 0.06f, 0.06f), Quaternion.Euler(-12, 14, 0));
+            _reach = Mathf.MoveTowards(_reach, 0, 5 * dt);
+            float stroke = _sawing >= 0 ? Mathf.Sin(_sawed * 14) * 0.07f : 0;
+            _rightHand.localPosition = new Vector3(0.24f - swing * 0.12f, -0.26f + swing * 0.12f - _reach * 0.35f, 0.42f + swing * 0.15f + stroke);
 
             if (_carryHands.gameObject.activeSelf != big) _carryHands.gameObject.SetActive(big);
             if (_breakIn.Held < 0)
@@ -395,6 +511,41 @@ namespace WhileYouWereOut.Play
             float tall = _breakIn.House.Loot[_breakIn.Held].Box.Y;
             if (big) _carryHands.position = thing + Vector3.up * tall * 0.5f;
             else _leftHand.SetPositionAndRotation(thing + Vector3.up * tall, transform.rotation);
+        }
+    }
+
+    /// <summary>A brick on its way somewhere. Afterwards it lies there.</summary>
+    sealed class ThrownBrick : MonoBehaviour
+    {
+        const float Speed = 34;
+        Vector3 _end;
+        float _fall = -1;
+
+        public static void Throw(Vector3 from, Vector3 to)
+        {
+            var brick = new GameObject("Thrown brick").AddComponent<ThrownBrick>();
+            RobberBody.AddTool(Toolbelt.Brick, brick.transform);
+            brick.transform.position = from;
+            brick._end = to;
+            Destroy(brick.gameObject, 60);
+        }
+
+        void Update()
+        {
+            if (_fall < 0)
+            {
+                transform.position = Vector3.MoveTowards(transform.position, _end, Speed * Time.deltaTime);
+                transform.Rotate(900 * Time.deltaTime, 300 * Time.deltaTime, 0);
+                if (transform.position == _end) _fall = 0;
+                return;
+            }
+            _fall += 14 * Time.deltaTime;
+            float step = _fall * Time.deltaTime;
+            bool lands = Physics.Raycast(transform.position, Vector3.down, out var ground, step + 0.04f, 1 << Layers.Solid | 1 << Layers.Touchable);
+            transform.position = lands ? ground.point + Vector3.up * 0.035f : transform.position + Vector3.down * step;
+            if (!lands && transform.position.y > -6) return;
+            transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0);
+            enabled = false;
         }
     }
 }
