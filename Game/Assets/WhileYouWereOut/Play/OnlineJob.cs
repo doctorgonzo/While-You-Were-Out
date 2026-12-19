@@ -217,6 +217,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case "reveal":
                         Job.Reveal(Number(1), words[2]);
+                        Job.House.Loot[Number(1)].Yours = words.Length > 3;
                         Revealed?.Invoke(Number(1));
                         break;
                     case "alarm":

@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Rules
         public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
         public const int BankFeePercent = 10; // for paying in. Taking out is free
         public const int BountyPercent = 20, MostBounty = 2000; // of what's stolen from real people, for whoever stops the burglar
+        public const int TakenBackPercent = 25; // of what your own things are worth, for stealing them back
         public const int TapedPercent = 50, TapedHours = 24; // losing this much of a house in that long brings the police, and they stay that long
         public const int StandInCash = 300; // in the vaults of the houses that aren't anybody's
 
@@ -38,7 +39,7 @@ namespace WhileYouWereOut.Rules
             ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
             ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
             ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,
-            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["blinds_open"] = 25, ["blinds_closed"] = 25, ["houseplant"] = 15, ["clock_wall"] = 15, ["phone_wall"] = 20,
+            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["blinds_open"] = 25, ["blinds_closed"] = 25, ["houseplant"] = 15, ["clock_wall"] = 15, ["phone_wall"] = 20, [Catalog.Board] = 20, [Catalog.TapeShelf] = 40,
         };
 
         public static string PieceOf(EdgeKind kind) => kind switch

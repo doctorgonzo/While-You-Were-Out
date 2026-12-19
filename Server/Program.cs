@@ -24,6 +24,7 @@ builder.Services.AddSingleton(new Operators(Path.Combine(Path.GetDirectoryName(d
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
+builder.Services.AddSingleton<Cards>();
 builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
@@ -48,6 +49,7 @@ app.Services.GetRequiredService<SignIn>().Map(app);
 app.Services.GetRequiredService<Houses>().Map(app);
 app.Services.GetRequiredService<Money>().Map(app);
 app.Services.GetRequiredService<Casings>().Map(app);
+app.Services.GetRequiredService<Cards>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
 app.Services.GetRequiredService<Fronts>().Map(app);

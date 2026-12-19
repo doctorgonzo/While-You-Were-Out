@@ -23,6 +23,9 @@ namespace WhileYouWereOut.Play
         string _headline;
         System.Func<float, string> _clock;
         bool _cameHome;
+
+        /// <summary>Whether you've seen this one before.</summary>
+        public string Who = "";
         Camera _camera, _eyes;
         Transform _monitorScreen;
         RenderTexture _raw, _picture;
@@ -361,7 +364,8 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
             y += 36;
             Gui.Text(new Rect(x, y, w, 26), _headline, 17, Gui.Accent);
-            y += 44;
+            Gui.Text(new Rect(x, y + 22, w, 24), Who, 15, Gui.Ink);
+            y += 54;
 
             Gui.Text(new Rect(x, y, w, 24), "MISSING", 14, Gui.Dim, bold: true);
             y += 22;

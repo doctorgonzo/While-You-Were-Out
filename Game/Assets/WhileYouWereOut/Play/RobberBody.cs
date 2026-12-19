@@ -250,10 +250,14 @@ namespace WhileYouWereOut.Play
         static Transform AddHeadlamp(Transform head)
         {
             var model = ModelSet.Current.Find("headlamp");
-            var headlamp = model ? Instantiate(model, head) : new GameObject("Headlamp");
+            var headlamp = new GameObject("Headlamp");
             headlamp.transform.SetParent(head, false);
             headlamp.transform.SetLocalPositionAndRotation(new Vector3(0, 0.11f, 0.01f), Quaternion.identity);
-            if (model) return headlamp.transform;
+            if (model)
+            {
+                HouseView.AddModel(model, headlamp.transform, Vector3.zero, Color.gray);
+                return headlamp.transform;
+            }
             for (int i = 0; i < 10; i++)
             {
                 var outward = Quaternion.Euler(0, i * 36, 0) * Vector3.forward;

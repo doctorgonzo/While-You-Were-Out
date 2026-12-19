@@ -54,6 +54,8 @@ namespace WhileYouWereOut.Rules
             new Appliance("microwave") { RunsFor = 10, Noise = 3, Electric = true, TurnOn = "Run the microwave", TurnOff = "Stop the microwave", Hides = "microwave", Nook = new Vector2(0.07f, 0.24f) },
             new Appliance("floor_lamp") { Electric = true, IsLamp = true, TurnOn = "Turn on the lamp", TurnOff = "Turn off the lamp" },
             new Appliance("tv_crt") { Noise = 5, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
+            new Appliance("big_screen_tv") { Noise = 7, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
+            new Appliance("arcade_cabinet") { Noise = 4, Electric = true, TurnOn = "Turn on the arcade machine", TurnOff = "Turn off the arcade machine" },
         }.ToDictionary(a => a.Id);
 
         /// <summary>What this kind of thing does, or null if it only sits there.</summary>

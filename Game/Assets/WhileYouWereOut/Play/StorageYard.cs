@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
         public const float HalfWidth = 12, FrontAt = Neighborhood.RoadHalf + HouseView.SidewalkWidth + 11; // how wide the forecourt is, and where the doors are
         const float RowWidth = 12, RowDepth = 6.2f, RowHeight = 3.4f, DoorSize = 2.6f, DoorApart = 3, RollTime = 0.7f;
         const float Down = -40, RoomHalfWidth = 2.5f, RoomHalfDepth = 3, RoomHeight = 3;
-        const float ShelfWidth = 2, ShelfDepth = 0.5f, RolledUp = 0.08f;
+        const float ShelfWidth = 2, ShelfDepth = 0.5f, RolledUp = 0.08f, HalfOpen = 0.5f;
         const int MostOfEach = 4, PiecesToABox = 25, MostBoxes = 6;
 
         static readonly float[] Boards = { 0.12f, 0.68f, 1.24f, 1.8f };
@@ -36,7 +36,7 @@ namespace WhileYouWereOut.Play
         public Vector3 Inside => transform.localPosition + _room.localPosition + new Vector3(0, 0.02f, -RoomHalfDepth + 0.9f);
         public Vector3 Phone => _room.position + new Vector3(RoomHalfWidth - 0.1f, 1.45f, -RoomHalfDepth + 0.9f);
         public Vector3 Bench => _bench.position + Vector3.up * BenchHeight;
-        const float BenchHeight = 0.9f, BenchDepth = 0.6f;
+        const float BenchHeight = 0.9f, BenchDepth = 0.6f, PegsOut = 0.09f; // clear of the ribs on the wall
         public bool IsOpening { get; private set; }
 
         /// <summary>At is the middle of the lot, along the road.</summary>
@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Play
             return yard;
         }
 
-        static float DoorX(int door) => (door < 4 ? -1 : 1) * (RowWidth / 2 + 0.1f) + (door % 4 - 1.5f) * DoorApart;
+        static float DoorX(int door) => (door < 4 ? -1 : 1) * (RowWidth / 2) + (door % 4 - 1.5f) * DoorApart;
 
         /// <summary>The paved part, where vans can go.</summary>
         public bool IsPaved(Vector3 p) => Mathf.Abs(p.x - transform.localPosition.x) < HalfWidth && p.z > 0 && p.z < FrontAt - 0.4f;
@@ -61,21 +61,42 @@ namespace WhileYouWereOut.Play
         static void Box(string name, Transform parent, Vector3 center, Vector3 size, Color color, bool collides = true, string kind = "Solid") =>
             Look.Box(name, parent, center, size, color, kind: kind, collides: collides);
 
+        /// <summary>One of the real models, or null if there isn't one yet.</summary>
+        static Transform Put(string model, Transform parent, Vector3 at, float yaw = 0)
+        {
+            if (!HouseView.Model(model)) return null;
+            var spot = new GameObject(model).transform;
+            spot.SetParent(parent, false);
+            spot.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            HouseView.AddModel(HouseView.Model(model), spot, Vector3.zero, Color.gray);
+            return spot;
+        }
+
+        /// <summary>A box to bump into, that only shows if there's no model in its place.</summary>
+        static void Hull(bool seen, string name, Transform parent, Vector3 center, Vector3 size, Color color) =>
+            Look.Box(name, parent, center, size, color).GetComponent<Renderer>().enabled = seen;
+
+        static bool HasRow => HouseView.Model("storage_row");
+        static float DoorAt => FrontAt + (HasRow ? 0.1f : -0.04f); // in the middle of the wall, on the real one
+
         void BuildOutside()
         {
+            bool boxes = !HasRow;
             foreach (int side in new[] { -1, 1 })
             {
-                float x = side * (RowWidth / 2 + 0.1f);
-                Box("Storage building", transform, new Vector3(x, RowHeight / 2 - 0.1f, FrontAt + RowDepth / 2), new Vector3(RowWidth, RowHeight, RowDepth), Block);
-                Box("Roof", transform, new Vector3(x, RowHeight - 0.05f, FrontAt + RowDepth / 2 - 0.2f), new Vector3(RowWidth + 0.2f, 0.14f, RowDepth + 0.6f), Steel);
+                float x = side * (RowWidth / 2);
+                Put("storage_row", transform, new Vector3(x, 0, FrontAt + 2.9f), 180);
+                Hull(boxes, "Storage building", transform, new Vector3(x, RowHeight / 2 - 0.1f, FrontAt + RowDepth / 2), new Vector3(RowWidth, RowHeight, RowDepth), Block);
+                if (boxes) Box("Roof", transform, new Vector3(x, RowHeight - 0.05f, FrontAt + RowDepth / 2 - 0.2f), new Vector3(RowWidth + 0.2f, 0.14f, RowDepth + 0.6f), Steel);
                 Box("Lamp", transform, new Vector3(x, RowHeight - 0.25f, FrontAt - 0.3f), new Vector3(0.5f, 0.1f, 0.2f), new Color(1, 0.85f, 0.6f), false, "Glow");
                 AddLamp(transform, new Vector3(x, RowHeight - 0.5f, FrontAt - 1.4f), 14, 11, new Color(1, 0.8f, 0.55f));
             }
             for (int i = 0; i < StorageLot.Doors; i++)
             {
                 float x = DoorX(i);
-                Box("Opening", transform, new Vector3(x, DoorSize / 2, FrontAt - 0.005f), new Vector3(DoorSize, DoorSize, 0.02f), new Color(0.02f, 0.02f, 0.025f), false);
-                _doors.Add(MakeDoor(transform, new Vector3(x, DoorSize, FrontAt - 0.04f)));
+                if (boxes) Box("Opening", transform, new Vector3(x, DoorSize / 2, FrontAt - 0.005f), new Vector3(DoorSize, DoorSize, 0.02f), new Color(0.02f, 0.02f, 0.025f), false);
+                _doors.Add(MakeDoor(transform, new Vector3(x, DoorSize, DoorAt)));
+                if (i == _mine) LeaveOpen(x);
                 var digit = HouseView.Model("house_number_" + (i + 1));
                 if (!digit) continue;
                 var number = new GameObject("Door number").transform;
@@ -89,11 +110,31 @@ namespace WhileYouWereOut.Play
             var sign = new GameObject("Storage sign").transform;
             sign.SetParent(transform, false);
             sign.SetLocalPositionAndRotation(new Vector3(HalfWidth + 1, 0, Neighborhood.RoadHalf + HouseView.SidewalkWidth + 1.8f), Quaternion.Euler(0, 90, 0));
-            foreach (float x in new[] { -1.2f, 1.2f }) Box("Post", sign, new Vector3(x, 1.6f, 0), new Vector3(0.14f, 3.2f, 0.14f), Steel);
-            Box("Board", sign, new Vector3(0, 3.6f, 0), new Vector3(3, 1.8f, 0.3f), Orange);
-            foreach (var (words, height, tall) in new[] { ("Self", 4.1f, 0.4f), ("Storage", 3.6f, 0.4f), ("No questions", 3.05f, 0.2f) })
+            bool painted = Put("storage_sign", sign, Vector3.zero);
+            foreach (float x in new[] { -1.2f, 1.2f }) Hull(!painted, "Post", sign, new Vector3(x, 1.6f, 0), new Vector3(0.14f, 3.2f, 0.14f), Steel);
+            if (!painted) Box("Board", sign, new Vector3(0, 3.6f, 0), new Vector3(3, 1.8f, 0.3f), Orange);
+            if (!painted) foreach (var (words, height, tall) in new[] { ("Self", 4.1f, 0.4f), ("Storage", 3.6f, 0.4f), ("No questions", 3.05f, 0.2f) })
                 StreetSign.Write(sign, words, 0.16f, 2.6f, tall, new Color(1, 0.95f, 0.85f), (Vector3.back, height), (Vector3.forward, height));
             foreach (int side in new[] { -1, 1 }) AddLamp(sign, new Vector3(0, 3.4f, side * 2.2f), 5, 6, Color.white);
+
+            // Somebody never came back for these.
+            float end = RowWidth + 1;
+            if (Put("storage_pallet", transform, new Vector3(end, 0, FrontAt + 0.8f), 6))
+                Hull(false, "Pallet", transform, new Vector3(end, 0.3f, FrontAt + 0.8f), new Vector3(1.2f, 0.6f, 1), Cardboard);
+            Put("cardboard_box", transform, new Vector3(end - 0.25f, 0.15f, FrontAt + 0.9f), 14);
+            Put("cardboard_box_open", transform, new Vector3(end + 0.3f, 0.15f, FrontAt + 0.7f), -20);
+        }
+
+        /// <summary>Yours is the one that's half open with the light on. Everyone sees their own like that, and nobody else's.</summary>
+        void LeaveOpen(float x)
+        {
+            _doors[_mine].localScale = new Vector3(1, HalfOpen, 1);
+            float back = HasRow ? FrontAt + 0.135f : FrontAt - 0.01f;
+            Box("Light inside", transform, new Vector3(x, DoorSize / 2, back), new Vector3(DoorSize - 0.04f, DoorSize, 0.02f), new Color(0.42f, 0.3f, 0.16f), false, "Glow");
+            // A few things, against the light.
+            foreach (var (at, wide, high) in new[] { (-0.85f, 0.6f, 0.5f), (-0.8f, 0.42f, 0.85f), (0.35f, 0.5f, 0.38f), (0.95f, 0.36f, 1.1f) })
+                Box("Shape inside", transform, new Vector3(x + at, high / 2, back - 0.01f), new Vector3(wide, high, 0.01f), new Color(0.1f, 0.07f, 0.05f), false);
+            MakeLight(transform, new Vector3(x, 0.7f, FrontAt - 0.7f), 5, 4.5f, new Color(1, 0.8f, 0.5f));
         }
 
         static Transform MakeDoor(Transform parent, Vector3 top)
@@ -101,6 +142,7 @@ namespace WhileYouWereOut.Play
             var door = new GameObject("Roll-up door").transform;
             door.SetParent(parent, false);
             door.localPosition = top;
+            if (Put("storage_door", door, Vector3.zero, 180)) return door;
             Box("Door", door, new Vector3(0, -DoorSize / 2, 0), new Vector3(DoorSize, DoorSize, 0.05f), Orange, false);
             for (float y = 0.2f; y < DoorSize; y += 0.2f) Box("Rib", door, new Vector3(0, -y, 0), new Vector3(DoorSize, 0.025f, 0.07f), Orange * 0.7f, false);
             Box("Handle", door, new Vector3(0, -DoorSize + 0.3f, 0), new Vector3(0.3f, 0.05f, 0.14f), Steel, false);
@@ -131,20 +173,30 @@ namespace WhileYouWereOut.Play
             _room.SetParent(transform, false);
             _room.localPosition = new Vector3(0, Down, FrontAt);
             const float w = RoomHalfWidth, d = RoomHalfDepth, h = RoomHeight, thick = 0.2f;
-            Box("Sidewalk", _room, new Vector3(0, -thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Concrete); // sounds like one underfoot
-            Box("Ceiling", _room, new Vector3(0, h + thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Steel * 0.8f);
+            bool boxes = !Put("storage_unit", _room, Vector3.zero, 180);
+            Hull(boxes, "Sidewalk", _room, new Vector3(0, -thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Concrete); // sounds like one underfoot
+            Hull(boxes, "Ceiling", _room, new Vector3(0, h + thick / 2, 0), new Vector3(w * 2 + 1, thick, d * 2 + 1), Steel * 0.8f);
             foreach (int side in new[] { -1, 1 })
             {
-                Box("Wall", _room, new Vector3(side * (w + thick / 2), h / 2, 0), new Vector3(thick, h, d * 2 + 1), Steel);
-                Box("Wall", _room, new Vector3(0, h / 2, side * (d + thick / 2)), new Vector3(w * 2 + 1, h, thick), Steel);
-                for (float z = -d + 0.25f; z < d; z += 0.5f) // corrugated
+                Hull(boxes, "Wall", _room, new Vector3(side * (w + thick / 2), h / 2, 0), new Vector3(thick, h, d * 2 + 1), Steel);
+                Hull(boxes, "Wall", _room, new Vector3(0, h / 2, side * (d + thick / 2)), new Vector3(w * 2 + 1, h, thick), Steel);
+                for (float z = -d + 0.25f; boxes && z < d; z += 0.5f) // corrugated
                     Box("Rib", _room, new Vector3(side * (w - 0.01f), h / 2, z), new Vector3(0.04f, h, 0.2f), Steel * 0.9f, false);
             }
-            for (float x = -w + 0.25f; x < w; x += 0.5f) Box("Rib", _room, new Vector3(x, h / 2, d - 0.01f), new Vector3(0.2f, h, 0.04f), Steel * 0.9f, false);
-            MakeDoor(_room, new Vector3(0, DoorSize, -d + 0.05f)).localRotation = Quaternion.Euler(0, 180, 0);
+            for (float x = -w + 0.25f; boxes && x < w; x += 0.5f) Box("Rib", _room, new Vector3(x, h / 2, d - 0.01f), new Vector3(0.2f, h, 0.04f), Steel * 0.9f, false);
+            MakeDoor(_room, new Vector3(0, DoorSize, boxes ? -d + 0.05f : -d - 0.1f)).localRotation = Quaternion.Euler(0, 180, 0);
 
-            Box("Cord", _room, new Vector3(0, h - 0.25f, 0), new Vector3(0.02f, 0.5f, 0.02f), Color.black, false);
-            Box("Bulb", _room, new Vector3(0, h - 0.55f, 0), new Vector3(0.09f, 0.12f, 0.09f), new Color(1, 0.85f, 0.6f), false, "Glow");
+            var hanging = Put("storage_bulb", _room, new Vector3(0, h, 0));
+            if (hanging)
+            {
+                var glass = hanging.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name == "storage_bulb_lamp");
+                if (glass) glass.sharedMaterial = Look.Material(new Color(1, 0.85f, 0.6f), "Glow");
+            }
+            else
+            {
+                Box("Cord", _room, new Vector3(0, h - 0.25f, 0), new Vector3(0.02f, 0.5f, 0.02f), Color.black, false);
+                Box("Bulb", _room, new Vector3(0, h - 0.55f, 0), new Vector3(0.09f, 0.12f, 0.09f), new Color(1, 0.85f, 0.6f), false, "Glow");
+            }
             _bulb = MakeLight(_room, new Vector3(0, h - 0.7f, 0), 7, 9, new Color(1, 0.86f, 0.66f));
             _bulb.enabled = false;
 
@@ -153,8 +205,9 @@ namespace WhileYouWereOut.Play
                 var shelf = new GameObject("Shelf").transform;
                 shelf.SetParent(_room, false);
                 shelf.SetLocalPositionAndRotation(OnShelf(side, z, 0, 0), FromWall(side));
-                foreach (float y in Boards) Box("Board", shelf, new Vector3(0, y - 0.02f, 0), new Vector3(ShelfWidth, 0.04f, ShelfDepth), Steel * 1.1f, false);
-                foreach (int x in new[] { -1, 1 })
+                bool made = Put("storage_shelf", shelf, Vector3.zero);
+                if (!made) foreach (float y in Boards) Box("Board", shelf, new Vector3(0, y - 0.02f, 0), new Vector3(ShelfWidth, 0.04f, ShelfDepth), Steel * 1.1f, false);
+                if (!made) foreach (int x in new[] { -1, 1 })
                     foreach (int deep in new[] { -1, 1 })
                         Box("Post", shelf, new Vector3(x * (ShelfWidth / 2 - 0.02f), 1, deep * (ShelfDepth / 2 - 0.02f)), new Vector3(0.04f, 2, 0.04f), Steel * 0.6f, false);
                 // To bump into, without getting in the way of pointing at what's on it.
@@ -171,7 +224,9 @@ namespace WhileYouWereOut.Play
             foreach (int x in new[] { -1, 1 })
                 foreach (int deep in new[] { -1, 1 })
                     Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
-            Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + 0.01f), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
+            Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
+            // Hung up between jobs, so that it faces out.
+            if (Put("toolbelt", _bench, new Vector3(-0.62f, 1.72f, -BenchDepth / 2 + PegsOut + 0.08f)) is { } belt) belt.localRotation = Quaternion.Euler(90, 0, 0);
             foreach (float x in new[] { -0.6f, 0.6f }) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
             Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
 
@@ -179,6 +234,7 @@ namespace WhileYouWereOut.Play
             phone.SetParent(_room, false);
             phone.position = Phone;
             phone.localRotation = FromWall(1);
+            if (Put("payphone", phone, new Vector3(0, 0, -0.1f))) return;
             Box("Case", phone, Vector3.zero, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f), false);
             Box("Plate", phone, new Vector3(0.06f, 0.02f, 0.105f), new Vector3(0.22f, 0.5f, 0.01f), Steel * 1.3f, false);
             for (int i = 0; i < 12; i++) Box("Key", phone, new Vector3(0.12f - i % 3 * 0.055f, 0.12f - i / 3 * 0.055f, 0.115f), new Vector3(0.04f, 0.04f, 0.015f), new Color(0.2f, 0.2f, 0.22f), false);
@@ -247,8 +303,9 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Mathf.Min(MostBoxes, (pieces + PiecesToABox - 1) / PiecesToABox); i++)
             {
                 var box = AddThing(null, pieces, new Vector3(-2.15f + i / 3 * 0.55f, i % 3 * 0.4f, -2.3f), Quaternion.Euler(0, i * 37 % 9 - 4, 0));
-                Look.Box("Cardboard box", box, new Vector3(0, 0.2f, 0), new Vector3(0.5f, 0.39f, 0.4f), Cardboard, Layers.Touchable);
-                Box("Tape", box, new Vector3(0, 0.395f, 0), new Vector3(0.5f, 0.005f, 0.06f), Cardboard * 1.3f, false);
+                bool taped = Put("cardboard_box", box, Vector3.zero);
+                Look.Box("Cardboard box", box, new Vector3(0, 0.2f, 0), new Vector3(0.5f, 0.39f, 0.4f), Cardboard, Layers.Touchable).GetComponent<Renderer>().enabled = !taped;
+                if (!taped) Box("Tape", box, new Vector3(0, 0.395f, 0), new Vector3(0.5f, 0.005f, 0.06f), Cardboard * 1.3f, false);
             }
             Physics.SyncTransforms();
         }
@@ -267,7 +324,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < spare; i++) // stacked four wide
                 Put(Toolbelt.Brick, new Vector3(-0.72f + i % 4 * 0.235f, BenchHeight + 0.035f + i / 4 * 0.068f, -0.2f), Quaternion.Euler(0, i * 37 % 7 - 3, 0));
             for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Saw), 6); i++)
-                Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + 0.05f), Quaternion.identity);
+                Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + PegsOut + 0.04f), Quaternion.identity);
 
             // The rest goes on the low shelf, in a row, with what's packed up on the bench.
             string[] others = { Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Doorstop, Toolbelt.Mask };
@@ -320,10 +377,10 @@ namespace WhileYouWereOut.Play
             IsOpening = true;
             for (float t = 0; t < 1; t += Time.deltaTime / RollTime)
             {
-                _doors[_mine].localScale = new Vector3(1, Mathf.Lerp(up ? 1 : RolledUp, up ? RolledUp : 1, t), 1);
+                _doors[_mine].localScale = new Vector3(1, Mathf.Lerp(up ? HalfOpen : RolledUp, up ? RolledUp : HalfOpen, t), 1);
                 yield return null;
             }
-            _doors[_mine].localScale = new Vector3(1, up ? RolledUp : 1, 1);
+            _doors[_mine].localScale = new Vector3(1, up ? RolledUp : HalfOpen, 1);
             IsOpening = false;
             then?.Invoke();
         }

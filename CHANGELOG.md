@@ -3,6 +3,26 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.6.3: Grudges
+
+- A cork board for your wall ($20, under decorations). Everyone who's been seen robbing you gets a card on it, and it's the same card every
+  time they come back. You write a name on it. Nobody else sees it, and the game never says who it really is.
+- A card fills in with what they carried, how they got in, when, and what they took. It only says what you've seen, so watch the tape first.
+- If no camera caught them and you didn't see them yourself, nobody knows who it was. Break-ins from before this are on cards too.
+- Every break-in leaves one tape, with every camera on it. A tape shelf ($40) keeps them all. Take one, carry it to your VCR and put it in. With no
+  VCR, it goes in the TV. With no shelf, your TV plays the newest one, like before.
+- Tapes are stamped with the date and time they were made, in your own time zone. Write whatever you like next to it, sort by it, and throw out the ones you're done with.
+- What gets stolen from you stays yours. It glows green for you and nobody else, in whoever's house it ends up, from the street or inside.
+  Steal it back for a bonus of a quarter of what it's worth, once a day for each house. It doesn't add to the bounty on you.
+- If somebody else steals it from them, it glows in the next house instead. Once it's sold, it's gone for good.
+- Your storage unit is the one with its door half open and the light on. Only you see yours like that.
+- The storage lot is a real place now, inside and out, instead of a pile of boxes.
+- Eleven new things to own and lose: a big-screen TV, an arcade machine, a fur coat, a porcelain cat that's worth more than it looks, a wine rack, a
+  cell phone, baseball cards, a telescope, golf clubs, an accordion and a movie collection. Family photos have a frame of their own.
+- The big-screen TV plays channels and tapes like the other one, only louder. The arcade machine turns on too, and covers noise.
+- Four new TV shows in place of the old homemade ones: a cartoon, a shopping channel, wrestling and the weather. The news is still about your street.
+- A proper headlamp, and a proper sign for the yard of the month.
+
 ## 0.6.2: Reasons to stay in
 
 - Things in your house work. Flush the toilet, run the shower and the taps, turn on the stove, run the microwave until it dings, open the

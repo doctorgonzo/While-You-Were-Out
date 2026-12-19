@@ -319,7 +319,7 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Loot or EntityKind.Appliance when !_breakIn.Proving && _breakIn.BoxAt(target.Entity) is Placed box && _breakIn.IsOpened(box) && _breakIn.Contents(box).Any():
                         int inside = _breakIn.Contents(box).First();
                         if (!_breakIn.CanTake(inside)) break;
-                        Prompt = $"Take the {_breakIn.House.Loot[inside].Name} from the {Arranging.NameOf(box)}  ${_breakIn.House.Loot[inside].Value:n0}";
+                        Prompt = $"Take {(_breakIn.House.Loot[inside].Yours ? "back YOUR" : "the")} {_breakIn.House.Loot[inside].Name} from the {Arranging.NameOf(box)}  ${_breakIn.House.Loot[inside].Value:n0}";
                         use = () => { if (_breakIn.TryTake(inside)) Sounds.Play("take", transform.position); };
                         break;
                     case EntityKind.Appliance when _breakIn.Living:
@@ -366,7 +366,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
-                        Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} the {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
+                        Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
                         hold = loot.HoldSeconds;
                         turning = loot.InVault;
                         use = () =>

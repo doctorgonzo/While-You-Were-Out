@@ -9,7 +9,7 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | --- | --- | --- |
 | 0.6.1 | Somebody's home | Out. Needs two people playing it |
 | 0.6.2 | Reasons to stay in | Out. Needs an evening at home |
-| 0.6.3 | Grudges | Decision 1 |
+| 0.6.3 | Grudges | Out. Needs two people with a reason |
 | 0.6.4 | Your own server | Decisions 2 and 3 |
 | 0.7.0 | Plays on your machine | Nothing |
 | 0.7.1 | Looks the part | The open art and sound briefs |
@@ -56,15 +56,17 @@ Released 2026-12-19. All of it is in, with stand-ins for the open doors and the 
 
 ### 0.6.3: Grudges
 
-Tapes don't say who it was, and that stays. But a grudge needs somebody to hold it against. My pick for how (decision 1):
+All of it is built, with stand-ins for the art and sounds. A tape shelf and playing tapes in the VCR were added on the way.
 
-1. **The game knows it's the same burglar, and says only that.** Each person who robs you gets a blank card on a board at home. Every
+Tapes don't say who it was, and that stays. But a grudge needs somebody to hold it against. Decided (decision 1):
+
+1. **The game knows it's the same burglar, and says only that.** Each person who robs you gets a blank card on a board at home, if a camera or you saw them. Every
    tape of them goes on their card.
 2. **You give them a name.** "Crowbar Guy." It's yours, and nobody else sees it.
 3. **The card fills up with what you've really seen:** what they carry, how they got in, when they come, what they took.
 4. **Working out who it is** is up to you. Follow a van. Recognize a belt on the street. Rob the house you think is theirs, and find your own
    TV in the living room.
-5. **Your stolen things stay yours to recognize.** Anything taken from you has a mark only you can see, wherever you find it. Stealing it
+5. **Your stolen things stay yours to recognize.** Anything taken from you glows, and only you can see it, wherever you find it. Stealing it
    back pays a bonus.
 
 Fences, gates and hedges were on the list for 0.6. They've been in since 0.5.
@@ -159,7 +161,7 @@ My pick is in bold. None of it is settled until you say so.
 
 | # | Before | Question | Options |
 | --- | --- | --- | --- |
-| 1 | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
+| 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 | 0.6.4 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps, or only a name and an invite code |
 | 3 | 0.6.4 | How much does an operator get to see? | **Everything, and players are told when they join**, or only the street |
 | 4 | 0.7.4 | Price, and where to sell it | **Paid once, on Steam**, or free |

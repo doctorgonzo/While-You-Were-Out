@@ -47,7 +47,7 @@ namespace WhileYouWereOut.Play
         OnlineJob _job; // the server's side of this break-in, or null offline
         HouseLayout _outside; // how the house being robbed looks to everyone else
         Lived _living = new Lived();
-        List<(long id, bool seen)> _tapes = new List<(long, bool)>();
+        List<OnlineHouse.Taped> _tapes = new List<OnlineHouse.Taped>();
         GameObject _waitingEyes;
         PhotoAlbum _album;
         PoliceCar _police;
@@ -303,7 +303,24 @@ namespace WhileYouWereOut.Play
 
         FenceCall _call;
         MoneyScreen _desk;
-        bool OnPhone => _call || _desk;
+        DeskScreen _close; // the cork board or the tape shelf
+        bool OnPhone => _call || _desk || _close;
+
+        /// <summary>Steps up to the cork board or the tape shelf.</summary>
+        void StepUp()
+        {
+            bool board = _atHome.WantsBoard;
+            _atHome.WantsBoard = _atHome.WantsShelf = false;
+            if (_home == null)
+            {
+                Notify("Nobody robs you while you're offline.");
+                return;
+            }
+            var home = _atHome;
+            _close = board ? GrudgeBoard.Open(_home) : (DeskScreen)TapeShelf.Open(_home, _tapes, tapes => (_tapes, home.HasTapes) = (tapes, tapes.Count > 0));
+            Player.enabled = false;
+            SetPaused(false);
+        }
 
         void PickUp()
         {
@@ -326,7 +343,13 @@ namespace WhileYouWereOut.Play
             if (!OnPhone) return;
             if (_call) Destroy(_call.gameObject);
             if (_desk) Destroy(_desk.gameObject);
-            (_call, _desk) = (null, null);
+            if (_close) Destroy(_close.gameObject);
+            if (_atHome && _close is TapeShelf { Taken: { } tape })
+            {
+                _atHome.Carry(tape);
+                Sounds.PlayFlat("tape_take");
+            }
+            (_call, _desk, _close) = (null, null, null);
             if (Player) Player.enabled = true;
             SetPaused(false);
         }
@@ -414,7 +437,12 @@ namespace WhileYouWereOut.Play
         {
             if (OnPhone)
             {
-                if (_call ? _call.Done : _desk.Done) HangUp();
+                if (_call ? _call.Done : _desk ? _desk.Done : _close.Done) HangUp();
+                return false;
+            }
+            if (_atHome.WantsBoard || _atHome.WantsShelf)
+            {
+                StepUp();
                 return false;
             }
             if (_atHome.WantsCall || _atHome.WantsWork)
@@ -551,8 +579,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Opens the newest tapes you haven't seen, or the last ones again.</summary>
         async void WatchTapes()
         {
-            var next = _tapes.Find(t => !t.seen);
-            if (next.id == 0) next = _tapes[0];
+            var next = (_atHome ? _atHome.Carried : null) ?? _tapes.Find(t => !t.seen) ?? _tapes[0];
             ClearAway();
             Wait("Rewinding the tapes...");
             try
@@ -565,6 +592,7 @@ namespace WhileYouWereOut.Play
                 View = HouseView.Build(job);
                 View.Show(job.States);
                 Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
+                Tapes.Who = found.Who;
                 SetPaused(false);
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))

@@ -117,6 +117,7 @@ namespace WhileYouWereOut.Rules
         public float HoldSeconds; // how long it takes to grab
         public bool OnWall;
         public bool InVault; // out of sight until the vault is opened
+        public bool Yours; // stolen from whoever's looking at it, before it ended up here
         public Placed Inside; // the safe it's in, or whatever it's hidden in, or null
         public bool IsSafe => Id == Catalog.Safe;
 

@@ -71,7 +71,7 @@ namespace WhileYouWereOut.Play
         static string LoopOf(string id) => id switch
         {
             "bathtub" => "shower_running", "bathroom_sink" or "counter_sink" => "tap_running", "stove" => "stove_on",
-            "microwave" => "microwave_hum", "tv_crt" => "tv_murmur", _ => null,
+            "microwave" => "microwave_hum", "tv_crt" or "big_screen_tv" or "arcade_cabinet" => "tv_murmur", _ => null,
         };
 
         void Refresh()

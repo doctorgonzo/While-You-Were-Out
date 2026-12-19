@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// Who has how much, what's in their storage, and what they owe. Prices are in Rules/Shop.cs, which the game
 /// uses too.
 /// </summary>
-public sealed class Money(Database database, Accounts accounts)
+public sealed class Money(Database database, Accounts accounts, Cards cards)
 {
     public sealed class Wallet
     {
@@ -172,6 +172,7 @@ public sealed class Money(Database database, Accounts accounts)
                     // Burglars walk around the last house that was proved. Nobody sells the TV they're about to steal.
                     if (given.Amount > purse.Stored(id) - StillInLiveHouse(who.Id, id)) return Results.BadRequest("That's still in the house burglars see. Prove the new one first.");
                     purse.Store(id, -given.Amount);
+                    cards.Gone(id, who.Id, given.Amount); // nobody will ever see it again
                     purse.Earn(Shop.WorthOf(id) * given.Amount);
                     break;
                 case "buy":
@@ -335,6 +336,20 @@ public sealed class Money(Database database, Accounts accounts)
         }
     }
 
+    /// <summary>They stole their own things back. The bonus is only for the first time they rob a house that day.</summary>
+    public void TakeBack(long robber, IReadOnlyList<LootDef> returned, bool pays)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(robber);
+            int bonus = pays ? returned.Sum(l => l.Value) * Shop.TakenBackPercent / 100 : 0;
+            w.Purse.Vault += bonus;
+            w.Tell($"You got your own {string.Join(" and ", returned.Select(l => l.Name.ToLowerInvariant()))} back.{(bonus > 0 ? $" That's worth a ${bonus:n0} bonus." : "")}");
+            Save(robber, w);
+            Terminal.Say("CASH", $"a burglar stole back ${returned.Sum(l => l.Value)} of their own things, for a ${bonus} bonus. {Sum(w)}", Shade.Loud);
+        }
+    }
+
     /// <summary>For walking into their own traps. Returns what it came to.</summary>
     public int PayOwnHospital(long who, string name)
     {
@@ -359,6 +374,7 @@ public sealed class Money(Database database, Accounts accounts)
             w.Tell($"Hospital: ${hospital:n0}. Getting your van back: ${Shop.ImpoundFee:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");
             // They found the van, and everything in it.
             if (w.Purse.InVan > 0) w.Tell("What was still in your van is gone too.");
+            foreach (var item in w.Purse.Van) cards.Gone(item.Key, robber, item.Value);
             w.Purse.Van.Clear();
             Save(robber, w);
             Terminal.Say("CASH", $"{name} paid ${hospital} to the hospital and ${paid} to the impound lot{(owed > 0 ? $", and owes ${owed} more" : "")}. {Sum(w)}");

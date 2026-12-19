@@ -33,6 +33,38 @@ namespace WhileYouWereOut.Play
         /// <summary>The window or front door you want to look out of, if any.</summary>
         public Edge? WantsLook { get; set; }
         public bool WantsTapes { get; private set; }
+        public bool WantsBoard { get; set; }
+        public bool WantsShelf { get; set; }
+
+        /// <summary>The tape in your hand, or null.</summary>
+        public OnlineHouse.Taped Carried { get; private set; }
+        GameObject _inHand;
+
+        public void Carry(OnlineHouse.Taped tape)
+        {
+            if (_inHand) Destroy(_inHand);
+            Carried = tape;
+            if (tape == null) return;
+            _inHand = new GameObject("Tape");
+            _inHand.transform.SetParent(_player.Eyes.transform, false);
+            _inHand.transform.SetLocalPositionAndRotation(new Vector3(0.2f, -0.17f, 0.42f), Quaternion.Euler(-62, -14, 4));
+            if (!HouseView.AddProp("vhs_tape", _inHand.transform, Layers.Robber))
+            {
+                Look.Box("Case", _inHand.transform, Vector3.zero, new Vector3(0.19f, 0.025f, 0.105f), new Color(0.09f, 0.09f, 0.1f), Layers.Robber, collides: false);
+                Look.Box("Label", _inHand.transform, new Vector3(0, 0.0135f, 0), new Vector3(0.13f, 0.002f, 0.05f), new Color(0.93f, 0.91f, 0.82f), Layers.Robber, collides: false);
+            }
+            foreach (var c in _inHand.GetComponentsInChildren<Collider>()) Destroy(c);
+        }
+
+        bool Has(string id) => _job.House.Loot.Any(l => l.Id == id && l.Inside == null) || _job.House.Furniture.Any(f => f.Id == id);
+
+        Offered OfferVcr()
+        {
+            if (_job.Visiting || Carried == null) return default;
+            if (!_job.Powered) return new Offered { Prompt = "There's no power", Use = () => { } };
+            if (!_job.House.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })) return new Offered { Prompt = "You need a TV to watch it on", Use = () => { } };
+            return new Offered { Prompt = "Put the tape in", Use = PutIn };
+        }
 
         /// <summary>You've picked up the phone on the wall, to talk to the man or to anybody else.</summary>
         public bool WantsCall { get; set; }
@@ -79,6 +111,10 @@ namespace WhileYouWereOut.Play
         {
             if (target.Entity == Usable.Panel) return OfferPanel();
             if (target.Entity == Usable.Phone) return _job.Visiting ? default : new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
+            if (target.Entity == Usable.Board) return _job.Visiting ? default : new Offered { Prompt = "Look at the board", Use = () => WantsBoard = true };
+            if (target.Entity == Usable.Shelf)
+                return _job.Visiting ? default : Carried != null ? new Offered { Prompt = "Put the tape back", Use = () => { Carry(null); Sounds.PlayFlat("tape_put_back"); } }
+                    : new Offered { Prompt = "Go through your tapes", Use = () => WantsShelf = true };
             if (target.Entity <= 0) return default;
             if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);
             var info = _job.Entities[target.Entity];
@@ -93,6 +129,7 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut:
                     var door = _job.Doors[info.Index];
                     return new Offered { OtherPrompt = "Look through the peephole", Other = () => WantsLook = door };
+                case EntityKind.Loot when _job.House.Loot[info.Index].Id == "vcr": return OfferVcr();
                 case EntityKind.Loot when _job.House.Loot[info.Index].IsSafe:
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);
                     return new Offered { Prompt = prompt, Use = turn };
@@ -126,7 +163,8 @@ namespace WhileYouWereOut.Play
                 {
                     if (_job.TryChangeChannel(index, 0)) Remember(index);
                 };
-                if (HasTapes) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
+                if (Carried != null && !Has("vcr")) (offer.OtherPrompt, offer.Other) = ("Put the tape in", PutIn); // it has a slot of its own
+                else if (HasTapes && !Has(Catalog.TapeShelf)) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
                 else if (on && next < TvScreen.ChannelCount) (offer.OtherPrompt, offer.Other) = (kind.TurnOff, Turn);
             }
             if (kind.Hides == null) return offer;
@@ -183,7 +221,13 @@ namespace WhileYouWereOut.Play
             };
         }
 
-        void PlayTapes() => WantsTapes = HasTapes;
+        void PutIn()
+        {
+            Sounds.PlayFlat("vcr_insert");
+            PlayTapes();
+        }
+
+        void PlayTapes() => WantsTapes = HasTapes || Carried != null;
 
         /// <summary>Does something the server has to hear about first.</summary>
         async void Ask(Func<System.Threading.Tasks.Task> ask, Action then)

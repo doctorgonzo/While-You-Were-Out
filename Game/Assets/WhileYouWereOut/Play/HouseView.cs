@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1, Panel = -2, Phone = -3;
+        public const int Van = -1, Panel = -2, Phone = -3, Board = -4, Shelf = -5;
         public int Entity;
     }
 
@@ -740,6 +740,57 @@ namespace WhileYouWereOut.Play
             Look.Box("Cord", root, new Vector3(0.43f, shut ? 0.25f : 0.05f, 0.07f), new Vector3(0.008f, shut ? 0.85f : 1.25f, 0.008f), cord, collides: false);
         }
 
+        // Stand-ins, until there are models
+
+        static void BuildBoard(Transform root, Vector3 size)
+        {
+            Look.Box("Frame", root, Vector3.forward * size.z / 2, size, new Color(0.3f, 0.18f, 0.1f), Layers.Touchable);
+            Look.Box("Cork", root, Vector3.forward * size.z, new Vector3(size.x - 0.06f, size.y - 0.06f, 0.006f), new Color(0.62f, 0.44f, 0.27f), collides: false);
+            for (int i = 0; i < 4; i++)
+            {
+                var at = new Vector3(-0.28f + i * 0.19f, i % 2 == 0 ? 0.07f : -0.06f, size.z + 0.005f);
+                Look.Box("Card", root, at, new Vector3(0.13f, 0.17f, 0.002f), new Color(0.93f, 0.91f, 0.82f), collides: false);
+                Look.Box("Pin", root, at + new Vector3(0, 0.075f, 0.004f), Vector3.one * 0.012f, new Color(0.8f, 0.13f, 0.1f), collides: false);
+            }
+        }
+
+        static void BuildShelf(Transform root, Vector3 size)
+        {
+            var wood = new Color(0.34f, 0.22f, 0.13f);
+            const float thick = 0.02f;
+            Look.Box("Back", root, new Vector3(0, size.y / 2, (thick - size.z) / 2), new Vector3(size.x, size.y, thick), wood);
+            foreach (int side in new[] { -1, 1 }) Look.Box("Side", root, new Vector3(side * (size.x - thick) / 2, size.y / 2, 0), new Vector3(thick, size.y, size.z), wood);
+            for (int shelf = 0; shelf < 5; shelf++)
+            {
+                float y = thick / 2 + shelf * (size.y - thick) / 4;
+                Look.Box("Shelf", root, new Vector3(0, y, 0), new Vector3(size.x, thick, size.z), wood);
+                for (int i = 0; i < 18 - shelf * 4 && shelf < 4; i++)
+                {
+                    float x = -size.x / 2 + 0.045f + i * 0.03f;
+                    Look.Box("Tape", root, new Vector3(x, y + 0.105f, 0.02f), new Vector3(0.026f, 0.19f, 0.11f), new Color(0.09f, 0.09f, 0.1f), collides: false);
+                    Look.Box("Label", root, new Vector3(x, y + 0.11f, 0.076f), new Vector3(0.018f, 0.13f, 0.002f), new Color(0.93f, 0.91f, 0.82f), collides: false);
+                }
+            }
+        }
+
+        static Material _yours;
+
+        /// <summary>Makes something that was stolen from you glow, so you can spot it from the street.</summary>
+        static void MakeGlow(Transform thing)
+        {
+            if (!_yours) _yours = new Material(Resources.Load<Shader>("Prototype/Yours"));
+            foreach (var part in thing.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!part.enabled || !part.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
+                var over = new GameObject("Yours") { layer = part.gameObject.layer };
+                over.transform.SetParent(part.transform, false);
+                over.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                var glow = over.AddComponent<MeshRenderer>();
+                glow.sharedMaterials = Enumerable.Repeat(_yours, mesh.sharedMesh.subMeshCount).ToArray();
+                glow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
         void BuildFurniture()
         {
             foreach (var f in _house.Furniture.Where(f => Shown(HouseLayout.StoryOf(f.Position.Y))))
@@ -757,6 +808,18 @@ namespace WhileYouWereOut.Play
                 {
                     if (!AddProp(f.Model, root, Layers.Touchable)) Look.Box(f.Name, root, Vector3.forward * f.Box.Z / 2, f.Box.ToUnity(), FurnitureColor, Layers.Touchable);
                     root.gameObject.AddComponent<Usable>().Entity = Usable.Phone;
+                    continue;
+                }
+                if (f.Id == Catalog.Board)
+                {
+                    if (!AddProp(f.Model, root, Layers.Touchable)) BuildBoard(root, f.Box.ToUnity());
+                    root.gameObject.AddComponent<Usable>().Entity = Usable.Board;
+                    continue;
+                }
+                if (f.Id == Catalog.TapeShelf)
+                {
+                    if (!AddProp(f.Model, root, Layers.Solid)) BuildShelf(root, f.Box.ToUnity());
+                    root.gameObject.AddComponent<Usable>().Entity = Usable.Shelf;
                     continue;
                 }
                 if (kind.Flat || kind.OnWall)
@@ -850,9 +913,10 @@ namespace WhileYouWereOut.Play
                     if (AddProp(loot.Model, root.transform, Layers.Touchable) is GameObject thing)
                     {
                         if (loot.OnWall) HangArt(thing, loot.Id, info.Index);
-                        if (loot.Model.Contains("tv") && thing.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_screen")) is Renderer glass && glass)
+                        if ((loot.Model.Contains("tv") || loot.Id == "arcade_cabinet") && thing.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_screen")) is Renderer glass && glass)
                         {
                             item.Tv = TvScreen.Add(glass, root.transform, info.Index);
+                            item.Tv.IsGame = loot.Id == "arcade_cabinet";
                         }
                         if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "safe_door") is Transform safeDoor && safeDoor)
                         {
@@ -860,10 +924,12 @@ namespace WhileYouWereOut.Play
                             item.Shut = _hinges[safeDoor] = safeDoor.localRotation;
                             item.Open = Quaternion.AngleAxis(105, safeDoor.parent.InverseTransformDirection(root.transform.up)) * item.Shut;
                         }
+                        if (loot.Yours) MakeGlow(root.transform);
                         break;
                     }
                     var stand = Look.Box(loot.Name, root.transform, Vector3.up * loot.Box.Y / 2, loot.Box.ToUnity(), LootColor, Layers.Touchable);
                     if (loot.InVault) stand.GetComponent<Renderer>().enabled = false;
+                    if (loot.Yours) MakeGlow(root.transform);
                     break;
 
                 case EntityKind.Door:

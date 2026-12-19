@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Catalog
     {
-        public const string Vault = "vault", Safe = "safe", Phone = "phone_wall";
+        public const string Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", TapeShelf = "tape_shelf";
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which list it's in while building.</summary>
         public string Group { get; private set; } = "Furniture";
 
-        public bool FitsInSafe => IsLoot && Size == LootSize.Small && Box.X <= 0.2f;
+        public bool FitsInSafe => IsLoot && Size == LootSize.Small && Box.X <= 0.2f && Box.Y <= 0.2f;
 
         Catalog(string id, string name, float w, float h, float d, float surface = 0)
         {
@@ -77,6 +77,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("bed", "Bed", 1.44f, 1.05f, 2.1f),
             new Catalog("dresser", "Dresser", 1f, 0.85f, 0.5f, 0.85f),
             new Catalog("bookshelf", "Bookshelf", 0.9f, 1.8f, 0.34f, 1.8f),
+            new Catalog(TapeShelf, "Tape shelf", 0.6f, 1.1f, 0.2f),
             new Catalog("floor_lamp", "Lamp", 0.42f, 1.7f, 0.42f),
             new Catalog("nightstand", "Nightstand", 0.45f, 0.55f, 0.4f, 0.55f),
             new Catalog("desk", "Desk", 1.2f, 0.75f, 0.6f, 0.75f),
@@ -99,12 +100,13 @@ namespace WhileYouWereOut.Rules
             new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
             new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
             new Catalog(Phone, "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },
+            new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
             new Catalog("painting_large", "Painting", LootSize.Big, 800, 1f, 0.7f, 0.05f, onWall: true),
             new Catalog("painting_small", "Small painting", LootSize.Medium, 350, 0.5f, 0.4f, 0.05f, onWall: true),
-            new Catalog("family_photo", "Family photo", LootSize.Medium, 25, 0.5f, 0.4f, 0.05f, onWall: true) { Model = "painting_small" },
+            new Catalog("family_photo", "Family photo", LootSize.Medium, 25, 0.5f, 0.4f, 0.05f, onWall: true),
             new Catalog("vcr", "VCR", LootSize.Medium, 250, 0.43f, 0.09f, 0.3f),
             new Catalog("boombox", "Boombox", LootSize.Medium, 300, 0.48f, 0.33f, 0.15f),
             new Catalog("game_console", "Game console", LootSize.Medium, 200, 0.26f, 0.11f, 0.2f),
@@ -118,6 +120,17 @@ namespace WhileYouWereOut.Rules
             new Catalog("trophy", "Trophy", LootSize.Medium, 50, 0.15f, 0.35f, 0.15f),
             new Catalog("coin_collection", "Coin collection", LootSize.Small, 300, 0.25f, 0.04f, 0.2f),
             new Catalog("silverware", "Silverware", LootSize.Small, 250, 0.3f, 0.08f, 0.2f),
+            new Catalog("big_screen_tv", "Big-screen TV", LootSize.Big, 2000, 1.3f, 1.3f, 0.61f),
+            new Catalog("arcade_cabinet", "Arcade machine", LootSize.Big, 1800, 0.7f, 1.75f, 0.82f),
+            new Catalog("porcelain_cat", "Porcelain cat", LootSize.Medium, 1500, 0.19f, 0.34f, 0.21f),
+            new Catalog("fur_coat", "Fur coat", LootSize.Big, 1200, 0.54f, 1.6f, 0.4f),
+            new Catalog("wine_rack", "Wine rack", LootSize.Big, 700, 0.6f, 0.6f, 0.3f),
+            new Catalog("cell_phone", "Cell phone", LootSize.Small, 600, 0.08f, 0.3f, 0.06f),
+            new Catalog("baseball_cards", "Baseball cards", LootSize.Small, 450, 0.3f, 0.04f, 0.2f),
+            new Catalog("telescope", "Telescope", LootSize.Big, 400, 0.51f, 1.37f, 0.63f),
+            new Catalog("golf_clubs", "Golf clubs", LootSize.Medium, 350, 0.26f, 1.2f, 0.3f),
+            new Catalog("accordion", "Accordion", LootSize.Medium, 300, 0.45f, 0.4f, 0.24f),
+            new Catalog("tape_collection", "Movie collection", LootSize.Medium, 60, 0.4f, 0.3f, 0.2f),
             new Catalog("cash_stack", "Cash", LootSize.Small, 100, 0.16f, 0.04f, 0.07f),
         };
 

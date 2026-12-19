@@ -76,6 +76,8 @@ PALETTE = {
     # --- added for brief 3 ---
     "sign_green":   (0.08, 0.40, 0.22),
     "flamingo":     (0.96, 0.45, 0.62),
+    # --- added for art brief 3 (last free cell) ---
+    "storage_orange": (1.00, 0.42, 0.04),
 }
 NAMES = list(PALETTE)
 T, H, BB = 0.2, 3.0, 0.10

@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Play
     [NoAutoStaticsCleanup] // every picture is made again if it's gone
     public sealed class TvScreen : MonoBehaviour
     {
-        const int Across = 4, Frames = Across * Across, Wide = 64, High = 48, HomeMade = 4, News = 100, Nothing = 101;
+        const int Across = 4, Frames = Across * Across, Wide = 64, High = 48, HomeMade = 4, News = 100, Nothing = 101, Game = 102;
         const float PerSecond = 6, Brightness = 1.4f;
 
         static readonly Dictionary<int, Material> Shows = new Dictionary<int, Material>();
@@ -59,7 +59,10 @@ namespace WhileYouWereOut.Play
             set => _show = value % ChannelCount;
         }
 
-        public bool IsOnCameras => _show == ChannelCount - 1;
+        /// <summary>It's an arcade machine, so it only ever plays the one thing, by itself.</summary>
+        public bool IsGame { get; set; }
+
+        public bool IsOnCameras => !IsGame && _show == ChannelCount - 1;
 
         /// <summary>What your cameras see, if this one's yours and you're there.</summary>
         public Texture Feed { get; set; }
@@ -86,7 +89,7 @@ namespace WhileYouWereOut.Play
         {
             if (IsOnCameras && Feed) return Live();
             var sheets = Sheets;
-            int show = IsOnCameras ? Nothing : _show == ChannelCount - 2 ? News : _show, frame = (int)(Time.time * PerSecond);
+            int show = IsGame ? Game : IsOnCameras ? Nothing : _show == ChannelCount - 2 ? News : _show, frame = (int)(Time.time * PerSecond);
             bool drawn = sheets.Count == 0 || show >= News;
             if (!Shows.TryGetValue(show, out var material) || !material || !material.GetTexture("_EmissionMap"))
             {
@@ -132,6 +135,7 @@ namespace WhileYouWereOut.Play
         static void Draw(Texture2D picture, int show, int frame)
         {
             const int wide = Wide / 2, high = High / 2;
+            if (show == Game) show = 3;
             var white = new Color32(235, 235, 220, 255);
             _fat = show is 0 or 3 ? 2 : 1;
             if (show == 0) Chase(frame);

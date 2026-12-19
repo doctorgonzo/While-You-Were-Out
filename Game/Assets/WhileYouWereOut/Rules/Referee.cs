@@ -302,7 +302,7 @@ namespace WhileYouWereOut.Rules
         {
             for (int i = 0; i < Job.House.Loot.Count; i++)
                 if (Job.House.Loot[i].Inside == box)
-                    reply.Append(FormattableString.Invariant($"reveal {i} {Job.House.Loot[i].Id}\n"));
+                    reply.Append(FormattableString.Invariant($"reveal {i} {Job.House.Loot[i].Id}{(Job.House.Loot[i].Yours ? " yours" : "")}\n"));
         }
     }
 }

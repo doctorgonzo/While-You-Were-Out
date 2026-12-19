@@ -57,6 +57,19 @@ public sealed class Database
         foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE money ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        // Who's on which card at whose house, and what each break-in gave away. A card of 0 is nobody knows, and -1 hasn't been worked out yet.
+        Run("""
+            CREATE TABLE IF NOT EXISTS cards (
+                owner INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, number INTEGER NOT NULL, robber INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, number), UNIQUE (owner, robber));
+            CREATE TABLE IF NOT EXISTS marks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL, victim INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+                holder INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE);
+            CREATE INDEX IF NOT EXISTS marks_by_holder ON marks (holder);
+            """, c => c.ExecuteNonQuery());
+        foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = '{column.Split(' ')[0]}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE robberies ADD COLUMN {column}", c => c.ExecuteNonQuery());
         Run("CREATE TABLE IF NOT EXISTS locked_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot))",
             c => c.ExecuteNonQuery());
     }

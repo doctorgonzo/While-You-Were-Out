@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Server;
 /// Everyone's houses, and the street they're on. An owner gets their whole house. Everyone else gets
 /// only what they could see from outside, until they rob it.
 /// </summary>
-public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators)
+public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards)
 {
     public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil, bool Disarmed, int Number)
     {
@@ -96,17 +96,46 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         Claim(who);
         var rows = Rows("");
         long? yard = YardOfTheMonth(rows);
+        var thieves = cards.HoldersFor(who.Id);
         var lots = rows.Select(row => new
         {
             yard = row.Account == yard, taped = row.IsTaped,
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
+            yours = thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
     }
 
     /// <summary>One house as it looks from outside right now.</summary>
-    IResult Look(HttpRequest request, int lot) => accounts.WhoIs(request) == null ? Results.Unauthorized()
-        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null });
+    IResult Look(HttpRequest request, int lot) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
+        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+
+    /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
+    int[] YoursIn(long victim, Row row)
+    {
+        if (row.Live == null || row.Account == victim) return [];
+        var live = HouseFile.Read(row.Live);
+        var yours = WhoseIn(row.Account, live).Where(w => w.Value == victim).Select(w => w.Key).ToList();
+        if (yours.Count == 0) return [];
+        // Seen from outside, there's less in the list.
+        var loot = HouseFile.Read(OutsideOf(row.Account, row.Live)).Loot;
+        return [.. Enumerable.Range(0, loot.Count).Where(i => yours.Any(y => y.Inside == null && y.Id == loot[i].Id && (y.Position - loot[i].Position).Length() < 0.05f))];
+    }
+
+    /// <summary>Who the stolen things in somebody's live house really belong to.</summary>
+    public Dictionary<LootDef, long> WhoseIn(long holder, HouseLayout live)
+    {
+        var marks = cards.HeldBy(holder);
+        if (marks.Count == 0) return [];
+        lock (database.Changing)
+        {
+            var purse = money.Load(holder).Purse;
+            var row = Rows("WHERE h.account = $account", ("$account", holder)).First();
+            var here = Shop.Count(live);
+            var building = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
+            return StolenGoods.Find(live, marks, id => purse.Stored(id) + purse.Van.GetValueOrDefault(id) + building.GetValueOrDefault(id) - here.GetValueOrDefault(id));
+        }
+    }
 
     /// <summary>Opens or shuts what's hanging in a window, in the house burglars get and in the one being built. False if there's nothing there.</summary>
     public bool PullBlinds(long account, int lot, string window, bool shut)

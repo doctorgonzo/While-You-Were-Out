@@ -202,3 +202,19 @@ played with them:
 | Stays how you left it | Lamps, TV, stove, shower, taps, front door |
 
 Something hidden in the furniture has to be touched when you prove the house, like anything else. Moving it by hand works like moving anything.
+
+### 9. How do you hold a grudge?
+
+Decided: a cork board with a card for each burglar, which you name yourself. A break-in only goes on a card if a camera or the owner
+saw who it was. Stolen things glow for whoever they were stolen from, and stealing them back pays a bonus. Each break-in makes one tape, with
+all the cameras on it. Tapes sit on a shelf, get labeled by hand, and get carried to the VCR. Only the date and time stamp is always there.
+
+The game counts how many of somebody's things are stolen, and doesn't follow each one. If they have one in storage and one in the living room,
+the one in storage is the stolen one. That's also the first one they sell.
+
+| What (guesses) | Now |
+| --- | --- |
+| Bonus for stealing your own things back | 25% of the price, once a day for each house |
+| Cork board, tape shelf | $20, $40 |
+| How long a name can be | 24 letters |
+| Tapes on the shelf | The newest 60 |

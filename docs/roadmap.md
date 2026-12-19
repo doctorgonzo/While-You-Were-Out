@@ -1,6 +1,6 @@
 # The road to 1.0
 
-Where the game is now: **0.6.2**. Casing, the police, the owner's side, walking in on burglars and things to do at home are out, and the rest of 0.6 comes next.
+Where the game is now: **0.6.3**. Casing, the police, the owner's side, walking in on burglars, things to do at home and grudges are out, and the rest of 0.6 comes next.
 [The plan for 0.6 and 0.7](plan-0.6-0.7.md) goes through it release by release. You can build and wire up a
 house, prove it, case your neighbors, rob them online, sell what you took, and watch the tapes of whoever robbed you.
 
@@ -162,7 +162,7 @@ costs your belt, your loot and a fine. Photos taken from outside buy more time. 
 | Before | Question | Options |
 | --- | --- | --- |
 | 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
-| 0.6 | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
+| 0.6 (decided: the first) | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
 | 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
 | 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
