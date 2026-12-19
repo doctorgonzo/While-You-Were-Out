@@ -40,6 +40,13 @@ namespace WhileYouWereOut.Play
 
         public HouseLayout House { get; private set; }
 
+        /// <summary>Your money and storage. Build mode spends from it at once, and the server's answer settles it.</summary>
+        public Purse Purse { get; } = new Purse();
+        public int ShiftsLeft { get; private set; }
+
+        /// <summary>What happened to your money since you last looked, or empty.</summary>
+        public string News { get; private set; } = "";
+
         /// <summary>Why the latest changes aren't on the server, or null if all is well.</summary>
         public string Trouble { get; private set; }
         /// <summary>The house was robbed while changes were being made, so the changes had to go.</summary>
@@ -62,7 +69,7 @@ namespace WhileYouWereOut.Play
             _online.Dispose();
         }
 
-        /// <summary>Gets your house. The first time, the one you've been building offline moves in.</summary>
+        /// <summary>Gets your house. The first time, it's an empty lot.</summary>
         public async Task Load()
         {
             if (File.Exists(_unsentPath))
@@ -84,7 +91,7 @@ namespace WhileYouWereOut.Play
             }
             var found = JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Get, "/house"));
             _robbed = found.robbed;
-            if (string.IsNullOrEmpty(found.house)) Save(Builder.Current());
+            if (string.IsNullOrEmpty(found.house)) Save(new HouseLayout());
             else House = HouseFile.Read(found.house);
         }
 
@@ -111,7 +118,9 @@ namespace WhileYouWereOut.Play
                         string answer = await _online.Ask(HttpMethod.Put, "/house", JsonUtility.ToJson(new HouseText { house = text, robbed = _robbed }));
                         Trouble = null;
                         // Only the server can say a house has been proved.
-                        if (_unsent == null) House.Proved = JsonUtility.FromJson<SavedText>(answer).proved;
+                        var saved = JsonUtility.FromJson<SavedText>(answer);
+                        if (_unsent == null) House.Proved = saved.proved;
+                        if (_unsent == null) Read(saved.money);
                         if (_unsent == null) File.Delete(_unsentPath);
                     }
                     catch (Online.OutOfDate)
@@ -156,6 +165,36 @@ namespace WhileYouWereOut.Play
                 _hurry = false;
             }
         }
+
+        void Read(MoneyText money)
+        {
+            if (money == null) return;
+            (Purse.Vault, Purse.Bank, Purse.Debt) = (money.vault, money.bank, money.debt);
+            Purse.ReadStorage(money.storage);
+            ShiftsLeft = money.shifts;
+            News = money.news ?? "";
+        }
+
+        /// <summary>Gets your money as it is now, with any news about it. Changes to the house that haven't been paid for yet go first.</summary>
+        public async Task RefreshPurse()
+        {
+            if (House != null) await Flush();
+            Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Get, "/money")));
+        }
+
+        /// <summary>What is deposit, withdraw, repay or sell. Only selling needs an id.</summary>
+        public async Task MoveMoney(string what, string id, int amount)
+        {
+            await Flush();
+            Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Post, "/money", JsonUtility.ToJson(new MoveText { what = what, id = id, amount = amount }))));
+        }
+
+        /// <summary>Clocks in, and returns the number the shift's questions come from.</summary>
+        public async Task<int> StartShift(DayJobKind kind) =>
+            JsonUtility.FromJson<ShiftText>(await _online.Ask(HttpMethod.Post, "/work/start", JsonUtility.ToJson(new StartText { kind = (int)kind }))).seed;
+
+        public async Task FinishShift(string[] answers) =>
+            Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Post, "/work/finish", JsonUtility.ToJson(new FinishText { answers = answers }))));
 
         /// <summary>Who lives where, as of now. Loads your own house first if it hasn't been.</summary>
         public async Task<StreetPlan> FindStreet()
@@ -206,6 +245,8 @@ namespace WhileYouWereOut.Play
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob"));
             var house = HouseFile.Read(job.house);
+            house.VaultCash = 0; // the server says once it's been opened
+            house.Settle();
             house.FillSafes(Catalog.UnknownSlot);
             return (job.id, job.hour, house);
         }
@@ -261,7 +302,12 @@ namespace WhileYouWereOut.Play
 
 #pragma warning disable 0649 // filled in by JsonUtility
         [Serializable] sealed class HouseText { public string house; public long robbed; }
-        [Serializable] sealed class SavedText { public bool proved; }
+        [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts; public string storage, news; }
+        [Serializable] sealed class MoveText { public string what, id; public int amount; }
+        [Serializable] sealed class StartText { public int kind; }
+        [Serializable] sealed class ShiftText { public int seed; }
+        [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
         [Serializable] sealed class HomeText { public bool burglar; public long robbed; }
         [Serializable] sealed class JobText { public string id, house; public float hour; }

@@ -247,6 +247,7 @@ namespace WhileYouWereOut.Play
             try
             {
                 var plan = await _home.FindStreet();
+                await _home.RefreshPurse();
                 _tapes = await _home.ListTapes();
                 if (!this || !_waitingEyes) return;
                 StopWaiting();
@@ -304,6 +305,7 @@ namespace WhileYouWereOut.Play
             Walker.HasTapes = _tapes.Count > 0;
             Walker.Unwatched = _tapes.Count(t => !t.seen);
             if (Walker.Unwatched > 0 && drivingFrom == null) Notify("Someone's been in your house. The tapes are inside.");
+            TellNews();
             _ended = -1;
             _help = 14;
             SetPaused(false);
@@ -340,6 +342,33 @@ namespace WhileYouWereOut.Play
                 }
             }
             BeginRobbery(lot, id);
+        }
+
+        /// <summary>Says what's happened to your money, under anything else there is to say.</summary>
+        void TellNews()
+        {
+            if (string.IsNullOrEmpty(_home?.News) || _home.News == _told) return;
+            _told = _home.News;
+            Notify(_noticeLeft > 0 ? _notice + "\n" + _told : _told);
+            _noticeLeft = 9;
+        }
+
+        string _told;
+
+        /// <summary>After a robbery, finds out what it made you or cost you.</summary>
+        async void CountMoney()
+        {
+            if (_home == null) return;
+            try
+            {
+                _told = null;
+                await _home.RefreshPurse();
+                if (this && Walker) TellNews();
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                // It'll still be there next time.
+            }
         }
 
         bool _askingToRob;
@@ -379,6 +408,7 @@ namespace WhileYouWereOut.Play
             lot.House = _outside;
             Street.Rebuild(lot);
             GoWalking(died ? null : lot);
+            CountMoney();
         }
 
         void SetSky()
@@ -655,11 +685,11 @@ namespace WhileYouWereOut.Play
             if (_waitingEyes) DrawWaiting(w);
             else if (Walker) DrawStreet(w);
             else if (!Tapes && !Builder) DrawPlaying(w);
-            if (_noticeLeft > 0 && !_waitingEyes) Gui.Text(new Rect(0, 300, w, 30), _notice, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
+            if (_noticeLeft > 0 && !_waitingEyes) Gui.Text(new Rect(0, 280, w, 60), _notice, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (!_paused) return;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 355, w, 30), !CanGoBuild ? (_robbing != null && _job != null ? "They won't wait for you. Quitting leaves everything behind.     Click to go back     Q to quit" : "Click to go back     Q to quit") : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 355, w, 30), !CanGoBuild ? (_robbing != null && _job != null ? "They won't wait for you. Quitting counts as dying in there.     Click to go back     Q to quit" : "Click to go back     Q to quit") : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
@@ -674,6 +704,7 @@ namespace WhileYouWereOut.Play
         {
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
             if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.CanRob || Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float y = Walker.Driving ? 600 : 400;
             if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), "E   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -682,7 +713,7 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move or drive    Shift run    Space jump    Ctrl crouch    E use    F flashlight    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move or drive    Shift run    Space jump    Ctrl crouch    E use    F headlamp    Esc pause", 16, ink);
         }
 
         void DrawPlaying(float w)
@@ -693,7 +724,7 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(_ended / (died ? 0.5f : 1.5f)) * 0.92f));
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
-                string detail = cut ? "Nothing that happened in there counts." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van.";
+                string detail = cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van.";
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any())
                     detail += BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
                 Gui.Text(new Rect(0, 300, w, 60), title, 46, died ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
@@ -724,7 +755,7 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    F flashlight    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    F headlamp    Esc pause", 16, ink);
         }
     }
 }

@@ -23,6 +23,7 @@ builder.Services.AddSingleton(database);
 builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
+builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
 builder.Services.AddSingleton<Robberies>();
@@ -42,6 +43,7 @@ app.Use((context, next) =>
 app.MapGet("/", () => Results.Redirect("/signin"));
 app.Services.GetRequiredService<SignIn>().Map(app);
 app.Services.GetRequiredService<Houses>().Map(app);
+app.Services.GetRequiredService<Money>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);

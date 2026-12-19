@@ -6,6 +6,9 @@ public sealed class Database
 {
     readonly string _connection;
 
+    /// <summary>Held by anything that changes somebody's house or money, because the two go together.</summary>
+    public readonly Lock Changing = new();
+
     public Database(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -29,7 +32,31 @@ public sealed class Database
         // Added after the first houses were saved.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'robbed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN robbed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        if (Run("SELECT COUNT(*) FROM sqlite_master WHERE name = 'money'", c => (long)c.ExecuteScalar()!) == 0) StartOver(path);
     }
+
+    /// <summary>
+    /// The day money came in, everyone started again from an empty lot. The houses from before are in a copy
+    /// beside the database. Counting it as a robbery is what makes games that are still open look again.
+    /// </summary>
+    void StartOver(string path)
+    {
+        if (Run("SELECT COUNT(*) FROM houses WHERE house IS NOT NULL", c => (long)c.ExecuteScalar()!) > 0)
+            Run("VACUUM INTO $copy", c => c.ExecuteNonQuery(), ("$copy", Path.ChangeExtension(Path.GetFullPath(path), $"before-money-{DateTime.Now:yyyy-MM-dd-HHmmss}.db")));
+        Run("""
+            BEGIN;
+            UPDATE houses SET house = NULL, live = NULL, robbed = robbed + 1;
+            CREATE TABLE money (
+                account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE, vault INTEGER NOT NULL, bank INTEGER NOT NULL,
+                debt INTEGER NOT NULL, debt_day INTEGER NOT NULL, pay_day INTEGER NOT NULL, shift_day INTEGER NOT NULL, shifts INTEGER NOT NULL,
+                storage TEXT NOT NULL, news TEXT NOT NULL);
+            CREATE TABLE cleaned_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot));
+            COMMIT;
+            """, c => c.ExecuteNonQuery());
+    }
+
+    /// <summary>Which day it is here, for anything that happens once a day.</summary>
+    public static int Today => (int)(DateTime.Now.Date - DateTime.UnixEpoch).TotalDays;
 
     public static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 

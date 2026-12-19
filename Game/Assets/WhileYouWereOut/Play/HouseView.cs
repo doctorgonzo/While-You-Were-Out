@@ -739,7 +739,7 @@ namespace WhileYouWereOut.Play
                     var loot = _house.Loot[info.Index];
                     if (AddProp(loot.Model, root.transform, Layers.Touchable) is GameObject thing)
                     {
-                        if (loot.OnWall) HangArt(thing, loot.Model, info.Index);
+                        if (loot.OnWall) HangArt(thing, loot.Id, info.Index);
                         if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "safe_door") is Transform safeDoor && safeDoor)
                         {
                             item.Hinge = safeDoor;
@@ -833,9 +833,9 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Puts a picture on a painting's canvas. The same house always gets the same ones.</summary>
-        static void HangArt(GameObject painting, string model, int index)
+        static void HangArt(GameObject painting, string id, int index)
         {
-            var art = ModelSet.Current.Art.Where(a => a && a.name.StartsWith(model == "painting_large" ? "art_large" : "art_small")).ToList();
+            var art = ModelSet.Current.Art.Where(a => a && a.name.StartsWith(id == "painting_large" ? "art_large" : id == "family_photo" ? id : "art_small")).ToList();
             var canvas = painting.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_canvas"));
             if (art.Count > 0 && canvas) canvas.sharedMaterial = Look.Picture(art[index % art.Count], canvas.sharedMaterial);
         }

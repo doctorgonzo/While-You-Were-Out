@@ -116,7 +116,8 @@ namespace WhileYouWereOut.Rules
 
         public void Become(Catalog item)
         {
-            Id = Model = item.Id;
+            Id = item.Id;
+            Model = item.Model;
             Name = item.Name;
             Size = item.Size;
             Value = item.Value;
@@ -177,6 +178,7 @@ namespace WhileYouWereOut.Rules
         public readonly List<Vector3> Lights = new List<Vector3>();
         public WallStyle Walls; // these two are only for looks
         public bool FlatRoof;
+        public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
         public bool HasAlarmPanel;
         public Vector3 AlarmPanel;
         public float AlarmPanelYaw;
@@ -347,7 +349,7 @@ namespace WhileYouWereOut.Rules
             foreach (var vault in Furniture.Where(f => f.Id == Catalog.Vault))
                 Loot.Add(new LootDef
                 {
-                    Id = "vault_cash", Name = "Vault cash", Size = LootSize.Small, Value = 2000, HoldSeconds = 2.5f, InVault = true,
+                    Id = "vault_cash", Name = "Vault cash", Size = LootSize.Small, Value = VaultCash, HoldSeconds = 2.5f, InVault = true,
                     Position = vault.Position + Facing(vault.Yaw) * 0.63f + Vector3.UnitY * 0.21f,
                     Yaw = vault.Yaw, Box = new Vector3(0.7f, 0.96f, 0.06f),
                 });

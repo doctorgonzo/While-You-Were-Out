@@ -62,7 +62,7 @@ namespace WhileYouWereOut.Play
             _night = Sounds.FlatLoop("night_outside", transform);
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
-            _flashlight.transform.localPosition = new Vector3(-0.15f, -0.2f, 0.1f);
+            _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
             RobberBody.Flashlight(_flashlight);
             _flashlight.enabled = false;
 

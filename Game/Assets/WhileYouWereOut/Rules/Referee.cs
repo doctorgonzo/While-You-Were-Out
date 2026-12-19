@@ -114,7 +114,7 @@ namespace WhileYouWereOut.Rules
                 case "window": return CanTouch(EntityKind.Window, index) && Job.TrySmashWindow(index);
                 case "camera": return CanTouch(EntityKind.Camera, index) && Job.TrySmashCamera(index);
                 case "check": return CanTouch(EntityKind.Loot, index) && Job.TryCheck(index);
-                case "take": return CanTouch(EntityKind.Loot, index) && WaitedFor(index, Job.House.Loot[index].HoldSeconds) && Job.TryTake(index);
+                case "take": return CanTouch(EntityKind.Loot, index) && WaitedFor(index, Job.House.Loot[index].HoldSeconds) && Take(index, reply);
                 case "climb":
                     if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;
                     _climbing = index;
@@ -133,6 +133,14 @@ namespace WhileYouWereOut.Rules
                 case "drive": return Job.TryDriveOff();
                 default: return false;
             }
+        }
+
+        /// <summary>How much was in the vault is a secret until somebody has it out.</summary>
+        bool Take(int index, StringBuilder reply)
+        {
+            if (!Job.TryTake(index)) return false;
+            if (Job.House.Loot[index].InVault) reply.Append(FormattableString.Invariant($"worth {index} {Job.House.Loot[index].Value}\n"));
+            return true;
         }
 
         bool Move(float dt, Vector3 to, float yaw, float pitch, RobberFlags flags)

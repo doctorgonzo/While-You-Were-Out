@@ -1,7 +1,7 @@
 # The road to 1.0
 
-Where the game is now: **0.2**. You can build houses, prove them, rob them and watch the tapes, all on
-one computer. Nothing is online.
+Where the game is now: **0.3**. You can build houses, prove them, rob your neighbors online and watch the
+tapes. Money is in, and the rest of 0.4 comes next.
 
 **1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
 want revenge. It stays up, and nobody loses a house to a bug.
@@ -83,7 +83,10 @@ What the first game never had.
 
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.
-**Can wait:** more than one street.
+**Can wait:** more than one street. For now everyone lives on Larceny Lane. The idea for later is a real block,
+then a neighborhood, that grows with the number of people playing: a street holds 8 houses, and when
+they're all taken, a new street opens. Streets meet at real corners you drive around, with no loading
+between them, and you can drive to and rob any house in the whole neighborhood on that server.
 
 ### 0.7: Looks and sounds like a game
 
@@ -140,14 +143,12 @@ grid pieces, so the server can check for itself whether a burglar walked through
 
 My pick comes first. None of these is settled until you say so.
 
-**Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). Everyone on a server lives in a neighborhood
+**Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
 
 | Before | Question | Options |
 | --- | --- | --- |
-| 0.4 | How do we stop people farming their own second accounts? Discord and Google accounts are free to make | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
-| 0.4 | What does a new player start with? | **An empty lot and cash**, or a starter house |
-| 0.4 | Way back from broke? | **Small legal jobs with a daily limit**, or a loan, or start over |
+| 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
 | 0.5 | The final trap and tool list | I'll draft it, you pick |
 | 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |

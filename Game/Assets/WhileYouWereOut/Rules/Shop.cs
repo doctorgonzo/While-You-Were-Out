@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WhileYouWereOut.Rules
+{
+#pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
+    /// <summary>What everything costs. Both the game and the server go by this, so the price you see is the price you pay.</summary>
+    public static class Shop
+    {
+        public const int StartingCash = 5000, Paycheck = 150;
+        public const int HospitalPercent = 10, ImpoundFee = 250;
+        public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
+        public const int BankFeePercent = 10; // for paying in. Taking out is free
+        public const int StandInCash = 300; // in the vaults of the houses that aren't anybody's
+
+        static readonly Dictionary<string, (string name, int price)> Pieces = new Dictionary<string, (string, int)>
+        {
+            ["floor"] = ("Floor", 5), ["wall"] = ("Wall", 10), ["window"] = ("Window", 25), ["doorway"] = ("Doorway", 10), ["door"] = ("Door", 40),
+            ["front_door"] = ("Front door", 60), ["stairs"] = ("Stairs", 100),
+            ["fence_wood"] = ("Wood fence", 15), ["fence_chain"] = ("Chain link fence", 20), ["fence_picket"] = ("Picket fence", 10), ["fence_hedge"] = ("Hedge", 30), ["fence_gate"] = ("Gate", 50),
+            ["pit"] = ("Pit", 150), ["plate"] = ("Pressure plate", 50), ["electric"] = ("Electric floor", 100),
+            ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
+        };
+
+        static readonly Dictionary<string, int> Furniture = new Dictionary<string, int>
+        {
+            [Catalog.Vault] = 500,
+            ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
+            ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
+            ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,
+            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["houseplant"] = 15, ["clock_wall"] = 15, ["phone_wall"] = 20,
+        };
+
+        public static string PieceOf(EdgeKind kind) => kind switch
+        {
+            EdgeKind.Window => "window", EdgeKind.Doorway => "doorway", EdgeKind.Door => "door", EdgeKind.FrontDoor => "front_door", _ => "wall",
+        };
+
+        public static string PieceOf(FenceStyle style) => "fence_" + style.ToString().ToLowerInvariant();
+
+        /// <summary>False for anything that isn't sold.</summary>
+        public static bool Sells(string id) => id != null && (Pieces.ContainsKey(id) || Catalog.Find(id) != null);
+
+        public static int PriceOf(string id) => Pieces.TryGetValue(id, out var piece) ? piece.price : Furniture.TryGetValue(id, out int price) ? price : Catalog.Find(id).Value;
+
+        /// <summary>What you get for one. Half, except that cash is cash.</summary>
+        public static int WorthOf(string id) => id == "cash_stack" ? PriceOf(id) : PriceOf(id) / 2;
+
+        public static string NameOf(string id) => Pieces.TryGetValue(id, out var piece) ? piece.name : Catalog.Find(id)?.Name ?? id;
+
+        /// <summary>Everything in a house that had to be bought. The front door camera and the vault's cash come by themselves.</summary>
+        public static Dictionary<string, int> Count(HouseLayout house)
+        {
+            var found = new Dictionary<string, int>();
+            void Add(string id, int count = 1)
+            {
+                if (count == 0) return;
+                found.TryGetValue(id, out int had);
+                found[id] = had + count;
+            }
+            if (house == null) return found;
+            Add("floor", house.Floors.Count);
+            Add("pit", house.Pits.Count);
+            Add("plate", house.Plates.Count);
+            Add("electric", house.ElectricFloors.Count);
+            Add("stairs", house.Stairs.Count);
+            Add("light", house.Lights.Count);
+            Add("camera", house.Cameras.Count(c => c.Smashable));
+            Add("panel", house.HasAlarmPanel ? 1 : 0);
+            foreach (var e in house.Edges) Add(PieceOf(e.Kind));
+            foreach (var f in house.Fences) Add(PieceOf(f.Style));
+            foreach (var f in house.Furniture) Add(f.Id);
+            foreach (var l in house.Loot.Where(l => !l.InVault)) Add(l.Id);
+            return found;
+        }
+    }
+
+    /// <summary>
+    /// What somebody has apart from their house. Anything they take out of the house goes into storage, and
+    /// comes back out of it before anything new is bought, so moving a wall never costs a thing.
+    /// </summary>
+    public sealed class Purse
+    {
+        public int Vault, Bank, Debt;
+        public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
+
+        public int Cash => Vault + Bank;
+
+        public int Stored(string id) => Storage.TryGetValue(id, out int count) ? count : 0;
+
+        public void Store(string id, int more)
+        {
+            int now = Math.Max(0, Stored(id) + more);
+            if (now == 0) Storage.Remove(id);
+            else Storage[id] = now;
+        }
+
+        /// <summary>Takes cash from the vault first, and then the bank. Returns how much there was.</summary>
+        public int Pay(int amount)
+        {
+            int paid = Math.Min(Math.Max(amount, 0), Cash), fromVault = Math.Min(paid, Vault);
+            Vault -= fromVault;
+            Bank -= paid - fromVault;
+            return paid;
+        }
+
+        /// <summary>Wages and sales. While you owe money, half of it goes on that.</summary>
+        public void Earn(int amount)
+        {
+            int back = Math.Min(Debt, amount / 2);
+            Debt -= back;
+            Vault += amount - back;
+        }
+
+        /// <summary>Changes a house from one thing to another, buying what isn't in storage. If there isn't enough cash, nothing changes.</summary>
+        public bool TryRebuild(Dictionary<string, int> before, Dictionary<string, int> after, out int bill)
+        {
+            bill = 0;
+            var changes = new List<(string id, int more)>();
+            foreach (string id in before.Keys.Union(after.Keys))
+            {
+                before.TryGetValue(id, out int had);
+                after.TryGetValue(id, out int wants);
+                if (had == wants) continue;
+                changes.Add((id, wants - had));
+                bill += Math.Max(0, wants - had - Stored(id)) * Shop.PriceOf(id);
+            }
+            if (bill > Cash) return false;
+            Pay(bill);
+            foreach (var (id, more) in changes) Store(id, -more);
+            return true;
+        }
+
+        /// <summary>As "couch 1,floor 12".</summary>
+        public string WriteStorage() => string.Join(",", Storage.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.Key + " " + s.Value));
+
+        public void ReadStorage(string text)
+        {
+            Storage.Clear();
+            foreach (string entry in (text ?? "").Split(','))
+            {
+                var words = entry.Split(' ');
+                if (words.Length == 2 && Shop.Sells(words[0]) && int.TryParse(words[1], out int count)) Store(words[0], count);
+            }
+        }
+    }
+}

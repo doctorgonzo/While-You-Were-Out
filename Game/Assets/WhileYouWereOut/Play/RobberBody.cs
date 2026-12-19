@@ -29,6 +29,9 @@ namespace WhileYouWereOut.Play
         Pose _pose;
         Light _light;
         GameObject _crowbar;
+        Transform _headlamp;
+        Renderer _lens;
+        Material _lensOff;
         Vector3 _last;
         bool _dead, _sitting;
 
@@ -45,6 +48,10 @@ namespace WhileYouWereOut.Play
                 foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.updateWhenOffscreen = true;
                 var tool = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
                 if (tool) _crowbar = AddCrowbar(tool, Vector3.zero, Quaternion.identity);
+                var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
+                if (head) _headlamp = AddHeadlamp(head);
+                if (_headlamp) _lens = _headlamp.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("lens", System.StringComparison.OrdinalIgnoreCase));
+                if (_lens) _lensOff = _lens.sharedMaterial;
                 foreach (var part in body.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
                 BuildPoses(body);
                 // With the arms hanging, the crowbar points ahead and a little down, hook underneath.
@@ -105,6 +112,25 @@ namespace WhileYouWereOut.Play
             return crowbar;
         }
 
+        /// <summary>The pivot is in the middle of the strap, so it goes around whatever head it's given.</summary>
+        static Transform AddHeadlamp(Transform head)
+        {
+            var model = ModelSet.Current.Find("headlamp");
+            var headlamp = model ? Instantiate(model, head) : new GameObject("Headlamp");
+            headlamp.transform.SetParent(head, false);
+            headlamp.transform.SetLocalPositionAndRotation(new Vector3(0, 0.11f, 0.01f), Quaternion.identity);
+            if (model) return headlamp.transform;
+            for (int i = 0; i < 10; i++)
+            {
+                var outward = Quaternion.Euler(0, i * 36, 0) * Vector3.forward;
+                Look.Box("Strap", headlamp.transform, Vector3.Scale(outward, new Vector3(0.088f, 0, 0.102f)), new Vector3(0.064f, 0.028f, 0.006f), new Color(0.75f, 0.12f, 0.1f), Layers.Robber, collides: false)
+                    .transform.localRotation = Quaternion.LookRotation(outward);
+            }
+            Look.Box("Lamp", headlamp.transform, new Vector3(0, 0.005f, 0.12f), new Vector3(0.065f, 0.055f, 0.04f), new Color(0.08f, 0.08f, 0.09f), Layers.Robber, collides: false);
+            Look.Box("Lens", headlamp.transform, new Vector3(0, 0.005f, 0.141f), new Vector3(0.045f, 0.038f, 0.006f), new Color(1f, 0.95f, 0.8f), Layers.Robber, collides: false);
+            return headlamp.transform;
+        }
+
         public static void Flashlight(Light light)
         {
             light.type = LightType.Spot;
@@ -154,6 +180,7 @@ namespace WhileYouWereOut.Play
 
             transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
+            if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
             if (_crowbar) _crowbar.SetActive(!EmptyHanded && (flags & RobberFlags.Carrying) == 0);
 
@@ -189,6 +216,7 @@ namespace WhileYouWereOut.Play
                 _mixer.SetInputWeight(input++, total > 0 ? pose.Weight / total : pose == _pose ? 1 : 0);
             }
             _graph.Evaluate();
+            if (_headlamp && _light) _light.transform.position = _headlamp.position + _light.transform.forward * 0.17f;
         }
     }
 }

@@ -74,12 +74,14 @@ def ext_profile(z0, z1, kind):
             z = zn
         pts.append((yo, z1)); cols.append("trim")
     else:                                              # brick: courses with recessed mortar lines
+        # here cols[i] is the colour of the segment that STARTS at pts[i] (see wall_block)
         z = z0; pts.append((yo, z0)); cols.append("brick")
         course = .25
         while z < z1 - 1e-6:
             zn = min(z1, z + course)
             if zn < z1 - 1e-6:
-                pts += [(yo, zn - .02), (yo + .012, zn - .02), (yo + .012, zn)]; cols += ["mortar_hint", "mortar_hint", "brick"]
+                pts += [(yo, zn - .02), (yo + .012, zn - .02), (yo + .012, zn), (yo, zn)]
+                cols += ["mortar_hint", "mortar_hint", "mortar_hint", "brick"]
             z = zn
         pts.append((yo, z1)); cols.append("brick")
     # top face back to start
@@ -97,9 +99,20 @@ def wall_block(bm, x0, x1, z0, z1, kind, end_col=None):
         elif abs(a[1] - b[1]) < 1e-6 and a[1] == z0:                                         # bottom face
             seg_cols.append("concrete")
         else:                                                                                # outside face
-            c = cols[i + 1] if i + 1 < len(cols) else cols[-1]
+            c = cols[i] if kind == "brick" else (cols[i + 1] if i + 1 < len(cols) else cols[-1])
             seg_cols.append("slab" if c == "mortar_hint" else ("concrete" if (kind == "siding" and z0 == 0 and max(a[1], b[1]) <= .3 + 1e-6) else ("trim" if kind == "siding" else c)))
     extrude_profile(bm, pts, x0, x1, 'X', end_col or ("trim" if kind == "siding" else "brick"), lambda i: seg_cols[i])
+    if kind == "brick":                       # head joints: vertical mortar lines, staggered half a brick per course
+        k = round(z0/.25); z = z0
+        while z < z1 - 1e-6:
+            zt = min(z1, k*.25 + .25) - (.02 if k*.25 + .25 < z1 - 1e-6 else 0)
+            xs = (k % 2)*.25 - 1.0
+            while xs < x1:
+                a, b = max(x0, xs - .01), min(x1, xs + .01)      # a joint on a tile edge is split half-and-half between tiles
+                if b - a > .004 and zt - z > .03:
+                    B(bm, (a, -T/2 - .002, z), (b, -T/2 + .001, zt), "slab")
+                xs += .5
+            k += 1; z = k*.25
 
 OW, DH = .7, 2.1                        # doorway opening, like doorway_plain
 WX, WZ0, WZ1 = .35, .9, 2.1             # window opening, like wall_window

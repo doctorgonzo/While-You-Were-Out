@@ -198,6 +198,9 @@ namespace WhileYouWereOut.Play
                         Job.Reveal(Number(1), words[2]);
                         Revealed?.Invoke(Number(1));
                         break;
+                    case "worth":
+                        Job.House.Loot[Number(1)].Value = Number(2);
+                        break;
                     case "over":
                         Enum.TryParse(words[1], out Outcome outcome);
                         Job.End(outcome, words.Length > 2 && words[2] != "" ? line.Substring(words[0].Length + words[1].Length + 2) : null);

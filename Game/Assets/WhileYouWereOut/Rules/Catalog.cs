@@ -18,6 +18,9 @@ namespace WhileYouWereOut.Rules
         const string Kitchen = "Kitchen and bath", Decor = "Decor";
 
         public readonly string Id, Name;
+
+        /// <summary>The model it uses, which is almost always its own.</summary>
+        public string Model { get; private set; }
         public readonly Vector3 Box;
         public readonly bool IsLoot;
         public bool OnWall { get; private set; }
@@ -39,7 +42,7 @@ namespace WhileYouWereOut.Rules
         Catalog(string id, string name, float w, float h, float d, float surface = 0)
         {
             Surface = surface;
-            Id = id;
+            Id = Model = id;
             Name = name;
             Box = new Vector3(w, h, d);
         }
@@ -90,6 +93,7 @@ namespace WhileYouWereOut.Rules
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
             new Catalog("painting_large", "Painting", LootSize.Big, 800, 1f, 0.7f, 0.05f, onWall: true),
             new Catalog("painting_small", "Small painting", LootSize.Medium, 350, 0.5f, 0.4f, 0.05f, onWall: true),
+            new Catalog("family_photo", "Family photo", LootSize.Medium, 25, 0.5f, 0.4f, 0.05f, onWall: true) { Model = "painting_small" },
             new Catalog("vcr", "VCR", LootSize.Medium, 250, 0.43f, 0.09f, 0.3f),
             new Catalog("boombox", "Boombox", LootSize.Medium, 300, 0.48f, 0.33f, 0.15f),
             new Catalog("game_console", "Game console", LootSize.Medium, 200, 0.26f, 0.11f, 0.2f),
@@ -114,10 +118,10 @@ namespace WhileYouWereOut.Rules
             if (IsLoot)
                 house.Loot.Add(new LootDef
                 {
-                    Id = Id, Name = Name, Model = Id, Size = Size, Value = Value, OnWall = OnWall, Position = at, Yaw = yaw, Box = Box,
+                    Id = Id, Name = Name, Model = Model, Size = Size, Value = Value, OnWall = OnWall, Position = at, Yaw = yaw, Box = Box,
                 });
             else
-                house.Furniture.Add(new FurnitureDef { Id = Id, Name = Name, Model = Id, Position = at, Yaw = yaw, Box = Box });
+                house.Furniture.Add(new FurnitureDef { Id = Id, Name = Name, Model = Model, Position = at, Yaw = yaw, Box = Box });
         }
     }
 }

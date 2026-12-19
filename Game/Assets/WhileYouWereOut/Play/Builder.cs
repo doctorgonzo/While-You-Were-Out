@@ -25,6 +25,7 @@ namespace WhileYouWereOut.Play
         sealed class Tool
         {
             public string Name, Tip;
+            public string[] Pieces; // what it puts up, for the price
             public bool InYard; // reaches past the lot, as far as a fence can go
             public bool Drags; // acts on release, over everything dragged across
             public Catalog Item;
@@ -59,6 +60,9 @@ namespace WhileYouWereOut.Play
         bool _onLot;
         Tile? _wireFrom;
         CameraDef _aiming;
+        MoneyScreen _money;
+        string _sorry;
+        float _sorryUntil;
         OnlineHouse _home; // where the house is kept, or null for the slots on this computer
 
         public HouseLayout House { get; private set; }
@@ -98,6 +102,7 @@ namespace WhileYouWereOut.Play
         {
             if (_view) Destroy(_view.gameObject);
             if (_ghost) Destroy(_ghost);
+            if (_money) Destroy(_money.gameObject);
         }
 
         // Saving
@@ -173,6 +178,11 @@ namespace WhileYouWereOut.Play
                 House = HouseFile.Read(before);
                 return;
             }
+            if (!Pay(HouseFile.Read(before), House))
+            {
+                House = HouseFile.Read(before);
+                return;
+            }
             House.Proved = wasProved && HouseFile.WithoutLook(after) == HouseFile.WithoutLook(old); // only repainted
             _undo.Push(before);
             _redo.Clear();
@@ -183,10 +193,29 @@ namespace WhileYouWereOut.Play
         void Step(Stack<string> from, Stack<string> to)
         {
             if (from.Count == 0) return;
+            var house = HouseFile.Read(from.Peek());
+            if (!Pay(House, house)) return;
+            from.Pop();
             to.Push(HouseFile.Write(House));
-            House = HouseFile.Read(from.Pop());
+            House = house;
             Save();
             Rebuild();
+        }
+
+        /// <summary>Online, new things cost money. Says so and returns false if there isn't enough.</summary>
+        bool Pay(HouseLayout before, HouseLayout after)
+        {
+            if (_home == null || _home.Purse.TryRebuild(Shop.Count(before), Shop.Count(after), out int bill)) return true;
+            _sorry = $"That comes to ${bill:n0}, and you have ${_home.Purse.Cash:n0}";
+            _sorryUntil = Time.unscaledTime + 3;
+            return false;
+        }
+
+        /// <summary>What the tool in hand costs, and how many are already paid for.</summary>
+        string PriceTag()
+        {
+            if (_home == null || _tool.Pieces == null) return "";
+            return "    " + string.Join(", ", _tool.Pieces.Select(p => $"{Shop.NameOf(p)} ${Shop.PriceOf(p):n0}" + (_home.Purse.Stored(p) > 0 ? $" ({_home.Purse.Stored(p)} in storage)" : "")));
         }
 
         void Rebuild()
@@ -222,21 +251,21 @@ namespace WhileYouWereOut.Play
             _wireFrom = null;
             _aiming = null;
             if (_ghost) Destroy(_ghost);
-            _ghost = tool.Item == null ? null : HouseView.Ghost(tool.Item.Id);
+            _ghost = tool.Item == null ? null : HouseView.Ghost(tool.Item.Model);
         }
 
         void MakeTools()
         {
             _groups.Add(("Building", new[]
             {
-                new Tool { Name = "Room", Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
-                new Tool { Name = "Floor", Tip = "Drag out some floor", Drags = true, Preview = ShowTiles, Use = AddFloor },
-                new Tool { Name = "Wall", Tip = "Drag along the grid lines", Drags = true, Preview = ShowWalls, Use = () => { foreach (var e in DraggedWalls()) AddEdge(e, false); } },
+                new Tool { Name = "Room", Pieces = new[] { "floor", "wall" }, Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
+                new Tool { Name = "Floor", Pieces = new[] { "floor" }, Tip = "Drag out some floor", Drags = true, Preview = ShowTiles, Use = AddFloor },
+                new Tool { Name = "Wall", Pieces = new[] { "wall" }, Tip = "Drag along the grid lines", Drags = true, Preview = ShowWalls, Use = () => { foreach (var e in DraggedWalls()) AddEdge(e, false); } },
                 EdgeTool("Window", "Click a grid line", EdgeKind.Window),
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
-                new Tool { Name = "Stairs", Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
+                new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
                 EraseTool(),
             }));
             _groups.Add(("Outside", new[]
@@ -254,18 +283,18 @@ namespace WhileYouWereOut.Play
             }));
             _groups.Add(("Traps", new[]
             {
-                new Tool { Name = "Pit", Tip = "Drag. Deadly on the ground floor. Upstairs, it drops people into the room below", Drags = true, Preview = ShowTiles, Use = AddPits },
-                new Tool { Name = "Pressure plate", Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => AddTrap(House.Plates, House.ElectricFloors) },
-                new Tool { Name = "Electric floor", Tip = "Drag over floor. Harmless until a plate it's wired to is stepped on", Drags = true, Preview = ShowTiles,
+                new Tool { Name = "Pit", Pieces = new[] { "pit" }, Tip = "Drag. Deadly on the ground floor. Upstairs, it drops people into the room below", Drags = true, Preview = ShowTiles, Use = AddPits },
+                new Tool { Name = "Pressure plate", Pieces = new[] { "plate" }, Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => AddTrap(House.Plates, House.ElectricFloors) },
+                new Tool { Name = "Electric floor", Pieces = new[] { "electric" }, Tip = "Drag over floor. Harmless until a plate it's wired to is stepped on", Drags = true, Preview = ShowTiles,
                     Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors, House.Plates); } },
                 new Tool { Name = "Wire", Tip = "Click a plate, then each trap it should set off. Click a trap again to unwire it", Preview = ShowWire, Use = UseWire },
                 EraseTool(),
             }));
             _groups.Add(("Security", new[]
             {
-                new Tool { Name = "Camera", Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
-                new Tool { Name = "Alarm panel", Tip = "Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
-                new Tool { Name = "Ceiling light", Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
+                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", Preview = ShowCamera, Use = UseCamera },
+                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Click a wall. A house has one", Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
+                new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
             foreach (var group in Catalog.All.GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
@@ -273,7 +302,7 @@ namespace WhileYouWereOut.Play
 
         Tool FenceTool(string name, string tip, FenceStyle style) => new Tool
         {
-            Name = name, Tip = "Drag along the grid lines in the yard. " + tip, Drags = true, InYard = true,
+            Name = name, Tip = "Drag along the grid lines in the yard. " + tip, Drags = true, InYard = true, Pieces = new[] { Shop.PieceOf(style) },
             Preview = () => ShowFence(style), Use = () => AddFence(style),
         };
 
@@ -283,7 +312,7 @@ namespace WhileYouWereOut.Play
 
         Tool EdgeTool(string name, string tip, EdgeKind kind) => new Tool
         {
-            Name = name, Tip = tip,
+            Name = name, Tip = tip, Pieces = new[] { Shop.PieceOf(kind) },
             Preview = () => { if (NearestEdge(kind, out var e)) ShowEdge(e, kind != EdgeKind.FrontDoor || _story == 0); },
             Use = () =>
             {
@@ -303,7 +332,7 @@ namespace WhileYouWereOut.Play
 
         Tool ItemTool(Catalog item) => new Tool
         {
-            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item,
+            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id },
             Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side the curtains go" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
             Preview = () =>
             {
@@ -740,6 +769,12 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             if (Wants != Wish.None || Mouse.current == null || Keyboard.current == null) return;
+            if (_money)
+            {
+                if (_money.Done) Destroy(_money.gameObject);
+                _wokeOn = Time.frameCount;
+                return;
+            }
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             MoveCamera(keys, mouse);
@@ -855,13 +890,16 @@ namespace WhileYouWereOut.Play
                 Add(x + i * slotWidth, y, slotWidth - 2, (i + 1).ToString(), () => LoadSlot(slot), i == _slot);
             }
             y += RowHeight;
-            Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
+            if (_home == null) Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
+            else Add(x, y, PanelWidth, "Money and storage", () => _money = MoneyScreen.Open(_home));
             Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
         }
 
         /// <summary>Swaps in a whole different house. Undo brings the old one back.</summary>
         void Replace(HouseLayout house)
         {
+            if (!Pay(House, house)) return;
+            house.Proved &= _home == null;
             _undo.Push(HouseFile.Write(House));
             _redo.Clear();
             House = house;
@@ -872,7 +910,7 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint || _money) return;
             Gui.Begin();
             foreach (var b in _buttons)
             {
@@ -883,7 +921,9 @@ namespace WhileYouWereOut.Play
 
             float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
             Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), $"{(_home != null ? "Online" : "House " + (_slot + 1))}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
+            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), _home != null ? $"Vault  ${_home.Purse.Vault:n0}" : $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
+            if (_home != null) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"Bank  ${_home.Purse.Bank:n0}", 14, Gui.Ink);
+            if (_home != null && _home.Purse.Debt > 0) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"You owe  ${_home.Purse.Debt:n0}", 14, Gui.Bad, bold: true);
             y += 30;
             if (_home?.Trouble != null)
             {
@@ -898,7 +938,8 @@ namespace WhileYouWereOut.Play
             if (House.Rooms.Any(t => t.Y == _story && !_enclosed.Contains(t)))
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
 
-            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : _tool.Tip, 16, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : _tool.Tip + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 686, w, 22), "WASD move    Right-drag turn    Wheel zoom    X remove    H wall height    Ctrl+Z undo    Esc pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
         }
     }

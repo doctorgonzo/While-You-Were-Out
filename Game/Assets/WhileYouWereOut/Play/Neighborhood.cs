@@ -12,6 +12,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class Neighborhood : MonoBehaviour
     {
+        public const string StreetName = "Larceny Lane";
         const int FewestPerSide = 3;
         public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
         const float Beyond = 11; // how far you can go past the last house
@@ -197,6 +198,13 @@ namespace WhileYouWereOut.Play
             float stop = HalfLength + Beyond - 2.5f;
             Put("stop_sign", new Vector3(stop, top, -RoadHalf - 0.6f), 270, new Vector3(0.1f, 2.4f, 0.1f));
             Put("stop_sign", new Vector3(-stop, top, RoadHalf + 0.6f), 90, new Vector3(0.1f, 2.4f, 0.1f));
+
+            // Across the road from each of those.
+            foreach (var at in new[] { new Vector3(stop, top, RoadHalf + 0.6f), new Vector3(-stop, top, -RoadHalf - 0.6f) })
+            {
+                var sign = Put("street_sign", at, 0, new Vector3(0.1f, 2.6f, 0.1f));
+                if (sign) StreetSign.Write(sign.transform, StreetName);
+            }
 
             // Between two lots, so they're never where the van has to stop.
             foreach (var car in new[] { new Vector3(-HalfLength + Plot, top, RoadHalf - 1.05f), new Vector3(HalfLength - Plot, top, -RoadHalf + 1.05f) })

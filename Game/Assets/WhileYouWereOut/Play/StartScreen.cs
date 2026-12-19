@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Play
         string _message = "";
         Updater _updater;
         bool _updating;
+        Texture2D _logo, _street;
 
         /// <summary>Set once the player has picked how to play.</summary>
         public bool Done { get; private set; }
@@ -31,6 +32,8 @@ namespace WhileYouWereOut.Play
             eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
             eyes.cullingMask = 0;
             screen.gameObject.AddComponent<AudioListener>();
+            screen._logo = Resources.Load<Texture2D>("Title/logo");
+            screen._street = Resources.Load<Texture2D>("Title/title_background");
             screen._online = new Online(Online.Server, Online.TokenPath);
             if (Updater.Possible) screen.LookForUpdate();
             else screen.Begin();
@@ -161,7 +164,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static Rect ButtonAt(int i) => new Rect(Gui.Width / 2 - 130, 330 + i * 58, 260, 46);
+        static Rect ButtonAt(int i) => new Rect(Gui.Width / 2 - 130, 350 + i * 58, 260, 46);
 
         void Update()
         {
@@ -183,14 +186,20 @@ namespace WhileYouWereOut.Play
             if (Event.current.type != EventType.Repaint) return;
             Gui.Begin();
             float w = Gui.Width;
-            Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (_street)
+            {
+                GUI.DrawTexture(new Rect(0, 0, w, 720), _street, ScaleMode.ScaleAndCrop);
+                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.12f));
+            }
+            if (_logo) GUI.DrawTexture(new Rect(w / 2 - 290, 10, 580, 290), _logo, ScaleMode.ScaleToFit);
+            else Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
             string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
-            Gui.Text(new Rect(0, 272, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 304, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
             for (int i = 0; i < _buttons.Count; i++)
             {
                 var at = ButtonAt(i);
                 bool over = at.Contains(Gui.Pointer);
-                Gui.Fill(at, over ? Gui.Accent : new Color(1, 1, 1, 0.1f));
+                Gui.Fill(at, over ? Gui.Accent : new Color(0.12f, 0.12f, 0.16f, 0.85f));
                 Gui.Text(at, _buttons[i].label, 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
             }
             Gui.Text(QuitAt, "Quit", 18, QuitAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim);

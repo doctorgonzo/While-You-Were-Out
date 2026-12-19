@@ -20,6 +20,11 @@
   and a hospital fee of 10% of the cash you have. Your house survives.
 - If you can't afford the impound fee, you owe it, and pay it back with interest.
 - Quitting in the middle of a job is the same as dying.
+- Cash is in your vault, where it can be stolen, or in the bank, where it can't. Moving it to the bank costs a fee.
+- Everyone starts with an empty lot and the same cash.
+- If you're broke, there's a small daily paycheck, and dull little jobs that pay: typing, making change, filing.
+  Annoying and stupid, but easy, and they get your money back.
+- Nothing stops second accounts for now. That gets settled before strangers arrive (0.8).
 - Tapes show only what your cameras saw. Two things make sure you always learn something:
   - Every house has one free camera on the front door that can't be smashed.
   - The alarm panel keeps a plain log of what happened and when, such as "2:14 AM, pit triggered".
@@ -85,11 +90,12 @@ Proposed:
 - Tools cost enough that losing a full kit hurts.
 - Dying while testing your own house costs nothing.
 
-Not settled about the fees: how big the impound fee is, how much interest a debt grows by and how often,
-and whether there's a limit to how much you can owe.
+Every price and fee is in `Shop.cs`, and all of them are guesses until we've played with them.
 
-Still to solve: someone who has lost all their money and tools needs a way back into the game, and it
-mustn't be something a second account can farm.
+Decided: nice things at home earn you a higher paycheck. Without that, a careful player would bank everything and own
+nothing worth robbing. It comes in the version after 0.3.0. How it works: only valuables count, only in a proved house, and only where a
+burglar can get to them. The pay grows for every day the house goes without being robbed. A long enough streak also
+earns a bonus and a "Yard of the Month" sign out front, which tells the whole street you're loaded.
 
 ### 2. How does casing work?
 Proposed:

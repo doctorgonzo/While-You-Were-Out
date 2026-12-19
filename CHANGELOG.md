@@ -3,6 +3,28 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.3.0: Money and stakes
+
+**Everyone starts over.** Every house on the server is cleared when this version's server first starts, and everyone
+gets an empty lot and $5,000. A copy of the old houses is kept beside the database.
+
+- Money. Everything you build costs something, and build mode shows the price. What you take down goes into your
+  storage and goes back up for free, or sells for half.
+- Cash sits in your vault, where burglars can get it, or in the bank, where they can't. The bank keeps 10%
+  of what you put in. Nobody knows how much is in a vault until they've had it open.
+- What you steal is yours: cash goes in your vault and the rest into your storage, to put up at home or sell.
+- Dying on a job costs 10% of your cash for the hospital and $250 to get your van back. Walking out
+  counts as dying. What you can't pay of the $250, you owe, and it grows 10% a day up to $1,000.
+- A $150 paycheck every day you show up, and three terrible day jobs when that isn't enough: data entry, the cash
+  register and filing. $60 a shift, 8 shifts a day.
+- Once you've robbed one of the houses that aren't anybody's, it has nothing for you until tomorrow.
+- Burglars wear a headlamp, and that's where the light comes from.
+- Lamps, live traps and alarm lights actually glow.
+- A logo, a start screen with a street behind it, and an icon.
+- Twelve more paintings, and awkward family photos to hang.
+- Brick walls are red again, with proper mortar.
+- The street has a name: Larceny Lane. It's on the signs at both ends.
+
 ## 0.2.9: Second chances
 
 - Electric floors switch off 15 seconds after the burglar steps off the plate, and the plate is ready to go

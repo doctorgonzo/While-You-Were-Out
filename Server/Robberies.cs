@@ -43,13 +43,14 @@ public sealed class Robberies : BackgroundService
     readonly Accounts _accounts;
     readonly Houses _houses;
     readonly Walkers _walkers;
+    readonly Money _money;
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money)
     {
-        (_database, _accounts, _houses, _walkers) = (database, accounts, houses, walkers);
+        (_database, _accounts, _houses, _walkers, _money) = (database, accounts, houses, walkers, money);
         walkers.IsBusy = account => IsHome(account) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsBeingRobbed = IsBeingRobbed;
         houses.IsHome = IsHome;
@@ -105,6 +106,7 @@ public sealed class Robberies : BackgroundService
             if (row is { Live: null }) return No("There's nothing there to rob.");
             if (row != null && IsHome(row.Account)) return No("Someone's home.");
             if (row != null && IsBeingRobbed(row.Account)) return No("Someone else is already in there.");
+            if (row == null && _money.IsCleanedOut(who.Id, lot)) return No("You cleaned this place out. Give them until tomorrow.");
             return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false);
         }
     }
@@ -121,10 +123,13 @@ public sealed class Robberies : BackgroundService
     IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving)
     {
         float hour = TownClock.HourAt(DateTime.UtcNow);
+        var layout = HouseFile.Read(house);
+        layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
+        layout.Settle();
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, Referee = new Referee(HouseFile.Read(house), proving, hour),
+            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour),
         };
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
@@ -170,13 +175,14 @@ public sealed class Robberies : BackgroundService
         foreach (var job in _jobs.Values.Where(j => j.Robber == account)) Abandon(job);
     }
 
-    void Abandon(Job job)
+    /// <summary>Walking out counts as dying, unless it was the server that stopped.</summary>
+    void Abandon(Job job, bool theirDoing = true)
     {
         lock (job)
         {
             if (job.Ended) return;
             job.Referee.Abandon();
-            End(job);
+            End(job, theirDoing);
         }
     }
 
@@ -190,7 +196,7 @@ public sealed class Robberies : BackgroundService
         Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game claimed something that can't happen, and was put back. That's {job.Refused} so far", Shade.Warn);
     }
 
-    void End(Job job)
+    void End(Job job, bool theirDoing = true)
     {
         job.Ended = true;
         var result = job.Referee.Job;
@@ -207,7 +213,13 @@ public sealed class Robberies : BackgroundService
         Terminal.Say("HEIST", result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. Everything goes back ({took})"
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
-        if (job.Owner is not { } owner) return;
+        if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen);
+        else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
+        if (job.Owner is not { } owner)
+        {
+            if (stolen.Count > 0) _money.CleanOut(job.Robber, job.Lot);
+            return;
+        }
 
         _houses.Lose(owner, stolen);
         byte[] tapes = Squeeze(Tape.Write(job.Referee.Tapes)), reports = Squeeze(job.Reports.ToString());
@@ -288,7 +300,7 @@ public sealed class Robberies : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            foreach (var job in _jobs.Values) Abandon(job);
+            foreach (var job in _jobs.Values) Abandon(job, theirDoing: false);
         }
     }
 }

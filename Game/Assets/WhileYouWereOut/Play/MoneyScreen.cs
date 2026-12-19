@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>Your vault, your bank, what's in storage, and the day job. Opens over build mode.</summary>
+    public sealed class MoneyScreen : MonoBehaviour
+    {
+        const int Rows = 15;
+        const float RowHeight = 29, BackspaceDelay = 0.35f, BackspaceEvery = 0.04f;
+
+        static readonly Color Back = new Color(0.05f, 0.055f, 0.08f, 0.96f);
+
+        struct Button
+        {
+            public Rect Area;
+            public string Label;
+            public bool Faded;
+            public Action Press;
+        }
+
+        readonly List<Button> _buttons = new List<Button>();
+        OnlineHouse _home;
+        string _message = "";
+        bool _bad, _busy;
+        int _scroll, _pausedOn = -9;
+
+        // A shift at work
+        List<(string question, string answer)> _tasks;
+        List<string> _answers;
+        DayJobKind _job;
+        string _typed = "";
+        float _began, _backspace;
+        Keyboard _listeningTo;
+
+        public bool Done { get; private set; }
+
+        public static MoneyScreen Open(OnlineHouse home)
+        {
+            var screen = new GameObject("Money").AddComponent<MoneyScreen>();
+            screen._home = home;
+            screen.Ask(home.RefreshPurse);
+            return screen;
+        }
+
+        void OnDestroy() => Listen(null);
+
+        /// <summary>Does something with the server, one thing at a time, and says what went wrong if anything did.</summary>
+        async void Ask(Func<System.Threading.Tasks.Task> what, string then = "")
+        {
+            if (_busy) return;
+            _busy = true;
+            try
+            {
+                await what();
+                if (!this) return;
+                _message = string.IsNullOrEmpty(_home.News) ? then : _home.News;
+                _bad = false;
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                _message = e is Online.Refused ? e.Message : "Can't reach the server.";
+                _bad = true;
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
+        void Move(string what, int amount, string id = null) => Ask(() => _home.MoveMoney(what, id, amount));
+
+        // Work
+
+        async System.Threading.Tasks.Task GoToWork(DayJobKind kind)
+        {
+            int seed = await _home.StartShift(kind);
+            if (!this) return;
+            _job = kind;
+            _tasks = DayJob.Shift(kind, seed);
+            _answers = new List<string>();
+            _typed = "";
+            _began = Time.unscaledTime;
+            Listen(Keyboard.current);
+        }
+
+        void Listen(Keyboard keys)
+        {
+            if (_listeningTo != null) _listeningTo.onTextInput -= Type;
+            _listeningTo = keys;
+            if (keys != null) keys.onTextInput += Type;
+        }
+
+        void Type(char c)
+        {
+            if (!char.IsControl(c) && _typed.Length < 60 && Time.timeScale > 0) _typed += c;
+        }
+
+        void Work(Keyboard keys)
+        {
+            if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && Time.unscaledTime > _backspace)
+            {
+                _backspace = Time.unscaledTime + (keys.backspaceKey.wasPressedThisFrame ? BackspaceDelay : BackspaceEvery);
+                if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
+            }
+            if (_answers.Count == _tasks.Count)
+            {
+                // The server won't believe anyone's faster than this.
+                if (_busy || Time.unscaledTime - _began < DayJob.FastestShift + 0.5f) return;
+                var answers = _answers.ToArray();
+                EndShift();
+                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay}. Same time tomorrow.");
+                return;
+            }
+            if (!keys.enterKey.wasPressedThisFrame && !keys.numpadEnterKey.wasPressedThisFrame || _typed.Trim() == "") return;
+            if (DayJob.IsRight(_tasks[_answers.Count].answer, _typed))
+            {
+                _answers.Add(_typed.Trim());
+                _message = "";
+                Sounds.PlayFlat("plate_click");
+            }
+            else
+            {
+                _message = Grumble();
+                _bad = true;
+                Sounds.PlayFlat("panel_beep");
+            }
+            _typed = "";
+        }
+
+        static string Grumble()
+        {
+            var lines = new[]
+            {
+                "Wrong. Do it again.", "Is this how you did it at your last job?", "Corporate is going to hear about this.", "No. Again.",
+                "My nephew could do this, and he's nine.", "We talked about this at your review.", "That's coming out of the pizza party.",
+            };
+            return lines[UnityEngine.Random.Range(0, lines.Length)];
+        }
+
+        void EndShift()
+        {
+            _tasks = null;
+            Listen(null);
+        }
+
+        // Every frame
+
+        void Update()
+        {
+            if (Time.timeScale == 0)
+            {
+                _pausedOn = Time.frameCount;
+                return;
+            }
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            if (keys == null || mouse == null) return;
+            if (_tasks != null) Work(keys);
+            LayOut();
+            float wheel = mouse.scroll.y.ReadValue();
+            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - (int)Mathf.Sign(wheel) * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
+            if (!mouse.leftButton.wasPressedThisFrame || Time.frameCount <= _pausedOn + 1) return;
+            foreach (var b in _buttons)
+            {
+                if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
+                b.Press();
+                return;
+            }
+        }
+
+        static float Left => Gui.Width / 2 - 560;
+
+        void LayOut()
+        {
+            _buttons.Clear();
+            void Add(float x, float y, float w, string label, Action press, bool faded = false) =>
+                _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press, Faded = faded || _busy });
+
+            float x = Left;
+            if (_tasks != null)
+            {
+                Add(Gui.Width / 2 - 70, 560, 140, "Walk out", () => { EndShift(); _message = "You told them where to stick it. No pay."; });
+                return;
+            }
+
+            var purse = _home.Purse;
+            Add(x, 640, 140, "Back to building", () => Done = true);
+            void Amounts(float y, string what, int most)
+            {
+                int i = 0;
+                foreach (int amount in new[] { 100, 1000 })
+                    Add(x + 90 * i++, y, 84, "$" + amount.ToString("n0"), () => Move(what, amount), amount > most);
+                Add(x + 90 * i, y, 84, "All of it", () => Move(what, most), most <= 0);
+            }
+            Amounts(246, "deposit", purse.Vault);
+            Amounts(330, "withdraw", purse.Bank);
+            if (purse.Debt > 0) Add(x, 448, 174, "Pay what you can", () => Move("repay", purse.Debt), purse.Cash <= 0);
+
+            float row = 182;
+            foreach (var (id, count) in Stored())
+            {
+                Add(x + 596, row, 64, "Sell 1", () => Move("sell", 1, id));
+                Add(x + 664, row, 64, "Sell all", () => Move("sell", count, id));
+                row += RowHeight;
+            }
+
+            row = 182;
+            foreach (DayJobKind kind in Enum.GetValues(typeof(DayJobKind)))
+            {
+                Add(x + 800, row, 180, DayJob.NameOf(kind), () => Ask(() => GoToWork(kind)), _home.ShiftsLeft <= 0);
+                row += 34;
+            }
+        }
+
+        IEnumerable<(string id, int count)> Stored() =>
+            _home.Purse.Storage.OrderByDescending(s => Shop.WorthOf(s.Key) * s.Value).ThenBy(s => s.Key).Skip(_scroll).Take(Rows).Select(s => (s.Key, s.Value));
+
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Gui.Begin();
+            float w = Gui.Width, x = Left;
+            Gui.Fill(new Rect(0, 0, w, 720), Back);
+            if (_tasks != null) DrawWork(w);
+            else DrawMoney(x);
+            foreach (var b in _buttons)
+            {
+                bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
+                Gui.Fill(b.Area, over ? Gui.Accent : new Color(1, 1, 1, b.Faded ? 0.04f : 0.12f));
+                Gui.Text(b.Area, b.Label, 14, over ? Color.black : b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, over);
+            }
+        }
+
+        void DrawMoney(float x)
+        {
+            var purse = _home.Purse;
+            void Title(float at, string text) => Gui.Text(new Rect(at, 138, 400, 34), text, 24, Gui.Accent, bold: true);
+            Gui.Text(new Rect(x, 60, 700, 50), "$" + purse.Cash.ToString("n0"), 44, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x + 320, 76, 800, 30), _message, 18, _bad ? Gui.Bad : Gui.Accent, bold: true);
+
+            Title(x, "Money");
+            Gui.Text(new Rect(x, 182, 300, 26), $"In your vault   ${purse.Vault:n0}", 18, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x, 208, 320, 22), "Burglars can take it. Put some in the bank:", 14, Gui.Dim);
+            Gui.Text(new Rect(x, 226, 320, 20), $"The bank keeps {Shop.BankFeePercent}%", 13, Gui.Dim);
+            Gui.Text(new Rect(x, 292, 300, 26), $"In the bank   ${purse.Bank:n0}", 18, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x, 314, 320, 20), "Nobody can touch it. Take some out:", 14, Gui.Dim);
+            if (purse.Debt > 0)
+            {
+                Gui.Text(new Rect(x, 392, 300, 26), $"You owe   ${purse.Debt:n0}", 18, Gui.Bad, bold: true);
+                Gui.Text(new Rect(x, 418, 320, 20), $"It grows {Shop.DebtInterestPercent}% a day. Half your pay goes on it", 14, Gui.Dim);
+            }
+
+            Title(x + 350, "Storage");
+            float row = 182;
+            foreach (var (id, count) in Stored())
+            {
+                Gui.Text(new Rect(x + 350, row, 160, 26), $"{count} x {Shop.NameOf(id)}", 16, Gui.Ink, TextAnchor.MiddleLeft);
+                Gui.Text(new Rect(x + 500, row, 86, 26), $"${Shop.WorthOf(id):n0} each", 14, Gui.Dim, TextAnchor.MiddleRight);
+                row += RowHeight;
+            }
+            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row, 330, 26), "Nothing in here. What you steal ends up here,", 15, Gui.Dim);
+            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row + 20, 330, 26), "and so does what you take out of the house.", 15, Gui.Dim);
+            else if (purse.Storage.Count > Rows) Gui.Text(new Rect(x + 350, row + 4, 330, 24), $"{purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim);
+
+            Title(x + 800, "Day job");
+            Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
+            Gui.Text(new Rect(x + 800, 316, 340, 24), $"Your paycheck is ${Shop.Paycheck} a day on top, for showing up", 14, Gui.Dim);
+        }
+
+        void DrawWork(float w)
+        {
+            Gui.Text(new Rect(0, 110, w, 40), DayJob.NameOf(_job), 30, Gui.Accent, TextAnchor.MiddleCenter, true);
+            bool over = _answers.Count == _tasks.Count;
+            Gui.Text(new Rect(0, 152, w, 28), over ? "Waiting for the clock..." : DayJob.HowTo(_job), 17, Gui.Dim, TextAnchor.MiddleCenter);
+            for (int i = 0; i < _tasks.Count; i++)
+                Gui.Fill(new Rect(w / 2 - _tasks.Count * 15 + i * 30, 200, 24, 6), i < _answers.Count ? Gui.Accent : new Color(1, 1, 1, 0.15f));
+            if (!over)
+            {
+                Gui.Text(new Rect(0, 250, w, 90), _tasks[_answers.Count].question, 28, Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Fill(new Rect(w / 2 - 300, 370, 600, 48), new Color(1, 1, 1, 0.1f));
+                Gui.Text(new Rect(w / 2 - 300, 370, 600, 48), _typed + (Time.unscaledTime % 1 < 0.5f ? "|" : " "), 24, Gui.Ink, TextAnchor.MiddleCenter);
+            }
+            Gui.Text(new Rect(0, 440, w, 30), _message, 18, Gui.Bad, TextAnchor.MiddleCenter, true);
+        }
+    }
+}

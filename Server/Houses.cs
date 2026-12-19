@@ -7,11 +7,10 @@ namespace WhileYouWereOut.Server;
 /// Everyone's houses, and the street they're on. An owner gets their whole house. Everyone else gets
 /// only what they could see from outside, until they rob it.
 /// </summary>
-public sealed class Houses(Database database, Accounts accounts)
+public sealed class Houses(Database database, Accounts accounts, Money money)
 {
     public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed);
     readonly ConcurrentDictionary<long, (string live, string outside)> _outsides = new();
-    readonly Lock _changing = new();
 
     /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
     public sealed record Text(string? House, long Robbed);
@@ -21,6 +20,8 @@ public sealed class Houses(Database database, Accounts accounts)
 
     public void Map(WebApplication app)
     {
+        money.IsBeingRobbed = account => IsBeingRobbed(account);
+        money.StillInLiveHouse = StillInLive;
         app.MapGet("/house", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Claim(who) is var row ? Results.Ok(new Text(row.House, row.Robbed)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
@@ -46,13 +47,20 @@ public sealed class Houses(Database database, Accounts accounts)
 
         // The game tidies as it goes, so this only changes a house that came from somewhere else.
         HouseRules.Tidy(house);
-        lock (_changing)
+        lock (database.Changing)
         {
             var row = Claim(who);
             if (IsBeingRobbed(who.Id) || given.Robbed != row.Robbed)
             {
                 Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: {(IsBeingRobbed(who.Id) ? "there's a burglar in the house" : "their game hasn't heard about the last break-in")}", Shade.Warn);
                 return Results.Conflict();
+            }
+            var had = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
+            var wallet = money.Load(who.Id);
+            if (!wallet.Purse.TryRebuild(had, Shop.Count(house), out int bill))
+            {
+                Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} can't afford ${bill}. {Money.Sum(wallet)}", Shade.Warn);
+                return Results.BadRequest($"That comes to ${bill:n0}, and you have ${wallet.Purse.Cash:n0}.");
             }
             // Proved means it's the same as the house that was. Saying so isn't enough.
             house.Proved = true;
@@ -65,8 +73,9 @@ public sealed class Houses(Database database, Accounts accounts)
             // A new coat of paint shows from the street right away.
             database.Run("UPDATE houses SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$house", text), ("$proved", house.Proved), ("$account", who.Id));
-            Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
-            return Results.Ok(new { house.Proved });
+            money.Save(who.Id, wallet);
+            Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
+            return Results.Ok(new { house.Proved, money = Money.Show(wallet) });
         }
     }
 
@@ -91,7 +100,7 @@ public sealed class Houses(Database database, Accounts accounts)
         var proved = HouseFile.Read(house);
         string unproved = HouseFile.Write(proved);
         proved.Proved = true;
-        lock (_changing)
+        lock (database.Changing)
             database.Run("UPDATE houses SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$live", HouseFile.Write(proved)), ("$was", unproved), ("$account", account));
     }
@@ -99,7 +108,7 @@ public sealed class Houses(Database database, Accounts accounts)
     /// <summary>Takes what was stolen out of the house, and out of whatever its owner has been building since.</summary>
     public void Lose(long account, IReadOnlyList<LootDef> stolen)
     {
-        if (stolen.All(l => l.InVault)) return; // the vault's cash comes back by itself, until there's money in the game
+        if (stolen.Count == 0) return;
         string? Without(string? text)
         {
             if (text == null) return null;
@@ -108,12 +117,29 @@ public sealed class Houses(Database database, Accounts accounts)
             foreach (var item in stolen.OrderBy(l => l.IsSafe)) house.Lose(item);
             return HouseFile.Write(house);
         }
-        lock (_changing)
+        lock (database.Changing)
         {
             var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            string? house = Without(row.House);
+            var wallet = money.Load(account);
+            wallet.Purse.Vault -= Math.Min(wallet.Purse.Vault, stolen.Where(l => l.InVault).Sum(l => l.Value));
+            // If they've been rebuilding, what was stolen may be in storage by now. It's gone either way. And a
+            // safe in the new version may have had other things in it, which weren't stolen.
+            var before = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
+            var after = Shop.Count(house == null ? null : HouseFile.Read(house));
+            foreach (string kind in stolen.Where(l => !l.InVault).Select(l => l.Id).Union(before.Keys))
+                wallet.Purse.Store(kind, before.GetValueOrDefault(kind) - after.GetValueOrDefault(kind) - stolen.Count(l => l.Id == kind));
+            money.Save(account, wallet);
             database.Run("UPDATE houses SET house = $house, live = $live, robbed = robbed + 1 WHERE account = $account", c => c.ExecuteNonQuery(),
-                ("$house", (object?)Without(row.House) ?? DBNull.Value), ("$live", (object?)Without(row.Live) ?? DBNull.Value), ("$account", account));
+                ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)Without(row.Live) ?? DBNull.Value), ("$account", account));
         }
+    }
+
+    /// <summary>How many of something are in the house burglars see, but not in the one being built.</summary>
+    int StillInLive(long account, string id)
+    {
+        int In(string? text) => text == null ? 0 : Shop.Count(HouseFile.Read(text)).GetValueOrDefault(id);
+        return Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault() is { } row ? Math.Max(0, In(row.Live) - In(row.House)) : 0;
     }
 
     string OutsideOf(long account, string live)
@@ -129,7 +155,7 @@ public sealed class Houses(Database database, Accounts accounts)
     {
         Row? Mine() => Rows("WHERE h.account = $account", ("$account", who.Id)).FirstOrDefault();
         if (Mine() is { } mine) return mine;
-        lock (_changing)
+        lock (database.Changing)
         {
             var taken = Rows("").Select(r => r.Lot).ToHashSet();
             int lot = 0;

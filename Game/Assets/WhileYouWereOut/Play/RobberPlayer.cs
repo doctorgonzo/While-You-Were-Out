@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(Eyes.transform, false);
-            _light.transform.localPosition = new Vector3(-0.15f, -0.2f, 0.1f);
+            _light.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
             RobberBody.Flashlight(_light);
             _light.enabled = false;
 
@@ -231,7 +231,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
-                        Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} the {loot.Name}  ${loot.Value:n0}";
+                        Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} the {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
                         hold = loot.HoldSeconds;
                         turning = loot.InVault;
                         use = () =>
