@@ -29,6 +29,8 @@ namespace WhileYouWereOut.Play
         int _tape, _shown = -1;
         float _time, _speed = 1;
         Rect _bar;
+        AudioSource _hiss, _noise;
+        bool _wasPlaying;
 
         public bool Playing = true;
         public bool WantsAnotherGo { get; private set; }
@@ -65,6 +67,8 @@ namespace WhileYouWereOut.Play
             _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
             _activity = _tapes.Select(DrawActivity).ToArray();
             BuildMonitor();
+            _hiss = Sounds.FlatLoop("tape_hiss", transform);
+            _noise = Sounds.FlatLoop("tape_static", transform);
 
             // Start on the camera that saw the most, just before anything happens.
             int best = 0;
@@ -200,8 +204,13 @@ namespace WhileYouWereOut.Play
                 if (_time >= length) Playing = false;
             }
             Show();
+            if (Playing != _wasPlaying) Sounds.PlayFlat(Playing ? "tape_start" : "tape_stop");
+            _wasPlaying = Playing;
+            bool signal = _tapes[_tape].Frames[_shown].Signal;
+            Sounds.Fade(_hiss, "tape_hiss", Playing && signal, Time.deltaTime, 0.1f);
+            Sounds.Fade(_noise, "tape_static", Playing && !signal, Time.deltaTime, 0.1f);
             LineUpMonitor();
-            _cctv.SetFloat("_Static", _tapes[_tape].Frames[_shown].Signal ? 0 : 1);
+            _cctv.SetFloat("_Static", signal ? 0 : 1);
             _cctv.SetFloat("_Clock", Time.unscaledTime);
             Graphics.Blit(_raw, _picture, _cctv);
         }

@@ -56,6 +56,7 @@ namespace WhileYouWereOut.Play
         Transform _hands, _rightHand, _leftHand, _carryHands, _crowbar;
         float _swingLeft, _holdTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
+        AudioSource _wheel, _night, _indoors;
 
         public Camera Eyes { get; private set; }
         public float Yaw { get; private set; }
@@ -86,6 +87,9 @@ namespace WhileYouWereOut.Play
             Eyes.backgroundColor = new Color(0.02f, 0.03f, 0.06f);
             Eyes.clearFlags = CameraClearFlags.SolidColor;
             Eyes.gameObject.AddComponent<AudioListener>();
+            _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
+            _night = Sounds.FlatLoop("night_outside", transform);
+            _indoors = Sounds.FlatLoop("house_inside", transform);
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(Eyes.transform, false);
@@ -116,8 +120,16 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            if (_breakIn == null || _breakIn.Over) return;
+            if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            bool inside = _breakIn.House.IsInside(transform.position.ToRules());
+            Sounds.Fade(_night, "night_outside", !inside, dt);
+            Sounds.Fade(_indoors, "house_inside", inside, dt);
+            if (_breakIn.Over)
+            {
+                _wheel.Stop();
+                return;
+            }
             var input = Controls.Read();
             Yaw = Mathf.Repeat(Yaw + input.Turn.x, 360);
             Pitch = Mathf.Clamp(Pitch + input.Turn.y, -85, 85);
@@ -160,6 +172,7 @@ namespace WhileYouWereOut.Play
             var target = LookingAt(out _);
             Prompt = null;
             float hold = 0;
+            bool turning = false;
             System.Action use = null;
 
             if (target && target.Entity == Usable.Van && _breakIn.NearVan && !_breakIn.Proving)
@@ -183,7 +196,11 @@ namespace WhileYouWereOut.Play
                 {
                     case EntityKind.Door:
                         Prompt = _breakIn.StateOf(EntityKind.Door, info.Index) == 1 ? "Close" : "Open";
-                        use = () => { if (_breakIn.TryUseDoor(info.Index)) Sounds.Play("door", target.transform.position); };
+                        use = () =>
+                        {
+                            bool wasOpen = _breakIn.StateOf(EntityKind.Door, info.Index) == 1;
+                            if (_breakIn.TryUseDoor(info.Index)) Sounds.Play(wasOpen ? "door_close" : "door_open", target.transform.position);
+                        };
                         break;
                     case EntityKind.Loot when _breakIn.Proving:
                         if (_breakIn.HasChecked(info.Index)) break;
@@ -194,7 +211,13 @@ namespace WhileYouWereOut.Play
                         var loot = _breakIn.House.Loot[info.Index];
                         Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} the {loot.Name}  ${loot.Value:n0}";
                         hold = loot.HoldSeconds;
-                        use = () => { if (_breakIn.TryTake(info.Index)) Sounds.Play("take", transform.position); };
+                        turning = loot.InVault;
+                        use = () =>
+                        {
+                            if (!_breakIn.TryTake(info.Index)) return;
+                            if (loot.InVault) Sounds.Play("vault_open", target.transform.position);
+                            Sounds.Play("take", transform.position);
+                        };
                         break;
                     case EntityKind.Loot:
                         Prompt = "Hands full";
@@ -205,6 +228,10 @@ namespace WhileYouWereOut.Play
                         break;
                 }
             }
+
+            turning &= input.UseHeld;
+            if (turning && !_wheel.isPlaying) _wheel.Play();
+            else if (!turning && _wheel.isPlaying) _wheel.Stop();
 
             if (hold > 0 && input.UseHeld && use != null)
             {
@@ -247,7 +274,7 @@ namespace WhileYouWereOut.Play
                 if (info.Kind == EntityKind.Window && _breakIn.TrySmashWindow(info.Index) ||
                     info.Kind == EntityKind.Camera && _breakIn.TrySmashCamera(info.Index))
                 {
-                    Sounds.Play("smash", hit.point);
+                    Sounds.Play(info.Kind == EntityKind.Window ? "smash_glass" : "smash_camera", hit.point);
                     return;
                 }
             }
@@ -278,7 +305,7 @@ namespace WhileYouWereOut.Play
             _climbFrom = transform.position;
             _climbTo = center - normal * side * 0.65f;
             _climb = 0;
-            Sounds.Play("step", transform.position);
+            Sounds.Play("window_climb", transform.position);
         }
 
         void Climb(float dt)
@@ -298,7 +325,14 @@ namespace WhileYouWereOut.Play
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;
             _strideLeft = 1.5f;
-            Sounds.Play("step", transform.position, _motor.Crouched ? 0.15f : 0.5f);
+            Sounds.Play(Underfoot(), transform.position, _motor.Crouched ? 0.3f : 1);
+        }
+
+        string Underfoot()
+        {
+            if (!Physics.Raycast(transform.position + Vector3.up * 0.4f, Vector3.down, out var ground, 0.8f, 1 << Layers.Solid)) return "step_wood";
+            string name = ground.collider.name;
+            return name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" ? "step_path" : "step_wood";
         }
 
         void AnimateHands(float dt)

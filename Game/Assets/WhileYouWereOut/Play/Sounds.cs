@@ -4,24 +4,71 @@ using UnityEngine;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>Placeholder sounds, made from noise and tones so there are no audio files yet.</summary>
+    /// <summary>Plays the recorded sounds, or stand-ins made from noise and tones where there are none.</summary>
     [NoAutoStaticsCleanup] // cleared in Reset
     public static class Sounds
     {
         const int Rate = 22050;
         static readonly Dictionary<string, AudioClip> Clips = new Dictionary<string, AudioClip>();
+        static readonly Dictionary<string, List<AudioClip>> Recorded = new Dictionary<string, List<AudioClip>>();
+        static readonly Dictionary<string, AudioClip> Last = new Dictionary<string, AudioClip>();
+
+        /// <summary>How loud each sound is. The files all peak at the same level, so the balance is here.</summary>
+        static float Level(string name) => name switch
+        {
+            "step_wood" or "step_grass" or "step_path" => 0.5f,
+            "plate_click" => 0.6f,
+            "electric_hum" => 0.35f,
+            "vault_wheel" => 0.6f,
+            "panel_beep" => 0.25f,
+            "night_outside" => 0.25f,
+            "house_inside" => 0.2f,
+            "tape_hiss" => 0.06f,
+            "tape_static" => 0.2f,
+            _ => 0.7f,
+        };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
             Clips.Clear();
+            Recorded.Clear();
+            Last.Clear();
+            AudioListener.pause = false;
             if (Application.isBatchMode) AudioListener.volume = 0; // test runs with no window stay silent
         }
 
-        public static void Play(string name, Vector3 at, float volume = 0.7f) =>
-            AudioSource.PlayClipAtPoint(Clip(name), at, volume);
+        public static void Play(string name, Vector3 at, float volume = 1)
+        {
+            if (Clip(name) is AudioClip clip) AudioSource.PlayClipAtPoint(clip, at, volume * Level(name));
+        }
 
-        public static AudioSource Loop(string name, Transform parent, Vector3 at, float volume)
+        /// <summary>Plays a sound that isn't anywhere in particular.</summary>
+        public static void PlayFlat(string name, float delay = 0)
+        {
+            if (!(Clip(name) is AudioClip clip)) return;
+            var source = new GameObject("Sound " + name).AddComponent<AudioSource>();
+            source.clip = clip;
+            source.volume = Level(name);
+            source.PlayDelayed(delay);
+            Object.Destroy(source.gameObject, delay + clip.length + 0.1f);
+        }
+
+        /// <summary>A loop heard the same everywhere, silent until its volume is turned up.</summary>
+        public static AudioSource FlatLoop(string name, Transform parent)
+        {
+            var source = Loop(name, parent, Vector3.zero);
+            source.spatialBlend = 0;
+            source.volume = 0;
+            source.Play();
+            return source;
+        }
+
+        /// <summary>Moves a loop's volume toward on or off.</summary>
+        public static void Fade(AudioSource loop, string name, bool on, float dt, float seconds = 0.6f) =>
+            loop.volume = Mathf.MoveTowards(loop.volume, on ? Level(name) : 0, Level(name) * dt / seconds);
+
+        public static AudioSource Loop(string name, Transform parent, Vector3 at)
         {
             var source = new GameObject("Loop " + name).AddComponent<AudioSource>();
             source.transform.SetParent(parent, false);
@@ -33,27 +80,46 @@ namespace WhileYouWereOut.Play
             source.minDistance = 0.8f;
             source.maxDistance = 9;
             source.rolloffMode = AudioRolloffMode.Linear;
-            source.volume = volume;
+            source.volume = Level(name);
             return source;
         }
 
+        /// <summary>One of the recorded versions, never the same one twice running. Null if there's nothing to play.</summary>
         static AudioClip Clip(string name)
+        {
+            if (!Recorded.TryGetValue(name, out var versions))
+            {
+                var set = Resources.Load<SoundSet>("Prototype/Sounds");
+                versions = set ? set.All.FindAll(c => c && (c.name == name || IsVersion(c.name, name))) : new List<AudioClip>();
+                Recorded[name] = versions;
+            }
+            if (versions.Count == 0) return StandIn(name);
+            Last.TryGetValue(name, out var last);
+            int pick = Random.Range(0, versions.Count);
+            if (versions.Count > 1 && versions[pick] == last) pick = (pick + 1) % versions.Count;
+            return Last[name] = versions[pick];
+        }
+
+        static bool IsVersion(string file, string name) =>
+            file.Length == name.Length + 3 && file.StartsWith(name + "_") && char.IsDigit(file[file.Length - 1]);
+
+        static AudioClip StandIn(string name)
         {
             if (Clips.TryGetValue(name, out var clip) && clip) return clip;
             return Clips[name] = name switch
             {
-                "step" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),
+                "step_wood" or "step_grass" or "step_path" or "window_climb" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),
                 "land" => Make(name, 0.25f, noise: 0.9f, tone: 60, fade: 18, smooth: 0.9f),
-                "thud" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
+                "thud" or "pit_fall" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
                 "take" => Make(name, 0.16f, noise: 0.15f, tone: 620, fade: 24, smooth: 0.5f),
-                "door" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
+                "door_open" or "door_close" or "van_door" or "vault_open" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
                 "swing" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
                 "clank" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
-                "smash" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
-                "click" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
+                "smash_glass" or "smash_camera" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
+                "plate_click" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
                 "zap" => Make(name, 0.9f, noise: 0.9f, tone: 110, fade: 3, smooth: 0.1f),
-                "buzz" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
-                _ => Make(name, 0.1f, 0.5f, 440, 30, 0.5f),
+                "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
+                _ => null,
             };
         }
 

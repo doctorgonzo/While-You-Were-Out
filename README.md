@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.2:** build a house, prove it can be beaten, then rob it. Offline. Open the project in Unity
+**Version 0.2.1:** build a house, prove it can be beaten, then rob it. Offline. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here
@@ -21,6 +21,10 @@ and pick **While You Were Out > Play** from the menu.
 | `docs/design.md` | The premise, and the design decisions still open |
 | `docs/castle-doctrine-reference.md` | How the original works, from its public-domain source |
 | `docs/modeling-spec.md` | Sizes and rules for 3D models |
+| `docs/sound-credits.md` | Where each sound came from |
 | `docs/next-for-art-and-sound.md` | What art and sound to make next |
 
-Open `Game/` in Unity 6000.7.0f1. Install [Git LFS](https://git-lfs.com) before cloning, since art and audio are stored with it.
+Open `Game/` in Unity 6000.7.0f1. Install [Git LFS](https://git-lfs.com) before cloning, since the art is stored with it.
+
+The recorded sounds aren't here: they're made from the [Sonniss GDC bundle](https://sonniss.com/gdc-bundle-license/),
+whose license allows them in the game but not in a public repository. Without them the game plays simple stand-ins.

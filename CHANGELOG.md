@@ -7,6 +7,13 @@ What's new in each version, newest first. The plan for what comes next is in
 
 Nothing yet.
 
+## 0.2.1: Real sounds and a full van (December 2026)
+
+- Recorded sounds in place of the beeps: footsteps that change with the ground, doors, glass, the
+  crowbar, traps, the vault, the van and the tapes.
+- Crickets outside, and a fridge and a clock inside.
+- The van's back is open, and what you steal piles up inside it.
+
 ## 0.2: Build a house (December 2026)
 
 - A build mode, with rooms, floors, walls, doors, windows, stairs, furniture, traps, cameras and

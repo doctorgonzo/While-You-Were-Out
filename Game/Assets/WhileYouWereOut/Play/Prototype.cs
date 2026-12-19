@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Play
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
         bool _paused;
-        int _pressed;
+        int _pressed, _logged;
         Light _moon;
         HouseLayout _house;
 
@@ -96,9 +96,10 @@ namespace WhileYouWereOut.Play
             Player = RobberPlayer.Create(BreakIn);
             if (Controls != null) Player.Controls = Controls;
             Surveillance = Surveillance.Watch(BreakIn);
-            _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("buzz", View.transform, f.Center.ToUnity(), 0.35f)).ToArray();
+            _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("electric_hum", View.transform, f.Center.ToUnity())).ToArray();
             _ended = -1;
             _pressed = 0;
+            _logged = BreakIn.Log.Count();
             SetPaused(false);
         }
 
@@ -108,6 +109,7 @@ namespace WhileYouWereOut.Play
             bool playing = !paused && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             Time.timeScale = paused ? 0 : 1;
+            AudioListener.pause = paused;
             Cursor.lockState = playing && Controls == null ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
         }
@@ -142,8 +144,12 @@ namespace WhileYouWereOut.Play
 
             View.ShowLog(BreakIn.Log, BreakIn.Time);
 
+            int logged = BreakIn.Log.Count();
+            if (logged > _logged) Sounds.Play("panel_beep", BreakIn.House.AlarmPanel.ToUnity());
+            _logged = logged;
+
             int pressed = Enumerable.Range(0, BreakIn.House.Plates.Count).Count(i => BreakIn.StateOf(EntityKind.Plate, i) == 1);
-            if (pressed > _pressed) Sounds.Play("click", Player.transform.position);
+            if (pressed > _pressed) Sounds.Play("plate_click", Player.transform.position);
             _pressed = pressed;
             for (int i = 0; i < _buzz.Length; i++)
                 if (BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1 && !_buzz[i].isPlaying && !BreakIn.Over) _buzz[i].Play();
@@ -153,7 +159,12 @@ namespace WhileYouWereOut.Play
             {
                 _ended = 0;
                 if (BreakIn.Outcome == Outcome.Died)
-                    Sounds.Play(BreakIn.CauseOfDeath == "Electrocuted" ? "zap" : "thud", Player.transform.position);
+                    Sounds.Play(BreakIn.CauseOfDeath == "Electrocuted" ? "zap" : "pit_fall", Player.transform.position);
+                else if (!BreakIn.Proving)
+                {
+                    Sounds.PlayFlat("van_door");
+                    Sounds.PlayFlat("van_drive_off", 0.6f);
+                }
             }
             _ended += Time.deltaTime;
             if (_ended < EndPause) return;

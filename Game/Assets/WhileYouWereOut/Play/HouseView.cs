@@ -45,6 +45,8 @@ namespace WhileYouWereOut.Play
         HouseLayout _house;
         Item[] _items;
         Material _electricOff, _electricOn;
+        Transform _van;
+        readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
         Transform _vaultDoor;
         Quaternion _vaultShut, _vaultOpen;
         Text _logText;
@@ -168,7 +170,7 @@ namespace WhileYouWereOut.Play
             BuildVan();
         }
 
-        /// <summary>Parked with its back to the front path. The doors stay shut, because the model has no inside yet.</summary>
+        /// <summary>Parked with its back to the front path and the doors thrown open.</summary>
         void BuildVan()
         {
             var van = Root("Van", _house.Van.ToUnity(), 270);
@@ -177,7 +179,97 @@ namespace WhileYouWereOut.Play
             var model = Model("van");
             if (!model) return;
             body.GetComponent<Renderer>().enabled = false;
-            AddModel(model, van, Vector3.zero, Color.white);
+            var copy = AddModel(model, van, Vector3.zero, Color.white).transform;
+            foreach (var (name, turn) in new[] { ("van_door_left", 165), ("van_door_right", -165) })
+                if (copy.Find(name) is Transform door && door) door.localRotation = Quaternion.Euler(0, turn, 0);
+            _van = van;
+            Lamp("Cargo light", van.localPosition + van.localRotation * new Vector3(0, 2.02f, -0.7f), new Color(1f, 0.9f, 0.7f), 1.6f, 3.5f);
+        }
+
+        // The van's cargo space, and the boxes over its back wheels.
+        static readonly Bounds Cargo = Span(-0.83f, 0.83f, 0.5f, 2.05f, -1.9f, 0.48f);
+        static readonly Bounds[] WheelArches = { Span(-0.86f, -0.62f, 0.5f, 0.78f, -1.78f, -0.92f), Span(0.62f, 0.86f, 0.5f, 0.78f, -1.78f, -0.92f) };
+
+        static Bounds Span(float x0, float x1, float y0, float y1, float z0, float z1)
+        {
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
+            return bounds;
+        }
+
+        /// <summary>Stacks something in the van, filling it from the front. False if there's no room.</summary>
+        bool Load(int id, Transform body)
+        {
+            if (_load.ContainsKey(id)) return true;
+            if (!_van) return false;
+            var taken = _load.Values.Concat(WheelArches).ToList();
+            float best = float.MaxValue;
+            var spot = new Bounds();
+            var turned = Quaternion.identity;
+            foreach (int yaw in new[] { 180, 90 })
+            {
+                var turn = Quaternion.Euler(0, yaw, 0);
+                var size = BoundsOf(body, turn).size;
+                for (float z = Cargo.max.z - size.z / 2; z >= Cargo.min.z + size.z / 2; z -= 0.05f)
+                    for (float x = Cargo.min.x + size.x / 2; x <= Cargo.max.x - size.x / 2; x += 0.05f)
+                    {
+                        // Low and toward the front, but sooner on top of something than far back.
+                        float cost = (Cargo.max.z - z - size.z / 2) * 1.2f + Mathf.Abs(x) * 0.02f;
+                        if (cost >= best) continue;
+                        float y = RestingHeight(taken, x, z, size);
+                        if (y + size.y > Cargo.max.y) continue;
+                        cost += y - Cargo.min.y;
+                        if (cost >= best) continue;
+                        best = cost;
+                        spot = new Bounds(new Vector3(x, y + size.y / 2, z), size);
+                        turned = turn;
+                    }
+            }
+            if (best == float.MaxValue) return false;
+            _load[id] = spot;
+            var at = spot.center - BoundsOf(body, turned).center;
+            body.SetLocalPositionAndRotation(_van.localPosition + _van.localRotation * at, _van.localRotation * turned);
+            return true;
+        }
+
+        /// <summary>How high something would sit here, or infinity if it would topple off.</summary>
+        static float RestingHeight(List<Bounds> taken, float x, float z, Vector3 size)
+        {
+            float height = Cargo.min.y;
+            foreach (var other in taken)
+                if (Mathf.Abs(other.center.x - x) < other.extents.x + size.x / 2 - 0.005f &&
+                    Mathf.Abs(other.center.z - z) < other.extents.z + size.z / 2 - 0.005f)
+                    height = Mathf.Max(height, other.max.y);
+            if (height <= Cargo.min.y) return height;
+            int held = 0;
+            for (int i = 0; i < 25; i++)
+            {
+                float px = x + (i % 5 - 2) * 0.22f * size.x, pz = z + (i / 5 - 2) * 0.22f * size.z;
+                if (taken.Any(o => o.max.y > height - 0.02f && Mathf.Abs(o.center.x - px) <= o.extents.x && Mathf.Abs(o.center.z - pz) <= o.extents.z)) held++;
+                else if (i == 12) return float.PositiveInfinity; // nothing under its middle
+            }
+            return held >= 15 ? height : float.PositiveInfinity;
+        }
+
+        /// <summary>The space something takes up around its pivot when it's turned this way.</summary>
+        static Bounds BoundsOf(Transform body, Quaternion turn)
+        {
+            var bounds = new Bounds();
+            bool any = false;
+            foreach (var part in body.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (!part.sharedMesh || !part.GetComponent<Renderer>().enabled) continue;
+                var box = part.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = box.center + Vector3.Scale(box.extents, new Vector3(i & 1, i >> 1 & 1, i >> 2) * 2 - Vector3.one);
+                    corner = turn * body.InverseTransformPoint(part.transform.TransformPoint(corner));
+                    if (any) bounds.Encapsulate(corner);
+                    else bounds = new Bounds(corner, Vector3.zero);
+                    any = true;
+                }
+            }
+            return bounds;
         }
 
         void Fence(Vector3 from, Vector3 to, float facing)
@@ -699,12 +791,15 @@ namespace WhileYouWereOut.Play
                     var def = _house.Loot[item.Info.Index];
                     if (def.InVault && _vaultDoor) _hinges[_vaultDoor] = state.State == LootState.Loose ? _vaultShut : _vaultOpen;
                     bool visible = state.State == LootState.Loose || state.State == LootState.Held;
+                    bool loaded = state.State == LootState.InVan;
+                    if (loaded) visible = Load(id, item.Body);
+                    else _load.Remove(id);
                     if (item.Body.gameObject.activeSelf != visible) item.Body.gameObject.SetActive(visible);
-                    if (!visible) break;
+                    foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
+                    if (!visible || loaded) break;
                     // A painting that's been put down lies on its back.
                     bool flat = def.OnWall && state.State == LootState.Loose && state.Position != def.Position;
                     item.Body.SetLocalPositionAndRotation(state.Position.ToUnity(), Quaternion.Euler(flat ? -90 : 0, state.Yaw, 0));
-                    foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
                     break;
                 case EntityKind.Door:
                     _hinges[item.Hinge] = Quaternion.Euler(0, state.State == 1 ? -88 : 0, 0);

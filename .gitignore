@@ -29,3 +29,8 @@ secrets*
 *.pem
 *.keystore
 Server/data/
+
+# Sounds made from the Sonniss bundle. Its license allows them in the game, but not in a public repo.
+Game/Assets/Sounds/
+Game/Assets/Sounds.meta
+Game/Assets/WhileYouWereOut/Resources/Prototype/Sounds.asset*

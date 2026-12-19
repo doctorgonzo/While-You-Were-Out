@@ -69,6 +69,8 @@ namespace WhileYouWereOut.Editor
             EditorUtility.SetDirty(models);
             AssetDatabase.SaveAssetIfDirty(models);
 
+            ListSounds();
+
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) return;
             // Made alongside whatever is open, so nobody's scene gets closed.
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
@@ -77,6 +79,23 @@ namespace WhileYouWereOut.Editor
             SceneManager.MoveGameObjectToScene(game, scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorSceneManager.CloseScene(scene, true);
+        }
+
+        /// <summary>Lists the recorded sounds, if this copy of the project has them.</summary>
+        static void ListSounds()
+        {
+            const string folder = "Assets/Sounds", path = Root + "Resources/Prototype/Sounds.asset";
+            if (!AssetDatabase.IsValidFolder(folder)) return;
+            var sounds = AssetDatabase.LoadAssetAtPath<SoundSet>(path);
+            if (!sounds)
+            {
+                sounds = ScriptableObject.CreateInstance<SoundSet>();
+                AssetDatabase.CreateAsset(sounds, path);
+            }
+            sounds.All = AssetDatabase.FindAssets("t:AudioClip", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<AudioClip>).ToList();
+            EditorUtility.SetDirty(sounds);
+            AssetDatabase.SaveAssetIfDirty(sounds);
         }
 
         static void MakeMaterial(string name, System.Action<Material> set, string shader = "Universal Render Pipeline/Lit")

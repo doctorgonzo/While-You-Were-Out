@@ -27,10 +27,26 @@ def extrude_yz(bm, prof, x0, x1, side_col, rim_cols):
 
 # ================================ VAN 1.8 x 4 x 2.15, front toward -Y (Unity +Z) ================================
 W, L = .88, 1.95
-PROF = [(-L, .42), (-L, 1.05), (-1.62, 1.13), (-1.20, 2.03), (-1.02, 2.15), (L, 2.15), (L, .42)]
+CAB_END = -.50                  # partition behind the front seats; the cargo bay runs from here to the back
+FLOOR, ROOF, T = .50, 2.11, .04  # cargo floor height, ceiling height, wall thickness
+PROF = [(-L, .42), (-L, 1.05), (-1.62, 1.13), (-1.20, 2.03), (-1.02, 2.15), (CAB_END, 2.15), (CAB_END, .42)]
 def van(bm):
-    cols = {0: "van_paint", 1: "van_paint", 2: "glass", 3: "van_paint", 4: "van_paint", 5: "van_paint", 6: "slab"}
+    # cab: solid, its back face is the partition wall seen from the cargo bay
+    cols = {0: "van_paint", 1: "van_paint", 2: "glass", 3: "van_paint", 4: "van_paint", 5: "plastic_beige", 6: "slab"}
     extrude_yz(bm, PROF, -W, W, "van_paint", lambda i: cols[i])
+    # cargo bay: hollow shell open at the back
+    box(bm, (-W, CAB_END, .42), (W, L, FLOOR), {"+z": "metal", "-z": "slab"}, "van_paint")           # floor
+    box(bm, (-W, CAB_END, ROOF), (W, L, 2.15), {"-z": "plastic_beige", "+z": "van_paint"}, "van_paint")  # roof
+    for s in (-1, 1):                                                                                 # side walls
+        x0, x1 = sorted((s*W, s*(W - T)))
+        box(bm, (x0, CAB_END, FLOOR), (x1, L, ROOF), {("-x" if s > 0 else "+x"): "plastic_beige"}, "van_paint")
+        xi = s*(W - T)                                                                                # wheel-arch boxes inside
+        for y in (1.35,):
+            a, b = sorted((xi, xi - s*.22))
+            box(bm, (a, y - .42, FLOOR), (b, y + .42, .78), {}, "plastic_beige")
+        a, b = sorted((xi, xi - s*.02))                                                               # tie-down rail
+        box(bm, (a, CAB_END + .1, 1.25), (b, L - .1, 1.29), {}, "metal")
+    box(bm, (-W, L - .04, 2.03), (W, L, ROOF), {}, "van_paint")                                     # header over the doors
     for s in (-1, 1):
         x = s*(W + .004)
         B(bm, (min(x, s*W), -1.15, 1.22), (max(x, s*W), -.62, 1.92), "glass")           # cab door window
@@ -42,18 +58,17 @@ def van(bm):
         B(bm, (min(x, s*.89), -.9, 1.0), (max(x, s*.89), -.80, 1.03), "silver")         # door handle
         for y in (-1.35, 1.35):                                                          # wheel wells
             B(bm, (min(x, s*.885), y - .46, .42), (max(x, s*.885), y + .46, .80), "black")
-    # front
     B(bm, (-.80, -L - .015, .60), (.80, -L, .95), "black")                               # grille
     for s in (-1, 1):
         B(bm, (s*.62 - .13, -L - .02, .68), (s*.62 + .13, -L - .005, .88), "lampshade")  # headlights
-        B(bm, (s*.62 - .13, -L - .02, .62), (s*.62 + .13, -L - .005, .66), "led_green" if False else "brass")
+        B(bm, (s*.62 - .13, -L - .02, .62), (s*.62 + .13, -L - .005, .66), "brass")
     B(bm, (-.9, -2.0, .38), (.9, -L, .55), "silver")                                     # front bumper
-    B(bm, (-.9, L, .38), (.9, 2.0, .52), "black")                                        # rear bumper
+    B(bm, (-.9, L, .38), (.9, 2.0, .50), "black")                                        # rear bumper (step)
     for s in (-1, 1):
-        B(bm, (s*.86 - .05, L, 1.25), (s*.86 + .03, L + .02, 1.75), "red")                # tail lights
+        a, b = sorted((s*(W - .005), s*(W + .004)))
+        B(bm, (a, L - .25, 1.30), (b, L - .02, 1.75), "red")                              # tail lights on the corners
         x0, x1 = sorted((s*.88, s*.90))
         B(bm, (x0, -1.64, 1.36), (x1, -1.52, 1.64), "black")                              # mirror, kept inside 1.8
-    B(bm, (-.6, -.2, 2.15), (.6, 1.4, 2.15 - .001), "van_paint")                        # (keeps roof flat)
 def van_door(side):
     def f(bm):
         x0, x1 = (-.85, 0) if side > 0 else (0, .85)
