@@ -1,13 +1,28 @@
 # Next for art and sound
 
-**Work from [brief 3](briefs/03-2026-12-19.md).** It's the newest.
+Art and sound have separate briefs, each with its own numbers. Work from the one that's yours.
+
+- **Art (3D models and 2D art): [art brief 1](briefs/art-01-2026-12-19.md)** is the newest.
+- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)** is the newest.
+
+## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [3](briefs/03-2026-12-19.md) | 2026-12-19 | **Current** | Fences, house outsides, the street, the van's cab, van and daytime sounds, menus and logo |
+| [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | **Current** | Two names to fix, a driver for the van, logo and menus, wall art, the drone |
+
+## Sound
+
+| Brief | Date | Status | What's in it |
+| --- | --- | --- | --- |
+| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Current** | The van, daytime, build mode, menus, gates |
+
+## From before they were split
+
+| Brief | Date | Status | What's in it |
+| --- | --- | --- | --- |
+| [3](briefs/03-2026-12-19.md) | 2026-12-19 | Parts 1 to 5 finished, the rest is in art 1 and sound 1 | Fences, house outsides, the street, the van's cab, van and daytime sounds, menus and logo |
 | [2](briefs/02-2026-12-19.md) | 2026-12-19 | Replaced by 3 | Sound check, kitchen and bathroom, more loot, the street, menus and logo |
 | [1](briefs/01-2026-12-19.md) | 2026-12-19 | Finished | Traps, hands and burglar, the yard, painting art, the first sounds |
 
-Updated 2026-12-19: every sound has been checked by ear, so part 5 of brief 3 is finished.
-
-Each new brief gets the next number, and this page always points to the newest one.
+Each new brief gets the next number in its own list, and this page always points to the newest of each.

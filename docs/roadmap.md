@@ -26,7 +26,7 @@ The other half of the game, offline first.
 - "Prove it": you get to your valuables and back out alive, or the house can't go live.
 
 **Done when:** you build a house, your partner robs it on the same computer, and you watch the tape.
-**From your partner:** the trap pieces. Done. What comes next is in [the newest brief](next-for-art-and-sound.md).
+**From your partner:** the trap pieces. Done. What comes next is in [the newest briefs](next-for-art-and-sound.md).
 **Can wait:** undo, copy and paste, blueprints.
 
 ### 0.3: Online
