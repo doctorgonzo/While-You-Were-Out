@@ -8,22 +8,22 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: canvas
-    second: {fileID: 2100000, guid: b22edcf2d8ee27b4d8e858fd6a43430d, type: 2}
+    second: {fileID: 2100000, guid: 89d97331e92a348439907fc9c39e6594, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: palette
-    second: {fileID: 2100000, guid: 67ef0eab8315e5c46982e7b1be46e178, type: 2}
+    second: {fileID: 2100000, guid: f921883197312d24fbf6e466d72dc084, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: palette_glass
-    second: {fileID: 2100000, guid: 4bdae572d96514449bcfbbf670ccf6d5, type: 2}
+    second: {fileID: 2100000, guid: bf6986a4a2eb6a942a87cda3dbd4a598, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: screen
-    second: {fileID: 2100000, guid: 0908335723b618146ba030f79c09fea2, type: 2}
+    second: {fileID: 2100000, guid: 6c1d925eea5e6d742b5ef00be91f8180, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
