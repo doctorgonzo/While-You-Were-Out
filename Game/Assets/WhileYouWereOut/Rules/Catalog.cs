@@ -12,13 +12,26 @@ namespace WhileYouWereOut.Rules
     public sealed class Catalog
     {
         public const string Vault = "vault", Safe = "safe";
+        const string Kitchen = "Kitchen and bath", Decor = "Decor";
 
         public readonly string Id, Name;
         public readonly Vector3 Box;
-        public readonly bool IsLoot, OnWall;
+        public readonly bool IsLoot;
+        public bool OnWall { get; private set; }
         public readonly LootSize Size;
         public readonly int Value;
         public readonly float Surface; // how high things stand on it, or 0 if they can't
+
+        /// <summary>Hangs inside a window.</summary>
+        public bool OnWindow { get; private set; }
+
+        /// <summary>Lies on the floor, and everything else can stand on it.</summary>
+        public bool Flat { get; private set; }
+
+        /// <summary>Which list it's in while building.</summary>
+        public string Group { get; private set; } = "Furniture";
+
+        public bool FitsInSafe => IsLoot && Size == LootSize.Small && Box.X <= 0.2f;
 
         Catalog(string id, string name, float w, float h, float d, float surface = 0)
         {
@@ -31,6 +44,7 @@ namespace WhileYouWereOut.Rules
         Catalog(string id, string name, LootSize size, int value, float w, float h, float d, bool onWall = false) : this(id, name, w, h, d)
         {
             IsLoot = true;
+            Group = "Valuables";
             Size = size;
             Value = value;
             OnWall = onWall;
@@ -49,6 +63,25 @@ namespace WhileYouWereOut.Rules
             new Catalog("dresser", "Dresser", 1f, 0.85f, 0.5f, 0.85f),
             new Catalog("bookshelf", "Bookshelf", 0.9f, 1.8f, 0.34f, 1.8f),
             new Catalog("floor_lamp", "Lamp", 0.42f, 1.7f, 0.42f),
+            new Catalog("nightstand", "Nightstand", 0.45f, 0.55f, 0.4f, 0.55f),
+            new Catalog("desk", "Desk", 1.2f, 0.75f, 0.6f, 0.75f),
+
+            new Catalog("fridge", "Fridge", 0.75f, 1.75f, 0.7f) { Group = Kitchen },
+            new Catalog("stove", "Stove", 0.75f, 0.95f, 0.65f) { Group = Kitchen },
+            new Catalog("counter", "Counter", 1f, 0.9f, 0.6f, 0.9f) { Group = Kitchen },
+            new Catalog("counter_sink", "Kitchen sink", 1f, 0.9f, 0.6f) { Group = Kitchen },
+            new Catalog("washing_machine", "Washing machine", 0.7f, 1.05f, 0.7f) { Group = Kitchen },
+            new Catalog("toilet", "Toilet", 0.45f, 0.8f, 0.7f) { Group = Kitchen },
+            new Catalog("bathtub", "Bathtub", 0.8f, 0.55f, 1.6f) { Group = Kitchen },
+            new Catalog("bathroom_sink", "Bathroom sink", 0.55f, 0.85f, 0.45f) { Group = Kitchen },
+
+            new Catalog("rug_large", "Large rug", 2f, 0.015f, 1.4f) { Group = Decor, Flat = true },
+            new Catalog("rug_small", "Small rug", 1f, 0.015f, 0.7f) { Group = Decor, Flat = true },
+            new Catalog("curtain_open", "Open curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true },
+            new Catalog("curtain_closed", "Closed curtains", 1f, 1.5f, 0.12f) { Group = Decor, OnWindow = true },
+            new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
+            new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
+            new Catalog("phone_wall", "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
@@ -59,6 +92,14 @@ namespace WhileYouWereOut.Rules
             new Catalog("game_console", "Game console", LootSize.Medium, 200, 0.26f, 0.11f, 0.2f),
             new Catalog("jewelry_box", "Jewelry box", LootSize.Small, 400, 0.18f, 0.09f, 0.12f),
             new Catalog("watch", "Watch", LootSize.Small, 150, 0.05f, 0.02f, 0.2f),
+            new Catalog("computer_pc", "Computer", LootSize.Big, 900, 0.45f, 0.45f, 0.45f),
+            new Catalog("stereo_system", "Stereo", LootSize.Big, 500, 0.45f, 0.5f, 0.35f),
+            new Catalog("microwave", "Microwave", LootSize.Big, 150, 0.5f, 0.3f, 0.38f),
+            new Catalog("camcorder", "Camcorder", LootSize.Medium, 450, 0.14f, 0.2f, 0.35f),
+            new Catalog("guitar", "Guitar", LootSize.Medium, 500, 0.4f, 1f, 0.12f),
+            new Catalog("trophy", "Trophy", LootSize.Medium, 50, 0.15f, 0.35f, 0.15f),
+            new Catalog("coin_collection", "Coin collection", LootSize.Small, 300, 0.25f, 0.04f, 0.2f),
+            new Catalog("silverware", "Silverware", LootSize.Small, 250, 0.3f, 0.08f, 0.2f),
             new Catalog("cash_stack", "Cash", LootSize.Small, 100, 0.16f, 0.04f, 0.07f),
         };
 

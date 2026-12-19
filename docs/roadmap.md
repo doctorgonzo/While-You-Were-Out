@@ -35,7 +35,10 @@ The riskiest part, so it comes early.
 
 - A server that holds every house and account. You sign in with Discord or Google, and the game loads
   your house from it. No passwords for us to keep.
-- Pick a house off a list, rob it, and the owner gets the tapes.
+- The neighborhood: one street with everyone's house on it, a yard around each, and a shared clock with
+  day and night. Walk around to look; drive up in your van to rob. The owner gets the tapes.
+- Houses of ours on the lots nobody has taken, so there's always someone to rob.
+- The people out walking can see each other.
 - The server checks everything a burglar does, keeps the complete recording, and sends each player only
   what they're allowed to know.
 - Robbed only while you're out, including the idle timeout.
@@ -65,18 +68,19 @@ What makes it hurt.
 **Done when:** two people build houses that work in completely different ways, and neither is the best.
 **From your partner:** models and sounds for every trap and tool on the final list.
 
-### 0.6: The neighborhood
+### 0.6: Casing the neighborhood
 
 What the first game never had.
 
 - Case a house from outside, with the owner home or not: windows, photos, the drone.
 - The owner sees who is out there, and can close the blinds or turn on the sprinklers.
 - Come home mid-robbery, and watch your cameras live from outside.
-- Somewhere to find targets, see who robbed you, and hold a grudge.
+- Fences, gates and hedges, if they aren't in already. See who robbed you, and hold a grudge.
+- Run your own server for your friends: one download, with sign-in that works without any setup.
 
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.
-**Can wait:** a street you can walk down. A list of houses does the job.
+**Can wait:** more than one street.
 
 ### 0.7: Looks and sounds like a game
 
@@ -133,7 +137,8 @@ grid pieces, so the server can check for itself whether a burglar walked through
 
 My pick comes first. None of these is settled until you say so.
 
-**Settled:** people sign in with Discord or Google (0.3).
+**Settled:** people sign in with Discord or Google (0.3). Everyone on a server lives in a neighborhood
+you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
 
 | Before | Question | Options |
 | --- | --- | --- |
@@ -143,8 +148,10 @@ My pick comes first. None of these is settled until you say so.
 | 0.4 | Is dying ever permanent? | **No, you lose what you carried**, or lose everything as in the original |
 | 0.5 | The final trap and tool list | I'll draft it, you pick |
 | 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
-| 0.6 | How do you find targets? | **A list, like a crime map**, or a street you walk |
+| 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
+| 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
 | 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
+| 1.0 | What's on lots nobody has taken? Until then, houses of ours that can be robbed | Undecided: probably empty lots with For Sale signs |
 | 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
 
 Selling it once also helps against second accounts, but only if every account needs its own copy. A
@@ -160,7 +167,12 @@ Discord or Google sign-in doesn't check that by itself, so the server would have
   exists to find out how much it should hurt.
 - **Cheaters.** One person seeing through walls ruins it for everybody, so the server never sends what
   a player shouldn't know. That has to be right in 0.3, because it can't be added later.
-- **Running costs.** The servers have to stay up as long as people have houses on them.
+- **Running costs.** Our server has to stay up as long as people have houses on it. People running their
+  own takes some of that off us.
+- **Other people's servers.** Whoever runs one can see every house and change anything on it. That's fine
+  among friends, but nothing earned there can count anywhere else. Our Discord and Google secrets can't
+  ship with the server either, which is why sign-in there needs its own answer.
+- **A whole street at once.** Dozens of five-story houses in view is far more to draw than one.
 
 ## Not in 1.0
 

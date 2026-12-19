@@ -3,6 +3,14 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.3: The neighborhood (December 2026)
+
+- A neighborhood: one street, with your house and five of ours. Walk around and look in the windows, or
+  drive up in the van and rob one. You can't go into anyone's house on foot.
+- Day and night, on one clock. A full day takes an hour.
+- Every house has a strip of yard around it, and you build your own fences in it.
+- Kitchens, bathrooms, rugs, curtains, and eight more things to steal.
+
 ## 0.2.2: Sign-in and safes worth stealing (December 2026)
 
 - Sign in with Discord or Google when the game starts, or play offline. You stay signed in for 30 days.

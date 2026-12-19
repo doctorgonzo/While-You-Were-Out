@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>Houses of ours, for the lots nobody has taken.</summary>
+    public static class StandIns
+    {
+        public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[] { Bungalow, TwoStory, DemoHouse.Create, Ranch, Corner };
+
+        static HouseLayout Bungalow()
+        {
+            var h = Start(4, 4, 12, 11);
+            Line(h, 4, 8, 12, true);
+            Line(h, 9, 8, 11, false);
+            Put(h, EdgeKind.FrontDoor, 7, 4, true);
+            foreach (int x in new[] { 5, 10 }) Put(h, EdgeKind.Window, x, 4, true);
+            Put(h, EdgeKind.Window, 6, 11, true);
+            Put(h, EdgeKind.Window, 4, 6, false);
+            Put(h, EdgeKind.Doorway, 6, 8, true);
+            Put(h, EdgeKind.Doorway, 10, 8, true);
+            Pit(h, 10, 8);
+
+            Add(h, "couch", 4.57f, 0, 6, 90);
+            Add(h, "rug_large", 7.5f, 0, 6, 0);
+            Add(h, "tv_stand", 11.65f, 0, 6, 270);
+            Add(h, "tv_crt", 11.6f, 0.5f, 6, 270);
+            Add(h, "stereo_system", 10.6f, 0, 4.4f, 0);
+            Add(h, "bed", 5, 0, 9.83f, 180);
+            Add(h, "dresser", 8, 0, 10.6f, 180);
+            Add(h, "jewelry_box", 8, 0.85f, 10.6f, 180);
+            Add(h, "vault", 11.4f, 0, 10.47f, 180);
+            h.Cameras.Add(CameraDef.Indoor("Living room", 75, new Vector3(11.5f, 2.45f, 7.9f), 180, new Vector3(7, 0.8f, 5.5f)));
+            Panel(h, 8.55f, 4.1f);
+            Lights(h, 2.4f, (8, 6), (6.5f, 9.5f), (10.5f, 9.5f));
+            return Finish(h);
+        }
+
+        static HouseLayout TwoStory()
+        {
+            var h = Start(4, 3, 12, 12, 2);
+            Line(h, 4, 9, 12, true);
+            Line(h, 9, 3, 9, false);
+            Put(h, EdgeKind.FrontDoor, 10, 3, true);
+            foreach (int x in new[] { 5, 7 }) Put(h, EdgeKind.Window, x, 3, true);
+            foreach (int x in new[] { 6, 10 }) Put(h, EdgeKind.Window, x, 12, true);
+            Put(h, EdgeKind.Doorway, 9, 6, false);
+            Put(h, EdgeKind.Doorway, 5, 9, true);
+            Put(h, EdgeKind.Doorway, 9, 9, true);
+            h.Stairs.Add(new Stairs(new Tile(11, 4), 0));
+            Line(h, 9, 3, 12, false, 1);
+            Line(h, 4, 7, 9, true, 1);
+            foreach (int x in new[] { 6, 10 }) Put(h, EdgeKind.Window, x, 3, true, 1);
+            Put(h, EdgeKind.Window, 7, 12, true, 1);
+            Put(h, EdgeKind.Doorway, 9, 10, false, 1);
+            Put(h, EdgeKind.Doorway, 6, 7, true, 1);
+            Pit(h, 6, 6, 1);
+            Trap(h, new Tile(10, 5), new Tile(10, 6), new Tile(10, 7));
+
+            Add(h, "couch", 6.5f, 0, 3.6f, 0);
+            Add(h, "coffee_table", 6.5f, 0, 5, 0);
+            Add(h, "tv_stand", 6.5f, 0, 8.65f, 180);
+            Add(h, "tv_crt", 6.4f, 0.5f, 8.6f, 180);
+            Add(h, "guitar", 4.5f, 0, 8.5f, 135);
+            Add(h, "counter", 5.5f, 0, 11.58f, 180);
+            Add(h, "counter_sink", 6.5f, 0, 11.58f, 180);
+            Add(h, "counter", 7.5f, 0, 11.58f, 180);
+            Add(h, "stove", 8.4f, 0, 11.56f, 180);
+            Add(h, "fridge", 9.6f, 0, 11.53f, 180);
+            Add(h, "microwave", 7.5f, 0.9f, 11.6f, 180);
+            Add(h, "dining_table", 7.5f, 0, 10, 0);
+            Add(h, "silverware", 7.5f, 0.75f, 10, 0);
+            Add(h, "vault", 4.55f, 3, 3.6f, 90);
+            Add(h, "desk", 7.5f, 3, 3.45f, 0);
+            Add(h, "computer_pc", 7.5f, 3.75f, 3.45f, 0);
+            Add(h, "bed", 5, 3, 10.83f, 180);
+            Add(h, "nightstand", 6.1f, 3, 11.65f, 180);
+            Add(h, "watch", 6.1f, 3.55f, 11.65f, 180);
+            Add(h, "safe", 8.5f, 3, 11.55f, 180);
+            var safe = h.Loot.Last();
+            h.Store(safe, Catalog.Find("jewelry_box"));
+            h.Store(safe, Catalog.Find("cash_stack"));
+            h.Cameras.Add(CameraDef.Indoor("Stairs", 70, new Vector3(9.1f, 2.45f, 8.5f), 90, new Vector3(11, 0.8f, 4)));
+            h.Cameras.Add(CameraDef.Indoor("Landing", 70, new Vector3(9.1f, 5.45f, 11.5f), 90, new Vector3(11, 3.8f, 9)));
+            Panel(h, 11.5f, 3.1f);
+            Lights(h, 2.4f, (6.5f, 5.5f), (9.8f, 4.5f), (7.5f, 10.5f));
+            Lights(h, 5.4f, (6, 4.5f), (6.5f, 9), (10.5f, 10));
+            DemoHouse.FenceIn(h);
+            return Finish(h);
+        }
+
+        static HouseLayout Ranch()
+        {
+            var h = Start(2, 5, 14, 11);
+            Line(h, 6, 5, 11, false);
+            Line(h, 10, 5, 11, false);
+            Put(h, EdgeKind.FrontDoor, 4, 5, true);
+            foreach (int x in new[] { 2, 7, 12 }) Put(h, EdgeKind.Window, x, 5, true);
+            foreach (int x in new[] { 3, 8 }) Put(h, EdgeKind.Window, x, 11, true);
+            Put(h, EdgeKind.Doorway, 6, 9, false);
+            Put(h, EdgeKind.Doorway, 10, 6, false);
+            Trap(h, new Tile(8, 8), new Tile(9, 6), new Tile(10, 6));
+
+            Add(h, "couch", 3.5f, 0, 10.4f, 180);
+            Add(h, "armchair", 2.6f, 0, 8, 90);
+            Add(h, "boombox", 5.5f, 0, 10.6f, 200);
+            Add(h, "counter", 6.65f, 0, 5.42f, 0);
+            Add(h, "counter_sink", 7.65f, 0, 5.42f, 0);
+            Add(h, "stove", 8.55f, 0, 5.44f, 0);
+            Add(h, "microwave", 6.6f, 0.9f, 5.4f, 0);
+            Add(h, "fridge", 9.45f, 0, 10.53f, 180);
+            Add(h, "rug_small", 8.5f, 0, 8.5f, 0);
+            Add(h, "bed", 11, 0, 9.83f, 180);
+            Add(h, "dresser", 12.5f, 0, 5.4f, 0);
+            Add(h, "coin_collection", 12.6f, 0.85f, 5.4f, 0);
+            Add(h, "camcorder", 12.2f, 0.85f, 5.4f, 20);
+            Add(h, "painting_small", 13.9f, 1.5f, 7.5f, 270);
+            Add(h, "vault", 13.4f, 0, 10.45f, 180);
+            h.Cameras.Add(CameraDef.Indoor("Kitchen", 80, new Vector3(9.9f, 2.45f, 9.5f), 270, new Vector3(7, 0.8f, 7.5f)));
+            Panel(h, 5.5f, 5.1f);
+            Lights(h, 2.4f, (4, 8), (8, 8), (12, 8));
+            return Finish(h);
+        }
+
+        static HouseLayout Corner()
+        {
+            var h = Start(3, 3, 13, 12);
+            Line(h, 9, 3, 12, false);
+            Line(h, 3, 8, 9, true);
+            Line(h, 9, 7, 13, true);
+            Put(h, EdgeKind.FrontDoor, 11, 3, true);
+            foreach (int x in new[] { 4, 7 }) Put(h, EdgeKind.Window, x, 3, true);
+            foreach (int x in new[] { 4, 11 }) Put(h, EdgeKind.Window, x, 12, true);
+            Put(h, EdgeKind.Window, 13, 9, false);
+            Put(h, EdgeKind.Doorway, 9, 5, false);
+            Put(h, EdgeKind.Doorway, 9, 10, false);
+            Put(h, EdgeKind.Doorway, 4, 8, true);
+            Put(h, EdgeKind.Doorway, 11, 7, true);
+            Pit(h, 8, 10);
+            Pit(h, 4, 8);
+
+            Add(h, "couch", 6, 0, 7.4f, 180);
+            Add(h, "tv_stand", 6, 0, 3.4f, 0);
+            Add(h, "tv_crt", 5.8f, 0.5f, 3.42f, 0);
+            Add(h, "vcr", 6.3f, 0.5f, 3.42f, 0);
+            Add(h, "houseplant", 3.5f, 0, 3.5f, 0);
+            Add(h, "counter", 9.65f, 0, 11.58f, 180);
+            Add(h, "counter_sink", 10.65f, 0, 11.58f, 180);
+            Add(h, "stove", 11.55f, 0, 11.56f, 180);
+            Add(h, "fridge", 12.45f, 0, 11.53f, 180);
+            Add(h, "silverware", 9.6f, 0.9f, 11.6f, 180);
+            Add(h, "painting_large", 12.9f, 1.5f, 5.5f, 270);
+            Add(h, "vault", 6, 0, 11.45f, 180);
+            Add(h, "trophy", 3.5f, 0, 11.5f, 150);
+            h.Cameras.Add(CameraDef.Indoor("Hall", 75, new Vector3(12.9f, 2.45f, 3.5f), 270, new Vector3(10, 0.8f, 6)));
+            Panel(h, 12.5f, 3.1f);
+            Lights(h, 2.4f, (6, 5.5f), (11, 5), (11, 9.5f), (6, 10));
+            DemoHouse.FenceIn(h);
+            return Finish(h);
+        }
+
+        static HouseLayout Start(int x0, int z0, int x1, int z1, int stories = 1)
+        {
+            var h = new HouseLayout();
+            for (int y = 0; y < stories; y++)
+            {
+                for (int x = x0; x < x1; x++)
+                    for (int z = z0; z < z1; z++) h.Floors.Add(new Tile(x, z, y));
+                Line(h, x0, z0, x1, true, y);
+                Line(h, x0, z1, x1, true, y);
+                Line(h, x0, z0, z1, false, y);
+                Line(h, x1, z0, z1, false, y);
+            }
+            return h;
+        }
+
+        /// <summary>A run of wall from (x, z) to a point further along X or Z.</summary>
+        static void Line(HouseLayout h, int x, int z, int to, bool alongX, int y = 0)
+        {
+            for (int i = alongX ? x : z; i < to; i++)
+                h.Edges.Add(alongX ? new Edge(i, z, true, EdgeKind.Wall, y) : new Edge(x, i, false, EdgeKind.Wall, y));
+        }
+
+        static void Put(HouseLayout h, EdgeKind kind, int x, int z, bool alongX, int y = 0)
+        {
+            var edge = new Edge(x, z, alongX, kind, y);
+            h.Edges.RemoveAll(e => e.SamePlace(edge));
+            h.Edges.Add(edge);
+        }
+
+        static void Pit(HouseLayout h, int x, int z, int y = 0)
+        {
+            h.Floors.Remove(new Tile(x, z, y));
+            h.Pits.Add(new Tile(x, z, y));
+        }
+
+        static void Trap(HouseLayout h, Tile plate, params Tile[] floors)
+        {
+            h.Plates.Add(plate);
+            foreach (var t in floors)
+            {
+                h.ElectricFloors.Add(t);
+                h.Wires.Add(new Wire(plate, t));
+            }
+        }
+
+        static void Add(HouseLayout h, string id, float x, float y, float z, float yaw) => Catalog.Find(id).Place(h, new Vector3(x, y, z), yaw);
+
+        static void Panel(HouseLayout h, float x, float z)
+        {
+            h.HasAlarmPanel = true;
+            h.AlarmPanel = new Vector3(x, 1.5f, z);
+        }
+
+        static void Lights(HouseLayout h, float y, params (float x, float z)[] at)
+        {
+            foreach (var (x, z) in at) h.Lights.Add(new Vector3(x, y, z));
+        }
+
+        static HouseLayout Finish(HouseLayout h)
+        {
+            HouseRules.Tidy(h);
+            h.Proved = true;
+            return h;
+        }
+    }
+}

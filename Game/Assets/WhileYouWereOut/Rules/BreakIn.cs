@@ -60,6 +60,12 @@ namespace WhileYouWereOut.Rules
         public readonly List<Edge> Doors, Windows;
 
         public float Time { get; private set; }
+
+        /// <summary>The hour in the neighborhood when it started, or null for 2:14 AM on a clock of its own.</summary>
+        public float? StartHour;
+
+        public string ClockAt(float time) => StartHour is float hour ? TownClock.Show(hour + time * 24 / TownClock.DaySeconds) : Clock(time);
+
         public Outcome Outcome { get; private set; }
         public string CauseOfDeath { get; private set; }
         public bool Over => Outcome != Outcome.InProgress;

@@ -1,0 +1,236 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
+    public sealed class StreetPlayer : MonoBehaviour
+    {
+        public enum Wish { None, Build, Rob }
+
+        const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
+        const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
+
+        readonly KeyboardAndMouse _controls = new KeyboardAndMouse();
+        Neighborhood _street;
+        RobberMotor _motor;
+        Transform _van;
+        Light _flashlight, _headlights;
+        AudioSource _night;
+        float _yaw, _pitch, _vanYaw, _speed, _strideLeft, _chaseYaw;
+        bool _settled;
+
+        public Camera Eyes { get; private set; }
+        public bool Driving { get; private set; }
+        public Wish Wants { get; private set; }
+
+        /// <summary>The house to rob, once that's what's wanted.</summary>
+        public Neighborhood.Lot Target { get; private set; }
+
+        /// <summary>The lot you're at, or null.</summary>
+        public Neighborhood.Lot Nearby { get; private set; }
+
+        public string Prompt { get; private set; }
+        public string OtherPrompt { get; private set; }
+        public bool Dark { get; set; } = true;
+
+        /// <summary>The controls, for tests to drive with instead of a keyboard.</summary>
+        public System.Func<RobberInput> Controls;
+
+        /// <summary>Starts beside your own front door, or in the van outside somebody's house.</summary>
+        public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null)
+        {
+            var player = new GameObject("You").AddComponent<StreetPlayer>();
+            player._street = street;
+            player.Setup(drivingFrom);
+            return player;
+        }
+
+        void Setup(Neighborhood.Lot drivingFrom)
+        {
+            Eyes = new GameObject("Eyes").AddComponent<Camera>();
+            Eyes.transform.SetParent(transform, false);
+            Eyes.fieldOfView = 70;
+            Eyes.nearClipPlane = 0.05f;
+            Eyes.clearFlags = CameraClearFlags.SolidColor;
+            Eyes.gameObject.AddComponent<AudioListener>();
+            _night = Sounds.FlatLoop("night_outside", transform);
+            _flashlight = new GameObject("Flashlight").AddComponent<Light>();
+            _flashlight.transform.SetParent(Eyes.transform, false);
+            _flashlight.transform.localPosition = new Vector3(-0.15f, -0.2f, 0.1f);
+            RobberBody.Flashlight(_flashlight);
+            _flashlight.enabled = false;
+
+            var parked = drivingFrom ?? _street.Mine;
+            _vanYaw = parked.Yaw + 270;
+            BuildVan(parked.ToStreet(parked.House.Van.ToUnity()));
+            if (drivingFrom != null)
+            {
+                Driving = true;
+                _headlights.enabled = true;
+            }
+            else
+            {
+                _yaw = parked.Yaw + 180;
+                StandAt(parked.Doorstep);
+            }
+        }
+
+        void BuildVan(Vector3 at)
+        {
+            _van = new GameObject("Your van").transform;
+            _van.SetParent(transform, false);
+            _van.SetPositionAndRotation(at, Quaternion.Euler(0, _vanYaw, 0));
+            var body = Look.Box("Body", _van, new Vector3(0, 1.15f, 0), new Vector3(1.8f, 2, 4), new Color(0.75f, 0.75f, 0.72f));
+            if (HouseView.Model("van"))
+            {
+                body.GetComponent<Renderer>().enabled = false;
+                HouseView.AddModel(HouseView.Model("van"), _van, Vector3.zero, Color.white);
+            }
+            _headlights = new GameObject("Headlights").AddComponent<Light>();
+            _headlights.transform.SetParent(_van, false);
+            _headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.8f, 2.1f), Quaternion.Euler(9, 0, 0));
+            _headlights.type = LightType.Spot;
+            _headlights.spotAngle = 75;
+            _headlights.range = 30;
+            _headlights.intensity = 160;
+            _headlights.color = new Color(1f, 0.93f, 0.78f);
+            _headlights.enabled = false;
+        }
+
+        void StandAt(Vector3 at)
+        {
+            if (_motor) Destroy(_motor.gameObject);
+            _motor = RobberMotor.Create(at);
+            _motor.transform.SetParent(transform, true);
+            Driving = false;
+            _pitch = 0;
+        }
+
+        void Update()
+        {
+            if (Wants != Wish.None) return;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            var input = Controls != null ? Controls() : _controls.Read();
+            Prompt = OtherPrompt = null;
+            Sounds.Fade(_night, "night_outside", Dark, dt);
+            if (Driving) Drive(input, dt);
+            else Walk(input, dt);
+        }
+
+        // On foot
+
+        void Walk(RobberInput input, float dt)
+        {
+            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
+            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            if (input.Light) _flashlight.enabled = !_flashlight.enabled;
+
+            var before = _motor.transform.position;
+            _motor.Step(input.Move, _yaw, dt);
+            var here = _motor.transform.position;
+            Nearby = _street.LotAt(here);
+            // Looking is allowed. Going in isn't, even where there's no door in the way.
+            if (Nearby != null && (here.y < -0.3f || Nearby.House.IsInside(Nearby.FromStreet(here).ToRules()))) _motor.Teleport(before);
+            Footsteps(dt);
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+
+            var toVan = _van.InverseTransformPoint(here);
+            bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
+            if (byVan)
+            {
+                Prompt = "Get in the van";
+                if (!input.Use) return;
+                Sounds.PlayFlat("van_door");
+                Destroy(_motor.gameObject);
+                _motor = null;
+                _flashlight.enabled = false;
+                Driving = true;
+                _settled = false;
+                _headlights.enabled = Dark;
+                return;
+            }
+            if (Nearby == null) return;
+            bool hasDoor = Nearby.House.TryGetFrontDoor(out _, out _);
+            bool atDoor = Vector3.ProjectOnPlane(here - Nearby.Doorstep, Vector3.up).magnitude < 1.8f;
+            if (Nearby.IsMine && (atDoor || !hasDoor))
+            {
+                Prompt = "Go in and build";
+                if (input.Use) Wants = Wish.Build;
+            }
+        }
+
+        void Footsteps(float dt)
+        {
+            if (_motor.Landed) Sounds.Play("land", _motor.transform.position);
+            if (!_motor.Grounded || _motor.Speed < 0.5f) return;
+            _strideLeft -= _motor.Speed * dt;
+            if (_strideLeft > 0) return;
+            _strideLeft = 1.5f;
+            Sounds.Play(RobberPlayer.Underfoot(_motor.transform.position), _motor.transform.position, _motor.Crouched ? 0.3f : 1);
+        }
+
+        // Driving
+
+        void Drive(RobberInput input, float dt)
+        {
+            float pedal = input.Move.Direction.y, wheel = input.Move.Direction.x;
+            if (pedal == 0) _speed = Mathf.MoveTowards(_speed, 0, Roll * dt);
+            else if (pedal * _speed < 0) _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
+            else _speed = Mathf.Clamp(_speed + pedal * Pull * dt, -ReverseSpeed, TopSpeed);
+
+            float yaw = _vanYaw + wheel * _speed / TurningCircle * Mathf.Rad2Deg * Mathf.InverseLerp(TopSpeed * 2.2f, 0, Mathf.Abs(_speed)) * dt;
+            var at = _van.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * _speed * dt;
+            if (OnRoad(at, yaw)) Move(at, yaw);
+            else if (OnRoad(new Vector3(at.x, at.y, _van.position.z), _vanYaw))
+            {
+                // Scrape along the kerb.
+                _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
+                Move(new Vector3(at.x, at.y, _van.position.z), _vanYaw);
+            }
+            else _speed = 0;
+            _headlights.enabled = Dark;
+
+            _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
+            _settled = true;
+            var look = Quaternion.Euler(14, _chaseYaw, 0);
+            Eyes.transform.SetPositionAndRotation(_van.position + Vector3.up * 1.7f - look * Vector3.forward * 7, look);
+
+            Nearby = _street.LotBeside(_van.position);
+            if (Mathf.Abs(_speed) > 0.6f) return;
+            Prompt = "Get out";
+            if (input.Use)
+            {
+                _speed = 0;
+                Sounds.PlayFlat("van_door");
+                _headlights.enabled = false;
+                _yaw = _van.position.z > 0 ? 0 : 180;
+                StandAt(new Vector3(_van.position.x, 0, Mathf.Sign(_van.position.z) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+                return;
+            }
+            if (Nearby == null || Nearby.IsMine) return;
+            OtherPrompt = "Rob number " + Nearby.Number;
+            bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keyboard.current.rKey.wasPressedThisFrame;
+            if (!rob) return;
+            Target = Nearby;
+            Wants = Wish.Rob;
+        }
+
+        void Move(Vector3 at, float yaw)
+        {
+            _vanYaw = Mathf.Repeat(yaw, 360);
+            _van.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+        }
+
+        static bool OnRoad(Vector3 at, float yaw)
+        {
+            var turn = Quaternion.Euler(0, yaw, 0);
+            for (int i = 0; i < 4; i++)
+            {
+                var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, i < 2 ? -VanHalfLength : VanHalfLength);
+                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || Mathf.Abs(corner.x) > Neighborhood.HalfLength + 10) return false;
+            }
+            return true;
+        }
+    }
+}

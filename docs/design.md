@@ -33,6 +33,16 @@
   real structural physics.
 - A pit on the ground floor kills. A pit upstairs drops you into the room below, alive.
 - The look: low-poly 3D, chunky, slightly exaggerated early-'90s suburbia.
+- Everyone on a server lives in one real neighborhood. You walk around it in first person, and the other
+  players' houses are right there. You can walk up to any of them unless something like a fence is in the
+  way. There is no list of houses to pick from.
+- A robbery starts when you drive up to a house in your van and choose to start one. On foot you can only
+  look around.
+- The neighborhood has one clock for everyone, with day and night.
+- Every house has a strip of yard around its 16 x 16 tiles, and fences go there.
+- Lots nobody has taken have houses of ours on them, which can be cased and robbed. This is for now: 1.0
+  may have empty lots with For Sale signs instead.
+- People will be able to run their own server for their friends. Until then, the only server is ours.
 
 Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
 
@@ -49,6 +59,8 @@ Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
   Nobody can be hurt, so small delays don't matter much.
 - Someone outside should be sent only the rooms they can see into. Otherwise a modified client could
   read the whole house from the sidewalk.
+- The whole street is in view at once, so from the sidewalk the game gets only the outsides of houses,
+  plus whatever rooms can be seen into.
 - The server should send the robber only what they could know about. Anything else can be read by a
   modified client.
 

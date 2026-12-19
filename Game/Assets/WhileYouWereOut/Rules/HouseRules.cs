@@ -15,10 +15,38 @@ namespace WhileYouWereOut.Rules
             bool hasDoor = house.Edges.Any(e => e.Kind == EdgeKind.FrontDoor);
             if (!hasDoor) problems.Add("Needs a front door");
             else if (!house.TryGetFrontDoor(out _, out _)) problems.Add("The front door has to lead outside");
+            else if (!CanReachDoor(house)) problems.Add("The fence has to leave a way to the front door");
             if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("Needs a vault");
             int floating = Floating(house).Select(t => t.Y).DefaultIfEmpty(0).Min();
             if (floating > 0) problems.Add($"Story {floating + 1} has floor hanging in the air");
             return problems;
+        }
+
+        /// <summary>True if someone on the sidewalk can walk to the front door.</summary>
+        static bool CanReachDoor(HouseLayout house)
+        {
+            house.TryGetFrontDoor(out var door, out var outward);
+            var goal = Tile.At(door.Center + outward * 0.5f);
+            const int min = -HouseLayout.Yard, max = HouseLayout.LotSize + HouseLayout.Yard;
+            var blocked = new HashSet<(int, int, bool)>(house.Fences.Concat(house.Edges.Where(e => e.Y == 0)).Select(e => (e.X, e.Z, e.AlongX)));
+            var seen = new HashSet<Tile>();
+            var next = new Stack<Tile>();
+            void Reach(int x, int z)
+            {
+                var tile = new Tile(x, z);
+                if (x >= min && x < max && z >= min - 1 && z < max && !house.Rooms.Contains(tile) && seen.Add(tile)) next.Push(tile);
+            }
+            Reach(min, min - 1); // the sidewalk
+            while (next.Count > 0)
+            {
+                var t = next.Pop();
+                if (t.Equals(goal)) return true;
+                if (!blocked.Contains((t.X, t.Z, false))) Reach(t.X - 1, t.Z);
+                if (!blocked.Contains((t.X + 1, t.Z, false))) Reach(t.X + 1, t.Z);
+                if (!blocked.Contains((t.X, t.Z, true))) Reach(t.X, t.Z - 1);
+                if (!blocked.Contains((t.X, t.Z + 1, true))) Reach(t.X, t.Z + 1);
+            }
+            return false;
         }
 
         /// <summary>Upstairs floor that isn't joined to any floor with a wall under it.</summary>
@@ -63,7 +91,7 @@ namespace WhileYouWereOut.Rules
             house.Wires.RemoveAll(w => !house.Plates.Contains(w.Plate) || !house.ElectricFloors.Contains(w.Trap));
             house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
 
-            house.Furniture.RemoveAll(f => !Fits(house, f.Box, f.Position, f.Yaw, f));
+            house.Furniture.RemoveAll(f => !Stands(house, f));
             house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position))));
             var kept = new HashSet<LootDef>(house.Loot);
             house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with its safe
@@ -73,8 +101,21 @@ namespace WhileYouWereOut.Rules
             house.Settle();
         }
 
+        static bool Stands(HouseLayout house, FurnitureDef f)
+        {
+            var kind = Catalog.Find(f.Id);
+            return kind.OnWindow ? OnAWall(house, f.Position, f.Yaw, EdgeKind.Window) : kind.OnWall ? OnAWall(house, f.Position, f.Yaw) :
+                Fits(house, f.Box, f.Position, f.Yaw, f, kind.Flat);
+        }
+
+        static bool TakesFloor(FurnitureDef f)
+        {
+            var kind = Catalog.Find(f.Id);
+            return !kind.Flat && !kind.OnWall && !kind.OnWindow;
+        }
+
         /// <summary>True if a thing can stand here: all on floor, off the stairs, and clear of walls and furniture.</summary>
-        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null)
+        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false)
         {
             const float slack = 0.02f, wall = 0.1f;
             var half = Footprint(box, yaw) - new Vector3(slack, 0, slack);
@@ -93,7 +134,7 @@ namespace WhileYouWereOut.Rules
             }
             foreach (var f in house.Furniture)
             {
-                if (f == itself || HouseLayout.StoryOf(f.Position.Y) != story) continue;
+                if (flat || f == itself || HouseLayout.StoryOf(f.Position.Y) != story || !TakesFloor(f)) continue;
                 var other = Footprint(f.Box, f.Yaw);
                 if (Math.Abs(at.X - f.Position.X) < half.X + other.X - slack && Math.Abs(at.Z - f.Position.Z) < half.Z + other.Z - slack) return false;
             }
@@ -115,12 +156,12 @@ namespace WhileYouWereOut.Rules
             return new Vector3(box.X * z + box.Z * x, 0, box.X * x + box.Z * z) / 2;
         }
 
-        static bool OnAWall(HouseLayout house, Vector3 at, float yaw)
+        static bool OnAWall(HouseLayout house, Vector3 at, float yaw, EdgeKind kind = EdgeKind.Wall)
         {
             var behind = at - HouseLayout.Facing(yaw) * 0.1f;
             foreach (var e in house.Edges)
             {
-                if (e.Kind != EdgeKind.Wall || e.Y != HouseLayout.StoryOf(at.Y)) continue;
+                if (e.Kind != kind || e.Y != HouseLayout.StoryOf(at.Y)) continue;
                 var off = behind - e.Center;
                 float across = e.AlongX ? off.Z : off.X, along = e.AlongX ? off.X : off.Z;
                 if (Math.Abs(across) < 0.05f && Math.Abs(along) <= 0.51f) return true;

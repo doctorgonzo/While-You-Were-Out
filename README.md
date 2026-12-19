@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.2.2:** build a house, prove it can be beaten, then rob it. You can sign in, but houses are still offline. Open the project in Unity
+**Version 0.2.3:** build a house, prove it can be beaten, then walk the neighborhood and rob the others from your van. You can sign in, but everything is still offline. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here

@@ -151,12 +151,16 @@ namespace WhileYouWereOut.Rules
         public const float StoryHeight = 3f;
         public const int LotSize = 16, MaxStories = 5, MaxCameras = 8;
 
+        /// <summary>How wide the strip of yard around the lot is. Fences go in it, or along the lot's own edge.</summary>
+        public const int Yard = 3;
+
         public readonly List<Tile> Floors = new List<Tile>();
         public readonly List<Tile> Pits = new List<Tile>(); // deadly on the ground floor, just holes above it
         public readonly List<Tile> Plates = new List<Tile>();
         public readonly List<Tile> ElectricFloors = new List<Tile>();
         public readonly List<Wire> Wires = new List<Wire>();
         public readonly List<Edge> Edges = new List<Edge>();
+        public readonly List<Edge> Fences = new List<Edge>();
         public readonly List<Stairs> Stairs = new List<Stairs>();
         public readonly List<LootDef> Loot = new List<LootDef>();
         public readonly List<CameraDef> Cameras = new List<CameraDef>();
@@ -215,6 +219,14 @@ namespace WhileYouWereOut.Rules
             return new HashSet<Tile>(Rooms.Where(t => !outside.Contains(t)));
         }
 
+        /// <summary>True if a fence is allowed on this line.</summary>
+        public static bool InYard(Edge e)
+        {
+            int along = e.AlongX ? e.X : e.Z, across = e.AlongX ? e.Z : e.X;
+            if (e.Y != 0 || along < -Yard || along >= LotSize + Yard || across < -Yard || across > LotSize + Yard) return false;
+            return across <= 0 || across >= LotSize || along < 0 || along >= LotSize;
+        }
+
         public bool IsInside(Vector3 p) => Rooms.Contains(Tile.At(p));
 
         public static int StoryOf(float height) => Math.Max(0, (int)MathF.Floor((height + 0.2f) / StoryHeight));
@@ -246,7 +258,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Puts a small thing in a safe. False if it won't go in.</summary>
         public bool Store(LootDef safe, Catalog item)
         {
-            if (safe == null || !safe.IsSafe || !item.IsLoot || item.Size != LootSize.Small || StoredIn(safe).Count() >= SafeRoom) return false;
+            if (safe == null || !safe.IsSafe || !item.FitsInSafe || StoredIn(safe).Count() >= SafeRoom) return false;
             item.Place(this, safe.Position, safe.Yaw);
             Loot[Loot.Count - 1].Inside = safe;
             return true;

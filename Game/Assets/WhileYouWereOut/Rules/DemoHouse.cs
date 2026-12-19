@@ -82,8 +82,20 @@ namespace WhileYouWereOut.Rules
             h.Lights.Add(new Vector3(5.5f, 2.4f, 10.5f));
             h.Lights.Add(new Vector3(10.8f, 2.4f, 11.6f));
 
+            FenceIn(h);
             h.Settle();
             return h;
+        }
+
+        /// <summary>Down both sides and across the back, leaving the front open.</summary>
+        internal static void FenceIn(HouseLayout h)
+        {
+            for (int z = -1; z < 18; z++)
+            {
+                h.Fences.Add(new Edge(-2, z, false, EdgeKind.Wall));
+                h.Fences.Add(new Edge(18, z, false, EdgeKind.Wall));
+            }
+            for (int x = -2; x < 18; x++) h.Fences.Add(new Edge(x, 18, true, EdgeKind.Wall));
         }
 
         static void Row(HouseLayout h, int z, int fromX, int toX, params (int x, EdgeKind kind)[] special)

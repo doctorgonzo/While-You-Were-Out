@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>Runs the prototype: build a house, prove it, rob it, then watch the tapes as its owner.</summary>
+    /// <summary>Runs the game: walk the neighborhood, build and prove your house, rob the others, watch the tapes.</summary>
     public sealed class Prototype : MonoBehaviour
     {
         const float EndPause = 2.8f;
@@ -19,6 +19,7 @@ namespace WhileYouWereOut.Play
         Light _moon;
         HouseLayout _house;
         StartScreen _start;
+        Neighborhood.Lot _robbing; // the neighbor being robbed, or null
         string _who;
 
         public BreakIn BreakIn { get; private set; }
@@ -27,6 +28,12 @@ namespace WhileYouWereOut.Play
         public Surveillance Surveillance { get; private set; }
         public TapeScreen Tapes { get; private set; }
         public Builder Builder { get; private set; }
+        public Neighborhood Street { get; private set; }
+        public StreetPlayer Walker { get; private set; }
+
+        /// <summary>The hour in the neighborhood. Tests can set it.</summary>
+        public float? FixedHour { get; set; }
+        float Hour => FixedHour ?? TownClock.HourAt(System.DateTime.UtcNow);
 
         /// <summary>Set before Start to drive the burglar with something other than a person.</summary>
         public IRobberControls Controls;
@@ -53,19 +60,83 @@ namespace WhileYouWereOut.Play
 
         void CloseBuilder()
         {
-            bool proving = Builder.Wants == Builder.Wish.Prove;
+            var wants = Builder.Wants;
             _house = Builder.House;
             Destroy(Builder.gameObject);
             Builder = null;
-            SetDaylight(false);
             _help = 14;
-            BeginBreakIn(proving);
+            if (wants == Builder.Wish.Outside)
+            {
+                OpenStreet(_house);
+                return;
+            }
+            SetDaylight(false);
+            BeginBreakIn(wants == Builder.Wish.Prove);
+        }
+
+        void OpenStreet(HouseLayout mine)
+        {
+            Street = Neighborhood.Open(mine);
+            GoWalking(null);
+        }
+
+        /// <summary>Out on the street: at your own door, or in the van outside a house.</summary>
+        void GoWalking(Neighborhood.Lot drivingFrom)
+        {
+            Walker = StreetPlayer.Open(Street, drivingFrom);
+            _ended = -1;
+            _help = 14;
+            SetPaused(false);
+        }
+
+        void BeginRobbery(Neighborhood.Lot lot)
+        {
+            Destroy(Walker.gameObject);
+            Walker = null;
+            _robbing = lot;
+            _house = lot.House;
+            _help = 14;
+            Street.Center(lot);
+            BreakIn = lot.Job;
+            BreakIn.StartHour = Hour;
+            View = lot.View;
+            View.ParkVan();
+            Sounds.PlayFlat("van_door");
+            BeginPlaying();
+        }
+
+        void EndRobbery()
+        {
+            var lot = _robbing;
+            bool died = BreakIn.Outcome == Outcome.Died;
+            _robbing = null;
+            Destroy(Player.gameObject);
+            Destroy(Surveillance.gameObject);
+            View = null;
+            Street.Center(null);
+            Street.Rebuild(lot);
+            GoWalking(died ? null : lot);
+        }
+
+        void SetSky()
+        {
+            float hour = Hour;
+            var eyes = Walker ? Walker.Eyes : Player.Eyes;
+            bool dark = Sky.IsDark(hour);
+            Sky.Set(hour, _moon, eyes, Street.Turn);
+            Street.Look(eyes.transform.position, dark);
+            if (Walker) Walker.Dark = dark;
+            else Player.Dark = dark;
         }
 
         /// <summary>Building happens in plain daylight, and robbing at night.</summary>
         void SetDaylight(bool day)
         {
             RenderSettings.fog = !day;
+            RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.06f);
+            RenderSettings.fogStartDistance = 16;
+            RenderSettings.fogEndDistance = 48;
+            _moon.transform.rotation = Quaternion.Euler(48, 35, 0);
             RenderSettings.ambientLight = day ? new Color(0.5f, 0.52f, 0.56f) : new Color(0.13f, 0.15f, 0.2f);
             _moon.color = day ? new Color(1f, 0.96f, 0.88f) : new Color(0.55f, 0.65f, 0.9f);
             _moon.intensity = day ? 1.1f : 0.35f;
@@ -77,22 +148,24 @@ namespace WhileYouWereOut.Play
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.2f;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.06f);
-            RenderSettings.fogStartDistance = 16;
-            RenderSettings.fogEndDistance = 48;
             _moon = new GameObject("Moon").AddComponent<Light>();
             _moon.transform.SetParent(transform);
             _moon.type = LightType.Directional;
             _moon.shadows = LightShadows.Soft;
-            _moon.transform.rotation = Quaternion.Euler(48, 35, 0);
             SetDaylight(false);
         }
 
         void BeginBreakIn(bool proving)
         {
             BreakIn = new BreakIn(_house, proving);
-            _before = (EntityState[])BreakIn.States.Clone();
             View = HouseView.Build(BreakIn);
+            BeginPlaying();
+        }
+
+        /// <summary>Puts the burglar outside the house that's been set up.</summary>
+        void BeginPlaying()
+        {
+            _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
             Player = RobberPlayer.Create(BreakIn);
@@ -124,7 +197,7 @@ namespace WhileYouWereOut.Play
                 _who = _start.Name;
                 Destroy(_start.gameObject);
                 _start = null;
-                OpenBuilder();
+                OpenStreet(Builder.Current());
                 return;
             }
 
@@ -151,7 +224,15 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            if (Street) SetSky();
             _help -= Time.deltaTime;
+            if (Walker)
+            {
+                if (Walker.Wants == StreetPlayer.Wish.Build) GoBuild();
+                else if (Walker.Wants == StreetPlayer.Wish.Rob) BeginRobbery(Walker.Target);
+                return;
+            }
+
             for (int id = 1; id < BreakIn.States.Length; id++) View.Show(id, BreakIn.States[id]);
 
             View.ShowLog(BreakIn.Log, BreakIn.Time);
@@ -180,7 +261,8 @@ namespace WhileYouWereOut.Play
             }
             _ended += Time.deltaTime;
             if (_ended < EndPause) return;
-            if (!BreakIn.Proving) OpenTapes();
+            if (_robbing != null) EndRobbery();
+            else if (!BreakIn.Proving) OpenTapes();
             else
             {
                 bool proved = BreakIn.Outcome == Outcome.Proved;
@@ -222,10 +304,15 @@ namespace WhileYouWereOut.Play
         void ClearAway()
         {
             if (Tapes) Destroy(Tapes.gameObject);
-            Destroy(View.gameObject);
-            Destroy(Player.gameObject);
-            Destroy(Surveillance.gameObject);
+            if (View) Destroy(View.gameObject);
+            if (Player) Destroy(Player.gameObject);
+            if (Surveillance) Destroy(Surveillance.gameObject);
+            if (Walker) Destroy(Walker.gameObject);
+            if (Street) Destroy(Street.gameObject);
             Tapes = null;
+            Walker = null;
+            Street = null;
+            _robbing = null;
         }
 
         public static void Quit()
@@ -250,13 +337,29 @@ namespace WhileYouWereOut.Play
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
-            if (!Tapes && !Builder) DrawPlaying(w);
+            if (Walker) DrawStreet(w);
+            else if (!Tapes && !Builder) DrawPlaying(w);
             if (!_paused) return;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 355, w, 30), Builder || Controls != null ? "Click to go back     Q to quit" : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
+        }
+
+        void DrawStreet(float w)
+        {
+            Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 328, 52, 300, 26), Walker.Nearby.IsMine ? "Your house" : "Number " + Walker.Nearby.Number, 17, Gui.Dim, TextAnchor.UpperRight);
+            if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
+            float y = Walker.Driving ? 600 : 400;
+            if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), "E   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Walker.OtherPrompt != null) Gui.Text(new Rect(0, y + 28, w, 30), "R   " + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (_help <= 0) return;
+            var ink = Gui.Ink;
+            ink.a = Mathf.Clamp01(_help / 2);
+            Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move or drive    Shift run    Space jump    Ctrl crouch    E use    F flashlight    Esc pause", 16, ink);
         }
 
         void DrawPlaying(float w)

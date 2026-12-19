@@ -65,6 +65,9 @@ namespace WhileYouWereOut.Play
         public float Pitch { get; private set; }
         public RobberMotor Motor => _motor;
 
+        /// <summary>Crickets only sing at night.</summary>
+        public bool Dark = true;
+
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
 
@@ -128,7 +131,7 @@ namespace WhileYouWereOut.Play
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool inside = _breakIn.House.IsInside(transform.position.ToRules());
-            Sounds.Fade(_night, "night_outside", !inside, dt);
+            Sounds.Fade(_night, "night_outside", !inside && Dark, dt);
             Sounds.Fade(_indoors, "house_inside", inside, dt);
             if (_breakIn.Over)
             {
@@ -351,14 +354,14 @@ namespace WhileYouWereOut.Play
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;
             _strideLeft = 1.5f;
-            Sounds.Play(Underfoot(), transform.position, _motor.Crouched ? 0.3f : 1);
+            Sounds.Play(Underfoot(transform.position), transform.position, _motor.Crouched ? 0.3f : 1);
         }
 
-        string Underfoot()
+        internal static string Underfoot(Vector3 at)
         {
-            if (!Physics.Raycast(transform.position + Vector3.up * 0.4f, Vector3.down, out var ground, 0.8f, 1 << Layers.Solid)) return "step_wood";
+            if (!Physics.Raycast(at + Vector3.up * 0.4f, Vector3.down, out var ground, 0.8f, 1 << Layers.Solid)) return "step_wood";
             string name = ground.collider.name;
-            return name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" ? "step_path" : "step_wood";
+            return name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? "step_path" : "step_wood";
         }
 
         void AnimateHands(float dt)

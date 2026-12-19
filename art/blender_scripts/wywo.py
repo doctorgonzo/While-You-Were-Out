@@ -60,6 +60,19 @@ PALETTE = {
     "leaf_dark":    (0.16, 0.30, 0.13),
     "bark":         (0.33, 0.24, 0.16),
     "bin_green":    (0.20, 0.34, 0.23),
+    # --- added for kitchen, bathroom, loot, decor and the street ---
+    "appliance":    (0.91, 0.87, 0.77),  # almond appliances
+    "porcelain":    (0.96, 0.96, 0.94),
+    "laminate":     (0.80, 0.74, 0.60),  # countertop
+    "car_maroon":   (0.42, 0.11, 0.14),
+    "siding_blue":  (0.56, 0.64, 0.72),
+    "siding_yellow":(0.86, 0.78, 0.52),
+    "siding_green": (0.55, 0.63, 0.50),
+    "window_lit":   (1.00, 0.84, 0.50),
+    "terracotta":   (0.70, 0.38, 0.24),
+    "curtain":      (0.55, 0.24, 0.27),
+    "sunburst":     (0.78, 0.36, 0.10),
+    "rug_teal":     (0.15, 0.55, 0.55),
 }
 NAMES = list(PALETTE)
 T, H, BB = 0.2, 3.0, 0.10

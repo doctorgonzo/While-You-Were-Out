@@ -23,6 +23,7 @@ namespace WhileYouWereOut.Rules
             foreach (var t in house.ElectricFloors) Line("electric", t);
             foreach (var w in house.Wires) Line("wire", w.Plate, w.Trap);
             foreach (var e in house.Edges) Line("edge", e.Kind.ToString(), e.Front, e.AlongX ? "x" : "z");
+            foreach (var f in house.Fences) Line("fence", f.Front, f.AlongX ? "x" : "z");
             foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
             foreach (var f in house.Furniture) Line("item", f.Id, f.Position, f.Yaw);
             foreach (var l in house.Loot.Where(l => !l.InVault && l.Inside == null))
@@ -75,6 +76,12 @@ namespace WhileYouWereOut.Rules
                         if (!Enum.TryParse(Word(), out EdgeKind kind)) throw new FormatException("Unknown piece: " + line);
                         var tile = Spot();
                         house.Edges.Add(new Edge(tile.X, tile.Z, Word() == "x", kind, tile.Y));
+                        break;
+                    case "fence":
+                        var post = Spot();
+                        var panel = new Edge(post.X, post.Z, Word() == "x", EdgeKind.Wall, post.Y);
+                        if (!HouseLayout.InYard(panel)) throw new FormatException("Fence outside the yard: " + line);
+                        house.Fences.Add(panel);
                         break;
                     case "stairs": house.Stairs.Add(new Stairs(Spot(), (int)Number())); break;
                     case "item":

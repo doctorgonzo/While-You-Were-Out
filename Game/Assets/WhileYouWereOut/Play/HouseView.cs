@@ -48,7 +48,9 @@ namespace WhileYouWereOut.Play
         EntityState[] _now; // what each thing was last shown as
         BreakIn _ids;
         Material _electricOff, _electricOn;
-        Transform _van;
+        Transform _van, _parent, _inside;
+        bool _onStreet;
+        readonly List<Light> _porchLamps = new List<Light>(), _roomLamps = new List<Light>();
         readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
         Transform _vaultDoor;
         Quaternion _vaultShut, _vaultOpen;
@@ -66,7 +68,8 @@ namespace WhileYouWereOut.Play
 
         public RobberBody Robber { get; private set; }
 
-        public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true)
+        /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
+        public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false)
         {
             var view = new GameObject("House").AddComponent<HouseView>();
             view._house = breakIn.House;
@@ -75,14 +78,19 @@ namespace WhileYouWereOut.Play
             view._items = new Item[breakIn.Entities.Length];
             view._now = (EntityState[])breakIn.States.Clone();
             view._ids = breakIn;
+            view._onStreet = onStreet;
+            view._parent = view.transform;
+            view._inside = view.Root("Inside", Vector3.zero, 0);
             view.BuildYard();
             view.BuildFloors();
             view.BuildStairs();
             view.BuildWalls();
+            view._parent = view._inside;
             view.BuildFurniture();
             view.BuildAlarmPanel();
             for (int id = 0; id < breakIn.Entities.Length; id++)
                 view._items[id] = view.BuildItem(id, breakIn);
+            view._parent = view.transform;
             Physics.SyncTransforms();
             return view;
         }
@@ -102,13 +110,14 @@ namespace WhileYouWereOut.Play
         void BuildYard()
         {
             var h = _house;
-            const float far = 18, top = -0.03f, thick = 0.4f;
+            const float top = -0.03f, thick = 0.4f, yard = HouseLayout.Yard;
+            float far = _onStreet ? yard : 18;
             void Ground(string name, float x0, float x1, float z0, float z1, Color color, float y = top) =>
                 Look.Box(name, transform, new Vector3((x0 + x1) / 2, y - thick / 2, (z0 + z1) / 2),
                     new Vector3(x1 - x0, thick, z1 - z0), color);
 
             const int lot = HouseLayout.LotSize;
-            Ground("Lawn south", -far, lot + far, -3.5f, 0, GrassColor);
+            Ground("Lawn south", -far, lot + far, -yard, 0, GrassColor);
             Ground("Lawn north", -far, lot + far, lot, lot + far, GrassColor);
             Ground("Lawn west", -far, 0, 0, lot, GrassColor);
             Ground("Lawn east", lot, lot + far, 0, lot, GrassColor);
@@ -120,14 +129,18 @@ namespace WhileYouWereOut.Play
                     while (x < lot && !h.Rooms.Contains(new Tile(x, z))) x++;
                     if (x > from) Ground("Lawn", from, x, z, z + 1, GrassColor);
                 }
-            Ground("Street", -far, lot + far, -far, -3.5f, new Color(0.13f, 0.13f, 0.15f));
+            if (!_onStreet)
+            {
+                Ground("Sidewalk", -far, lot + far, -yard - SidewalkWidth, -yard, SidewalkColor);
+                Ground("Street", -far, lot + far, -far, -yard - SidewalkWidth, StreetColor);
+            }
             float mailbox = 9.4f;
             if (h.TryGetFrontDoor(out var door, out var outward))
             {
                 var out3 = outward.ToUnity();
                 bool clear = out3.z < -0.5f;
                 for (int z = 0; z < door.Z; z++) clear &= !h.Rooms.Contains(new Tile(door.X, z));
-                if (clear) Ground("Path", door.X, door.X + 1, -3.5f, door.Z - 0.1f, new Color(0.4f, 0.4f, 0.4f), 0f);
+                if (clear) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, new Color(0.4f, 0.4f, 0.4f), 0f);
                 // On the wall beside the door, whichever side has one.
                 bool Wall(int step) => h.Edges.Any(e => e.Kind == EdgeKind.Wall && e.SamePlace(
                     new Edge(door.X + (door.AlongX ? step : 0), door.Z + (door.AlongX ? 0 : step), door.AlongX, EdgeKind.Wall)));
@@ -139,15 +152,13 @@ namespace WhileYouWereOut.Play
                 mailbox = door.AlongX && clear ? door.X + 1.4f : mailbox;
             }
 
-            Fence(new Vector3(-1.5f, 0, -3.5f), new Vector3(-1.5f, 0, 17.5f), 90);
-            Fence(new Vector3(17.5f, 0, -3.5f), new Vector3(17.5f, 0, 17.5f), 270);
-            Fence(new Vector3(-1.5f, 0, 17.5f), new Vector3(17.5f, 0, 17.5f), 180);
+            BuildFences();
 
-            AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -3.2f), 180), Layers.Solid);
+            AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -2.7f), 180), Layers.Solid);
             AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) })
                 AddProp("bush", Root("Bush", new Vector3(x, top, z), yaw), Layers.Solid);
-            foreach (var (x, z, yaw) in new[] { (14.2f, -1.9f, 20), (19.6f, 10f, 140), (-3.8f, 13f, 250) })
+            foreach (var (x, z, yaw) in new[] { (14.5f, -1.5f, 20), (17.5f, 10.5f, 140), (-1.5f, 13.5f, 250) })
             {
                 var tree = Root("Tree", new Vector3(x, top, z), yaw);
                 if (!Model("tree")) continue;
@@ -156,10 +167,10 @@ namespace WhileYouWereOut.Play
             }
 
             // Keeps the player on the block.
-            foreach (var (center, size) in new[]
+            if (!_onStreet) foreach (var (center, size) in new[]
             {
                 (new Vector3(8, 18, -10f), new Vector3(60, 40, 0.2f)),
-                (new Vector3(8, 18, 18f), new Vector3(60, 40, 0.2f)),
+                (new Vector3(8, 18, 19.5f), new Vector3(60, 40, 0.2f)),
                 (new Vector3(-6f, 18, 4), new Vector3(0.2f, 40, 60)),
                 (new Vector3(22f, 18, 4), new Vector3(0.2f, 40, 60)),
             })
@@ -174,11 +185,11 @@ namespace WhileYouWereOut.Play
             bool streetlight = Fixture("streetlight", post, 180, sodium);
             if (streetlight) Look.Box("Post", transform, post + Vector3.up * 2, new Vector3(0.2f, 4, 0.2f), TrimColor).GetComponent<Renderer>().enabled = false;
             Lamp("Streetlight", post + new Vector3(0, 4.1f, -1.3f), sodium, 14, 22, !streetlight);
-            BuildVan();
+            if (!_onStreet) ParkVan();
         }
 
         /// <summary>Parked with its back to the front path and the doors thrown open.</summary>
-        void BuildVan()
+        public void ParkVan()
         {
             var van = Root("Van", _house.Van.ToUnity(), 270);
             van.gameObject.AddComponent<Usable>().Entity = Usable.Van;
@@ -191,6 +202,26 @@ namespace WhileYouWereOut.Play
                 if (copy.Find(name) is Transform door && door) door.localRotation = Quaternion.Euler(0, turn, 0);
             _van = van;
             Lamp("Cargo light", van.localPosition + van.localRotation * new Vector3(0, 2.02f, -0.7f), new Color(1f, 0.9f, 0.7f), 1.6f, 3.5f);
+        }
+
+        public const float SidewalkWidth = 1.5f;
+        public static readonly Color SidewalkColor = new Color(0.36f, 0.36f, 0.35f), StreetColor = new Color(0.13f, 0.13f, 0.15f);
+
+        /// <summary>Outdoor lamps come on when it's dark. Indoor ones are lit only for someone near enough to see in.</summary>
+        public void SetLamps(bool dark, bool near)
+        {
+            foreach (var lamp in _porchLamps)
+            {
+                lamp.enabled = dark;
+                lamp.shadows = near ? LightShadows.Soft : LightShadows.None;
+            }
+            foreach (var lamp in _roomLamps) lamp.enabled = dark && near;
+        }
+
+        /// <summary>Everything loose in the house, which can't be made out from far away.</summary>
+        public void ShowInside(bool show)
+        {
+            if (_inside.gameObject.activeSelf != show) _inside.gameObject.SetActive(show);
         }
 
         // The van's cargo space, and the boxes over its back wheels.
@@ -279,21 +310,30 @@ namespace WhileYouWereOut.Play
             return bounds;
         }
 
-        void Fence(Vector3 from, Vector3 to, float facing)
+        void BuildFences()
         {
-            float length = Vector3.Distance(from, to);
-            var way = (to - from) / length;
-            var across = new Vector3(Mathf.Abs(way.x), 0, Mathf.Abs(way.z));
-            var rail = Look.Box("Fence", transform, (from + to) / 2 + Vector3.up * 0.6f, across * length + new Vector3(0.1f - 0.1f * across.x, 1.25f, 0.1f - 0.1f * across.z),
-                new Color(0.4f, 0.32f, 0.24f));
-            if (!Model("fence_panel") || !Model("fence_post")) return;
-            rail.GetComponent<Renderer>().enabled = false;
-            for (int i = 0; i < Mathf.RoundToInt(length); i++)
+            var posts = new HashSet<(int x, int z)>();
+            var middle = new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f);
+            foreach (var f in _house.Fences)
             {
-                AddModel(Model("fence_panel"), Root("Panel", from + way * (i + 0.5f), facing), Vector3.zero, TrimColor);
-                if (i % 2 == 0) AddModel(Model("fence_post"), Root("Post", from + way * i, facing), Vector3.zero, TrimColor);
+                // The good side faces in, toward whoever paid for it.
+                var at = f.Center.ToUnity();
+                bool flip = Vector3.Dot(f.Normal.ToUnity(), middle - at) < 0;
+                var root = Root("Fence", at, (f.AlongX ? 0 : 90) + (flip ? 180 : 0));
+                Dress(Look.Box("Fence", root, Vector3.up * 0.6f, new Vector3(1, 1.25f, 0.1f), TrimColor), Model("fence_panel"), root, Vector3.zero, TrimColor);
+                posts.Add((f.X, f.Z));
+                posts.Add((f.AlongX ? f.X + 1 : f.X, f.AlongX ? f.Z : f.Z + 1));
             }
-            AddModel(Model("fence_post"), Root("Post", to, facing), Vector3.zero, TrimColor);
+            // One every other tile along a run, and one wherever it turns or ends.
+            var lines = new HashSet<(int, int, bool)>(_house.Fences.Select(f => (f.X, f.Z, f.AlongX)));
+            foreach (var (x, z) in posts)
+            {
+                bool west = lines.Contains((x - 1, z, true)), east = lines.Contains((x, z, true));
+                bool south = lines.Contains((x, z - 1, false)), north = lines.Contains((x, z, false));
+                bool straight = west && east && !south && !north || south && north && !west && !east;
+                if (straight && ((x + z) & 1) != 0) continue;
+                if (Model("fence_post")) AddModel(Model("fence_post"), Root("Post", new Vector3(x, 0, z), 0), Vector3.zero, TrimColor);
+            }
         }
 
         /// <summary>Adds a light's model with its lamp glowing. The light itself is separate. False if there's no model.</summary>
@@ -319,6 +359,7 @@ namespace WhileYouWereOut.Play
             light.intensity = intensity;
             light.range = range;
             light.enabled = !Building;
+            (name == "Ceiling light" ? _roomLamps : _porchLamps).Add(light);
             light.shadows = LightShadows.Soft;
             // A point light draws six shadow maps, so keep each one small.
             light.gameObject.AddComponent<UniversalAdditionalLightData>().additionalLightsShadowResolutionTier =
@@ -451,7 +492,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);
+        internal static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);
 
         /// <summary>Hides a box and shows the real model in its place. The box stays as the collision shape.</summary>
         static void Dress(GameObject box, GameObject model, Transform parent, Vector3 at, Color color)
@@ -474,7 +515,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static GameObject AddModel(GameObject model, Transform parent, Vector3 at, Color color, string without = null)
+        internal static GameObject AddModel(GameObject model, Transform parent, Vector3 at, Color color, string without = null)
         {
             var upright = model.transform.parent ? Quaternion.identity : model.transform.localRotation;
             if (upright != Quaternion.identity)
@@ -544,7 +585,7 @@ namespace WhileYouWereOut.Play
         Transform Root(string name, Vector3 at, float yaw)
         {
             var root = new GameObject(name).transform;
-            root.SetParent(transform, false);
+            root.SetParent(_parent, false);
             root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
             return root;
         }
@@ -554,6 +595,13 @@ namespace WhileYouWereOut.Play
             foreach (var f in _house.Furniture.Where(f => Shown(HouseLayout.StoryOf(f.Position.Y))))
             {
                 var root = Root(f.Name, f.Position.ToUnity(), f.Yaw);
+                var kind = Catalog.Find(f.Id);
+                if (kind.Flat || kind.OnWall || kind.OnWindow)
+                {
+                    if (Model(f.Model)) AddModel(Model(f.Model), root, Vector3.zero, FurnitureColor);
+                    else Look.Box(f.Name, root, kind.Flat ? Vector3.up * f.Box.Y / 2 : Vector3.forward * f.Box.Z / 2, f.Box.ToUnity(), FurnitureColor, collides: false);
+                    continue;
+                }
                 var prop = AddProp(f.Model, root, Layers.Solid);
                 if (!prop) Look.Box(f.Name, root, Vector3.up * f.Box.Y / 2, f.Box.ToUnity(), FurnitureColor);
                 var door = prop ? prop.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "vault_door") : null;
@@ -602,7 +650,7 @@ namespace WhileYouWereOut.Play
             {
                 if (log[i].Time > time) continue;
                 text = shown++ == 0 ? "" : text + "\n";
-                text += BreakIn.Clock(log[i].Time).Replace(" AM", "") + " " + log[i].Text;
+                text += _ids.ClockAt(log[i].Time).Replace(" AM", "").Replace(" PM", "") + " " + log[i].Text;
             }
             if (_logText.text != text) _logText.text = text;
         }
@@ -612,7 +660,8 @@ namespace WhileYouWereOut.Play
             var info = breakIn.Entities[id];
             var item = new Item { Info = info };
             var root = new GameObject(info.Kind + " " + info.Index);
-            root.transform.SetParent(transform, false);
+            bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor;
+            root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
 
