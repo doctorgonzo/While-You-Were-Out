@@ -172,6 +172,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 355, w, 30), "Click to go back     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
 
         void DrawPlaying(float w)

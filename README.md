@@ -8,14 +8,19 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Status:** day one. An empty Unity project and some notes; nothing to play yet.
+**Version 0.1:** one house to rob, offline. Open the project in Unity and pick
+**While You Were Out > Play Prototype** from the menu.
 
 ## What's here
 
 | Path | What it is |
 | --- | --- |
 | `Game/` | Unity project (6000.7.0f1, Universal Render Pipeline) |
+| `CHANGELOG.md` | What's new in each version |
+| `docs/roadmap.md` | The plan from here to 1.0 |
 | `docs/design.md` | The premise, and the design decisions still open |
 | `docs/castle-doctrine-reference.md` | How the original works, from its public-domain source |
+| `docs/modeling-spec.md` | Sizes and rules for 3D models |
+| `docs/next-for-art-and-sound.md` | What art and sound to make next |
 
 Open `Game/` in Unity 6000.7.0f1. Install [Git LFS](https://git-lfs.com) before cloning, since art and audio are stored with it.

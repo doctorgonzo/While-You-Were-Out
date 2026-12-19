@@ -27,6 +27,11 @@
   - If you come back during a break-in, you wait outside and watch your cameras live.
 - Other players can case your house, even while you are in it. They can walk around outside, look and
   take photos through the windows, and fly a drone. They can't come in. The owner can see them doing it.
+- Before a house goes live, its owner has to get within reach of the vault and every valuable, then get
+  back out alive, in a single run without tools.
+- Floors can't hang in the air. Every floor has to connect to something held up by walls. There are no
+  real structural physics.
+- A pit on the ground floor kills. A pit upstairs drops you into the room below, alive.
 - The look: low-poly 3D, chunky, slightly exaggerated early-'90s suburbia.
 
 Exact sizes for models are in [modeling-spec.md](modeling-spec.md).
@@ -62,15 +67,7 @@ Proposed:
 Still to solve: someone who has lost all their money and tools needs a way back into the game, and it
 mustn't be something a second account can farm.
 
-### 2. Must you beat your own house?
-The original makes the owner reach their own vault, without tools, before the house goes live. Dying
-in the attempt is a real death. This is the rule that stops people sealing the vault in concrete.
-
-With physical loot, one vault is no longer enough to check: people could seal their valuables in a
-closet. Proposed: the owner has to get within reach of the vault and every valuable, then get back
-out alive, in a single run without tools.
-
-### 3. How does casing work?
+### 2. How does casing work?
 Proposed:
 
 - Photos are kept, so you can plan from them later. They show the house as it was, and the owner may
@@ -82,7 +79,7 @@ Proposed:
 - The owner can answer back without a fight: close the blinds, turn on the porch light or sprinklers,
   or build a decoy while being watched and change it later.
 
-### 4. How does carrying loot work?
+### 3. How does carrying loot work?
 Proposed:
 
 | Size | Examples | Carrying it |
@@ -94,23 +91,15 @@ Proposed:
 Also proposed: a vault still exists, for cash, as the big score deep in the house. Loot counts as
 stolen only once it leaves the house. If the burglar dies, it stays.
 
-### 5. Who lives there?
+### 4. Who lives there?
 The original has a wife and two children who can be killed. It was its most argued-over feature.
 
-### 6. How do cameras work?
+### 5. How do cameras work?
 Can they be blinded or have their power cut, as well as smashed? Do they turn, see in the dark, or
 record sound? What does the log leave out, so that cameras are still worth buying? How long are
 tapes kept?
 
-### 7. Floating floors
-Can a floor hang in the air? Proposed: no, every floor tile needs a wall or another floor touching
-it, but there is no real structural physics.
-
-### 8. How far can you jump?
+### 6. How far can you jump?
 Proposed: a running jump clears one tile but never two, and a jump gets you about 0.8 units up. One
 tile of pit or electric floor is then a test of nerve, and two tiles in a row is a real barrier that
 needs a tool. Landing could make noise, so jumping has a cost.
-
-### 9. Pits on upper floors
-Does a hole upstairs drop the robber into the room below, alive, or is it deadly like a ground-floor
-pit?

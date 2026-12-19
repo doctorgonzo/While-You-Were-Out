@@ -1,0 +1,172 @@
+# The road to 1.0
+
+Where the game is now: **0.1**. One hard-coded house you can rob, with the owner's tapes afterward.
+Nothing is online and nobody can build.
+
+**1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
+want revenge. It stays up, and nobody loses a house to a bug.
+
+## How we work
+
+- Every version is something you can play, and each one adds a thing the game can't live without.
+- A version is done when we've played it and it does what its "done when" line says. Polish waits.
+- If a version drags, cut from it. The "can wait" lines say what goes first.
+- Speed over safety until real players have houses to lose. That changes at 0.8.
+
+## The versions
+
+### 0.2: Build a house
+
+The other half of the game, offline first.
+
+- A build mode: place and remove floors, walls, doors, windows, stairs, furniture, traps, cameras, loot.
+- Several stories, up to five, on a 16 x 16 lot.
+- Wiring: choose which plates set off which traps.
+- Save and load. Everything in the prototype house becomes something you could have built.
+- "Prove it": you get to your valuables and back out alive, or the house can't go live.
+
+**Done when:** you build a house, your partner robs it on the same computer, and you watch the tape.
+**From your partner:** the trap pieces in [the current brief](next-for-art-and-sound.md).
+**Can wait:** undo, copy and paste, blueprints.
+
+### 0.3: Online
+
+The riskiest part, so it comes early.
+
+- A server that holds every house and account. The game signs in and loads your house from it.
+- Pick a house off a list, rob it, and the owner gets the tapes.
+- The server checks everything a burglar does, keeps the complete recording, and sends each player only
+  what they're allowed to know.
+- Robbed only while you're out, including the idle timeout.
+
+**Done when:** the two of you rob each other from different homes, while the other isn't playing.
+**Can wait:** watching live, anything that looks nice.
+
+### 0.4: Money and stakes
+
+What makes it hurt.
+
+- Cash, a shop, prices, and selling what you steal.
+- Dying costs you your tools and loot. Bounties, and the lockout after you die in someone's house.
+- Tools as things you buy and lose: crowbar, saw, brick, and whatever else 0.5 needs.
+- A way back for someone who is broke, that a second account can't farm.
+- Insurance against one bad night: how much a single burglar can take before the house gets a break.
+
+**Done when:** a week of playing with friends has someone rich, someone broke, and everyone still playing.
+
+### 0.5: Enough traps to be clever
+
+- About a dozen traps and defenses, and a tool that answers each one, at a price.
+- Switches, timers and simple logic, so traps can be combined. This is where the great houses come from.
+- Power: wires can be cut, and cameras and traps can depend on them.
+- Cameras settled: what they can see, and the ways around them.
+
+**Done when:** two people build houses that work in completely different ways, and neither is the best.
+**From your partner:** models and sounds for every trap and tool on the final list.
+
+### 0.6: The neighborhood
+
+What the first game never had.
+
+- Case a house from outside, with the owner home or not: windows, photos, the drone.
+- The owner sees who is out there, and can close the blinds or turn on the sprinklers.
+- Come home mid-robbery, and watch your cameras live from outside.
+- Somewhere to find targets, see who robbed you, and hold a grudge.
+
+**Done when:** someone spends ten minutes casing a house and enjoys it.
+**From your partner:** yard, street, van, drone, curtains.
+**Can wait:** a street you can walk down. A list of houses does the job.
+
+### 0.7: Looks and sounds like a game
+
+- Real menus, settings, key rebinding, controller support, and a first ten minutes that teaches you.
+- The animated burglar and hands in, real sounds in, music if we want it.
+- The tape room made special, since it's the moment people will show their friends. Export a tape as a
+  video.
+- Runs well on an ordinary laptop. Big towers included.
+- The store page goes up, with a trailer made from real tapes. The earlier it's up, the more people
+  are waiting at launch.
+
+**Done when:** someone who has never heard of it plays for an hour without us explaining anything.
+
+### 0.8: Friends and their friends
+
+The first 20 to 50 players. From here, people have houses to lose, so we slow down:
+
+- Automated tests run before each release again, and every change to saved houses gets a rehearsal.
+- Backups, taken daily and actually restored once to prove it.
+- Reports of crashes and errors reach us without anyone having to write in.
+- Tuning from what players really do: which traps kill, what nobody buys, where people quit.
+
+**Done when:** two weeks pass with no lost houses, and most people who start are still playing.
+
+### 0.9: Open beta
+
+Nothing new goes in. Everything gets fixed.
+
+- Open sign-up, and a deliberate load test first.
+- Cheating, second accounts, rude names and rude houses: reporting, banning, and tools to look into it.
+- The paperwork: privacy policy, terms, deleting an account, an age rating.
+- A decision, announced early, on whether beta houses survive into 1.0.
+
+**Done when:** a month of strangers hasn't found a way to break the economy.
+
+### 1.0: Release
+
+- Out on the store, with enough server room for launch day and a plan for when it isn't enough.
+- A quick way to fix things live, and someone watching for the first week.
+
+## What the server should be
+
+**My pick: a small C# server with a database, and no Unity on it.** The break-in rules were written
+without Unity on purpose, so the same code runs in the game and on the server. Houses are made of
+grid pieces, so the server can check for itself whether a burglar walked through a wall.
+
+| | Plain C# server | Unity running on the server |
+| --- | --- | --- |
+| Cost | Many break-ins on one cheap machine | Far more memory for each break-in |
+| Movement | We write a simple wall check | Comes free, exactly as in the game |
+| Risk | Our check and the game could disagree at the edges | Hosting cost, and slower to update |
+
+## What you need to decide, and when
+
+My pick comes first. None of these is settled until you say so.
+
+| Before | Question | Options |
+| --- | --- | --- |
+| 0.3 | How do people sign in? | **Steam**, or our own accounts |
+| 0.4 | What does a new player start with? | **An empty lot and cash**, or a starter house |
+| 0.4 | Way back from broke? | **Small legal jobs with a daily limit**, or a loan, or start over |
+| 0.4 | Is dying ever permanent? | **No, you lose what you carried**, or lose everything as in the original |
+| 0.5 | The final trap and tool list | I'll draft it, you pick |
+| 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
+| 0.6 | How do you find targets? | **A list, like a crime map**, or a street you walk |
+| 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
+| 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
+
+Selling it once is also the simplest defense against second accounts, because every fake one costs
+money.
+
+## What could sink it
+
+- **Nobody to rob.** An online game with twelve players feels dead. Houses stay robbable when their
+  owners are away, which helps a lot. A few houses of our own can fill the gaps early on.
+- **One unbeatable house.** The original was full of clever ones, and that's good until everyone copies
+  the same one. Tools with a price, and changing those prices, are how we answer it.
+- **Losing everything, then quitting.** The original was cruel on purpose and lost people for it. 0.4
+  exists to find out how much it should hurt.
+- **Cheaters.** One person seeing through walls ruins it for everybody, so the server never sends what
+  a player shouldn't know. That has to be right in 0.3, because it can't be added later.
+- **Running costs.** The servers have to stay up as long as people have houses on them.
+
+## Not in 1.0
+
+Bigger lots, shared houses, robbing in pairs, seasons, consoles, phones, player-made traps. All good
+ideas, and all wait.
+
+## Version numbers
+
+- The number is in Unity's Player Settings, and the pause screen shows it.
+- Finishing a version above moves the middle number: 0.1 to 0.2.
+- Smaller updates in between move the last one: 0.1.1, 0.1.2.
+- What changed goes in [CHANGELOG.md](../CHANGELOG.md), newest first.
