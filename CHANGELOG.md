@@ -3,6 +3,19 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.5.0: Wired
+
+- Wires can join more than plates and floors. Plates, tripwires and switches can set off timers, trapdoors, slamming doors, electric
+  floors and the lights, with boxes that only go off when everything's on (Both) or nothing is (Not).
+- Trapdoors look like floor until they open.
+- Tripwires work once, and can be jumped or cut.
+- Slamming doors are steel, and drop behind you.
+- Locked doors need picks, or another way in. The owner has a key.
+- Steel walls look like any other wall, until somebody tries to saw through one.
+- **Anything electric needs a breaker box now.** A house that has cameras or electric floors and no breaker box can't be proved
+  again until it has one. Burglars can use it to turn off everything: traps, cameras and lights.
+- Four new tools: wire cutters ($60), a plank you can pick up again ($150), lock picks ($100) and a doorstop ($40).
+
 ## 0.4.0: What it costs
 
 - Tools. The man on the phone sells bricks for $25 and saws for $200. Throw a brick at a window, a camera or a pressure

@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Play
     /// <summary>At the workbench: what comes along on the next job, and what stays here where it's safe.</summary>
     public sealed class PackingScreen : MonoBehaviour
     {
-        const float RowHeight = 74;
+        const float RowHeight = 46;
 
         OnlineHouse _home;
         Action _moved;
@@ -34,12 +34,12 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Toolbelt.All.Length; i++)
             {
                 var tool = Toolbelt.All[i];
-                float y = 262 + i * RowHeight;
+                float y = 218 + i * RowHeight;
                 bool fits = Toolbelt.RoomTaken(purse.Belt) + tool.Room <= Toolbelt.Room;
                 yield return (new Rect(Left + 392, y, 40, 34), "<", !_busy && Toolbelt.Count(purse.Belt, tool.Id) > 0, () => Move(tool, false));
                 yield return (new Rect(Left + 438, y, 40, 34), ">", !_busy && fits && Toolbelt.Count(purse.Bench, tool.Id) > 0, () => Move(tool, true));
             }
-            yield return (new Rect(Gui.Width / 2 - 70, 522, 140, 32), "Done", true, () => Done = true);
+            yield return (new Rect(Gui.Width / 2 - 70, 598, 140, 32), "Done", true, () => Done = true);
         }
 
         async void Move(Tool tool, bool onBelt)
@@ -87,17 +87,17 @@ namespace WhileYouWereOut.Play
             Gui.Begin();
             float w = Gui.Width, x = Left;
             var purse = _home.Purse;
-            Gui.Fill(new Rect(x - 30, 130, 660, 444), new Color(0.05f, 0.055f, 0.08f, 0.9f));
-            Gui.Text(new Rect(0, 148, w, 34), "Pack for a job", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 182, w, 24), _trouble ?? "If you die, the homeowner keeps what's on your belt", 15, _trouble != null ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(x + 300, 222, 90, 24), "Bench", 15, Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(x + 480, 222, 120, 24), "Belt", 15, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Fill(new Rect(x - 30, 90, 660, 560), new Color(0.05f, 0.055f, 0.08f, 0.9f));
+            Gui.Text(new Rect(0, 106, w, 34), "Pack for a job", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 140, w, 24), _trouble ?? "If you die, the homeowner keeps what's on your belt", 15, _trouble != null ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(x + 300, 176, 90, 24), "Bench", 15, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(x + 480, 176, 120, 24), "Belt", 15, Gui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i < Toolbelt.All.Length; i++)
             {
                 var tool = Toolbelt.All[i];
-                float y = 262 + i * RowHeight;
-                Gui.Text(new Rect(x, y - 6, 320, 26), tool.Name, 20, Gui.Ink, TextAnchor.MiddleLeft, true);
-                Gui.Text(new Rect(x, y + 20, 330, 40), tool.Blurb, 13, Gui.Dim);
+                float y = 218 + i * RowHeight;
+                Gui.Text(new Rect(x, y - 6, 320, 24), tool.Name, 20, Gui.Ink, TextAnchor.MiddleLeft, true);
+                Gui.Text(new Rect(x, y + 17, 330, 24), tool.Blurb, 13, Gui.Dim);
                 Gui.Text(new Rect(x + 320, y, 50, 34), Toolbelt.Count(purse.Bench, tool.Id).ToString(), 22, Gui.Ink, TextAnchor.MiddleCenter);
                 Gui.Text(new Rect(x + 480, y, 120, 34), Toolbelt.Count(purse.Belt, tool.Id).ToString(), 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             }
@@ -105,8 +105,8 @@ namespace WhileYouWereOut.Play
             // Room on the belt, with everything taking as many places as it's big.
             int taken = Toolbelt.RoomTaken(purse.Belt);
             for (int i = 0; i < Toolbelt.Room; i++)
-                Gui.Fill(new Rect(w / 2 - 141 + i * 48, 440, 42, 12), i < taken ? Gui.Accent : new Color(1, 1, 1, 0.14f));
-            Gui.Text(new Rect(0, 458, w, 24), "Your crowbar always comes along, and it's free", 14, Gui.Dim, TextAnchor.MiddleCenter);
+                Gui.Fill(new Rect(w / 2 - 141 + i * 48, 516, 42, 12), i < taken ? Gui.Accent : new Color(1, 1, 1, 0.14f));
+            Gui.Text(new Rect(0, 538, w, 24), "Your crowbar always comes along, and it's free", 14, Gui.Dim, TextAnchor.MiddleCenter);
             foreach (var b in Buttons())
             {
                 bool over = b.works && b.area.Contains(Gui.Pointer);

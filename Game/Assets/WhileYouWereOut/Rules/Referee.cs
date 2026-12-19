@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Rules
 
         readonly Solids _solids;
         readonly TapeDeck _deck;
-        readonly float[] _reachedAt, _byWallAt;
+        readonly float[] _reachedAt, _byWallAt, _byDoorAt;
         float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
         int _climbing = -1;
 
@@ -39,6 +39,7 @@ namespace WhileYouWereOut.Rules
             _deck = new TapeDeck(Job, _solids);
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
             _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
+            _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
             _airFrom = house.Start.Y;
         }
 
@@ -126,6 +127,12 @@ namespace WhileYouWereOut.Rules
                 case "saw":
                     if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < BreakIn.SawTime * 0.9f) return false;
                     return Job.TrySaw(index);
+                case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= BreakIn.PickTime * 0.9f && Job.TryPick(index);
+                case "wedge": return CanTouch(EntityKind.Door, index) && Job.TryWedge(index);
+                case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
+                case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
+                case "plank": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryPlank((EntityKind)Whole(1), Whole(2));
+                case "lift": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryLift((EntityKind)Whole(1), Whole(2));
                 case "climb":
                     if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;
                     _climbing = index;
@@ -210,6 +217,11 @@ namespace WhileYouWereOut.Rules
                 if (!Job.IsInReach(EntityKind.Wall, i)) _byWallAt[i] = -1;
                 else if (_byWallAt[i] < 0) _byWallAt[i] = Job.Time;
             }
+            for (int i = 0; i < _byDoorAt.Length && Toolbelt.Count(Job.Tools, Toolbelt.Picks) > 0; i++)
+            {
+                if (!Job.IsInReach(EntityKind.Door, i)) _byDoorAt[i] = -1;
+                else if (_byDoorAt[i] < 0) _byDoorAt[i] = Job.Time;
+            }
             return Job.Over || Math.Abs(y - to.Y) < 0.5f;
         }
 
@@ -232,11 +244,11 @@ namespace WhileYouWereOut.Rules
                     foreach (float across in new[] { -1f, 0, 1 })
                         points.Add(at.Position + Vector3.UnitY * box.Y * up + side * across + ahead * (Job.House.Loot[index].OnWall ? 0.1f : 0));
             }
-            else if (kind == EntityKind.Window || kind == EntityKind.Wall || kind == EntityKind.Plate)
+            else if (kind == EntityKind.Window || kind == EntityKind.Wall || IsOnFloor(kind))
             {
                 var edge = kind == EntityKind.Window ? Job.Windows[index] : kind == EntityKind.Wall ? Job.Walls[index] : default;
                 foreach (float along in new[] { -0.3f, 0.3f })
-                    points.Add(at.Position + (kind == EntityKind.Plate || edge.AlongX ? Vector3.UnitX : Vector3.UnitZ) * along);
+                    points.Add(at.Position + (IsOnFloor(kind) || edge.AlongX ? Vector3.UnitX : Vector3.UnitZ) * along);
             }
             foreach (float eye in new[] { BreakIn.EyeHeight, 0.95f })
                 foreach (var point in points)
@@ -248,6 +260,8 @@ namespace WhileYouWereOut.Rules
                 }
             return false;
         }
+
+        static bool IsOnFloor(EntityKind kind) => kind == EntityKind.Plate || kind == EntityKind.Tripwire || kind == EntityKind.Trapdoor || kind == EntityKind.ElectricFloor || kind == EntityKind.Pit;
 
         /// <summary>Even whether a safe is empty is a secret until it's open.</summary>
         bool IsSecret(EntityKind kind, int index) =>

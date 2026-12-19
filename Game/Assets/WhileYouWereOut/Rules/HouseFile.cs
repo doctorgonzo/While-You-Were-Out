@@ -21,7 +21,14 @@ namespace WhileYouWereOut.Rules
             foreach (var t in house.Pits) Line("pit", t);
             foreach (var t in house.Plates) Line("plate", t);
             foreach (var t in house.ElectricFloors) Line("electric", t);
-            foreach (var w in house.Wires) Line("wire", w.Plate, w.Trap);
+            foreach (var t in house.Trapdoors) Line("trapdoor", t);
+            foreach (var t in house.Tripwires) Line("tripwire", t.Tile, t.AlongX ? "x" : "z");
+            foreach (var g in house.Gears) Line("gear", g.Kind.ToString(), g.Tile, g.Turn, g.Seconds);
+            foreach (var w in house.Wires)
+            {
+                if (w.From.Part == 0 && w.To.Part == 0) Line("wire", w.From.Tile, w.To.Tile); // as it was when there was only floor to wire
+                else Line("link", w.From.Tile, w.From.Part, w.To.Tile, w.To.Part);
+            }
             foreach (var e in house.Edges) Line("edge", e.Kind.ToString(), e.Front, e.AlongX ? "x" : "z");
             foreach (var f in house.Fences)
             {
@@ -83,6 +90,13 @@ namespace WhileYouWereOut.Rules
                     case "plate": house.Plates.Add(Spot()); break;
                     case "electric": house.ElectricFloors.Add(Spot()); break;
                     case "wire": house.Wires.Add(new Wire(Spot(), Spot())); break;
+                    case "link": house.Wires.Add(new Wire(new Node(Spot(), (int)Number()), new Node(Spot(), (int)Number()))); break;
+                    case "trapdoor": house.Trapdoors.Add(Spot()); break;
+                    case "tripwire": house.Tripwires.Add(new Tripwire(Spot(), Word() == "x")); break;
+                    case "gear":
+                        if (!Named(Word(), out GearKind gear)) throw new FormatException("Unknown gear: " + line);
+                        house.Gears.Add(new Gear(gear, Spot(), (int)Number(), (int)Number()));
+                        break;
                     case "edge":
                         if (!Enum.TryParse(Word(), out EdgeKind kind)) throw new FormatException("Unknown piece: " + line);
                         var tile = Spot();

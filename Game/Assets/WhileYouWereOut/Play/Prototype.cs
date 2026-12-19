@@ -25,7 +25,8 @@ namespace WhileYouWereOut.Play
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
         bool _paused;
-        int _pressed, _logged;
+        int _logged;
+        int[] _heard; // what state everything was in last frame
         Light _moon;
         HouseLayout _house;
         StartScreen _start;
@@ -467,7 +468,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts the burglar outside the house that's been set up. With an id, the server follows along.</summary>
         void BeginPlaying(string id = null)
         {
-            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1", BreakIn.Tools); // on the house, when nobody's counting
+            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1", BreakIn.Tools); // on the house, when nobody's counting
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
@@ -482,7 +483,7 @@ namespace WhileYouWereOut.Play
             }
             _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("electric_hum", View.transform, f.Center.ToUnity())).ToArray();
             _ended = -1;
-            _pressed = 0;
+            _heard = BreakIn.States.Select(s => s.State).ToArray();
             _logged = BreakIn.Log.Count();
             SetPaused(false);
         }
@@ -580,9 +581,13 @@ namespace WhileYouWereOut.Play
             if (logged > _logged) Sounds.Play("panel_beep", BreakIn.House.AlarmPanel.ToUnity());
             _logged = logged;
 
-            int pressed = Enumerable.Range(0, BreakIn.House.Plates.Count).Count(i => BreakIn.StateOf(EntityKind.Plate, i) == 1);
-            if (pressed > _pressed) Sounds.Play("plate_click", Player.transform.position);
-            _pressed = pressed;
+            for (int id = 1; id < _heard.Length; id++)
+            {
+                int now = BreakIn.States[id].State;
+                if (now == _heard[id]) continue;
+                if (SoundOf(BreakIn.Entities[id], _heard[id], now) is string sound) Sounds.Play(sound, View.BodyOf(id).position);
+                _heard[id] = now;
+            }
             for (int i = 0; i < _buzz.Length; i++)
             {
                 bool live = BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1;
@@ -616,6 +621,21 @@ namespace WhileYouWereOut.Play
                 GoBuild();
                 if (proved) Builder.MarkProved();
             }
+        }
+
+        /// <summary>What a trap sounds like when it goes off by itself.</summary>
+        string SoundOf(EntityInfo info, int before, int now)
+        {
+            bool on = (now & FloorState.On) != 0, was = (before & FloorState.On) != 0;
+            return info.Kind switch
+            {
+                EntityKind.Plate when on && !was => "plate_click",
+                EntityKind.Tripwire when now == FloorState.On => "tripwire_snap",
+                EntityKind.Trapdoor when on != was => on ? "trapdoor_open" : "trapdoor_close",
+                EntityKind.Door when BreakIn.Doors[info.Index].Kind == EdgeKind.SlamDoor => now == DoorState.Shut ? "steel_door_slam" : before == DoorState.Shut ? "steel_door_up" : null,
+                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Blackout => now == 1 ? "power_off" : "power_on",
+                _ => null,
+            };
         }
 
         void OpenTapes()
@@ -716,7 +736,7 @@ namespace WhileYouWereOut.Play
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (_home != null && Toolbelt.Describe(_home.Purse.Belt) is string packed) Gui.Text(new Rect(w - 628, _home.Purse.InVan > 0 ? 130 : 104, 600, 26), "On your belt: " + packed, 17, Gui.Dim, TextAnchor.UpperRight);
+            if (_home != null && !Walker.HasScreen && Toolbelt.Describe(_home.Purse.Belt) is string packed) Gui.Text(new Rect(w - 628, _home.Purse.InVan > 0 ? 130 : 104, 600, 26), "On your belt: " + packed, 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"Wanted: ${_home.Bounty:n0} for whoever stops you", 16, Gui.Bad);
             if (Walker.HasScreen) return;
             if (Walker.Looking != null)
@@ -740,7 +760,8 @@ namespace WhileYouWereOut.Play
         {
             var belt = Player.Belt;
             if (belt.Count < 2 || BreakIn.HasBothHandsFull) return;
-            const float wide = 104, apart = 8;
+            const float apart = 6;
+            float wide = belt.Count > 5 ? 122 : 130;
             float x = w / 2 - (belt.Count * (wide + apart) - apart) / 2;
             for (int i = 0; i < belt.Count; i++, x += wide + apart)
             {
@@ -794,7 +815,7 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-3 or wheel switch tools    F headlamp    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-7 or wheel switch tools    F headlamp    Esc pause", 16, ink);
         }
     }
 }

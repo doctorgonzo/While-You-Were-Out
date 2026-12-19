@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Rules
             else if (!house.TryGetFrontDoor(out _, out _)) problems.Add("The front door has to lead outside");
             else if (!CanReachDoor(house)) problems.Add("The fence has to leave a way to the front door");
             if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("Needs a vault");
+            if (house.UsesPower && house.Gears.All(g => g.Kind != GearKind.Breaker)) problems.Add("Anything electric needs a breaker box");
             int floating = Floating(house).Select(t => t.Y).DefaultIfEmpty(0).Min();
             if (floating > 0) problems.Add($"Story {floating + 1} has floor hanging in the air");
             return problems;
@@ -40,9 +41,11 @@ namespace WhileYouWereOut.Rules
                 return things.All(seen.Add);
             }
 
-            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).All(OnLot)) return broken;
-            if (!AllDifferent(house.Floors.Concat(house.Pits)) || !AllDifferent(house.Plates.Concat(house.ElectricFloors))) return broken;
-            if (!AllDifferent(house.Wires.Select(w => (w.Plate, w.Trap))) || house.Wires.Count > 4000) return broken;
+            if (!house.Floors.Concat(house.Pits).Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).All(OnLot)) return broken;
+            if (house.Gears.Count > Gear.Most) return "There are too many boxes on the walls in this house.";
+            if (!AllDifferent(house.Gears.Select(g => g.Tile)) || house.Gears.Count(g => g.Kind == GearKind.Breaker) > 1 || house.Gears.Any(g => g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait)) return broken;
+            if (!AllDifferent(house.Floors.Concat(house.Pits)) || !AllDifferent(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)))) return broken;
+            if (!AllDifferent(house.Wires.Select(w => (w.From, w.To))) || house.Wires.Count > 4000) return broken;
             if (!house.Edges.All(e => e.X >= 0 && e.Z >= 0 && e.Y >= 0 && e.Y < HouseLayout.MaxStories && Enum.IsDefined(typeof(EdgeKind), e.Kind) &&
                     e.X < HouseLayout.LotSize + (e.AlongX ? 0 : 1) && e.Z < HouseLayout.LotSize + (e.AlongX ? 1 : 0))) return broken;
             if (!AllDifferent(house.Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX))) || house.Edges.Count(e => e.Kind == EdgeKind.FrontDoor) > 1) return broken;
@@ -119,11 +122,15 @@ namespace WhileYouWereOut.Rules
             house.Edges.RemoveAll(e => e.Y > 0 && !rooms.Contains(e.Front) && !rooms.Contains(e.Back));
             house.Plates.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.ElectricFloors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
-            house.Wires.RemoveAll(w => !house.Plates.Contains(w.Plate) || !house.ElectricFloors.Contains(w.Trap));
+            house.Trapdoors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
+            house.Tripwires.RemoveAll(t => !floors.Contains(t.Tile) || climb.Contains(t.Tile));
+            house.Gears.RemoveAll(g => !OnAWall(house, g.Mount, g.Yaw));
+            var nodes = house.Nodes();
+            house.Wires.RemoveAll(w => !nodes.TryGetValue(w.From, out var from) || !from.sends || !nodes.TryGetValue(w.To, out var to) || !to.listens || w.From.Equals(w.To));
             house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
 
             house.Furniture.RemoveAll(f => !Stands(house, f));
-            house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position))));
+            house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position)) || house.Trapdoors.Contains(Tile.At(l.Position))));
             var kept = new HashSet<LootDef>(house.Loot);
             house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with its safe
             house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw));
@@ -155,7 +162,7 @@ namespace WhileYouWereOut.Rules
                 for (int z = (int)MathF.Floor(at.Z - half.Z); z <= (int)MathF.Floor(at.Z + half.Z); z++)
                 {
                     var tile = new Tile(x, z, story);
-                    if (!house.Floors.Contains(tile) || house.Stairs.Any(s => s.Tiles.Contains(tile))) return false;
+                    if (!house.Floors.Contains(tile) || house.Trapdoors.Contains(tile) || house.Stairs.Any(s => s.Tiles.Contains(tile))) return false;
                 }
             foreach (var e in house.Edges)
             {
@@ -195,7 +202,7 @@ namespace WhileYouWereOut.Rules
             var behind = at - HouseLayout.Facing(yaw) * 0.1f;
             foreach (var e in house.Edges)
             {
-                if (e.Kind != kind || e.Y != HouseLayout.StoryOf(at.Y)) continue;
+                if (e.Kind != kind && !(kind == EdgeKind.Wall && e.IsWall) || e.Y != HouseLayout.StoryOf(at.Y)) continue;
                 var off = behind - e.Center;
                 float across = e.AlongX ? off.Z : off.X, along = e.AlongX ? off.X : off.Z;
                 edge = e;

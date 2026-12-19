@@ -28,7 +28,7 @@ namespace WhileYouWereOut.Rules
             public static (int, int, int, bool) Key(Edge e) => (e.X, e.Z, e.Y, e.AlongX);
 
             public bool SeesThrough((int, int, int, bool) edge) =>
-                !_edges.TryGetValue(edge, out var kind) || (kind == EdgeKind.Window || kind == EdgeKind.Doorway) && !_curtained.Contains(edge);
+                !_edges.TryGetValue(edge, out var kind) || (kind == EdgeKind.Window || kind == EdgeKind.Doorway || kind == EdgeKind.SlamDoor) && !_curtained.Contains(edge);
 
             /// <summary>Follows a line of sight from tile to tile until something is in the way.</summary>
             public void Follow(float x, float z, float dx, float dz, Tile tile, float reach, Action<(int, int, int, bool)> crossed, Action<Tile> entered)
@@ -99,7 +99,10 @@ namespace WhileYouWereOut.Rules
             }
             shown.Plates.AddRange(house.Plates.Where(Seen));
             shown.ElectricFloors.AddRange(house.ElectricFloors.Where(Seen));
-            shown.Edges.AddRange(house.Edges.Where(e => !enclosed.Contains(e.Front) || !enclosed.Contains(e.Back) || seenEdges.Contains(Sight.Key(e))));
+            shown.Trapdoors.AddRange(house.Trapdoors.Where(Seen));
+            shown.Tripwires.AddRange(house.Tripwires.Where(t => Seen(t.Tile)));
+            shown.Gears.AddRange(house.Gears.Where(g => Seen(g.Tile)));
+            shown.Edges.AddRange(house.Edges.Select(e => e.Kind == EdgeKind.SteelWall ? new Edge(e.X, e.Z, e.AlongX, EdgeKind.Wall, e.Y) : e).Where(e => !enclosed.Contains(e.Front) || !enclosed.Contains(e.Back) || seenEdges.Contains(Sight.Key(e))));
             shown.Fences.AddRange(house.Fences);
             shown.Walls = house.Walls;
             shown.FlatRoof = house.FlatRoof;

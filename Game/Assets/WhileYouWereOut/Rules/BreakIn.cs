@@ -5,10 +5,10 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128 }
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048 }
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
@@ -51,10 +51,16 @@ namespace WhileYouWereOut.Rules
         /// <summary>Seconds it takes to saw through a wall.</summary>
         public const float SawTime = 5f;
 
+        /// <summary>Seconds it takes to pick a lock.</summary>
+        public const float PickTime = 10f;
+
         /// <summary>How far a brick goes.</summary>
         public const float ThrowReach = 9.5f;
 
         public const float EyeHeight = 1.65f;
+
+        /// <summary>Feet higher than this clear a tripwire.</summary>
+        public const float TripHeight = 0.3f;
 
         /// <summary>How much of a live tile's rim is safe, so a landing that looks clear is clear.</summary>
         public const float ElectricRim = 0.15f;
@@ -98,16 +104,20 @@ namespace WhileYouWereOut.Rules
 
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside;
-        readonly float[] _liveUntil; // for each plate
+        readonly float[] _liveUntil, _snappedUntil; // for each plate and tripwire
+        readonly Dictionary<Node, List<(EntityKind kind, int index)>> _feeds = new Dictionary<Node, List<(EntityKind, int)>>(); // what each thing is wired to
+        readonly Dictionary<string, float> _quietUntil = new Dictionary<string, float>();
+        readonly Dictionary<Tile, (EntityKind kind, int index)> _holes = new Dictionary<Tile, (EntityKind, int)>(); // pits and trapdoors
 
         public BreakIn(HouseLayout house, bool proving = false)
         {
             House = house;
             Proving = proving;
             _liveUntil = new float[house.Plates.Count];
-            Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor || e.Kind == EdgeKind.Door).ToList();
+            _snappedUntil = new float[house.Tripwires.Count];
+            Doors = house.Edges.Where(e => e.IsDoor).ToList();
             Windows = house.Edges.Where(e => e.Kind == EdgeKind.Window).ToList();
-            Walls = house.Edges.Where(e => e.Kind == EdgeKind.Wall).ToList();
+            Walls = house.Edges.Where(e => e.IsWall).ToList();
 
             var infos = new List<EntityInfo>();
             var states = new List<EntityState>();
@@ -129,11 +139,131 @@ namespace WhileYouWereOut.Rules
                 if (house.Loot[i].IsSafe) Add(EntityKind.SafeDoor, i, house.Loot[i].Position + Vector3.UnitY * 0.25f);
             // Walls go last, so that everything on tapes from before there were saws keeps its number.
             for (int i = 0; i < Walls.Count; i++) Add(EntityKind.Wall, i, Walls[i].Center + Vector3.UnitY);
+            for (int i = 0; i < house.Tripwires.Count; i++) Add(EntityKind.Tripwire, i, house.Tripwires[i].Tile.Center);
+            for (int i = 0; i < house.Trapdoors.Count; i++) Add(EntityKind.Trapdoor, i, house.Trapdoors[i].Center);
+            for (int i = 0; i < house.Gears.Count; i++) Add(EntityKind.Gear, i, house.Gears[i].Mount, house.Gears[i].Yaw);
+            for (int i = 0; i < house.Pits.Count; i++) Add(EntityKind.Pit, i, house.Pits[i].Center);
 
             Entities = infos.ToArray();
             States = states.ToArray();
             for (int i = 0; i < house.Loot.Count; i++)
                 if (house.Loot[i].Inside != null) Set(EntityKind.Loot, i, house.Loot[i].Id == Catalog.EmptySlot ? LootState.Nothing : LootState.InSafe);
+            for (int i = 0; i < Doors.Count; i++)
+                if (Doors[i].Kind == EdgeKind.LockedDoor) Set(EntityKind.Door, i, DoorState.Locked);
+                else if (Doors[i].Kind == EdgeKind.SlamDoor) Set(EntityKind.Door, i, DoorState.Open);
+            for (int i = 0; i < house.Pits.Count; i++) _holes[house.Pits[i]] = (EntityKind.Pit, i);
+            for (int i = 0; i < house.Trapdoors.Count; i++) _holes[house.Trapdoors[i]] = (EntityKind.Trapdoor, i);
+            _breaker = house.Gears.FindIndex(g => g.Kind == GearKind.Breaker);
+            ConnectWires();
+        }
+
+        void ConnectWires()
+        {
+            var senders = new Dictionary<Node, (EntityKind, int)>();
+            for (int i = 0; i < House.Plates.Count; i++) senders[House.Plates[i]] = (EntityKind.Plate, i);
+            for (int i = 0; i < House.Tripwires.Count; i++) senders[House.Tripwires[i].Tile] = (EntityKind.Tripwire, i);
+            for (int i = 0; i < House.Gears.Count; i++)
+                if (House.Gears[i].Sends) senders[House.Gears[i].Node] = (EntityKind.Gear, i);
+            foreach (var wire in House.Wires)
+            {
+                if (!senders.TryGetValue(wire.From, out var sender)) continue;
+                if (!_feeds.TryGetValue(wire.To, out var feeds)) _feeds[wire.To] = feeds = new List<(EntityKind, int)>();
+                feeds.Add(sender);
+            }
+            // Whatever's on when nobody's touched anything is already on when they get there.
+            for (int i = 0; i < 8 && House.Gears.Count > 0; i++) RunWires(0.3f);
+            Log.Clear();
+            _quietUntil.Clear();
+        }
+
+        readonly int _breaker = -1;
+
+        /// <summary>False once somebody has been at the breaker box.</summary>
+        public bool Powered => _breaker < 0 || StateOf(EntityKind.Gear, _breaker) == 0;
+
+        public bool IsOpen(int door) => StateOf(EntityKind.Door, door) == DoorState.Open || StateOf(EntityKind.Door, door) == DoorState.Wedged;
+
+        /// <summary>The pit or trapdoor on this tile, or false.</summary>
+        public bool TryGetHole(Tile tile, out EntityKind kind, out int index)
+        {
+            bool found = _holes.TryGetValue(tile, out var hole);
+            (kind, index) = hole;
+            return found;
+        }
+
+        /// <summary>Whether there's something to stand on here, given whether the house was built with floor here.</summary>
+        internal bool HasFloor(Tile tile, bool built)
+        {
+            if (!_holes.TryGetValue(tile, out var hole)) return built;
+            int state = StateOf(hole.kind, hole.index);
+            return (state & FloorState.Planked) != 0 || hole.kind == EntityKind.Trapdoor && (state & FloorState.On) == 0;
+        }
+
+        bool Sends((EntityKind kind, int index) from) => StateOf(from.kind, from.index) == FloorState.On && (from.kind != EntityKind.Gear || Powered);
+
+        bool IsFed(Node node) => _feeds.TryGetValue(node, out var feeds) && feeds.Any(Sends);
+
+        /// <summary>Works out what every plate, wire, switch and box is doing to everything else.</summary>
+        void RunWires(float dt)
+        {
+            bool power = Powered;
+            for (int i = 0; i < House.Gears.Count; i++)
+            {
+                var gear = House.Gears[i];
+                if (!gear.Listens) continue;
+                ref var state = ref States[Id(EntityKind.Gear, i)];
+                bool on = state.State == 1, fed = IsFed(gear.Node);
+                if (!power) (state.State, state.Pitch) = (0, 0);
+                else if (gear.Kind == GearKind.Timer)
+                {
+                    // Pitch is how long it's been counting, or how long it's been on.
+                    if (!on && (fed || state.Pitch > 0) && (state.Pitch += dt) >= gear.Seconds) (state.State, state.Pitch) = (1, 0);
+                    else if (on && (state.Pitch += dt) >= LiveSeconds && !fed) (state.State, state.Pitch) = (0, 0);
+                }
+                else
+                {
+                    bool want = gear.Kind == GearKind.Not ? !fed : gear.Kind == GearKind.Both ? fed && _feeds[gear.Node].All(Sends) : fed;
+                    // The wait keeps anything wired in a circle from going wild.
+                    if (want == on) state.Pitch = 0;
+                    else if ((state.Pitch += dt) >= 0.25f)
+                    {
+                        (state.State, state.Pitch) = (want ? 1 : 0, 0);
+                        if (want && gear.Kind == GearKind.Blackout) Note("The lights went out");
+                    }
+                }
+            }
+
+            void Floor(EntityKind kind, int i, Tile tile, string news)
+            {
+                int state = StateOf(kind, i), now = power && (state & FloorState.Cut) == 0 && IsFed(tile) ? state | FloorState.On : state & ~FloorState.On;
+                if (now == state) return;
+                Set(kind, i, now);
+                if ((now & FloorState.On) != 0) Note(news);
+            }
+            for (int i = 0; i < House.ElectricFloors.Count; i++) Floor(EntityKind.ElectricFloor, i, House.ElectricFloors[i], "Electric floor live");
+            for (int i = 0; i < House.Trapdoors.Count; i++) Floor(EntityKind.Trapdoor, i, House.Trapdoors[i], "Trapdoor opened");
+            for (int i = 0; i < Doors.Count; i++)
+            {
+                if (Doors[i].Kind != EdgeKind.SlamDoor || StateOf(EntityKind.Door, i) == DoorState.Wedged) continue;
+                bool shut = power && IsFed(Node.Of(Doors[i])), isShut = StateOf(EntityKind.Door, i) == DoorState.Shut;
+                if (shut == isShut || shut && IsInDoorway(Doors[i])) continue; // it waits for them to get out of the way
+                Set(EntityKind.Door, i, shut ? DoorState.Shut : DoorState.Open);
+                if (shut) Note("A steel door slammed");
+            }
+        }
+
+        bool IsInDoorway(Edge door)
+        {
+            var off = States[0].Position - door.Center;
+            return Math.Abs(off.Y) < 2 && Math.Abs(door.AlongX ? off.X : off.Z) < 0.6f && Math.Abs(door.AlongX ? off.Z : off.X) < 0.42f;
+        }
+
+        /// <summary>Writes something in the log, unless it's been said just now.</summary>
+        void Note(string text)
+        {
+            if (_quietUntil.TryGetValue(text, out float until) && Time < until) return;
+            _quietUntil[text] = Time + 2;
+            Write(text);
         }
 
         public int Id(EntityKind kind, int index) => _ids[(kind, index)];
@@ -186,6 +316,7 @@ namespace WhileYouWereOut.Rules
         void Step(Vector3 position, float yaw, float pitch, RobberFlags flags, float dt)
         {
             Time += dt;
+            var from = States[0].Position;
 
             if (HasBothHandsFull) flags |= RobberFlags.Carrying;
             States[0] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags };
@@ -210,7 +341,20 @@ namespace WhileYouWereOut.Rules
                     }
             }
             for (int i = 0; i < House.Plates.Count; i++)
-                if (StateOf(EntityKind.Plate, i) == 1 && Time > _liveUntil[i]) Release(i);
+                if ((StateOf(EntityKind.Plate, i) & FloorState.On) != 0 && Time > _liveUntil[i]) Set(EntityKind.Plate, i, StateOf(EntityKind.Plate, i) & ~FloorState.On);
+            for (int i = 0; i < House.Tripwires.Count; i++)
+            {
+                var wire = House.Tripwires[i];
+                int state = StateOf(EntityKind.Tripwire, i);
+                if (state == FloorState.On && Time > _snappedUntil[i]) Set(EntityKind.Tripwire, i, FloorState.Spent);
+                var middle = wire.Tile.Center;
+                float before = wire.AlongX ? from.Z - middle.Z : from.X - middle.X, after = wire.AlongX ? position.Z - middle.Z : position.X - middle.X;
+                if (state != 0 || before > 0 == after > 0 || !wire.Tile.Contains(position) || Math.Abs(position.Y - middle.Y) > TripHeight) continue;
+                Set(EntityKind.Tripwire, i, FloorState.On);
+                _snappedUntil[i] = Time + LiveSeconds;
+                Write("Somebody walked into a tripwire");
+            }
+            RunWires(dt);
 
             if (grounded)
             {
@@ -232,10 +376,13 @@ namespace WhileYouWereOut.Rules
                 Outcome = Outcome.Proved;
         }
 
+        /// <summary>The owner has a key.</summary>
+        public bool IsLocked(int door) => !Proving && StateOf(EntityKind.Door, door) == DoorState.Locked;
+
         public bool TryUseDoor(int door)
         {
-            if (Over || !InReach(EntityKind.Door, door)) return false;
-            bool open = StateOf(EntityKind.Door, door) == 0;
+            if (Over || !InReach(EntityKind.Door, door) || IsLocked(door) || Doors[door].Kind == EdgeKind.SlamDoor) return false;
+            bool open = StateOf(EntityKind.Door, door) != DoorState.Open;
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
             Did?.Invoke($"door {door}");
@@ -248,6 +395,87 @@ namespace WhileYouWereOut.Rules
             Set(EntityKind.Window, window, 1);
             Write("Window broken");
             Did?.Invoke($"window {window}");
+            return true;
+        }
+
+        /// <summary>Works a switch, or the breaker box.</summary>
+        public bool TryFlip(int gear)
+        {
+            if (Over || !House.Gears[gear].ByHand || !InReach(EntityKind.Gear, gear)) return false;
+            int now = 1 - StateOf(EntityKind.Gear, gear);
+            Set(EntityKind.Gear, gear, now);
+            if (gear == _breaker) Note(now == 1 ? "The power went out" : "The power came back on");
+            Did?.Invoke($"flip {gear}");
+            return true;
+        }
+
+        public bool CanCut(EntityKind kind, int index) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Cutters) > 0 && Has(kind, index) && InReach(kind, index) &&
+            (kind == EntityKind.Tripwire ? StateOf(kind, index) == 0 : (kind == EntityKind.Plate || kind == EntityKind.ElectricFloor || kind == EntityKind.Trapdoor) && (StateOf(kind, index) & FloorState.Cut) == 0);
+
+        /// <summary>Takes something on the floor out of the wiring for good. Cutting into a live floor is the last thing anyone does.</summary>
+        public bool TryCut(EntityKind kind, int index)
+        {
+            if (!CanCut(kind, index) || !UseUp(Toolbelt.Cutters)) return false;
+            bool live = kind == EntityKind.ElectricFloor && StateOf(kind, index) == FloorState.On;
+            Set(kind, index, StateOf(kind, index) | FloorState.Cut);
+            Did?.Invoke($"cut {(int)kind} {index}");
+            if (live) Die("Electrocuted", "Electric floor hit someone");
+            else RunWires(0);
+            return true;
+        }
+
+        public bool CanPick(int door) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Picks) > 0 && IsLocked(door) && InReach(EntityKind.Door, door);
+
+        public bool TryPick(int door)
+        {
+            if (!CanPick(door) || !UseUp(Toolbelt.Picks)) return false;
+            Set(EntityKind.Door, door, DoorState.Shut);
+            Did?.Invoke($"pick {door}");
+            return true;
+        }
+
+        public bool CanWedge(int door) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Doorstop) > 0 && Doors[door].Kind == EdgeKind.SlamDoor && StateOf(EntityKind.Door, door) == DoorState.Open && InReach(EntityKind.Door, door);
+
+        public bool TryWedge(int door)
+        {
+            if (!CanWedge(door) || !UseUp(Toolbelt.Doorstop)) return false;
+            Set(EntityKind.Door, door, DoorState.Wedged);
+            Did?.Invoke($"wedge {door}");
+            return true;
+        }
+
+        public bool IsPlanked(EntityKind kind, int index) => (StateOf(kind, index) & FloorState.Planked) != 0;
+
+        static bool IsHole(EntityKind kind) => kind == EntityKind.Pit || kind == EntityKind.Trapdoor;
+
+        public bool CanPlank(EntityKind kind, int index) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Plank) > 0 && IsHole(kind) && Has(kind, index) && !IsPlanked(kind, index) && InReach(kind, index);
+
+        public bool TryPlank(EntityKind kind, int index)
+        {
+            if (!CanPlank(kind, index) || !UseUp(Toolbelt.Plank)) return false;
+            Set(kind, index, StateOf(kind, index) | FloorState.Planked);
+            Did?.Invoke($"plank {(int)kind} {index}");
+            return true;
+        }
+
+        /// <summary>You can't pick up what you're standing on.</summary>
+        public bool CanLift(EntityKind kind, int index)
+        {
+            if (Over || !CanSwing || !IsHole(kind) || !Has(kind, index) || !IsPlanked(kind, index) || !InReach(kind, index)) return false;
+            var off = States[0].Position - States[Id(kind, index)].Position;
+            return Math.Max(Math.Abs(off.X), Math.Abs(off.Z)) > 0.65f;
+        }
+
+        public bool TryLift(EntityKind kind, int index)
+        {
+            if (!CanLift(kind, index)) return false;
+            Set(kind, index, StateOf(kind, index) & ~FloorState.Planked);
+            Toolbelt.Add(Tools, Toolbelt.Plank, 1);
+            Did?.Invoke($"lift {(int)kind} {index}");
             return true;
         }
 
@@ -272,6 +500,7 @@ namespace WhileYouWereOut.Rules
             {
                 Press(index);
                 _liveUntil[index] = Time + LiveSeconds;
+                RunWires(0);
             }
             else if (hits && StateOf(kind, index) == 0)
             {
@@ -303,7 +532,7 @@ namespace WhileYouWereOut.Rules
                 var off = p - edge.Center;
                 return off.Y > -0.1f && off.Y < HouseLayout.StoryHeight && Math.Abs(edge.AlongX ? off.X : off.Z) < 0.45f + wide / 2 && Math.Abs(edge.AlongX ? off.Z : off.X) < 0.25f;
             }
-            bool hung = House.HasAlarmPanel && IsOn(House.AlarmPanel, 0.2f) || House.Cameras.Any(c => IsOn(c.Mount, 0.1f)) ||
+            bool hung = House.Gears.Any(g => IsOn(g.Mount, 0.3f)) || House.HasAlarmPanel && IsOn(House.AlarmPanel, 0.2f) || House.Cameras.Any(c => IsOn(c.Mount, 0.1f)) ||
                 House.Furniture.Any(f => Catalog.Find(f.Id) is { OnWall: true } && IsOn(f.Position, f.Box.X));
             for (int i = 0; i < House.Loot.Count && !hung; i++)
                 hung = House.Loot[i].OnWall && StateOf(EntityKind.Loot, i) == LootState.Loose && IsOn(States[Id(EntityKind.Loot, i)].Position, House.Loot[i].Box.X);
@@ -311,7 +540,7 @@ namespace WhileYouWereOut.Rules
         }
 
         public bool CanSaw(int wall) =>
-            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Saw) > 0 && StateOf(EntityKind.Wall, wall) == 0 && InReach(EntityKind.Wall, wall) && WhyNotSaw(wall) == null;
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Saw) > 0 && StateOf(EntityKind.Wall, wall) == 0 && InReach(EntityKind.Wall, wall) && Walls[wall].Kind != EdgeKind.SteelWall && WhyNotSaw(wall) == null;
 
         /// <summary>Opens up a wall, which takes the saw with it.</summary>
         public bool TrySaw(int wall)
@@ -472,29 +701,10 @@ namespace WhileYouWereOut.Rules
 
         void Press(int plate)
         {
-            if (StateOf(EntityKind.Plate, plate) == 1) return;
-            Set(EntityKind.Plate, plate, 1);
-            bool any = false;
-            foreach (var wire in House.Wires)
-            {
-                int trap = House.ElectricFloors.IndexOf(wire.Trap);
-                if (trap < 0 || !wire.Plate.Equals(House.Plates[plate])) continue;
-                Set(EntityKind.ElectricFloor, trap, 1);
-                any = true;
-            }
-            Write("Pressure plate stepped on" + (any ? ". Electric floor live" : ""));
-        }
-
-        void Release(int plate)
-        {
-            Set(EntityKind.Plate, plate, 0);
-            foreach (var wire in House.Wires.Where(w => w.Plate.Equals(House.Plates[plate])))
-            {
-                // Another plate may still be holding it on.
-                int trap = House.ElectricFloors.IndexOf(wire.Trap);
-                if (trap >= 0 && !House.Wires.Any(w => w.Trap.Equals(wire.Trap) && House.Plates.IndexOf(w.Plate) is int p && p >= 0 && StateOf(EntityKind.Plate, p) == 1))
-                    Set(EntityKind.ElectricFloor, trap, 0);
-            }
+            int state = StateOf(EntityKind.Plate, plate);
+            if ((state & FloorState.On) != 0) return;
+            Set(EntityKind.Plate, plate, state | FloorState.On);
+            Write("Pressure plate stepped on");
         }
 
         void Die(string cause, string log)

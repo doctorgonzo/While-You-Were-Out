@@ -7,14 +7,14 @@ namespace WhileYouWereOut.Rules
     /// <summary>Something a burglar can bring along. Each one is good for a single use.</summary>
     public sealed class Tool
     {
-        public readonly string Id, Name, Blurb;
+        public readonly string Id, Name, Blurb, One, Many; // "a brick", "bricks"
         public readonly int Price, Room;
 
         /// <summary>How the cameras can tell it's in hand.</summary>
         public readonly RobberFlags Flag;
 
-        public Tool(string id, string name, string blurb, int price, int room, RobberFlags flag) =>
-            (Id, Name, Blurb, Price, Room, Flag) = (id, name, blurb, price, room, flag);
+        public Tool(string id, string name, string blurb, int price, int room, RobberFlags flag, string one, string many) =>
+            (Id, Name, Blurb, Price, Room, Flag, One, Many) = (id, name, blurb, price, room, flag, one, many);
     }
 
 #pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
@@ -24,13 +24,17 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Toolbelt
     {
-        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw";
+        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop";
         public const int Room = 6, MostOwned = 20; // of each, on the bench
 
         public static readonly Tool[] All =
         {
-            new Tool(Brick, "Brick", "Throw it at windows, cameras or plates", 25, 1, RobberFlags.Brick),
-            new Tool(Saw, "Saw", "Cuts through one inside wall", 200, 2, RobberFlags.Saw),
+            new Tool(Brick, "Brick", "Throw it at windows, cameras or plates", 25, 1, RobberFlags.Brick, "a brick", "bricks"),
+            new Tool(Saw, "Saw", "Cuts through one inside wall", 200, 2, RobberFlags.Saw, "a saw", "saws"),
+            new Tool(Cutters, "Wire cutters", "One snip. Not on anything that's live", 60, 1, RobberFlags.Cutters, "a pair of wire cutters", "pairs of wire cutters"),
+            new Tool(Plank, "Plank", "Crosses a pit. You can pick it up again", 150, 3, RobberFlags.Plank, "a plank", "planks"),
+            new Tool(Picks, "Lock picks", "Opens a locked door, quietly", 100, 1, RobberFlags.Picks, "a set of lock picks", "sets of lock picks"),
+            new Tool(Doorstop, "Doorstop", "Keeps a slamming door from slamming", 40, 1, RobberFlags.Doorstop, "a doorstop", "doorstops"),
         };
 
         public static Tool Find(string id) => All.FirstOrDefault(t => t.Id == id);
@@ -62,8 +66,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>As "2 bricks and a saw", or null for nothing.</summary>
         public static string Describe(Dictionary<string, int> tools)
         {
-            var parts = All.Where(t => Count(tools, t.Id) > 0).Select(t => tools[t.Id] == 1 ? "a " + t.Name.ToLowerInvariant() : $"{tools[t.Id]} {t.Name.ToLowerInvariant()}s").ToList();
-            return parts.Count == 0 ? null : string.Join(" and ", parts);
+            var parts = All.Where(t => Count(tools, t.Id) > 0).Select(t => tools[t.Id] == 1 ? t.One : $"{tools[t.Id]} {t.Many}").ToList();
+            return parts.Count == 0 ? null : parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
         }
     }
 }

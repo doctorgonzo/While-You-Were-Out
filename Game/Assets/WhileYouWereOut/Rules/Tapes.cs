@@ -116,7 +116,7 @@ namespace WhileYouWereOut.Rules
         {
             var frames = Tapes[c].Frames;
             var before = frames.Count > 0 ? frames[frames.Count - 1] : null;
-            var frame = new Tape.Frame { Time = _job.Time, Signal = _job.StateOf(EntityKind.Camera, c) == 0 };
+            var frame = new Tape.Frame { Time = _job.Time, Signal = _job.StateOf(EntityKind.Camera, c) == 0 && _job.Powered };
             for (int id = 0; id < _job.States.Length && frame.Signal; id++)
             {
                 var state = _job.States[id];
@@ -144,6 +144,8 @@ namespace WhileYouWereOut.Rules
                     if (state.State == LootState.Held) return Sees(camera, 0);
                     // Loot that vanished is noticed by whoever was watching the spot.
                     return Sees(camera, state.Position + Vector3.UnitY * 0.1f);
+                case EntityKind.Gear when _job.House.Gears[_job.Entities[id].Index].Kind == GearKind.Blackout:
+                    return true; // nobody misses the lights going out
                 default:
                     return Sees(camera, state.Position);
             }

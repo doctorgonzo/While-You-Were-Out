@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EdgeKind { Wall, Doorway, FrontDoor, Window, Door }
+    public enum EdgeKind { Wall, Doorway, FrontDoor, Window, Door, LockedDoor, SlamDoor, SteelWall }
 
     /// <summary>
     /// One wall-sized piece on a grid line. AlongX pieces run from (X, Z) to (X + 1, Z);
@@ -34,6 +34,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>The tiles on its two sides; Front is the one its normal points at.</summary>
         public Tile Front => new Tile(X, Z, Y);
         public Tile Back => AlongX ? new Tile(X, Z - 1, Y) : new Tile(X - 1, Z, Y);
+
+        /// <summary>Steel looks the same as any other wall until somebody puts a saw to it.</summary>
+        public bool IsWall => Kind == EdgeKind.Wall || Kind == EdgeKind.SteelWall;
+        public bool IsDoor => Kind == EdgeKind.FrontDoor || Kind == EdgeKind.Door || Kind == EdgeKind.LockedDoor || Kind == EdgeKind.SlamDoor;
 
         public bool SamePlace(Edge other) => X == other.X && Z == other.Z && Y == other.Y && AlongX == other.AlongX;
     }
@@ -88,13 +92,6 @@ namespace WhileYouWereOut.Rules
         }
 
         public Vector3 Center => Foot.Center + new Vector3(StepX, 0, StepZ) * ((Length - 1) / 2f);
-    }
-
-    /// <summary>Connects a pressure plate to a trap. Stepping on one sets off the other.</summary>
-    public readonly struct Wire
-    {
-        public readonly Tile Plate, Trap;
-        public Wire(Tile plate, Tile trap) { Plate = plate; Trap = trap; }
     }
 
     /// <summary>Small fits a pocket, Medium takes the off hand, Big takes both hands.</summary>
@@ -168,6 +165,9 @@ namespace WhileYouWereOut.Rules
         public readonly List<Tile> Pits = new List<Tile>(); // deadly on the ground floor, just holes above it
         public readonly List<Tile> Plates = new List<Tile>();
         public readonly List<Tile> ElectricFloors = new List<Tile>();
+        public readonly List<Tile> Trapdoors = new List<Tile>(); // each is in Floors as well
+        public readonly List<Tripwire> Tripwires = new List<Tripwire>();
+        public readonly List<Gear> Gears = new List<Gear>();
         public readonly List<Wire> Wires = new List<Wire>();
         public readonly List<Edge> Edges = new List<Edge>();
         public readonly List<Fence> Fences = new List<Fence>();
@@ -238,6 +238,22 @@ namespace WhileYouWereOut.Rules
             int along = e.AlongX ? e.X : e.Z, across = e.AlongX ? e.Z : e.X;
             if (e.Y != 0 || along < -Yard || along >= LotSize + Yard || across < -Yard || across > LotSize + Yard) return false;
             return across <= 0 || across >= LotSize || along < 0 || along >= LotSize;
+        }
+
+        /// <summary>True if there's anything in it, apart from the lights, that somebody at the breaker box could turn off.</summary>
+        public bool UsesPower => ElectricFloors.Count + Trapdoors.Count > 0 || Gears.Any(g => g.Kind != GearKind.Breaker) ||
+            Edges.Any(e => e.Kind == EdgeKind.SlamDoor) || Cameras.Any(c => c.Smashable);
+
+        /// <summary>Everything there is to join a wire to, and which ends of one it can take.</summary>
+        public Dictionary<Node, (bool sends, bool listens)> Nodes()
+        {
+            var nodes = new Dictionary<Node, (bool, bool)>();
+            foreach (var t in Plates) nodes[t] = (true, false);
+            foreach (var t in Tripwires) nodes[t.Tile] = (true, false);
+            foreach (var t in ElectricFloors.Concat(Trapdoors)) nodes[t] = (false, true);
+            foreach (var e in Edges.Where(e => e.Kind == EdgeKind.SlamDoor)) nodes[Node.Of(e)] = (false, true);
+            foreach (var g in Gears.Where(g => g.Sends || g.Listens)) nodes[g.Node] = (g.Sends, g.Listens);
+            return nodes;
         }
 
         public bool IsInside(Vector3 p) => Rooms.Contains(Tile.At(p));

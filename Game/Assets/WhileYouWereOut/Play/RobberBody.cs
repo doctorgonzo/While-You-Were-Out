@@ -114,9 +114,43 @@ namespace WhileYouWereOut.Play
             var model = ModelSet.Current.Find(id);
             var tool = model
                 ? Instantiate(model, hand)
-                : Look.Box(id, hand, Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red, Layers.Robber, collides: false);
+                : StandInTool(id, hand);
             tool.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             foreach (var part in tool.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
+            return tool;
+        }
+
+        /// <summary>A few boxes in about the right shape, until there's a model.</summary>
+        static GameObject StandInTool(string id, Transform hand)
+        {
+            var tool = new GameObject(id);
+            tool.transform.SetParent(hand, false);
+            var steel = new Color(0.55f, 0.57f, 0.6f);
+            void Part(Vector3 at, Vector3 size, Color color, float lean = 0) =>
+                Look.Box("Part", tool.transform, at, size, color, Layers.Robber, collides: false).transform.localRotation = Quaternion.Euler(0, 0, lean);
+            switch (id)
+            {
+                case Toolbelt.Cutters:
+                    foreach (int x in new[] { -1, 1 })
+                    {
+                        Part(new Vector3(x * 0.03f, 0, 0), new Vector3(0.024f, 0.16f, 0.024f), new Color(0.8f, 0.15f, 0.1f), x * -10);
+                        Part(new Vector3(x * -0.01f, 0.12f, 0), new Vector3(0.02f, 0.08f, 0.014f), steel, x * 12);
+                    }
+                    break;
+                case Toolbelt.Plank:
+                    Part(new Vector3(0, 0.1f, 0), new Vector3(0.18f, 1.2f, 0.035f), new Color(0.68f, 0.5f, 0.3f));
+                    break;
+                case Toolbelt.Picks:
+                    Part(new Vector3(0, -0.02f, 0), new Vector3(0.07f, 0.1f, 0.02f), new Color(0.2f, 0.14f, 0.1f));
+                    for (int i = -1; i <= 1; i++) Part(new Vector3(i * 0.022f, 0.08f, 0), new Vector3(0.007f, 0.12f - i * 0.02f, 0.005f), steel, i * -8);
+                    break;
+                case Toolbelt.Doorstop:
+                    for (int i = 0; i < 4; i++) Part(new Vector3(0, i * 0.035f - 0.05f, 0), new Vector3(0.07f, 0.036f, 0.07f - i * 0.016f), new Color(0.75f, 0.35f, 0.12f));
+                    break;
+                default:
+                    Part(Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red);
+                    break;
+            }
             return tool;
         }
 

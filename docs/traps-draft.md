@@ -1,6 +1,6 @@
-# Traps and tools for 0.5: a draft to pick from
+# Traps and tools for 0.5
 
-**Nothing here is decided.** Cross out, rename and add. The rule I held to: every trap has an answer, every answer
+The rule I held to: every trap has an answer, every answer
 costs money, and a careful person with nothing but a crowbar can sometimes get by on nerve.
 
 In the game already: pits, electric floors, pressure plates, wires, cameras, the alarm panel, bricks, saws, the crowbar.
@@ -46,8 +46,11 @@ These are what turn traps into houses nobody else would have built.
 | **Gas mask** | A minute of air | $250 | 2 | Yes |
 | **Drugged steak** | For the dog | $75 | 1 | With the dog |
 
-## What I need from you
+## Where it stands
 
-1. Which ones you hate, and what's missing.
-2. Guns or no guns. I'd say no: pianos and paint cans are funnier, and this is a game about being clever.
-3. The dog, now or after 1.0. I'd say after. It's the most work of anything here.
+Decided: no guns, and the dog waits until after 1.0. The rest of the list is being built.
+
+- **Built:** 1 to 5, 10, all the thinking parts, wire cutters, the plank, lock picks and the doorstop. "Either" turned out not to need a
+  box, because anything with two wires going to it already goes off for either one.
+- **Next:** the piano, the paint cans, gas with its mask, and the motion sensor.
+- Wire cutters are $60, not $150, and the plank is $150, not $300. Most tools are used up in one go, so they can't cost that much.

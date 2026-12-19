@@ -82,6 +82,7 @@ namespace WhileYouWereOut.Rules
             h.Lights.Add(new Vector3(5.5f, 2.4f, 10.5f));
             h.Lights.Add(new Vector3(10.8f, 2.4f, 11.6f));
 
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(11, 12), 2)); // back by the vault
             FenceIn(h);
             h.Settle();
             return h;

@@ -152,12 +152,12 @@ My pick comes first. None of these is settled until you say so.
 
 **Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
+There are no guns, and nobody's home: a guard dog may come after 1.0. The traps and tools are in
+[the list](traps-draft.md) (0.5).
 
 | Before | Question | Options |
 | --- | --- | --- |
 | 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
-| 0.5 | The final trap and tool list | I'll draft it, you pick |
-| 0.5 | Who lives there? | **Nobody in 1.0**, or a dog, or a family |
 | 0.6 | When does the police clock start? | **When the alarm trips**, or when you pull up |
 | 0.6 | What does getting busted cost? | Your belt, your loot and a fine, or the same as dying |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |

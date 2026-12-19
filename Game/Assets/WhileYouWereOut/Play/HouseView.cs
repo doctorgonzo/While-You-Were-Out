@@ -41,6 +41,9 @@ namespace WhileYouWereOut.Play
             public TvScreen Tv;
             public Transform Hinge;
             public Quaternion Shut, Open; // for a safe's door
+            public Transform Panel; // a steel door's, which comes down from the top
+            public Transform[] Leaves; // a trapdoor's
+            public GameObject Extra; // whatever a burglar has left there
             public Collider[] Colliders;
         }
 
@@ -62,6 +65,10 @@ namespace WhileYouWereOut.Play
         float _cashLeft; // seconds until the burglar has grabbed it
         Text _logText;
         readonly Dictionary<Transform, Quaternion> _hinges = new Dictionary<Transform, Quaternion>();
+
+        readonly Dictionary<Transform, float> _panels = new Dictionary<Transform, float>();
+        bool _lightsOut;
+        static readonly Color SteelColor = new Color(0.5f, 0.53f, 0.56f);
 
         // While building, only one story and the one under it are made, without ceilings or lamps.
         int _story = -1;
@@ -92,6 +99,7 @@ namespace WhileYouWereOut.Play
             view._parent = view._inside;
             view.BuildFurniture();
             view.BuildAlarmPanel();
+            if (!view.Building) view.BuildWires();
             for (int id = 0; id < breakIn.Entities.Length; id++)
                 view._items[id] = view.BuildItem(id, breakIn);
             view._parent = view.transform;
@@ -146,7 +154,7 @@ namespace WhileYouWereOut.Play
                 for (int z = 0; z < door.Z; z++) clear &= !h.Rooms.Contains(new Tile(door.X, z));
                 if (clear) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, new Color(0.4f, 0.4f, 0.4f), 0f);
                 // On the wall beside the door, whichever side has one.
-                bool Wall(int step) => h.Edges.Any(e => e.Kind == EdgeKind.Wall && e.SamePlace(
+                bool Wall(int step) => h.Edges.Any(e => e.IsWall && e.SamePlace(
                     new Edge(door.X + (door.AlongX ? step : 0), door.Z + (door.AlongX ? 0 : step), door.AlongX, EdgeKind.Wall)));
                 var beside = (door.AlongX ? Vector3.right : Vector3.forward) * (Wall(1) || !Wall(-1) ? 0.9f : -0.9f);
                 var warm = new Color(1f, 0.85f, 0.6f);
@@ -228,7 +236,7 @@ namespace WhileYouWereOut.Play
                 lamp.enabled = dark;
                 lamp.shadows = near ? LightShadows.Soft : LightShadows.None;
             }
-            foreach (var lamp in _roomLamps) lamp.enabled = dark && near;
+            foreach (var lamp in _roomLamps) lamp.enabled = dark && near && !_lightsOut;
         }
 
         /// <summary>Everything loose in the house, which can't be made out from far away.</summary>
@@ -440,7 +448,7 @@ namespace WhileYouWereOut.Play
 
         void BuildFloors()
         {
-            foreach (var tile in _house.Floors.Where(t => Shown(t.Y)))
+            foreach (var tile in _house.Floors.Where(t => Shown(t.Y) && !_house.Trapdoors.Contains(t)))
             {
                 var c = tile.Center.ToUnity();
                 bool dark = (tile.X + tile.Z) % 2 == 0; // makes the grid visible
@@ -449,7 +457,8 @@ namespace WhileYouWereOut.Play
                 else Dress(box, Model("floor_plain"), transform, c, dark ? FloorColor : FloorColor * 1.12f);
             }
 
-            foreach (var pit in _house.Pits.Where(p => p.Y == 0 && Shown(0)))
+            var pits = new HashSet<Tile>(_house.Pits.Concat(_house.Trapdoors).Where(p => p.Y == 0 && Shown(0)));
+            foreach (var pit in pits)
             {
                 var c = pit.Center.ToUnity();
                 var earth = new Color(0.12f, 0.1f, 0.09f);
@@ -458,7 +467,7 @@ namespace WhileYouWereOut.Play
                 foreach (var side in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
                 {
                     var next = new Tile(Mathf.FloorToInt(c.x + side.x), Mathf.FloorToInt(c.z + side.z));
-                    if (_house.Pits.Contains(next)) continue;
+                    if (pits.Contains(next)) continue;
                     var size = new Vector3(side.x != 0 ? 0.1f : 1, PitDepth - Slab, side.z != 0 ? 0.1f : 1);
                     var wall = Look.Box("Pit side", transform, c + side * 0.55f + Vector3.down * (PitDepth + Slab) / 2, size, earth);
                     var face = Root("Pit face", c + side * 0.5f + Vector3.down * Slab, Quaternion.LookRotation(-side).eulerAngles.y);
@@ -520,11 +529,11 @@ namespace WhileYouWereOut.Play
             foreach (var edge in _house.Edges.Where(e => Shown(e.Y)))
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
-                if (edge.Kind == EdgeKind.Wall) _walls[(edge.X, edge.Z, edge.Y, edge.AlongX)] = piece;
+                if (edge.IsWall) _walls[(edge.X, edge.Z, edge.Y, edge.AlongX)] = piece;
                 // Outside walls are plain on the inside, and turned so the siding or brick faces out.
                 bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
                 var model = !outside || _house.Walls == WallStyle.Plain ? null :
-                    Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.Kind == EdgeKind.Wall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
+                    Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.IsWall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
                 var face = piece;
                 if (model && front)
                 {
@@ -532,7 +541,7 @@ namespace WhileYouWereOut.Play
                     face.SetParent(piece, false);
                     face.localRotation = Quaternion.Euler(0, 180, 0);
                 }
-                if (!model) model = Model(edge.Kind == EdgeKind.Wall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
+                if (!model) model = Model(edge.IsWall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
                 if (model) AddModel(model, face, Vector3.zero, WallColor, edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
@@ -541,7 +550,7 @@ namespace WhileYouWereOut.Play
                 }
 
                 float side = (1 - OpeningWidth) / 2, sideX = (1 - side) / 2;
-                if (edge.Kind == EdgeKind.Wall)
+                if (edge.IsWall)
                 {
                     Part("Wall", 0, 0, Story, 1, WallColor);
                     continue;
@@ -750,7 +759,7 @@ namespace WhileYouWereOut.Play
                 return item;
             }
             var root = new GameObject(info.Kind + " " + info.Index);
-            bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor;
+            bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Gear;
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
@@ -786,6 +795,11 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Door:
                     var doorEdge = breakIn.Doors[info.Index];
                     Place(root.transform, doorEdge);
+                    if (doorEdge.Kind == EdgeKind.SlamDoor)
+                    {
+                        BuildSteelDoor(item);
+                        break;
+                    }
                     root.transform.localRotation *= Quaternion.Euler(0, 180, 0); // opens against the near wall, not across the hall
                     // Hinged on the +X side, like the model.
                     var hinge = new GameObject("Hinge").transform;
@@ -796,6 +810,12 @@ namespace WhileYouWereOut.Play
                     var doorway = Model("doorway_plain");
                     var doorModel = doorway ? doorway.transform.Find("door_plain") : null;
                     if (doorModel) Dress(leaf, doorModel.gameObject, hinge, Vector3.zero, doorColor);
+                    if (doorEdge.Kind == EdgeKind.LockedDoor)
+                        foreach (int z in new[] { -1, 1 })
+                        {
+                            Look.Box("Deadbolt", hinge, new Vector3(-OpeningWidth + 0.08f, 1.22f, z * 0.035f), new Vector3(0.09f, 0.13f, 0.03f), new Color(0.85f, 0.65f, 0.2f), collides: false);
+                            Look.Box("Keyhole", hinge, new Vector3(-OpeningWidth + 0.08f, 1.22f, z * 0.052f), new Vector3(0.018f, 0.05f, 0.004f), Color.black, collides: false);
+                        }
                     item.Hinge = hinge;
                     _hinges[hinge] = Quaternion.identity;
                     break;
@@ -833,7 +853,6 @@ namespace WhileYouWereOut.Play
                         Look.Box("Plate", root.transform, Vector3.up * 0.01f, new Vector3(0.7f, 0.02f, 0.7f),
                             new Color(0.3f, 0.27f, 0.24f), 0, collides: false).GetComponent<Renderer>(),
                     };
-                    if (!Building) BuildWires(_house.Plates[info.Index]);
                     break;
 
                 case EntityKind.ElectricFloor:
@@ -849,6 +868,22 @@ namespace WhileYouWereOut.Play
                     else item.Glowing = Enumerable.Range(0, 5).Select(i => Look.Box("Strip", root.transform,
                         new Vector3(0, 0.008f, i * 0.18f - 0.36f), new Vector3(0.96f, 0.016f, 0.06f),
                         new Color(0.34f, 0.36f, 0.38f), 0, collides: false).GetComponent<Renderer>()).ToArray();
+                    break;
+
+                case EntityKind.Tripwire:
+                    BuildTripwire(item, _house.Tripwires[info.Index]);
+                    break;
+
+                case EntityKind.Trapdoor:
+                    BuildTrapdoor(item, _house.Trapdoors[info.Index]);
+                    break;
+
+                case EntityKind.Pit:
+                    root.transform.localPosition = _house.Pits[info.Index].Center.ToUnity();
+                    break;
+
+                case EntityKind.Gear:
+                    BuildGear(item, _house.Gears[info.Index]);
                     break;
 
                 case EntityKind.Camera:
@@ -896,14 +931,137 @@ namespace WhileYouWereOut.Play
             t.localScale = new Vector3(1, HeightOn(edge.Y), 1);
         }
 
-        /// <summary>A thin cable along the floor, so a careful burglar can work out what a plate does.</summary>
-        void BuildWires(Tile plate)
+        /// <summary>Frames of steel either side, and a panel that drops. It's squashed up at the top while it's open.</summary>
+        void BuildSteelDoor(Item item)
         {
-            foreach (var wire in _house.Wires.Where(w => w.Plate.Equals(plate)))
+            foreach (int x in new[] { -1, 1 })
+                Look.Box("Rail", item.Body, new Vector3(x * (OpeningWidth / 2 - 0.02f), DoorTop / 2, 0), new Vector3(0.05f, DoorTop, Wall + 0.04f), SteelColor, Layers.Touchable, collides: false);
+            Look.Box("Housing", item.Body, new Vector3(0, DoorTop + 0.07f, 0), new Vector3(OpeningWidth + 0.16f, 0.16f, Wall + 0.1f), SteelColor * 0.8f, collides: false);
+            item.Panel = new GameObject("Panel").transform;
+            item.Panel.SetParent(item.Body, false);
+            item.Panel.localPosition = Vector3.up * DoorTop;
+            Look.Box("Steel", item.Panel, new Vector3(0, -DoorTop / 2, 0), new Vector3(OpeningWidth, DoorTop, 0.06f), SteelColor);
+            for (int i = 1; i < 6; i++) Look.Box("Rib", item.Panel, new Vector3(0, -DoorTop * i / 6, 0), new Vector3(OpeningWidth, 0.03f, 0.08f), SteelColor * 0.7f, collides: false);
+            _panels[item.Panel] = PanelUp;
+            item.Panel.localScale = new Vector3(1, PanelUp, 1);
+        }
+
+        const float PanelUp = 0.03f;
+
+        void BuildTripwire(Item item, Tripwire wire)
+        {
+            item.Body.localPosition = wire.Tile.Center.ToUnity();
+            item.Body.localRotation = Quaternion.Euler(0, wire.AlongX ? 0 : 90, 0);
+            var peg = new Color(0.25f, 0.22f, 0.2f);
+            foreach (int x in new[] { -1, 1 }) Look.Box("Peg", item.Body, new Vector3(x * 0.38f, 0.07f, 0), new Vector3(0.025f, 0.14f, 0.025f), peg, collides: false);
+            item.Whole = Look.Box("Wire", item.Body, new Vector3(0, 0.12f, 0), new Vector3(0.76f, Building ? 0.03f : 0.005f, Building ? 0.03f : 0.005f), Building ? Color.red : new Color(0.55f, 0.55f, 0.55f), collides: false);
+            item.Broken = new GameObject("Snapped");
+            item.Broken.transform.SetParent(item.Body, false);
+            foreach (int x in new[] { -1, 1 })
+                Look.Box("End", item.Broken.transform, new Vector3(x * 0.25f, 0.006f, x * 0.06f), new Vector3(0.3f, 0.005f, 0.005f), new Color(0.55f, 0.55f, 0.55f), collides: false).transform.localRotation = Quaternion.Euler(0, 24, 0);
+        }
+
+        /// <summary>Two flaps that drop, with a seam that shows if you're looking for it.</summary>
+        void BuildTrapdoor(Item item, Tile tile)
+        {
+            item.Body.localPosition = tile.Center.ToUnity();
+            var color = Building ? new Color(0.62f, 0.3f, 0.2f) : FloorColor * ((tile.X + tile.Z) % 2 == 0 ? 0.94f : 1.04f);
+            item.Leaves = new[] { -1, 1 }.Select(x =>
             {
-                // Along Z from the plate, then along X to the trap.
-                var from = plate.Center.ToUnity();
-                var to = wire.Trap.Center.ToUnity();
+                var leaf = new GameObject("Leaf").transform;
+                leaf.SetParent(item.Body, false);
+                leaf.localPosition = new Vector3(x * 0.5f, 0, 0);
+                Look.Box("Flap", leaf, new Vector3(x * -0.249f, -0.03f, 0), new Vector3(0.49f, 0.06f, 0.988f), color, collides: false);
+                _hinges[leaf] = Quaternion.identity;
+                return leaf;
+            }).ToArray();
+            if (!Building && Model("floor_plain"))
+            {
+                // Shut, it's the same floor as everywhere else, with a hairline down the middle.
+                item.Whole = new GameObject("Shut");
+                item.Whole.transform.SetParent(item.Body, false);
+                AddModel(Model("floor_plain"), item.Whole.transform, Vector3.zero, FloorColor);
+                Look.Box("Seam", item.Whole.transform, Vector3.up * 0.001f, new Vector3(0.006f, 0.002f, 1), Color.black, collides: false);
+            }
+            item.Colliders = new[] { item.Body.gameObject.AddComponent<BoxCollider>() };
+            ((BoxCollider)item.Colliders[0]).center = Vector3.down * Slab / 2;
+            ((BoxCollider)item.Colliders[0]).size = new Vector3(1, Slab, 1);
+            item.Body.gameObject.layer = Layers.Solid;
+        }
+
+        void BuildGear(Item item, Gear gear)
+        {
+            item.Body.SetLocalPositionAndRotation(gear.Mount.ToUnity(), Quaternion.Euler(0, gear.Yaw, 0));
+            bool big = gear.Kind == GearKind.Breaker;
+            var size = big ? new Vector3(0.4f, 0.55f, 0.12f) : new Vector3(0.24f, 0.3f, 0.07f);
+            string name = "gear_" + gear.Kind.ToString().ToLowerInvariant();
+            if (!AddProp(name, item.Body, Layers.Touchable))
+            {
+                Look.Box(name, item.Body, Vector3.forward * size.z / 2, size, gear.ByHand ? SteelColor : new Color(0.3f, 0.34f, 0.3f), Layers.Touchable);
+                string word = gear.Kind == GearKind.Blackout ? "Lights" : gear.Kind == GearKind.Breaker ? "Power" : gear.Kind.ToString();
+                StreetSign.Write(item.Body, word, size.z + 0.002f, size.x * 0.86f, big ? 0.06f : 0.05f, Color.white, (Vector3.forward, size.y * 0.36f));
+            }
+            if (gear.Kind == GearKind.Timer)
+                for (int i = 0; i < gear.Seconds; i++) // a mark for each second, in rows of ten
+                    Look.Box("Second", item.Body, new Vector3(0.09f - i % 10 * 0.02f, 0.04f - i / 10 * 0.035f, size.z + 0.002f), new Vector3(0.01f, 0.024f, 0.004f), Color.white, collides: false);
+            if (gear.ByHand)
+            {
+                item.Hinge = new GameObject("Lever").transform;
+                item.Hinge.SetParent(item.Body, false);
+                item.Hinge.localPosition = new Vector3(0, -0.03f, size.z);
+                Look.Box("Lever", item.Hinge, new Vector3(0, 0, 0.04f), new Vector3(0.035f, 0.035f, 0.1f), new Color(0.75f, 0.12f, 0.1f), collides: false);
+                _hinges[item.Hinge] = Quaternion.identity;
+            }
+            item.Glowing = new[] { Look.Box("Lamp", item.Body, new Vector3(0, -size.y * 0.36f, size.z), new Vector3(0.035f, 0.035f, 0.02f), Color.black, collides: false).GetComponent<Renderer>() };
+        }
+
+        static readonly Color LampOn = new Color(0.3f, 1f, 0.35f), LampOff = new Color(0.16f, 0.05f, 0.04f);
+
+        void ShowGear(Item item, int state)
+        {
+            var gear = _house.Gears[item.Info.Index];
+            bool breaker = gear.Kind == GearKind.Breaker;
+            if (item.Hinge) _hinges[item.Hinge] = Quaternion.Euler(state == 1 == breaker ? 35 : -35, 0, 0);
+            bool power = true, dark = false;
+            for (int i = 0; i < _house.Gears.Count; i++)
+            {
+                bool on = _now[_ids.Id(EntityKind.Gear, i)].State == 1;
+                power &= !on || _house.Gears[i].Kind != GearKind.Breaker;
+                dark |= on && _house.Gears[i].Kind == GearKind.Blackout;
+            }
+            bool lit = power && state == 1 != breaker;
+            item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
+            if (_lightsOut == (dark || !power)) return;
+            _lightsOut = dark || !power;
+            if (!_onStreet) foreach (var lamp in _roomLamps) lamp.enabled = !_lightsOut && !Building;
+        }
+
+        /// <summary>A plank over a hole, with its ends on whatever floor there is.</summary>
+        void ShowPlank(Item item, Tile tile, bool there)
+        {
+            if (there && !item.Extra)
+            {
+                item.Extra = new GameObject("Plank");
+                item.Extra.transform.SetParent(item.Body, false);
+                bool Hole(int x, int z) => _house.Pits.Contains(new Tile(tile.X + x, tile.Z + z, tile.Y)) || _house.Trapdoors.Contains(new Tile(tile.X + x, tile.Z + z, tile.Y));
+                item.Extra.transform.localRotation = Quaternion.Euler(0, Hole(0, 1) || Hole(0, -1) ? 90 : 0, 0);
+                for (int i = -1; i <= 1; i++)
+                    Look.Box("Board", item.Extra.transform, new Vector3(i * 0.2f, 0.02f, 0), new Vector3(0.18f, 0.04f, 1.24f), new Color(0.68f, 0.5f, 0.3f) * (1 + i * 0.06f), collides: false);
+                // All of the tile holds you up, so nobody dies by a finger's width.
+                var box = Look.Box("Solid", item.Extra.transform, Vector3.down * 0.02f, new Vector3(1, 0.06f, 1), Color.white);
+                box.GetComponent<Renderer>().enabled = false;
+            }
+            if (item.Extra && item.Extra.activeSelf != there) item.Extra.SetActive(there);
+        }
+
+        /// <summary>Thin cables along the floor, so a careful burglar can work out what does what.</summary>
+        void BuildWires()
+        {
+            foreach (var wire in _house.Wires)
+            {
+                // Along Z first, then along X.
+                var from = wire.From.Point.ToUnity();
+                var to = wire.To.Point.ToUnity();
                 var turn = new Vector3(from.x, from.y, to.z);
                 float z = Mathf.Sign(from.z - to.z), x = Mathf.Sign(to.x - from.x);
                 var corner = Model("wire_corner");
@@ -980,7 +1138,44 @@ namespace WhileYouWereOut.Play
                     item.Body.SetLocalPositionAndRotation(state.Position.ToUnity(), Quaternion.Euler(flat ? -90 : 0, state.Yaw, 0));
                     break;
                 case EntityKind.Door:
-                    _hinges[item.Hinge] = Quaternion.Euler(0, state.State == 1 ? -88 : 0, 0);
+                    if (!item.Panel)
+                    {
+                        _hinges[item.Hinge] = Quaternion.Euler(0, state.State == DoorState.Open ? -88 : 0, 0);
+                        break;
+                    }
+                    _panels[item.Panel] = state.State == DoorState.Shut ? 1 : PanelUp;
+                    bool wedged = state.State == DoorState.Wedged;
+                    if (wedged && !item.Extra)
+                    {
+                        item.Extra = new GameObject("Doorstop");
+                        item.Extra.transform.SetParent(item.Body, false);
+                        RobberBody.AddTool(Toolbelt.Doorstop, item.Extra.transform);
+                        foreach (var part in item.Extra.GetComponentsInChildren<Transform>()) part.gameObject.layer = 0;
+                        item.Extra.transform.localPosition = new Vector3(OpeningWidth / 2 - 0.07f, DoorTop - 0.12f, 0); // jammed in the rail, up under the panel
+                    }
+                    if (item.Extra) item.Extra.SetActive(wedged);
+                    break;
+                case EntityKind.Tripwire:
+                    if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
+                    if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
+                    break;
+                case EntityKind.Trapdoor:
+                    bool down = (state.State & FloorState.On) != 0;
+                    _hinges[item.Leaves[0]] = Quaternion.Euler(0, 0, down ? -86 : 0);
+                    _hinges[item.Leaves[1]] = Quaternion.Euler(0, 0, down ? 86 : 0);
+                    if (item.Colliders[0].enabled == down) item.Colliders[0].enabled = !down;
+                    if (item.Whole)
+                    {
+                        item.Whole.SetActive(!down);
+                        foreach (var leaf in item.Leaves) leaf.gameObject.SetActive(down);
+                    }
+                    ShowPlank(item, _house.Trapdoors[item.Info.Index], (state.State & FloorState.Planked) != 0);
+                    break;
+                case EntityKind.Pit:
+                    ShowPlank(item, _house.Pits[item.Info.Index], (state.State & FloorState.Planked) != 0);
+                    break;
+                case EntityKind.Gear:
+                    ShowGear(item, state.State);
                     break;
                 case EntityKind.Window:
                 case EntityKind.Camera:
@@ -991,7 +1186,7 @@ namespace WhileYouWereOut.Play
                     ShowSawn(item, state.State == 1);
                     break;
                 case EntityKind.Plate:
-                    item.Body.localScale = new Vector3(1, state.State == 1 ? 0.3f : 1, 1);
+                    item.Body.localScale = new Vector3(1, (state.State & FloorState.On) != 0 ? 0.3f : 1, 1);
                     break;
                 case EntityKind.ElectricFloor:
                     foreach (var strip in item.Glowing)
@@ -1100,6 +1295,7 @@ namespace WhileYouWereOut.Play
         public void Settle()
         {
             foreach (var hinge in _hinges) hinge.Key.localRotation = hinge.Value;
+            foreach (var panel in _panels) panel.Key.localScale = new Vector3(1, panel.Value, 1);
             if (VaultIsOpen) TakeCash(float.MaxValue);
         }
 
@@ -1116,6 +1312,8 @@ namespace WhileYouWereOut.Play
             if (VaultIsOpen) TakeCash(Time.deltaTime);
             foreach (var hinge in _hinges)
                 hinge.Key.localRotation = Quaternion.RotateTowards(hinge.Key.localRotation, hinge.Value, 260 * Time.deltaTime);
+            foreach (var panel in _panels)
+                panel.Key.localScale = new Vector3(1, Mathf.MoveTowards(panel.Key.localScale.y, panel.Value, (panel.Value == 1 ? 7 : 1.5f) * Time.deltaTime), 1);
         }
     }
 }

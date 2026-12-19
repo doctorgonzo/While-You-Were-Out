@@ -58,7 +58,7 @@ namespace WhileYouWereOut.Play
         float _yaw, _pitch = 62, _distance = 19;
         Vector3 _pivot = new Vector3(8, 0, 7), _point, _dragFrom;
         bool _onLot;
-        Tile? _wireFrom;
+        Node? _wireFrom;
         CameraDef _aiming;
         MoneyScreen _money;
         string _sorry;
@@ -261,9 +261,12 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Room", Pieces = new[] { "floor", "wall" }, Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
                 new Tool { Name = "Floor", Pieces = new[] { "floor" }, Tip = "Drag out some floor", Drags = true, Preview = ShowTiles, Use = AddFloor },
                 new Tool { Name = "Wall", Pieces = new[] { "wall" }, Tip = "Drag along the grid lines", Drags = true, Preview = ShowWalls, Use = () => { foreach (var e in DraggedWalls()) AddEdge(e, false); } },
+                new Tool { Name = "Steel wall", Pieces = new[] { "steel_wall" }, Tip = "Drag along the grid lines. Looks like any wall, until somebody tries to saw through it", Drags = true, Preview = ShowWalls,
+                    Use = () => { foreach (var e in DraggedWalls().ToList()) if (!House.Edges.Any(o => o.SamePlace(e) && !o.IsWall)) AddEdge(new Edge(e.X, e.Z, e.AlongX, EdgeKind.SteelWall, e.Y), true); } },
                 EdgeTool("Window", "Click a grid line", EdgeKind.Window),
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
+                EdgeTool("Locked door", "Click a grid line. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
                 EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
                 new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
                 EraseTool(),
@@ -284,10 +287,25 @@ namespace WhileYouWereOut.Play
             _groups.Add(("Traps", new[]
             {
                 new Tool { Name = "Pit", Pieces = new[] { "pit" }, Tip = "Drag. Deadly on the ground floor. Upstairs, it drops people into the room below", Drags = true, Preview = ShowTiles, Use = AddPits },
-                new Tool { Name = "Pressure plate", Pieces = new[] { "plate" }, Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => AddTrap(House.Plates, House.ElectricFloors) },
-                new Tool { Name = "Electric floor", Pieces = new[] { "electric" }, Tip = "Drag over floor. Harmless until a plate it's wired to is stepped on", Drags = true, Preview = ShowTiles,
-                    Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors, House.Plates); } },
-                new Tool { Name = "Wire", Tip = "Click a plate, then each trap it should set off. Click a trap again to unwire it", Preview = ShowWire, Use = UseWire },
+                new Tool { Name = "Trapdoor", Pieces = new[] { "trapdoor" }, Tip = "Drag over floor. Looks like floor until something it's wired to goes off", Drags = true, Preview = ShowTiles,
+                    Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.Trapdoors); } },
+                EdgeTool("Slamming door", "Click a grid line. Steel, and open until something it's wired to goes off", EdgeKind.SlamDoor),
+                new Tool { Name = "Tripwire", Pieces = new[] { "tripwire" }, Tip = "Click a floor tile    R turn    Works once. Easy to jump, if they see it", Preview = ShowTripwire, Use = AddTripwire },
+                new Tool { Name = "Pressure plate", Pieces = new[] { "plate" }, Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => { if (_onLot) Change(() => AddTrap(Under, House.Plates)); } },
+                new Tool { Name = "Electric floor", Pieces = new[] { "electric" }, Tip = "Drag over floor. Harmless until something it's wired to goes off", Drags = true, Preview = ShowTiles,
+                    Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors); } },
+                WireTool(),
+                EraseTool(),
+            }));
+            _groups.Add(("Wiring", new[]
+            {
+                WireTool(),
+                GearTool("Switch", "Passes it on for as long as it's on. Anybody can flip it", GearKind.Switch),
+                GearTool("Timer", "Waits, then passes it on    R how long", GearKind.Timer),
+                GearTool("Both", "Passes it on only while everything wired to it is going off", GearKind.Both),
+                GearTool("Not", "On until something wired to it goes off", GearKind.Not),
+                GearTool("Blackout", "Puts out every light in the house", GearKind.Blackout),
+                GearTool("Breaker box", "Anything electric needs one, and stops if somebody finds it. A house has one", GearKind.Breaker),
                 EraseTool(),
             }));
             _groups.Add(("Security", new[]
@@ -305,6 +323,38 @@ namespace WhileYouWereOut.Play
             Name = name, Tip = "Drag along the grid lines in the yard. " + tip, Drags = true, InYard = true, Pieces = new[] { Shop.PieceOf(style) },
             Preview = () => ShowFence(style), Use = () => AddFence(style),
         };
+
+        static readonly int[] Waits = { 3, 5, 10, 15, 30, 1, 2 };
+        int Wait => Waits[_turn % Waits.Length];
+
+        Tool WireTool() => new Tool { Name = "Wire", Tip = "Click what sets it off, then each thing it should do. Do it again to unwire them", Preview = ShowWire, Use = UseWire };
+
+        Tool GearTool(string name, string tip, GearKind kind) => new Tool
+        {
+            Name = name, Tip = "Click a wall. " + tip, Pieces = new[] { Shop.PieceOf(kind) },
+            Preview = () =>
+            {
+                bool good = GearHere(kind, out var gear);
+                if (_onLot) Block(gear.Mount.ToUnity() + Quaternion.Euler(0, gear.Yaw, 0) * Vector3.forward * 0.05f, new Vector3(0.26f, 0.32f, 0.1f), good ? Good : Wrong, gear.Yaw);
+            },
+            Use = () =>
+            {
+                if (!GearHere(kind, out var gear)) return;
+                Change(() =>
+                {
+                    if (kind == GearKind.Breaker) House.Gears.RemoveAll(g => g.Kind == kind);
+                    House.Gears.Add(gear);
+                });
+            },
+        };
+
+        bool GearHere(GearKind kind, out Gear gear)
+        {
+            bool good = OnWall(Gear.Height, out var at, out float yaw);
+            var tile = Tile.At((at + Quaternion.Euler(0, yaw, 0) * Vector3.forward * 0.4f).ToRules());
+            gear = new Gear(kind, tile, Mathf.RoundToInt(yaw / 90), kind == GearKind.Timer ? Wait : 0);
+            return good && House.Gears.Count < Gear.Most && House.Floors.Contains(tile) && !House.Gears.Any(g => g.Tile.Equals(tile) && (kind != GearKind.Breaker || g.Kind != kind));
+        }
 
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
@@ -423,11 +473,11 @@ namespace WhileYouWereOut.Play
             at = center + normal * 0.1f + Vector3.up * height;
             yaw = Mathf.Repeat(Mathf.Atan2(normal.x, normal.z) * Mathf.Rad2Deg, 360);
             var spot = at;
-            bool taken = House.Cameras.Select(c => c.Mount).Concat(House.Loot.Where(l => l.OnWall).Select(l => l.Position))
+            bool taken = House.Cameras.Select(c => c.Mount).Concat(House.Gears.Select(g => g.Mount)).Concat(House.Loot.Where(l => l.OnWall).Select(l => l.Position))
                 .Concat(House.Furniture.Where(Hangs).Select(f => f.Position))
                 .Append(House.HasAlarmPanel ? House.AlarmPanel : new System.Numerics.Vector3(0, -99, 0))
                 .Any(p => Vector3.Distance(p.ToUnity(), spot) < 0.5f);
-            return _onLot && !taken && House.Edges.Any(e => e.Kind == kind && e.SamePlace(edge));
+            return _onLot && !taken && House.Edges.Any(e => (e.Kind == kind || kind == EdgeKind.Wall && e.IsWall) && e.SamePlace(edge));
         }
 
         static bool Hangs(FurnitureDef f) => Catalog.Find(f.Id).OnWall || Catalog.Find(f.Id).OnWindow;
@@ -542,32 +592,77 @@ namespace WhileYouWereOut.Play
             if (StairsHere(out var stairs)) Change(() => House.Stairs.Add(stairs));
         }
 
-        void AddTrap(List<Tile> to, List<Tile> instead)
-        {
-            if (_onLot) Change(() => AddTrap(Under, to, instead));
-        }
-
-        void AddTrap(Tile tile, List<Tile> to, List<Tile> instead)
+        /// <summary>A tile has room for one thing that does something.</summary>
+        void AddTrap(Tile tile, List<Tile> to)
         {
             if (!House.Floors.Contains(tile) || to.Contains(tile)) return;
-            instead.Remove(tile);
+            ClearTrap(tile);
             to.Add(tile);
+        }
+
+        bool ClearTrap(Tile tile) =>
+            House.Plates.Remove(tile) | House.ElectricFloors.Remove(tile) | House.Trapdoors.Remove(tile) | House.Tripwires.RemoveAll(t => t.Tile.Equals(tile)) > 0;
+
+        void AddTripwire()
+        {
+            var tile = Under;
+            if (!_onLot || !House.Floors.Contains(tile)) return;
+            Change(() =>
+            {
+                ClearTrap(tile);
+                House.Tripwires.Add(new Tripwire(tile, _turn % 2 == 0));
+            });
+        }
+
+        void ShowTripwire()
+        {
+            ShowTile();
+            if (_onLot) Block(Under.Center.ToUnity() + Vector3.up * 0.14f, _turn % 2 == 0 ? new Vector3(0.8f, 0.05f, 0.05f) : new Vector3(0.05f, 0.05f, 0.8f), Good);
+        }
+
+        /// <summary>The box on a wall that the mouse is over.</summary>
+        int GearUnderMouse()
+        {
+            var mouse = Mouse.current.position.ReadValue();
+            var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
+            return Enumerable.Range(0, House.Gears.Count).Where(i => House.Gears[i].Tile.Y == _story && Vector3.Cross(ray.direction, House.Gears[i].Mount.ToUnity() - ray.origin).magnitude < 0.3f)
+                .OrderBy(i => Vector3.Dot(House.Gears[i].Mount.ToUnity() - ray.origin, ray.direction)).DefaultIfEmpty(-1).First();
+        }
+
+        /// <summary>Whatever there is to join a wire to at the mouse.</summary>
+        Node? NodeUnderMouse()
+        {
+            if (!_onLot) return null;
+            var nodes = House.Nodes();
+            if (GearUnderMouse() is int gear && gear >= 0) return nodes.ContainsKey(House.Gears[gear].Node) ? House.Gears[gear].Node : (Node?)null;
+            NearestEdge(EdgeKind.SlamDoor, out var edge);
+            var off = _point - edge.Center.ToUnity();
+            if (Mathf.Abs(edge.AlongX ? off.z : off.x) < 0.3f && nodes.ContainsKey(Node.Of(edge))) return Node.Of(edge);
+            return nodes.ContainsKey(Under) ? Under : (Node?)null;
+        }
+
+        /// <summary>Where a wire's drawn to while building. Boxes on walls are up where you can see them.</summary>
+        Vector3 EndOf(Node node)
+        {
+            if (node.Part != Node.OnWall) return node.Point.ToUnity() + Vector3.up * 0.12f;
+            int gear = House.Gears.FindIndex(g => g.Tile.Equals(node.Tile));
+            return gear < 0 ? node.Point.ToUnity() : House.Gears[gear].Mount.ToUnity() + Quaternion.Euler(0, House.Gears[gear].Yaw, 0) * Vector3.forward * 0.1f;
         }
 
         void UseWire()
         {
-            var tile = Under;
-            if (House.Plates.Contains(tile))
+            if (!(NodeUnderMouse() is Node here)) return;
+            var (sends, listens) = House.Nodes()[here];
+            if (!(_wireFrom is Node from) || !listens || from.Equals(here))
             {
-                _wireFrom = tile;
+                if (sends) _wireFrom = _wireFrom is Node old && old.Equals(here) ? (Node?)null : here;
                 return;
             }
-            if (!(_wireFrom is Tile plate) || !House.ElectricFloors.Contains(tile)) return;
             Change(() =>
             {
-                if (House.Wires.RemoveAll(w => w.Plate.Equals(plate) && w.Trap.Equals(tile)) == 0) House.Wires.Add(new Wire(plate, tile));
+                if (House.Wires.RemoveAll(w => w.From.Equals(from) && w.To.Equals(here)) == 0) House.Wires.Add(new Wire(from, here));
             });
-            _wireFrom = plate; // ready for the next trap
+            _wireFrom = from; // ready for the next one
         }
 
         void UseCamera()
@@ -623,8 +718,8 @@ namespace WhileYouWereOut.Play
             House.Cameras.RemoveAll(c => tiles.Contains(Tile.At(c.Mount)));
             House.Lights.RemoveAll(l => tiles.Contains(Tile.At(l)));
             if (tiles.Contains(Tile.At(House.AlarmPanel))) House.HasAlarmPanel = false;
-            House.Plates.RemoveAll(tiles.Contains);
-            House.ElectricFloors.RemoveAll(tiles.Contains);
+            foreach (var t in tiles) ClearTrap(t);
+            House.Gears.RemoveAll(g => tiles.Contains(g.Tile));
             House.Stairs.RemoveAll(s => s.Tiles.Any(tiles.Contains));
             House.Floors.RemoveAll(tiles.Contains);
             House.Pits.RemoveAll(tiles.Contains);
@@ -650,6 +745,7 @@ namespace WhileYouWereOut.Play
             if (loot != null && Away(loot.Position) < Mathf.Max(0.2f, loot.Box.X / 2)) { House.Loot.Remove(loot); return; }
             var camera = House.Cameras.Where(c => c.Smashable).OrderBy(c => Away(c.Mount)).FirstOrDefault();
             if (camera != null && Away(camera.Mount) < 0.3f) { House.Cameras.Remove(camera); return; }
+            if (GearUnderMouse() is int gear && gear >= 0) { House.Gears.RemoveAt(gear); return; }
             if (House.HasAlarmPanel && Away(House.AlarmPanel) < 0.3f) { House.HasAlarmPanel = false; return; }
             var furniture = House.Furniture.Where(f => HouseLayout.StoryOf(f.Position.Y) == _story && (Hangs(f) ? Away(f.Position) < 0.3f : HouseRules.Covers(f, here)))
                 .OrderBy(f => Catalog.Find(f.Id).Flat).FirstOrDefault(); // rugs last
@@ -664,7 +760,7 @@ namespace WhileYouWereOut.Play
             var tile = Under;
             int light = House.Lights.FindIndex(l => Tile.At(l).Equals(tile));
             if (light >= 0) { House.Lights.RemoveAt(light); return; }
-            if (House.Plates.Remove(tile) || House.ElectricFloors.Remove(tile)) return;
+            if (ClearTrap(tile)) return;
             if (House.Stairs.RemoveAll(s => s.Tiles.Contains(tile)) > 0) return;
             if (House.Pits.Remove(tile)) { House.Floors.Add(tile); return; }
             House.Floors.Remove(tile);
@@ -751,15 +847,21 @@ namespace WhileYouWereOut.Play
 
         void ShowWire()
         {
-            ShowTile();
-            if (_wireFrom is Tile plate) Line(plate.Center.ToUnity() + Vector3.up * 0.2f, _point + Vector3.up * 0.2f, Gui.Accent);
+            if (NodeUnderMouse() is Node here) Block(EndOf(here), here.Part == Node.OnWall ? Vector3.one * 0.36f : new Vector3(0.8f, 0.1f, 0.8f), Good);
+            else ShowTile();
+            if (_wireFrom is Node from) Line(EndOf(from) + Vector3.up * 0.08f, _point + Vector3.up * 0.2f, Gui.Accent);
         }
 
         void ShowPlans()
         {
             foreach (var t in _floating.Where(t => t.Y == _story)) Block(t.Center.ToUnity() + Vector3.up * 0.04f, new Vector3(0.96f, 0.1f, 0.96f), Wrong);
-            foreach (var w in House.Wires.Where(w => w.Plate.Y == _story))
-                Line(w.Plate.Center.ToUnity() + Vector3.up * 0.12f, w.Trap.Center.ToUnity() + Vector3.up * 0.12f, new Color(0.3f, 0.7f, 1f), 0.035f);
+            foreach (var w in House.Wires.Where(w => w.From.Tile.Y == _story || w.To.Tile.Y == _story))
+            {
+                Vector3 from = EndOf(w.From), to = EndOf(w.To);
+                Line(from, to, new Color(0.3f, 0.7f, 1f), 0.035f);
+                // Fatter toward the end it goes to.
+                Line(Vector3.Lerp(from, to, 0.6f), Vector3.Lerp(from, to, 0.72f), new Color(0.3f, 0.7f, 1f), 0.09f);
+            }
             foreach (var c in House.Cameras.Where(c => HouseLayout.StoryOf(c.Mount.Y) == _story))
                 Line(c.Position.ToUnity(), Vector3.MoveTowards(c.Position.ToUnity(), c.LookAt.ToUnity(), 1.5f), Gui.Accent, 0.025f);
         }
@@ -939,7 +1041,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
 
             if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : _tool.Tip + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : (_tool.Name == "Timer" ? $"{Wait} seconds.    " : "") + _tool.Tip + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 686, w, 22), "WASD move    Right-drag turn    Wheel zoom    X remove    H wall height    Ctrl+Z undo    Esc pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
         }
     }

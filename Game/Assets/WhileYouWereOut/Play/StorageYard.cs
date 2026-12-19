@@ -269,6 +269,20 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Saw), 6); i++)
                 Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + 0.05f), Quaternion.identity);
 
+            // The rest goes on the low shelf, in a row, with what's packed up on the bench.
+            string[] others = { Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Doorstop };
+            for (int t = 0; t < others.Length; t++)
+            {
+                for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, others[t]), 4); i++)
+                    Put(others[t], new Vector3(-0.7f + t * 0.5f + i * 0.11f, 0.3f, 0.1f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
+                for (int i = 0; i < Toolbelt.Count(purse.Belt, others[t]); i++)
+                    Put(others[t], new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + 0.02f + i * 0.02f, 0.02f), Quaternion.Euler(90, 0, 0));
+            }
+            for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Plank), 4); i++)
+                Put(Toolbelt.Plank, new Vector3(1.08f, 0.52f, -0.2f + i * 0.045f), Quaternion.Euler(-6, 0, 0)); // leaning on the wall at the end
+            for (int i = 0; i < Toolbelt.Count(purse.Belt, Toolbelt.Plank); i++)
+                Put(Toolbelt.Plank, new Vector3(0, BenchHeight + 0.03f + i * 0.04f, -0.06f), Quaternion.Euler(90, 90, 0));
+
             float along = -0.75f;
             Put(Toolbelt.Crowbar, new Vector3(along + 0.35f, BenchHeight + 0.02f, 0.2f), Quaternion.Euler(0, 0, 90));
             along += 0.95f;

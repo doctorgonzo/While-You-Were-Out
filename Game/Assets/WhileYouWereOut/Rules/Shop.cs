@@ -22,6 +22,8 @@ namespace WhileYouWereOut.Rules
             ["front_door"] = ("Front door", 60), ["stairs"] = ("Stairs", 100),
             ["fence_wood"] = ("Wood fence", 15), ["fence_chain"] = ("Chain link fence", 20), ["fence_picket"] = ("Picket fence", 10), ["fence_hedge"] = ("Hedge", 30), ["fence_gate"] = ("Gate", 50),
             ["pit"] = ("Pit", 150), ["plate"] = ("Pressure plate", 50), ["electric"] = ("Electric floor", 100),
+            ["trapdoor"] = ("Trapdoor", 250), ["tripwire"] = ("Tripwire", 30), ["locked_door"] = ("Locked door", 120), ["slam_door"] = ("Slamming door", 300), ["steel_wall"] = ("Steel wall", 60),
+            ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Both", 40), ["gear_not"] = ("Not", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100),
             ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
         };
 
@@ -36,10 +38,13 @@ namespace WhileYouWereOut.Rules
 
         public static string PieceOf(EdgeKind kind) => kind switch
         {
-            EdgeKind.Window => "window", EdgeKind.Doorway => "doorway", EdgeKind.Door => "door", EdgeKind.FrontDoor => "front_door", _ => "wall",
+            EdgeKind.Window => "window", EdgeKind.Doorway => "doorway", EdgeKind.Door => "door", EdgeKind.FrontDoor => "front_door",
+            EdgeKind.LockedDoor => "locked_door", EdgeKind.SlamDoor => "slam_door", EdgeKind.SteelWall => "steel_wall", _ => "wall",
         };
 
         public static string PieceOf(FenceStyle style) => "fence_" + style.ToString().ToLowerInvariant();
+
+        public static string PieceOf(GearKind kind) => "gear_" + kind.ToString().ToLowerInvariant();
 
         /// <summary>False for anything that isn't sold.</summary>
         public static bool Sells(string id) => id != null && (Pieces.ContainsKey(id) || Catalog.Find(id) != null);
@@ -66,6 +71,9 @@ namespace WhileYouWereOut.Rules
             Add("pit", house.Pits.Count);
             Add("plate", house.Plates.Count);
             Add("electric", house.ElectricFloors.Count);
+            Add("trapdoor", house.Trapdoors.Count);
+            Add("tripwire", house.Tripwires.Count);
+            foreach (var g in house.Gears) Add(PieceOf(g.Kind));
             Add("stairs", house.Stairs.Count);
             Add("light", house.Lights.Count);
             Add("camera", house.Cameras.Count(c => c.Smashable));

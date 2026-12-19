@@ -74,11 +74,14 @@ namespace WhileYouWereOut.Rules
                 switch (edge.kind)
                 {
                     case EdgeKind.Wall:
+                    case EdgeKind.SteelWall:
                         if (!IsSawn(edge.index)) return true;
                         break;
                     case EdgeKind.Door:
                     case EdgeKind.FrontDoor:
-                        if (_job.StateOf(EntityKind.Door, edge.index) == 0) return true;
+                    case EdgeKind.LockedDoor:
+                    case EdgeKind.SlamDoor:
+                        if (!_job.IsOpen(edge.index)) return true;
                         break;
                     case EdgeKind.Window:
                         bool onSill = _job.StateOf(EntityKind.Window, edge.index) == 1 && feet - story * HouseLayout.StoryHeight > Sill - 0.05f;
@@ -88,6 +91,9 @@ namespace WhileYouWereOut.Rules
             }
             return false;
         }
+
+        /// <summary>Counting planks, and not counting trapdoors that are open.</summary>
+        bool HasFloor(Tile tile) => _job.HasFloor(tile, _floors.Contains(tile));
 
         bool IsSawn(int wall) => _job.StateOf(EntityKind.Wall, wall) == 1;
 
@@ -101,7 +107,7 @@ namespace WhileYouWereOut.Rules
                 int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
                 if (!IsOverHouse(p)) Hold(-0.03f);
                 for (int y = 0; y <= HouseLayout.MaxStories; y++)
-                    if (_floors.Contains(new Tile(x, z, y)) || _roofs.Contains(new Tile(x, z, y))) Hold(y * HouseLayout.StoryHeight);
+                    if (HasFloor(new Tile(x, z, y)) || _roofs.Contains(new Tile(x, z, y))) Hold(y * HouseLayout.StoryHeight);
                 // Windowsills can be perched on.
                 foreach (var e in _job.House.Edges)
                 {
@@ -159,8 +165,8 @@ namespace WhileYouWereOut.Rules
                 if (!loose && _fences.TryGetValue((x, z, alongX), out var fence) && fence.BlocksView && height < fence.Height) return true;
                 int story = Math.Max(0, (int)MathF.Floor(height / HouseLayout.StoryHeight));
                 if (!_edges.TryGetValue((x, z, story, alongX), out var edge)) continue;
-                if (edge.kind == EdgeKind.Wall && !IsSawn(edge.index)) return true;
-                if ((edge.kind == EdgeKind.Door || edge.kind == EdgeKind.FrontDoor) && _job.StateOf(EntityKind.Door, edge.index) == 0) return true;
+                if ((edge.kind == EdgeKind.Wall || edge.kind == EdgeKind.SteelWall) && !IsSawn(edge.index)) return true;
+                if ((edge.kind == EdgeKind.Door || edge.kind == EdgeKind.FrontDoor || edge.kind == EdgeKind.LockedDoor || edge.kind == EdgeKind.SlamDoor) && !_job.IsOpen(edge.index)) return true;
                 if (glassStops && edge.kind == EdgeKind.Window && _job.StateOf(EntityKind.Window, edge.index) == 0) return true;
                 if (loose) continue;
                 height -= story * HouseLayout.StoryHeight;
@@ -173,7 +179,7 @@ namespace WhileYouWereOut.Rules
                 if (from.Y > plane == to.Y > plane) continue;
                 var p = Vector3.Lerp(from, to, (plane - from.Y) / (to.Y - from.Y));
                 var tile = new Tile((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z), y);
-                if (_floors.Contains(tile) || _roofs.Contains(tile)) return true;
+                if (HasFloor(tile) || _roofs.Contains(tile)) return true;
             }
             return !loose && _furniture.Any(f => Hits(f, from, to));
         }
