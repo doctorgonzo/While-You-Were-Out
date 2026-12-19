@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Security.Cryptography;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+namespace WhileYouWereOut.Editor
+{
+    /// <summary>
+    /// Makes the build that players get, and puts it on this PC's server as the newest version. Their games
+    /// find it there the next time they start. release.ps1 at the top of the repository runs this.
+    /// </summary>
+    public static class Release
+    {
+        const string Name = "While You Were Out", Folder = "Builds/Release";
+        const string VisualC = "Microsoft's Visual C++ runtime, which the Unity engine needs to run.";
+        const string DirectStorage = "Microsoft's DirectStorage, which Unity uses to read the game's files quickly.";
+
+        /// <summary>What ships, and why. Anything not listed here stops the release, so the README is never behind.</summary>
+        static readonly Dictionary<string, string> Ships = new Dictionary<string, string>
+        {
+            [Name + ".exe"] = "Starts the game.",
+            [Name + "_Data"] = "The game itself: its code, models, sounds and settings. StreamingAssets\\server.txt in it is the address of the server the game plays on.",
+            ["UnityPlayer.dll"] = "The Unity engine, which the game is made with.",
+            ["UnityCrashHandler64.exe"] = "Unity's crash reporter. If the game crashes, it writes a report on this computer.",
+            ["MonoBleedingEdge"] = "The .NET runtime that runs the game's code.",
+            ["D3D12"] = "Microsoft's Direct3D 12 files, which Unity uses to draw.",
+            ["README.txt"] = "This file.",
+            ["concrt140.dll"] = VisualC, ["msvcp140.dll"] = VisualC, ["msvcp140_1.dll"] = VisualC, ["msvcp140_2.dll"] = VisualC,
+            ["msvcp140_atomic_wait.dll"] = VisualC, ["msvcp140_codecvt_ids.dll"] = VisualC,
+            ["vcruntime140.dll"] = VisualC, ["vcruntime140_1.dll"] = VisualC, ["vcruntime140_threads.dll"] = VisualC,
+            ["dstorage.dll"] = DirectStorage, ["dstoragecore.dll"] = DirectStorage,
+        };
+
+        [MenuItem("While You Were Out/Release to Players")]
+        public static void FromMenu() => Debug.Log("Release: " + Build());
+
+        /// <summary>For Unity started without a window: -executeMethod WhileYouWereOut.Editor.Release.FromCommandLine</summary>
+        public static void FromCommandLine()
+        {
+            string answer;
+            try
+            {
+                answer = Build();
+            }
+            catch (System.Exception e)
+            {
+                answer = "failed: " + e.Message;
+            }
+            File.WriteAllText("Logs/release.txt", answer);
+            EditorApplication.Exit(answer.StartsWith("ok ") ? 0 : 1);
+        }
+
+        /// <summary>Returns "ok" and the version, or "failed:" and why.</summary>
+        public static string Build()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return "failed: stop playing first";
+            string server = Path.Combine(Application.streamingAssetsPath, "server.txt");
+            if (!File.Exists(server) || !File.ReadAllText(server).Trim().StartsWith("https://"))
+                return "failed: Assets/StreamingAssets/server.txt has to hold the server's https address";
+            string version = PlayerSettings.bundleVersion, updates = Path.GetFullPath("../Server/data/updates");
+            if (!System.Version.TryParse(version, out _)) return $"failed: the version, {version}, has to be numbers and dots";
+            if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
+
+            PrototypeSetup.SetUp();
+            string game = $"{Folder}/{Name}";
+            if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { PrototypeSetup.ScenePath },
+                locationPathName = $"{game}/{Name}.exe",
+                target = BuildTarget.StandaloneWindows64,
+            });
+            if (report.summary.result != BuildResult.Succeeded) return $"failed: the build had {report.summary.totalErrors} errors";
+
+            // Unity leaves these beside the game for whoever built it.
+            foreach (string extra in Directory.GetDirectories(game).Where(d => d.EndsWith("DoNotShip") || d.EndsWith("DontShipItWithYourGame")))
+                Directory.Delete(extra, true);
+            File.WriteAllText(game + "/README.txt", "");
+            var files = Directory.GetFileSystemEntries(game).Select(Path.GetFileName).OrderBy(f => f).ToList();
+            if (files.Find(f => !Ships.ContainsKey(f)) is string unknown) return $"failed: {unknown} is in the build, and Release.cs doesn't say why. Add it to Ships";
+            // Files that are there for the same reason are listed together.
+            string list = string.Concat(files.GroupBy(f => Ships[f]).Select(g => string.Concat(g.Select(f => $"  {f}\n")) + $"      {g.Key}\n"));
+            string readme = File.ReadAllText("Assets/WhileYouWereOut/Editor/PlayerReadme.txt").Replace("{version}", version).Replace("{files}", list);
+            File.WriteAllText(game + "/README.txt", readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+
+            string zip = $"Builds/{Name} {version}.zip";
+            File.Delete(zip);
+            ZipFile.CreateFromDirectory(game, zip, System.IO.Compression.CompressionLevel.Optimal, true);
+            string hash;
+            using (var sha = SHA256.Create())
+            using (var file = File.OpenRead(zip))
+                hash = string.Concat(sha.ComputeHash(file).Select(b => b.ToString("x2")));
+
+            // The zip goes first, so the server never names a version it can't hand over.
+            Directory.CreateDirectory(updates);
+            File.Copy(zip, Path.Combine(updates, version + ".zip"));
+            string latest = Path.Combine(updates, "latest.json");
+            File.WriteAllText(latest + ".new", $"{{\"version\":\"{version}\",\"sha256\":\"{hash}\",\"size\":{new FileInfo(zip).Length}}}");
+            File.Delete(latest);
+            File.Move(latest + ".new", latest);
+            return "ok " + version;
+        }
+    }
+}

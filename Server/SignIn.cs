@@ -69,9 +69,10 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
 
         string key = Accounts.NewSecret(), browser = Accounts.NewSecret(), verifier = Accounts.NewSecret();
         _attempts[key] = new Attempt(provider, browser, verifier, port, challenge, state, DateTime.UtcNow + TimeAllowed);
+        Terminal.Say("AUTH", $"someone at {Terminal.From(context)} is signing in with {p.Name}");
         context.Response.Cookies.Append(Cookie, browser, new CookieOptions
         {
-            HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = context.Request.IsHttps, Path = "/signin", MaxAge = TimeAllowed,
+            HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = settings["address"]!.StartsWith("https://"), Path = "/signin", MaxAge = TimeAllowed,
         });
         return Results.Redirect(p.Authorize + QueryString.Create(new Dictionary<string, string?>
         {
@@ -93,6 +94,7 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
         {
             var (subject, name) = await Ask(provider, code, attempt.Verifier);
             account = accounts.FindOrCreate(provider, subject, name);
+            Terminal.Say("AUTH", $"{Providers[provider].Name} vouches for {Terminal.Name(account)}", Shade.Loud);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or TaskCanceledException)
         {
@@ -145,6 +147,7 @@ public sealed partial class SignIn(Accounts accounts, IConfiguration settings, H
     {
         if (given.Code == null || given.Verifier == null || !_tickets.TryRemove(given.Code, out var ticket) ||
             ticket.Ends < DateTime.UtcNow || ticket.Challenge != Accounts.Fingerprint(given.Verifier)) return Results.Unauthorized();
+        Terminal.Say("AUTH", $"account #{ticket.Account}'s game has its sign-in");
         return Results.Ok(new { token = accounts.SignIn(ticket.Account) });
     }
 

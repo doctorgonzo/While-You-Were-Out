@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// The other people on your street, and their vans. Tells the server where you are several times a second, and
+    /// shows everyone else a moment behind, so that they move smoothly however unevenly the news arrives.
+    /// </summary>
+    public sealed class Passersby : MonoBehaviour
+    {
+        const float SendEvery = 0.1f, Behind = 0.25f, GoneAfter = 3;
+        const string OnFoot = "foot", Driving = "van", Indoors = "in";
+
+        sealed class Person
+        {
+            public readonly List<Spot> Heard = new List<Spot>();
+            public RobberBody Body;
+            public Transform Van;
+            public Light Headlights;
+            public Collider VanSolid;
+            public double Clock; // theirs, as far as we've shown
+            public float LastHeard, VanStill, StrideLeft;
+            public Vector3 Feet;
+        }
+
+        readonly Dictionary<int, Person> _people = new Dictionary<int, Person>();
+        Neighborhood _street;
+        OnlineHouse _home;
+        float _wait;
+        bool _asking;
+
+        /// <summary>You, or null while you're in a house and only your van can be seen.</summary>
+        public StreetPlayer You { get; set; }
+        public bool Dark { get; set; }
+        public int Count => _people.Count;
+
+        public static Passersby Open(Neighborhood street, OnlineHouse home)
+        {
+            var passersby = new GameObject("Passersby").AddComponent<Passersby>();
+            passersby.transform.SetParent(street.transform, false);
+            passersby._street = street;
+            passersby._home = home;
+            return passersby;
+        }
+
+        void Update()
+        {
+            _wait -= Time.unscaledDeltaTime;
+            if (_wait <= 0 && !_asking) Ask();
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            foreach (int key in _people.Keys.ToList())
+            {
+                var person = _people[key];
+                if (Time.unscaledTime - person.LastHeard < GoneAfter) Show(person, dt);
+                else
+                {
+                    Remove(person);
+                    _people.Remove(key);
+                }
+            }
+        }
+
+        async void Ask()
+        {
+            _asking = true;
+            _wait = SendEvery;
+            try
+            {
+                var spot = new Spot { how = Indoors };
+                if (You) You.Describe(spot);
+                spot.x += _street.HalfLength;
+                spot.vanX += _street.HalfLength;
+                spot.time = Time.unscaledTimeAsDouble;
+                var others = await _home.SayHere(spot);
+                if (!this) return;
+                foreach (var other in others) Hear(other);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
+            {
+                _wait = 2; // they fade out of sight until the server's back
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+
+        void Hear(Spot spot)
+        {
+            if (!_people.TryGetValue(spot.key, out var person))
+            {
+                _people[spot.key] = person = new Person { Clock = spot.time - Behind };
+                person.Body = new GameObject("Passerby").AddComponent<RobberBody>();
+                person.Body.transform.SetParent(transform, false);
+                person.Body.Build();
+                person.Body.EmptyHanded = true; // nobody strolls about with a crowbar out
+                person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights);
+                person.VanSolid = person.Van.GetComponentInChildren<Collider>();
+                person.VanSolid.enabled = false;
+            }
+            person.LastHeard = Time.unscaledTime;
+            if (person.Heard.Count > 0)
+            {
+                var last = person.Heard[person.Heard.Count - 1];
+                if (spot.time < last.time - 1) person.Heard.Clear(); // they've started the game again
+                else if (spot.time <= last.time)
+                {
+                    last.how = spot.how; // nothing new, except that they may have gone in
+                    return;
+                }
+            }
+            person.Heard.Add(spot);
+        }
+
+        void Show(Person person, float dt)
+        {
+            var heard = person.Heard;
+            if (heard.Count == 0) return;
+            double aim = heard[heard.Count - 1].time - Behind;
+            person.Clock += dt;
+            if (Math.Abs(aim - person.Clock) > 1) person.Clock = aim;
+            else person.Clock += (aim - person.Clock) * (1 - Mathf.Exp(-2 * dt));
+            while (heard.Count > 2 && heard[1].time <= person.Clock) heard.RemoveAt(0);
+
+            Spot a = heard[0], b = heard.Count > 1 ? heard[1] : a;
+            float t = b.time > a.time ? Mathf.Clamp01((float)((person.Clock - a.time) / (b.time - a.time))) : 1;
+            ShowVan(person, a, b, t, dt);
+            ShowBody(person, a, b, t, dt);
+        }
+
+        void ShowVan(Person person, Spot a, Spot b, float t, float dt)
+        {
+            Vector3 from = OnStreet(a.vanX, 0, a.vanZ), to = OnStreet(b.vanX, 0, b.vanZ);
+            var at = (to - from).magnitude > 8 ? to : Vector3.Lerp(from, to, t);
+            person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
+            person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
+            person.Headlights.enabled = Dark && b.how == Driving;
+
+            // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server
+            // doesn't have it in the way there.
+            bool solid = person.VanStill > 0.5f && You;
+            if (solid && !person.VanSolid.enabled)
+            {
+                var near = person.Van.InverseTransformPoint(You.Feet);
+                solid = Mathf.Abs(near.x) > 1.3f || Mathf.Abs(near.z) > 2.4f;
+            }
+            person.VanSolid.enabled = solid;
+        }
+
+        void ShowBody(Person person, Spot a, Spot b, float t, float dt)
+        {
+            bool visible = b.how == OnFoot && (a.how == OnFoot || t >= 1);
+            if (person.Body.gameObject.activeSelf != visible) person.Body.gameObject.SetActive(visible);
+            if (!visible) return;
+            Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
+            var at = a.how != OnFoot || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
+            var world = transform.TransformPoint(at);
+            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light);
+            person.Body.Show(new EntityState
+            {
+                Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
+            }, dt);
+
+            float moved = Vector3.Distance(world, person.Feet);
+            person.Feet = world;
+            if (moved > 1 || (flags & RobberFlags.Airborne) != 0) return;
+            person.StrideLeft -= moved;
+            if (person.StrideLeft > 0) return;
+            person.StrideLeft = 1.5f;
+            Sounds.Play(RobberPlayer.Underfoot(world), world, (flags & RobberFlags.Crouched) != 0 ? 0.3f : 1);
+        }
+
+        Vector3 OnStreet(float x, float y, float z) => new Vector3(x - _street.HalfLength, y, z);
+
+        static void Remove(Person person)
+        {
+            Destroy(person.Body.gameObject);
+            Destroy(person.Van.gameObject);
+        }
+
+        /// <summary>Where somebody is. X is measured from the west end of the street, which stays put when the street grows.</summary>
+        [Serializable]
+        public sealed class Spot
+        {
+            public int key, flags;
+            public string how;
+            public double time;
+            public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
+        }
+    }
+}

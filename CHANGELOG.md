@@ -3,6 +3,23 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.7: Neighbors
+
+- You can see the other people on your street: walking, running, crouching, jumping, and with their
+  flashlights on. You can hear their footsteps.
+- Everyone's van is there too, whether it's being driven or parked, including outside a house that's being
+  robbed.
+- Nothing says who anyone is.
+
+## 0.2.6: Out on the internet
+
+- The server can have an address on the internet, so people on other computers can play.
+- The game updates itself. When there's a newer version it says so on the start screen, downloads it, swaps
+  it in and starts again.
+- The server's window shows everything as it happens, in green on black, timed to the millisecond.
+- Curbs, power lines, fire hydrants and a couple of parked cars on the street. The van can't drive through
+  the cars.
+
 ## 0.2.5: Robbed for real (December 2026)
 
 - Break-ins run on the server when you're signed in. What gets stolen is gone from the owner's house for

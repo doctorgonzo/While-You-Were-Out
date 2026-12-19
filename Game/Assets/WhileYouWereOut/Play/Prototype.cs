@@ -49,6 +49,9 @@ namespace WhileYouWereOut.Play
         public Neighborhood Street { get; private set; }
         public StreetPlayer Walker { get; private set; }
 
+        /// <summary>The other people on the street, or null offline.</summary>
+        public Passersby Passersby { get; private set; }
+
         /// <summary>The hour in the neighborhood. Tests can set it.</summary>
         public float? FixedHour { get; set; }
         float Hour => FixedHour ?? TownClock.HourAt(System.DateTime.UtcNow + (_home?.Ahead ?? System.TimeSpan.Zero));
@@ -289,6 +292,7 @@ namespace WhileYouWereOut.Play
         void OpenStreet(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
             Street = Neighborhood.Open(mine, plan);
+            Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
             GoWalking(null);
         }
 
@@ -296,6 +300,7 @@ namespace WhileYouWereOut.Play
         void GoWalking(Neighborhood.Lot drivingFrom)
         {
             Walker = StreetPlayer.Open(Street, drivingFrom);
+            if (Passersby) Passersby.You = Walker;
             Walker.HasTapes = _tapes.Count > 0;
             Walker.Unwatched = _tapes.Count(t => !t.seen);
             if (Walker.Unwatched > 0 && drivingFrom == null) Notify("Someone's been in your house. The tapes are inside.");
@@ -383,6 +388,7 @@ namespace WhileYouWereOut.Play
             bool dark = Sky.IsDark(hour);
             Sky.Set(hour, _moon, eyes, Street.Turn);
             Street.Look(eyes.transform.position, dark);
+            if (Passersby) Passersby.Dark = dark;
             if (Walker) Walker.Dark = dark;
             else Player.Dark = dark;
         }

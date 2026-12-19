@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using WhileYouWereOut.Rules;
@@ -19,7 +20,10 @@ public sealed class Robberies : BackgroundService
     {
         public required string Id;
         public required long Robber;
+        public required string RobberName;
         public long? Owner;
+        public string? OwnerName;
+        public int Shown, Refused; // how much of it the window has been told
         public required int Lot;
         public required Referee Referee;
         public required string House;
@@ -38,14 +42,15 @@ public sealed class Robberies : BackgroundService
     readonly Database _database;
     readonly Accounts _accounts;
     readonly Houses _houses;
-    readonly ILogger<Robberies> _log;
+    readonly Walkers _walkers;
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, ILogger<Robberies> log)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers)
     {
-        (_database, _accounts, _houses, _log) = (database, accounts, houses, log);
+        (_database, _accounts, _houses, _walkers) = (database, accounts, houses, walkers);
+        walkers.IsBusy = account => IsHome(account) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsBeingRobbed = IsBeingRobbed;
         houses.IsHome = IsHome;
     }
@@ -70,9 +75,14 @@ public sealed class Robberies : BackgroundService
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         lock (_starting)
         {
-            bool burglar = IsBeingRobbed(who.Id);
-            if (given.Home && !burglar) _home[who.Id] = DateTime.UtcNow;
+            bool burglar = IsBeingRobbed(who.Id), was = IsHome(who.Id);
+            if (given.Home && !burglar)
+            {
+                _home[who.Id] = DateTime.UtcNow;
+                _walkers.WentIn(who.Id);
+            }
             else _home.TryRemove(who.Id, out _);
+            if (was != IsHome(who.Id)) Terminal.Say("HOUSE", $"{Terminal.Name(who)} {(was ? "went out" : "is home")}");
             return Results.Ok(new { burglar, robbed = _houses.Find(who).Robbed });
         }
     }
@@ -81,16 +91,21 @@ public sealed class Robberies : BackgroundService
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (lot is < 0 or > 10_000) return Results.BadRequest("There's nothing there to rob.");
+        IResult No(string why)
+        {
+            Terminal.Say("HEIST", $"lot {lot}  {Terminal.Name(who)} pulled up, but: {why}", Shade.Warn);
+            return Results.BadRequest(why);
+        }
         Drop(who.Id);
         lock (_starting)
         {
             _home.TryRemove(who.Id, out _); // nobody's in two places at once
             var row = _houses.OnLot(lot);
-            if (row?.Account == who.Id) return Results.BadRequest("That's your own house.");
-            if (row is { Live: null }) return Results.BadRequest("There's nothing there to rob.");
-            if (row != null && IsHome(row.Account)) return Results.BadRequest("Someone's home.");
-            if (row != null && IsBeingRobbed(row.Account)) return Results.BadRequest("Someone else is already in there.");
-            return Begin(who.Id, row?.Account, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false);
+            if (row?.Account == who.Id) return No("That's your own house.");
+            if (row is { Live: null }) return No("There's nothing there to rob.");
+            if (row != null && IsHome(row.Account)) return No("Someone's home.");
+            if (row != null && IsBeingRobbed(row.Account)) return No("Someone else is already in there.");
+            return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false);
         }
     }
 
@@ -100,15 +115,20 @@ public sealed class Robberies : BackgroundService
         Drop(who.Id);
         if (_houses.Find(who) is not { House: { } text } row) return Results.BadRequest("You don't have a house yet.");
         if (HouseRules.Problems(HouseFile.Read(text)) is { Count: > 0 } problems) return Results.BadRequest(problems[0]);
-        return Begin(who.Id, null, row.Lot, text, true);
+        return Begin(who, null, row.Lot, text, true);
     }
 
-    IResult Begin(long robber, long? owner, int lot, string house, bool proving)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving)
     {
         float hour = TownClock.HourAt(DateTime.UtcNow);
-        var job = new Job { Id = Accounts.NewSecret(), Robber = robber, Owner = owner, Lot = lot, House = house, Hour = hour, Referee = new Referee(HouseFile.Read(house), proving, hour) };
+        var job = new Job
+        {
+            Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
+            Lot = lot, House = house, Hour = hour, Referee = new Referee(HouseFile.Read(house), proving, hour),
+        };
         _jobs[job.Id] = job;
-        if (!proving) _log.LogInformation("Account {Robber} is robbing lot {Lot}", robber, lot);
+        Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
+            : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}", Shade.Loud);
         return Results.Ok(new { job.Id, hour, house = job.Referee.HouseForBurglar() });
     }
 
@@ -126,7 +146,12 @@ public sealed class Robberies : BackgroundService
             job.Heard = DateTime.UtcNow;
             job.Reports.Append(text).Append('\n');
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Job.Time;
+            long began = Stopwatch.GetTimestamp();
             job.Reply = job.Referee.Hear(text, left);
+            // Every report gets a line of its own here, in place of the usual one for a request.
+            Terminal.NoRequestLine(request.HttpContext);
+            Terminal.Say("HEIST", $"lot {job.Lot}  #{given.Number,-5} {job.Referee.Job.Time,7:0.00}s  {Stopwatch.GetElapsedTime(began).TotalMilliseconds,6:0.00} ms  {Terminal.Short(text.TrimEnd('\n').Replace("\n", " | "), 90)}", Shade.Chatter);
+            Tell(job);
             if (job.Referee.Job.Over) End(job);
             return Results.Ok(new { reply = job.Reply });
         }
@@ -155,21 +180,38 @@ public sealed class Robberies : BackgroundService
         }
     }
 
+    /// <summary>Says in the window what's happened in there since last time.</summary>
+    static void Tell(Job job)
+    {
+        var log = job.Referee.Job.Log;
+        for (; job.Shown < log.Count; job.Shown++) Terminal.Say("HEIST", $"lot {job.Lot}         {log[job.Shown].Time,7:0.00}s  ► {log[job.Shown].Text}");
+        if (job.Referee.Refusals == job.Refused) return;
+        job.Refused = job.Referee.Refusals;
+        Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game claimed something that can't happen, and was put back. That's {job.Refused} so far", Shade.Warn);
+    }
+
     void End(Job job)
     {
         job.Ended = true;
         var result = job.Referee.Job;
-        if (job.Referee.Refusals > 0) _log.LogWarning("Account {Robber} reported {Count} impossible things on lot {Lot}", job.Robber, job.Referee.Refusals, job.Lot);
+        Tell(job);
+        string took = $"{result.Time:0.0}s inside, put back {job.Referee.Refusals} times";
         if (result.Proving)
         {
             if (result.Outcome == Outcome.Proved) _houses.GoLive(job.Robber, job.House);
+            Terminal.Say("HEIST", result.Outcome == Outcome.Proved ? $"lot {job.Lot} ◄ {job.RobberName} PROVED IT. The house is open to burglars ({took})"
+                : $"lot {job.Lot} ◄ {job.RobberName} didn't prove it: {result.CauseOfDeath} ({took})", Shade.Loud);
             return;
         }
         var stolen = result.Stolen.Where(l => l.Id != Catalog.EmptySlot).ToList();
-        _log.LogInformation("Account {Robber} {Outcome} on lot {Lot} with ${Value}", job.Robber, result.Outcome, job.Lot, stolen.Sum(l => l.Value));
+        Terminal.Say("HEIST", result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. Everything goes back ({took})"
+            : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
+            : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
         if (job.Owner is not { } owner) return;
 
         _houses.Lose(owner, stolen);
+        byte[] tapes = Squeeze(Tape.Write(job.Referee.Tapes)), reports = Squeeze(job.Reports.ToString());
+        Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.
         _database.Run("""
             INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports)
@@ -178,7 +220,7 @@ public sealed class Robberies : BackgroundService
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
-            ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}"))), ("$tapes", Squeeze(Tape.Write(job.Referee.Tapes))), ("$reports", Squeeze(job.Reports.ToString())));
+            ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}"))), ("$tapes", tapes), ("$reports", reports));
     }
 
     IResult List(HttpRequest request)
@@ -206,6 +248,7 @@ public sealed class Robberies : BackgroundService
                 hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)),
             };
         }, ("$id", id), ("$owner", who.Id));
+        if (found != null) Terminal.Say("TAPE", $"{Terminal.Name(who)} is watching tape {id}");
         return found == null ? Results.BadRequest("There's no such tape.") : Results.Ok(found);
     }
 
@@ -227,13 +270,21 @@ public sealed class Robberies : BackgroundService
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         try
         {
-            while (await timer.WaitForNextTickAsync(stopping))
+            for (int tick = 1; await timer.WaitForNextTickAsync(stopping); tick++)
+            {
+                _walkers.Tidy();
+                // Once a minute, so a quiet window still shows it's alive.
+                if (tick % 12 == 0)
+                    Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  " +
+                        $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}", Shade.Chatter);
                 foreach (var job in _jobs.Values)
                 {
+                    if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);
                     if (DateTime.UtcNow - job.Heard > GoneQuiet || DateTime.UtcNow - job.Started > Longest) Abandon(job);
                     // Kept a little after it's over, in case the last answer got lost.
                     if (job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) _jobs.TryRemove(job.Id, out _);
                 }
+            }
         }
         catch (OperationCanceledException)
         {

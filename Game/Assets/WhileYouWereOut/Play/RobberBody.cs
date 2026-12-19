@@ -8,7 +8,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// The burglar as other people see them, on tapes. Each recorded moment moves the animation on by the
+    /// The burglar as other people see them, on tapes and out on the street. Each recorded moment moves the animation on by the
     /// same amount, so the burglar freezes when a tape is paused and keeps step when it's sped up.
     /// </summary>
     public sealed class RobberBody : MonoBehaviour
@@ -31,6 +31,9 @@ namespace WhileYouWereOut.Play
         GameObject _crowbar;
         Vector3 _last;
         bool _dead;
+
+        /// <summary>Without the crowbar.</summary>
+        public bool EmptyHanded { get; set; }
 
         public void Build()
         {
@@ -121,8 +124,12 @@ namespace WhileYouWereOut.Play
             return speed > 3.2f ? "run" : speed > 0.2f ? "walk" : "idle";
         }
 
-        public void Show(EntityState state)
+        public void Show(EntityState state) => Show(state, TapeDeck.Interval);
+
+        /// <summary>Shows them as they are now, this long after the last time.</summary>
+        public void Show(EntityState state, float time)
         {
+            time = Mathf.Max(time, 0.001f);
             var flags = (RobberFlags)state.State;
             var position = state.Position.ToUnity();
             float moved = Vector3.Distance(new Vector3(position.x, 0, position.z), new Vector3(_last.x, 0, _last.z));
@@ -133,12 +140,12 @@ namespace WhileYouWereOut.Play
             transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
-            if (_crowbar) _crowbar.SetActive((flags & RobberFlags.Carrying) == 0);
+            if (_crowbar) _crowbar.SetActive(!EmptyHanded && (flags & RobberFlags.Carrying) == 0);
 
-            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / TapeDeck.Interval, position.y), out var pose)) return;
+            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
-            Advance(TapeDeck.Interval, jumped ? 0 : moved, jumped);
+            Advance(time, jumped ? 0 : moved, jumped);
         }
 
         void Advance(float time, float moved, bool atOnce)

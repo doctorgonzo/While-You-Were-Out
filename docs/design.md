@@ -29,6 +29,8 @@
   - Being home protects you only while you are building or testing. Go idle for a few minutes and the
     house counts as empty.
   - If you come back during a break-in, you wait outside and watch your cameras live.
+- Out on the street you can see the other players and their vans, but nothing says who anyone is. The
+  tapes don't say either.
 - Other players can case your house, even while you are in it. They can walk around outside, look and
   take photos through the windows, and fly a drone. They can't come in. The owner can see them doing it.
 - Before a house goes live, its owner has to get within reach of the vault and every valuable, then get

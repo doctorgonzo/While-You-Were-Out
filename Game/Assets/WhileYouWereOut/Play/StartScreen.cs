@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -14,6 +15,8 @@ namespace WhileYouWereOut.Play
         Online _online;
         CancellationTokenSource _signingIn;
         string _message = "";
+        Updater _updater;
+        bool _updating;
 
         /// <summary>Set once the player has picked how to play.</summary>
         public bool Done { get; private set; }
@@ -29,9 +32,55 @@ namespace WhileYouWereOut.Play
             eyes.cullingMask = 0;
             screen.gameObject.AddComponent<AudioListener>();
             screen._online = new Online(Online.Server, Online.TokenPath);
-            if (screen._online.Remembered) screen.Recall();
-            else screen.Offer();
+            if (Updater.Possible) screen.LookForUpdate();
+            else screen.Begin();
             return screen;
+        }
+
+        void Begin()
+        {
+            if (_online.Remembered) Recall();
+            else Offer();
+        }
+
+        async void LookForUpdate()
+        {
+            Show("Checking for a newer version...");
+            _updater = new Updater();
+            bool newer = await _updater.Check();
+            if (!this) return;
+            if (!newer) Begin();
+            // Started with -update, it doesn't ask.
+            else if (Environment.GetCommandLineArgs().Contains("-update")) GetUpdate();
+            else OfferUpdate($"Version {_updater.NewVersion} is out. You need it to play online.");
+        }
+
+        void OfferUpdate(string message) => Show(message, ("Update", GetUpdate), ("Play offline", () => Done = true));
+
+        async void GetUpdate()
+        {
+            Show("");
+            _updating = true;
+            try
+            {
+                await _updater.Install();
+                if (!this) return;
+                _updating = false;
+                Show("Restarting...");
+                Prototype.Quit();
+            }
+            catch (Updater.Failed e)
+            {
+                OfferUpdate(e.Message);
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                OfferUpdate("Lost the server partway. Try again.");
+            }
+            finally
+            {
+                _updating = false;
+            }
         }
 
         void Show(string message, params (string, Action)[] buttons)
@@ -135,7 +184,8 @@ namespace WhileYouWereOut.Play
             Gui.Begin();
             float w = Gui.Width;
             Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 272, w, 30), _message, 20, Gui.Ink, TextAnchor.MiddleCenter);
+            string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
+            Gui.Text(new Rect(0, 272, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
             for (int i = 0; i < _buttons.Count; i++)
             {
                 var at = ButtonAt(i);
@@ -151,6 +201,7 @@ namespace WhileYouWereOut.Play
         {
             _signingIn?.Cancel();
             _online?.Dispose();
+            _updater?.Dispose();
         }
     }
 }

@@ -16,7 +16,15 @@ namespace WhileYouWereOut.Play
     /// <summary>The game's line to the server: signing in through the browser, and staying signed in.</summary>
     public sealed class Online : IDisposable
     {
-        public static string Server => Environment.GetEnvironmentVariable("WYWO_SERVER") ?? "http://localhost:5180";
+        /// <summary>The address in server.txt beside the game's files, or a server on this computer.</summary>
+        public static string Server
+        {
+            get
+            {
+                string set = Environment.GetEnvironmentVariable("WYWO_SERVER"), file = Path.Combine(Application.streamingAssetsPath, "server.txt");
+                return (set ?? (File.Exists(file) ? File.ReadAllText(file) : "http://localhost:5180")).Trim().TrimEnd('/');
+            }
+        }
         public static string TokenPath => Path.Combine(Application.persistentDataPath, "signin.txt");
 
         readonly string _server, _tokenPath;
@@ -29,6 +37,8 @@ namespace WhileYouWereOut.Play
 
         public Online(string server, string tokenPath)
         {
+            // Two at a time is the usual limit. A robbery and the street need one each, all the time.
+            ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 8);
             _server = server;
             _tokenPath = tokenPath;
         }

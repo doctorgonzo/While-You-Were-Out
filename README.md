@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.2.5:** build a house, prove it can be beaten, then walk the neighborhood and rob the others from your van. Sign in and your neighbors are real, and so is what they steal. Open the project in Unity
+**Version 0.2.7:** build a house, prove it can be beaten, then walk the neighborhood and rob the others from your van. Sign in and your neighbors are real, and so is what they steal. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here
@@ -18,6 +18,7 @@ and pick **While You Were Out > Play** from the menu.
 | `Game/` | Unity project (6000.7.0f1, Universal Render Pipeline) |
 | `Server/` | The server: accounts, houses and the street, and how to run it |
 | `Rules/` | Builds the game's rules for the server, so both always agree |
+| `release.ps1` | Builds the game and hands it to players as an update |
 | `CHANGELOG.md` | What's new in each version |
 | `docs/roadmap.md` | The plan from here to 1.0 |
 | `docs/design.md` | The premise, and the design decisions still open |

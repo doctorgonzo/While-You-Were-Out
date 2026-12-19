@@ -138,6 +138,65 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        readonly List<Vector3> _cars = new List<Vector3>();
+
+        /// <summary>True if one of the parked cars is here.</summary>
+        public bool HitsCar(Vector3 p) => _cars.Any(c => Mathf.Abs(p.x - c.x) < 2.3f && Mathf.Abs(p.z - c.z) < 1);
+
+        /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
+        void Furnish(float end, float top)
+        {
+            GameObject Put(string name, Vector3 at, float yaw, Vector3 size = default, float stretch = 1)
+            {
+                var model = HouseView.Model(name);
+                if (!model) return null;
+                var root = new GameObject(name).transform;
+                root.SetParent(transform, false);
+                root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+                root.localScale = new Vector3(stretch, 1, 1);
+                HouseView.AddModel(model, root, Vector3.zero, Color.gray);
+                if (size != default) Play.Look.Box("Solid", root, Vector3.up * size.y / 2, size, Color.gray).GetComponent<Renderer>().enabled = false;
+                return root.gameObject;
+            }
+
+            const float curb = 4; // one piece stretched to this, or there'd be hundreds
+            for (float x = -end; x < end - 1; x += curb)
+            {
+                Put("curb", new Vector3(x + curb / 2, top, RoadHalf + 0.1f), 180, stretch: curb);
+                Put("curb", new Vector3(x + curb / 2, top, -RoadHalf - 0.1f), 0, stretch: curb);
+            }
+
+            const float edge = RoadHalf + HouseView.SidewalkWidth - 0.25f, sag = 0.7f;
+            var ends = new[] { -0.95f, -0.45f, 0.45f, 0.95f };
+            for (float x = -HalfLength; x <= HalfLength + 1; x += Plot)
+            {
+                if (!Put("power_pole", new Vector3(x, top, edge), 90, new Vector3(0.3f, 8, 0.3f)) || x > HalfLength - 1) continue;
+                foreach (float z in ends)
+                {
+                    var cable = new GameObject("Cable").AddComponent<LineRenderer>();
+                    cable.transform.SetParent(transform, false);
+                    cable.useWorldSpace = false;
+                    cable.sharedMaterial = Play.Look.Material(new Color(0.03f, 0.03f, 0.03f));
+                    cable.widthMultiplier = 0.03f;
+                    cable.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    cable.positionCount = 11;
+                    for (int i = 0; i <= 10; i++)
+                    {
+                        float t = i / 10f;
+                        cable.SetPosition(i, new Vector3(x + t * Plot, top + 7.6f - sag * 4 * t * (1 - t), edge + z));
+                    }
+                }
+            }
+
+            // In the gap between two yards, away from the cars.
+            Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));
+            Put("fire_hydrant", new Vector3(-HalfLength + Plot - 2, top, -RoadHalf - 0.5f), 0, new Vector3(0.35f, 0.75f, 0.35f));
+
+            // Between two lots, so they're never where the van has to stop.
+            foreach (var car in new[] { new Vector3(-HalfLength + Plot, top, RoadHalf - 1.05f), new Vector3(HalfLength - Plot, top, -RoadHalf + 1.05f) })
+                if (Put("car_parked", car, car.z > 0 ? 270 : 90, new Vector3(1.8f, 1.35f, 4.4f))) _cars.Add(car);
+        }
+
         void BuildGround()
         {
             float end = HalfLength + 50;
@@ -163,6 +222,8 @@ namespace WhileYouWereOut.Play
                 Grass(HalfLength, end, verge, back + 45);
                 Grass(-HalfLength, HalfLength, back, back + 45);
             }
+
+            Furnish(end, top);
 
             // You can't go past these.
             float reach = HalfLength + Beyond;

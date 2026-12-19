@@ -29,7 +29,13 @@ public sealed class Accounts(Database database)
     }
 
     /// <summary>Who sent this, or null if they aren't signed in.</summary>
-    public Account? WhoIs(HttpRequest request) => Token(request) is { } token ? WhoIs(token) : null;
+    public Account? WhoIs(HttpRequest request)
+    {
+        var who = Token(request) is { } token ? WhoIs(token) : null;
+        // Left where the window's log can find it, so it doesn't have to look them up again.
+        if (who != null) request.HttpContext.Items[typeof(Account)] = who;
+        return who;
+    }
 
     public static string? Token(HttpRequest request) =>
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;

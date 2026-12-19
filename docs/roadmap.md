@@ -78,6 +78,8 @@ What the first game never had.
 - Come home mid-robbery, and watch your cameras live from outside.
 - Fences, gates and hedges, if they aren't in already. See who robbed you, and hold a grudge.
 - Run your own server for your friends: one download, with sign-in that works without any setup.
+- Signed updates, so a server somebody else runs can't hand players a different program. Today the game
+  trusts whatever its server gives it.
 
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.

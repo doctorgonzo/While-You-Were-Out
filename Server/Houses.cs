@@ -38,14 +38,22 @@ public sealed class Houses(Database database, Accounts accounts)
         {
             return Results.BadRequest("The server can't read this house.");
         }
-        if (HouseRules.Refusal(house) is { } why) return Results.BadRequest(why);
+        if (HouseRules.Refusal(house) is { } why)
+        {
+            Terminal.Say("HOUSE", $"{Terminal.Name(who)}'s house was turned down: {why}", Shade.Warn);
+            return Results.BadRequest(why);
+        }
 
         // The game tidies as it goes, so this only changes a house that came from somewhere else.
         HouseRules.Tidy(house);
         lock (_changing)
         {
             var row = Claim(who);
-            if (IsBeingRobbed(who.Id) || given.Robbed != row.Robbed) return Results.Conflict();
+            if (IsBeingRobbed(who.Id) || given.Robbed != row.Robbed)
+            {
+                Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: {(IsBeingRobbed(who.Id) ? "there's a burglar in the house" : "their game hasn't heard about the last break-in")}", Shade.Warn);
+                return Results.Conflict();
+            }
             // Proved means it's the same as the house that was. Saying so isn't enough.
             house.Proved = true;
             string text = HouseFile.Write(house);
@@ -55,6 +63,7 @@ public sealed class Houses(Database database, Accounts accounts)
                 text = HouseFile.Write(house);
             }
             database.Run("UPDATE houses SET house = $house WHERE account = $account", c => c.ExecuteNonQuery(), ("$house", text), ("$account", who.Id));
+            Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
             return Results.Ok(new { house.Proved });
         }
     }
@@ -123,7 +132,8 @@ public sealed class Houses(Database database, Accounts accounts)
             var taken = Rows("").Select(r => r.Lot).ToHashSet();
             int lot = 0;
             while (taken.Contains(lot)) lot++;
-            database.Run("INSERT OR IGNORE INTO houses (account, lot) VALUES ($account, $lot)", c => c.ExecuteNonQuery(), ("$account", who.Id), ("$lot", lot));
+            if (database.Run("INSERT OR IGNORE INTO houses (account, lot) VALUES ($account, $lot)", c => c.ExecuteNonQuery(), ("$account", who.Id), ("$lot", lot)) > 0)
+                Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} moved in", Shade.Loud);
         }
         return Mine()!;
     }

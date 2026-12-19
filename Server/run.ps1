@@ -2,7 +2,8 @@
 #   run.ps1            start it in this window (Ctrl+C or closing the window stops it)
 #   run.ps1 -Stop      stop it
 #   run.ps1 -Restart   stop it, then start it again in this window
-param([switch]$Stop, [switch]$Restart)
+#   run.ps1 -Plain     start it without the green: plain text in the window's own colors
+param([switch]$Stop, [switch]$Restart, [switch]$Plain)
 
 $host.UI.RawUI.WindowTitle = 'While You Were Out server'
 $here = (Resolve-Path $PSScriptRoot).Path
@@ -24,7 +25,25 @@ elseif ($running.Count -gt 0) {
     exit
 }
 
+# If this server has an address on the internet, a Cloudflare tunnel carries it here. One tunnel can serve other things too.
+$settings = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets\server.json'
+$address = if (Test-Path $settings) { (Get-Content $settings -Raw | ConvertFrom-Json).address }
+if ($address -like 'https://*') {
+    if (-not (Get-Process cloudflared -ErrorAction SilentlyContinue)) {
+        $cloudflared = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+        if ($cloudflared) {
+            Write-Host 'Starting the Cloudflare tunnel in its own window.'
+            Start-Process -FilePath $cloudflared -ArgumentList 'tunnel', 'run' -WindowStyle Minimized
+        }
+        else { Write-Host 'cloudflared is missing, so nobody outside this PC can connect.' -ForegroundColor Yellow }
+    }
+    Write-Host "Players connect to $address"
+}
+
 Write-Host 'Starting the While You Were Out server. Leave this window open; close it to stop the server.'
 Set-Location (Split-Path $here)
+# The server's window is meant to be green. Whatever started this script may have asked programs for no
+# color, as coding tools do, and the server would do as it's told. -Plain is how to ask for that here.
+if ($Plain) { $env:NO_COLOR = '1' } else { Remove-Item Env:NO_COLOR -ErrorAction SilentlyContinue }
 dotnet run --project Server -c Release
 if ($LASTEXITCODE -ne 0) { Read-Host 'The server stopped. Press Enter to close' }

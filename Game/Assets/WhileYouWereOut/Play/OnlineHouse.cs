@@ -197,6 +197,10 @@ namespace WhileYouWereOut.Play
             return (answer.burglar, answer.robbed != _robbed);
         }
 
+        /// <summary>Says where you are on the street, and gets everyone near you.</summary>
+        public async Task<Passersby.Spot[]> SayHere(Passersby.Spot spot) =>
+            JsonUtility.FromJson<OthersText>(await _online.Ask(HttpMethod.Post, "/street/here", JsonUtility.ToJson(spot)))?.others ?? Array.Empty<Passersby.Spot>();
+
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
         public async Task<(string id, float hour, HouseLayout house)> Rob(int lot)
         {
@@ -264,6 +268,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TapeEntry { public long id; public bool seen; }
         [Serializable] sealed class TapeList { public TapeEntry[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes; public float hour; }
+        [Serializable] sealed class OthersText { public Passersby.Spot[] others; }
         [Serializable] sealed class LotText { public int lot; public string name, house; public bool mine; }
         [Serializable] sealed class StreetText { public long time; public LotText[] lots; }
 #pragma warning restore 0649

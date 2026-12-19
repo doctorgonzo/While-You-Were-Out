@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
@@ -82,24 +83,31 @@ namespace WhileYouWereOut.Play
 
         void BuildVan(Vector3 at)
         {
-            _van = new GameObject("Your van").transform;
-            _van.SetParent(transform, false);
+            _van = MakeVan("Your van", transform, out _headlights);
             _van.SetPositionAndRotation(at, Quaternion.Euler(0, _vanYaw, 0));
-            var body = Look.Box("Body", _van, new Vector3(0, 1.15f, 0), new Vector3(1.8f, 2, 4), new Color(0.75f, 0.75f, 0.72f));
+        }
+
+        /// <summary>A van, with its headlights off.</summary>
+        public static Transform MakeVan(string name, Transform parent, out Light headlights)
+        {
+            var van = new GameObject(name).transform;
+            van.SetParent(parent, false);
+            var body = Look.Box("Body", van, new Vector3(0, 1.15f, 0), new Vector3(1.8f, 2, 4), new Color(0.75f, 0.75f, 0.72f));
             if (HouseView.Model("van"))
             {
                 body.GetComponent<Renderer>().enabled = false;
-                HouseView.AddModel(HouseView.Model("van"), _van, Vector3.zero, Color.white);
+                HouseView.AddModel(HouseView.Model("van"), van, Vector3.zero, Color.white);
             }
-            _headlights = new GameObject("Headlights").AddComponent<Light>();
-            _headlights.transform.SetParent(_van, false);
-            _headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.8f, 2.1f), Quaternion.Euler(9, 0, 0));
-            _headlights.type = LightType.Spot;
-            _headlights.spotAngle = 75;
-            _headlights.range = 30;
-            _headlights.intensity = 160;
-            _headlights.color = new Color(1f, 0.93f, 0.78f);
-            _headlights.enabled = false;
+            headlights = new GameObject("Headlights").AddComponent<Light>();
+            headlights.transform.SetParent(van, false);
+            headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.8f, 2.1f), Quaternion.Euler(9, 0, 0));
+            headlights.type = LightType.Spot;
+            headlights.spotAngle = 75;
+            headlights.range = 30;
+            headlights.intensity = 160;
+            headlights.color = new Color(1f, 0.93f, 0.78f);
+            headlights.enabled = false;
+            return van;
         }
 
         void StandAt(Vector3 at)
@@ -109,6 +117,23 @@ namespace WhileYouWereOut.Play
             _motor.transform.SetParent(transform, true);
             Driving = false;
             _pitch = 0;
+        }
+
+        /// <summary>Where you're standing, or sitting.</summary>
+        public Vector3 Feet => _motor ? _motor.transform.position : _van.position;
+
+        /// <summary>Fills in where you and your van are, for the other people on the street.</summary>
+        public void Describe(Passersby.Spot spot)
+        {
+            var at = Feet;
+            spot.how = Driving ? "van" : "foot";
+            (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (at.x, at.y, at.z, Driving ? _vanYaw : _yaw, Driving ? 0 : _pitch);
+            (spot.vanX, spot.vanZ, spot.vanYaw) = (_van.position.x, _van.position.z, _vanYaw);
+            var flags = RobberFlags.None;
+            if (_motor && _motor.Crouched) flags |= RobberFlags.Crouched;
+            if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
+            if (_flashlight.enabled) flags |= RobberFlags.Light;
+            spot.flags = (int)flags;
         }
 
         /// <summary>It can't be done after all, so carry on.</summary>
@@ -236,9 +261,10 @@ namespace WhileYouWereOut.Play
         {
             float halfLength = _street.HalfLength;
             var turn = Quaternion.Euler(0, yaw, 0);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 6; i++)
             {
-                var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, i < 2 ? -VanHalfLength : VanHalfLength);
+                var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
+                if (_street.HitsCar(corner)) return false;
                 if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || Mathf.Abs(corner.x) > halfLength + 10) return false;
             }
             return true;
