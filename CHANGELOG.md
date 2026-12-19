@@ -3,6 +3,15 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.9: Second chances
+
+- Electric floors switch off 15 seconds after the burglar steps off the plate, and the plate is ready to go
+  again.
+- You can jump over a pit that's right on the other side of a doorway, from either side.
+- The vault has its own section in build mode.
+- A van's front wheels steer, and there's somebody at the wheel.
+- It never stops raining in the server's window.
+
 ## 0.2.8: Curb appeal
 
 - The van has a see-through windshield, a proper cab behind it, and wheels that turn.

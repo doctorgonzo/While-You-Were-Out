@@ -139,6 +139,7 @@ namespace WhileYouWereOut.Play
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
             person.Headlights.enabled = Dark && b.how == Driving;
+            StreetPlayer.SetDriver(person.Van, b.how == Driving);
 
             // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server
             // doesn't have it in the way there.

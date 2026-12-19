@@ -53,6 +53,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>How much of a live tile's rim is safe, so a landing that looks clear is clear.</summary>
         public const float ElectricRim = 0.15f;
 
+        /// <summary>How long a floor stays live once nobody's on the plate. Then the plate pops back up, ready to go again.</summary>
+        public float LiveSeconds = 15;
+
         public readonly HouseLayout House;
         public readonly EntityInfo[] Entities;
         public readonly EntityState[] States;
@@ -86,11 +89,13 @@ namespace WhileYouWereOut.Rules
 
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside;
+        readonly float[] _liveUntil; // for each plate
 
         public BreakIn(HouseLayout house, bool proving = false)
         {
             House = house;
             Proving = proving;
+            _liveUntil = new float[house.Plates.Count];
             Doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor || e.Kind == EdgeKind.Door).ToList();
             Windows = house.Edges.Where(e => e.Kind == EdgeKind.Window).ToList();
 
@@ -187,8 +192,16 @@ namespace WhileYouWereOut.Rules
             {
                 for (int i = 0; i < House.Plates.Count; i++)
                     if (On(House.Plates[i]))
+                    {
                         Press(i);
+                        _liveUntil[i] = Time + LiveSeconds;
+                    }
+            }
+            for (int i = 0; i < House.Plates.Count; i++)
+                if (StateOf(EntityKind.Plate, i) == 1 && Time > _liveUntil[i]) Release(i);
 
+            if (grounded)
+            {
                 for (int i = 0; i < House.ElectricFloors.Count; i++)
                     if (StateOf(EntityKind.ElectricFloor, i) == 1 && On(House.ElectricFloors[i], ElectricRim))
                     {
@@ -381,6 +394,18 @@ namespace WhileYouWereOut.Rules
                 any = true;
             }
             Write("Pressure plate stepped on" + (any ? ". Electric floor live" : ""));
+        }
+
+        void Release(int plate)
+        {
+            Set(EntityKind.Plate, plate, 0);
+            foreach (var wire in House.Wires.Where(w => w.Plate.Equals(House.Plates[plate])))
+            {
+                // Another plate may still be holding it on.
+                int trap = House.ElectricFloors.IndexOf(wire.Trap);
+                if (trap >= 0 && !House.Wires.Any(w => w.Trap.Equals(wire.Trap) && House.Plates.IndexOf(w.Plate) is int p && p >= 0 && StateOf(EntityKind.Plate, p) == 1))
+                    Set(EntityKind.ElectricFloor, trap, 0);
+            }
         }
 
         void Die(string cause, string log)

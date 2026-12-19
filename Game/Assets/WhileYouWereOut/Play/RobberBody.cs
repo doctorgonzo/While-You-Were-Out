@@ -30,7 +30,7 @@ namespace WhileYouWereOut.Play
         Light _light;
         GameObject _crowbar;
         Vector3 _last;
-        bool _dead;
+        bool _dead, _sitting;
 
         /// <summary>Without the crowbar.</summary>
         public bool EmptyHanded { get; set; }
@@ -79,7 +79,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive",
                     Stride = name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0,
                 };
             }
@@ -114,6 +114,18 @@ namespace WhileYouWereOut.Play
             light.intensity = 22;
             light.color = new Color(1f, 0.95f, 0.85f);
             light.shadows = LightShadows.Soft;
+        }
+
+        /// <summary>Puts them behind the wheel of whatever they've been made a part of, for good. False if the model can't sit.</summary>
+        public bool Sit()
+        {
+            if (!_poses.TryGetValue("sit_drive", out var pose)) return false;
+            _pose = pose;
+            _sitting = true;
+            _light.enabled = false;
+            if (_crowbar) _crowbar.SetActive(false);
+            Advance(0, 0, true);
+            return true;
         }
 
         static string PoseFor(RobberFlags flags, float speed, float height)
@@ -168,6 +180,7 @@ namespace WhileYouWereOut.Play
                 Advance(Time.deltaTime, 0, false);
                 if (_last.y < -1) transform.position = Vector3.MoveTowards(transform.position, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
             }
+            if (_sitting) Advance(Time.deltaTime, 0, false);
             float total = _poses.Values.Sum(p => p.Weight);
             int input = 0;
             foreach (var pose in _poses.Values)

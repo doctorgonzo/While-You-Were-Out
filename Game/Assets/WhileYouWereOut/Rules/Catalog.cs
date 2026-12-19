@@ -55,7 +55,7 @@ namespace WhileYouWereOut.Rules
 
         public static readonly IReadOnlyList<Catalog> All = new[]
         {
-            new Catalog(Vault, "Vault", 0.9f, 1.3f, 0.8f),
+            new Catalog(Vault, "Vault", 0.9f, 1.3f, 0.8f) { Group = "Vault" },
             new Catalog("couch", "Couch", 2f, 0.86f, 0.9f),
             new Catalog("armchair", "Armchair", 0.9f, 0.86f, 0.9f),
             new Catalog("coffee_table", "Coffee table", 1.1f, 0.42f, 0.6f, 0.42f),

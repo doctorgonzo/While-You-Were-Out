@@ -112,12 +112,35 @@ namespace WhileYouWereOut.Play
             return van;
         }
 
+        /// <summary>Shows or hides somebody at the wheel.</summary>
+        public static void SetDriver(Transform van, bool driving)
+        {
+            var driver = van.Find("Driver");
+            if (!driver)
+            {
+                if (!driving) return;
+                var body = new GameObject("Driver").AddComponent<RobberBody>();
+                driver = body.transform;
+                driver.SetParent(van, false);
+                driver.localPosition = new Vector3(-0.42f, 0.55f, 0.8f); // the cab's floor, on the left
+                body.Build();
+                if (!body.Sit())
+                {
+                    driver.name = "Can't drive";
+                    Destroy(body.gameObject);
+                    return;
+                }
+            }
+            if (driver.gameObject.activeSelf != driving) driver.gameObject.SetActive(driving);
+        }
+
         void StandAt(Vector3 at)
         {
             if (_motor) Destroy(_motor.gameObject);
             _motor = RobberMotor.Create(at);
             _motor.transform.SetParent(transform, true);
             Driving = false;
+            if (_van) SetDriver(_van, false);
             _pitch = 0;
         }
 
@@ -227,6 +250,7 @@ namespace WhileYouWereOut.Play
             }
             else _speed = 0;
             _headlights.enabled = Dark;
+            SetDriver(_van, true);
 
             _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
             _settled = true;

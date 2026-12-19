@@ -152,7 +152,8 @@ namespace WhileYouWereOut.Play
             }
 
             float eye = _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
-            _eye = Mathf.MoveTowards(_eye, eye, 5 * dt);
+            float room = _climb >= 0 ? eye : _motor.EyeRoom;
+            _eye = room < _eye ? Mathf.MoveTowards(_eye, room, 9 * dt) : Mathf.MoveTowards(_eye, Mathf.Min(eye, room), 5 * dt);
             Eyes.transform.SetLocalPositionAndRotation(Vector3.up * _eye, Quaternion.Euler(Pitch, 0, 0));
             transform.rotation = Quaternion.Euler(0, Yaw, 0);
 

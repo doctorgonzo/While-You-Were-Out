@@ -163,7 +163,17 @@ for n in range(10): item(f"house_number_{n}", digit(str(n)))
 # ================================ export ================================
 bpy.context.view_layer.update()
 d = f"{OUT}/building"; os.makedirs(d, exist_ok=True)
+def clean_child_names(root):
+    """Blender suffixes duplicate names (glass_window.001). The game finds doors and glass by name, so
+    give this item's children their plain names for its export (other holders get a temporary name)."""
+    for c in root.children:
+        base = c.name.split(".")[0]
+        if c.name != base:
+            other = bpy.data.objects.get(base)
+            if other: other.name = base + "_tmp_" + other.parent.name if other.parent else base + "_tmp"
+            c.name = base
 for name, root in ITEMS:
+    clean_child_names(root)
     objs = [root] + list(root.children)
     pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
     lo = [round(min(p[i] for p in pts), 3) for i in range(3)]; hi = [round(max(p[i] for p in pts), 3) for i in range(3)]

@@ -545,7 +545,11 @@ namespace WhileYouWereOut.Play
             if (pressed > _pressed) Sounds.Play("plate_click", Player.transform.position);
             _pressed = pressed;
             for (int i = 0; i < _buzz.Length; i++)
-                if (BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1 && !_buzz[i].isPlaying && !BreakIn.Over) _buzz[i].Play();
+            {
+                bool live = BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1;
+                if (live && !_buzz[i].isPlaying && !BreakIn.Over) _buzz[i].Play();
+                else if (!live && _buzz[i].isPlaying) _buzz[i].Stop();
+            }
 
             if (!BreakIn.Over)
             {

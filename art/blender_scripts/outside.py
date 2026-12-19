@@ -123,7 +123,10 @@ child(v, "van_glass", van_glass, (0, 0, 0), MG)
 # ---- van_cab: dashboard, two seats and the steering wheel. Same origin as the van, so it drops straight in ----
 DRV = .42                                                                   # driver sits on the +X side (the van's left)
 def van_cab(bm):
-    B(bm, (-W + .05, -1.62, .55), (W - .05, -1.40, 1.12), "plastic_grey")                     # dashboard body
+    B(bm, (-W + .05, -1.62, .86), (W - .05, -1.40, 1.12), "plastic_grey")                     # dashboard body (footwell below)
+    B(bm, (-W + .05, -1.62, .55), (W - .05, -1.58, .86), "black")                             # firewall / kick panel
+    for x, w in ((DRV + .08, .05), (DRV - .06, .07)):                                         # gas and brake pedals
+        seg_box(bm, (x, -1.50, .60), (x, -1.44, .74), w, .015, "black")
     B(bm, (-W + .05, -1.62, 1.12), (W - .05, -1.32, 1.17), "black")                           # dash top
     B(bm, (DRV - .2, -1.322, 1.0), (DRV + .2, -1.30, 1.15), "black")                           # instrument hood
     for dx in (-.08, .08):

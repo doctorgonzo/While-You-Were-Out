@@ -9,6 +9,7 @@ import bpy, math
 from mathutils import Vector, Matrix, Quaternion, Euler
 
 FPS = 30
+DRIVE_ORIGIN = (.42, -.80, .55)   # where the burglar pivot goes in van space for sit_drive (on the cab floor, under the driver seat)
 
 class Animator:
     def __init__(self, rig):
@@ -45,6 +46,16 @@ class Animator:
         K = H + dh*a + n*h; Fp = H + dh*dist
         self.aim(f"{side}UpperLeg", K - H); self.aim(f"{side}LowerLeg", Fp - K)
 
+    def arm_ik(self, side, W, pole):
+        """Two-bone arm IK: put the wrist at W, elbow bending toward 'pole' (a direction)."""
+        S = self.pb[f"{side}UpperArm"].head.copy(); W = Vector(W)
+        L1 = self.pb[f"{side}UpperArm"].bone.length; L2 = self.pb[f"{side}LowerArm"].bone.length
+        d = W - S; dist = min(d.length, (L1 + L2)*.999); dh = d.normalized()
+        a = (L1*L1 - L2*L2 + dist*dist)/(2*dist); h = math.sqrt(max(0, L1*L1 - a*a))
+        pv = Vector(pole); n = pv - dh*pv.dot(dh); n = n.normalized() if n.length > 1e-6 else Vector((0, 0, -1))
+        E = S + dh*a + n*h; Wp = S + dh*dist
+        self.aim(f"{side}UpperArm", E - S); self.aim(f"{side}LowerArm", Wp - E)
+
     def pose(self, P):
         for p in self.pb: p.matrix_basis = Matrix.Identity(4)
         self.upd()
@@ -59,6 +70,9 @@ class Animator:
             for side in ("Left", "Right"):
                 if name == f"{side}UpperLeg" and f"foot_{side[0]}" in P:
                     self.leg_ik(side, P[f"foot_{side[0]}"])
+                if name == f"{side}UpperArm" and f"hand_{side[0]}" in P:
+                    wrist, pole = P[f"hand_{side[0]}"]
+                    self.arm_ik(side, wrist, pole)
             if name in dirs: self.aim(name, dirs[name])
         for side in ("Left", "Right"):                       # keep feet level unless told otherwise
             if f"{side}Foot" not in dirs: self.aim(f"{side}Foot", (0, -1, -.3))
@@ -258,6 +272,31 @@ def make_all(A):
             ("crouch_idle", 60, crouch_idle, True), ("crouch_walk", 40, cwalk, True), ("carry_walk", 34, carry, True),
             ("jump", 24, jump, False), ("swing", 12, swing, False), ("climb", 24, climb, False),
             ("shocked", 45, shocked, False), ("fall", 30, fall, False)]
+    # ---- sit_drive (2 s loop): seated in van_cab, both hands on van_steering_wheel.
+    # Body pivot goes at van-space DRIVE_ORIGIN; targets below are in van space minus that origin.
+    O = Vector(DRIVE_ORIGIN)
+    def V(x, y, z): return Vector((x, y, z)) - O
+    WHEEL_C = Vector((.42, -1.21, 1.18)); WHEEL_U = Vector((0, -.42, .91)).normalized(); WHEEL_R = .19
+    def sit_drive(f):
+        t = f/60*2*math.pi
+        sway = math.sin(t); bob = math.sin(2*t)
+        hips = V(.42, -.74, .86)                                         # pelvis just above the seat cushion
+        P = {"hips": (hips - A.hips_head + Vector((.008*sway, 0, .004*bob)))[:],
+             "hips_rot": (-8, 0, 1.5*sway),
+             "foot_L": tuple(V(.52, -1.30, .62)), "foot_R": tuple(V(.32, -1.33, .62)),
+             "dirs": {"Spine": norm(.02*sway, .10, 1), "Chest": norm(.03*sway, .02, 1),
+                      "Neck": norm(0, -.05, 1), "Head": norm(.06*sway, -.12, 1),
+                      "LeftFoot": norm(0, -1, -.15), "RightFoot": norm(0, -1, -.15)}}
+        for side, s_ in (("Left", 1), ("Right", -1)):                     # grips at 10 and 2 o'clock
+            ang = math.radians(25)
+            grip = WHEEL_C + Vector((s_*math.cos(ang)*WHEEL_R, 0, 0)) + WHEEL_U*math.sin(ang)*WHEEL_R
+            grip += Vector((0, 0, .01*sway*s_))                               # a little steering
+            wrist = grip + Vector((s_*.03, .07, -.02))                         # wrist sits just behind the rim
+            P[f"hand_{side[0]}"] = (tuple(wrist - O), (s_*.6, .2, -1))
+            P["dirs"][f"{side}Hand"] = tuple((grip - wrist + Vector((0, -.04, .0))).normalized())
+        return P
+    acts.append(("sit_drive", 60, sit_drive, True))
+
     out = []
     for name, n, fn, loop in acts:
         out.append(A.action(name, n, fn, loop))

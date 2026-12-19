@@ -33,6 +33,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!proving) house.FillSafes(Catalog.EmptySlot);
             Job = new BreakIn(house, proving) { StartHour = startHour };
+            Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
             _solids = new Solids(Job);
             _deck = new TapeDeck(Job, _solids);
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();

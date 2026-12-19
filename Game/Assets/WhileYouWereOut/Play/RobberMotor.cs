@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Play
     [RequireComponent(typeof(CharacterController))]
     public sealed class RobberMotor : MonoBehaviour
     {
-        public const float StandHeight = 1.8f, CrouchHeight = 1.1f, Radius = 0.25f;
+        public const float StandHeight = 1.8f, CrouchHeight = 1.1f, TuckHeight = 1.28f, Radius = 0.25f;
         const float Walk = 2.6f, Sprint = 4f, Crouch = 1.5f, Burdened = 1.7f, AirSpeed = 2.7f;
         const float Gravity = 25f, JumpHeight = 0.8f;
         const float Acceleration = 28f, AirControl = 5f;
@@ -29,6 +29,18 @@ namespace WhileYouWereOut.Play
         public bool Crouched { get; private set; }
         public bool Landed { get; private set; }
         public float Speed => _planar.magnitude;
+
+        /// <summary>How high the eyes can be without going through whatever's overhead, such as the top of a doorway in mid-jump.</summary>
+        public float EyeRoom
+        {
+            get
+            {
+                if (Grounded) return StandHeight;
+                // A little ahead, so there's time to duck.
+                var from = transform.position + _planar * 0.12f + Vector3.up * 0.6f;
+                return Physics.SphereCast(from, 0.22f, Vector3.up, out var hit, 1.4f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) ? hit.point.y - transform.position.y - 0.12f : StandHeight;
+            }
+        }
 
         /// <summary>Both hands full: slow, and no jumping.</summary>
         public bool IsBurdened;
@@ -82,6 +94,7 @@ namespace WhileYouWereOut.Play
                     _rise = Mathf.Sqrt(2 * Gravity * JumpHeight);
                     _jumping = true;
                     Grounded = false;
+                    SetCrouched(false);
                 }
             }
             if (!Grounded)
@@ -131,15 +144,17 @@ namespace WhileYouWereOut.Play
 
         void SetCrouched(bool crouch)
         {
-            if (crouch == Crouched) return;
-            if (!crouch)
+            // A jump tucks in, just enough to fit through a doorway. Any lower and it would fit through windows too.
+            float height = crouch ? CrouchHeight : _jumping ? TuckHeight : StandHeight;
+            if (crouch == Crouched && height == _body.height) return;
+            if (height > _body.height)
             {
-                var low = transform.position + Vector3.up * (CrouchHeight - Radius);
-                if (Physics.SphereCast(low, Radius * 0.9f, Vector3.up, out _, StandHeight - CrouchHeight,
+                var low = transform.position + Vector3.up * (_body.height - Radius);
+                if (Physics.SphereCast(low, Radius * 0.9f, Vector3.up, out _, height - _body.height,
                         1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore)) return;
             }
             Crouched = crouch;
-            _body.height = crouch ? CrouchHeight : StandHeight;
+            _body.height = height;
             _body.center = Vector3.up * _body.height / 2;
         }
 

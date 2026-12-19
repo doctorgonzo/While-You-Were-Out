@@ -32,18 +32,17 @@ public static class Terminal
     /// <summary>Whether the window is in color, and if not, what stopped it.</summary>
     public static string Mode => _mode;
 
-    /// <summary>Shows the title, with a second of rain first if there's a real window to show it in.</summary>
+    /// <summary>Shows the title. If there's a real window to show it in, it rains along the top from here on.</summary>
     public static void Open()
     {
         if (Color)
         {
             Console.Title = "While You Were Out // server";
             Console.Out.Write(Black + "\e[2J\e[H");
-            Rain();
             string[] title = ["┌" + new string('─', 70) + "┐", "│   W H I L E   Y O U   W E R E   O U T" + new string(' ', 32) + "│",
                 "│   s e r v e r   c o n s o l e" + new string(' ', 40) + "│", "└" + new string('─', 70) + "┘"];
-            for (int i = 0; i < title.Length; i++) Console.Out.Write($"  {(i is 1 ? Bright : i is 2 ? Dim : Green)}{title[i]}{EndOfLine}\n");
-            Console.Out.Write(EndOfLine + "\n");
+            for (int i = 0; i < title.Length; i++) Lines.Writer.TryWrite($"  {(i is 1 ? Bright : i is 2 ? Dim : Green)}{title[i]}{EndOfLine}\n");
+            Lines.Writer.TryWrite(EndOfLine + "\n");
         }
         Writer.Start();
     }
@@ -53,7 +52,7 @@ public static class Terminal
     {
         Lines.Writer.TryComplete();
         if (Writer.IsAlive) Writer.Join(2000);
-        if (Color) Console.Out.Write(Reset + "\n");
+        if (Color) Console.Out.Write(Screen.Stop() + Reset + "\n");
     }
 
     /// <summary>One line. The text can hold anything a player sent: it can't change the window's colors or move its cursor.</summary>
@@ -146,12 +145,24 @@ public static class Terminal
     static void Write()
     {
         var batch = new StringBuilder();
-        while (Lines.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
+        var more = Lines.Reader.WaitToReadAsync().AsTask();
+        while (true)
         {
             batch.Clear();
-            while (batch.Length < 32_000 && Lines.Reader.TryRead(out string? line)) batch.Append(line);
             try
             {
+                if (Color && !more.Wait(Screen.Pause))
+                {
+                    Screen.Draw(batch);
+                    if (batch.Length > 0) Console.Out.Write(batch.ToString());
+                    continue;
+                }
+                if (!more.GetAwaiter().GetResult()) return;
+                while (batch.Length < 32_000 && Lines.Reader.TryRead(out string? line))
+                    if (Color) Screen.Add(batch, line);
+                    else batch.Append(line);
+                more = Lines.Reader.WaitToReadAsync().AsTask();
+                if (Color) Screen.Draw(batch);
                 Console.Out.Write(batch.ToString());
             }
             catch (IOException)
@@ -161,53 +172,169 @@ public static class Terminal
         }
     }
 
-    /// <summary>Letters fall down the window for a moment, and what's left of them stays above the title.</summary>
-    static void Rain()
+    /// <summary>
+    /// The window, with letters falling along the top of it for as long as the server's up, and the log under them.
+    /// Pinning the top in place would be simpler, but then Windows Terminal forgets every line that scrolls up to
+    /// it. So the whole window scrolls, and just before it does, the log's oldest line is written over the top row.
+    /// That's the one that goes off the top, where it can be scrolled back to, and the rain is drawn again.
+    /// </summary>
+    static class Screen
     {
-        int width, height = 7;
-        try
-        {
-            width = Math.Clamp(Console.WindowWidth - 3, 40, 110);
-        }
-        catch (IOException)
-        {
-            return;
-        }
-        // Windows Terminal can draw the katakana. The older console window shows boxes for them.
-        string glyphs = (Environment.GetEnvironmentVariable("WT_SESSION") != null ? "ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ" : "ABCDEF") + "0123456789:.=*+-<>|";
-        var random = Random.Shared;
-        var heads = new float[width];
-        var speeds = new float[width];
-        var tails = new int[width];
-        for (int c = 0; c < width; c++) (heads[c], speeds[c], tails[c]) = (random.Next(-height * 2, 1), 0.5f + random.NextSingle(), random.Next(2, height));
+        public const int Pause = 70; // milliseconds between frames
+        const int RainRows = 8, LeastLog = 10, Kept = 120;
 
-        var frame = new StringBuilder();
-        Console.Out.Write("\e[?25l");
-        for (int step = 0; step < 18; step++)
+        // Windows Terminal can draw the katakana. The older console window shows boxes for them.
+        static readonly string Glyphs = (Environment.GetEnvironmentVariable("WT_SESSION") != null ? "ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ" : "ABCDEF") + "0123456789:.=*+-<>|";
+        static readonly Random Dice = new();
+        static int _width = -1, _height;
+        static long _last;
+        static bool _wet; // the rain has to be drawn again, whatever the time
+        static float[] _heads = [], _speeds = [];
+        static int[] _tails = [];
+        static char[,] _letters = new char[0, 0];
+        static readonly Queue<string> _shown = new(), _recent = new(); // rows of the log on screen, and whole lines in case it changes size
+
+        static bool Raining => _height >= RainRows + LeastLog && _width >= 40;
+        static int LogRows => _height - RainRows;
+
+        /// <summary>Puts one line of the log at the bottom.</summary>
+        public static void Add(StringBuilder into, string line)
         {
-            frame.Clear();
-            if (step > 0) frame.Append($"\e[{height}A");
-            for (int row = 0; row < height; row++)
+            _recent.Enqueue(line);
+            if (_recent.Count > Kept) _recent.Dequeue();
+            if (Fit(into)) return; // which wrote all the recent ones, this one too
+            if (Raining) Place(into, line);
+            else into.Append(line);
+        }
+
+        static void Place(StringBuilder into, string line)
+        {
+            foreach (string row in Wrap(line))
             {
-                frame.Append("  ");
-                for (int c = 0; c < width; c++)
+                if (_shown.Count == LogRows)
                 {
-                    int behind = (int)heads[c] - row;
-                    // Every other column, so it reads as rain and not as a wall.
-                    if (c % 2 == 1 || behind < 0 || behind > tails[c]) frame.Append(' ');
-                    else frame.Append(behind == 0 ? Bright : behind == 1 ? Green : behind * 2 <= tails[c] ? Dim : Dark).Append(glyphs[random.Next(glyphs.Length)]);
+                    into.Append("\e[1;1H").Append(_shown.Dequeue()).Append(EndOfLine).Append($"\e[{_height};1H\n");
+                    _wet = true;
                 }
-                frame.Append(EndOfLine).Append('\n');
+                _shown.Enqueue(row);
+                into.Append($"\e[{RainRows + _shown.Count};1H").Append(row).Append(EndOfLine);
             }
-            Console.Out.Write(frame.ToString());
+        }
+
+        /// <summary>Cuts a line into rows as wide as the window, each starting in the color the last one ended in.</summary>
+        static List<string> Wrap(string line)
+        {
+            var rows = new List<string>();
+            var row = new StringBuilder();
+            string ink = "";
+            int at = 0;
+            for (int i = 0; i < line.Length; i++)
+            {
+                if (line[i] == '\n') break;
+                if (line[i] == '\e')
+                {
+                    int end = i + 2;
+                    while (end < line.Length && !char.IsAsciiLetter(line[end])) end++;
+                    string code = line[i..Math.Min(end + 1, line.Length)];
+                    if (code.EndsWith('m')) row.Append(ink = code);
+                    i = end;
+                    continue;
+                }
+                int wide = char.IsLowSurrogate(line[i]) ? 0 : line[i] is >= '\u1100' and < '\u1160' or >= '\u2E80' and < '\uFF61' ? 2 : 1;
+                if (at + wide > _width)
+                {
+                    rows.Add(row.ToString());
+                    row.Clear().Append(ink);
+                    at = 0;
+                }
+                row.Append(line[i]);
+                at += wide;
+            }
+            rows.Add(row.ToString());
+            return rows;
+        }
+
+        /// <summary>Starts the window over if it has changed size. False if it hasn't.</summary>
+        static bool Fit(StringBuilder into)
+        {
+            int width = 0, height = 0; // with no window, there's only something that can take the colors
+            try
+            {
+                (width, height) = (Console.WindowWidth, Console.WindowHeight);
+            }
+            catch (IOException)
+            {
+            }
+            if ((width, height) == (_width, _height)) return false;
+            (_width, _height) = (width, height);
+            _shown.Clear();
+            if (!Raining)
+            {
+                into.Append("\e[?7h\e[?25h").Append(Black);
+                if (height > 0) into.Append("\e[H\e[J");
+                foreach (string line in _recent) into.Append(line);
+                return true;
+            }
+            (_heads, _speeds, _tails, _letters) = (new float[width], new float[width], new int[width], new char[width, RainRows]);
             for (int c = 0; c < width; c++)
             {
-                heads[c] += speeds[c];
-                if (heads[c] - tails[c] > height) (heads[c], tails[c]) = (random.Next(-4, 0), random.Next(2, height));
+                (_heads[c], _speeds[c], _tails[c]) = (Dice.Next(-RainRows * 2, RainRows), 0.25f + Dice.NextSingle() * 0.6f, Dice.Next(2, RainRows));
+                for (int row = 0; row < RainRows; row++) _letters[c, row] = Glyphs[Dice.Next(Glyphs.Length)];
             }
-            Thread.Sleep(45);
+            into.Append("\e[?25l\e[?7l").Append(Black).Append("\e[H\e[J"); // no cursor, and nothing wraps but what's wrapped here
+            // Only as much as fits, because the rest has already gone by.
+            foreach (string row in _recent.SelectMany(Wrap).TakeLast(LogRows))
+            {
+                _shown.Enqueue(row);
+                into.Append($"\e[{RainRows + _shown.Count};1H").Append(row).Append(EndOfLine);
+            }
+            _wet = true;
+            return true;
         }
-        Console.Out.Write("\e[?25h" + EndOfLine + "\n");
+
+        /// <summary>The next moment of rain, if it's time for one.</summary>
+        public static void Draw(StringBuilder into)
+        {
+            bool due = _last == 0 || Stopwatch.GetElapsedTime(_last).TotalMilliseconds >= Pause * 0.8;
+            if (!due && !_wet || !_wet && ScrolledBack()) return; // drawing would pull someone who's reading old lines back down
+            Fit(into);
+            _wet = false;
+            if (!Raining) return;
+            for (int row = 0; row < RainRows; row++)
+            {
+                into.Append($"\e[{row + 1};1H");
+                string ink = "";
+                // Every other column, so it reads as rain and not as a wall.
+                for (int c = 0; c < _width; c++)
+                {
+                    int behind = (int)MathF.Floor(_heads[c]) - row;
+                    if (c % 2 == 1 || behind < 0 || behind > _tails[c])
+                    {
+                        into.Append(' ');
+                        continue;
+                    }
+                    if (behind == 0 || Dice.Next(40) == 0) _letters[c, row] = Glyphs[Dice.Next(Glyphs.Length)];
+                    string color = behind == 0 ? Bright : behind == 1 ? Green : behind * 2 <= _tails[c] ? Dim : Dark;
+                    if (color != ink) into.Append(ink = color);
+                    into.Append(_letters[c, row]);
+                }
+            }
+            into.Append($"\e[{_height};1H");
+            // All at once, for windows that can, so the scrolling underneath never shows.
+            into.Insert(0, "\e[?2026h").Append("\e[?2026l");
+            if (!due) return;
+            _last = Stopwatch.GetTimestamp();
+            for (int c = 0; c < _width; c++)
+            {
+                _heads[c] += _speeds[c];
+                if (_heads[c] - _tails[c] > RainRows) (_heads[c], _tails[c]) = (Dice.Next(-RainRows, 0), Dice.Next(2, RainRows));
+            }
+        }
+
+        /// <summary>Puts the cursor back, under everything.</summary>
+        public static string Stop() => Raining ? $"\e[?7h\e[?25h\e[{_height};1H\n" : "";
+
+        static bool ScrolledBack() => OperatingSystem.IsWindows() && GetConsoleScreenBufferInfo(GetStdHandle(-11), out var now) && now.CursorY > now.Bottom;
     }
 
     static string Clean(string text)
@@ -245,6 +372,13 @@ public static class Terminal
         return GetConsoleMode(window, out uint mode) && SetConsoleMode(window, mode | 4) || Plain("this window can't show colors");
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct BufferInfo
+    {
+        public short Width, Height, CursorX, CursorY, Colors, Left, Top, Right, Bottom, MostWidth, MostHeight;
+    }
+
+    [DllImport("kernel32.dll")] static extern bool GetConsoleScreenBufferInfo(nint handle, out BufferInfo info);
     [DllImport("kernel32.dll")] static extern nint GetStdHandle(int which);
     [DllImport("kernel32.dll")] static extern bool GetConsoleMode(nint handle, out uint mode);
     [DllImport("kernel32.dll")] static extern bool SetConsoleMode(nint handle, uint mode);
