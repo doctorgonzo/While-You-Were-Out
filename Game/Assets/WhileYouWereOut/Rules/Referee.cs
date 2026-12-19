@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Rules
 
         readonly Solids _solids;
         readonly TapeDeck _deck;
-        readonly float[] _reachedAt, _byWallAt, _byDoorAt;
+        readonly float[] _reachedAt, _byWallAt, _byDoorAt, _byApplianceAt;
         float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
         int _climbing = -1;
 
@@ -47,6 +47,7 @@ namespace WhileYouWereOut.Rules
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
             _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
             _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
+            _byApplianceAt = Enumerable.Repeat(-1f, Job.Appliances.Count).ToArray();
             _airFrom = house.Start.Y;
             _toldBurglar.disarmed = disarmed;
         }
@@ -100,7 +101,7 @@ namespace WhileYouWereOut.Rules
             if (Job.Over)
             {
                 _deck.Finish();
-                foreach (int safe in Job.LockedSafes) Reveal(safe, reply);
+                foreach (int safe in Job.LockedSafes) Reveal(Job.House.Loot[safe], reply);
                 reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n');
             }
             return reply.ToString();
@@ -156,7 +157,14 @@ namespace WhileYouWereOut.Rules
                     return true;
                 case "crack":
                     if (!CanTouch(EntityKind.Loot, index) || !WaitedFor(index, BreakIn.CrackTime) || !Job.TryCrack(index)) return false;
-                    Reveal(index, reply);
+                    Reveal(Job.House.Loot[index], reply);
+                    return true;
+                case "use": return CanTouch(EntityKind.Appliance, index) && Job.TryUse(index);
+                case "open":
+                    if (!CanTouch(EntityKind.Appliance, index)) return false;
+                    bool opening = !Job.IsOpened(Job.Appliances[index]);
+                    if (opening && !Job.Proving && (_byApplianceAt[index] < 0 || Job.Time - _byApplianceAt[index] < BreakIn.SearchTime * 0.9f) || !Job.TryOpen(index)) return false;
+                    if (opening) Reveal(Job.Appliances[index], reply);
                     return true;
                 case "drop":
                     var landing = new Vector3(Number(1), Number(2), Number(3));
@@ -239,6 +247,11 @@ namespace WhileYouWereOut.Rules
                 if (!Job.IsInReach(EntityKind.Door, i)) _byDoorAt[i] = -1;
                 else if (_byDoorAt[i] < 0) _byDoorAt[i] = Job.Time;
             }
+            for (int i = 0; i < _byApplianceAt.Length; i++)
+            {
+                if (!Job.IsInReach(EntityKind.Appliance, i)) _byApplianceAt[i] = -1;
+                else if (_byApplianceAt[i] < 0) _byApplianceAt[i] = Job.Time;
+            }
             return Job.Over || Math.Abs(y - to.Y) < 0.5f;
         }
 
@@ -249,17 +262,18 @@ namespace WhileYouWereOut.Rules
         bool CanTouch(EntityKind kind, int index, bool thrown = false)
         {
             if (!Job.Has(kind, index)) return false;
-            if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe && Job.StateOf(kind, index) == LootState.InSafe) index = Job.House.Loot.IndexOf(safe);
+            if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } inside && Job.StateOf(kind, index) == LootState.InSafe)
+                (kind, index) = inside is LootDef safe ? (kind, Job.House.Loot.IndexOf(safe)) : (EntityKind.Appliance, Job.ApplianceOf(inside));
             var at = Job.States[Job.Id(kind, index)];
             var points = new List<Vector3> { at.Position };
-            if (kind == EntityKind.Loot)
+            if (kind == EntityKind.Loot || kind == EntityKind.Appliance)
             {
-                var box = Job.House.Loot[index].Box;
+                var box = kind == EntityKind.Loot ? Job.House.Loot[index].Box : Job.Appliances[index].Box;
                 var ahead = HouseLayout.Facing(at.Yaw);
                 var side = new Vector3(ahead.Z, 0, -ahead.X) * box.X * 0.45f;
                 foreach (float up in new[] { 0.1f, 0.9f })
                     foreach (float across in new[] { -1f, 0, 1 })
-                        points.Add(at.Position + Vector3.UnitY * box.Y * up + side * across + ahead * (Job.House.Loot[index].OnWall ? 0.1f : 0));
+                        points.Add(at.Position + Vector3.UnitY * box.Y * up + side * across + ahead * (kind == EntityKind.Appliance ? box.Z / 2 : Job.House.Loot[index].OnWall ? 0.1f : 0));
             }
             else if (kind == EntityKind.Window || kind == EntityKind.Wall || IsOnFloor(kind))
             {
@@ -282,12 +296,12 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Even whether a safe is empty is a secret until it's open.</summary>
         bool IsSecret(EntityKind kind, int index) =>
-            !Job.Proving && kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } safe && !Job.IsCracked(Job.House.Loot.IndexOf(safe));
+            !Job.Proving && kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } box && !Job.IsOpened(box);
 
-        void Reveal(int safe, StringBuilder reply)
+        void Reveal(Placed box, StringBuilder reply)
         {
             for (int i = 0; i < Job.House.Loot.Count; i++)
-                if (Job.House.Loot[i].Inside == Job.House.Loot[safe])
+                if (Job.House.Loot[i].Inside == box)
                     reply.Append(FormattableString.Invariant($"reveal {i} {Job.House.Loot[i].Id}\n"));
         }
     }

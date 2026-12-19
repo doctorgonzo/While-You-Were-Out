@@ -97,18 +97,27 @@ namespace WhileYouWereOut.Rules
     /// <summary>Small fits a pocket, Medium takes the off hand, Big takes both hands.</summary>
     public enum LootSize { Small, Medium, Big }
 
-    public sealed class LootDef
+    /// <summary>Something that's been put somewhere in a house.</summary>
+    public abstract class Placed
     {
         public string Id, Name, Model;
-        public LootSize Size;
-        public int Value;
         public Vector3 Position; // bottom center, or center of the back for things on a wall
         public float Yaw; // which way its front faces
         public Vector3 Box; // stands in until there's a model
+        public int? Left; // how it was left, for something that works. Null if nobody's touched it
+
+        /// <summary>How many small things fit in it.</summary>
+        public int Room => Id == Catalog.Safe ? HouseLayout.SafeRoom : Appliance.Of(Id)?.Hides != null ? 1 : 0;
+    }
+
+    public sealed class LootDef : Placed
+    {
+        public LootSize Size;
+        public int Value;
         public float HoldSeconds; // how long it takes to grab
         public bool OnWall;
         public bool InVault; // out of sight until the vault is opened
-        public LootDef Inside; // the safe it's in, or null
+        public Placed Inside; // the safe it's in, or whatever it's hidden in, or null
         public bool IsSafe => Id == Catalog.Safe;
 
         public void Become(Catalog item)
@@ -144,12 +153,8 @@ namespace WhileYouWereOut.Rules
         }
     }
 
-    public sealed class FurnitureDef
+    public sealed class FurnitureDef : Placed
     {
-        public string Id, Name, Model;
-        public Vector3 Position; // bottom center
-        public float Yaw;
-        public Vector3 Box;
     }
 
     /// <summary>A house as plain data: what a player builds, and what a server would store.</summary>
@@ -180,6 +185,7 @@ namespace WhileYouWereOut.Rules
         public WallStyle Walls; // these two are only for looks
         public bool FlatRoof;
         public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
+        public bool FrontOpen; // somebody's left the front door standing open
         public bool HasAlarmPanel;
         public Vector3 AlarmPanel;
         public float AlarmPanelYaw;
@@ -281,32 +287,39 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
+        /// <summary>A line on the end of a recorded house, from since there were places to hide things.</summary>
+        public const string Hiding = "\nhiding";
+
         /// <summary>How many small things fit in a safe.</summary>
         public const int SafeRoom = 4;
 
-        public IEnumerable<LootDef> StoredIn(LootDef safe) => Loot.Where(l => l.Inside == safe);
+        /// <summary>Everything in the house that does something, always in the same order.</summary>
+        public IEnumerable<Placed> Appliances => Furniture.Cast<Placed>().Concat(Loot.Where(l => l.Inside == null)).Where(p => Appliance.Of(p.Id) != null);
 
-        /// <summary>Puts a small thing in a safe. False if it won't go in.</summary>
-        public bool Store(LootDef safe, Catalog item)
+        public IEnumerable<LootDef> StoredIn(Placed box) => Loot.Where(l => l.Inside == box);
+
+        /// <summary>Puts a small thing in a safe, or somewhere to hide it. False if it won't go in.</summary>
+        public bool Store(Placed box, Catalog item)
         {
-            if (safe == null || !safe.IsSafe || !item.FitsInSafe || StoredIn(safe).Count() >= SafeRoom) return false;
-            item.Place(this, safe.Position, safe.Yaw);
-            Loot[Loot.Count - 1].Inside = safe;
+            if (box == null || !item.FitsInSafe || StoredIn(box).Count() >= box.Room) return false;
+            item.Place(this, box.Position, box.Yaw);
+            Loot[Loot.Count - 1].Inside = box;
             return true;
         }
 
         /// <summary>
         /// Makes every safe hold as many things as it can, with stand-ins for what isn't there, and puts them
-        /// last. Then everything else has the same number whether or not you know what's in the safes.
+        /// last. Then everything else has the same number whether or not you know what's in the safes. The same
+        /// goes for anywhere else something could be hidden, which there wasn't on the oldest tapes.
         /// </summary>
-        public void FillSafes(string standIn)
+        public void FillSafes(string standIn, bool hiding = true)
         {
             var all = Loot.Where(l => l.Inside == null).ToList();
-            foreach (var safe in all.Where(l => l.IsSafe).ToList())
+            foreach (var safe in all.Where(l => l.IsSafe).Concat(Appliances.Where(a => hiding && a.Room > 0)).ToList())
             {
                 var stored = StoredIn(safe).ToList();
-                while (stored.Count < SafeRoom)
-                    stored.Add(new LootDef { Id = standIn, Name = "Something", Size = LootSize.Small, Inside = safe, Position = safe.Position + SafeSlot(stored.Count, safe.Yaw), Yaw = safe.Yaw });
+                while (stored.Count < safe.Room)
+                    stored.Add(new LootDef { Id = standIn, Name = "Something", Size = LootSize.Small, Inside = safe, Position = safe.Position + SlotIn(safe, stored.Count, safe.Yaw), Yaw = safe.Yaw });
                 all.AddRange(stored);
             }
             Loot.Clear();
@@ -332,6 +345,10 @@ namespace WhileYouWereOut.Rules
             return side * (slot % 2 == 0 ? -0.1f : 0.1f) + front * 0.08f + Vector3.UnitY * (slot < 2 ? 0.275f : 0.055f);
         }
 
+        /// <summary>Where something goes in a safe, or wherever it's hidden.</summary>
+        public static Vector3 SlotIn(Placed box, int slot, float yaw) =>
+            Appliance.Of(box.Id) is { } kind ? Vector3.UnitY * kind.Nook.X + Facing(yaw) * kind.Nook.Y : SafeSlot(slot, yaw);
+
         /// <summary>
         /// Call after any change. Adds the things a house gets by itself: the front door camera, which is
         /// always first, and the cash in the vault, which is always last.
@@ -353,12 +370,12 @@ namespace WhileYouWereOut.Rules
                 });
             }
 
-            foreach (var safe in Loot.Where(l => l.IsSafe))
+            foreach (var safe in Loot.Select(l => l.Inside).Where(b => b != null).Distinct().ToList())
             {
                 int slot = 0;
                 foreach (var thing in StoredIn(safe))
                 {
-                    thing.Position = safe.Position + SafeSlot(slot++, safe.Yaw);
+                    thing.Position = safe.Position + SlotIn(safe, slot++, safe.Yaw);
                     thing.Yaw = safe.Yaw;
                 }
             }

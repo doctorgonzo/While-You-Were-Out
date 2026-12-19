@@ -3,6 +3,27 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.6.2: Reasons to stay in
+
+- Things in your house work. Flush the toilet, run the shower and the taps, turn on the stove, run the microwave until it dings, open the
+  fridge, switch the lamps and the TV on and off. You can hear them all over the house.
+- Four new places to hide something small: the fridge, the oven, the toilet tank and the microwave. Each holds one thing. Put it there in build
+  mode, or carry it over and hide it by hand.
+- Burglars have to hold R to look in each of them. It takes a second and a half, and it makes noise. A stolen microwave goes with whatever's in
+  it, and they find out what that was once they're away.
+- Noise covers noise. Footsteps are much harder to hear beside a running shower, a TV or a tap. That goes for the owner and the burglar.
+- Lamps, the TV, the stove, the shower and the taps stay how you leave them when you go out, and anyone can see the lamps and the TV through
+  your windows. Nobody needs to prove their house again over a lamp. What a burglar turns on or off is only for that robbery.
+- Floor lamps give light now, so they also give away anyone hiding near one.
+- The TV has six channels: a burglar who keeps getting chased, a cooking show that goes wrong, a shopping channel for the wrong sort of shopper, a
+  tennis match, the neighborhood news, and your own cameras, live. The news has the last week's break-ins, and never says whose house it was.
+- The phone on your wall works. Call the man to sell things and buy tools, or call the bank or your day job, without going out.
+- Your front door can be left open. It shuts behind you if you walk, and stays open if you run. People on the street can see it, and see in.
+  A burglar who leaves yours open leaves it open.
+- You can't see whose house is whose any more, only the number on it. Whoever runs the server still can.
+- For whoever runs the server: press A on the pause screen for admin options. Names over people's heads, and flying, out on the street. Looking
+  at a house always tells them whose it is.
+
 ## 0.6.1: Somebody's home
 
 - Your house is somewhere you can be now. Open your own front door and walk in. Step back out of it and you're on the street, at the same

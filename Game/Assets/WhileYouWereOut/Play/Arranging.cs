@@ -33,11 +33,13 @@ namespace WhileYouWereOut.Play
         /// <summary>What's offered for something that could be picked up, and with nothing in your hands.</summary>
         public (string prompt, Action lift) OfferLift(Usable target)
         {
-            if (_job.Held >= 0 || target.Entity <= 0 || _job.Entities[target.Entity].Kind != EntityKind.Loot) return default;
-            int index = _job.Entities[target.Entity].Index;
+            if (_job.Held >= 0 || target.Entity <= 0) return default;
+            var info = _job.Entities[target.Entity];
+            int index = info.Kind == EntityKind.Loot ? info.Index : -1;
             // With the safe open, it's what's inside that you're after.
-            bool open = House.Loot[index].IsSafe && _job.IsCracked(index);
-            if (open) index = _job.Contents(index).DefaultIfEmpty(-1).First();
+            var box = _job.BoxAt(target.Entity);
+            bool open = box != null && _job.IsOpened(box) && (_job.Contents(box).Any() || box.Id == Catalog.Safe);
+            if (open) index = _job.Contents(box).DefaultIfEmpty(-1).First();
             if (index < 0 || !_job.CanLiftOwn(index)) return default;
             string name = House.Loot[index].Name;
             return (open ? $"Take out the {name}" : $"Pick up the {name}", () =>
@@ -49,19 +51,25 @@ namespace WhileYouWereOut.Play
             });
         }
 
+        /// <summary>Somewhere to put what you're holding, if it's small enough.</summary>
+        public (string prompt, Action use) OfferStow(Placed box, Transform at)
+        {
+            var kind = Catalog.Find(House.Loot[_job.Held].Id);
+            if (kind == null || !kind.FitsInSafe || box == House.Loot[_job.Held]) return default;
+            string name = NameOf(box);
+            if (House.Loot.Where((l, i) => l.Inside == box && i != _job.Held).Count() >= box.Room) return (box.Room > 1 ? $"The {name}'s full" : $"There's already something in the {name}", null);
+            return ($"{(box.Room > 1 ? "Put" : "Hide")} the {kind.Name} in the {name}", () =>
+            {
+                if (_job.TryStow(box)) Finish("take", at.position);
+            });
+        }
+
+        /// <summary>What somebody would call the part that things go in.</summary>
+        public static string NameOf(Placed box) => Appliance.Of(box.Id)?.Hides ?? "safe";
+
         /// <summary>The safe's door, for the owner.</summary>
         public (string prompt, Action use) OfferSafe(int index, Transform at)
         {
-            if (_job.Held >= 0)
-            {
-                var kind = Catalog.Find(House.Loot[_job.Held].Id);
-                if (kind == null || !kind.FitsInSafe) return default;
-                if (House.Loot.Where((l, i) => l.Inside == House.Loot[index] && i != _job.Held).Count() >= HouseLayout.SafeRoom) return ("The safe's full", null);
-                return ($"Put the {kind.Name} in the safe", () =>
-                {
-                    if (_job.TryPutInOwnSafe(index)) Finish("take", at.position);
-                });
-            }
             bool open = _job.IsCracked(index);
             return (open ? "Close the safe" : "Open the safe", () =>
             {

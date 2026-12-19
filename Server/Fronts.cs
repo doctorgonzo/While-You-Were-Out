@@ -14,7 +14,7 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
         public DateTime SprinklersAt; // when they last came on
     }
 
-    public sealed record Change(string? What, bool On, string? Id = null); // Id is which window, for blinds
+    public sealed record Change(string? What, bool On, string? Id = null, int Value = 0); // Id is which window or appliance, and Value is how an appliance was left
 
     readonly ConcurrentDictionary<int, State> _fronts = new();
 
@@ -28,9 +28,16 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
     IResult Set(HttpRequest request, Change given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (!houses.IsHome(who.Id)) return Results.BadRequest("You have to be home for that.");
         var row = houses.Find(who);
         int lot = row.Lot;
+        if (given.What == "door" && !houses.IsBeingRobbed(who.Id))
+        {
+            // This one's said on the way out.
+            houses.LeaveDoor(who.Id, lot, given.On);
+            Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} {(given.On ? "left the front door open" : "shut the front door")}");
+            return Results.Ok(new { sprinklers = 0, rest = 0 });
+        }
+        if (!houses.IsHome(who.Id)) return Results.BadRequest("You have to be home for that.");
         var front = _fronts.GetOrAdd(lot, _ => new State());
         lock (front)
         {
@@ -38,6 +45,9 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
             {
                 case "blinds":
                     if (!houses.PullBlinds(who.Id, lot, given.Id ?? "", given.On)) return Results.BadRequest("There's nothing hanging there.");
+                    break;
+                case "appliance":
+                    if (!houses.LeaveOn(who.Id, lot, given.Id ?? "", given.Value)) return Results.BadRequest("There's nothing like that there.");
                     break;
                 case "panel":
                     houses.SetPanel(who.Id, given.On);
@@ -49,7 +59,7 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
                     break;
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
-            Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} {(given.What == "sprinklers" ? "turned on the sprinklers" : given.What == "panel" ? $"set the alarm to {(given.On ? "home" : "away")}" : given.On ? "shut some blinds" : "opened some blinds")}");
+            Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} {(given.What == "sprinklers" ? "turned on the sprinklers" : given.What == "appliance" ? $"turned {((given.Value & Appliance.On) != 0 ? "on" : "off")} the {(given.Id ?? "").Split(',')[0]}" : given.What == "panel" ? $"set the alarm to {(given.On ? "home" : "away")}" : given.On ? "shut some blinds" : "opened some blinds")}");
             return Results.Ok(new { sprinklers = SprinklersLeft(lot), rest = Rest(front) });
         }
     }

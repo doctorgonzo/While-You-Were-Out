@@ -66,6 +66,7 @@ public sealed class Robberies : BackgroundService
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
         houses.IsBeingRobbed = IsBeingRobbed;
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
+        money.HasPhone = account => IsHome(account) && _houses.HasPhone(account);
         money.IsOnJob = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsHome = IsHome;
     }
@@ -83,6 +84,7 @@ public sealed class Robberies : BackgroundService
         app.MapPost("/walkin/say", HearOwner);
         app.MapDelete("/walkin", WalkOut);
         app.MapGet("/tapes", List);
+        app.MapGet("/news", News);
         app.MapGet("/tapes/{id:long}", Tapes);
         app.MapGet("/tapes/{id:long}/log", AlarmLog);
     }
@@ -334,6 +336,9 @@ public sealed class Robberies : BackgroundService
 
         if (stolen.Count > 0) _money.RaiseBounty(job.Robber, job.Lot, stolen.Sum(l => l.Value));
         _houses.Lose(owner, stolen);
+        // Nobody's going to tell them why their front door's open.
+        int front = result.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+        if (front >= 0 && result.Outcome != Outcome.Busted) _houses.LeaveDoor(owner, job.Lot, result.IsOpen(front));
         byte[] tapes = Squeeze(Tape.Write(job.Referee.Tapes)), reports = Squeeze(job.Reports.ToString());
         Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.
@@ -342,7 +347,7 @@ public sealed class Robberies : BackgroundService
             VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports)
             """, c => c.ExecuteNonQuery(),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
-            ("$outcome", result.Outcome.ToString()), ("$house", job.House),
+            ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}"))), ("$tapes", tapes), ("$reports", reports));
     }
@@ -369,6 +374,23 @@ public sealed class Robberies : BackgroundService
                 log = string.Join("\n", now.Log.Where(l => l.Time > after).Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}"))),
             });
         }
+    }
+
+    /// <summary>Marks a tape from since there were places to hide things, which have numbers of their own.</summary>
+    const string Hiding = HouseLayout.Hiding;
+
+    /// <summary>What's on the neighborhood news: the last few break-ins anywhere, and nothing about whose they were.</summary>
+    IResult News(HttpRequest request)
+    {
+        if (_accounts.WhoIs(request) is null) return Results.Unauthorized();
+        var found = _database.Run("SELECT at, outcome, stolen FROM robberies WHERE at > $since ORDER BY id DESC LIMIT 5", command =>
+        {
+            using var row = command.ExecuteReader();
+            var lines = new List<string>();
+            while (row.Read()) lines.Add(Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2)));
+            return lines;
+        }, ("$since", Database.Now - Newsroom.OldNews));
+        return Results.Ok(new { news = string.Join("\n", found) });
     }
 
     IResult List(HttpRequest request)

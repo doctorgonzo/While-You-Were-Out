@@ -281,11 +281,13 @@ namespace WhileYouWereOut.Play
         {
             SwitchTools(input);
             var target = LookingAt(out var seen);
+            bool watching = target && target.GetComponentInChildren<TvScreen>() is TvScreen tv && tv && tv.On;
+            WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
             bool other = input.CrackHeld && !_otherHeld; // once for each press
             _otherHeld = input.CrackHeld;
             Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
             float hold = 0;
-            int safe = -1;
+            int safe = -1, search = -1;
             bool turning = false;
             System.Action use = null;
 
@@ -299,7 +301,7 @@ namespace WhileYouWereOut.Play
                 else
                 {
                     Prompt = _breakIn.KnownValue > 0 ? $"Drive off with ${_breakIn.KnownValue:n0}" : "Drive off with nothing";
-                    if (_breakIn.LockedSafes.Any()) Prompt += " and whatever's in the safe";
+                    if (_breakIn.LockedSafes.Any(i => _breakIn.House.Loot[i].IsSafe)) Prompt += " and whatever's in the safe";
                     hold = 0.6f;
                     use = () => _breakIn.TryDriveOff();
                 }
@@ -314,11 +316,26 @@ namespace WhileYouWereOut.Play
                 }
                 switch (info.Kind)
                 {
-                    case EntityKind.Loot when _breakIn.House.Loot[info.Index].IsSafe && !_breakIn.Proving && _breakIn.IsCracked(info.Index) && _breakIn.Contents(info.Index).Any():
-                        int inside = _breakIn.Contents(info.Index).First();
+                    case EntityKind.Loot or EntityKind.Appliance when !_breakIn.Proving && _breakIn.BoxAt(target.Entity) is Placed box && _breakIn.IsOpened(box) && _breakIn.Contents(box).Any():
+                        int inside = _breakIn.Contents(box).First();
                         if (!_breakIn.CanTake(inside)) break;
-                        Prompt = $"Take the {_breakIn.House.Loot[inside].Name} from the safe  ${_breakIn.House.Loot[inside].Value:n0}";
+                        Prompt = $"Take the {_breakIn.House.Loot[inside].Name} from the {Arranging.NameOf(box)}  ${_breakIn.House.Loot[inside].Value:n0}";
                         use = () => { if (_breakIn.TryTake(inside)) Sounds.Play("take", transform.position); };
+                        break;
+                    case EntityKind.Appliance when _breakIn.Living:
+                        break;
+                    case EntityKind.Appliance when _breakIn.Proving:
+                        int hidden = _breakIn.Contents(_breakIn.Appliances[info.Index]).Where(i => !_breakIn.HasChecked(i)).DefaultIfEmpty(-1).First();
+                        if (hidden < 0) break;
+                        Prompt = $"Touch the {_breakIn.House.Loot[hidden].Name} in the {_breakIn.KindOf(info.Index).Hides}";
+                        use = () => { if (_breakIn.TryCheck(hidden)) Sounds.Play("take", transform.position); };
+                        break;
+                    case EntityKind.Appliance when _breakIn.CanUse(info.Index):
+                        var kind = _breakIn.KindOf(info.Index);
+                        bool running = (_breakIn.StateOf(EntityKind.Appliance, info.Index) & Appliance.On) != 0;
+                        if (!kind.Runs || kind.Electric && !_breakIn.Powered || running && kind.TurnOff == null) break;
+                        Prompt = running ? kind.TurnOff : kind.TurnOn;
+                        use = () => _breakIn.TryUse(info.Index);
                         break;
                     case EntityKind.Gear when _breakIn.House.Gears[info.Index].ByHand && _breakIn.IsInReach(EntityKind.Gear, info.Index):
                         bool breaker = _breakIn.House.Gears[info.Index].LooksLikeBreaker;
@@ -369,16 +386,34 @@ namespace WhileYouWereOut.Play
                 }
             }
 
+            int appliance = target ? _breakIn.ApplianceAt(target.Entity) : -1;
+            if (appliance >= 0 && !_breakIn.Proving && _breakIn.CanUse(appliance))
+            {
+                var kind = _breakIn.KindOf(appliance);
+                var thing = _breakIn.Appliances[appliance];
+                if (kind.Hides != null && !_breakIn.IsOpened(thing)) (search, OtherPrompt) = (appliance, "Hold to look in the " + kind.Hides);
+                else if (kind.Hides != null)
+                {
+                    OtherPrompt = (_breakIn.Contents(thing).Any() ? "" : "Nothing in there. ") + "Shut the " + kind.Hides;
+                    if (other) _breakIn.TryOpen(appliance);
+                }
+                else if (kind.IsTv && _breakIn.Powered)
+                {
+                    OtherPrompt = (_breakIn.StateOf(EntityKind.Appliance, appliance) & Appliance.On) != 0 ? kind.TurnOff : kind.TurnOn;
+                    if (other) _breakIn.TryUse(appliance);
+                }
+            }
+
             if (Home && _breakIn.Held >= 0)
             {
                 // Doors still open with your hands full. You've got elbows.
-                bool door = use != null, safeHere = target && target.Entity > 0 && _breakIn.Entities[target.Entity].Kind == EntityKind.Loot && _breakIn.House.Loot[_breakIn.Entities[target.Entity].Index].IsSafe;
+                bool door = use != null, safeHere = target && _breakIn.BoxAt(target.Entity) != null;
                 if (input.Next != 0) Home.Arranging.Turn(input.Next * 15);
                 if (other) Home.Arranging.Turn(45);
                 if (door) Home.Arranging.Hide();
                 else
                 {
-                    if (safeHere) (Prompt, use) = Home.Arranging.OfferSafe(_breakIn.Entities[target.Entity].Index, target.transform);
+                    if (safeHere) (Prompt, use) = Home.Arranging.OfferStow(_breakIn.BoxAt(target.Entity), target.transform);
                     bool stowing = Prompt != null;
                     if (stowing) Home.Arranging.Hide();
                     else (Prompt, use) = Home.Arranging.Aim(Eyes, transform.position.y);
@@ -434,6 +469,15 @@ namespace WhileYouWereOut.Play
                 if (hold <= 0 && input.Use) use?.Invoke();
             }
 
+            bool searching = search >= 0 && input.CrackHeld && !input.UseHeld;
+            if (!searching || search != _searching) (_searching, _searched) = (searching ? search : -1, 0);
+            if (searching)
+            {
+                _searched += dt;
+                HoldProgress = Mathf.Clamp01(_searched / BreakIn.SearchTime);
+                if (_searched >= BreakIn.SearchTime) _breakIn.TryOpen(search);
+            }
+
             if (cracking) Hold(Toolbelt.Crowbar);
             _crackTime = cracking ? _crackTime + dt : 0;
             if (cracking)
@@ -466,6 +510,13 @@ namespace WhileYouWereOut.Play
                 }
             }
         }
+
+        int _searching = -1;
+
+        /// <summary>Seconds you've been looking at a TV without touching it.</summary>
+        public float WatchingFor { get; private set; }
+
+        float _searched;
 
         void SwitchTools(RobberInput input)
         {

@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
             public Vector3 Feet;
+            public string Name; // only operators are told
         }
 
         readonly Dictionary<int, Person> _people = new Dictionary<int, Person>();
@@ -90,6 +91,15 @@ namespace WhileYouWereOut.Play
                 _street.Hear(heard.fronts);
                 if (_street.OutOfDate is { } lot)
                 {
+                    if (lot.IsMine)
+                    {
+                        int newest = lot.NewestLook;
+                        await _home.Refresh();
+                        if (!this || _street.OutOfDate != lot) return;
+                        lot.Becomes(_home.House, newest);
+                        _street.Rebuild(lot);
+                        return;
+                    }
                     var (look, house) = await _home.LookAgain(_street.NumberOf(lot));
                     if (!this || _street.OutOfDate != lot) return; // you're in there by now
                     lot.Becomes(house ?? new HouseLayout(), look);
@@ -120,6 +130,7 @@ namespace WhileYouWereOut.Play
                 person.VanSolid.enabled = false;
             }
             person.LastHeard = Time.unscaledTime;
+            person.Name = spot.name;
             if (person.Heard.Count > 0)
             {
                 var last = person.Heard[person.Heard.Count - 1];
@@ -183,6 +194,17 @@ namespace WhileYouWereOut.Play
             person.VanSolid.enabled = solid;
         }
 
+        /// <summary>Everyone who can be seen, and a spot just over their heads, or over their van if they're driving it.</summary>
+        public IEnumerable<(string name, Vector3 at)> Names()
+        {
+            foreach (var person in _people.Values)
+            {
+                if (string.IsNullOrEmpty(person.Name) || person.Heard.Count == 0) continue;
+                if (person.Body.gameObject.activeSelf) yield return (person.Name, person.Feet + Vector3.up * 2);
+                else if (person.Heard[person.Heard.Count - 1].how == Driving) yield return (person.Name, person.Van.position + Vector3.up * 2.6f);
+            }
+        }
+
         static bool IsOut(Spot spot) => spot.how == OnFoot || spot.how == AtHome;
 
         void ShowBody(Person person, Spot a, Spot b, float t, float dt)
@@ -222,7 +244,7 @@ namespace WhileYouWereOut.Play
         public sealed class Spot
         {
             public int key, flags;
-            public string how;
+            public string how, name;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
             public bool drone;

@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Catalog
     {
-        public const string Vault = "vault", Safe = "safe";
+        public const string Vault = "vault", Safe = "safe", Phone = "phone_wall";
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
@@ -98,7 +98,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("blinds_closed", "Blinds", 1f, 1.5f, 0.06f) { Group = Decor, OnWindow = true, IsShut = true },
             new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
             new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
-            new Catalog("phone_wall", "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },
+            new Catalog(Phone, "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),

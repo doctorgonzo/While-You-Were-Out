@@ -93,6 +93,8 @@ namespace WhileYouWereOut.Rules
                 case "door": return Job.OtherUsesDoor(int.Parse(words[1]));
                 case "flip": return Job.OtherFlips(int.Parse(words[1]));
                 case "panel": return Job.OtherSetsPanel(words[1] == "1");
+                case "use": return Job.OtherUses(int.Parse(words[1]));
+                case "open": return Job.OtherOpens(int.Parse(words[1]));
                 case "grab":
                     Job.Look();
                     if (Job.OtherGrabs()) _dropped = true;

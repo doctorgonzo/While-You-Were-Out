@@ -180,6 +180,9 @@ namespace WhileYouWereOut.Rules
             if (HasLight)
                 foreach (var light in House.Lights)
                     if (HouseLayout.StoryOf(light.Y) == story && Flat(light - chest).Length() < LampReach && !Solid.Hides(light, chest)) return false;
+            for (int i = 0; i < Appliances.Count && HasLight; i++)
+                if (KindOf(i).IsLamp && IsRunning(i) && HouseLayout.StoryOf(Appliances[i].Position.Y) == story && Flat(Appliances[i].Position - chest).Length() < LampReach &&
+                    !Solid.Hides(Appliances[i].Position + Vector3.UnitY * 1.8f, chest)) return false;
             if (OtherIn && OtherSeen && (OtherFlags & RobberFlags.Light) != 0)
             {
                 var eye = Other.Position + Vector3.UnitY * OtherEye;
@@ -242,8 +245,8 @@ namespace WhileYouWereOut.Rules
             }
         }
 
-        public bool BurglarHears => OtherIn && Apart < _otherLoud;
-        public bool OwnerHears => OtherIn && Apart < _loud;
+        public bool BurglarHears => OtherIn && Apart < Heard(_otherLoud);
+        public bool OwnerHears => OtherIn && Apart < Heard(_loud);
 
         bool AreClose(float reach)
         {
@@ -297,7 +300,8 @@ namespace WhileYouWereOut.Rules
             int id = Id(kind, index);
             if (States[id].State != state.State) TheirDoing.Add(id);
             States[id] = state;
-            if (kind == EntityKind.Plate && (state.State & FloorState.On) != 0) _liveUntil[index] = Time + LiveSeconds;
+            if (kind == EntityKind.Appliance) _runsUntil[index] = Time + KindOf(index).RunsFor;
+            else if (kind == EntityKind.Plate && (state.State & FloorState.On) != 0) _liveUntil[index] = Time + LiveSeconds;
             else if (kind == EntityKind.Tripwire && state.State == FloorState.On) _snappedUntil[index] = Time + LiveSeconds;
             else if (kind == EntityKind.Gear && House.Gears[index].Kind == GearKind.Sensor && state.State == 1) _sawUntil[index] = Time + LiveSeconds;
         }

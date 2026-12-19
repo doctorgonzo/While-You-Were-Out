@@ -30,6 +30,12 @@ namespace WhileYouWereOut.Play
             "sprinkler" => 0.4f,
             "alarm_beep" => 0.4f,
             "photo_flip" => 0.35f,
+            "shower_running" => 0.4f,
+            "tap_running" => 0.25f,
+            "microwave_hum" or "stove_on" => 0.2f,
+            "tv_murmur" => 0.16f,
+            "toilet_flush" => 0.5f,
+            "microwave_ding" => 0.4f,
             _ => 0.7f,
         };
 
@@ -114,6 +120,17 @@ namespace WhileYouWereOut.Play
             return Clips[name] = name switch
             {
                 "siren" => Wail(name, 4),
+                "shower_running" => Make(name, 4, noise: 0.8f, tone: 0, fade: 0, smooth: 0.25f),
+                "tap_running" => Make(name, 3, noise: 0.6f, tone: 0, fade: 0, smooth: 0.5f),
+                "toilet_flush" => Make(name, 5, noise: 1, tone: 0, fade: 0.6f, smooth: 0.8f),
+                "microwave_hum" => Make(name, 1, noise: 0.1f, tone: 120, fade: 0, smooth: 0.8f),
+                "stove_on" => Make(name, 1, noise: 0.3f, tone: 60, fade: 0, smooth: 0.9f),
+                "tv_murmur" => Mumble(name, 8),
+                "microwave_ding" => Make(name, 1.2f, noise: 0, tone: 2100, fade: 4, smooth: 0.2f),
+                "tap_turn" => Make(name, 0.2f, noise: 0.3f, tone: 880, fade: 16, smooth: 0.3f),
+                "fridge_open" or "fridge_shut" or "microwave_open" or "microwave_shut" => Make(name, 0.25f, noise: 0.6f, tone: 110, fade: 14, smooth: 0.85f),
+                "stove_open" or "stove_shut" => Make(name, 0.6f, noise: 0.5f, tone: 310, fade: 8, smooth: 0.6f),
+                "toilet_open" or "toilet_shut" => Make(name, 0.5f, noise: 0.4f, tone: 700, fade: 10, smooth: 0.4f),
                 "sprinkler" => Make(name, 0.3f, noise: 0.8f, tone: 0, fade: 9, smooth: 0.1f),
                 "blinds_shut" or "blinds_open" => Make(name, 0.4f, noise: 0.7f, tone: 0, fade: 7, smooth: 0.3f),
                 "someone_outside" => Make(name, 0.4f, noise: 0, tone: 780, fade: 8, smooth: 0.2f),
@@ -142,6 +159,25 @@ namespace WhileYouWereOut.Play
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
                 _ => null,
             };
+        }
+
+        /// <summary>Somebody talking in the next room, as far as anyone can tell.</summary>
+        static AudioClip Mumble(string name, float seconds)
+        {
+            var random = new System.Random(7);
+            var data = new float[(int)(seconds * Rate)];
+            float phase = 0, pitch = 120, loud = 0, aim = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (i % (Rate / 7) == 0) (pitch, aim) = (95 + (float)random.NextDouble() * 70, random.NextDouble() < 0.25 ? 0 : 0.3f + (float)random.NextDouble() * 0.6f);
+                if (i > data.Length - Rate / 7) aim = 0;
+                loud = Mathf.Lerp(loud, aim, 0.002f);
+                phase += pitch / Rate;
+                data[i] = (Mathf.Sin(2 * Mathf.PI * phase) + 0.5f * Mathf.Sin(4 * Mathf.PI * phase) + 0.3f * Mathf.Sin(10 * Mathf.PI * phase)) * 0.5f * loud;
+            }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         /// <summary>Up and down, once, so that it loops.</summary>

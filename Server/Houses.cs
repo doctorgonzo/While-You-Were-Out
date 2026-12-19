@@ -99,7 +99,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var lots = rows.Select(row => new
         {
             yard = row.Account == yard, taped = row.IsTaped,
-            row.Lot, row.Name, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
+            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : OutsideOf(row.Account, row.Live),
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), lots });
     }
@@ -130,6 +130,39 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         return found;
     }
 
+    /// <summary>Leaves a lamp, a TV or a tap on or off, the way blinds get pulled. False if there's nothing there.</summary>
+    public bool LeaveOn(long account, int lot, string thing, int state) => Alter(account, lot, house => Appliance.Leave(house, thing, state));
+
+    /// <summary>Whether the front door's been left standing open.</summary>
+    public void LeaveDoor(long account, int lot, bool open) => Alter(account, lot, house =>
+    {
+        house.FrontOpen = open;
+        return true;
+    });
+
+    /// <summary>Changes something that doesn't need proving, in the house burglars get and in the one being built.</summary>
+    bool Alter(long account, int lot, Func<HouseLayout, bool> change)
+    {
+        bool found = false;
+        string? Changed(string? text)
+        {
+            if (text == null) return null;
+            var house = HouseFile.Read(text);
+            if (!change(house)) return text;
+            found = true;
+            return HouseFile.Write(house);
+        }
+        lock (database.Changing)
+        {
+            var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            string? house = Changed(row.House), live = Changed(row.Live);
+            database.Run("UPDATE houses SET house = $house, live = $live WHERE account = $account", c => c.ExecuteNonQuery(),
+                ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)live ?? DBNull.Value), ("$account", account));
+            if (live != row.Live) LooksDifferent(lot);
+        }
+        return found;
+    }
+
     void LooksDifferent(int lot) => Changed.AddOrUpdate(lot, 1, (_, n) => n + 1);
 
     /// <summary>Whoever has gone longest without a robbery gets the sign, if they have anything worth taking.</summary>
@@ -138,6 +171,8 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         .FirstOrDefault(r => NiceThings.Value(HouseFile.Read(r.Live!)) >= NiceThings.YardValue)?.Account;
 
     public Row Find(Account who) => Claim(who);
+
+    public bool HasPhone(long account) => Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault() is { } row && (row.House ?? "").Contains("\nitem " + Catalog.Phone + " ");
 
     /// <summary>They've turned the alarm panel to home or away. It stays like that, whether they remembered or not.</summary>
     public void SetPanel(long account, bool home) =>
@@ -171,7 +206,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             if (text == null) return null;
             var house = HouseFile.Read(text);
             // Things in a stolen safe go with it, so the safe has to be last.
-            foreach (var item in stolen.OrderBy(l => l.IsSafe)) house.Lose(item);
+            foreach (var item in stolen.OrderBy(l => l.Room > 0)) house.Lose(item);
             return HouseFile.Write(house);
         }
         lock (database.Changing)

@@ -6,13 +6,13 @@ using UnityEngine;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// A TV that was left on. Shows come as sheets of 16 pictures, named tv_something. Until there are any,
-    /// it makes its own out of a few fat pixels. It goes dark once somebody picks it up, since that unplugs it.
+    /// A TV. Shows come as sheets of 16 pictures, named tv_something. Until there are any,
+    /// it makes its own out of a few fat pixels. After the shows come the news and your own cameras. It goes dark once somebody picks it up, since that unplugs it.
     /// </summary>
     [NoAutoStaticsCleanup] // every picture is made again if it's gone
     public sealed class TvScreen : MonoBehaviour
     {
-        const int Across = 4, Frames = Across * Across, Wide = 32, High = 24, HomeMade = 3;
+        const int Across = 4, Frames = Across * Across, Wide = 64, High = 48, HomeMade = 4, News = 100, Nothing = 101;
         const float PerSecond = 6, Brightness = 1.4f;
 
         static readonly Dictionary<int, Material> Shows = new Dictionary<int, Material>();
@@ -23,13 +23,19 @@ namespace WhileYouWereOut.Play
         Material _off;
         Light _light;
         int _show;
+        Material _live;
+        static int _fat = 1; // how many pixels wide the pixels are
+
+        const string NoNews = "QUIET WEEK ON LARCENY LANE. TOO QUIET...";
+
+        /// <summary>What's on the neighborhood news.</summary>
+        public static string Headlines { get; set; } = "";
 
         public static TvScreen Add(Renderer screen, Transform body, int index)
         {
             var tv = screen.gameObject.AddComponent<TvScreen>();
             tv._screen = screen;
             tv._off = screen.sharedMaterial;
-            tv._show = index;
             tv._light = new GameObject("TV light").AddComponent<Light>();
             tv._light.transform.SetParent(body, false);
             tv._light.transform.localPosition = body.InverseTransformPoint(screen.bounds.center) + Vector3.forward * 0.45f; // models face forward
@@ -40,8 +46,23 @@ namespace WhileYouWereOut.Play
             return tv;
         }
 
-        /// <summary>Turns to the next channel. It comes back around to the first.</summary>
-        public void Flip() => _show++;
+        static List<Texture2D> Sheets => ModelSet.Current.Art.Where(a => a && a.name.StartsWith("tv_") && a.name != "tv_news").ToList(); // the news is our own
+        static int ShowCount => Sheets.Count is int n and > 0 ? n : HomeMade;
+
+        /// <summary>The shows, the news, and your cameras.</summary>
+        public static int ChannelCount => Mathf.Min(ShowCount + 2, Rules.Appliance.Channels);
+
+        /// <summary>What it's turned to. The server only knows the number.</summary>
+        public int Channel
+        {
+            get => _show;
+            set => _show = value % ChannelCount;
+        }
+
+        public bool IsOnCameras => _show == ChannelCount - 1;
+
+        /// <summary>What your cameras see, if this one's yours and you're there.</summary>
+        public Texture Feed { get; set; }
 
         public bool On
         {
@@ -63,30 +84,45 @@ namespace WhileYouWereOut.Play
 
         Material Play()
         {
-            var sheets = ModelSet.Current.Art.Where(a => a && a.name.StartsWith("tv_")).ToList();
-            int show = _show % (sheets.Count > 0 ? sheets.Count : HomeMade), frame = (int)(Time.time * PerSecond);
+            if (IsOnCameras && Feed) return Live();
+            var sheets = Sheets;
+            int show = IsOnCameras ? Nothing : _show == ChannelCount - 2 ? News : _show, frame = (int)(Time.time * PerSecond);
+            bool drawn = sheets.Count == 0 || show >= News;
             if (!Shows.TryGetValue(show, out var material) || !material || !material.GetTexture("_EmissionMap"))
             {
                 Shown.Remove(show);
-                Texture picture = sheets.Count > 0 ? sheets[show] : new Texture2D(Wide, High, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                Texture picture = !drawn ? sheets[show] : new Texture2D(Wide, High, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 material = Shows[show] = new Material(Look.Material(Color.black, "Glow")) { name = "TV" };
                 material.SetColor("_EmissionColor", Color.white * Brightness);
                 material.SetFloat("_Smoothness", 0); // or its own light washes out the picture
                 material.SetTexture("_EmissionMap", picture);
-                if (sheets.Count > 0) material.SetTextureScale("_BaseMap", Vector2.one / Across);
+                if (!drawn) material.SetTextureScale("_BaseMap", Vector2.one / Across);
             }
             // Every TV with the same show on is showing the same moment of it.
             if (Shown.TryGetValue(show, out int last) && last == frame) return material;
             Shown[show] = frame;
-            if (sheets.Count > 0) material.SetTextureOffset("_BaseMap", new Vector2(frame % Across, Across - 1 - frame % Frames / Across) / Across);
+            if (!drawn) material.SetTextureOffset("_BaseMap", new Vector2(frame % Across, Across - 1 - frame % Frames / Across) / Across);
             else Draw((Texture2D)material.GetTexture("_EmissionMap"), show, frame);
             return material;
+        }
+
+        Material Live()
+        {
+            if (!_live)
+            {
+                _live = new Material(Look.Material(Color.black, "Glow")) { name = "TV" };
+                _live.SetColor("_EmissionColor", Color.white * Brightness);
+                _live.SetFloat("_Smoothness", 0);
+            }
+            if (_live.GetTexture("_EmissionMap") != Feed) _live.SetTexture("_EmissionMap", Feed);
+            return _live;
         }
 
         // The homemade shows
 
         static void Fill(int x, int y, int w, int h, Color32 color)
         {
+            (x, y, w, h) = (x * _fat, y * _fat, w * _fat, h * _fat);
             for (int i = Mathf.Max(x, 0); i < Mathf.Min(x + w, Wide); i++)
                 for (int j = Mathf.Max(y, 0); j < Mathf.Min(y + h, High); j++) Pixels[j * Wide + i] = color;
         }
@@ -95,16 +131,21 @@ namespace WhileYouWereOut.Play
 
         static void Draw(Texture2D picture, int show, int frame)
         {
+            const int wide = Wide / 2, high = High / 2;
             var white = new Color32(235, 235, 220, 255);
+            _fat = show is 0 or 3 ? 2 : 1;
             if (show == 0) Chase(frame);
-            else if (show == 1)
+            else if (show == 1) CookOff(frame);
+            else if (show == 2) Shopping(frame);
+            else if (show == News) ReadNews(frame);
+            else if (show == 3)
             {
                 // Two paddles and a ball, which nobody is playing.
-                Fill(0, 0, Wide, High, new Color32(12, 40, 24, 255));
-                for (int y = 1; y < High; y += 4) Fill(Wide / 2, y, 1, 2, new Color32(60, 110, 80, 255));
-                int x = Bounce(frame, Wide - 5) + 2, at = Bounce(frame * 2 / 3 + 5, High - 2);
-                Fill(1, Mathf.Clamp(at - 2, 0, High - 5), 1, 5, white);
-                Fill(Wide - 2, Mathf.Clamp(at - 3, 0, High - 5), 1, 5, white);
+                Fill(0, 0, wide, high, new Color32(12, 40, 24, 255));
+                for (int y = 1; y < high; y += 4) Fill(wide / 2, y, 1, 2, new Color32(60, 110, 80, 255));
+                int x = Bounce(frame, wide - 5) + 2, at = Bounce(frame * 2 / 3 + 5, high - 2);
+                Fill(1, Mathf.Clamp(at - 2, 0, high - 5), 1, 5, white);
+                Fill(wide - 2, Mathf.Clamp(at - 3, 0, high - 5), 1, 5, white);
                 Fill(x, at, 2, 2, white);
             }
             else
@@ -113,14 +154,105 @@ namespace WhileYouWereOut.Play
                     byte grain = (byte)(Random.value * 200 + (i / Wide + frame * 2) % High * 2);
                     Pixels[i] = new Color32(grain, grain, grain, 255);
                 }
+            _fat = 1;
             picture.SetPixels32(Pixels);
             picture.Apply();
+        }
+
+        static int WidthOf(char c) => StreetSign.Letters.TryGetValue(c, out var shape) ? shape[0].Length : 2;
+        static int WidthOf(string words) => words.Sum(c => WidthOf(c) + 1) - 1;
+
+        /// <summary>Y is the bottom of the letters, which are five tall.</summary>
+        static void Say(string words, int x, int y, Color32 color, int size = 1)
+        {
+            foreach (char c in words)
+            {
+                if (StreetSign.Letters.TryGetValue(c, out var shape))
+                    for (int row = 0; row < shape.Length; row++)
+                        for (int i = 0; i < shape[row].Length; i++)
+                            if (shape[row][i] == '1') Fill(x + i * size, y + (shape.Length - 1 - row) * size, size, size, color);
+                x += (WidthOf(c) + 1) * size;
+            }
+        }
+
+        static void SayMiddle(string words, int y, Color32 color, int size = 1) => Say(words, (Wide - WidthOf(words) * size) / 2, y, color, size);
+
+        static readonly Color32 Skin = new Color32(230, 180, 140, 255), Ink = new Color32(20, 20, 25, 255), Paper = new Color32(245, 242, 225, 255);
+
+        /// <summary>It goes wrong the same way every time.</summary>
+        static void CookOff(int frame)
+        {
+            int t = frame % 72, jump = t > 40 ? frame % 2 * 2 : 0;
+            Fill(0, 0, Wide, High, new Color32(90, 150, 160, 255));
+            for (int x = 0; x < Wide; x += 8) Fill(x, 14, 1, High, new Color32(80, 135, 145, 255));
+            Fill(18, 12 + jump, 12, 14, Paper);
+            Fill(20, 26 + jump, 8, 7, Skin);
+            Fill(19, 33 + jump, 10, 6, Paper);
+            Fill(22, 29 + jump, 1, 1, Ink);
+            Fill(26, 29 + jump, 1, 1, Ink);
+            Fill(23, 27 + jump, 3, t > 40 ? 2 : 1, new Color32(150, 40, 40, 255));
+            Fill(t > 40 ? 30 : 28, (t > 40 ? 24 : 17) + jump, 8, 2, Skin);
+            Fill(0, 0, Wide, 14, new Color32(150, 100, 60, 255));
+            Fill(38, 14, 14, 3, Ink);
+            int fire = t < 20 ? 0 : Mathf.Min(t - 20, 22);
+            for (int i = 0; i < 5 && fire > 0; i++)
+            {
+                int tall = fire / 2 + (frame * 7 + i * 5) % (fire / 2 + 2);
+                Fill(39 + i * 3, 17, 2, tall, new Color32(255, 120, 30, 255));
+                Fill(39 + i * 3, 17, 1, tall / 2, new Color32(255, 230, 90, 255));
+            }
+            SayMiddle(t < 20 ? "STEAK!" : t < 40 ? "HOT PAN" : t < 60 ? "TOO HOT" : "10 OUT OF 10", 4, Paper);
+        }
+
+        /// <summary>The same man who sells to burglars, probably.</summary>
+        static void Shopping(int frame)
+        {
+            Fill(0, 0, Wide, High, new Color32(70, 30, 110, 255));
+            for (int i = 0; i < 9; i++) Fill((i * 23 + frame / 2) % Wide, (i * 17) % High, 1, 1, new Color32(200, 160, 250, 255));
+            var steel = new Color32(170, 60, 50, 255);
+            int item = frame / 30 % 3, bob = frame / 3 % 2;
+            if (item == 0)
+            {
+                Fill(14, 24 + bob, 34, 3, steel);
+                Fill(46, 24 + bob, 3, 7, steel);
+                Fill(43, 29 + bob, 4, 2, steel);
+                Fill(11, 22 + bob, 4, 3, steel);
+            }
+            else if (item == 1) Fill(22, 20 + bob, 20, 9, steel);
+            else
+            {
+                Fill(16, 20 + bob, 32, 11, Ink);
+                Fill(20, 23 + bob, 9, 6, new Color32(90, 160, 190, 255));
+                Fill(35, 23 + bob, 9, 6, new Color32(90, 160, 190, 255));
+            }
+            SayMiddle(new[] { "CROWBAR", "A BRICK", "A MASK" }[item], 37, Paper);
+            if (frame % 8 < 6) SayMiddle(new[] { "NO REASON", "ONLY $19!", "FOR GAS..." }[item], 12, new Color32(255, 220, 80, 255));
+            SayMiddle("CALL THE MAN", 3, Paper);
+        }
+
+        static void ReadNews(int frame)
+        {
+            Fill(0, 0, Wide, High, new Color32(22, 40, 95, 255));
+            for (int i = 0; i < 6; i++) Fill(i * 11 + 1, 14, 8, 8 + i * 7 % 12, new Color32(34, 58, 125, 255)); // the skyline, such as it is
+            Fill(8, 10, 18, 12, new Color32(70, 70, 80, 255));
+            Fill(15, 12, 4, 8, new Color32(160, 40, 40, 255));
+            Fill(11, 22, 11, 11, Skin);
+            Fill(10, 31, 13, 4, new Color32(110, 80, 50, 255));
+            Fill(13, 27, 2, 1, Ink);
+            Fill(18, 27, 2, 1, Ink);
+            Fill(14, 24, 5, frame * 5 % 7 < 3 ? 2 : 1, new Color32(120, 30, 30, 255));
+            Say("NEWS", 34, 32, Paper);
+            Say("AT 2:14", 32, 24, new Color32(255, 220, 80, 255));
+            Fill(0, 0, Wide, 10, new Color32(170, 25, 30, 255));
+            string words = string.IsNullOrEmpty(Headlines) ? NoNews : Headlines;
+            int length = WidthOf(words) + Wide;
+            Say(words, Wide - frame * 4 % length, 2, Paper);
         }
 
         /// <summary>A burglar with a sack, and a policeman who never catches up.</summary>
         static void Chase(int frame)
         {
-            Fill(0, 0, Wide, High, new Color32(24, 26, 70, 255));
+            Fill(0, 0, Wide / 2, High / 2, new Color32(24, 26, 70, 255));
             Fill(25, 18, 3, 3, new Color32(240, 235, 190, 255));
             for (int i = 0; i < 6; i++)
             {
@@ -129,7 +261,7 @@ namespace WhileYouWereOut.Play
                 Fill(x + 2, 6 + i % 3, 1, 2, new Color32(250, 210, 90, 255));
                 Fill(x + 4, 6 + i % 2, 1, 2, new Color32(250, 210, 90, 255));
             }
-            Fill(0, 0, Wide, 4, new Color32(50, 110, 50, 255));
+            Fill(0, 0, Wide / 2, 4, new Color32(50, 110, 50, 255));
             int step = frame % 2, gap = frame / 8 % 2;
             void Runner(int x, Color32 coat, Color32 hat)
             {

@@ -1,6 +1,6 @@
 # The road to 1.0
 
-Where the game is now: **0.6.1**. Casing, the police, the owner's side and walking in on burglars are out, and the rest of 0.6 comes next.
+Where the game is now: **0.6.2**. Casing, the police, the owner's side, walking in on burglars and things to do at home are out, and the rest of 0.6 comes next.
 [The plan for 0.6 and 0.7](plan-0.6-0.7.md) goes through it release by release. You can build and wire up a
 house, prove it, case your neighbors, rob them online, sell what you took, and watch the tapes of whoever robbed you.
 

@@ -45,7 +45,7 @@ public sealed class Money(Database database, Accounts accounts)
     public Func<long, string?> LiveHouse = _ => null;
 
     // Filled in by Robberies, from what Walkers knows.
-    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, IsOnJob = _ => false;
+    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false;
 
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
@@ -167,7 +167,7 @@ public sealed class Money(Database database, Accounts accounts)
                     purse.Unload();
                     break;
                 case "sell":
-                    if (!IsAtStorage(who.Id)) return Results.BadRequest("You sell things from the phone in your storage unit.");
+                    if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You sell things by phone: the one in your storage unit, or one on your own wall.");
                     if (given.Id is not { } id || !Shop.Sells(id) || given.Amount > purse.Stored(id)) return Results.BadRequest("You don't have that many in storage.");
                     // Burglars walk around the last house that was proved. Nobody sells the TV they're about to steal.
                     if (given.Amount > purse.Stored(id) - StillInLiveHouse(who.Id, id)) return Results.BadRequest("That's still in the house burglars see. Prove the new one first.");
@@ -175,7 +175,7 @@ public sealed class Money(Database database, Accounts accounts)
                     purse.Earn(Shop.WorthOf(id) * given.Amount);
                     break;
                 case "buy":
-                    if (!IsAtStorage(who.Id)) return Results.BadRequest("You buy tools from the phone in your storage unit.");
+                    if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy tools by phone: the one in your storage unit, or one on your own wall.");
                     if (Toolbelt.Find(given.Id) is not { } tool) return Results.BadRequest("He doesn't sell those.");
                     if (Toolbelt.Count(purse.Bench, tool.Id) + (long)given.Amount > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
                     if (tool.Price * given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
@@ -183,7 +183,7 @@ public sealed class Money(Database database, Accounts accounts)
                     Toolbelt.Add(purse.Bench, tool.Id, given.Amount);
                     break;
                 case "drone":
-                    if (!IsAtStorage(who.Id)) return Results.BadRequest("You buy things from the phone in your storage unit.");
+                    if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy things by phone: the one in your storage unit, or one on your own wall.");
                     if (purse.HasDrone) return Results.BadRequest("You've already got one.");
                     if (purse.Cash < Shop.DronePrice) return Results.BadRequest("You can't afford that.");
                     purse.Pay(Shop.DronePrice);

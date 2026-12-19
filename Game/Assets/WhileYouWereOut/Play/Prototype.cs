@@ -25,6 +25,7 @@ namespace WhileYouWereOut.Play
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
         bool _paused;
+        AdminOptions _admin; // null unless you run the server
         int _logged;
         int[] _heard; // what state everything was in last frame
         Light _moon;
@@ -237,9 +238,97 @@ namespace WhileYouWereOut.Play
                 Player.Face(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg);
                 BreakIn.States[0].Position = at;
                 int index = Enumerable.Range(0, BreakIn.Doors.Count).First(i => BreakIn.Doors[i].Kind == EdgeKind.FrontDoor && BreakIn.Doors[i].Center == door.Center);
-                if (!BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index)) Sounds.Play("door_open", door.Center.ToUnity());
+                _letIn = !BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index);
+                if (_letIn) Sounds.Play("door_open", door.Center.ToUnity());
             }
             _backTo = null;
+            _lastAt = Player.transform.position;
+            if (_home != null) ReadNews();
+        }
+
+        async void ReadNews()
+        {
+            try
+            {
+                TvScreen.Headlines = await _home.ReadNeighborhoodNews();
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                // No news is good news.
+            }
+        }
+
+        bool _letIn; // the door only opened to let you in, so it'll shut behind you
+        float _doorFor;
+        Vector3 _lastAt;
+
+        /// <summary>The front door shuts behind you, unless you're in too much of a hurry. Whoever goes by can see if it's open.</summary>
+        void MindTheDoor(Edge door, bool running, bool leaving)
+        {
+            int index = BreakIn.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor && d.Center == door.Center);
+            bool open = BreakIn.IsOpen(index);
+            if (_visit != null || BreakIn.HandsOff) return;
+            _letIn &= open;
+            if (_letIn && !leaving && _hasBeenIn && Vector3.ProjectOnPlane(Player.transform.position - door.Center.ToUnity(), Vector3.up).magnitude > 1.3f)
+            {
+                _letIn = false;
+                if (!running && BreakIn.TryUseDoor(index))
+                {
+                    Sounds.Play("door_close", door.Center.ToUnity());
+                    open = false;
+                }
+            }
+            if (leaving && !running) open = false;
+            _doorFor = open == _house.FrontOpen ? 0 : _doorFor + Time.deltaTime;
+            if (open == _house.FrontOpen || _doorFor < 1.5f && !leaving) return;
+            _house.FrontOpen = open;
+            if (_home == null) return;
+            _home.House.FrontOpen = open;
+            SayDoor(open);
+        }
+
+        async void SayDoor(bool open)
+        {
+            try
+            {
+                await _home.LeaveDoor(open);
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                // Then nobody else knows either.
+            }
+        }
+
+        // The phone on the wall
+
+        FenceCall _call;
+        MoneyScreen _desk;
+        bool OnPhone => _call || _desk;
+
+        void PickUp()
+        {
+            bool work = _atHome.WantsWork;
+            _atHome.WantsCall = _atHome.WantsWork = false;
+            Sounds.PlayFlat("phone_pickup");
+            if (_home == null)
+            {
+                Notify("There's no dial tone. You're offline.");
+                return;
+            }
+            if (work) _desk = MoneyScreen.Open(_home, "Hang up");
+            else _call = FenceCall.Open(_home, () => { });
+            Player.enabled = false;
+            SetPaused(false);
+        }
+
+        void HangUp()
+        {
+            if (!OnPhone) return;
+            if (_call) Destroy(_call.gameObject);
+            if (_desk) Destroy(_desk.gameObject);
+            (_call, _desk) = (null, null);
+            if (Player) Player.enabled = true;
+            SetPaused(false);
         }
 
         /// <summary>Whoever it was has gone. Finds out what that did to your house, without saying so.</summary>
@@ -270,6 +359,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Out of the house and back on the street, at the same spot unless there's another.</summary>
         void EndLiving(StreetPlayer.Pose? at = null)
         {
+            HangUp();
             _visit?.Dispose();
             _visit = null;
             if (_home != null) Street.Mine.House = _home.House;
@@ -322,6 +412,16 @@ namespace WhileYouWereOut.Play
         /// <summary>Whatever you're up to in there. True if you've stopped being there.</summary>
         bool RunHome(Keyboard keys)
         {
+            if (OnPhone)
+            {
+                if (_call ? _call.Done : _desk.Done) HangUp();
+                return false;
+            }
+            if (_atHome.WantsCall || _atHome.WantsWork)
+            {
+                PickUp();
+                return false;
+            }
             if (_visit == null && keys != null && keys.bKey.wasPressedThisFrame && Controls == null)
             {
                 GoBuild();
@@ -345,9 +445,14 @@ namespace WhileYouWereOut.Play
             var at = Player.transform.position;
             bool inside = _house.IsInside(at.ToRules());
             _hasBeenIn |= inside;
-            if (inside || at.y > 0.5f || !Player.Motor.Grounded || !_house.TryGetFrontDoor(out var door, out _)) return false;
+            bool running = Vector3.ProjectOnPlane(at - _lastAt, Vector3.up).magnitude > 3.2f * Time.deltaTime;
+            _lastAt = at;
+            if (!_house.TryGetFrontDoor(out var door, out _)) return false;
+            MindTheDoor(door, running, false);
+            if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
             if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_hasBeenIn ? 0.9f : 2.2f)) return false;
-            Sounds.Play("door_close", door.Center.ToUnity());
+            MindTheDoor(door, running, true);
+            if (!running || _visit != null) Sounds.Play("door_close", door.Center.ToUnity());
             EndLiving();
             return true;
         }
@@ -760,7 +865,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             _paused = paused;
-            bool playing = !paused && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
+            bool playing = !paused && !OnPhone && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             bool frozen = paused && _job == null && _visit == null; // the server's clock doesn't stop
             Time.timeScale = frozen ? 0 : 1;
@@ -778,6 +883,7 @@ namespace WhileYouWereOut.Play
                 {
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
+                    if (_home.IsOperator) _admin = new AdminOptions(this);
                 }
                 Destroy(_start.gameObject);
                 _start = null;
@@ -788,9 +894,24 @@ namespace WhileYouWereOut.Play
             KeepHouse();
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             var keys = Keyboard.current;
-            if (keys != null && keys.escapeKey.wasPressedThisFrame) SetPaused(!_paused);
+            if (Walker) Walker.Flies = _admin?.Flies == true;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame)
+            {
+                if (_admin?.Open == true) _admin.Open = false;
+                else SetPaused(!_paused);
+            }
+            if (_paused && _admin?.Open == true)
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !_admin.Click(Gui.Width)) _admin.Open = false;
+                return;
+            }
             if (_paused)
             {
+                if (_admin != null && keys != null && keys.aKey.wasPressedThisFrame)
+                {
+                    _admin.Open = true;
+                    return;
+                }
                 if (keys != null && keys.qKey.wasPressedThisFrame) Quit();
                 else if (keys != null && keys.bKey.wasPressedThisFrame && CanGoBuild) GoBuild();
                 else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) SetPaused(false);
@@ -1012,6 +1133,7 @@ namespace WhileYouWereOut.Play
 
         void ClearAway()
         {
+            HangUp();
             if (_atHome) (_backTo, _offlineDisarmed) = ((Player.transform.position, Player.Yaw), BreakIn.Disarmed);
             _atHome = null; // it goes with the street
             _alarmLog = null;
@@ -1063,10 +1185,17 @@ namespace WhileYouWereOut.Play
             else if (_atHome && !Lookout) DrawHome(w);
             else if (!Tapes && !Builder && !Lookout) DrawPlaying(w);
             if (_noticeLeft > 0 && !_waitingEyes) Gui.Text(new Rect(0, 280, w, 60), _notice, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
+            if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;
+            if (_admin?.Open == true)
+            {
+                _admin.Draw(w);
+                return;
+            }
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 355, w, 30), !CanGoBuild ? (_robbing != null && _job != null ? "They won't wait for you. Quitting counts as dying in there.     Click to go back     Q to quit" : "Click to go back     Q to quit") : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            if (_admin != null) Gui.Text(new Rect(0, 385, w, 30), "A for admin options", 18, Gui.Accent, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
@@ -1245,11 +1374,14 @@ namespace WhileYouWereOut.Play
                 return;
             }
             DrawBreath(w);
+            if (OnPhone) return;
             if (_visit != null && BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "You've got them", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
-            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (Player.LiftPrompt != null) Gui.Text(new Rect(0, 400 + (Player.Prompt != null ? 28 : 0) + (Player.OtherPrompt != null ? 28 : 0), w, 30), "G   " + Player.LiftPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            var said = Gui.Ink;
+            said.a *= Mathf.Clamp01(3 - Player.WatchingFor); // they'd be in the way of the show
+            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), "G   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (_alarmLog != null)
             {
                 const int most = 16;
@@ -1272,8 +1404,8 @@ namespace WhileYouWereOut.Play
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
                 string detail = cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van.";
-                if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any())
-                    detail += BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
+                if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
+                    detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the microwave." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
                 Gui.Text(new Rect(0, 300, w, 60), title, 46, died ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
                 Gui.Text(new Rect(0, 362, w, 30), detail, 20, Gui.Ink, TextAnchor.MiddleCenter);
                 return;

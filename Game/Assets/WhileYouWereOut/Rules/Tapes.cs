@@ -155,6 +155,8 @@ namespace WhileYouWereOut.Rules
                     return Sees(camera, state.Position + Vector3.UnitY * 0.1f);
                 case EntityKind.Gear when _job.House.Gears[_job.Entities[id].Index].Kind is GearKind.Blackout or GearKind.Gas:
                     return true; // nobody misses the lights going out, or a room full of gas
+                case EntityKind.Appliance:
+                    return Sees(camera, state.Position + Vector3.UnitY * _job.Appliances[_job.Entities[id].Index].Box.Y * 0.8f);
                 case EntityKind.Hanging:
                     return Sees(camera, state.Position - Vector3.UnitY * 0.3f) || Sees(camera, state.Position - Vector3.UnitY * 2.3f);
                 default:

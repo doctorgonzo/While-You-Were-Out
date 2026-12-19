@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look";
+        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar";
 
         public static string Write(HouseLayout house)
         {
@@ -38,22 +38,23 @@ namespace WhileYouWereOut.Rules
                 else Line("fence", f.Line.Front, way, f.Style.ToString());
             }
             foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
-            foreach (var f in house.Furniture) Line("item", f.Id, f.Position, f.Yaw);
-            foreach (var l in house.Loot.Where(l => !l.InVault && l.Inside == null))
+            foreach (var item in house.Furniture.Cast<Placed>().Concat(house.Loot.Where(l => !l.InVault && l.Inside == null)))
             {
-                Line("item", l.Id, l.Position, l.Yaw);
-                foreach (var thing in house.StoredIn(l)) Line("stored", thing.Id); // in the safe just above
+                Line("item", item.Id, item.Position, item.Yaw);
+                if (item.Left is int left && Appliance.Of(item.Id) is { } kind && left != kind.AtFirst) Line(Left, left);
+                foreach (var thing in house.StoredIn(item)) Line("stored", thing.Id); // in whatever's just above
             }
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
             if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
+            if (house.FrontOpen) text.Append(Ajar).Append('\n');
             if (house.Proved) Line("proved");
             return text.ToString();
         }
 
-        /// <summary>The same text without what's only for looks, so repainting doesn't mean proving the house again.</summary>
-        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ")));
+        /// <summary>The same text without what's only for looks or left on, so repainting doesn't mean proving the house again.</summary>
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(Left + " ") && l != Ajar));
 
         static string Show(object value) => value switch
         {
@@ -71,6 +72,7 @@ namespace WhileYouWereOut.Rules
             var lines = text.Replace("\r", "").Split('\n');
             if (lines[0] != Header) throw new FormatException("Not a house file");
             var house = new HouseLayout();
+            Placed last = null;
             foreach (var line in lines.Skip(1).Where(l => l.Length > 0))
             {
                 var words = line.TrimEnd().Split(' ');
@@ -119,10 +121,17 @@ namespace WhileYouWereOut.Rules
                     case "item":
                         var item = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
                         item.Place(house, Point(), Number());
+                        last = item.IsLoot ? house.Loot[house.Loot.Count - 1] : (Placed)house.Furniture[house.Furniture.Count - 1];
                         break;
+                    case Left:
+                        int left = (int)Number();
+                        if (last == null || Appliance.Of(last.Id)?.CanBe(left) != true) throw new FormatException("Can't be left like that: " + line);
+                        last.Left = left;
+                        break;
+                    case Ajar: house.FrontOpen = true; break;
                     case "stored":
                         var stored = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
-                        if (!house.Store(house.Loot.LastOrDefault(l => l.Inside == null), stored)) throw new FormatException("Doesn't fit in a safe: " + line);
+                        if (!house.Store(last, stored)) throw new FormatException("Doesn't fit in there: " + line);
                         break;
                     case "camera":
                         var mount = Point();
@@ -142,6 +151,7 @@ namespace WhileYouWereOut.Rules
                         house.FlatRoof = Word() == "flat";
                         break;
                     case "proved": house.Proved = true; break;
+                    case "hiding": break; // only on recordings
                     default: throw new FormatException("Unknown piece: " + line);
                 }
             }

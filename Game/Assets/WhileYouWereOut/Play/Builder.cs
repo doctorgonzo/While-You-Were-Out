@@ -452,15 +452,15 @@ namespace WhileYouWereOut.Play
         Tool ItemTool(Catalog item) => new Tool
         {
             Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
-            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
+            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe, fridge, oven, toilet or microwave to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
             Preview = () =>
             {
-                if (SafeHere(item) is LootDef safe)
+                if (BoxHere(item) is Placed safe)
                 {
-                    _why = House.StoredIn(safe).Count() < HouseLayout.SafeRoom ? null : $"That safe's full. It holds {HouseLayout.SafeRoom} things";
+                    _why = House.StoredIn(safe).Count() < safe.Room ? null : safe.Room == 1 ? $"There's already something in that {Arranging.NameOf(safe)}" : $"That safe's full. It holds {safe.Room} things";
                     int stored = House.StoredIn(safe).Count();
-                    bool room = stored < HouseLayout.SafeRoom;
-                    if (_ghost) _ghost.transform.SetPositionAndRotation((safe.Position + HouseLayout.SafeSlot(Mathf.Min(stored, HouseLayout.SafeRoom - 1), safe.Yaw)).ToUnity(), Quaternion.Euler(0, safe.Yaw, 0));
+                    bool room = stored < safe.Room;
+                    if (_ghost) _ghost.transform.SetPositionAndRotation((safe.Position + HouseLayout.SlotIn(safe, Mathf.Min(stored, safe.Room - 1), safe.Yaw)).ToUnity(), Quaternion.Euler(0, safe.Yaw, 0));
                     Block(safe.Position.ToUnity() + Vector3.up * safe.Box.Y / 2, safe.Box.ToUnity() + Vector3.one * 0.06f, room ? Good : Wrong, safe.Yaw);
                     return;
                 }
@@ -472,7 +472,7 @@ namespace WhileYouWereOut.Play
             },
             Use = () =>
             {
-                if (SafeHere(item) is LootDef safe)
+                if (BoxHere(item) is Placed safe)
                 {
                     Change(() => House.Store(safe, item));
                     return;
@@ -595,15 +595,15 @@ namespace WhileYouWereOut.Play
 
         static bool Hangs(FurnitureDef f) => Catalog.Find(f.Id).OnWall || Catalog.Find(f.Id).OnWindow;
 
-        /// <summary>The safe under the mouse, if this is small enough to go in one.</summary>
-        LootDef SafeHere(Catalog item) => !_onLot || !item.FitsInSafe ? null : SafeUnderMouse();
+        /// <summary>The safe or hiding place under the mouse, if this is small enough to go in one.</summary>
+        Placed BoxHere(Catalog item) => !_onLot || !item.FitsInSafe ? null : BoxUnderMouse();
 
-        LootDef SafeUnderMouse()
+        Placed BoxUnderMouse()
         {
             // Aim at the middle of the safe itself, not at the floor behind it.
             var mouse = Mouse.current.position.ReadValue();
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
-            return House.Loot.Where(l => l.IsSafe && HouseLayout.StoryOf(l.Position.Y) == _story)
+            return House.Loot.Where(l => l.Inside == null).Concat(House.Furniture.Cast<Placed>()).Where(l => l.Room > 0 && HouseLayout.StoryOf(l.Position.Y) == _story)
                 .FirstOrDefault(l => Vector3.Cross(ray.direction, l.Position.ToUnity() + Vector3.up * l.Box.Y / 2 - ray.origin).magnitude < 0.32f);
         }
 
@@ -870,9 +870,9 @@ namespace WhileYouWereOut.Play
             float Away(System.Numerics.Vector3 p) => HouseLayout.StoryOf(p.Y) != _story ? 99 : new Vector2(p.X - _point.x, p.Z - _point.z).magnitude;
 
             // A safe gets emptied first, last thing in first.
-            if (SafeUnderMouse() is LootDef safe)
+            if (BoxUnderMouse() is Placed safe && (House.StoredIn(safe).LastOrDefault() ?? safe as LootDef) is LootDef first)
             {
-                House.Loot.Remove(House.StoredIn(safe).LastOrDefault() ?? safe);
+                House.Loot.Remove(first);
                 return;
             }
             var loot = House.Loot.Where(l => !l.InVault && l.Inside == null).OrderBy(l => Away(l.Position)).FirstOrDefault();

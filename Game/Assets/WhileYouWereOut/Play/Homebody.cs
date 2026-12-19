@@ -34,6 +34,10 @@ namespace WhileYouWereOut.Play
         public Edge? WantsLook { get; set; }
         public bool WantsTapes { get; private set; }
 
+        /// <summary>You've picked up the phone on the wall, to talk to the man or to anybody else.</summary>
+        public bool WantsCall { get; set; }
+        public bool WantsWork { get; set; }
+
         /// <summary>You're reading what the alarm wrote down. Without a TV, that's all there is.</summary>
         public bool WantsLog { get; set; }
 
@@ -54,6 +58,7 @@ namespace WhileYouWereOut.Play
             homebody._job = street.Mine.Job;
             homebody.Arranging = new Arranging(homebody._job, street.Mine.View, homebody.transform);
             homebody._enclosed = homebody._job.House.Enclosed();
+            LiveCameras.Open(homebody._job.House, street.Mine.View, homebody.transform);
             return homebody;
         }
 
@@ -73,7 +78,9 @@ namespace WhileYouWereOut.Play
         public Offered Offer(Usable target)
         {
             if (target.Entity == Usable.Panel) return OfferPanel();
+            if (target.Entity == Usable.Phone) return _job.Visiting ? default : new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
             if (target.Entity <= 0) return default;
+            if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);
             var info = _job.Entities[target.Entity];
             if (_job.Visiting || _job.HandsOff && info.Kind == EntityKind.Loot && _job.House.Loot[info.Index].IsSafe) return default;
             switch (info.Kind)
@@ -89,18 +96,80 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Loot when _job.House.Loot[info.Index].IsSafe:
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);
                     return new Offered { Prompt = prompt, Use = turn };
-                case EntityKind.Loot when _job.Powered && target.GetComponentInChildren<TvScreen>() is TvScreen tv && tv:
-                    return new Offered
-                    {
-                        Prompt = "Change the channel",
-                        Use = () =>
-                        {
-                            tv.Flip();
-                            Sounds.Play("switch_flip", target.transform.position);
-                        },
-                        OtherPrompt = HasTapes ? "Play your tapes" : null, Other = PlayTapes,
-                    };
                 default: return default;
+            }
+        }
+
+        Offered OfferAppliance(int index)
+        {
+            var kind = _job.KindOf(index);
+            if (!_job.CanUse(index)) return default;
+            int state = _job.StateOf(EntityKind.Appliance, index);
+            bool on = (state & Appliance.On) != 0, powered = !kind.Electric || _job.Powered;
+            void Turn()
+            {
+                if (_job.TryUse(index)) Remember(index);
+            }
+            var offer = new Offered();
+            if (kind.Runs && powered && (!on || kind.TurnOff != null)) (offer.Prompt, offer.Use) = (on ? kind.TurnOff : kind.TurnOn, Turn);
+            if (kind.IsTv && powered && !_job.Visiting)
+            {
+                // Past the last channel, it's off.
+                int next = Appliance.ChannelOf(state) % TvScreen.ChannelCount + 1;
+                if (on && next < TvScreen.ChannelCount) (offer.Prompt, offer.Use) = ("Change the channel", () =>
+                {
+                    if (!_job.TryChangeChannel(index, next)) return;
+                    Sounds.Play("switch_flip", _job.Appliances[index].Position.ToUnity());
+                    Remember(index);
+                });
+                else if (!on) offer.Use = () =>
+                {
+                    if (_job.TryChangeChannel(index, 0)) Remember(index);
+                };
+                if (HasTapes) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
+                else if (on && next < TvScreen.ChannelCount) (offer.OtherPrompt, offer.Other) = (kind.TurnOff, Turn);
+            }
+            if (kind.Hides == null) return offer;
+            string door = ((state & Appliance.Open) != 0 ? "Shut the " : "Open the ") + kind.Hides;
+            void Open() => _job.TryOpen(index);
+            if (kind.Runs) (offer.OtherPrompt, offer.Other) = (door, Open);
+            else (offer.Prompt, offer.Use) = (door, Open);
+            return offer;
+        }
+
+        readonly Dictionary<string, int> _unsaid = new Dictionary<string, int>(); // what's been turned on or off since the server last heard
+        bool _saying;
+
+        /// <summary>It stays how you left it, for when you're out and for anyone looking in.</summary>
+        async void Remember(int index)
+        {
+            var thing = _job.Appliances[index];
+            if (_job.Visiting || _job.HandsOff || !_job.KindOf(index).Stays) return;
+            thing.Left = _job.StateOf(EntityKind.Appliance, index) & ~Appliance.Open;
+            if (_home == null)
+            {
+                Arranging.Done();
+                return;
+            }
+            _unsaid[Appliance.NameOf(thing)] = thing.Left.Value;
+            if (_saying) return;
+            _saying = true;
+            try
+            {
+                while (_unsaid.Count > 0)
+                {
+                    var (name, state) = _unsaid.First();
+                    _unsaid.Remove(name);
+                    await _home.LeaveOn(name, state);
+                }
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                // It's saved along with the house next time.
+            }
+            finally
+            {
+                _saying = false;
             }
         }
 

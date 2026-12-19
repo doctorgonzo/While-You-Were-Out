@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Play
         /// <summary>For things to say that aren't about what's in front of you.</summary>
         public System.Action<string> Tell = _ => { };
 
+        /// <summary>For whoever runs the server, while you're on foot.</summary>
+        public bool Flies { get; set; }
+
         public bool InUnit { get; private set; }
         public FenceCall Call { get; private set; }
         public PackingScreen Packing { get; private set; }
@@ -494,7 +497,8 @@ namespace WhileYouWereOut.Play
             if (input.Light) _flashlight.enabled = !_flashlight.enabled;
 
             var before = _motor.transform.position;
-            _motor.Step(input.Move, _yaw, dt);
+            _motor.Flies = Flies && !InUnit;
+            _motor.Step(input.Move, _yaw, dt, input.Climb);
             var here = _motor.transform.position;
             Nearby = _street.LotAt(here);
             // Looking is allowed. Going in isn't, even where there's no door in the way.
@@ -511,7 +515,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var storage = _street.Storage;
-            if (storage.IsOpening || _drone) return;
+            if (storage.IsOpening || _drone || here.y > 2.5f) return; // everything's down there
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;

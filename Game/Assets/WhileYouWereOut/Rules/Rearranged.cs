@@ -26,7 +26,7 @@ namespace WhileYouWereOut.Rules
             _solid = house.Edges.Where(e => e.Kind != EdgeKind.Doorway && e.Kind != EdgeKind.Door).ToList();
             Divide();
             if (house.TryGetFrontDoor(out var door, out var outward)) Prove(door.Center - outward * 0.5f);
-            foreach (var loot in house.Loot.Where(l => l.Inside == null)) Prove(loot.Position);
+            foreach (var loot in house.Loot.Where(l => !(l.Inside is LootDef))) Prove(loot.Position);
         }
 
         /// <summary>True if something here could be got at by anyone who can get at the rest.</summary>
@@ -134,8 +134,8 @@ namespace WhileYouWereOut.Rules
             Rearranged reach = null;
             foreach (var loot in now.Loot)
             {
-                // What's in a safe is as easy to get at as the safe.
-                if (loot.InVault || loot.Inside != null || proved.Loot.Any(l => l.Id == loot.Id && l.Inside == null && (l.Position - loot.Position).Length() < 0.01f)) continue;
+                // What's in a safe is as easy to get at as the safe. Furniture doesn't get carried to the door, so what's hidden in it counts.
+                if (loot.InVault || loot.Inside is LootDef || proved.Loot.Any(l => l.Id == loot.Id && !(l.Inside is LootDef) && (l.Position - loot.Position).Length() < 0.01f)) continue;
                 reach ??= new Rearranged(proved);
                 if (!reach.CanReach(loot.Position)) return false;
             }

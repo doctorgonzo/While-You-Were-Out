@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1, Panel = -2;
+        public const int Van = -1, Panel = -2, Phone = -3;
         public int Entity;
     }
 
@@ -39,6 +39,8 @@ namespace WhileYouWereOut.Play
             public GameObject Whole, Broken;
             public Renderer[] Glowing;
             public TvScreen Tv;
+            public ApplianceView Works;
+            public int Appliance; // the entity that says whether it's on, if it's something that works
             public Transform Hinge;
             public Quaternion Shut, Open; // for a safe's door
             public Transform Panel; // a steel door's, which comes down from the top
@@ -68,7 +70,9 @@ namespace WhileYouWereOut.Play
         readonly Dictionary<Transform, Quaternion> _hinges = new Dictionary<Transform, Quaternion>();
 
         readonly Dictionary<Transform, float> _panels = new Dictionary<Transform, float>();
-        bool _lightsOut;
+        bool _lightsOut, _powerOut;
+        GameObject _threshold; // keeps people from strolling in where the front door's been left open
+        readonly Dictionary<FurnitureDef, Transform> _pieces = new Dictionary<FurnitureDef, Transform>();
         static readonly Color SteelColor = new Color(0.5f, 0.53f, 0.56f);
 
         // While building, only one story and the one under it are made, without ceilings or lamps.
@@ -249,6 +253,14 @@ namespace WhileYouWereOut.Play
                 lamp.shadows = near ? LightShadows.Soft : LightShadows.None;
             }
             foreach (var lamp in _roomLamps) lamp.enabled = dark && near && !_lightsOut;
+            foreach (var item in _items)
+                if (item.Works) item.Works.Near = near;
+        }
+
+        /// <summary>Lets somebody in by an open front door.</summary>
+        public void LetIn()
+        {
+            if (_threshold) Destroy(_threshold);
         }
 
         /// <summary>Everything loose in the house, which can't be made out from far away.</summary>
@@ -740,6 +752,13 @@ namespace WhileYouWereOut.Play
                     Hang(f.Id, root);
                     continue;
                 }
+                _pieces[f] = root;
+                if (f.Id == Catalog.Phone)
+                {
+                    if (!AddProp(f.Model, root, Layers.Touchable)) Look.Box(f.Name, root, Vector3.forward * f.Box.Z / 2, f.Box.ToUnity(), FurnitureColor, Layers.Touchable);
+                    root.gameObject.AddComponent<Usable>().Entity = Usable.Phone;
+                    continue;
+                }
                 if (kind.Flat || kind.OnWall)
                 {
                     if (Model(f.Model)) AddModel(Model(f.Model), root, Vector3.zero, FurnitureColor);
@@ -811,11 +830,12 @@ namespace WhileYouWereOut.Play
                 if (_walls.TryGetValue((wall.X, wall.Z, wall.Y, wall.AlongX), out var piece)) item.Body = piece;
                 return item;
             }
+            if (info.Kind == EntityKind.Appliance && BuildAppliance(item, breakIn.Appliances[info.Index], id)) return item;
             var root = new GameObject(info.Kind + " " + info.Index);
             bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Gear;
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
-            if (info.Kind == EntityKind.Other) return item; // not until there's somebody to show
+            if (info.Kind == EntityKind.Other || info.Kind == EntityKind.Appliance) return item; // not until there's somebody to show
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
 
             switch (info.Kind)
@@ -853,6 +873,11 @@ namespace WhileYouWereOut.Play
                     {
                         BuildSteelDoor(item);
                         break;
+                    }
+                    if (_onStreet && doorEdge.Kind == EdgeKind.FrontDoor && _house.FrontOpen)
+                    {
+                        _threshold = Look.Box("Threshold", root.transform, Vector3.up * DoorTop / 2, new Vector3(OpeningWidth, DoorTop, 0.1f), Color.white, Layers.Glass);
+                        _threshold.GetComponent<Renderer>().enabled = false;
                     }
                     root.transform.localRotation *= Quaternion.Euler(0, 180, 0); // opens against the near wall, not across the hall
                     // Hinged on the +X side, like the model.
@@ -954,6 +979,44 @@ namespace WhileYouWereOut.Play
 
             if (info.Kind == EntityKind.Loot) item.Colliders = root.GetComponentsInChildren<Collider>().Where(c => c.enabled).ToArray();
             return item;
+        }
+
+        /// <summary>The thing itself is already there, so this only adds what it does. False if it's on a story that isn't being shown.</summary>
+        bool BuildAppliance(Item item, Placed thing, int id)
+        {
+            if (thing is LootDef loot)
+            {
+                var same = _items[_ids.Id(EntityKind.Loot, _house.Loot.IndexOf(loot))];
+                (item.Body, item.Tv, same.Appliance) = (same.Body, same.Tv, id);
+            }
+            else if (!_pieces.TryGetValue((FurnitureDef)thing, out item.Body)) return false;
+            else item.Body.gameObject.AddComponent<Usable>().Entity = id;
+            item.Works = ApplianceView.Add(item.Body, thing);
+            return true;
+        }
+
+        void ShowAppliance(Item item)
+        {
+            if (!item.Works) return;
+            var thing = _ids.Appliances[item.Info.Index];
+            var kind = Appliance.Of(thing.Id);
+            int state = _now[_ids.Id(EntityKind.Appliance, item.Info.Index)].State;
+            bool standing = true, hookedUp = true;
+            if (thing is LootDef loot)
+            {
+                var now = _now[_ids.Id(EntityKind.Loot, _house.Loot.IndexOf(loot))];
+                standing = now.State == LootState.Loose;
+                hookedUp = standing && now.Position == loot.Position;
+            }
+            bool on = (state & Appliance.On) != 0 && hookedUp && !(kind.Electric && _powerOut) && !(kind.IsLamp && _lightsOut);
+            bool open = standing && (Building ? _house.StoredIn(thing).Any() : (state & Appliance.Open) != 0);
+            item.Works.Show(on && !Building, open);
+            if (item.Tv)
+            {
+                item.Tv.Channel = Appliance.ChannelOf(state);
+                if (item.Tv.On != on) item.Tv.On = on;
+            }
+            if (kind.Hides != null) ShowBox(thing);
         }
 
         /// <summary>Puts a picture on a painting's canvas. The same house always gets the same ones.</summary>
@@ -1244,8 +1307,10 @@ namespace WhileYouWereOut.Play
             }
             bool lit = power && state == 1 != breaker;
             item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
-            if (_lightsOut == (dark || !power)) return;
-            _lightsOut = dark || !power;
+            if (_lightsOut == (dark || !power) && _powerOut == !power) return;
+            (_lightsOut, _powerOut) = (dark || !power, !power);
+            foreach (var each in _items)
+                if (each.Info.Kind == EntityKind.Appliance) ShowAppliance(each);
             if (!_onStreet) foreach (var lamp in _roomLamps) lamp.enabled = !_lightsOut && !Building;
         }
 
@@ -1329,15 +1394,18 @@ namespace WhileYouWereOut.Play
                     if (here) _other.Show(state, _otherTime);
                     break;
                 case EntityKind.SafeDoor:
-                    ShowSafe(item.Info.Index);
+                    ShowBox(_house.Loot[item.Info.Index]);
+                    break;
+                case EntityKind.Appliance:
+                    ShowAppliance(item);
                     break;
                 case EntityKind.Loot:
                     var def = _house.Loot[item.Info.Index];
-                    if (def.IsSafe) ShowSafe(item.Info.Index);
+                    if (def.IsSafe) ShowBox(def);
                     if (state.State == LootState.InSafe)
                     {
                         foreach (var c in item.Colliders) c.enabled = false; // the safe itself is what gets pointed at
-                        ShowSafe(_house.Loot.IndexOf(def.Inside));
+                        ShowBox(def.Inside);
                         break;
                     }
                     if (def.InVault && _vaultDoor)
@@ -1356,7 +1424,7 @@ namespace WhileYouWereOut.Play
                     else _load.Remove(id);
                     if (item.Body.gameObject.activeSelf != visible) item.Body.gameObject.SetActive(visible);
                     foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
-                    if (item.Tv && item.Tv.On != (state.State == LootState.Loose && state.Position == def.Position)) item.Tv.On = !item.Tv.On;
+                    if (item.Appliance > 0) ShowAppliance(_items[item.Appliance]);
                     if (!visible || loaded) break;
                     // A painting that's been put down lies on its back.
                     bool flat = def.OnWall && state.State == LootState.Loose && state.Position != def.Position;
@@ -1488,15 +1556,16 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Sets a safe's door, and shows what's inside while it's open. It's kept shut while it's being moved.</summary>
-        void ShowSafe(int index)
+        void ShowBox(Placed box)
         {
-            int id = _ids.Id(EntityKind.Loot, index);
+            int index = box is LootDef loot ? _house.Loot.IndexOf(loot) : -1;
+            int id = index >= 0 ? _ids.Id(EntityKind.Loot, index) : _ids.Id(EntityKind.Appliance, _ids.ApplianceOf(box));
             var safe = _items[id];
-            bool standing = _now[id].State == LootState.Loose;
+            bool standing = index < 0 || _now[id].State == LootState.Loose, isSafe = box.Id == Catalog.Safe;
             bool stocked = false;
             for (int i = 0; i < _house.Loot.Count; i++)
-                stocked |= _house.Loot[i].Inside == _house.Loot[index];
-            bool open = standing && (Building ? stocked : _now[_ids.Id(EntityKind.SafeDoor, index)].State == 1);
+                stocked |= _house.Loot[i].Inside == box;
+            bool open = standing && (Building ? stocked : isSafe ? _now[_ids.Id(EntityKind.SafeDoor, index)].State == 1 : (_now[_ids.Id(EntityKind.Appliance, _ids.ApplianceOf(box))].State & Appliance.Open) != 0);
             if (safe.Hinge)
             {
                 _hinges[safe.Hinge] = open ? safe.Open : safe.Shut;
@@ -1505,10 +1574,10 @@ namespace WhileYouWereOut.Play
             int slot = 0;
             for (int i = 0; i < _house.Loot.Count && stocked; i++)
             {
-                if (_house.Loot[i].Inside != _house.Loot[index]) continue;
+                if (_house.Loot[i].Inside != box) continue;
                 int thing = _ids.Id(EntityKind.Loot, i);
                 var body = _items[thing].Body;
-                var at = HouseLayout.SafeSlot(slot++, _now[id].Yaw).ToUnity();
+                var at = HouseLayout.SlotIn(box, slot++, _now[id].Yaw).ToUnity();
                 if (_now[thing].State != LootState.InSafe) continue;
                 if (body.gameObject.activeSelf != open) body.gameObject.SetActive(open);
                 body.SetLocalPositionAndRotation(_now[id].Position.ToUnity() + at, Quaternion.Euler(0, _now[id].Yaw, 0));

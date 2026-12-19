@@ -19,19 +19,22 @@ namespace WhileYouWereOut.Play
         public sealed class Neighbor
         {
             public int Lot, Number, Look; // number is 0 if it goes by where the lot is. Look goes up whenever it starts looking different
-            public string Name;
+            public string Name; // whose it is, which only operators are told
             public bool CanRob, Taped;
             public HouseLayout House;
         }
 
         public sealed class StreetPlan
         {
-            public int MyLot, MyNumber;
+            public int MyLot, MyNumber, MyLook;
             public int YardLot = -1; // who has the sign, if anyone does
             public readonly List<Neighbor> Neighbors = new List<Neighbor>();
         }
 
         readonly Online _online;
+
+        /// <summary>Whether you run this server.</summary>
+        public bool IsOperator => _online.IsOperator;
         readonly string _unsentPath;
         readonly CancellationTokenSource _closing = new CancellationTokenSource();
         string _unsent;
@@ -221,7 +224,7 @@ namespace WhileYouWereOut.Play
             foreach (var lot in found.lots)
             {
                 if (lot.yard) plan.YardLot = lot.lot;
-                if (lot.mine) (plan.MyLot, plan.MyNumber) = (lot.lot, lot.number);
+                if (lot.mine) (plan.MyLot, plan.MyNumber, plan.MyLook) = (lot.lot, lot.number, lot.look);
                 else
                 {
                     bool built = !string.IsNullOrEmpty(lot.house);
@@ -263,11 +266,21 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>What is blinds, with the name of the window, or sprinklers. Returns how many seconds until the sprinklers can go again.</summary>
-        public async Task<float> ChangeFront(string what, bool on, string id = null)
+        public async Task<float> ChangeFront(string what, bool on, string id = null, int value = 0)
         {
-            if (what == "blinds") await Flush(); // or the changes before it would pull them back again
-            return JsonUtility.FromJson<FrontAnswer>(await _online.Ask(HttpMethod.Post, "/front", JsonUtility.ToJson(new FrontChange { what = what, on = on, id = id }))).rest;
+            if (what != "panel" && what != "sprinklers") await Flush(); // or the changes before it would pull them back again
+            return JsonUtility.FromJson<FrontAnswer>(await _online.Ask(HttpMethod.Post, "/front", JsonUtility.ToJson(new FrontChange { what = what, on = on, id = id, value = value }))).rest;
         }
+
+        /// <summary>A lamp, a TV or a tap, and how you left it.</summary>
+        public Task LeaveOn(string appliance, int state) => ChangeFront("appliance", false, appliance, state);
+
+        /// <summary>Whether the front door's standing open.</summary>
+        public Task LeaveDoor(bool open) => ChangeFront("door", open);
+
+        /// <summary>The last few break-ins in the neighborhood, all on one line.</summary>
+        public async Task<string> ReadNeighborhoodNews() =>
+            (JsonUtility.FromJson<NewsText>(await _online.Ask(HttpMethod.Get, "/news")).news ?? "").Replace("\n", "   ---   ");
 
         /// <summary>A neighbor's house as it looks from outside now, or null if there's nothing to see. Look is which version it is.</summary>
         public async Task<(int look, HouseLayout house)> LookAgain(int lot)
@@ -406,7 +419,7 @@ namespace WhileYouWereOut.Play
         {
             var found = JsonUtility.FromJson<TapeText>(await _online.Ask(HttpMethod.Get, "/tapes/" + id));
             var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Tapes = Tape.Read(found.tapes) };
-            recorded.House.FillSafes(Catalog.EmptySlot); // numbered the way the server numbers things
+            recorded.House.FillSafes(Catalog.EmptySlot, found.house.Contains(HouseLayout.Hiding)); // numbered the way the server numbers things
             recorded.Log.AddRange(ReadLog(found.log));
             foreach (string line in found.stolen.Split('\n'))
             {
@@ -439,7 +452,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes; public float hour; }
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; }
-        [Serializable] sealed class FrontChange { public string what, id; public bool on; }
+        [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
+        [Serializable] sealed class NewsText { public string news; }
         [Serializable] sealed class FrontAnswer { public float rest; }
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
         [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped; }

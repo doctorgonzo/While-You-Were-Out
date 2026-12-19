@@ -3,7 +3,7 @@ namespace WhileYouWereOut.Server;
 /// <summary>
 /// Who runs this server, from operators.txt beside the database. Each line is how somebody signs in, and the house number
 /// they always get if they want one: "discord:1234 420". It goes by the account's id and never by its name, since names can be changed.
-/// Operators can't do anything special yet.
+/// Operators are told who people are: on the street, and whose house is whose. Nobody else is.
 /// </summary>
 public sealed class Operators
 {

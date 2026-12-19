@@ -8,7 +8,7 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | Release | Name | Waiting on |
 | --- | --- | --- |
 | 0.6.1 | Somebody's home | Out. Needs two people playing it |
-| 0.6.2 | Reasons to stay in | Nothing |
+| 0.6.2 | Reasons to stay in | Out. Needs an evening at home |
 | 0.6.3 | Grudges | Decision 1 |
 | 0.6.4 | Your own server | Decisions 2 and 3 |
 | 0.7.0 | Plays on your machine | Nothing |
@@ -35,7 +35,7 @@ Left to do: the two of us play it, then tune how close, how dark and how long.
 
 ### 0.6.2: Reasons to stay in
 
-Nothing here is a chore with a meter. Every item either hides something, tells you something, or fools somebody.
+Released 2026-12-19. All of it is in, with stand-ins for the open doors and the sounds. Nothing here is a chore with a meter. Every item either hides something, tells you something, or fools somebody.
 
 1. **Things that work.** Toilet, shower, sinks, stove, fridge and microwave, all with E. They run, light up and make noise, and other people
    in the house can hear it.
@@ -79,7 +79,7 @@ Fences, gates and hedges were on the list for 0.6. They've been in since 0.5.
 3. **Choosing a server in the game**, with the last one remembered.
 4. **Signed updates.** Every version gets signed with a key that never leaves our machine, and the game refuses a version that isn't. After this,
    nobody running a server can hand players a different program.
-   The server already knows who its operator is, from a file next to its database. It doesn't let them do anything yet.
+   The server already knows who its operator is, from a file next to its database. It already gives them names and flying out on the street.
 5. **The operator's view.** The game itself, signed in as the operator: fly around the street and through the houses, and watch everyone live.
 6. **The wall of screens.** Every camera in the neighborhood at once, one screen for each house, split when a house has more than one
    camera. For operators only.

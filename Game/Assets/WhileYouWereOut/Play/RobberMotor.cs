@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>No gravity, for whoever runs the server. Solid things are still solid.</summary>
+        public bool Flies;
+
         /// <summary>Both hands full: slow, and no jumping.</summary>
         public bool IsBurdened;
 
@@ -64,8 +67,19 @@ namespace WhileYouWereOut.Play
 
         void Awake() => _body = GetComponent<CharacterController>();
 
-        public void Step(MoveInput input, float yaw, float dt)
+        const float FlySpeed = 7, FlyFast = 20, Ceiling = 40;
+
+        public void Step(MoveInput input, float yaw, float dt, float climb = 0)
         {
+            if (Flies)
+            {
+                SetCrouched(false);
+                var way = Vector3.ClampMagnitude(Quaternion.Euler(0, yaw, 0) * new Vector3(input.Direction.x, climb, input.Direction.y), 1) * (input.Sprint ? FlyFast : FlySpeed);
+                if (transform.position.y > Ceiling) way.y = Mathf.Min(way.y, 0);
+                _body.Move(way * dt);
+                (Grounded, Landed, _jumping, _rise, _planar) = (false, false, false, 0, Vector3.zero);
+                return;
+            }
             // Small steps keep the jump the same length at any frame rate.
             int steps = Mathf.Max(1, Mathf.CeilToInt(dt / (1 / 60f)));
             bool landed = false;

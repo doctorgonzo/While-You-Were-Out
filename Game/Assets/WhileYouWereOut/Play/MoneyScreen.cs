@@ -40,10 +40,12 @@ namespace WhileYouWereOut.Play
 
         public bool Done { get; private set; }
 
-        public static MoneyScreen Open(OnlineHouse home)
+        string _back;
+
+        public static MoneyScreen Open(OnlineHouse home, string back = "Back to building")
         {
             var screen = new GameObject("Money").AddComponent<MoneyScreen>();
-            screen._home = home;
+            (screen._home, screen._back) = (home, back);
             screen.Ask(home.RefreshPurse);
             return screen;
         }
@@ -191,7 +193,7 @@ namespace WhileYouWereOut.Play
             }
 
             var purse = _home.Purse;
-            Add(x, 640, 140, "Back to building", () => Done = true);
+            Add(x, 640, 140, _back, () => Done = true);
             void Amounts(float y, string what, int most)
             {
                 int i = 0;
@@ -250,7 +252,7 @@ namespace WhileYouWereOut.Play
             }
 
             Title(x + 350, "Storage");
-            Gui.Text(new Rect(x + 465, 138, 340, 34), "Sell it from the phone in your unit", 14, Gui.Dim, TextAnchor.MiddleLeft);
+            Gui.Text(new Rect(x + 465, 138, 340, 34), "Sell it by phone", 14, Gui.Dim, TextAnchor.MiddleLeft);
             float row = 182;
             foreach (var (id, count) in Stored())
             {

@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
             public int Number;
             public bool IsMine, CanRob, HasSign;
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
-            public string Label => IsMine ? "Your house" : Neighbor != null ? $"{Neighbor.Name}, number {Number}" : "Number " + Number;
+            public string Label => IsMine ? "Your house" : !string.IsNullOrEmpty(Neighbor?.Name) ? $"{Neighbor.Name}, number {Number}" : "Number " + Number;
             public HouseLayout House;
             public HouseView View;
             public BreakIn Job;
@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
                     At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
                         : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
                 };
-                lot.Look = lot.NewestLook = neighbor?.Look ?? 0;
+                lot.Look = lot.NewestLook = neighbor?.Look ?? (isMine ? plan?.MyLook ?? 0 : 0);
                 if (isMine) street.Mine = lot;
                 street._lots.Add(lot);
                 street.Rebuild(lot);
@@ -126,8 +126,8 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>A neighbor whose house has changed since it was put up here, or null.</summary>
-        public Lot OutOfDate => _lots.Find(l => l.Neighbor != null && l != _centered && l.NewestLook > l.Look);
+        /// <summary>A house that's changed since it was put up here, or null. If it's yours, that wasn't you.</summary>
+        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.NewestLook > l.Look);
 
         /// <summary>True if somebody's sprinklers are hitting this spot.</summary>
         public bool IsSprayed(Vector3 p)
@@ -171,6 +171,7 @@ namespace WhileYouWereOut.Play
             {
                 var turn = Quaternion.Euler(0, -lot.Yaw, 0);
                 transform.SetPositionAndRotation(turn * -lot.At, turn);
+                lot.View.LetIn();
             }
             Physics.SyncTransforms();
             _nextLook = 0;

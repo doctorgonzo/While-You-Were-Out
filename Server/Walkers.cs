@@ -5,7 +5,7 @@ namespace WhileYouWereOut.Server;
 
 /// <summary>
 /// Who's out on the street, and where they've left their vans. Each game says where its player is several times
-/// a second, and is told about everyone near them. It's never told who they are.
+/// a second, and is told about everyone near them. Only operators are told who they are.
 /// </summary>
 public sealed class Walkers(Accounts accounts)
 {
@@ -97,7 +97,7 @@ public sealed class Walkers(Accounts accounts)
             if (Math.Min(Math.Abs((at.How == OnFoot ? at.X : at.VanX) - x), Math.Abs(at.VanX - x)) > FarthestSeen) continue;
             others.Add(new
             {
-                key = person.Key, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+                key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 vanX = at.VanX, vanZ = at.VanZ, vanYaw = at.VanYaw,
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = at.DroneX, droneY = at.DroneY, droneZ = at.DroneZ, droneYaw = at.DroneYaw,
             });

@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance }
 
     [Flags]
     public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Absent = 1 << 30 } // 15 to 28 are what's on the belt
@@ -182,6 +182,7 @@ namespace WhileYouWereOut.Rules
             OtherId = infos.Count;
             Add(EntityKind.Other, 0, Gone.Position);
             states[OtherId] = Gone;
+            AddAppliances(Add); // after everything there was on the first tapes
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -189,7 +190,8 @@ namespace WhileYouWereOut.Rules
                 if (house.Loot[i].Inside != null) Set(EntityKind.Loot, i, house.Loot[i].Id == Catalog.EmptySlot ? LootState.Nothing : LootState.InSafe);
             for (int i = 0; i < Doors.Count; i++)
                 if (Doors[i].Kind == EdgeKind.LockedDoor) Set(EntityKind.Door, i, DoorState.Locked);
-                else if (Doors[i].Kind == EdgeKind.SlamDoor) Set(EntityKind.Door, i, DoorState.Open);
+                else if (Doors[i].Kind == EdgeKind.SlamDoor || Doors[i].Kind == EdgeKind.FrontDoor && house.FrontOpen && !proving) Set(EntityKind.Door, i, DoorState.Open);
+            for (int i = 0; i < Appliances.Count; i++) Set(EntityKind.Appliance, i, Appliance.StateOf(Appliances[i]));
             for (int i = 0; i < house.Pits.Count; i++) _holes[house.Pits[i]] = (EntityKind.Pit, i);
             for (int i = 0; i < house.Trapdoors.Count; i++) _holes[house.Trapdoors[i]] = (EntityKind.Trapdoor, i);
             _breaker = house.Gears.FindIndex(g => g.Kind == GearKind.Breaker);
@@ -523,22 +525,18 @@ namespace WhileYouWereOut.Rules
         bool IsStolen(int loot)
         {
             int state = StateOf(EntityKind.Loot, loot);
-            if (state == LootState.InSafe) return IsStolen(SafeOf(loot)); // wherever the safe went, it went too
+            if (state == LootState.InSafe) return House.Loot[loot].Inside is LootDef box && IsStolen(House.Loot.IndexOf(box)); // wherever the safe went, it went too
             // Dying or getting busted loses the lot. The van gets searched, and what's in it goes back to the owner.
             return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed);
         }
 
-        int SafeOf(int loot) => House.Loot.IndexOf(House.Loot[loot].Inside);
-
         public bool IsCracked(int safe) => StateOf(EntityKind.SafeDoor, safe) == 1;
 
-        /// <summary>What's still in a safe. The burglar shouldn't be told until it's been cracked.</summary>
-        public IEnumerable<int> Contents(int safe) =>
-            Enumerable.Range(0, House.Loot.Count).Where(i => House.Loot[i].Inside == House.Loot[safe] && StateOf(EntityKind.Loot, i) == LootState.InSafe);
+        public IEnumerable<int> Contents(int safe) => Contents(House.Loot[safe]);
 
-        /// <summary>Safes being taken away without anyone knowing what's in them.</summary>
+        /// <summary>Safes and microwaves being taken away without anyone knowing what's in them.</summary>
         public IEnumerable<int> LockedSafes =>
-            Enumerable.Range(0, House.Loot.Count).Where(i => House.Loot[i].IsSafe && IsStolen(i) && !IsCracked(i));
+            Enumerable.Range(0, House.Loot.Count).Where(i => House.Loot[i].Room > 0 && IsStolen(i) && !IsOpened(House.Loot[i]));
 
         public int StolenValue => Stolen.Sum(l => l.Value);
         public int LockedValue => LockedSafes.SelectMany(Contents).Sum(i => House.Loot[i].Value);
@@ -569,6 +567,7 @@ namespace WhileYouWereOut.Rules
                 return;
             }
             if (Held >= 0) CarryHeld(yaw);
+            RunAppliances();
             RunOther(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
@@ -871,7 +870,7 @@ namespace WhileYouWereOut.Rules
         public bool TryCheck(int loot)
         {
             if (Over || !Proving || !InReach(EntityKind.Loot, loot)) return false;
-            if (House.Loot[loot].IsSafe) _checked.UnionWith(Contents(loot));
+            if (House.Loot[loot].Room > 0) _checked.UnionWith(Contents(loot));
             if (!_checked.Add(loot)) return false;
             Did?.Invoke($"check {loot}");
             return true;
@@ -881,7 +880,7 @@ namespace WhileYouWereOut.Rules
 
         public bool CanLiftOwn(int loot) =>
             Living && !Visiting && !HandsOff && !Over && !IsDown && Held < 0 && !House.Loot[loot].InVault && InReach(EntityKind.Loot, loot) &&
-            (StateOf(EntityKind.Loot, loot) == LootState.Loose || StateOf(EntityKind.Loot, loot) == LootState.InSafe && IsCracked(SafeOf(loot)));
+            (StateOf(EntityKind.Loot, loot) == LootState.Loose || StateOf(EntityKind.Loot, loot) == LootState.InSafe && IsOpened(House.Loot[loot].Inside));
 
         public bool TryLiftOwn(int loot)
         {
@@ -902,11 +901,12 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool TryPutInOwnSafe(int safe)
+        public bool TryStow(Placed box)
         {
-            if (!Living || Over || Held < 0 || Held == safe || !House.Loot[safe].IsSafe || !InReach(EntityKind.Loot, safe)) return false;
-            House.Loot[Held].Inside = House.Loot[safe];
-            Set(EntityKind.SafeDoor, safe, 1);
+            if (!Living || Over || Held < 0 || House.Loot[Held] == box || House.Loot[Held].Room > 0 || box.Room == 0 || !InReachOf(box)) return false;
+            House.Loot[Held].Inside = box;
+            if (box is LootDef { IsSafe: true } safe) Set(EntityKind.SafeDoor, House.Loot.IndexOf(safe), 1);
+            else if (ApplianceOf(box) is var i) Set(EntityKind.Appliance, i, StateOf(EntityKind.Appliance, i) | Appliance.Open);
             PutBackOwn();
             return true;
         }
@@ -925,25 +925,34 @@ namespace WhileYouWereOut.Rules
             Held = -1;
             var loot = House.Loot[held];
             States[Id(EntityKind.Loot, held)] = new EntityState { Position = loot.Position, Yaw = loot.Yaw, State = loot.Inside == null ? LootState.Loose : LootState.InSafe };
-            var safe = loot.IsSafe ? loot : loot.Inside;
+            MoveWith(held);
+            var safe = loot.Room > 0 ? loot : loot.Inside;
             if (safe == null) return;
             int slot = 0;
             for (int i = 0; i < House.Loot.Count; i++)
             {
                 var thing = House.Loot[i];
                 if (thing.Inside != safe) continue;
-                (thing.Position, thing.Yaw) = (safe.Position + HouseLayout.SafeSlot(slot++, safe.Yaw), safe.Yaw);
+                (thing.Position, thing.Yaw) = (safe.Position + HouseLayout.SlotIn(safe, slot++, safe.Yaw), safe.Yaw);
                 States[Id(EntityKind.Loot, i)].Position = thing.Position;
                 States[Id(EntityKind.Loot, i)].Yaw = thing.Yaw;
             }
-            States[Id(EntityKind.SafeDoor, House.Loot.IndexOf(safe))].Position = safe.Position + Vector3.UnitY * 0.25f;
+        }
+
+        /// <summary>A safe's door, and whether a microwave's running, go where it goes.</summary>
+        void MoveWith(int loot)
+        {
+            var def = House.Loot[loot];
+            var now = States[Id(EntityKind.Loot, loot)];
+            if (def.IsSafe) States[Id(EntityKind.SafeDoor, loot)].Position = now.Position + Vector3.UnitY * 0.25f;
+            else if (ApplianceOf(def) is var i && i >= 0) (States[Id(EntityKind.Appliance, i)].Position, States[Id(EntityKind.Appliance, i)].Yaw) = (now.Position, now.Yaw);
         }
 
         public bool CanTake(int loot)
         {
             if (Over || Proving || IsStuck || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot) return false;
             int state = StateOf(EntityKind.Loot, loot);
-            if (state == LootState.InSafe ? !IsCracked(SafeOf(loot)) || StateOf(EntityKind.Loot, SafeOf(loot)) != LootState.Loose : state != LootState.Loose) return false;
+            if (state == LootState.InSafe ? !IsOpened(House.Loot[loot].Inside) || House.Loot[loot].Inside is LootDef box && StateOf(EntityKind.Loot, House.Loot.IndexOf(box)) != LootState.Loose : state != LootState.Loose) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;
         }
 
@@ -1088,9 +1097,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Keeps a safe's door and what's in it with the safe.</summary>
         void MoveContents(int loot)
         {
-            if (!House.Loot[loot].IsSafe) return;
+            MoveWith(loot);
+            if (House.Loot[loot].Room == 0) return;
             var safe = States[Id(EntityKind.Loot, loot)];
-            States[Id(EntityKind.SafeDoor, loot)].Position = safe.Position + Vector3.UnitY * 0.25f;
             foreach (int i in Contents(loot))
             {
                 int id = Id(EntityKind.Loot, i);

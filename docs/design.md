@@ -184,10 +184,21 @@ Numbers to argue about after playing it:
 
 Being in your house needs reasons beyond it being neat. Decided: the TV has different things on different channels, and the
 toilet, shower, sinks, stove, fridge and microwave should all do something. There should always be something to do in there.
-What each of them is for is still open.
-
 Built: carrying your own things around by hand. A moved thing is still proved if you could walk to its new spot from something
 already proved, without crossing a trap or getting through a locked door. Furniture can block the way to other things, so it's
 only moved in build mode, and that means proving the house again.
 
 Built: blinds and curtains you buy, hang, and pull by hand. Tapes only play on a TV. Without one, there's the alarm panel's log.
+
+Built: appliances that work. Each one hides something, tells you something, or fools somebody. These numbers are guesses, until two people have
+played with them:
+
+| What | Now |
+| --- | --- |
+| Hides one small thing | Fridge, oven, toilet tank, microwave |
+| Time to search one, and how far off it's heard | 1.5 s, 8 m |
+| How far off they cover footsteps | Shower 6 m, TV 5, toilet 4, taps and microwave 3, stove 1.5 |
+| How much they cover, right beside one | 85% |
+| Stays how you left it | Lamps, TV, stove, shower, taps, front door |
+
+Something hidden in the furniture has to be touched when you prove the house, like anything else. Moving it by hand works like moving anything.

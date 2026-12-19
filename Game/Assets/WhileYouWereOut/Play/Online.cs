@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Who's signed in, or null.</summary>
         public string Name { get; private set; }
 
-        /// <summary>Whether you run this server. It doesn't do anything yet, and the server has to check it for itself when it does.</summary>
+        /// <summary>Whether you run this server. The server checks it again for anything that matters.</summary>
         public bool IsOperator { get; private set; }
         public long Id { get; private set; }
         public bool Remembered => File.Exists(_tokenPath);
