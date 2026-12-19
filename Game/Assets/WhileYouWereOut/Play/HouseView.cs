@@ -39,16 +39,21 @@ namespace WhileYouWereOut.Play
             public GameObject Whole, Broken;
             public Renderer[] Glowing;
             public Transform Hinge;
+            public Quaternion Shut, Open; // for a safe's door
             public Collider[] Colliders;
         }
 
         HouseLayout _house;
         Item[] _items;
+        EntityState[] _now; // what each thing was last shown as
+        BreakIn _ids;
         Material _electricOff, _electricOn;
         Transform _van;
         readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
         Transform _vaultDoor;
         Quaternion _vaultShut, _vaultOpen;
+        GameObject _vaultCash;
+        float _cashLeft; // seconds until the burglar has grabbed it
         Text _logText;
         readonly Dictionary<Transform, Quaternion> _hinges = new Dictionary<Transform, Quaternion>();
 
@@ -68,6 +73,8 @@ namespace WhileYouWereOut.Play
             view._story = onlyStory;
             view._wallHeight = tallWalls ? 1 : 0.4f;
             view._items = new Item[breakIn.Entities.Length];
+            view._now = (EntityState[])breakIn.States.Clone();
+            view._ids = breakIn;
             view.BuildYard();
             view.BuildFloors();
             view.BuildStairs();
@@ -559,6 +566,7 @@ namespace WhileYouWereOut.Play
                 var box = prop.GetComponent<BoxCollider>();
                 box.center = new Vector3(0, 0.65f, 0.04f);
                 box.size = new Vector3(0.9f, 1.3f, 0.88f);
+                FillVault(root);
             }
         }
 
@@ -620,6 +628,12 @@ namespace WhileYouWereOut.Play
                     if (AddProp(loot.Model, root.transform, Layers.Touchable) is GameObject thing)
                     {
                         if (loot.OnWall) HangArt(thing, loot.Model, info.Index);
+                        if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "safe_door") is Transform safeDoor && safeDoor)
+                        {
+                            item.Hinge = safeDoor;
+                            item.Shut = _hinges[safeDoor] = safeDoor.localRotation;
+                            item.Open = Quaternion.AngleAxis(105, safeDoor.parent.InverseTransformDirection(root.transform.up)) * item.Shut;
+                        }
                         break;
                     }
                     var stand = Look.Box(loot.Name, root.transform, Vector3.up * loot.Box.Y / 2, loot.Box.ToUnity(), LootColor, Layers.Touchable);
@@ -782,14 +796,34 @@ namespace WhileYouWereOut.Play
         public void Show(int id, EntityState state)
         {
             var item = _items[id];
+            _now[id] = state;
             switch (item.Info.Kind)
             {
                 case EntityKind.Robber:
                     Robber.Show(state);
                     break;
+                case EntityKind.SafeDoor:
+                    ShowSafe(item.Info.Index);
+                    break;
                 case EntityKind.Loot:
                     var def = _house.Loot[item.Info.Index];
-                    if (def.InVault && _vaultDoor) _hinges[_vaultDoor] = state.State == LootState.Loose ? _vaultShut : _vaultOpen;
+                    if (def.IsSafe) ShowSafe(item.Info.Index);
+                    if (state.State == LootState.InSafe)
+                    {
+                        foreach (var c in item.Colliders) c.enabled = false; // the safe itself is what gets pointed at
+                        ShowSafe(_house.Loot.IndexOf(def.Inside));
+                        break;
+                    }
+                    if (def.InVault && _vaultDoor)
+                    {
+                        bool shut = state.State == LootState.Loose;
+                        _hinges[_vaultDoor] = shut ? _vaultShut : _vaultOpen;
+                        if (shut && _vaultCash)
+                        {
+                            _vaultCash.SetActive(true);
+                            _cashLeft = CashTime;
+                        }
+                    }
                     bool visible = state.State == LootState.Loose || state.State == LootState.Held;
                     bool loaded = state.State == LootState.InVan;
                     if (loaded) visible = Load(id, item.Body);
@@ -824,16 +858,75 @@ namespace WhileYouWereOut.Play
             for (int id = 0; id < states.Length; id++) Show(id, states[id]);
         }
 
+        /// <summary>How long the cash can be seen once the vault starts to open.</summary>
+        public const float CashTime = 1.1f;
+
+        /// <summary>Twenty stacks, which is what's in there: some on the floor of the vault and some on its shelf.</summary>
+        void FillVault(Transform vault)
+        {
+            var stack = Model("cash_stack");
+            if (!stack) return;
+            _vaultCash = new GameObject("Cash");
+            _vaultCash.transform.SetParent(vault, false);
+            for (int i = 0; i < 20; i++)
+            {
+                bool onShelf = i >= 12;
+                int n = onShelf ? i - 12 : i, across = onShelf ? 4 : 3, row = n / across;
+                var at = new Vector3((n % across - (across - 1) / 2f) * (onShelf ? 0.17f : 0.2f),
+                    (onShelf ? 0.69f : 0.21f) + (onShelf ? row : row / 2) * 0.04f, 0.24f - (onShelf ? 0 : row % 2 * 0.13f));
+                var copy = AddModel(stack, _vaultCash.transform, at, LootColor);
+                copy.transform.localRotation = Quaternion.Euler(0, i * 37 % 13 - 6, 0) * copy.transform.localRotation;
+            }
+        }
+
+        /// <summary>Sets a safe's door, and shows what's inside while it's open. It's kept shut while it's being moved.</summary>
+        void ShowSafe(int index)
+        {
+            int id = _ids.Id(EntityKind.Loot, index);
+            var safe = _items[id];
+            bool standing = _now[id].State == LootState.Loose;
+            bool stocked = false;
+            for (int i = 0; i < _house.Loot.Count; i++)
+                stocked |= _house.Loot[i].Inside == _house.Loot[index];
+            bool open = standing && (Building ? stocked : _now[_ids.Id(EntityKind.SafeDoor, index)].State == 1);
+            if (safe.Hinge)
+            {
+                _hinges[safe.Hinge] = open ? safe.Open : safe.Shut;
+                if (!standing) safe.Hinge.localRotation = safe.Shut;
+            }
+            int slot = 0;
+            for (int i = 0; i < _house.Loot.Count && stocked; i++)
+            {
+                if (_house.Loot[i].Inside != _house.Loot[index]) continue;
+                int thing = _ids.Id(EntityKind.Loot, i);
+                var body = _items[thing].Body;
+                var at = HouseLayout.SafeSlot(slot++, _now[id].Yaw).ToUnity();
+                if (_now[thing].State != LootState.InSafe) continue;
+                if (body.gameObject.activeSelf != open) body.gameObject.SetActive(open);
+                body.SetLocalPositionAndRotation(_now[id].Position.ToUnity() + at, Quaternion.Euler(0, _now[id].Yaw, 0));
+            }
+        }
+
         public Transform BodyOf(int id) => _items[id].Body;
 
         /// <summary>Finishes any swinging door at once, for jumping around in a tape.</summary>
         public void Settle()
         {
             foreach (var hinge in _hinges) hinge.Key.localRotation = hinge.Value;
+            if (VaultIsOpen) TakeCash(float.MaxValue);
+        }
+
+        bool VaultIsOpen => _vaultDoor && _hinges[_vaultDoor] == _vaultOpen;
+
+        void TakeCash(float dt)
+        {
+            _cashLeft -= dt;
+            if (_cashLeft <= 0 && _vaultCash) _vaultCash.SetActive(false);
         }
 
         void Update()
         {
+            if (VaultIsOpen) TakeCash(Time.deltaTime);
             foreach (var hinge in _hinges)
                 hinge.Key.localRotation = Quaternion.RotateTowards(hinge.Key.localRotation, hinge.Value, 260 * Time.deltaTime);
         }

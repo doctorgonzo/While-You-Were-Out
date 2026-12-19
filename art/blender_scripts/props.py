@@ -54,14 +54,22 @@ def child(parent, name, build, loc, mat=MP, uv01=False):
 # =============================== SECURITY ===============================
 # Vault: door is a child pivoted at its hinge, the wheel a child of the door pivoted at its center.
 def vault(bm):
-    B(bm, (-.45,-.40,.08), (.45,.40,1.30), "metal_light")
+    # hollow body: the cavity sits behind the door opening (x -.35..+.35, z .21..1.17), open at the front
+    IN = "metal"                                                     # darker interior
+    box(bm, (-.45,-.40,.08), (.45,.40,.21), {"+z": IN}, "metal_light")             # floor slab
+    box(bm, (-.45,-.40,1.17), (.45,.40,1.30), {"-z": IN}, "metal_light")           # roof slab
+    box(bm, (-.45,-.40,.21), (-.35,.40,1.17), {"+x": IN}, "metal_light")           # left wall
+    box(bm, (.35,-.40,.21), (.45,.40,1.17), {"-x": IN}, "metal_light")             # right wall
+    box(bm, (-.35,.32,.21), (.35,.40,1.17), {"-y": IN}, "metal_light")             # back wall
+    B(bm, (-.35,-.36,.67), (.35,.32,.69), "metal_light")                            # shelf
     for x in (-.38, .38):
         for y in (-.33, .33): B(bm, (x-.05,y-.05,0), (x+.05,y+.05,.08), "black")
     B(bm, (-.45,-.42,.14), (-.37,-.40,1.24), "metal"); B(bm, (.37,-.42,.14), (.45,-.40,1.24), "metal")
     B(bm, (-.45,-.42,1.16), (.45,-.40,1.24), "metal"); B(bm, (-.45,-.42,.08), (.45,-.40,.18), "metal")
     B(bm, (-.25,-.401,1.25), (.25,-.39,1.29), "gold")             # nameplate
 def vault_door(bm):
-    B(bm, (0,-.08,0), (.70,0,.96), "metal_light")
+    box(bm, (0,-.08,0), (.70,0,.96), {"+y": "metal"}, "metal_light")          # inside face darker
+    for z in (.2, .48, .76): B(bm, (.55,0,z), (.68,.03,z+.05), "silver")      # bolts on the inside edge
     B(bm, (.05,-.085,.05), (.65,-.08,.91), "metal")
     for z in (.15, .80): cyl(bm, (0,-.04,z), .03, .16, "Z", "black", 8)
     cyl(bm, (.35,-.095,.82), .045, .03, "Y", "silver", 12)          # combination dial
@@ -218,10 +226,17 @@ ps = make("loot", "painting_small", frame(.5, .4, "oak"), "wall")
 child(ps, "painting_small_canvas", canvas(.5, .4), (0,-.03,0), M_CANVAS, uv01=True)
 
 def safe(bm):
-    B(bm, (-.25,-.22,.0), (.25,.25,.55), "metal")
+    # hollow body: cavity behind the door opening (x -.20..+.20, z .055..0.485), open at the front
+    IN = "metal_light"
+    box(bm, (-.25,-.22,0), (.25,.25,.055), {"+z": IN}, "metal")                    # floor
+    box(bm, (-.25,-.22,.485), (.25,.25,.55), {"-z": IN}, "metal")                  # roof
+    box(bm, (-.25,-.22,.055), (-.20,.25,.485), {"+x": IN}, "metal")                # left wall
+    box(bm, (.20,-.22,.055), (.25,.25,.485), {"-x": IN}, "metal")                  # right wall
+    box(bm, (-.20,.21,.055), (.20,.25,.485), {"-y": IN}, "metal")                  # back wall
+    B(bm, (-.20,-.20,.26), (.20,.21,.275), "metal")                                 # shelf
     B(bm, (-.25,-.24,.04), (-.21,-.22,.51), "black"); B(bm, (.21,-.24,.04), (.25,-.22,.51), "black")
 def safe_door(bm):
-    B(bm, (0,-.05,0), (.40,0,.44), "metal_light")
+    box(bm, (0,-.05,0), (.40,0,.43), {"+y": "metal"}, "metal_light")          # inside face darker
     cyl(bm, (.15,-.06,.27), .045, .02, "Y", "silver", 12)          # combination dial
     cyl(bm, (.31,-.065,.27), .022, .03, "Y", "silver", 10)         # handle hub, beside the dial
     B(bm, (.30,-.09,.20), (.32,-.07,.34), "silver")                 # lever handle

@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using WhileYouWereOut.Rules;
@@ -8,7 +9,7 @@ namespace WhileYouWereOut.Play
     {
         public MoveInput Move;
         public Vector2 Turn; // degrees this frame: x is yaw, y is pitch
-        public bool Use, UseHeld, Swing, Drop, Light;
+        public bool Use, UseHeld, CrackHeld, Swing, Drop, Light;
     }
 
     public interface IRobberControls
@@ -36,6 +37,7 @@ namespace WhileYouWereOut.Play
             input.Turn = new Vector2(mouse.delta.x.ReadValue(), -mouse.delta.y.ReadValue()) * Sensitivity;
             input.Use = keys.eKey.wasPressedThisFrame;
             input.UseHeld = keys.eKey.isPressed;
+            input.CrackHeld = keys.rKey.isPressed;
             input.Swing = mouse.leftButton.wasPressedThisFrame;
             input.Drop = keys.gKey.wasPressedThisFrame;
             input.Light = keys.fKey.wasPressedThisFrame;
@@ -54,7 +56,7 @@ namespace WhileYouWereOut.Play
         RobberMotor _motor;
         Light _light;
         Transform _hands, _rightHand, _leftHand, _carryHands, _crowbar;
-        float _swingLeft, _holdTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
+        float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
         AudioSource _wheel, _night, _indoors;
 
@@ -65,6 +67,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
+
+        /// <summary>What holding R would do right now, or null.</summary>
+        public string OtherPrompt { get; private set; }
         public float HoldProgress { get; private set; }
 
         public static RobberPlayer Create(BreakIn breakIn)
@@ -156,7 +161,7 @@ namespace WhileYouWereOut.Play
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
             if (_climb < 0 && !_breakIn.Over) Act(input, dt);
-            else Prompt = null;
+            else Prompt = OtherPrompt = null;
             AnimateHands(dt);
         }
 
@@ -170,8 +175,9 @@ namespace WhileYouWereOut.Play
         void Act(RobberInput input, float dt)
         {
             var target = LookingAt(out _);
-            Prompt = null;
+            Prompt = OtherPrompt = null;
             float hold = 0;
+            int safe = -1;
             bool turning = false;
             System.Action use = null;
 
@@ -184,7 +190,8 @@ namespace WhileYouWereOut.Play
                 }
                 else
                 {
-                    Prompt = _breakIn.StolenValue > 0 ? $"Drive off with ${_breakIn.StolenValue:n0}" : "Drive off with nothing";
+                    Prompt = _breakIn.KnownValue > 0 ? $"Drive off with ${_breakIn.KnownValue:n0}" : "Drive off with nothing";
+                    if (_breakIn.LockedSafes.Any()) Prompt += " and whatever's in the safe";
                     hold = 0.6f;
                     use = () => _breakIn.TryDriveOff();
                 }
@@ -192,8 +199,19 @@ namespace WhileYouWereOut.Play
             else if (target && target.Entity > 0)
             {
                 var info = _breakIn.Entities[target.Entity];
+                if (info.Kind == EntityKind.Loot && _breakIn.CanCrack(info.Index))
+                {
+                    safe = info.Index;
+                    OtherPrompt = "Hold to crack it open";
+                }
                 switch (info.Kind)
                 {
+                    case EntityKind.Loot when _breakIn.House.Loot[info.Index].IsSafe && !_breakIn.Proving && _breakIn.IsCracked(info.Index) && _breakIn.Contents(info.Index).Any():
+                        int inside = _breakIn.Contents(info.Index).First();
+                        if (!_breakIn.CanTake(inside)) break;
+                        Prompt = $"Take the {_breakIn.House.Loot[inside].Name} from the safe  ${_breakIn.House.Loot[inside].Value:n0}";
+                        use = () => { if (_breakIn.TryTake(inside)) Sounds.Play("take", transform.position); };
+                        break;
                     case EntityKind.Door:
                         Prompt = _breakIn.StateOf(EntityKind.Door, info.Index) == 1 ? "Close" : "Open";
                         use = () =>
@@ -216,7 +234,7 @@ namespace WhileYouWereOut.Play
                         {
                             if (!_breakIn.TryTake(info.Index)) return;
                             if (loot.InVault) Sounds.Play("vault_open", target.transform.position);
-                            Sounds.Play("take", transform.position);
+                            Sounds.PlayFlat("take", loot.InVault ? HouseView.CashTime - 0.1f : 0);
                         };
                         break;
                     case EntityKind.Loot:
@@ -229,7 +247,8 @@ namespace WhileYouWereOut.Play
                 }
             }
 
-            turning &= input.UseHeld;
+            bool cracking = safe >= 0 && input.CrackHeld && !input.UseHeld;
+            turning = turning && input.UseHeld || cracking;
             if (turning && !_wheel.isPlaying) _wheel.Play();
             else if (!turning && _wheel.isPlaying) _wheel.Stop();
 
@@ -248,6 +267,13 @@ namespace WhileYouWereOut.Play
                 _holdTime = 0;
                 HoldProgress = 0;
                 if (hold <= 0 && input.Use) use?.Invoke();
+            }
+
+            _crackTime = cracking ? _crackTime + dt : 0;
+            if (cracking)
+            {
+                HoldProgress = Mathf.Clamp01(_crackTime / BreakIn.CrackTime);
+                if (_crackTime >= BreakIn.CrackTime && _breakIn.TryCrack(safe)) Sounds.Play("vault_open", target.transform.position);
             }
 
             if (input.Drop && _breakIn.Held >= 0) Drop();

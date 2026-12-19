@@ -111,6 +111,8 @@ namespace WhileYouWereOut.Rules
         public float HoldSeconds; // how long it takes to grab
         public bool OnWall;
         public bool InVault; // out of sight until the vault is opened
+        public LootDef Inside; // the safe it's in, or null
+        public bool IsSafe => Id == Catalog.Safe;
     }
 
     public sealed class CameraDef
@@ -236,6 +238,28 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
+        /// <summary>How many small things fit in a safe.</summary>
+        public const int SafeRoom = 4;
+
+        public IEnumerable<LootDef> StoredIn(LootDef safe) => Loot.Where(l => l.Inside == safe);
+
+        /// <summary>Puts a small thing in a safe. False if it won't go in.</summary>
+        public bool Store(LootDef safe, Catalog item)
+        {
+            if (safe == null || !safe.IsSafe || !item.IsLoot || item.Size != LootSize.Small || StoredIn(safe).Count() >= SafeRoom) return false;
+            item.Place(this, safe.Position, safe.Yaw);
+            Loot[Loot.Count - 1].Inside = safe;
+            return true;
+        }
+
+        /// <summary>Where something goes in a safe turned this way: two on the shelf, then two on the bottom.</summary>
+        public static Vector3 SafeSlot(int slot, float yaw)
+        {
+            var front = Facing(yaw);
+            var side = new Vector3(front.Z, 0, -front.X);
+            return side * (slot % 2 == 0 ? -0.1f : 0.1f) + front * 0.08f + Vector3.UnitY * (slot < 2 ? 0.275f : 0.055f);
+        }
+
         /// <summary>
         /// Call after any change. Adds the things a house gets by itself: the front door camera, which is
         /// always first, and the cash in the vault, which is always last.
@@ -255,6 +279,16 @@ namespace WhileYouWereOut.Rules
                     Position = mount + outward * 0.52f,
                     LookAt = door.Center + outward * 5.5f + left * 0.5f + Vector3.UnitY * 0.4f,
                 });
+            }
+
+            foreach (var safe in Loot.Where(l => l.IsSafe))
+            {
+                int slot = 0;
+                foreach (var thing in StoredIn(safe))
+                {
+                    thing.Position = safe.Position + SafeSlot(slot++, safe.Yaw);
+                    thing.Yaw = safe.Yaw;
+                }
             }
 
             Loot.RemoveAll(l => l.InVault);

@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Catalog
     {
-        public const string Vault = "vault";
+        public const string Vault = "vault", Safe = "safe";
 
         public readonly string Id, Name;
         public readonly Vector3 Box;
@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("floor_lamp", "Lamp", 0.42f, 1.7f, 0.42f),
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
-            new Catalog("safe", "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
+            new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
             new Catalog("painting_large", "Painting", LootSize.Big, 800, 1f, 0.7f, 0.05f, onWall: true),
             new Catalog("painting_small", "Small painting", LootSize.Medium, 350, 0.5f, 0.4f, 0.05f, onWall: true),
             new Catalog("vcr", "VCR", LootSize.Medium, 250, 0.43f, 0.09f, 0.3f),

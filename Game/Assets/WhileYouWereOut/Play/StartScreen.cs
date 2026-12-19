@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>The first thing you see: sign in, carry on as whoever you were, or play offline.</summary>
+    public sealed class StartScreen : MonoBehaviour
+    {
+        readonly List<(string label, Action act)> _buttons = new List<(string, Action)>();
+        Online _online;
+        CancellationTokenSource _signingIn;
+        string _message = "";
+
+        /// <summary>Set once the player has picked how to play.</summary>
+        public bool Done { get; private set; }
+        /// <summary>Who they're signed in as, or null when offline.</summary>
+        public string Name { get; private set; }
+
+        public static StartScreen Open()
+        {
+            var screen = new GameObject("Start screen").AddComponent<StartScreen>();
+            var eyes = screen.gameObject.AddComponent<Camera>();
+            eyes.clearFlags = CameraClearFlags.SolidColor;
+            eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
+            eyes.cullingMask = 0;
+            screen.gameObject.AddComponent<AudioListener>();
+            screen._online = new Online(Online.Server, Online.TokenPath);
+            if (screen._online.Remembered) screen.Recall();
+            else screen.Offer();
+            return screen;
+        }
+
+        void Show(string message, params (string, Action)[] buttons)
+        {
+            if (!this) return; // left while waiting for the server
+            _message = message;
+            _buttons.Clear();
+            _buttons.AddRange(buttons);
+        }
+
+        void Offer(string message = "") => Show(message,
+            ("Discord", () => SignIn("discord")), ("Google", () => SignIn("google")), ("Play offline", () => Done = true));
+
+        void Welcome() => Show("Signed in as " + _online.Name, ("Play", () =>
+        {
+            Name = _online.Name;
+            Done = true;
+        }), ("Sign out", SignOut));
+
+        async void Recall()
+        {
+            Show("Signing in...", ("Play offline", () => Done = true));
+            try
+            {
+                await _online.Check();
+                if (_online.Name != null) Welcome();
+                else Offer("Sign in again to keep playing online.");
+            }
+            catch (Exception e) when (Unreachable(e))
+            {
+                Show("Can't reach the server.", ("Try again", Recall), ("Play offline", () => Done = true));
+            }
+        }
+
+        async void SignIn(string provider)
+        {
+            Show("Reaching the server...");
+            var signingIn = _signingIn = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            try
+            {
+                await _online.Check(); // so a server that's down says so here, not as a broken page in the browser
+                if (!this) return;
+                Show("Finish signing in in your browser.", ("Cancel", signingIn.Cancel));
+                await _online.SignIn(provider, Application.OpenURL, signingIn.Token);
+                if (_online.Name != null) Welcome();
+                else Offer("That didn't work. Try again.");
+            }
+            catch (TaskCanceledException) when (signingIn.IsCancellationRequested)
+            {
+                Offer();
+            }
+            catch (OperationCanceledException) when (signingIn.IsCancellationRequested)
+            {
+                Offer();
+            }
+            catch (Exception e) when (Unreachable(e))
+            {
+                Offer("Can't reach the server.");
+            }
+            finally
+            {
+                if (_signingIn == signingIn) _signingIn = null;
+                signingIn.Dispose();
+            }
+        }
+
+        async void SignOut()
+        {
+            Offer();
+            try
+            {
+                await _online.SignOut();
+            }
+            catch (Exception e) when (Unreachable(e))
+            {
+                // Forgotten on this computer, which is what was asked for.
+            }
+        }
+
+        static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
+
+        static Rect ButtonAt(int i) => new Rect(Gui.Width / 2 - 130, 330 + i * 58, 260, 46);
+
+        void Update()
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) _signingIn?.Cancel();
+            if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                if (!ButtonAt(i).Contains(Gui.Pointer)) continue;
+                _buttons[i].act();
+                return;
+            }
+            if (QuitAt.Contains(Gui.Pointer)) Prototype.Quit();
+        }
+
+        static Rect QuitAt => new Rect(20, 672, 80, 32);
+
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Gui.Begin();
+            float w = Gui.Width;
+            Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 272, w, 30), _message, 20, Gui.Ink, TextAnchor.MiddleCenter);
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                var at = ButtonAt(i);
+                bool over = at.Contains(Gui.Pointer);
+                Gui.Fill(at, over ? Gui.Accent : new Color(1, 1, 1, 0.1f));
+                Gui.Text(at, _buttons[i].label, 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
+            }
+            Gui.Text(QuitAt, "Quit", 18, QuitAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim);
+            Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
+        }
+
+        void OnDestroy()
+        {
+            _signingIn?.Cancel();
+            _online?.Dispose();
+        }
+    }
+}

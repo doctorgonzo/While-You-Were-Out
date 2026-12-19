@@ -33,7 +33,8 @@ The other half of the game, offline first.
 
 The riskiest part, so it comes early.
 
-- A server that holds every house and account. The game signs in and loads your house from it.
+- A server that holds every house and account. You sign in with Discord or Google, and the game loads
+  your house from it. No passwords for us to keep.
 - Pick a house off a list, rob it, and the owner gets the tapes.
 - The server checks everything a burglar does, keeps the complete recording, and sends each player only
   what they're allowed to know.
@@ -132,9 +133,11 @@ grid pieces, so the server can check for itself whether a burglar walked through
 
 My pick comes first. None of these is settled until you say so.
 
+**Settled:** people sign in with Discord or Google (0.3).
+
 | Before | Question | Options |
 | --- | --- | --- |
-| 0.3 | How do people sign in? | **Steam**, or our own accounts |
+| 0.4 | How do we stop people farming their own second accounts? Discord and Google accounts are free to make | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
 | 0.4 | What does a new player start with? | **An empty lot and cash**, or a starter house |
 | 0.4 | Way back from broke? | **Small legal jobs with a daily limit**, or a loan, or start over |
 | 0.4 | Is dying ever permanent? | **No, you lose what you carried**, or lose everything as in the original |
@@ -144,8 +147,8 @@ My pick comes first. None of these is settled until you say so.
 | 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
 | 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
 
-Selling it once is also the simplest defense against second accounts, because every fake one costs
-money.
+Selling it once also helps against second accounts, but only if every account needs its own copy. A
+Discord or Google sign-in doesn't check that by itself, so the server would have to.
 
 ## What could sink it
 

@@ -3,9 +3,13 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next
+## 0.2.2: Sign-in and safes worth stealing (December 2026)
 
-Nothing yet.
+- Sign in with Discord or Google when the game starts, or play offline. You stay signed in for 30 days.
+  Being signed in doesn't do anything else yet.
+- The vault and the safe are hollow, and you see the cash in the vault before it's gone.
+- Hide up to four small things in a safe. A burglar can spend 6 seconds cracking it, or haul it away and
+  find out later. An empty one makes good bait.
 
 ## 0.2.1: Real sounds and a full van (December 2026)
 

@@ -64,10 +64,12 @@ namespace WhileYouWereOut.Rules
             house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
 
             house.Furniture.RemoveAll(f => !Fits(house, f.Box, f.Position, f.Yaw, f));
-            house.Loot.RemoveAll(l => l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position)));
+            house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position))));
+            var kept = new HashSet<LootDef>(house.Loot);
+            house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with its safe
             house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw));
             house.HasAlarmPanel &= OnAWall(house, house.AlarmPanel, house.AlarmPanelYaw);
-            foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault)) Drop(house, loot);
+            foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault && l.Inside == null)) Drop(house, loot);
             house.Settle();
         }
 

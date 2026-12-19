@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.2.1:** build a house, prove it can be beaten, then rob it. Offline. Open the project in Unity
+**Version 0.2.2:** build a house, prove it can be beaten, then rob it. You can sign in, but houses are still offline. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here
@@ -16,6 +16,7 @@ and pick **While You Were Out > Play** from the menu.
 | Path | What it is |
 | --- | --- |
 | `Game/` | Unity project (6000.7.0f1, Universal Render Pipeline) |
+| `Server/` | The server: accounts and sign-in so far, and how to run it |
 | `CHANGELOG.md` | What's new in each version |
 | `docs/roadmap.md` | The plan from here to 1.0 |
 | `docs/design.md` | The premise, and the design decisions still open |

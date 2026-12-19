@@ -37,6 +37,38 @@ def bind(mesh, arm):
         vg.add([v.index], 1.0, 'REPLACE'); fixed += 1
     return fixed
 
+def prep_for_unity(objs):
+    """Make nested / rigged exports import into Unity at rotation 0 without 'Bake Axis Conversion'.
+    Each object's data is turned to Y-up and its transform counter-rotated, so after the exporter's
+    axis conversion every object (root and children) carries rotation 0. World placement is unchanged,
+    and bone-relative animation keys stay valid because the whole rest skeleton turns together."""
+    import math
+    from mathutils import Matrix
+    R = Matrix.Rotation(-math.pi/2, 4, 'X'); Ri = R.inverted()
+    def depth(o):
+        d = 0
+        while o.parent: o = o.parent; d += 1
+        return d
+    objs = sorted(objs, key=depth)
+    bpy.context.view_layer.update()
+    worlds = {o.name: o.matrix_world.copy() for o in objs}
+    for o in objs:
+        if o.get("_unity_prepped"): continue
+        if o.type == 'MESH':
+            o.data.transform(R)
+        elif o.type == 'ARMATURE':
+            for x in bpy.context.view_layer.objects: x.select_set(False)
+            o.select_set(True); bpy.context.view_layer.objects.active = o
+            bpy.ops.object.mode_set(mode='EDIT')
+            for eb in o.data.edit_bones: eb.transform(R)
+            bpy.ops.object.mode_set(mode='OBJECT')
+        if o.type == 'EMPTY' and o.parent_type == 'BONE':
+            o.matrix_world = worlds[o.name]                      # keep its world placement
+        else:
+            o.matrix_world = worlds[o.name] @ Ri
+        o["_unity_prepped"] = True
+        bpy.context.view_layer.update()
+
 def export_rigged(path, objs, anim=False):
     for o in bpy.context.view_layer.objects: o.select_set(False)
     for o in objs: o.select_set(True)

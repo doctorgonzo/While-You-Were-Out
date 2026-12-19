@@ -25,7 +25,11 @@ namespace WhileYouWereOut.Rules
             foreach (var e in house.Edges) Line("edge", e.Kind.ToString(), e.Front, e.AlongX ? "x" : "z");
             foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
             foreach (var f in house.Furniture) Line("item", f.Id, f.Position, f.Yaw);
-            foreach (var l in house.Loot.Where(l => !l.InVault)) Line("item", l.Id, l.Position, l.Yaw);
+            foreach (var l in house.Loot.Where(l => !l.InVault && l.Inside == null))
+            {
+                Line("item", l.Id, l.Position, l.Yaw);
+                foreach (var thing in house.StoredIn(l)) Line("stored", thing.Id); // in the safe just above
+            }
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
@@ -76,6 +80,10 @@ namespace WhileYouWereOut.Rules
                     case "item":
                         var item = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
                         item.Place(house, Point(), Number());
+                        break;
+                    case "stored":
+                        var stored = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
+                        if (!house.Store(house.Loot.LastOrDefault(l => l.Inside == null), stored)) throw new FormatException("Doesn't fit in a safe: " + line);
                         break;
                     case "camera":
                         var mount = Point();

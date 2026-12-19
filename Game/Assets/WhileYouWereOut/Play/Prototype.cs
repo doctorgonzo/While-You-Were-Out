@@ -18,6 +18,8 @@ namespace WhileYouWereOut.Play
         int _pressed, _logged;
         Light _moon;
         HouseLayout _house;
+        StartScreen _start;
+        string _who;
 
         public BreakIn BreakIn { get; private set; }
         public HouseView View { get; private set; }
@@ -35,7 +37,7 @@ namespace WhileYouWereOut.Play
             Controls ??= Autopilot.FromEditor(this);
             if (Controls == null)
             {
-                OpenBuilder();
+                _start = StartScreen.Open();
                 return;
             }
             _house = DemoHouse.Create();
@@ -116,6 +118,16 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            if (_start)
+            {
+                if (!_start.Done) return;
+                _who = _start.Name;
+                Destroy(_start.gameObject);
+                _start = null;
+                OpenBuilder();
+                return;
+            }
+
             var keys = Keyboard.current;
             if (keys != null && keys.escapeKey.wasPressedThisFrame) SetPaused(!_paused);
             if (_paused)
@@ -216,7 +228,7 @@ namespace WhileYouWereOut.Play
             Tapes = null;
         }
 
-        static void Quit()
+        public static void Quit()
         {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -234,7 +246,7 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint || _start) return;
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
@@ -243,6 +255,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 355, w, 30), Builder || Controls != null ? "Click to go back     Q to quit" : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
 
@@ -254,18 +267,17 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(_ended / (died ? 0.5f : 1.5f)) * 0.92f));
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
                 string detail = BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : died ? "Everything you were carrying stays here." : $"${BreakIn.StolenValue:n0} in the van.";
+                if (BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any())
+                    detail += BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
                 Gui.Text(new Rect(0, 300, w, 60), title, 46, died ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
                 Gui.Text(new Rect(0, 362, w, 30), detail, 20, Gui.Ink, TextAnchor.MiddleCenter);
                 return;
             }
 
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
-            if (Player.Prompt != null)
-            {
-                Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-                if (Player.HoldProgress > 0)
-                    Gui.Fill(new Rect(w / 2 - 80, 434, 160 * Player.HoldProgress, 5), Gui.Accent);
-            }
+            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Player.HoldProgress > 0) Gui.Fill(new Rect(w / 2 - 80, 462, 160 * Player.HoldProgress, 5), Gui.Accent);
 
             if (BreakIn.Proving)
                 Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);
@@ -278,8 +290,8 @@ namespace WhileYouWereOut.Play
                 y -= 26;
             }
             if (pocketed.Count > 0) Gui.Text(new Rect(28, y, 700, 26), "Pockets: " + string.Join(", ", pocketed.Select(l => l.Name)), 18, Gui.Ink);
-            if (BreakIn.StolenValue > 0)
-                Gui.Text(new Rect(w - 328, 676, 300, 26), $"${BreakIn.StolenValue:n0}", 24, Gui.Accent, TextAnchor.UpperRight, true);
+            if (BreakIn.KnownValue > 0)
+                Gui.Text(new Rect(w - 328, 676, 300, 26), $"${BreakIn.KnownValue:n0}", 24, Gui.Accent, TextAnchor.UpperRight, true);
 
             if (_help <= 0) return;
             var ink = Gui.Ink;
