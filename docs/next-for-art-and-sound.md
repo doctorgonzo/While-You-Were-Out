@@ -9,14 +9,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 2](briefs/art-02-2026-12-19.md) | 2026-12-19 | **Current** | A headlamp, three small fixes, street corners, day job backgrounds, icons, things for the yard, things worth stealing |
+| [Art 2](briefs/art-02-2026-12-19.md) | 2026-12-19 | **Current** | A headlamp, three small fixes, street corners, day job backgrounds, icons, things for the yard, things worth stealing, the storage units, a toolbelt, TV shows |
 | [Art 1](briefs/art-01-2026-12-19.md) | 2026-12-19 | Finished, except fixes that moved to 2 | The brick walls' colors, a driver for the van, logo and menus, wall art, the drone |
 
 ## Sound
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Current** | The van, daytime, build mode, menus, gates |
+| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Current** | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
 
 ## From before they were split
 

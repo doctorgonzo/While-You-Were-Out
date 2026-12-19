@@ -24,6 +24,8 @@
 - Everyone starts with an empty lot and the same cash.
 - If you're broke, there's a small daily paycheck, and dull little jobs that pay: typing, making change, filing.
   Annoying and stupid, but easy, and they get your money back.
+- Stolen goods go to your own storage unit, which is a real place on the street that you drive to. You sell them from
+  there, over the phone. Other people can see you go in.
 - Nothing stops second accounts for now. That gets settled before strangers arrive (0.8).
 - Tapes show only what your cameras saw. Two things make sure you always learn something:
   - Every house has one free camera on the front door that can't be smashed.

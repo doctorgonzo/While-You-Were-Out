@@ -53,6 +53,10 @@ What makes it hurt.
 - Cash, a shop, prices, and selling what you steal.
 - Dying costs you your tools, your loot and your van: a flat impound fee to get it back, and a hospital fee of
   10% of your cash. If you can't pay the impound fee, you owe it with interest. Quitting a job counts as dying. Bounties, and the lockout after you die in someone's house.
+- Nice things at home raise your paycheck, and the longest streak without a robbery earns the Yard of the Month sign.
+- A storage lot on the street, with a unit of your own. You bring stolen goods there in your van, walk around in it, and
+  sell to a fence over the phone.
+- A toolbelt, for switching between what you've brought. The headlamp isn't on it.
 - Tools as things you buy and lose: crowbar, saw, brick, and whatever else 0.5 needs.
 - A way back for someone who is broke, that a second account can't farm.
 - Insurance against one bad night: how much a single burglar can take before the house gets a break.
