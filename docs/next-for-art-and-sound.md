@@ -4,13 +4,15 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief is open in each list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md).
+- **Art (3D models and 2D art): [art brief 3](briefs/art-03-2026-12-19.md)**, then [art brief 4](briefs/art-04-2026-12-19.md), then [art brief 5](briefs/art-05-2026-12-19.md), then [art brief 6](briefs/art-06-2026-12-19.md), then [art brief 7](briefs/art-07-2026-12-19.md).
+  **Before making any icons, read part 1 of brief 7:** most of the tool icons aren't needed any more.
 - **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md).
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 7](briefs/art-07-2026-12-19.md) | 2026-12-19 | **Open**, after 6, but read part 1 now | Tool icons to skip, a tool belt and a strap |
 | [Art 6](briefs/art-06-2026-12-19.md) | 2026-12-19 | **Open**, after 5 | A falling piano, paint cans, gas, a motion sensor, a gas mask, one animation |
 | [Art 5](briefs/art-05-2026-12-19.md) | 2026-12-19 | **Open**, after 4 | Trapdoors, slamming doors, boxes for the walls, four tools |
 | [Art 4](briefs/art-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A workbench, a sawn wall, police tape, one icon |
