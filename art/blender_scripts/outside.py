@@ -30,10 +30,35 @@ W, L = .88, 1.95
 CAB_END = -.50                  # partition behind the front seats; the cargo bay runs from here to the back
 FLOOR, ROOF, T = .50, 2.11, .04  # cargo floor height, ceiling height, wall thickness
 PROF = [(-L, .42), (-L, 1.05), (-1.62, 1.13), (-1.20, 2.03), (-1.02, 2.15), (CAB_END, 2.15), (CAB_END, .42)]
+CAB_FLOOR = .55
+NOSE = [(-L, .42), (-L, 1.05), (-1.62, 1.13), (-1.62, .42)]
+WS_A, WS_B = Vector((-1.62, 1.13)), Vector((-1.20, 2.03))                 # windshield line (y, z)
+WS_N = Vector((.906, -.423))*.05                                            # inward normal of the windshield
+DOOR_WIN = [(-1.15, 1.22), (-0.62, 1.22), (-0.62, 1.92), (-1.15, 1.92)]
+VENT_WIN = [(-1.56, 1.22), (-1.22, 1.22), (-1.22, 1.82), (-1.50, 1.33)]
+def yz_slab(bm, outer, holes, x0, x1, face, rim, hole_rim):
+    """slab_xz built in (u = -y, z), then turned so it stands in the YZ plane between x0 and x1."""
+    before = set(bm.verts)
+    slab_xz(bm, [(-y, z) for y, z in outer], [[(-y, z) for y, z in h] for h in holes], x0, x1, face, rim, hole_rim)
+    for v in bm.verts:
+        if v not in before:
+            u, w, z = v.co; v.co = Vector((w, -u, z))
+def side_wall(bm, x0, x1):
+    outer = [(-1.62, CAB_FLOOR), (CAB_END, CAB_FLOOR), (CAB_END, 2.11), (-1.03, 2.11), (-1.21, 1.99), (-1.62, 1.13)]
+    yz_slab(bm, outer, [DOOR_WIN, VENT_WIN], x0, x1, "van_paint", "van_paint", "black")
 def van(bm):
-    # cab: solid, its back face is the partition wall seen from the cargo bay
-    cols = {0: "van_paint", 1: "van_paint", 2: "glass", 3: "van_paint", 4: "van_paint", 5: "plastic_beige", 6: "slab"}
-    extrude_yz(bm, PROF, -W, W, "van_paint", lambda i: cols[i])
+    # cab: hollow, so the see-through windshield and front windows show the van_cab interior
+    extrude_yz(bm, NOSE, -W, W, "van_paint", lambda i: {0: "van_paint", 1: "van_paint", 2: "black", 3: "slab"}[i])  # engine nose; back = firewall
+    box(bm, (-W, -1.62, .42), (W, CAB_END, CAB_FLOOR), {"+z": "black"}, "van_paint")                     # cab floor
+    extrude_yz(bm, [(-1.20, 2.03), (-1.02, 2.15), (CAB_END, 2.15), (CAB_END, 2.11), (-1.03, 2.11), (-1.21, 1.99)],
+               -W, W, "van_paint", lambda i: "plastic_beige" if i in (3, 4) else "van_paint")            # cab roof
+    for s in (-1, 1):                                                                                    # A-pillars
+        x0, x1 = sorted((s*W, s*(W - .07)))
+        extrude_yz(bm, [WS_A, WS_B, WS_B + WS_N, WS_A + WS_N], x0, x1, "van_paint", lambda i: "van_paint")
+        x0, x1 = sorted((s*W, s*(W - .04)))                                                              # side wall with two window openings
+        side_wall(bm, x0, x1)
+    B(bm, (-W + .04, CAB_END - .04, CAB_FLOOR), (W - .04, CAB_END, 2.11), "plastic_beige")                # partition behind the seats
+    B(bm, (-W + .07, -1.62, 1.08), (W - .07, -1.50, 1.13), "black")                                       # cowl under the windshield
     # cargo bay: hollow shell open at the back
     box(bm, (-W, CAB_END, .42), (W, L, FLOOR), {"+z": "metal", "-z": "slab"}, "van_paint")           # floor
     box(bm, (-W, CAB_END, ROOF), (W, L, 2.15), {"-z": "plastic_beige", "+z": "van_paint"}, "van_paint")  # roof
@@ -49,8 +74,6 @@ def van(bm):
     box(bm, (-W, L - .04, 2.03), (W, L, ROOF), {}, "van_paint")                                     # header over the doors
     for s in (-1, 1):
         x = s*(W + .004)
-        B(bm, (min(x, s*W), -1.15, 1.22), (max(x, s*W), -.62, 1.92), "glass")           # cab door window
-        B(bm, (min(x, s*W), -1.58, 1.2), (max(x, s*W), -1.2, 1.55), "glass")            # vent window
         B(bm, (min(x, s*.885), -L, .95), (max(x, s*.885), L, 1.10), "door")              # brown stripe
         B(bm, (min(x, s*.885), -L, .86), (max(x, s*.885), L, .90), "door_dark")
         for y in (-1.17, -.58):                                                          # door seams
@@ -86,8 +109,48 @@ WZ = .36 * math.cos(pi/10)      # axle height so the tire's flat rests on the gr
 v = obj("van", van, MP)
 child(v, "van_door_left", van_door(1), (.86, L, .45))     # +X side, hinge on the outer edge
 child(v, "van_door_right", van_door(-1), (-.86, L, .45))
-for nm, x, y in (("van_wheel_fl", .76, -1.35), ("van_wheel_fr", -.76, -1.35), ("van_wheel_rl", .76, 1.35), ("van_wheel_rr", -.76, 1.35)):
+for nm, x, y in (("van_wheel_fl", .76, -1.35), ("van_wheel_fr", -.76, -1.35), ("van_wheel_bl", .76, 1.35), ("van_wheel_br", -.76, 1.35)):
     child(v, nm, wheel, (x, y, WZ))
+def van_glass(bm):                                                          # see-through windshield and front windows
+    a, b = WS_A + WS_N*.5, WS_B + WS_N*.5; t = WS_N.normalized()*.01
+    extrude_yz(bm, [a, b, b + t, a + t], -W + .07, W - .07, "glass", lambda i: "glass")
+    for s in (-1, 1):
+        x0, x1 = sorted((s*(W - .025), s*(W - .015)))
+        yz_slab(bm, DOOR_WIN, [], x0, x1, "glass", "glass", "glass")
+        yz_slab(bm, VENT_WIN, [], x0, x1, "glass", "glass", "glass")
+child(v, "van_glass", van_glass, (0, 0, 0), MG)
+
+# ---- van_cab: dashboard, two seats and the steering wheel. Same origin as the van, so it drops straight in ----
+DRV = .42                                                                   # driver sits on the +X side (the van's left)
+def van_cab(bm):
+    B(bm, (-W + .05, -1.62, .55), (W - .05, -1.40, 1.12), "plastic_grey")                     # dashboard body
+    B(bm, (-W + .05, -1.62, 1.12), (W - .05, -1.32, 1.17), "black")                           # dash top
+    B(bm, (DRV - .2, -1.322, 1.0), (DRV + .2, -1.30, 1.15), "black")                           # instrument hood
+    for dx in (-.08, .08):
+        cyl(bm, (DRV + dx, -1.40 + .085, 1.07), .055, .01, "Y", "porcelain", 12)              # speedo / gauges
+        B(bm, (DRV + dx - .004, -1.30 - .006, 1.06), (DRV + dx + .004, -1.30, 1.11), "red")
+    B(bm, (-.25, -1.401, .85), (-.02, -1.395, .95), "black")                                    # radio
+    B(bm, (-.22, -1.403, .89), (-.05, -1.401, .91), "sodium")
+    cyl_between(bm, (DRV, -1.40, 1.0), (DRV, -1.22, 1.17), .025, "black", 8)                  # steering column
+    cyl_between(bm, (DRV - .06, -1.3, 1.1), (DRV - .17, -1.26, 1.05), .008, "silver", 4)      # column shifter
+    for x in (DRV, -DRV):                                                                     # seats
+        B(bm, (x - .23, -.98, .55), (x + .23, -.60, .62), "black")                            # seat base
+        B(bm, (x - .22, -.98, .62), (x + .22, -.60, .78), "door")                             # cushion (brown vinyl)
+        m = Matrix.Translation((x, -.62, .78)) @ Matrix.Rotation(math.radians(-12), 4, "X")
+        B(bm, (-.22, -.09, 0), (.22, .02, .72), "door", mat=m)                                # backrest, leaning back
+        B(bm, (-.13, -.07, .74), (.13, .02, .92), "door_dark", mat=m)                         # headrest
+    B(bm, (-.14, -.98, .55), (.14, -.62, .75), "plastic_grey")                                # console between seats
+    B(bm, (-.06, -1.98 + .6, 2.04), (.06, -1.36, 2.08), "black")                              # rear-view mirror mount
+    B(bm, (-.12, -1.40, 1.96), (.12, -1.37, 2.02), "silver")
+def steering_wheel(bm):                                                     # local origin = centre of the wheel
+    u = Vector((0, -.42, .91)).normalized(); x = Vector((1, 0, 0)); R = .19
+    ring = [x*math.cos(2*pi*k/14)*R + u*math.sin(2*pi*k/14)*R for k in range(14)]
+    for a, b in zip(ring, ring[1:] + ring[:1]): cyl_between(bm, a, b, .016, "black", 5)
+    cyl(bm, (0, 0, 0), .045, .03, "Z", "black", 8, extra=Matrix.Rotation(math.radians(-25), 4, "X"))   # hub
+    for k in (0, 7, 10): cyl_between(bm, Vector((0, 0, 0)), ring[k]*.95, .012, "plastic_grey", 4)      # spokes
+cab = obj("van_cab", van_cab, MP)
+child(cab, "van_steering_wheel", steering_wheel, (DRV, -1.21, 1.18))
+ITEMS.append(("van_cab", cab))
 ITEMS.append(("van", v))
 
 # ================================ FENCE ================================

@@ -101,6 +101,8 @@ namespace WhileYouWereOut.Rules
             shown.ElectricFloors.AddRange(house.ElectricFloors.Where(Seen));
             shown.Edges.AddRange(house.Edges.Where(e => !enclosed.Contains(e.Front) || !enclosed.Contains(e.Back) || seenEdges.Contains(Sight.Key(e))));
             shown.Fences.AddRange(house.Fences);
+            shown.Walls = house.Walls;
+            shown.FlatRoof = house.FlatRoof;
 
             foreach (var f in house.Furniture)
             {

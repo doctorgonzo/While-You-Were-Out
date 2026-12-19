@@ -29,6 +29,8 @@ namespace WhileYouWereOut.Play
             public bool Drags; // acts on release, over everything dragged across
             public Catalog Item;
             public Action Preview, Use;
+            public Action Now; // changes the whole house as soon as it's picked
+            public Func<bool> On;
         }
 
         struct Button
@@ -163,12 +165,15 @@ namespace WhileYouWereOut.Play
             string before = HouseFile.Write(House);
             edit();
             HouseRules.Tidy(House);
+            bool wasProved = House.Proved;
             House.Proved = false;
-            if (HouseFile.Write(House).Replace("proved", "") == before.Replace("proved", ""))
+            string after = HouseFile.Write(House), old = before.Replace("proved\n", "");
+            if (after == old)
             {
                 House = HouseFile.Read(before);
                 return;
             }
+            House.Proved = wasProved && HouseFile.WithoutLook(after) == HouseFile.WithoutLook(old); // only repainted
             _undo.Push(before);
             _redo.Clear();
             Save();
@@ -231,8 +236,20 @@ namespace WhileYouWereOut.Play
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
-                new Tool { Name = "Fence", Tip = "Drag along the grid lines in the yard. Leave a gap to get in through", Drags = true, InYard = true, Preview = ShowFence, Use = AddFence },
                 new Tool { Name = "Stairs", Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
+                EraseTool(),
+            }));
+            _groups.Add(("Outside", new[]
+            {
+                FenceTool("Wood fence", "Blocks the view. Leave a gap or a gate to get in through", FenceStyle.Wood),
+                FenceTool("Chain link", "Too tall to jump, but anyone can see through it", FenceStyle.Chain),
+                FenceTool("White picket", "Low enough to jump over and see over", FenceStyle.Picket),
+                FenceTool("Hedge", "The tallest, and it blocks the view", FenceStyle.Hedge),
+                FenceTool("Gate", "Opens for anyone", FenceStyle.Gate),
+                LookTool("Siding walls", () => House.Walls == WallStyle.Siding, () => House.Walls = WallStyle.Siding),
+                LookTool("Brick walls", () => House.Walls == WallStyle.Brick, () => House.Walls = WallStyle.Brick),
+                LookTool("Plain walls", () => House.Walls == WallStyle.Plain, () => House.Walls = WallStyle.Plain),
+                LookTool("Pitched roof", () => !House.FlatRoof, () => House.FlatRoof = !House.FlatRoof),
                 EraseTool(),
             }));
             _groups.Add(("Traps", new[]
@@ -253,6 +270,14 @@ namespace WhileYouWereOut.Play
             }));
             foreach (var group in Catalog.All.GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
         }
+
+        Tool FenceTool(string name, string tip, FenceStyle style) => new Tool
+        {
+            Name = name, Tip = "Drag along the grid lines in the yard. " + tip, Drags = true, InYard = true,
+            Preview = () => ShowFence(style), Use = () => AddFence(style),
+        };
+
+        static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
         Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone", Drags = true, InYard = true, Preview = ShowTiles, Use = Erase };
 
@@ -468,10 +493,13 @@ namespace WhileYouWereOut.Play
 
         IEnumerable<Edge> DraggedFence() => DraggedWalls().Where(HouseLayout.InYard);
 
-        void AddFence()
+        void AddFence(FenceStyle style)
         {
             foreach (var e in DraggedFence().ToList())
-                if (!House.Fences.Any(f => f.SamePlace(e))) House.Fences.Add(e);
+            {
+                House.Fences.RemoveAll(f => f.Line.SamePlace(e));
+                House.Fences.Add(new Fence(e, style));
+            }
         }
 
         bool StairsHere(out Stairs stairs)
@@ -571,7 +599,7 @@ namespace WhileYouWereOut.Play
             House.Stairs.RemoveAll(s => s.Tiles.Any(tiles.Contains));
             House.Floors.RemoveAll(tiles.Contains);
             House.Pits.RemoveAll(tiles.Contains);
-            if (_story == 0) House.Fences.RemoveAll(f => tiles.Contains(f.Front) || tiles.Contains(f.Back));
+            if (_story == 0) House.Fences.RemoveAll(f => tiles.Contains(f.Line.Front) || tiles.Contains(f.Line.Back));
             // Walls shared with floor that's staying, stay.
             var rooms = new HashSet<Tile>(House.Floors.Concat(House.Pits));
             House.Edges.RemoveAll(e => (tiles.Contains(e.Front) || tiles.Contains(e.Back)) && !rooms.Contains(e.Front) && !rooms.Contains(e.Back));
@@ -602,7 +630,7 @@ namespace WhileYouWereOut.Play
             var off = _point - edge.Center.ToUnity();
             if (Mathf.Abs(edge.AlongX ? off.z : off.x) < 0.2f && House.Edges.RemoveAll(e => e.SamePlace(edge)) > 0) return;
 
-            if (_story == 0 && Mathf.Abs(edge.AlongX ? off.z : off.x) < 0.3f && House.Fences.RemoveAll(f => f.SamePlace(edge)) > 0) return;
+            if (_story == 0 && Mathf.Abs(edge.AlongX ? off.z : off.x) < 0.3f && House.Fences.RemoveAll(f => f.Line.SamePlace(edge)) > 0) return;
 
             var tile = Under;
             int light = House.Lights.FindIndex(l => Tile.At(l).Equals(tile));
@@ -655,10 +683,12 @@ namespace WhileYouWereOut.Play
             foreach (var edge in DraggedWalls()) ShowEdge(edge);
         }
 
-        void ShowFence()
+        void ShowFence(FenceStyle style)
         {
             if (!_dragging) ShowWalls();
-            foreach (var e in DraggedFence()) Block(e.Center.ToUnity() + Vector3.up * 0.6f, e.AlongX ? new Vector3(1, 1.2f, 0.2f) : new Vector3(0.2f, 1.2f, 1), Good);
+            var fence = new Fence(default, style);
+            float tall = fence.Height, thick = fence.Thickness + 0.1f;
+            foreach (var e in DraggedFence()) Block(e.Center.ToUnity() + Vector3.up * tall / 2, e.AlongX ? new Vector3(1, tall, thick) : new Vector3(thick, tall, 1), Good);
         }
 
         void ShowStairs()
@@ -801,7 +831,7 @@ namespace WhileYouWereOut.Play
             foreach (var tool in _groups[_group].tools)
             {
                 var pick = tool;
-                Add(26, y, PanelWidth - 12, tool.Name, () => Pick(pick), tool == _tool);
+                Add(26, y, PanelWidth - 12, tool.Name, pick.Now != null ? () => Change(pick.Now) : (Action)(() => Pick(pick)), tool == _tool || tool.On?.Invoke() == true);
                 y += RowHeight;
             }
 

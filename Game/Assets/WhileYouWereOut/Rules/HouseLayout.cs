@@ -169,12 +169,14 @@ namespace WhileYouWereOut.Rules
         public readonly List<Tile> ElectricFloors = new List<Tile>();
         public readonly List<Wire> Wires = new List<Wire>();
         public readonly List<Edge> Edges = new List<Edge>();
-        public readonly List<Edge> Fences = new List<Edge>();
+        public readonly List<Fence> Fences = new List<Fence>();
         public readonly List<Stairs> Stairs = new List<Stairs>();
         public readonly List<LootDef> Loot = new List<LootDef>();
         public readonly List<CameraDef> Cameras = new List<CameraDef>();
         public readonly List<FurnitureDef> Furniture = new List<FurnitureDef>();
         public readonly List<Vector3> Lights = new List<Vector3>();
+        public WallStyle Walls; // these two are only for looks
+        public bool FlatRoof;
         public bool HasAlarmPanel;
         public Vector3 AlarmPanel;
         public float AlarmPanelYaw;

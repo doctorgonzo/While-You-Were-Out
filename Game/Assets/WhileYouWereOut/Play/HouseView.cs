@@ -50,6 +50,8 @@ namespace WhileYouWereOut.Play
         Material _electricOff, _electricOn;
         Transform _van, _parent, _inside;
         bool _onStreet;
+        Vector3? _byDoor; // where the house number goes
+        Vector3 _doorOut;
         readonly List<Light> _porchLamps = new List<Light>(), _roomLamps = new List<Light>();
         readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
         Transform _vaultDoor;
@@ -147,6 +149,14 @@ namespace WhileYouWereOut.Play
                 var beside = (door.AlongX ? Vector3.right : Vector3.forward) * (Wall(1) || !Wall(-1) ? 0.9f : -0.9f);
                 var warm = new Color(1f, 0.85f, 0.6f);
                 var spot = door.Center.ToUnity() + out3 * 0.1f + beside + Vector3.up * 2;
+                if (Wall(1) || Wall(-1))
+                {
+                    _doorOut = out3;
+                    _byDoor = spot + out3 * 0.005f + Vector3.down * 0.45f;
+                }
+                var step = door.Center.ToUnity() + out3 * 0.5f;
+                if (Model("porch_step") && !h.Rooms.Contains(Tile.At(step.ToRules())))
+                    AddModel(Model("porch_step"), Root("Porch step", step + Vector3.down * 0.19f, Quaternion.LookRotation(out3).eulerAngles.y), Vector3.zero, TrimColor);
                 bool modeled = Fixture("porch_light", spot, Quaternion.LookRotation(out3).eulerAngles.y, warm);
                 Lamp("Porch light", spot + out3 * 0.3f, warm, 5f, 8, !modeled);
                 mailbox = door.AlongX && clear ? door.X + 1.4f : mailbox;
@@ -198,6 +208,7 @@ namespace WhileYouWereOut.Play
             if (!model) return;
             body.GetComponent<Renderer>().enabled = false;
             var copy = AddModel(model, van, Vector3.zero, Color.white).transform;
+            if (Model("van_cab")) AddModel(Model("van_cab"), van, Vector3.zero, Color.white);
             foreach (var (name, turn) in new[] { ("van_door_left", 165), ("van_door_right", -165) })
                 if (copy.Find(name) is Transform door && door) door.localRotation = Quaternion.Euler(0, turn, 0);
             _van = van;
@@ -310,29 +321,66 @@ namespace WhileYouWereOut.Play
             return bounds;
         }
 
+        static string ModelOf(FenceStyle style) => style switch
+        {
+            FenceStyle.Chain => "fence_chain_panel", FenceStyle.Picket => "fence_picket_panel",
+            FenceStyle.Hedge => "hedge", FenceStyle.Gate => "fence_gate", _ => "fence_panel",
+        };
+
         void BuildFences()
         {
-            var posts = new HashSet<(int x, int z)>();
             var middle = new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f);
             foreach (var f in _house.Fences)
             {
                 // The good side faces in, toward whoever paid for it.
-                var at = f.Center.ToUnity();
-                bool flip = Vector3.Dot(f.Normal.ToUnity(), middle - at) < 0;
-                var root = Root("Fence", at, (f.AlongX ? 0 : 90) + (flip ? 180 : 0));
-                Dress(Look.Box("Fence", root, Vector3.up * 0.6f, new Vector3(1, 1.25f, 0.1f), TrimColor), Model("fence_panel"), root, Vector3.zero, TrimColor);
-                posts.Add((f.X, f.Z));
-                posts.Add((f.AlongX ? f.X + 1 : f.X, f.AlongX ? f.Z : f.Z + 1));
+                var at = f.Line.Center.ToUnity();
+                bool flip = Vector3.Dot(f.Line.Normal.ToUnity(), middle - at) < 0;
+                var root = Root("Fence", at, (f.Line.AlongX ? 0 : 90) + (flip ? 180 : 0));
+                var model = Model(ModelOf(f.Style));
+                if (model) AddModel(model, root, Vector3.zero, TrimColor);
+                if (f.IsGate)
+                {
+                    foreach (var door in root.GetComponentsInChildren<Transform>().Where(t => t.name == "fence_gate_door").ToList()) SwingGate.Add(door.parent.gameObject);
+                    continue;
+                }
+                var box = Look.Box("Fence", root, Vector3.up * f.Height / 2, new Vector3(1, f.Height, f.Thickness), TrimColor, f.Style == FenceStyle.Chain ? Layers.Glass : Layers.Solid);
+                if (model) box.GetComponent<Renderer>().enabled = false;
             }
-            // One every other tile along a run, and one wherever it turns or ends.
-            var lines = new HashSet<(int, int, bool)>(_house.Fences.Select(f => (f.X, f.Z, f.AlongX)));
-            foreach (var (x, z) in posts)
+
+            // One post every other tile along a run, and one wherever it turns, ends or changes.
+            var lines = _house.Fences.GroupBy(f => (f.Line.X, f.Line.Z, f.Line.AlongX)).ToDictionary(g => g.Key, g => g.First().Style);
+            foreach (var (x, z) in lines.Keys.SelectMany(f => new[] { (f.X, f.Z), f.AlongX ? (f.X + 1, f.Z) : (f.X, f.Z + 1) }).Distinct().ToList())
             {
-                bool west = lines.Contains((x - 1, z, true)), east = lines.Contains((x, z, true));
-                bool south = lines.Contains((x, z - 1, false)), north = lines.Contains((x, z, false));
-                bool straight = west && east && !south && !north || south && north && !west && !east;
-                if (straight && ((x + z) & 1) != 0) continue;
-                if (Model("fence_post")) AddModel(Model("fence_post"), Root("Post", new Vector3(x, 0, z), 0), Vector3.zero, TrimColor);
+                FenceStyle? On(int lineX, int lineZ, bool alongX) => lines.TryGetValue((lineX, lineZ, alongX), out var style) ? style : (FenceStyle?)null;
+                FenceStyle? west = On(x - 1, z, true), east = On(x, z, true), south = On(x, z - 1, false), north = On(x, z, false);
+                var all = new[] { west, east, south, north }.Where(s => s != null).Select(s => s.Value).OrderBy(s => s == FenceStyle.Gate).ToList();
+                bool straight = all.Count == 2 && (west != null && east != null || south != null && north != null);
+                if (all.Count(s => s == FenceStyle.Hedge) > 1 && !straight)
+                    AddModel(Model("hedge"), Scaled(Root("Hedge corner", new Vector3(x, 0, z), 0), new Vector3(0.6f, 0.998f, 1)), Vector3.zero, TrimColor);
+                all.RemoveAll(s => s == FenceStyle.Hedge);
+                if (all.Count == 0 || straight && west == east && south == north && ((x + z) & 1) != 0) continue;
+                var post = Model(all[0] == FenceStyle.Chain ? "fence_chain_post" : all[0] == FenceStyle.Picket ? "fence_picket_post" : "fence_post");
+                if (post) AddModel(post, Root("Post", new Vector3(x, 0, z), 0), Vector3.zero, TrimColor);
+            }
+        }
+
+        static Transform Scaled(Transform root, Vector3 scale)
+        {
+            root.localScale = scale;
+            return root;
+        }
+
+        /// <summary>Puts brass numbers on the wall beside the front door.</summary>
+        public void ShowNumber(int number)
+        {
+            if (!(_byDoor is Vector3 spot)) return;
+            string digits = number.ToString();
+            const float size = 1.4f, apart = 0.15f;
+            var right = Vector3.Cross(Vector3.up, -_doorOut);
+            for (int i = 0; i < digits.Length; i++)
+            {
+                var model = Model("house_number_" + digits[i]);
+                if (model) AddModel(model, Scaled(Root("Number", spot + right * apart * (i - (digits.Length - 1) / 2f), Quaternion.LookRotation(_doorOut).eulerAngles.y), Vector3.one * size), Vector3.zero, LootColor);
             }
         }
 
@@ -405,14 +453,17 @@ namespace WhileYouWereOut.Play
             if (!Building)
             {
                 var floors = new HashSet<Tile>(_house.Floors);
+                var open = new List<Tile>();
                 foreach (var tile in _house.Enclosed())
                 {
                     if (floors.Contains(tile.Above) || _house.Rooms.Contains(tile.Above)) continue;
+                    open.Add(tile);
                     var top = tile.Above.Center.ToUnity();
                     var box = Look.Box("Ceiling", transform, top + Vector3.down * Slab / 2, new Vector3(1, Slab, 1), CeilingColor);
                     // A hair above the wall tops, or the two flicker.
                     Dress(box, Model("roof_flat"), transform, top + Vector3.up * 0.003f, CeilingColor);
                 }
+                if (!_house.FlatRoof) Roofs.Build(transform, open, _house.Rooms);
             }
 
             foreach (var light in _house.Lights.Where(l => Shown(HouseLayout.StoryOf(l.Y))))
@@ -445,11 +496,23 @@ namespace WhileYouWereOut.Play
 
         void BuildWalls()
         {
+            var enclosed = _house.Enclosed();
             foreach (var edge in _house.Edges.Where(e => Shown(e.Y)))
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
-                var model = Model(edge.Kind == EdgeKind.Wall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
-                if (model) AddModel(model, piece, Vector3.zero, WallColor, edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
+                // Outside walls are plain on the inside, and turned so the siding or brick faces out.
+                bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
+                var model = !outside || _house.Walls == WallStyle.Plain ? null :
+                    Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.Kind == EdgeKind.Wall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
+                var face = piece;
+                if (model && front)
+                {
+                    face = new GameObject("Face").transform;
+                    face.SetParent(piece, false);
+                    face.localRotation = Quaternion.Euler(0, 180, 0);
+                }
+                if (!model) model = Model(edge.Kind == EdgeKind.Wall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
+                if (model) AddModel(model, face, Vector3.zero, WallColor, edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
                     var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
@@ -531,7 +594,7 @@ namespace WhileYouWereOut.Play
             copy.transform.SetLocalPositionAndRotation(at, upright);
             foreach (var part in copy.GetComponentsInChildren<Renderer>(true))
             {
-                if (part.name == without) part.enabled = false;
+                if (without != null && part.name.StartsWith(without)) part.enabled = false; // some are numbered, like door_plain.001
                 // Models are colored from the palette image. Tint any that lost it.
                 var material = part.sharedMaterial;
                 if (!material || material.name == "palette" && !material.mainTexture) part.sharedMaterial = Look.Material(color);

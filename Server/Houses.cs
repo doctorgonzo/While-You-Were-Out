@@ -57,12 +57,14 @@ public sealed class Houses(Database database, Accounts accounts)
             // Proved means it's the same as the house that was. Saying so isn't enough.
             house.Proved = true;
             string text = HouseFile.Write(house);
-            if (text != row.Live)
+            if (row.Live == null || HouseFile.WithoutLook(text) != HouseFile.WithoutLook(row.Live))
             {
                 house.Proved = false;
                 text = HouseFile.Write(house);
             }
-            database.Run("UPDATE houses SET house = $house WHERE account = $account", c => c.ExecuteNonQuery(), ("$house", text), ("$account", who.Id));
+            // A new coat of paint shows from the street right away.
+            database.Run("UPDATE houses SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE account = $account", c => c.ExecuteNonQuery(),
+                ("$house", text), ("$proved", house.Proved), ("$account", who.Id));
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
             return Results.Ok(new { house.Proved });
         }

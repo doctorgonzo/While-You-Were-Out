@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1";
+        const string Header = "house 1", Look = "look";
 
         public static string Write(HouseLayout house)
         {
@@ -23,7 +23,12 @@ namespace WhileYouWereOut.Rules
             foreach (var t in house.ElectricFloors) Line("electric", t);
             foreach (var w in house.Wires) Line("wire", w.Plate, w.Trap);
             foreach (var e in house.Edges) Line("edge", e.Kind.ToString(), e.Front, e.AlongX ? "x" : "z");
-            foreach (var f in house.Fences) Line("fence", f.Front, f.AlongX ? "x" : "z");
+            foreach (var f in house.Fences)
+            {
+                string way = f.Line.AlongX ? "x" : "z";
+                if (f.Style == FenceStyle.Wood) Line("fence", f.Line.Front, way); // as it was when there was only one kind
+                else Line("fence", f.Line.Front, way, f.Style.ToString());
+            }
             foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
             foreach (var f in house.Furniture) Line("item", f.Id, f.Position, f.Yaw);
             foreach (var l in house.Loot.Where(l => !l.InVault && l.Inside == null))
@@ -34,9 +39,13 @@ namespace WhileYouWereOut.Rules
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
+            if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
             if (house.Proved) Line("proved");
             return text.ToString();
         }
+
+        /// <summary>The same text without what's only for looks, so repainting doesn't mean proving the house again.</summary>
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ")));
 
         static string Show(object value) => value switch
         {
@@ -45,6 +54,8 @@ namespace WhileYouWereOut.Rules
             float f => f.ToString("0.###", CultureInfo.InvariantCulture),
             _ => System.Convert.ToString(value, CultureInfo.InvariantCulture),
         };
+
+        static bool Named<T>(string word, out T value) where T : struct, Enum => Enum.TryParse(word, out value) && Enum.IsDefined(typeof(T), value);
 
         /// <summary>Throws FormatException if the text isn't a house.</summary>
         public static HouseLayout Read(string text)
@@ -81,7 +92,9 @@ namespace WhileYouWereOut.Rules
                         var post = Spot();
                         var panel = new Edge(post.X, post.Z, Word() == "x", EdgeKind.Wall, post.Y);
                         if (!HouseLayout.InYard(panel)) throw new FormatException("Fence outside the yard: " + line);
-                        house.Fences.Add(panel);
+                        var style = FenceStyle.Wood; // the only kind there was at first
+                        if (at < words.Length && !Named(Word(), out style)) throw new FormatException("Unknown fence: " + line);
+                        house.Fences.Add(new Fence(panel, style));
                         break;
                     case "stairs": house.Stairs.Add(new Stairs(Spot(), (int)Number())); break;
                     case "item":
@@ -104,6 +117,10 @@ namespace WhileYouWereOut.Rules
                         house.HasAlarmPanel = true;
                         house.AlarmPanel = Point();
                         house.AlarmPanelYaw = Number();
+                        break;
+                    case Look:
+                        if (!Named(Word(), out house.Walls)) throw new FormatException("Unknown walls: " + line);
+                        house.FlatRoof = Word() == "flat";
                         break;
                     case "proved": house.Proved = true; break;
                     default: throw new FormatException("Unknown piece: " + line);

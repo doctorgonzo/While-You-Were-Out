@@ -88,14 +88,14 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Down both sides and across the back, leaving the front open.</summary>
-        internal static void FenceIn(HouseLayout h)
+        internal static void FenceIn(HouseLayout h, FenceStyle style = FenceStyle.Wood)
         {
             for (int z = -1; z < 18; z++)
             {
-                h.Fences.Add(new Edge(-2, z, false, EdgeKind.Wall));
-                h.Fences.Add(new Edge(18, z, false, EdgeKind.Wall));
+                h.Fences.Add(new Fence(new Edge(-2, z, false, EdgeKind.Wall), style));
+                h.Fences.Add(new Fence(new Edge(18, z, false, EdgeKind.Wall), style));
             }
-            for (int x = -2; x < 18; x++) h.Fences.Add(new Edge(x, 18, true, EdgeKind.Wall));
+            for (int x = -2; x < 18; x++) h.Fences.Add(new Fence(new Edge(x, 18, true, EdgeKind.Wall), style));
         }
 
         static void Row(HouseLayout h, int z, int fromX, int toX, params (int x, EdgeKind kind)[] special)

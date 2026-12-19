@@ -47,6 +47,9 @@ namespace WhileYouWereOut.Play
             return robber.AddComponent<RobberMotor>();
         }
 
+        void OnEnable() => SwingGate.Walkers.Add(transform);
+        void OnDisable() => SwingGate.Walkers.Remove(transform);
+
         void Awake() => _body = GetComponent<CharacterController>();
 
         public void Step(MoveInput input, float yaw, float dt)

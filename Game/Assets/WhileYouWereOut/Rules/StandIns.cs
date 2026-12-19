@@ -38,6 +38,11 @@ namespace WhileYouWereOut.Rules
             h.Cameras.Add(CameraDef.Indoor("Living room", 75, new Vector3(11.5f, 2.45f, 7.9f), 180, new Vector3(7, 0.8f, 5.5f)));
             Panel(h, 8.55f, 4.1f);
             Lights(h, 2.4f, (8, 6), (6.5f, 9.5f), (10.5f, 9.5f));
+            h.Walls = WallStyle.Brick;
+            // A picket all the way around, with a gate at the front path.
+            DemoHouse.FenceIn(h, FenceStyle.Picket);
+            foreach (int x in new[] { -2, 18 }) h.Fences.Add(new Fence(new Edge(x, -2, false, EdgeKind.Wall), FenceStyle.Picket));
+            for (int x = -2; x < 18; x++) h.Fences.Add(new Fence(new Edge(x, -2, true, EdgeKind.Wall), x == 7 ? FenceStyle.Gate : FenceStyle.Picket));
             return Finish(h);
         }
 
@@ -124,6 +129,8 @@ namespace WhileYouWereOut.Rules
             h.Cameras.Add(CameraDef.Indoor("Kitchen", 80, new Vector3(9.9f, 2.45f, 9.5f), 270, new Vector3(7, 0.8f, 7.5f)));
             Panel(h, 5.5f, 5.1f);
             Lights(h, 2.4f, (4, 8), (8, 8), (12, 8));
+            h.Walls = WallStyle.Brick;
+            DemoHouse.FenceIn(h, FenceStyle.Hedge);
             return Finish(h);
         }
 
@@ -160,7 +167,9 @@ namespace WhileYouWereOut.Rules
             h.Cameras.Add(CameraDef.Indoor("Hall", 75, new Vector3(12.9f, 2.45f, 3.5f), 270, new Vector3(10, 0.8f, 6)));
             Panel(h, 12.5f, 3.1f);
             Lights(h, 2.4f, (6, 5.5f), (11, 5), (11, 9.5f), (6, 10));
-            DemoHouse.FenceIn(h);
+            h.Walls = WallStyle.Plain;
+            h.FlatRoof = true;
+            DemoHouse.FenceIn(h, FenceStyle.Chain);
             return Finish(h);
         }
 

@@ -3,6 +3,17 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.2.8: Curb appeal
+
+- The van has a see-through windshield, a proper cab behind it, and wheels that turn.
+- Houses have siding or brick on the outside, and pitched roofs over any shape of house. Pick the look in
+  build mode, under Outside. Changing it doesn't mean proving the house again.
+- Four kinds of fence: wood, chain link, white picket and hedge. You can see through chain link, and jump
+  over a picket.
+- Garden gates, which open for anyone.
+- A brass house number and a step at every front door.
+- Three kinds of tree in the woods, and a stop sign at each end of the street.
+
 ## 0.2.7: Neighbors
 
 - You can see the other people on your street: walking, running, crouching, jumping, and with their

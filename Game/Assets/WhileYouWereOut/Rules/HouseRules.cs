@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Rules
             if (!house.Edges.All(e => e.X >= 0 && e.Z >= 0 && e.Y >= 0 && e.Y < HouseLayout.MaxStories && Enum.IsDefined(typeof(EdgeKind), e.Kind) &&
                     e.X < HouseLayout.LotSize + (e.AlongX ? 0 : 1) && e.Z < HouseLayout.LotSize + (e.AlongX ? 1 : 0))) return broken;
             if (!AllDifferent(house.Edges.Select(e => (e.X, e.Z, e.Y, e.AlongX))) || house.Edges.Count(e => e.Kind == EdgeKind.FrontDoor) > 1) return broken;
-            if (!AllDifferent(house.Fences.Select(e => (e.X, e.Z, e.AlongX)))) return broken;
+            if (!AllDifferent(house.Fences.Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)))) return broken;
             if (house.Stairs.Any(s => s.Foot.Y >= HouseLayout.MaxStories - 1) || !AllDifferent(house.Stairs.SelectMany(s => s.Tiles))) return broken;
             if (!house.Furniture.All(f => Near(f.Position) && Math.Abs(f.Yaw) < 1000) || !house.Loot.All(l => Near(l.Position) && Math.Abs(l.Yaw) < 1000)) return broken;
             if (!house.Cameras.All(c => Near(c.Mount) && Near(c.LookAt) && Near(c.Position) && Math.Abs(c.MountYaw) < 1000 && c.FieldOfView >= 20 && c.FieldOfView <= 120 && c.Name.Length <= 40)) return broken;
@@ -59,7 +59,7 @@ namespace WhileYouWereOut.Rules
             house.TryGetFrontDoor(out var door, out var outward);
             var goal = Tile.At(door.Center + outward * 0.5f);
             const int min = -HouseLayout.Yard, max = HouseLayout.LotSize + HouseLayout.Yard;
-            var blocked = new HashSet<(int, int, bool)>(house.Fences.Concat(house.Edges.Where(e => e.Y == 0)).Select(e => (e.X, e.Z, e.AlongX)));
+            var blocked = new HashSet<(int, int, bool)>(house.Fences.Where(f => !f.IsGate).Select(f => f.Line).Concat(house.Edges.Where(e => e.Y == 0)).Select(e => (e.X, e.Z, e.AlongX)));
             var seen = new HashSet<Tile>();
             var next = new Stack<Tile>();
             void Reach(int x, int z)

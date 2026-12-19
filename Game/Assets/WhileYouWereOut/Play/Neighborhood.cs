@@ -90,6 +90,7 @@ namespace WhileYouWereOut.Play
             if (lot.View) Destroy(lot.View.gameObject);
             lot.Job = new BreakIn(lot.House);
             lot.View = HouseView.Build(lot.Job, onStreet: true);
+            lot.View.ShowNumber(lot.Number);
             lot.View.transform.SetParent(transform, false);
             lot.View.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
             lot.View.Show(lot.Job.States);
@@ -192,6 +193,11 @@ namespace WhileYouWereOut.Play
             Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));
             Put("fire_hydrant", new Vector3(-HalfLength + Plot - 2, top, -RoadHalf - 0.5f), 0, new Vector3(0.35f, 0.75f, 0.35f));
 
+            // One at each end, on the right, facing whoever's about to drive off the edge of the world.
+            float stop = HalfLength + Beyond - 2.5f;
+            Put("stop_sign", new Vector3(stop, top, -RoadHalf - 0.6f), 270, new Vector3(0.1f, 2.4f, 0.1f));
+            Put("stop_sign", new Vector3(-stop, top, RoadHalf + 0.6f), 90, new Vector3(0.1f, 2.4f, 0.1f));
+
             // Between two lots, so they're never where the van has to stop.
             foreach (var car in new[] { new Vector3(-HalfLength + Plot, top, RoadHalf - 1.05f), new Vector3(HalfLength - Plot, top, -RoadHalf + 1.05f) })
                 if (Put("car_parked", car, car.z > 0 ? 270 : 90, new Vector3(1.8f, 1.35f, 4.4f))) _cars.Add(car);
@@ -235,8 +241,8 @@ namespace WhileYouWereOut.Play
                 Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
 
             // Woods all the way around, the same ones every time.
-            var tree = HouseView.Model("tree");
-            if (!tree) return;
+            var trees = new[] { "tree", "tree_02", "tree_03" }.Select(HouseView.Model).Where(t => t).ToList();
+            if (trees.Count == 0) return;
             var random = new System.Random(1992);
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z)
@@ -245,7 +251,7 @@ namespace WhileYouWereOut.Play
                 root.SetParent(transform, false);
                 root.SetLocalPositionAndRotation(new Vector3(x, top, z), Quaternion.Euler(0, Any(0, 360), 0));
                 root.localScale = Vector3.one * Any(1.1f, 1.9f);
-                HouseView.AddModel(tree, root, Vector3.zero, grass);
+                HouseView.AddModel(trees[random.Next(trees.Count)], root, Vector3.zero, grass);
             }
             for (float x = -reach - 8; x <= reach + 8; x += 4.5f)
                 foreach (int side in new[] { -1, 1 }) Tree(x + Any(-1.5f, 1.5f), side * (back + Any(4.5f, 11)));

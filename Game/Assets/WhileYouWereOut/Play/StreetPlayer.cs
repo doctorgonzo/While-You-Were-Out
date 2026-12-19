@@ -97,6 +97,8 @@ namespace WhileYouWereOut.Play
             {
                 body.GetComponent<Renderer>().enabled = false;
                 HouseView.AddModel(HouseView.Model("van"), van, Vector3.zero, Color.white);
+                if (HouseView.Model("van_cab")) HouseView.AddModel(HouseView.Model("van_cab"), van, Vector3.zero, Color.white);
+                van.gameObject.AddComponent<VanWheels>();
             }
             headlights = new GameObject("Headlights").AddComponent<Light>();
             headlights.transform.SetParent(van, false);

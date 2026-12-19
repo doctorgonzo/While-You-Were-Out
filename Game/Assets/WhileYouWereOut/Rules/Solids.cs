@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Solids
     {
-        const float Opening = 0.35f, Top = 2.1f, Sill = 0.9f, FenceHeight = 1.2f;
+        const float Opening = 0.35f, Top = 2.1f, Sill = 0.9f;
 
         /// <summary>How far above the feet still counts as stepping up onto something.</summary>
         public const float StepUp = 0.35f;
@@ -21,7 +21,7 @@ namespace WhileYouWereOut.Rules
 
         readonly BreakIn _job;
         readonly Dictionary<(int, int, int, bool), (EdgeKind kind, int index)> _edges = new Dictionary<(int, int, int, bool), (EdgeKind, int)>();
-        readonly HashSet<(int, int, bool)> _fences;
+        readonly Dictionary<(int, int, bool), Fence> _fences = new Dictionary<(int, int, bool), Fence>();
         readonly HashSet<Tile> _floors, _roofs, _columns;
         readonly List<FurnitureDef> _furniture;
 
@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < job.Windows.Count; i++) Number(job.Windows[i], i);
             void Number(Edge e, int index) => _edges[(e.X, e.Z, e.Y, e.AlongX)] = (e.Kind, index);
 
-            _fences = new HashSet<(int, int, bool)>(house.Fences.Select(f => (f.X, f.Z, f.AlongX)));
+            foreach (var f in house.Fences) _fences[(f.Line.X, f.Line.Z, f.Line.AlongX)] = f;
             _floors = new HashSet<Tile>(house.Floors);
             _roofs = new HashSet<Tile>(house.Enclosed().Select(t => t.Above).Where(t => !house.Rooms.Contains(t)));
             _columns = new HashSet<Tile>(house.Rooms.Select(t => new Tile(t.X, t.Z)));
@@ -67,7 +67,7 @@ namespace WhileYouWereOut.Rules
             foreach (var (t, x, z, alongX, _) in Crossings(from, to))
             {
                 float feet = from.Y + (to.Y - from.Y) * t;
-                if (feet < FenceHeight - 0.2f && _fences.Contains((x, z, alongX))) return true;
+                if (_fences.TryGetValue((x, z, alongX), out var fence) && !fence.IsGate && feet < fence.Height - 0.2f) return true;
                 int story = HouseLayout.StoryOf(feet);
                 if (!_edges.TryGetValue((x, z, story, alongX), out var edge)) continue;
                 switch (edge.kind)
@@ -151,7 +151,7 @@ namespace WhileYouWereOut.Rules
             foreach (var (t, x, z, alongX, aside) in Crossings(from, to))
             {
                 float height = from.Y + (to.Y - from.Y) * t;
-                if (!loose && height < FenceHeight && _fences.Contains((x, z, alongX))) return true;
+                if (!loose && _fences.TryGetValue((x, z, alongX), out var fence) && fence.BlocksView && height < fence.Height) return true;
                 int story = Math.Max(0, (int)MathF.Floor(height / HouseLayout.StoryHeight));
                 if (!_edges.TryGetValue((x, z, story, alongX), out var edge)) continue;
                 if (edge.kind == EdgeKind.Wall) return true;

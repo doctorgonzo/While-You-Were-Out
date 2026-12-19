@@ -73,6 +73,9 @@ PALETTE = {
     "curtain":      (0.55, 0.24, 0.27),
     "sunburst":     (0.78, 0.36, 0.10),
     "rug_teal":     (0.15, 0.55, 0.55),
+    # --- added for brief 3 ---
+    "sign_green":   (0.08, 0.40, 0.22),
+    "flamingo":     (0.96, 0.45, 0.62),
 }
 NAMES = list(PALETTE)
 T, H, BB = 0.2, 3.0, 0.10

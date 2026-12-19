@@ -86,6 +86,9 @@ namespace WhileYouWereOut.Play
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
         }
 
+        void OnEnable() => SwingGate.Walkers.Add(transform);
+        void OnDisable() => SwingGate.Walkers.Remove(transform);
+
         void OnDestroy()
         {
             if (_graph.IsValid()) _graph.Destroy();

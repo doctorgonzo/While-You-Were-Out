@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.2.7:** build a house, prove it can be beaten, then walk the neighborhood and rob the others from your van. Sign in and your neighbors are real, and so is what they steal. Open the project in Unity
+**Version 0.2.8:** build a house, pick its siding and fences, prove it can be beaten, then walk the neighborhood and rob the others from your van. Sign in and your neighbors are real, and so is what they steal. Open the project in Unity
 and pick **While You Were Out > Play** from the menu.
 
 ## What's here
