@@ -97,6 +97,8 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             for (int id = 1; id < BreakIn.States.Length; id++) View.Show(id, BreakIn.States[id]);
 
+            View.ShowLog(BreakIn.Log, BreakIn.Time);
+
             bool live = BreakIn.StateOf(EntityKind.ElectricFloor, 0) == 1;
             if (live && !_wasLive)
             {
@@ -129,12 +131,6 @@ namespace WhileYouWereOut.Play
             string headline = died ? "Your house got one." : BreakIn.StolenValue > 0 ? "Someone's been here." : "Someone had a look around.";
             Tapes = TapeScreen.Open(View, BreakIn.House, _before, tapes, BreakIn.Log.ToList(), BreakIn.Stolen.ToList(), headline);
 
-            var screen = new GameObject("Screen").AddComponent<Camera>();
-            screen.transform.SetParent(Tapes.transform);
-            screen.gameObject.AddComponent<AudioListener>();
-            screen.cullingMask = 0;
-            screen.clearFlags = CameraClearFlags.SolidColor;
-            screen.backgroundColor = Color.black;
             SetPaused(false);
         }
 

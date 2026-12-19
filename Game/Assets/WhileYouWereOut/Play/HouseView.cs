@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -44,6 +45,8 @@ namespace WhileYouWereOut.Play
         HouseLayout _house;
         Item[] _items;
         Material _electricOff, _electricOn;
+        Transform _vaultDoor;
+        Text _logText;
         readonly Dictionary<Transform, Quaternion> _hinges = new Dictionary<Transform, Quaternion>();
 
         public RobberBody Robber { get; private set; }
@@ -57,6 +60,7 @@ namespace WhileYouWereOut.Play
             view.BuildFloors();
             view.BuildWalls();
             view.BuildFurniture();
+            view.BuildAlarmPanel();
             for (int id = 0; id < breakIn.Entities.Length; id++)
                 view._items[id] = view.BuildItem(id, breakIn);
             Physics.SyncTransforms();
@@ -98,7 +102,7 @@ namespace WhileYouWereOut.Play
             }
 
             Lamp("Streetlight", new Vector3(8.5f, 4.5f, -4f), new Color(1f, 0.72f, 0.42f), 14, 22);
-            Lamp("Porch light", new Vector3(8.5f, 2.35f, 2.5f), new Color(1f, 0.85f, 0.6f), 5f, 8);
+            Lamp("Porch light", new Vector3(9.4f, 2.2f, 2.6f), new Color(1f, 0.85f, 0.6f), 5f, 8);
 
             var van = new GameObject("Van");
             van.transform.SetParent(transform, false);
@@ -137,7 +141,7 @@ namespace WhileYouWereOut.Play
                 var c = tile.Center.ToUnity();
                 bool dark = (tile.X + tile.Z) % 2 == 0; // makes the grid visible
                 var box = Look.Box("Floor", transform, c + Vector3.down * Slab / 2, new Vector3(1, Slab, 1), FloorColor);
-                Dress(box, Models.floor, transform, c, dark ? FloorColor : FloorColor * 1.12f);
+                Dress(box, Model("floor_plain"), transform, c, dark ? FloorColor : FloorColor * 1.12f);
             }
 
             foreach (var pit in _house.Pits)
@@ -163,7 +167,7 @@ namespace WhileYouWereOut.Play
                 {
                     var box = Look.Box("Ceiling", transform, new Vector3(x + 0.5f, Story - Slab / 2, z + 0.5f), new Vector3(1, Slab, 1), CeilingColor);
                     // A hair above the wall tops, or the two flicker.
-                    Dress(box, Models.roof, transform, new Vector3(x + 0.5f, Story + 0.003f, z + 0.5f), CeilingColor);
+                    Dress(box, Model("roof_flat"), transform, new Vector3(x + 0.5f, Story + 0.003f, z + 0.5f), CeilingColor);
                 }
 
             foreach (var light in _house.Lights)
@@ -175,7 +179,7 @@ namespace WhileYouWereOut.Play
             foreach (var edge in _house.Edges)
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
-                var model = edge.Kind == EdgeKind.Wall ? Models.wall : edge.Kind == EdgeKind.Window ? Models.window : Models.doorway;
+                var model = Model(edge.Kind == EdgeKind.Wall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
                 if (model) AddModel(model, piece, Vector3.zero, WallColor, edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
@@ -213,11 +217,11 @@ namespace WhileYouWereOut.Play
                 bool straight = at.Value.Count == 2 && at.Value.Aggregate(Vector2Int.zero, (a, b) => a + b) == Vector2Int.zero;
                 if (straight) continue;
                 var box = Look.Box("Post", transform, new Vector3(at.Key.Item1, Story / 2, at.Key.Item2), new Vector3(Post, Story, Post), TrimColor);
-                Dress(box, Models.post, transform, new Vector3(at.Key.Item1, 0, at.Key.Item2), TrimColor);
+                Dress(box, Model("post_corner"), transform, new Vector3(at.Key.Item1, 0, at.Key.Item2), TrimColor);
             }
         }
 
-        static ModelSet Models => ModelSet.Current;
+        static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);
 
         /// <summary>Hides a box and shows the real model in its place. The box stays as the collision shape.</summary>
         static void Dress(GameObject box, GameObject model, Transform parent, Vector3 at, Color color)
@@ -247,8 +251,9 @@ namespace WhileYouWereOut.Play
             foreach (var part in copy.GetComponentsInChildren<Renderer>(true))
             {
                 if (part.name == without) part.enabled = false;
-                // Models are colored from the palette image. Tint any that don't have it.
-                if (!part.sharedMaterial || !part.sharedMaterial.mainTexture) part.sharedMaterial = Look.Material(color);
+                // Models are colored from the palette image. Tint any that lost it.
+                var material = part.sharedMaterial;
+                if (!material || material.name == "palette" && !material.mainTexture) part.sharedMaterial = Look.Material(color);
             }
             return copy;
         }
@@ -262,11 +267,98 @@ namespace WhileYouWereOut.Play
             return root;
         }
 
+        /// <summary>
+        /// Adds a model with one box around it to bump into or use. Returns null if there's no such model.
+        /// </summary>
+        static GameObject AddProp(string name, Transform parent, int layer)
+        {
+            var model = Model(name);
+            if (!model) return null;
+            var copy = AddModel(model, parent, Vector3.zero, FurnitureColor);
+            var bounds = new Bounds();
+            bool any = false;
+            foreach (var part in copy.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = part.sharedMesh.bounds;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var sign = new Vector3((corner & 1) * 2 - 1, (corner & 2) - 1, (corner >> 1 & 2) - 1);
+                    var at = copy.transform.InverseTransformPoint(part.transform.TransformPoint(mesh.center + Vector3.Scale(mesh.extents, sign)));
+                    if (any) bounds.Encapsulate(at);
+                    else bounds = new Bounds(at, Vector3.zero);
+                    any = true;
+                }
+            }
+            copy.layer = layer;
+            var box = copy.AddComponent<BoxCollider>();
+            box.center = bounds.center;
+            // Tiny things get a bit extra, so they can be pointed at.
+            box.size = layer == Layers.Touchable ? Vector3.Max(bounds.size, Vector3.one * 0.12f) : bounds.size;
+            return copy;
+        }
+
+        Transform Root(string name, Vector3 at, float yaw)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(transform, false);
+            root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            return root;
+        }
+
         void BuildFurniture()
         {
             foreach (var f in _house.Furniture)
-                Look.Box(f.Name, transform, f.Position.ToUnity() + Vector3.up * f.Box.Y / 2, f.Box.ToUnity(),
-                    f.Name == "Vault" ? new Color(0.25f, 0.3f, 0.34f) : FurnitureColor);
+            {
+                var root = Root(f.Name, f.Position.ToUnity(), f.Yaw);
+                var prop = AddProp(f.Model, root, Layers.Solid);
+                if (!prop) Look.Box(f.Name, root, Vector3.up * f.Box.Y / 2, f.Box.ToUnity(), FurnitureColor);
+                var door = prop ? prop.transform.Find("vault_door") : null;
+                if (!door) continue;
+                _vaultDoor = door;
+                _hinges[door] = Quaternion.identity;
+                // The wheel came in lying under the vault. Put it on the door until the model is fixed.
+                var wheel = door.Find("vault_wheel");
+                if (wheel && wheel.localPosition.y < 0) wheel.SetLocalPositionAndRotation(new Vector3(-0.335f, 0.48f, 0.11f), Quaternion.identity);
+                var box = prop.GetComponent<BoxCollider>();
+                box.center = new Vector3(0, 0.65f, 0.04f);
+                box.size = new Vector3(0.9f, 1.3f, 0.88f);
+            }
+        }
+
+        /// <summary>The panel by the front door, with the live alarm log on its screen.</summary>
+        void BuildAlarmPanel()
+        {
+            var prop = AddProp("alarm_panel", Root("Alarm panel", _house.AlarmPanel.ToUnity(), _house.AlarmPanelYaw), Layers.Touchable);
+            var screen = prop ? prop.transform.Find("alarm_panel_screen") : null;
+            if (!screen) return;
+            var canvas = new GameObject("Log").AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var area = (RectTransform)canvas.transform;
+            area.SetParent(screen, false);
+            area.sizeDelta = new Vector2(280, 280);
+            area.localScale = Vector3.one * 0.0005f;
+            area.SetLocalPositionAndRotation(new Vector3(0, 0, 0.005f), Quaternion.Euler(0, 180, 0));
+            _logText = canvas.gameObject.AddComponent<Text>();
+            _logText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _logText.fontSize = 24;
+            _logText.color = new Color(0.45f, 1f, 0.55f);
+            _logText.alignment = TextAnchor.UpperLeft;
+            _logText.verticalOverflow = VerticalWrapMode.Truncate;
+            _logText.raycastTarget = false;
+        }
+
+        /// <summary>Shows the newest alarms as of a moment in the break-in, latest at the top.</summary>
+        public void ShowLog(IReadOnlyList<LogLine> log, float time)
+        {
+            if (!_logText) return;
+            string text = "ARMED";
+            for (int i = log.Count - 1, shown = 0; i >= 0 && shown < 4; i--)
+            {
+                if (log[i].Time > time) continue;
+                text = shown++ == 0 ? "" : text + "\n";
+                text += BreakIn.Clock(log[i].Time).Replace(" AM", "") + " " + log[i].Text;
+            }
+            if (_logText.text != text) _logText.text = text;
         }
 
         Item BuildItem(int id, BreakIn breakIn)
@@ -287,10 +379,9 @@ namespace WhileYouWereOut.Play
 
                 case EntityKind.Loot:
                     var loot = _house.Loot[info.Index];
-                    Look.Box(loot.Name, root.transform, Vector3.up * loot.Box.Y / 2, loot.Box.ToUnity(), LootColor, Layers.Touchable);
-                    if (loot.Name == "TV")
-                        Look.Box("Screen", root.transform, new Vector3(0, loot.Box.Y * 0.55f, -loot.Box.Z / 2 - 0.005f),
-                            new Vector3(0.46f, 0.34f, 0.02f), new Color(0.08f, 0.1f, 0.12f), Layers.Touchable, collides: false);
+                    if (AddProp(loot.Model, root.transform, Layers.Touchable)) break;
+                    var stand = Look.Box(loot.Name, root.transform, Vector3.up * loot.Box.Y / 2, loot.Box.ToUnity(), LootColor, Layers.Touchable);
+                    if (loot.InVault) stand.GetComponent<Renderer>().enabled = false;
                     break;
 
                 case EntityKind.Door:
@@ -303,7 +394,8 @@ namespace WhileYouWereOut.Play
                     hinge.localPosition = new Vector3(OpeningWidth / 2, 0, 0);
                     var doorColor = new Color(0.45f, 0.2f, 0.14f);
                     var leaf = Look.Box("Leaf", hinge, new Vector3(-OpeningWidth / 2, DoorTop / 2, 0), new Vector3(OpeningWidth, DoorTop, 0.05f), doorColor);
-                    var doorModel = Models.doorway ? Models.doorway.transform.Find("door_plain") : null;
+                    var doorway = Model("doorway_plain");
+                    var doorModel = doorway ? doorway.transform.Find("door_plain") : null;
                     if (doorModel) Dress(leaf, doorModel.gameObject, hinge, Vector3.zero, doorColor);
                     item.Hinge = hinge;
                     _hinges[hinge] = Quaternion.identity;
@@ -316,14 +408,14 @@ namespace WhileYouWereOut.Play
                     item.Whole.transform.SetParent(root.transform, false);
                     var pane = Look.Box("Pane", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(OpeningWidth, tall, 0.03f),
                         GlassColor, Layers.Glass, "Glass");
-                    AddGlass(Models.window, "glass_window", item.Whole.transform);
-                    if (Models.window) pane.GetComponent<Renderer>().enabled = false;
+                    AddGlass(Model("wall_window"), "glass_window", item.Whole.transform);
+                    if (Model("wall_window")) pane.GetComponent<Renderer>().enabled = false;
                     else Look.Box("Bar", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(0.04f, tall, 0.05f), TrimColor, 0, collides: false);
                     item.Broken = new GameObject("Smashed");
                     item.Broken.transform.SetParent(root.transform, false);
                     var shard = new Color(0.7f, 0.85f, 0.95f, 0.4f);
-                    AddGlass(Models.windowBroken, "glass_window_broken", item.Broken.transform);
-                    for (int i = 0; i < 6 && !Models.windowBroken; i++)
+                    AddGlass(Model("wall_window_broken"), "glass_window_broken", item.Broken.transform);
+                    for (int i = 0; i < 6 && !Model("wall_window_broken"); i++)
                         Look.Box("Shard", item.Broken.transform, new Vector3(i * 0.12f - 0.3f, Sill + 0.03f, 0),
                             new Vector3(0.08f, 0.06f + i % 3 * 0.05f, 0.02f), shard, Layers.Glass, "Glass", collides: false);
                     // Lets the empty frame be looked at and used, without being in the way.
@@ -355,22 +447,32 @@ namespace WhileYouWereOut.Play
 
                 case EntityKind.Camera:
                     var camera = _house.Cameras[info.Index];
-                    root.transform.localPosition = camera.Position.ToUnity();
-                    root.transform.localRotation = Quaternion.LookRotation((camera.LookAt - camera.Position).ToUnity());
-                    float s = camera.Smashable ? 1 : 1.5f; // the front door one is built like a tank
-                    item.Whole = new GameObject("Working");
-                    item.Whole.transform.SetParent(root.transform, false);
-                    Look.Box("Housing", item.Whole.transform, new Vector3(0, 0, -0.12f), new Vector3(0.12f, 0.12f, 0.24f) * s, new Color(0.75f, 0.72f, 0.62f), Layers.Touchable);
-                    Look.Box("Light", item.Whole.transform, new Vector3(0.04f * s, 0.05f * s, 0.005f * s), Vector3.one * 0.02f, Color.red, 0, "Glow", false);
-                    item.Broken = new GameObject("Smashed");
-                    item.Broken.transform.SetParent(root.transform, false);
-                    var stub = Look.Box("Stub", item.Broken.transform, new Vector3(0, -0.06f, -0.14f), new Vector3(0.1f, 0.08f, 0.14f), new Color(0.3f, 0.28f, 0.25f), Layers.Touchable);
-                    stub.transform.localRotation = Quaternion.Euler(50, 25, 0);
+                    root.transform.SetLocalPositionAndRotation(camera.Mount.ToUnity(), Quaternion.Euler(0, camera.MountYaw, 0));
+                    item.Whole = CameraBody(camera, camera.Model, "camera_indoor_head", root.transform);
+                    item.Broken = CameraBody(camera, camera.Model + "_broken", "camera_indoor_head_broken", root.transform);
                     break;
             }
 
             if (info.Kind == EntityKind.Loot) item.Colliders = root.GetComponentsInChildren<Collider>().Where(c => c.enabled).ToArray();
             return item;
+        }
+
+        static GameObject CameraBody(CameraDef camera, string model, string headName, Transform root)
+        {
+            var body = new GameObject(model);
+            body.transform.SetParent(root, false);
+            if (AddProp(model, body.transform, Layers.Touchable) is GameObject prop)
+            {
+                var head = prop.transform.Find(headName);
+                if (head) head.rotation = Quaternion.LookRotation((camera.LookAt - camera.Position).ToUnity());
+                // Roomy enough to hit wherever the head is turned.
+                var box = prop.GetComponent<BoxCollider>();
+                box.center = new Vector3(0, 0, 0.2f);
+                box.size = new Vector3(0.36f, 0.36f, 0.4f);
+            }
+            else if (!model.EndsWith("_broken"))
+                Look.Box("Housing", body.transform, Vector3.forward * 0.15f, new Vector3(0.12f, 0.12f, 0.3f), FurnitureColor, Layers.Touchable);
+            return body;
         }
 
         void Place(Transform t, Edge edge)
@@ -399,10 +501,14 @@ namespace WhileYouWereOut.Play
                     Robber.Show(state);
                     break;
                 case EntityKind.Loot:
+                    var def = _house.Loot[item.Info.Index];
+                    if (def.InVault && _vaultDoor) _hinges[_vaultDoor] = Quaternion.Euler(0, state.State == LootState.Loose ? 0 : 105, 0);
                     bool visible = state.State == LootState.Loose || state.State == LootState.Held;
                     if (item.Body.gameObject.activeSelf != visible) item.Body.gameObject.SetActive(visible);
                     if (!visible) break;
-                    item.Body.SetLocalPositionAndRotation(state.Position.ToUnity(), Quaternion.Euler(0, state.Yaw, 0));
+                    // A painting that's been put down lies on its back.
+                    bool flat = def.OnWall && state.State == LootState.Loose && state.Position != def.Position;
+                    item.Body.SetLocalPositionAndRotation(state.Position.ToUnity(), Quaternion.Euler(flat ? -90 : 0, state.Yaw, 0));
                     foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
                     break;
                 case EntityKind.Door:
@@ -467,12 +573,22 @@ namespace WhileYouWereOut.Play
             _rightLeg = Limb(new Vector3(0.11f, 0.82f, 0), 0.82f, 0.17f, black);
             _leftArm = Limb(new Vector3(-0.28f, 1.4f, 0), 0.62f, 0.12f, stripe);
             _rightArm = Limb(new Vector3(0.28f, 1.4f, 0), 0.62f, 0.12f, stripe);
-            Part(_rightArm, new Vector3(0, -0.62f, 0.2f), new Vector3(0.04f, 0.04f, 0.6f), new Color(0.5f, 0.12f, 0.1f));
+            AddCrowbar(_rightArm, new Vector3(0, -0.6f, 0.03f), Quaternion.Euler(80, 0, 0));
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(_head, false);
             _light.transform.localPosition = new Vector3(0, 0.15f, 0.2f);
             Flashlight(_light);
             gameObject.SetActive(false);
+        }
+
+        public static void AddCrowbar(Transform hand, Vector3 at, Quaternion rotation)
+        {
+            var model = ModelSet.Current.Find("crowbar");
+            var crowbar = model
+                ? Instantiate(model, hand)
+                : Look.Box("Crowbar", hand, Vector3.zero, new Vector3(0.03f, 0.6f, 0.03f), Color.red, Layers.Robber, collides: false);
+            crowbar.transform.SetLocalPositionAndRotation(at, rotation);
+            foreach (var part in crowbar.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
         }
 
         public static void Flashlight(Light light)

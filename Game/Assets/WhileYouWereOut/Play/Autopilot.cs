@@ -82,7 +82,7 @@ namespace WhileYouWereOut.Play
             yield return Swing();
             Check(Job.StateOf(EntityKind.Camera, 2) == 1, "Couldn't smash the hall camera");
             yield return WalkTo(12.2f, 11.3f);
-            yield return LookAt(new Vector3(12.35f, 0.6f, 11.88f));
+            yield return LookAt(new Vector3(12.35f, 0.7f, 11.87f));
             _input.UseHeld = true;
             yield return new WaitForSeconds(1.2f);
             yield return Shoot("05-vault");
@@ -101,8 +101,8 @@ namespace WhileYouWereOut.Play
             yield return Swing();
             Check(Job.StateOf(EntityKind.Camera, 1) == 1, "Couldn't smash the living room camera");
             yield return WalkTo(7f, 6.5f);
-            yield return WalkTo(5.2f, 6.6f);
-            yield return LookAt(new Vector3(5.2f, 0.75f, 7.6f));
+            yield return WalkTo(5.3f, 6.75f);
+            yield return LookAt(new Vector3(5.3f, 0.75f, 7.6f));
             yield return Use();
             Check(Job.Held == 0, "Couldn't take the TV");
             yield return Shoot("06-tv");

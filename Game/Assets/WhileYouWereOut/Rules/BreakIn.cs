@@ -74,15 +74,15 @@ namespace WhileYouWereOut.Rules
 
             var infos = new List<EntityInfo>();
             var states = new List<EntityState>();
-            void Add(EntityKind kind, int index, Vector3 position)
+            void Add(EntityKind kind, int index, Vector3 position, float yaw = 0)
             {
                 _ids[(kind, index)] = infos.Count;
                 infos.Add(new EntityInfo(kind, index));
-                states.Add(new EntityState { Position = position });
+                states.Add(new EntityState { Position = position, Yaw = yaw });
             }
 
             Add(EntityKind.Robber, 0, house.Start);
-            for (int i = 0; i < house.Loot.Count; i++) Add(EntityKind.Loot, i, house.Loot[i].Position);
+            for (int i = 0; i < house.Loot.Count; i++) Add(EntityKind.Loot, i, house.Loot[i].Position, house.Loot[i].Yaw);
             for (int i = 0; i < Doors.Count; i++) Add(EntityKind.Door, i, Doors[i].Center + Vector3.UnitY);
             for (int i = 0; i < Windows.Count; i++) Add(EntityKind.Window, i, Windows[i].Center + Vector3.UnitY * 1.5f);
             for (int i = 0; i < house.Plates.Count; i++) Add(EntityKind.Plate, i, house.Plates[i].Center);

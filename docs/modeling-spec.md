@@ -116,6 +116,20 @@ These are guides, not hard limits. Building pieces matter most, because a tower 
 Color everything from one shared palette image instead of giving each model its own textures. It
 keeps the style consistent and lets big houses run fast.
 
+## Materials
+
+Unity matches materials by name when a model in `Game/Assets/Models/` is imported, and puts every model
+on the same shared set. Use these names and nothing needs setting up by hand:
+
+| Name | For |
+| --- | --- |
+| `palette` | Everything colored from the palette image |
+| `palette_glass` | See-through glass |
+| `screen` | Alarm panel, monitor and TV screens |
+| `canvas` | Painting art |
+
+To change the palette, replace `palette.png` in that folder. Screens and canvases stay separate objects.
+
 ## Exporting
 
 - FBX, one file per piece. Include its moving parts; put the broken version in its own file.

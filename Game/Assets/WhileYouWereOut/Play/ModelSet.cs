@@ -1,20 +1,18 @@
+using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>The models the house is built from. Any left empty are shown as plain boxes.</summary>
+    /// <summary>The models the house is built from. Anything missing is shown as a plain box.</summary>
     [NoAutoStaticsCleanup] // an asset, safe to keep between runs
     [CreateAssetMenu(menuName = "While You Were Out/Model Set")]
     public sealed class ModelSet : ScriptableObject
     {
-        public GameObject floor;
-        public GameObject wall;
-        public GameObject post;
-        public GameObject doorway; // holds its door as a child named door_plain
-        public GameObject window; // holds its pane as a child named glass_window
-        public GameObject windowBroken; // holds its shards as a child named glass_window_broken
-        public GameObject roof;
+        public List<GameObject> All = new List<GameObject>();
+
+        /// <summary>The model with this file name, or null if it hasn't been made yet.</summary>
+        public GameObject Find(string model) => All.Find(m => m && m.name == model);
 
         static ModelSet _current;
 

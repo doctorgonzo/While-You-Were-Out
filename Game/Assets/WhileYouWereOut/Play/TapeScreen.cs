@@ -21,7 +21,8 @@ namespace WhileYouWereOut.Play
         List<LogLine> _log;
         List<LootDef> _stolen;
         string _headline;
-        Camera _camera;
+        Camera _camera, _eyes;
+        Transform _monitorScreen;
         RenderTexture _raw, _picture;
         Material _cctv;
         Texture2D[] _activity;
@@ -62,6 +63,7 @@ namespace WhileYouWereOut.Play
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
             _activity = _tapes.Select(DrawActivity).ToArray();
+            BuildMonitor();
 
             // Start on the camera that saw the most, just before anything happens.
             int best = 0;
@@ -69,6 +71,43 @@ namespace WhileYouWereOut.Play
                 if (Sightings(i) > Sightings(best)) best = i;
             Select(best);
             Seek(FirstSighting(0) - 1);
+        }
+
+        /// <summary>The owner's monitor, set up far below the house, with the picture on its screen.</summary>
+        void BuildMonitor()
+        {
+            _eyes = new GameObject("Owner's eyes").AddComponent<Camera>();
+            _eyes.transform.SetParent(transform, false);
+            _eyes.gameObject.AddComponent<AudioListener>();
+            _eyes.fieldOfView = 30;
+            _eyes.nearClipPlane = 0.1f;
+            _eyes.farClipPlane = 3;
+            _eyes.clearFlags = CameraClearFlags.SolidColor;
+            _eyes.backgroundColor = Background;
+
+            var model = ModelSet.Current.Find("monitor_crt");
+            if (!model) return;
+            var monitor = Instantiate(model, transform);
+            monitor.transform.localPosition = Vector3.down * 300;
+            _monitorScreen = monitor.transform.Find("monitor_crt_screen");
+            _monitorScreen.GetComponent<Renderer>().sharedMaterial =
+                new Material(Resources.Load<Material>("Prototype/Picture")) { mainTexture = _picture };
+            var lamp = new GameObject("Desk lamp").AddComponent<Light>();
+            lamp.transform.SetParent(monitor.transform, false);
+            lamp.transform.localPosition = new Vector3(0.9f, 1.1f, 1.2f);
+            lamp.color = new Color(1f, 0.85f, 0.65f);
+            lamp.intensity = 2.2f;
+            lamp.range = 5;
+        }
+
+        /// <summary>Stands the owner so the monitor's screen lands exactly on the picture area.</summary>
+        void LineUpMonitor()
+        {
+            if (!_monitorScreen) return;
+            float distance = 720 / Scale / (2 * Mathf.Tan(_eyes.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            var rotation = Quaternion.Euler(0, 180, 0);
+            var aside = rotation * new Vector3(Gui.Width / 2 - Picture.center.x, Picture.center.y - 360, 0) / Scale;
+            _eyes.transform.SetPositionAndRotation(_monitorScreen.position + Vector3.forward * distance + aside, rotation);
         }
 
         int Sightings(int tape) => _tapes[tape].Frames.Count(f => f.SawRobber);
@@ -144,6 +183,7 @@ namespace WhileYouWereOut.Play
             for (int i = _shown + 1; i <= target; i++)
                 foreach (var seen in frames[i].Seen)
                     _view.Show(seen.Entity, seen.State);
+            _view.ShowLog(_log, _time);
             _shown = target;
             _view.Robber.gameObject.SetActive(frames[target].SawRobber);
             if (jumped) _view.Settle();
@@ -159,6 +199,7 @@ namespace WhileYouWereOut.Play
                 if (_time >= length) Playing = false;
             }
             Show();
+            LineUpMonitor();
             _cctv.SetFloat("_Static", _tapes[_tape].Frames[_shown].Signal ? 0 : 1);
             _cctv.SetFloat("_Clock", Time.unscaledTime);
             Graphics.Blit(_raw, _picture, _cctv);
@@ -195,14 +236,16 @@ namespace WhileYouWereOut.Play
                 if (TabAt(i).Contains(p)) Select(i);
         }
 
-        static Rect Picture => new Rect(30, 80, 680, 510);
-        static Rect TabAt(int i) => new Rect(Picture.x + i * 172, 40, 166, 30);
+        const float Scale = 1355; // screen units per meter of monitor
+        static readonly Color Background = new Color(0.07f, 0.07f, 0.08f);
+        static readonly Rect Picture = new Rect(375 - 0.2f * Scale, 262 - 0.155f * Scale, 0.4f * Scale, 0.31f * Scale);
+        static Rect TabAt(int i) => new Rect(Picture.x + i * Picture.width / 3, 612, Picture.width / 3 - 6, 30);
 
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
             Gui.Begin();
-            Gui.Fill(new Rect(0, 0, Gui.Width, 720), new Color(0.07f, 0.07f, 0.08f));
+            Gui.Fill(new Rect(0, 566, 750, 160), Background); // the desk, where the buttons are
             var tape = _tapes[_tape];
 
             for (int i = 0; i < _tapes.Count; i++)
@@ -212,19 +255,19 @@ namespace WhileYouWereOut.Play
                 Gui.Text(tab, $"{i + 1}  {_tapes[i].Name}", 16, i == _tape ? Color.white : Gui.Dim, TextAnchor.MiddleCenter, true);
             }
 
-            GUI.DrawTexture(Picture, _picture);
+            if (!_monitorScreen) GUI.DrawTexture(Picture, _picture);
             if (!tape.Frames[_shown].Signal) Gui.Text(Picture, "NO SIGNAL", 44, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(Picture.x + 14, Picture.y + 10, 400, 30), tape.Name.ToUpperInvariant(), 20, Gui.Ink, bold: true);
             Gui.Text(new Rect(Picture.xMax - 214, Picture.y + 10, 200, 30), BreakIn.Clock(_time), 20, Gui.Ink, TextAnchor.UpperRight, true);
 
-            _bar = new Rect(Picture.x, Picture.yMax + 12, Picture.width, 20);
+            _bar = new Rect(Picture.x, 582, Picture.width, 20);
             GUI.DrawTexture(_bar, _activity[_tape]);
             float length = Mathf.Max(0.01f, tape.Length);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
-            Gui.Text(new Rect(_bar.x, _bar.yMax + 10, 700, 24),
+            Gui.Text(new Rect(_bar.x, 654, 700, 24),
                 "1-3 camera    Space play    Arrows skip    N next sighting    Shift fast", 15, Gui.Dim);
 
-            float x = Picture.xMax + 36, w = Gui.Width - x - 24, y = 40;
+            float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
             y += 36;
             Gui.Text(new Rect(x, y, w, 26), _headline, 17, Gui.Accent);

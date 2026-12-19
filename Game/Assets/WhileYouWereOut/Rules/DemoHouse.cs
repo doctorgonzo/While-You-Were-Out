@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 
 namespace WhileYouWereOut.Rules
@@ -48,37 +49,41 @@ namespace WhileYouWereOut.Rules
             Row(h, 7, 10, 13);
             Row(h, 10, 10, 13);
 
-            Furnish(h, "Sofa", 5.5f, 5.2f, 2f, 0.8f, 0.8f);
-            Furnish(h, "TV stand", 5.5f, 7.6f, 1.7f, 0.5f, 0.45f);
-            Furnish(h, "Bed", 12f, 5.1f, 1.4f, 0.5f, 2f);
-            Furnish(h, "Dresser", 10.7f, 6.65f, 0.8f, 0.9f, 0.4f);
-            Furnish(h, "Desk", 4.3f, 12.5f, 1.6f, 0.75f, 0.6f);
-            Furnish(h, "Shelves", 12.6f, 8.5f, 0.5f, 1.8f, 1.8f);
-            Furnish(h, "Vault", 12.35f, 12.35f, 0.9f, 1.2f, 0.9f);
+            // Furniture and loot face +Z at yaw 0, and turn clockwise seen from above.
+            Furnish(h, "Couch", "couch", 5.5f, 4.9f, 0, 2f, 0.86f, 0.9f);
+            Furnish(h, "Armchair", "armchair", 3.75f, 6.35f, 90, 0.9f, 0.86f, 0.9f);
+            Furnish(h, "Coffee table", "coffee_table", 5.5f, 5.95f, 0, 1.1f, 0.42f, 0.6f);
+            Furnish(h, "TV stand", "tv_stand", 5.5f, 7.65f, 180, 1f, 0.5f, 0.44f);
+            Furnish(h, "Lamp", "floor_lamp", 3.4f, 7.5f, 0, 0.42f, 1.7f, 0.42f);
+            Furnish(h, "Bed", "bed", 12.15f, 5.82f, 180, 1.44f, 1.05f, 2.1f);
+            Furnish(h, "Dresser", "dresser", 10.7f, 6.63f, 180, 1f, 0.85f, 0.5f);
+            Furnish(h, "Desk", "dining_table", 4.2f, 12.48f, 180, 1.2f, 0.75f, 0.8f);
+            Furnish(h, "Chair", "dining_chair", 4.2f, 11.85f, 0, 0.44f, 0.92f, 0.44f);
+            Furnish(h, "Bookshelf", "bookshelf", 12.71f, 8f, 270, 0.9f, 1.8f, 0.34f);
+            Furnish(h, "Bookshelf", "bookshelf", 12.71f, 9f, 270, 0.9f, 1.8f, 0.34f);
+            Furnish(h, "Vault", "vault", 12.4f, 12.47f, 180, 0.9f, 1.3f, 0.8f);
 
-            Put(h, "TV", LootSize.Big, 600, 5.2f, 0.5f, 7.6f, 0.6f, 0.5f, 0.4f);
-            Put(h, "VCR", LootSize.Medium, 250, 6f, 0.5f, 7.6f, 0.42f, 0.1f, 0.3f);
-            Put(h, "Stereo", LootSize.Medium, 300, 4.1f, 0.75f, 12.5f, 0.45f, 0.2f, 0.3f);
-            Put(h, "Watch", LootSize.Small, 150, 4.8f, 0.75f, 12.4f, 0.12f, 0.05f, 0.12f);
-            Put(h, "Painting", LootSize.Big, 800, 7.8f, 0f, 11f, 0.08f, 0.7f, 1f);
-            Put(h, "Jewelry box", LootSize.Small, 400, 10.7f, 0.9f, 6.65f, 0.2f, 0.12f, 0.15f);
-            Put(h, "Vault cash", LootSize.Small, 2000, 12.35f, 0.3f, 11.88f, 0.6f, 0.6f, 0.06f, hold: 2.5f);
+            Put(h, "TV", "tv_crt", LootSize.Big, 600, 5.3f, 0.5f, 7.6f, 180, 0.6f, 0.5f, 0.5f);
+            Put(h, "VCR", "vcr", LootSize.Medium, 250, 5.82f, 0.5f, 7.62f, 180, 0.43f, 0.09f, 0.3f);
+            Put(h, "Boombox", "boombox", LootSize.Medium, 300, 4.35f, 0.75f, 12.5f, 180, 0.48f, 0.33f, 0.15f);
+            Put(h, "Watch", "watch", LootSize.Small, 150, 3.85f, 0.75f, 12.35f, 30, 0.05f, 0.02f, 0.2f);
+            Put(h, "Painting", "painting_large", LootSize.Big, 800, 7.9f, 1.5f, 11f, 270, 1f, 0.7f, 0.05f).OnWall = true;
+            Put(h, "Jewelry box", "jewelry_box", LootSize.Small, 400, 10.7f, 0.85f, 6.6f, 180, 0.18f, 0.09f, 0.12f);
+            var cash = Put(h, "Vault cash", null, LootSize.Small, 2000, 12.4f, 0.21f, 11.84f, 180, 0.7f, 0.96f, 0.06f);
+            cash.HoldSeconds = 2.5f;
+            cash.InVault = true;
 
+            // The front door camera is fixed; the others turn on a joint just off the wall.
             h.Cameras.Add(new CameraDef
             {
-                Name = "Front door", Smashable = false, FieldOfView = 85,
-                Position = new Vector3(8.5f, 2.6f, 2.75f), LookAt = new Vector3(8f, 0.4f, -2.5f),
+                Name = "Front door", Model = "camera_front_door", Smashable = false, FieldOfView = 85,
+                Mount = new Vector3(8.5f, 2.5f, 2.9f), MountYaw = 180,
+                Position = new Vector3(8.5f, 2.5f, 2.38f), LookAt = new Vector3(8f, 0.4f, -2.5f),
             });
-            h.Cameras.Add(new CameraDef
-            {
-                Name = "Living room", Smashable = true,
-                Position = new Vector3(7.75f, 2.5f, 3.25f), LookAt = new Vector3(5.2f, 0.8f, 6.8f),
-            });
-            h.Cameras.Add(new CameraDef
-            {
-                Name = "Hall", Smashable = true, FieldOfView = 55,
-                Position = new Vector3(9f, 2.5f, 12.75f), LookAt = new Vector3(9f, 0.9f, 5f),
-            });
+            Camera(h, "Living room", 75, new Vector3(7.5f, 2.45f, 3.1f), 0, new Vector3(5.2f, 0.8f, 6.8f));
+            Camera(h, "Hall", 55, new Vector3(9f, 2.45f, 12.9f), 180, new Vector3(9f, 0.9f, 5f));
+
+            h.AlarmPanel = new Vector3(9.55f, 1.5f, 3.1f);
 
             h.Lights.Add(new Vector3(5.5f, 2.4f, 5.5f));
             h.Lights.Add(new Vector3(9f, 2.4f, 6.5f));
@@ -111,15 +116,33 @@ namespace WhileYouWereOut.Rules
             return EdgeKind.Wall;
         }
 
-        static void Furnish(HouseLayout h, string name, float x, float z, float w, float height, float d) =>
-            h.Furniture.Add(new FurnitureDef { Name = name, Position = new Vector3(x, 0, z), Box = new Vector3(w, height, d) });
-
-        static void Put(HouseLayout h, string name, LootSize size, int value,
-            float x, float y, float z, float w, float height, float d, float hold = 0) =>
-            h.Loot.Add(new LootDef
+        static void Furnish(HouseLayout h, string name, string model, float x, float z, float yaw, float w, float height, float d) =>
+            h.Furniture.Add(new FurnitureDef
             {
-                Name = name, Size = size, Value = value, HoldSeconds = hold,
-                Position = new Vector3(x, y, z), Box = new Vector3(w, height, d),
+                Name = name, Model = model, Position = new Vector3(x, 0, z), Yaw = yaw, Box = new Vector3(w, height, d),
             });
+
+        static LootDef Put(HouseLayout h, string name, string model, LootSize size, int value,
+            float x, float y, float z, float yaw, float w, float height, float d)
+        {
+            var loot = new LootDef
+            {
+                Name = name, Model = model, Size = size, Value = value,
+                Position = new Vector3(x, y, z), Yaw = yaw, Box = new Vector3(w, height, d),
+            };
+            h.Loot.Add(loot);
+            return loot;
+        }
+
+        static void Camera(HouseLayout h, string name, float view, Vector3 mount, float yaw, Vector3 lookAt)
+        {
+            const float joint = 0.12f, lens = 0.24f; // out from the wall, then out along the head
+            var head = mount + new Vector3(MathF.Sin(yaw * MathF.PI / 180), 0, MathF.Cos(yaw * MathF.PI / 180)) * joint;
+            h.Cameras.Add(new CameraDef
+            {
+                Name = name, Model = "camera_indoor", Smashable = true, FieldOfView = view, Mount = mount, MountYaw = yaw,
+                Position = head + Vector3.Normalize(lookAt - head) * lens, LookAt = lookAt,
+            });
+        }
     }
 }

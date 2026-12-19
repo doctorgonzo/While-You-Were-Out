@@ -46,23 +46,31 @@ namespace WhileYouWereOut.Rules
         public string Name;
         public LootSize Size;
         public int Value;
-        public Vector3 Position; // bottom center
-        public Vector3 Box;
+        public string Model;
+        public Vector3 Position; // bottom center, or center of the back for things on a wall
+        public float Yaw; // which way its front faces
+        public Vector3 Box; // stands in until there's a model
         public float HoldSeconds; // how long it takes to grab
+        public bool OnWall;
+        public bool InVault; // out of sight until the vault is opened
     }
 
     public sealed class CameraDef
     {
         public string Name;
-        public Vector3 Position, LookAt;
+        public string Model;
+        public Vector3 Position, LookAt; // where the picture is taken from, and what it's aimed at
+        public Vector3 Mount; // where it's fixed to the wall
+        public float MountYaw;
         public bool Smashable;
         public float FieldOfView = 75;
     }
 
     public sealed class FurnitureDef
     {
-        public string Name;
+        public string Name, Model;
         public Vector3 Position; // bottom center
+        public float Yaw;
         public Vector3 Box;
     }
 
@@ -81,7 +89,8 @@ namespace WhileYouWereOut.Rules
         public readonly List<FurnitureDef> Furniture = new List<FurnitureDef>();
         public readonly List<Vector3> Lights = new List<Vector3>();
         public int MinX, MinZ, MaxX, MaxZ;
-        public Vector3 Van, Start;
+        public Vector3 Van, Start, AlarmPanel;
+        public float AlarmPanelYaw;
 
         public bool IsInside(Vector3 p) => p.X > MinX && p.X < MaxX && p.Z > MinZ && p.Z < MaxZ;
     }

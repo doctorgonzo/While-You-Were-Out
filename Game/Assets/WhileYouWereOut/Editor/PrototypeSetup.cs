@@ -50,18 +50,8 @@ namespace WhileYouWereOut.Editor
                 m.SetColor("_EmissionColor", Color.white);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;
             });
-            MakeMaterial("Glass", m =>
-            {
-                m.SetFloat("_Surface", 1);
-                m.SetFloat("_Blend", 0);
-                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                m.SetFloat("_ZWrite", 0);
-                m.SetFloat("_Smoothness", 0.8f);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)RenderQueue.Transparent;
-            });
+            MakeMaterial("Glass", ModelImport.MakeTransparent);
+            MakeMaterial("Picture", m => m.SetColor("_BaseColor", Color.white), "Universal Render Pipeline/Unlit");
 
             const string modelsPath = Root + "Resources/Prototype/Models.asset";
             var models = AssetDatabase.LoadAssetAtPath<ModelSet>(modelsPath);
@@ -70,13 +60,7 @@ namespace WhileYouWereOut.Editor
                 models = ScriptableObject.CreateInstance<ModelSet>();
                 AssetDatabase.CreateAsset(models, modelsPath);
             }
-            models.floor = Find("floor_plain");
-            models.wall = Find("wall_plain");
-            models.post = Find("post_corner");
-            models.doorway = Find("doorway_plain");
-            models.window = Find("wall_window");
-            models.windowBroken = Find("wall_window_broken");
-            models.roof = Find("roof_flat");
+            models.All = ModelImport.SetUp();
             EditorUtility.SetDirty(models);
             AssetDatabase.SaveAssetIfDirty(models);
 
@@ -90,22 +74,11 @@ namespace WhileYouWereOut.Editor
             EditorSceneManager.CloseScene(scene, true);
         }
 
-        static GameObject Find(string name)
-        {
-            foreach (var guid in AssetDatabase.FindAssets(name + " t:Model"))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (System.IO.Path.GetFileNameWithoutExtension(path) == name)
-                    return AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            }
-            return null;
-        }
-
-        static void MakeMaterial(string name, System.Action<Material> set)
+        static void MakeMaterial(string name, System.Action<Material> set, string shader = "Universal Render Pipeline/Lit")
         {
             string path = Root + "Resources/Prototype/" + name + ".mat";
             if (AssetDatabase.LoadAssetAtPath<Material>(path)) return;
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            var material = new Material(Shader.Find(shader));
             set(material);
             AssetDatabase.CreateAsset(material, path);
         }

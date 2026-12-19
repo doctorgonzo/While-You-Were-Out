@@ -108,9 +108,7 @@ namespace WhileYouWereOut.Play
             }
             _rightHand = Hand(0.24f);
             _leftHand = Hand(-0.24f);
-            var crowbar = new Color(0.5f, 0.12f, 0.1f);
-            Look.Box("Crowbar", _rightHand, new Vector3(0, 0.2f, 0.03f), new Vector3(0.025f, 0.5f, 0.025f), crowbar, Layers.Robber, collides: false);
-            Look.Box("Hook", _rightHand, new Vector3(0, 0.44f, 0.065f), new Vector3(0.025f, 0.025f, 0.09f), crowbar, Layers.Robber, collides: false);
+            RobberBody.AddCrowbar(_rightHand, new Vector3(0, 0.01f, 0.03f), Quaternion.Euler(48, -14, 0));
         }
 
         void Update()
