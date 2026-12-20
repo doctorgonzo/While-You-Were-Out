@@ -1733,6 +1733,16 @@ namespace WhileYouWereOut.Play
             _otherTime = TapeDeck.Interval;
         }
 
+        /// <summary>The break-in it was made from, for telling what's what.</summary>
+        public BreakIn Plan => _ids;
+
+        /// <summary>Somebody partway between two places, for slow motion.</summary>
+        public void ShowPerson(int id, EntityState state, float time)
+        {
+            if (id == 0) Robber.Show(state, time);
+            else ShowOther(id, state, time);
+        }
+
         public void Show(EntityState[] states)
         {
             for (int id = 0; id < states.Length; id++) Show(id, states[id]);

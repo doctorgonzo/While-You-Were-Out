@@ -59,13 +59,18 @@ namespace WhileYouWereOut.Play
             if (Writing) return;
             foreach (var (tape, y) in Shown())
             {
-                Add(Left + 710, y + 4, 80, "Take it", () => (Taken, Done) = (tape, true));
-                Add(Left + 796, y + 4, 80, "Label it", () =>
+                Add(Left + 710, y + 4, 66, "Take it", () => (Taken, Done) = (tape, true));
+                Add(Left + 780, y + 4, 60, tape.kept ? "Kept" : "Keep", () => Ask(async () =>
+                {
+                    await Home.KeepTape(tape.id, tape.label, !tape.kept);
+                    await Look();
+                }));
+                Add(Left + 844, y + 4, 70, "Label it", () =>
                 {
                     _writingOn = tape.id;
                     Write(tape.label, text => Change(tape, text, false));
                 });
-                Add(Left + 882, y + 4, 118, _sure == tape.id ? "Really?" : "Throw it out", () =>
+                Add(Left + 918, y + 4, 82, _sure == tape.id ? "Really?" : "Bin it", () =>
                 {
                     if (_sure == tape.id) Change(tape, tape.label, true);
                     _sure = _sure == tape.id ? 0 : tape.id;
@@ -86,6 +91,7 @@ namespace WhileYouWereOut.Play
                 // The stamp's printed on. The rest is up to them.
                 Gui.Print(new Rect(Left + 20, y + 4, 210, RowHeight - 12), Stamp(tape.at), 14, TextAnchor.MiddleLeft);
                 Gui.Print(new Rect(Left + 240, y + 4, 380, RowHeight - 12), writing ? Typing : tape.label, 17, TextAnchor.MiddleLeft);
+                if (tape.kept) Gui.Fill(new Rect(Left + 3, y + 4, 4, RowHeight - 12), Gui.Accent);
                 if (!tape.seen) Gui.Text(new Rect(Left + 634, y, 60, RowHeight - 4), "NEW", 15, Gui.Accent, TextAnchor.MiddleCenter, true);
             }
             if (_tapes.Count > Rows) Gui.Text(new Rect(Left + 140, 656, 600, 26), $"{_tapes.Count} tapes. Scroll for the rest", 15, Gui.Dim, TextAnchor.MiddleLeft);

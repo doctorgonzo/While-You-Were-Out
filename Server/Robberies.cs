@@ -47,7 +47,7 @@ public sealed class Robberies : BackgroundService
 
     public sealed record Report(int Number, string? Text);
     public sealed record AtHome(bool Home);
-    public sealed record Relabel(string? Label, bool Binned);
+    public sealed record Relabel(string? Label, bool Binned, bool? Kept = null);
 
     readonly Database _database;
     readonly Accounts _accounts;
@@ -504,23 +504,23 @@ public sealed class Robberies : BackgroundService
     IResult List(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var tapes = _database.Run("SELECT id, at, seen, label, hour FROM robberies WHERE owner = $owner AND NOT binned ORDER BY id DESC LIMIT 60", command =>
+        var tapes = _database.Run("SELECT id, at, seen, label, hour, kept FROM robberies WHERE owner = $owner AND NOT binned AND (kept OR id IN (SELECT id FROM robberies WHERE owner = $owner AND NOT binned ORDER BY id DESC LIMIT 60)) ORDER BY id DESC", command =>
         {
             using var row = command.ExecuteReader();
             var found = new List<object>();
-            while (row.Read()) found.Add(new { id = row.GetInt64(0), at = row.GetInt64(1), seen = row.GetBoolean(2), label = row.GetString(3), hour = row.GetFloat(4) });
+            while (row.Read()) found.Add(new { id = row.GetInt64(0), at = row.GetInt64(1), seen = row.GetBoolean(2), label = row.GetString(3), hour = row.GetFloat(4), kept = row.GetBoolean(5) });
             return found;
         }, ("$owner", who.Id));
         return Results.Ok(new { tapes });
     }
 
-    /// <summary>Writes on a tape, or throws it out. What was on it still counts for the cork board.</summary>
+    /// <summary>Writes on a tape, keeps it for good, or throws it out. What was on it still counts for the cork board.</summary>
     IResult Label(HttpRequest request, long id, Relabel given)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         string label = Grudges.Tidy(given.Label ?? "");
-        int found = _database.Run("UPDATE robberies SET label = $label, binned = $binned WHERE id = $id AND owner = $owner", c => c.ExecuteNonQuery(),
-            ("$label", label), ("$binned", given.Binned), ("$id", id), ("$owner", who.Id));
+        int found = _database.Run("UPDATE robberies SET label = $label, binned = $binned, kept = COALESCE($kept, kept) WHERE id = $id AND owner = $owner", c => c.ExecuteNonQuery(),
+            ("$label", label), ("$binned", given.Binned), ("$kept", (object?)given.Kept ?? DBNull.Value), ("$id", id), ("$owner", who.Id));
         return found == 0 ? Results.BadRequest("There's no such tape.") : Results.Ok(new { label });
     }
 

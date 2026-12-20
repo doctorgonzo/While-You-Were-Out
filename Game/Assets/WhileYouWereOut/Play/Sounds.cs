@@ -134,6 +134,24 @@ namespace WhileYouWereOut.Play
             Object.Destroy(source.gameObject, delay + clip.length + 0.1f);
         }
 
+        /// <summary>Nothing much above this many hertz gets through the microphone on a security camera.</summary>
+        public const float MuffledAbove = 2400;
+
+        /// <summary>Plays a sound the way a security camera would hear it.</summary>
+        public static void PlayMuffled(string name, float volume)
+        {
+            if (!(Clip(name) is AudioClip clip)) return;
+            var source = new GameObject("Sound " + name).AddComponent<AudioSource>();
+            source.clip = clip;
+            source.volume = Level(name) * volume;
+            source.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = MuffledAbove;
+            source.Play();
+            Object.Destroy(source.gameObject, clip.length + 0.1f);
+        }
+
+        /// <summary>A sound itself, and how loud it's meant to be before the player's had a say.</summary>
+        public static (AudioClip clip, float loud) Take(string name) => (Clip(name), Loud(name));
+
         /// <summary>A loop heard the same everywhere, silent until its volume is turned up.</summary>
         public static AudioSource FlatLoop(string name, Transform parent)
         {

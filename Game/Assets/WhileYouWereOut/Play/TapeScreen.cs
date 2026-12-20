@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     /// What the owner comes home to: the tapes, the alarm log, and a list of what's gone. It is given
     /// only the tapes and the log, never the full recording.
     /// </summary>
-    public sealed class TapeScreen : MonoBehaviour
+    public sealed partial class TapeScreen : MonoBehaviour
     {
         const int PictureWidth = 800, PictureHeight = 600;
 
@@ -142,6 +142,8 @@ namespace WhileYouWereOut.Play
             _camera.farClipPlane = 40;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+            _states = (EntityState[])_before.Clone();
+            if (_live == null) _moments = FindMoments();
             _activity = _tapes.Select(DrawActivity).ToArray();
             BuildMonitor();
             _hiss = Sounds.FlatLoop("tape_hiss", transform);
@@ -228,6 +230,56 @@ namespace WhileYouWereOut.Play
             Show();
         }
 
+        // The parts worth watching
+
+        struct Moment
+        {
+            public float Time;
+            public int Tape, Worth;
+        }
+
+        const float LeadIn = 1.5f;
+        List<Moment> _moments = new List<Moment>();
+
+        /// <summary>Goes through every tape for traps going off, things breaking, and people ending up on the floor. If it's all quiet, it's whenever they're seen.</summary>
+        List<Moment> FindMoments()
+        {
+            var found = new List<Moment>();
+            for (int t = 0; t < _tapes.Count; t++)
+            {
+                var states = (EntityState[])_before.Clone();
+                var frames = _tapes[t].Frames;
+                for (int f = 0; f < frames.Count; f++)
+                {
+                    if (f > 0 && frames[f].SawRobber && !frames[f - 1].SawRobber) found.Add(new Moment { Time = frames[f].Time, Tape = t, Worth = 1 });
+                    foreach (var seen in frames[f].Seen)
+                    {
+                        int worth = HouseSounds.Worth(HouseSounds.OnTape(_view.Plan, _view.Plan.Entities[seen.Entity], states[seen.Entity], seen.State));
+                        // It's better with somebody in the picture.
+                        if (worth > 0 && frames[f].Time > 0) found.Add(new Moment { Time = frames[f].Time, Tape = t, Worth = worth + (frames[f].SawRobber ? 2 : 0) });
+                        states[seen.Entity] = seen.State;
+                    }
+                }
+            }
+            if (found.Any(m => m.Worth > 3)) found.RemoveAll(m => m.Worth <= 3);
+            // The same thing from two cameras, or one trap after another, is one moment.
+            var kept = new List<Moment>();
+            foreach (var m in found.OrderByDescending(m => m.Worth).ThenBy(m => m.Time))
+                if (kept.All(k => Mathf.Abs(k.Time - m.Time) > 3)) kept.Add(m);
+            return kept.OrderBy(m => m.Time).ToList();
+        }
+
+        /// <summary>On to the next good part, on whichever camera saw it best. After the last one, it's the first again.</summary>
+        void GoToGoodPart()
+        {
+            if (_moments.Count == 0) return;
+            int next = _moments.FindIndex(m => m.Time > _time + LeadIn + 0.4f);
+            var m = _moments[Mathf.Max(0, next)];
+            if (m.Tape != _tape) Select(m.Tape);
+            Seek(m.Time - LeadIn);
+            Playing = true;
+        }
+
         /// <summary>The next time the burglar walks into shot, or the end.</summary>
         float FirstSighting(float after)
         {
@@ -252,7 +304,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Puts the house as this camera last saw it. Things it never saw move stay put.</summary>
-        void Show()
+        void Show(float moved = 0)
         {
             var frames = _tapes[_tape].Frames;
             int target = FrameAt(_time);
@@ -260,20 +312,103 @@ namespace WhileYouWereOut.Play
             if (target < _shown || _shown < 0)
             {
                 _view.Show(_before);
+                _before.CopyTo(_states, 0);
                 _shown = -1;
             }
+            // Slowed down, people move smoothly from one picture to the next. At any other speed it's as jerky as the camera was.
+            bool smooth = !jumped && moved > 0 && moved < Mathf.Max(Time.deltaTime, 0.001f) * 0.9f && target + 1 < frames.Count;
             for (int i = _shown + 1; i <= target; i++)
                 foreach (var seen in frames[i].Seen)
-                    _view.Show(seen.Entity, seen.State);
+                {
+                    if (!jumped) Hear(seen.Entity, _states[seen.Entity], seen.State);
+                    _states[seen.Entity] = seen.State;
+                    if (!smooth || !IsPerson(seen.Entity)) _view.Show(seen.Entity, seen.State);
+                }
+            if (smooth)
+                foreach (var seen in frames[target].Seen)
+                {
+                    if (!IsPerson(seen.Entity)) continue;
+                    var from = seen.State;
+                    float span = frames[target + 1].Time - frames[target].Time;
+                    foreach (var after in frames[target + 1].Seen)
+                    {
+                        var to = after.State;
+                        if (after.Entity != seen.Entity || span > 0.3f || System.Numerics.Vector3.Distance(from.Position, to.Position) > 1) continue;
+                        float part = Mathf.Clamp01((_time - frames[target].Time) / Mathf.Max(0.001f, span));
+                        from.Position = System.Numerics.Vector3.Lerp(from.Position, to.Position, part);
+                        from.Yaw = Mathf.LerpAngle(from.Yaw, to.Yaw, part);
+                        from.Pitch = Mathf.LerpAngle(from.Pitch, to.Pitch, part);
+                    }
+                    _view.ShowPerson(seen.Entity, from, moved);
+                }
             _view.ShowLog(_log, _time);
             _shown = target;
             _view.Robber.gameObject.SetActive(frames[target].SawRobber);
             if (jumped) _view.Settle();
         }
 
+        EntityState[] _states;
+        readonly Dictionary<int, float> _walked = new Dictionary<int, float>();
+
+        bool IsPerson(int id) => _view.Plan.Entities[id].Kind is EntityKind.Robber or EntityKind.Other;
+
+        /// <summary>What the camera's microphone made of something it saw.</summary>
+        void Hear(int id, EntityState before, EntityState now)
+        {
+            string sound = HouseSounds.OnTape(_view.Plan, _view.Plan.Entities[id], before, now);
+            if (sound == null && IsPerson(id))
+            {
+                const int quiet = (int)(RobberFlags.Absent | RobberFlags.Dead | RobberFlags.Down | RobberFlags.Airborne);
+                float step = System.Numerics.Vector3.Distance(before.Position, now.Position);
+                if (((before.State | now.State) & quiet) != 0 || step > 1) return;
+                _walked.TryGetValue(id, out float walked);
+                bool steps = (walked += step) > 0.8f;
+                _walked[id] = steps ? 0 : walked;
+                if (!steps) return;
+                sound = _house.IsInside(now.Position) ? "step_wood" : "step_path";
+            }
+            if (sound == null) return;
+            var at = IsPerson(id) ? now.Position.ToUnity() : _view.BodyOf(id).position;
+            float volume = 1 / (1 + Vector3.Distance(at, _camera.transform.position) / 5);
+            if (sound.StartsWith("step_")) volume *= (now.State & (int)RobberFlags.Crouched) != 0 ? 0.25f : 0.7f;
+            Make(sound, volume);
+            if ((now.State & (int)RobberFlags.Dead) == 0 || sound != "body_fall") return;
+            // It shows what got them, so it can be heard too.
+            if (now.Position.Y < -1) Make("pit_fall", volume);
+            else if (_house.ElectricFloors.Any(f => System.Numerics.Vector3.Distance(f.Center, now.Position) < 1)) Make("zap", volume);
+        }
+
+        void Make(string sound, float volume)
+        {
+            if (Saving) _mix.Add(sound, volume);
+            else Sounds.PlayMuffled(sound, volume);
+        }
+
+        void RainOnIt()
+        {
+            if (!(FilmedAt is { } filmed)) return;
+            if (!_rain) _rain = Rain.Make(transform);
+            var then = filmed.AddSeconds(_time);
+            _rain.Run(_camera.transform.position, Weather.RainAt(then), Weather.WetAt(then), 0.3f);
+        }
+
+        void SetLook(bool signal, float clock)
+        {
+            _cctv.SetFloat("_Static", signal ? 0 : 1);
+            _cctv.SetFloat("_Clock", clock);
+            _cctv.SetFloat("_Tracking", _live == null ? 1 : 0); // what's live was never on a tape
+        }
+
         void Update()
         {
             ReadControls();
+            if (Saving)
+            {
+                LineUpMonitor();
+                RunSaving();
+                return;
+            }
+            float was = _time;
             if (_live != null) RunLive(Time.deltaTime);
             else if (Playing)
             {
@@ -281,26 +416,31 @@ namespace WhileYouWereOut.Play
                 _time = Mathf.Min(_time + Time.deltaTime * _speed, length);
                 if (_time >= length) Playing = false;
             }
-            Show();
+            Show(_time - was);
+            RunRecording(Time.deltaTime);
+            if (Saving) return;
             if (Playing != _wasPlaying) Sounds.PlayFlat(Playing ? "tape_start" : "tape_stop");
             _wasPlaying = Playing;
             bool signal = _tapes[_tape].Frames[_shown].Signal;
             Sounds.Fade(_hiss, "tape_hiss", Playing && signal, Time.deltaTime, 0.1f);
             Sounds.Fade(_noise, "tape_static", Playing && !signal, Time.deltaTime, 0.1f);
-            if (FilmedAt is { } filmed)
-            {
-                if (!_rain) _rain = Rain.Make(transform);
-                var then = filmed.AddSeconds(_time);
-                _rain.Run(_camera.transform.position, Weather.RainAt(then), Weather.WetAt(then), 0.3f);
-            }
+            RainOnIt();
             LineUpMonitor();
-            _cctv.SetFloat("_Static", signal ? 0 : 1);
-            _cctv.SetFloat("_Clock", Time.unscaledTime);
+            SetLook(signal, Time.unscaledTime);
             Graphics.Blit(_raw, _picture, _cctv);
         }
 
         void ReadControls()
         {
+            if (Saving)
+            {
+                if (Keys.Click && NextAt(0).Contains(Gui.Pointer))
+                {
+                    CloseVideo();
+                    Say("Stopped. Nothing was saved.");
+                }
+                return;
+            }
             var keys = Keyboard.current;
             for (int i = 0; keys != null && i < _tapes.Count && i < 9; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) Select(i);
@@ -319,13 +459,21 @@ namespace WhileYouWereOut.Play
                 Seek(FirstSighting(_time + 0.6f) - 0.5f);
                 Playing = true;
             }
-            _speed = Keys.Held(Act.Fast) ? 4 : 1;
+            _speed = Keys.Held(Act.Fast) ? 4 : Keys.Held(Act.Slow) ? 0.25f : 1;
+            if (_live == null && Keys.Down(Act.GoodPart)) GoToGoodPart();
             var p = Gui.Pointer;
             bool click = Keys.Click;
+            if (_live == null && (Keys.Down(Act.Record) || click && RecordAt.Contains(p)))
+            {
+                ToggleRecording();
+                if (Saving) return;
+            }
+            else if (click && !_recording && SavedTo != null && ShowItAt.Contains(p)) ShowInFolder();
+            if (_recording && (NextAt(0).Contains(p) || NextAt(1).Contains(p))) click = false; // stop it first
             // What to do next is written at the bottom right, and it's clicked like anything else.
-            if (_cameHome) WantsOut |= Keys.Enter || click && NextAt(0).Contains(p);
-            else if (keys != null && keys.rKey.wasPressedThisFrame || click && NextAt(0).Contains(p)) WantsAnotherGo = true;
-            else if (keys != null && keys.bKey.wasPressedThisFrame || click && NextAt(1).Contains(p)) WantsToBuild = true;
+            if (_cameHome) WantsOut |= Keys.Enter && !_recording || click && NextAt(0).Contains(p);
+            else if (keys != null && keys.rKey.wasPressedThisFrame && !_recording || click && NextAt(0).Contains(p)) WantsAnotherGo = true;
+            else if (keys != null && keys.bKey.wasPressedThisFrame && !_recording || click && NextAt(1).Contains(p)) WantsToBuild = true;
 
             if (!Keys.ClickHeld) return;
             if (_live == null && _bar.Contains(p)) Seek((p.x - _bar.x) / _bar.width * _tapes[_tape].Length);
@@ -372,10 +520,12 @@ namespace WhileYouWereOut.Play
             }
             GUI.DrawTexture(_bar, _activity[_tape]);
             float length = Mathf.Max(0.01f, tape.Length);
+            foreach (var m in _moments) Gui.Fill(new Rect(_bar.x + m.Time / length * _bar.width - 1, _bar.y - 8, 3, 6), Gui.Bad);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
             Gui.Text(new Rect(_bar.x, 654, 700, 24),
-                Keys.OnPad ? $"LB RB camera    {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.NextSighting)} next sighting    {Keys.Name(Act.Fast)} fast"
-                : $"Number keys camera    {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} and {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.NextSighting)} next sighting    {Keys.Name(Act.Fast)} fast", 15, Gui.Dim);
+                Keys.OnPad ? $"LB RB camera   {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.GoodPart)} good part    {Keys.Name(Act.Fast)} fast    {Keys.Name(Act.Slow)} slow"
+                : $"{Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} and {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.GoodPart)} good part    {Keys.Name(Act.Fast)} fast    {Keys.Name(Act.Slow)} slow", 15, Gui.Dim);
+            DrawRecording();
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
@@ -409,8 +559,8 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, past ? Gui.Ink : Gui.Dim);
                 y += 19;
             }
-            Gui.Button(NextAt(0), _cameHome ? "Done" : "Rob it again", 18);
-            if (!_cameHome) Gui.Button(NextAt(1), "Build", 18);
+            Gui.Button(NextAt(0), Saving ? "Cancel" : _cameHome ? "Done" : "Rob it again", 18, faded: _recording);
+            if (!_cameHome && !Saving) Gui.Button(NextAt(1), "Build", 18);
         }
 
         /// <summary>The right-hand side, and the light that says it's really happening.</summary>
@@ -442,6 +592,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            CloseVideo();
             if (_raw) _raw.Release();
             if (_picture) _picture.Release();
         }

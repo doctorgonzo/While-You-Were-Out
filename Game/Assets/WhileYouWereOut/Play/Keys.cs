@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
         Forward, Back, Left, Right,
         Run, Crouch, Jump, Use, Other, Lift, Swing, Camera, Light, Drone, Photos, NextTool, LastTool, Build,
         FloorUp, FloorDown, Turn, Move, Remove, WallHeight, Undo, Redo,
-        Play, SkipBack, SkipAhead, NextSighting, Fast,
+        Play, SkipBack, SkipAhead, NextSighting, Fast, Slow, GoodPart, Record,
     }
 
     /// <summary>A key, a mouse button, or a turn of the wheel.</summary>
@@ -224,6 +224,9 @@ namespace WhileYouWereOut.Play
             Add(Act.SkipAhead, Place.Tapes, "On a bit", K(Key.RightArrow), GamepadButton.DpadRight);
             Add(Act.NextSighting, Place.Tapes, "Next time they're seen", K(Key.N), GamepadButton.North);
             Add(Act.Fast, Place.Tapes, "Fast, held", K(Key.LeftShift), GamepadButton.RightTrigger);
+            Add(Act.Slow, Place.Tapes, "Slow, held", K(Key.LeftCtrl), GamepadButton.LeftTrigger);
+            Add(Act.GoodPart, Place.Tapes, "On to the good part", K(Key.G), GamepadButton.DpadUp);
+            Add(Act.Record, Place.Tapes, "Record a video", K(Key.C), GamepadButton.Select);
 
             foreach (var row in Table)
             {

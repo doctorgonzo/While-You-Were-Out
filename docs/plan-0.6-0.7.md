@@ -17,7 +17,7 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.3 | The first ten minutes | Three people who've never heard of it |
 | 0.7.4 | Open for business | Out |
 | 0.7.5 | Somebody at the counter | Out |
-| 0.7.6 | The tape room | Nothing, since decision 5 is settled |
+| 0.7.6 | The tape room | Out |
 | 0.7.7 | The shop window | Decision 4, and good tapes |
 
 ## 0.6
@@ -175,6 +175,9 @@ Shops keep the hours on their signs, and while they're open there's a clerk to g
    whose house it is. Build this first, since it's the risky one: what
    makes the test clips now only works inside Unity's editor, so a shipped game needs something else.
 4. **A best-of reel**, cut by the game: the trap going off, the face at the camera, the shove.
+
+**Where it stands:** 1 to 3 are built. You record by watching: press a key, switch cameras and slow it down as it plays, and
+the game draws that again into an MP4 using what's already in Windows. The best-of reel hasn't been started.
 
 **Done when:** somebody sends us a tape we didn't ask for.
 **Goes first if we're short:** 4.

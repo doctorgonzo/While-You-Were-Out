@@ -493,6 +493,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Writes on a tape, or throws it out.</summary>
         public Task LabelTape(long id, string label, bool binned) => _online.Ask(HttpMethod.Put, "/tapes/" + id, JsonUtility.ToJson(new LabelText { label = label, binned = binned }));
 
+        /// <summary>A tape you've kept stays on the shelf, however many come after it.</summary>
+        public Task KeepTape(long id, string label, bool kept) => _online.Ask(HttpMethod.Put, "/tapes/" + id, JsonUtility.ToJson(new KeepText { label = label, kept = kept }));
+
         /// <summary>Everyone you've seen robbing you.</summary>
         public async Task<Board> ReadBoard()
         {
@@ -530,11 +533,12 @@ namespace WhileYouWereOut.Play
 
 #pragma warning disable 0649 // filled in by JsonUtility
         /// <summary>A tape on the shelf.</summary>
-        [Serializable] public sealed class Taped { public long id, at; public bool seen; public string label; public float hour; }
+        [Serializable] public sealed class Taped { public long id, at; public bool seen, kept; public string label; public float hour; }
         [Serializable] public sealed class Board { public Card[] cards; public int unknown, unwatched; }
         [Serializable] public sealed class Card { public int number; public string name; public Sighting[] visits; }
         [Serializable] public sealed class Sighting { public long at; public float hour; public string outcome, stolen, tools, entry; public bool met; }
         [Serializable] sealed class LabelText { public string label; public bool binned; }
+        [Serializable] sealed class KeepText { public string label; public bool binned, kept; }
         [Serializable] sealed class NameText { public string name; }
         [Serializable] sealed class HouseText { public string house; public long robbed; public bool disarmed; }
         [Serializable] sealed class TookText { public int took; }

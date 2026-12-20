@@ -1255,7 +1255,7 @@ namespace WhileYouWereOut.Play
                 if (now == _heard[id]) continue;
                 spilled |= BreakIn.Entities[id].Kind == EntityKind.Loot && _heard[id] == LootState.Pocketed && now == LootState.Loose;
                 bool theirs = BreakIn.TheirDoing.Remove(id);
-                string sound = id == BreakIn.OtherId ? null : SoundOf(BreakIn.Entities[id], _heard[id], now) ?? (theirs ? SoundOfThem(BreakIn.Entities[id], _heard[id], now) : null);
+                string sound = id == BreakIn.OtherId ? null : HouseSounds.ByItself(BreakIn, BreakIn.Entities[id], _heard[id], now) ?? (theirs ? HouseSounds.ByHand(BreakIn, BreakIn.Entities[id], _heard[id], now) : null);
                 if (sound != null) Sounds.Play(sound, View.BodyOf(id).position);
                 _heard[id] = now;
             }
@@ -1374,39 +1374,6 @@ namespace WhileYouWereOut.Play
             }
             if (Time.time > _gaspAt && Vector3.Distance(at, Player.transform.position + Vector3.up) < 4) Sounds.Play("gasp", Player.Eyes.transform.position);
             _gaspAt = Time.time + 15;
-        }
-
-        /// <summary>What it sounds like when somebody else in the house does something to it.</summary>
-        string SoundOfThem(EntityInfo info, int before, int now) => info.Kind switch
-        {
-            EntityKind.Door => now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
-            EntityKind.Window => "smash_glass",
-            EntityKind.Camera => "smash_camera",
-            EntityKind.SafeDoor => "vault_open",
-            EntityKind.Wall => "saw_through",
-            EntityKind.Gear when BreakIn.House.Gears[info.Index].LooksLikeBreaker => now == 1 ? "power_off" : "power_on",
-            EntityKind.Gear when BreakIn.House.Gears[info.Index].ByHand => "switch_flip",
-            EntityKind.Loot => now == LootState.Loose ? "thud" : "take",
-            _ => null,
-        };
-
-        /// <summary>What a trap sounds like when it goes off by itself.</summary>
-        string SoundOf(EntityInfo info, int before, int now)
-        {
-            bool on = (now & FloorState.On) != 0, was = (before & FloorState.On) != 0;
-            return info.Kind switch
-            {
-                EntityKind.Plate when on && !was => "plate_click",
-                EntityKind.Tripwire when now == FloorState.On => "tripwire_snap",
-                EntityKind.Trapdoor when on != was => on ? "trapdoor_open" : "trapdoor_close",
-                EntityKind.Door when BreakIn.Doors[info.Index].Kind == EdgeKind.SlamDoor => now == DoorState.Shut ? "steel_door_slam" : before == DoorState.Shut ? "steel_door_up" : null,
-                EntityKind.Hanging when BreakIn.House.Hangings[info.Index].Kind == HangingKind.Piano => now == 1 ? "piano_creak" : now == 2 ? "piano_crash" : null,
-                EntityKind.Hanging when now == 1 => "cans_swing",
-                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Gas => now == 1 ? "gas_hiss" : null,
-                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Sensor => now == 1 ? "sensor_beep" : null,
-                EntityKind.Gear when BreakIn.House.Gears[info.Index].Kind == GearKind.Blackout => now == 1 ? "power_off" : "power_on",
-                _ => null,
-            };
         }
 
         void OpenTapes()

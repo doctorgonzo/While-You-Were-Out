@@ -21,7 +21,8 @@ namespace WhileYouWereOut.Play
         string _message = "";
         Updater _updater;
         bool _updating, _busy;
-        Texture2D _logo, _street;
+        Texture2D _street;
+        TitleNote _note;
 
         // Something being typed: an address or a name.
         bool _hearing;
@@ -44,7 +45,7 @@ namespace WhileYouWereOut.Play
             eyes.cullingMask = 0;
             screen.gameObject.AddComponent<AudioListener>();
             screen._music = Sounds.FlatLoop("music_start", screen.transform);
-            screen._logo = Resources.Load<Texture2D>("Title/logo");
+            screen._note = new TitleNote();
             screen._street = Resources.Load<Texture2D>("Title/title_background");
             screen.Connect(Servers.Current());
             return screen;
@@ -406,7 +407,7 @@ namespace WhileYouWereOut.Play
                 GUI.DrawTexture(new Rect(0, 0, w, 720), _street, ScaleMode.ScaleAndCrop);
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.12f));
             }
-            if (_logo) GUI.DrawTexture(new Rect(w / 2 - 290, 10, 580, 290), _logo, ScaleMode.ScaleToFit);
+            if (_note.Picture(_online?.Name) is { } note) GUI.DrawTexture(new Rect(w / 2 - 290, 10, 580, 290), note, ScaleMode.ScaleToFit);
             else Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
             string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
             Gui.Text(new Rect(0, 304, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
@@ -453,6 +454,7 @@ namespace WhileYouWereOut.Play
             _signingIn?.Cancel();
             _online?.Dispose();
             _updater?.Dispose();
+            _note.Throw();
         }
     }
 }

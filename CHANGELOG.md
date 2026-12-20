@@ -3,6 +3,18 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.6: The tape room
+
+- Save a bit of a tape as a video. Press C to start and again to stop, and switch cameras, skip or slow it down as you go: the video is what
+  you watched. It's an MP4 in your Videos folder, up to a minute long, and small enough to post.
+- Nothing on a video says whose house it is. There's the camera's name, the time of day, and the game's card at the end.
+- Tapes have sound: doors, glass, traps, footsteps and whatever got them, heard through a cheap microphone.
+- G goes straight to the good part, on the camera that saw it best. The red marks over the tape show where those are.
+- Hold Ctrl for slow motion.
+- The tracking isn't what it was.
+- The note on the title screen is a different one every time, and somebody's filled it in.
+- Keep a tape and it stays on your shelf, however many come after it. Before, only the last 60 did.
+
 ## 0.7.5: Somebody at the counter
 
 - Shops keep hours. Thrifty Basket is open from 7 AM to 11 PM, and Starlite never shuts. The street tells you as you walk up.
