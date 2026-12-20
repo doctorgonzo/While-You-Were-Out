@@ -4,14 +4,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art): [art brief 19](briefs/art-19-2026-12-19.md)**. It's one icon. Everything up to brief 18 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. Thank you, they look great.
-- **Sound: [sound brief 12](briefs/sound-12-2026-12-19.md)**. It's short. Briefs 1 to 11 have all been delivered and are in the game. Thank you, that was fast.
+- **Art (3D models and 2D art):** nothing open. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. Thank you, they look great.
+- **Sound:** nothing open. Briefs 1 to 12 have all been delivered and are in the game. Thank you, that was fast.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 19](briefs/art-19-2026-12-19.md) | 2026-12-19 | **Open, do this first** | One icon for the pause screen, for picking outfits |
+| [Art 19](briefs/art-19-2026-12-19.md) | 2026-12-19 | Finished | One icon for the pause screen, for picking outfits |
 | [Art 18](briefs/art-18-2026-12-19.md) | 2026-12-19 | Finished | Five icons for the pause screen |
 | [Art 17](briefs/art-17-2026-12-19.md) | 2026-12-19 | Finished | One fix to the arcade machine, and what happened to brief 3 |
 | [Art 16](briefs/art-16-2026-12-19.md) | 2026-12-19 | Finished | A cork board, a shelf of tapes, and one tape to carry |
@@ -35,7 +35,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 12](briefs/sound-12-2026-12-19.md) | 2026-12-19 | **Open, do this first** | Three to touch up: the gas mask and the lock picks |
+| [Sound 12](briefs/sound-12-2026-12-19.md) | 2026-12-19 | Finished | Three to touch up: the gas mask and the lock picks |
 | [Sound 11](briefs/sound-11-2026-12-19.md) | 2026-12-19 | Finished | An arcade machine, and three to touch up |
 | [Sound 10](briefs/sound-10-2026-12-19.md) | 2026-12-19 | Finished | Taking tapes, the VCR, and writing on cards |
 | [Sound 9](briefs/sound-09-2026-12-19.md) | 2026-12-19 | Finished | Showers, taps, toilets, stoves, fridges and microwaves |
