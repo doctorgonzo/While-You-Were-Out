@@ -85,11 +85,11 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
         context.Response.Cookies.Delete(Cookie, new CookieOptions { Path = "/premium" });
         if (error != null || code == null) return SignIn.Page("Nothing changed", "You can close this page.");
 
-        string itchUser;
+        string itchUser, itchName;
         bool owns;
         try
         {
-            (itchUser, owns) = await Check(code, attempt.Verifier);
+            (itchUser, itchName, owns) = await Check(code, attempt.Verifier);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or TaskCanceledException)
         {
@@ -99,8 +99,10 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
 
         if (!owns)
         {
-            Terminal.Say("AUTH", $"account #{attempt.Account} tried to unlock premium, but that itch account hasn't bought the game");
-            return SignIn.Page("Not bought yet", "That itch.io account doesn't own While You Were Out." +
+            Terminal.Say("AUTH", $"account #{attempt.Account} tried to unlock premium, but itch account #{itchUser} hasn't bought it");
+            // Signed in to itch as somebody else is the usual reason, so say who itch says they are.
+            return SignIn.Page("Not bought yet", $"You're signed in to itch.io as <b>{System.Net.WebUtility.HtmlEncode(itchName)}</b>, and that account doesn't own " +
+                "While You Were Out: Premium. If you bought it on another account, sign out of itch.io and try again." +
                 (Page is { } page ? $"<a href=\"{System.Net.WebUtility.HtmlEncode(page)}\">Get it on itch.io</a>" : ""));
         }
 
@@ -110,7 +112,7 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
     }
 
     /// <summary>Swaps the code for a token, then asks itch who it is and whether they own the game.</summary>
-    async Task<(string user, bool owns)> Check(string code, string verifier)
+    async Task<(string user, string name, bool owns)> Check(string code, string verifier)
     {
         using var reply = await http.PostAsync($"{Api}/oauth/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -121,10 +123,12 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
         string token = answer.RootElement.GetProperty("access_token").GetString() ?? throw new FormatException("no token");
 
         using var profile = await Get(token, "/profile");
-        string user = profile.RootElement.GetProperty("user").GetProperty("id").GetInt64().ToString();
+        var who = profile.RootElement.GetProperty("user");
+        string user = who.GetProperty("id").GetInt64().ToString();
+        string name = who.TryGetProperty("username", out var n) && n.GetString() is { Length: > 0 } u ? u : "someone else";
         using var ownership = await Get(token, $"/games/{Game}/ownership");
         bool owns = ownership.RootElement.GetProperty("owns").GetBoolean();
-        return (user, owns);
+        return (user, name, owns);
     }
 
     async Task<JsonDocument> Get(string token, string path)

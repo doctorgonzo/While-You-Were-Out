@@ -141,7 +141,7 @@ public sealed class ServerTests
         var (first, second) = (server.Join("First"), server.Join("Second"));
         Assert.That(first.Need("GET", "/me").GetProperty("buy").GetBoolean(), Is.True);
 
-        Assert.That(Unlock(server, first, "cheap"), Does.Contain("Not bought yet"));
+        Assert.That(Unlock(server, first, "cheap"), Does.Contain("Not bought yet").And.Contain("<b>x</b>"), "it says which itch account it checked");
         Assert.That(first.Need("GET", "/me").GetProperty("locked").GetBoolean(), Is.True, "an itch account that didn't buy it unlocks nothing");
 
         Assert.That(Unlock(server, first, "buyer"), Does.Contain("Premium's yours"));
