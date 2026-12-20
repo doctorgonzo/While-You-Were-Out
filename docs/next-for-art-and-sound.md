@@ -4,13 +4,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** nothing open. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
-- **Sound:** [brief 16](briefs/sound-16-2026-12-20.md), for police on patrol and kids out playing. Briefs 1 to 15 have all been delivered. Thank you, that was fast.
+- **Art (3D models and 2D art):** [brief 21](briefs/art-21-2026-12-20.md), for dogs: a bed, a steak, a sign and three animations. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
+- **Sound:** [brief 16](briefs/sound-16-2026-12-20.md), for police on patrol and kids out playing, then [brief 17](briefs/sound-17-2026-12-20.md), for dogs. Briefs 1 to 15 have all been delivered. Thank you, that was fast.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 21](briefs/art-21-2026-12-20.md) | 2026-12-20 | Open | What the dogs need: a bed, a drugged steak, a Beware of Dog sign, and three animations |
 | [Art 20](briefs/art-20-2026-12-19.md) | 2026-12-19 | Not needed | A stand for a payphone on the street. The phone booth took its place |
 | [Art 19](briefs/art-19-2026-12-19.md) | 2026-12-19 | Finished | One icon for the pause screen, for picking outfits |
 | [Art 18](briefs/art-18-2026-12-19.md) | 2026-12-19 | Finished | Five icons for the pause screen |
@@ -36,6 +37,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 17](briefs/sound-17-2026-12-20.md) | 2026-12-20 | Open | Dogs: barking, growling, biting, sniffing, eating, snoring and paws |
 | [Sound 16](briefs/sound-16-2026-12-20.md) | 2026-12-20 | Open | A police radio, handcuffs, and kids laughing |
 | [Sound 15](briefs/sound-15-2026-12-20.md) | 2026-12-20 | Finished | A cash register's drawer, opening and shutting |
 | [Sound 14](briefs/sound-14-2026-12-19.md) | 2026-12-19 | Finished | Music for the start screen, getting away, and the van's radio |
