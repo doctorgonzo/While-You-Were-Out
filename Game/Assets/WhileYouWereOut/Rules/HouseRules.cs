@@ -120,6 +120,8 @@ namespace WhileYouWereOut.Rules
             if (Repeat(steps) is int step && step >= 0) return Twice("sets of stairs", steps[step].Center);
 
             if (house.Furniture.Count(f => Dogs.IsHome(f.Id)) > 1) return "This house has beds for two dogs, and it can only have one dog." + bug;
+            // Each vault shows all the cash there is, so a second one would be the same money twice.
+            if (house.Furniture.Count(f => f.Id == Catalog.Vault) > 1) return "This house has two vaults, and it can only have one." + bug;
             foreach (var f in house.Furniture)
                 if (!Near(f.Position) || !(Math.Abs(f.Yaw) < 1000)) return Off(Catalog.Find(f.Id)?.Name ?? f.Id, f.Position);
             foreach (var l in house.Loot)

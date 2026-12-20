@@ -15,6 +15,8 @@ public sealed partial class Robberies : BackgroundService
 {
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), HomeLasts = TimeSpan.FromSeconds(50);
     const int LongestReport = 100_000;
+    /// <summary>All that's kept of one break-in. A whole 20 minutes of it is about 5 million letters.</summary>
+    const int MostReports = 8_000_000;
     const float ConnectionSlack = 1.5f, OwnerGoneQuiet = 6;
 
     sealed class Job
@@ -163,7 +165,8 @@ public sealed partial class Robberies : BackgroundService
     IResult Rob(HttpRequest request, int lot, bool undercover = false)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (lot is < 0 or > 10_000) return Results.BadRequest("There's nothing there to rob.");
+        // Only along the street. Past its end there are only houses nobody would ever drive to.
+        if (lot < 0 || lot >= _houses.PerSide() * 2) return Results.BadRequest("There's nothing there to rob.");
         IResult No(string why)
         {
             Terminal.Say("HEIST", $"lot {lot}  {Terminal.Name(who)} pulled up, but: {why}", Shade.Warn);
@@ -253,6 +256,12 @@ public sealed partial class Robberies : BackgroundService
             job.Number = given.Number;
             job.Heard = DateTime.UtcNow;
             if (job.OwnerIn && (job.Heard - job.OwnerHeard).TotalSeconds > OwnerGoneQuiet) Out(job, "'s game went quiet, so they're out of the house");
+            if (job.Reports.Length + text.Length > MostReports)
+            {
+                Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game sent far more than a break-in could, so it's over", Shade.Warn);
+                Abandon(job);
+                return Results.BadRequest("That's over.");
+            }
             job.Reports.Append(text).Append('\n');
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Job.Time;
             long began = Stopwatch.GetTimestamp();
@@ -297,6 +306,11 @@ public sealed partial class Robberies : BackgroundService
             Terminal.NoRequestLine(request.HttpContext);
             if (given.Number == job.OwnerNumber) return Results.Ok(new { reply = job.OwnerReply });
             if (given.Number != job.OwnerNumber + 1 || !job.OwnerIn && !job.Ended) return Results.BadRequest("That's over.");
+            if (job.Reports.Length + text.Length > MostReports)
+            {
+                if (job.OwnerIn) Out(job, "'s game sent far more than anybody could do, so they're out of the house");
+                return Results.BadRequest("That's over.");
+            }
             job.OwnerNumber = given.Number;
             float elapsed = (float)(DateTime.UtcNow - job.OwnerHeard).TotalSeconds;
             job.OwnerHeard = DateTime.UtcNow;
@@ -337,7 +351,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Ends whatever this account was in the middle of.</summary>
     void Drop(long account)
     {
-        foreach (var job in _jobs.Values.Where(j => j.Robber == account)) Abandon(job);
+        foreach (var job in _jobs.Values.Where(j => j.Robber == account)) Abandon(job, !NeverStarted(job));
     }
 
     /// <summary>Walking out counts as dying, unless it was the server that stopped.</summary>
@@ -381,6 +395,18 @@ public sealed partial class Robberies : BackgroundService
             return;
         }
         var stolen = result.Stolen.Where(l => l.Id != Catalog.EmptySlot).ToList();
+        // Nobody gets more vault cash than there is now, whatever the owner spent while they were in there.
+        if (job.Owner is { } holder && stolen.Any(l => l.InVault))
+        {
+            int there = _money.VaultOf(holder);
+            stolen = [.. stolen.Select(l =>
+            {
+                if (!l.InVault) return l;
+                int take = Math.Min(l.Value, there);
+                there -= take;
+                return new LootDef { Id = l.Id, Name = l.Name, Size = l.Size, InVault = true, Value = take };
+            }).Where(l => !l.InVault || l.Value > 0)];
+        }
         List<LootDef> insured = [];
         if (stolen.Count > 0 && job.Owner is { } insuredBy)
             (stolen, insured) = _houses.Insure(insuredBy, job.Shop == null ? Houses.Which.House : job.Shop.Opened ? Houses.Which.Opened : Houses.Which.Bought, stolen, job.Whose.Keys);
@@ -639,20 +665,15 @@ public sealed partial class Robberies : BackgroundService
         {
             for (int tick = 1; await timer.WaitForNextTickAsync(stopping); tick++)
             {
-                _walkers.Tidy();
-                if (tick % 6 == 0 || _town.BurglarsHurry) SendSomebody(stopping);
-                // Once a minute, so a quiet window still shows it's alive.
-                if (tick % 12 == 0 && Doors.TakeTurnedAway() is > 0 and var away)
-                    Terminal.Say("WARN", $"turned away {away} requests that came too fast in the last minute", Shade.Warn);
-                if (tick % 12 == 0)
-                    Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  requests {Terminal.TakeAsked()}  " +
-                        $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(Town.Hour)}", Shade.Chatter);
-                foreach (var job in _jobs.Values)
+                // Whatever goes wrong in here is said and sent, and the next tick goes on. Left to escape, it would stop the whole server.
+                try
                 {
-                    if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);
-                    if (DateTime.UtcNow - job.Heard > GoneQuiet || DateTime.UtcNow - job.Started > Longest) Abandon(job);
-                    // Kept a little after it's over, in case the last answer got lost.
-                    if (job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) _jobs.TryRemove(job.Id, out _);
+                    Tick(tick, stopping);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    Terminal.Say("ERROR", $"housekeeping went wrong, and carries on: {e.GetType().Name}: {e.Message}", Shade.Fail);
+                    Reports.Own("Housekeeping went wrong", e);
                 }
             }
         }
@@ -661,4 +682,39 @@ public sealed partial class Robberies : BackgroundService
             foreach (var job in _jobs.Values) Abandon(job, theirDoing: false);
         }
     }
+
+    void Tick(int tick, CancellationToken stopping)
+    {
+        _walkers.Tidy();
+        if (tick % 6 == 0 || _town.BurglarsHurry) SendSomebody(stopping);
+        // Once a minute, so a quiet window still shows it's alive.
+        if (tick % 12 == 0 && Doors.TakeTurnedAway() is > 0 and var away)
+            Terminal.Say("WARN", $"turned away {away} requests that came too fast in the last minute", Shade.Warn);
+        if (tick % 12 == 0)
+            Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  requests {Terminal.TakeAsked()}  " +
+                $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(Town.Hour)}", Shade.Chatter);
+        foreach (var job in _jobs.Values)
+        {
+            // One break-in going wrong mustn't stop the others being looked after.
+            try
+            {
+                if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);
+                if (DateTime.UtcNow - job.Heard > GoneQuiet || DateTime.UtcNow - job.Started > Longest) Abandon(job, !NeverStarted(job));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                job.Ended = true; // so it isn't tried again every tick
+                Terminal.Say("ERROR", $"lot {job.Lot}  ending a break-in went wrong: {e.GetType().Name}: {e.Message}", Shade.Fail);
+                Reports.Own("Ending a break-in went wrong", e);
+            }
+            // Kept a little after it's over, in case the last answer got lost.
+            if (job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) _jobs.TryRemove(job.Id, out _);
+        }
+    }
+
+    /// <summary>
+    /// The burglar's game never said a word, so it most likely never heard that the break-in had begun: the answer got
+    /// lost on the way. That isn't walking out on it, and it isn't charged like it.
+    /// </summary>
+    static bool NeverStarted(Job job) => !job.IsOurs && job.Number == 0 && !job.Referee.Job.Proving;
 }

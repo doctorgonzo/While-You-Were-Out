@@ -88,7 +88,8 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         lock (database.Changing)
         {
-            if (given.Lot is < 0 or > 10_000 || Business.On(given.Lot) is not { } shop) return Results.BadRequest("The bank isn't selling that.");
+            // Only along the street as it is. A lot past the end would stretch the street to it, for everybody.
+            if (given.Lot < 0 || given.Lot >= houses.PerSide() * 2 || Business.On(given.Lot) is not { } shop) return Results.BadRequest("The bank isn't selling that.");
             if (houses.Find(who, Houses.Which.Bought) != null) return Results.BadRequest("You've already bought a shop.");
             if (houses.Taken().Contains(given.Lot)) return Results.BadRequest("Somebody beat you to it.");
             var wallet = money.Load(who.Id);

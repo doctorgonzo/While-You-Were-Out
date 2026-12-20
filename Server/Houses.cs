@@ -348,7 +348,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 owed += Math.Max(0, -more - wallet.Purse.Stored(kind)) * Shop.PriceOf(kind);
                 wallet.Purse.Store(kind, more);
             }
-            if (wallet.Purse.Pay(owed) is > 0 and var lost) wallet.Tell($"A burglar got to something before the shop could collect it. Your ${lost:n0} refund went back.");
+            // Whatever they can't pay back now, they owe: the refund was for something that was still there to steal.
+            int lost = wallet.Purse.Pay(owed), owes = owed - lost;
+            if (owes > 0) wallet.Purse.Debt += owes;
+            if (owed > 0) wallet.Tell($"A burglar got to something before the shop could collect it. Your ${owed:n0} refund went back{(owes > 0 ? $", and you owe ${owes:n0} of it" : "")}.");
             if (which == Which.House) wallet.CleanDay = Database.Today;
             money.Save(account, wallet);
             database.Run($"UPDATE {row.Table} SET house = $house, live = $live, robbed = robbed + 1 WHERE lot = $lot", c => c.ExecuteNonQuery(),

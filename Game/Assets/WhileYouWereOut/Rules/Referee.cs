@@ -225,6 +225,8 @@ namespace WhileYouWereOut.Rules
             }
             else if (y - support <= Solids.StepUp || !indoors && y < 1.4f) // bushes and bins can be stood on
             {
+                // Inside, standing is on the floor. A game that says it's a hand's width above it would never set off a plate or a tripwire.
+                if (indoors && y - support <= Solids.StepUp) y = support;
                 _airFrom = y;
                 _airTime = _hover = 0;
             }
@@ -285,13 +287,15 @@ namespace WhileYouWereOut.Rules
                 foreach (float along in new[] { -0.3f, 0.3f })
                     points.Add(at.Position + (IsOnFloor(kind) || edge.AlongX ? Vector3.UnitX : Vector3.UnitZ) * along);
             }
+            // Nobody gets a hand on what's inside through a window that's still in one piece.
+            bool glass = thrown || kind == EntityKind.Loot || kind == EntityKind.Appliance;
             foreach (float eye in new[] { BreakIn.EyeHeight, 0.95f })
                 foreach (var point in points)
                 {
                     var from = Job.States[0].Position + Vector3.UnitY * eye;
                     var way = point - from;
                     float far = way.Length();
-                    if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true, thrown)) return true;
+                    if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true, glass)) return true;
                 }
             return false;
         }

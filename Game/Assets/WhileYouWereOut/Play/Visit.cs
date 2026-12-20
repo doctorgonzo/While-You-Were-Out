@@ -105,7 +105,8 @@ namespace WhileYouWereOut.Play
                     Read(reply);
                 }
             }
-            catch (OperationCanceledException)
+            // Only when it was us that stopped. A request that took too long is cancelled too, and that's the connection.
+            catch (OperationCanceledException) when (_closing.IsCancellationRequested)
             {
                 return; // you've gone back out
             }

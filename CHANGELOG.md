@@ -3,6 +3,13 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.14.1: Fixes
+
+- If your connection drops for a while during a break-in, the game says so and takes you back to the street. Before, it could leave you stuck on
+  the screen for getting away, and you still paid for dying in there.
+- If the answer to "rob this house" never reached your game, you're no longer charged for a break-in you never saw.
+- Fixes to money and break-ins, and the server keeps running when something goes wrong.
+
 ## 0.7.14: Pick a house
 
 - Seven more ready-made houses to start from when you're building, so there are ten: a rental, a shotgun house, a bachelor pad, a cottage, a townhouse,

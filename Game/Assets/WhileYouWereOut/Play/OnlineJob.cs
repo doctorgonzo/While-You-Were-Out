@@ -118,7 +118,8 @@ namespace WhileYouWereOut.Play
                     else Job.CorrectRobber(Job.States[0], Job.Held);
                 }
             }
-            catch (OperationCanceledException)
+            // Only when it was us that stopped. A request that took too long is cancelled too, and that's the connection, below.
+            catch (OperationCanceledException) when (_closing.IsCancellationRequested)
             {
                 // The game is closing, or the player left.
             }

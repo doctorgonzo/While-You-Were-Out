@@ -21,17 +21,20 @@ public sealed partial class Robberies
         if (_town.BurglarHours == 0 || !_visiting.IsCompleted) return;
         _visiting = Task.Run(() =>
         {
-            try
+            // Each house on its own, so one he can't manage doesn't stop him going to all the rest.
+            foreach (var row in _houses.Built())
             {
-                foreach (var row in _houses.Built())
+                if (stopping.IsCancellationRequested) return;
+                try
                 {
-                    if (stopping.IsCancellationRequested) return;
                     if (IsDue(row.Account)) Visit(row.Account, row.Lot);
                 }
-            }
-            catch (Exception e)
-            {
-                Terminal.Say("ERROR", $"one of our burglars got lost: {e}", Shade.Warn);
+                catch (Exception e)
+                {
+                    Terminal.Say("ERROR", $"lot {row.Lot}  one of our burglars got lost: {e}", Shade.Warn);
+                    Reports.Own("One of our burglars got lost", e);
+                    PutOff(row.Account);
+                }
             }
         }, stopping);
     }
@@ -41,6 +44,18 @@ public sealed partial class Robberies
 
     void SetNext(long account, long next, int waiting) => _database.Run("INSERT OR REPLACE INTO visits (account, next, waiting) VALUES ($account, $next, $waiting)",
         c => c.ExecuteNonQuery(), ("$account", account), ("$next", next), ("$waiting", waiting));
+
+    /// <summary>Tries that house again the next time it would have come round, not every half minute.</summary>
+    void PutOff(long account)
+    {
+        try
+        {
+            _database.Run("UPDATE visits SET next = $next WHERE account = $account", c => c.ExecuteNonQuery(), ("$account", account), ("$next", NextTime()));
+        }
+        catch (Exception)
+        {
+        }
+    }
 
     bool IsDue(long account)
     {
