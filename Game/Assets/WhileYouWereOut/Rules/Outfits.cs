@@ -47,7 +47,7 @@ namespace WhileYouWereOut.Rules
         public static bool CanWear(string home, string job) => Has(Home, home) && Has(Job, job);
 
         /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
-        public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Home[Math.Max(0, lot) % Given];
+        public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) != null ? Business.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
 
         public static string OnJob(string? picked) => Has(Job, picked) ? picked! : Job[0];
     }

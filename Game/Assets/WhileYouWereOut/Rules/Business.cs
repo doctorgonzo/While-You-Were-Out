@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Rules
     /// Somewhere that isn't a house. Two lots on every block are kept for them, and nobody moves in on those. To a burglar they work just
     /// like a house does, so a business is a layout like any other, with a name and some things out front that are only for looks.
     /// </summary>
-    public sealed class Business
+    public sealed partial class Business
     {
         /// <summary>Lots to a block, and which of them have a business.</summary>
         public const int Block = 8;
@@ -23,17 +23,51 @@ namespace WhileYouWereOut.Rules
         /// <summary>What stands outside: the model, where it is, and which way it's turned.</summary>
         public readonly IReadOnlyList<(string model, Vector3 at, float yaw)> Outside;
 
+        /// <summary>What the bank wants for it, and what it takes in over a real day.</summary>
+        public readonly int Price, PerDay;
+
+        /// <summary>The hours on the sign. From 0 to 24 never shuts.</summary>
+        public readonly int Opens, Closes;
+
+        /// <summary>What the clerk does, and which way they'd face to keep an eye on the place.</summary>
+        public readonly Shift Shift;
+        public readonly float Faces;
+
+        readonly Func<Vector3, bool> _forStaff;
         readonly Func<HouseLayout> _layout;
 
-        Business(string id, string name, int front, Func<HouseLayout> layout, params (string, Vector3, float)[] outside) =>
-            (Id, Name, Front, _layout, Outside) = (id, name, front, layout, outside);
+        public bool IsOpenAt(float hour) => hour % 24 >= Opens && hour % 24 < Closes;
 
-        public static readonly Business Grocery = new Business("grocery", "Thrifty Basket", 2, StandIns.Grocery,
+        /// <summary>Behind the counter and in the back, where a customer has no business being.</summary>
+        public bool IsForStaff(Vector3 at) => _forStaff(at);
+
+        public string Hours(float hour)
+        {
+            if (Closes - Opens >= 24) return "open all night";
+            return IsOpenAt(hour) ? "open until " + OnTheHour(Closes) : "shut until " + OnTheHour(Opens);
+        }
+
+        static string OnTheHour(int hour) => $"{(hour + 11) % 12 + 1} {(hour % 24 < 12 ? "AM" : "PM")}";
+
+        /// <summary>Who works on this lot.</summary>
+        public static string ClerkOn(int lot) =>
+            $"{((lot / Block + (On(lot) == Gas ? 1 : 0)) % 2 == 0 ? "female" : "male")}_{(On(lot) == Gas ? "gas" : "grocery")}_clerk_{lot / Block % 3 + 1}";
+
+        Business(string id, string name, (int price, int perDay) money, int front, (int opens, int closes) hours, float faces, Shift shift, Func<Vector3, bool> forStaff, Func<Vector3, bool> back, Func<HouseLayout> layout, params (string, Vector3, float)[] outside) =>
+            (Id, Name, Price, PerDay, _back, Front, Opens, Closes, Faces, Shift, _forStaff, _layout, Outside) = (id, name, money.price, money.perDay, back, front, hours.opens, hours.closes, faces, shift, forStaff, layout, outside);
+
+        public static readonly Business Grocery = new Business("grocery", "Thrifty Basket", (6000, 300), 2, (7, 23), 290,
+            new Shift(new[] { new Vector3(11.2f, 0, 5.85f), new Vector3(9.7f, 0, 6.2f), new Vector3(9.7f, 0, 9.45f), new Vector3(7.38f, 0, 9.45f), new Vector3(7.38f, 0, 6.8f) },
+                (0, 225, 9), (0, 300, 7), (2, 90, 14), (4, 270, 18)),
+            at => at.Z > 11, at => at.Z > 11, StandIns.Grocery,
             ("sign_thrifty_basket", new Vector3(7.5f, 3.05f, 1.88f), 180),
             ("shopping_cart", new Vector3(13.4f, 0, 1.1f), 90), ("shopping_cart", new Vector3(13.4f, 0, 0.3f), 94), ("shopping_cart", new Vector3(2.2f, 0, -1.2f), 35),
             ("trash_can", new Vector3(5, 0, 1.4f), 180));
 
-        public static readonly Business Gas = new Business("gas", "Starlite", 9, StandIns.Gas,
+        public static readonly Business Gas = new Business("gas", "Starlite", (8000, 400), 9, (0, 24), 190,
+            new Shift(new[] { new Vector3(9, 0, 14), new Vector3(6.7f, 0, 13.9f), new Vector3(6.3f, 0, 12.75f), new Vector3(4.65f, 0, 12.65f) },
+                (0, 180, 10), (0, 0, 7), (3, 270, 18), (1, 330, 8)),
+            at => at.X > 11 || at.Z > 12.6f && at.X > 7.35f, at => at.X > 11, StandIns.Gas,
             ("gas_canopy", new Vector3(8, 0, 3.6f), 180), ("pump_island", new Vector3(8, 0, 3.6f), 180),
             ("gas_pump", new Vector3(7.1f, 0.15f, 3.6f), 180), ("gas_pump", new Vector3(8.9f, 0.15f, 3.6f), 180),
             ("gas_price_sign", new Vector3(0.6f, 0, -1.6f), 90), ("sign_starlite", new Vector3(6.2f, 3.05f, 8.88f), 180),

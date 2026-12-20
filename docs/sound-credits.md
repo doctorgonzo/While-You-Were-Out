@@ -223,3 +223,13 @@ and can go anywhere.
 | `rain_roof` | **Sonniss**: InMotionAudio - Back Garden Storm: `STORM_StormAmbience13_InMotionAudio_BackGardenStorm.wav`<br>Jake Fielding - Interior Wind Rain and Storms: `RAINInt_Heavy Rain on Window,  Constant _JF_INT Storm.wav` |
 | `thunder_far` | **Sonniss**: Jake Fielding - Interior Wind Rain and Storms: `THUN_Interior Thunder Rumble_JF_INT Storm_01.wav` |
 | `step_wet` | **Sonniss**: Ivo Vicic - Campfire - Bonfire FX: `42 Campfire, Putting Out Fire, Water from Bottle, Variation, Close.wav`<br>synth |
+
+# Sound credits — sound briefs 14 and 15
+
+| Sound | Made from |
+| --- | --- |
+| `music_start` | **scratch**: composed and synthesized from scratch for this game |
+| `music_job` | **scratch**: composed and synthesized from scratch for this game |
+| `music_radio` | **scratch**: composed and synthesized from scratch for this game |
+| `cash_register_open` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
+| `cash_register_shut` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |

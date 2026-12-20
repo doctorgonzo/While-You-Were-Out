@@ -273,6 +273,9 @@ namespace WhileYouWereOut.Rules
 
         public static int StoryOf(float height) => Math.Max(0, (int)MathF.Floor((height + 0.2f) / StoryHeight));
 
+        /// <summary>Which way somebody has to face to look along this.</summary>
+        public static float YawOf(Vector3 way) => MathF.Atan2(way.X, way.Z) * 180 / MathF.PI;
+
         public static Vector3 Facing(float yaw) =>
             new Vector3(MathF.Sin(yaw * MathF.PI / 180), 0, MathF.Cos(yaw * MathF.PI / 180));
 

@@ -41,6 +41,7 @@ builder.Services.AddSingleton<Cards>();
 builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
+builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
@@ -66,6 +67,7 @@ app.Services.GetRequiredService<Cards>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
 app.Services.GetRequiredService<Fronts>().Map(app);
+app.Services.GetRequiredService<Shops>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);
 
 var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM houses WHERE house IS NOT NULL), (SELECT COUNT(*) FROM houses WHERE live IS NOT NULL), (SELECT COUNT(*) FROM robberies)", command =>

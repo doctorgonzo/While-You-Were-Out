@@ -161,6 +161,7 @@ namespace WhileYouWereOut.Rules
             _otherDownUntil = Time + DownSeconds;
             States[OtherId].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Spotted = true; // it's a hard thing to miss
+            if (HasClerk) ClerkCatchesOn("Somebody shoved the clerk");
             Did?.Invoke("shove");
             return true;
         }
@@ -168,7 +169,7 @@ namespace WhileYouWereOut.Rules
         // Who can see and hear whom
 
         /// <summary>Crouched in the dark with both hands free. The owner can't see them at all.</summary>
-        public bool IsHidden => !Spotted && (MyFlags & RobberFlags.Crouched) != 0 && (MyFlags & (RobberFlags.Light | RobberFlags.Dead)) == 0 && !HasBothHandsFull && IsInShadow(States[0].Position);
+        public bool IsHidden => !Spotted && !(HasClerk && HasLight) && (MyFlags & RobberFlags.Crouched) != 0 && (MyFlags & (RobberFlags.Light | RobberFlags.Dead)) == 0 && !HasBothHandsFull && IsInShadow(States[0].Position);
 
         bool HasLight => Powered && !Enumerable.Range(0, House.Gears.Count).Any(i => House.Gears[i].Kind == GearKind.Blackout && StateOf(EntityKind.Gear, i) == 1);
 
@@ -257,7 +258,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Walking into somebody in the dark is one way to find them.</summary>
         void Bump()
         {
-            if (!Spotted && OtherIn && AreClose(BumpReach)) Spotted = true;
+            if (!Spotted && OtherIn && !HasClerk && AreClose(BumpReach)) Spotted = true;
         }
 
         /// <summary>The part of each step that's about the two of them.</summary>

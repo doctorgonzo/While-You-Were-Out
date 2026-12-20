@@ -9,11 +9,14 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards, Town town)
 {
-    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil, bool Disarmed, int Number)
+    public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil, bool Disarmed, int Number, Business? Shop)
     {
+        /// <summary>Which table it's in.</summary>
+        public string Table => Shop == null ? "houses" : "shops";
+
         public bool IsTaped => TapedUntil > Database.Now;
     }
-    readonly ConcurrentDictionary<long, (string live, string outside)> _outsides = new();
+    readonly ConcurrentDictionary<int, (string live, string outside)> _outsides = new();
 
     /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
     public sealed record Text(string? House, long Robbed, bool Disarmed = false);
@@ -22,22 +25,23 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     public readonly ConcurrentDictionary<int, int> Changed = new();
 
     // Filled in by Robberies, which knows.
-    public Func<long, bool> IsBeingRobbed = _ => false, IsHome = _ => false;
+    public Func<int, bool> IsBeingRobbed = _ => false; // by lot
+    public Func<long, int, bool> IsIn = (_, _) => false; // the owner, on this lot
 
     public void Map(WebApplication app)
     {
-        money.IsBeingRobbed = account => IsBeingRobbed(account);
         money.StillInLiveHouse = StillInLive;
-        money.LiveHouse = account => Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault()?.Live;
-        app.MapGet("/house", (HttpRequest r) => accounts.WhoIs(r) is { } who ? Claim(who) is var row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed)) : Results.NotFound() : Results.Unauthorized());
+        money.LiveHouse = account => Of(account)?.Live;
+        app.MapGet("/house", (HttpRequest r, bool shop = false) => accounts.WhoIs(r) is { } who ? Find(who, shop) is { } row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
         app.MapGet("/street/{lot:int}/look", Look);
     }
 
-    IResult Save(HttpRequest request, Text given)
+    IResult Save(HttpRequest request, Text given, bool shop = false)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (Find(who, shop) is not { } place) return Results.BadRequest("You don't own a shop.");
         HouseLayout house;
         try
         {
@@ -47,7 +51,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         {
             return Results.BadRequest($"The server can't read this house. {e.Message}. If your game is up to date, that's a bug worth reporting.");
         }
-        if (HouseRules.Refusal(house) is { } why)
+        if (HouseRules.Refusal(house, place.Shop) is { } why)
         {
             Terminal.Say("HOUSE", $"{Terminal.Name(who)}'s house was turned down: {why}", Shade.Warn);
             return Results.BadRequest(why);
@@ -57,10 +61,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         HouseRules.Tidy(house);
         lock (database.Changing)
         {
-            var row = Claim(who);
-            if (IsBeingRobbed(who.Id) || given.Robbed != row.Robbed)
+            var row = Find(who, shop)!;
+            if (IsBeingRobbed(row.Lot) || given.Robbed != row.Robbed)
             {
-                Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: {(IsBeingRobbed(who.Id) ? "there's a burglar in the house" : "their game hasn't heard about the last break-in")}", Shade.Warn);
+                Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: {(IsBeingRobbed(row.Lot) ? "there's a burglar in the house" : "their game hasn't heard about the last break-in")}", Shade.Warn);
                 return Results.Conflict();
             }
             var had = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
@@ -80,7 +84,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 text = HouseFile.Write(house);
             }
             // A new coat of paint shows from the street right away.
-            database.Run("UPDATE houses SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE account = $account", c => c.ExecuteNonQuery(),
+            database.Run($"UPDATE {row.Table} SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$house", text), ("$proved", house.Proved), ("$account", who.Id));
             money.Save(who.Id, wallet);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
@@ -101,7 +105,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var lots = rows.Select(row => new
         {
             yard = row.Account == yard, taped = row.IsTaped,
-            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : full ? row.Live : OutsideOf(row.Account, row.Live),
+            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
         });
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
@@ -113,17 +117,17 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>One house as it looks from outside right now.</summary>
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
         : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
-        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
     int[] YoursIn(long victim, Row row)
     {
-        if (row.Live == null || row.Account == victim) return [];
+        if (row.Live == null || row.Account == victim || row.Shop != null) return [];
         var live = HouseFile.Read(row.Live);
         var yours = WhoseIn(row.Account, live).Where(w => w.Value == victim).Select(w => w.Key).ToList();
         if (yours.Count == 0) return [];
         // Seen from outside, there's less in the list.
-        var loot = HouseFile.Read(OutsideOf(row.Account, row.Live)).Loot;
+        var loot = HouseFile.Read(OutsideOf(row.Lot, row.Live)).Loot;
         return [.. Enumerable.Range(0, loot.Count).Where(i => yours.Any(y => y.Inside == null && y.Id == loot[i].Id && (y.Position - loot[i].Position).Length() < 0.05f))];
     }
 
@@ -135,7 +139,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         lock (database.Changing)
         {
             var purse = money.Load(holder).Purse;
-            var row = Rows("WHERE h.account = $account", ("$account", holder)).First();
+            var row = Of(holder)!;
             var here = Shop.Count(live);
             var building = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
             return StolenGoods.Find(live, marks, id => purse.Stored(id) + purse.Van.GetValueOrDefault(id) + building.GetValueOrDefault(id) - here.GetValueOrDefault(id));
@@ -155,7 +159,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         }
         lock (database.Changing)
         {
-            var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            var row = Of(account)!;
             string? house = Pulled(row.House), live = Pulled(row.Live);
             database.Run("UPDATE houses SET house = $house, live = $live WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)live ?? DBNull.Value), ("$account", account));
@@ -188,7 +192,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         }
         lock (database.Changing)
         {
-            var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            var row = Of(account)!;
             string? house = Changed(row.House), live = Changed(row.Live);
             database.Run("UPDATE houses SET house = $house, live = $live WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)live ?? DBNull.Value), ("$account", account));
@@ -201,21 +205,29 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     /// <summary>Whoever has gone longest without a robbery gets the sign, if they have anything worth taking.</summary>
     static long? YardOfTheMonth(List<Row> rows) => rows
-        .Where(r => r.Live != null && r.CleanDay > 0 && Database.Today - r.CleanDay >= NiceThings.YardDays).OrderBy(r => r.CleanDay)
+        .Where(r => r.Shop == null && r.Live != null && r.CleanDay > 0 && Database.Today - r.CleanDay >= NiceThings.YardDays).OrderBy(r => r.CleanDay)
         .FirstOrDefault(r => NiceThings.Value(HouseFile.Read(r.Live!)) >= NiceThings.YardValue)?.Account;
 
     public Row Find(Account who) => Claim(who);
 
-    public bool HasPhone(long account) => Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault() is { } row && (row.House ?? "").Contains("\nitem " + Catalog.Phone + " ");
+    /// <summary>Their house, or the shop they own, which is null if they don't.</summary>
+    public Row? Find(Account who, bool shop) => shop ? Of(who.Id, true) : Claim(who);
+
+    Row? Of(long account, bool shop = false) => Rows("WHERE h.account = $account AND h.shop = $shop", ("$account", account), ("$shop", shop)).FirstOrDefault();
+
+    public bool HasPhone(long account) => Of(account) is { } row && (row.House ?? "").Contains("\nitem " + Catalog.Phone + " ");
 
     /// <summary>They've turned the alarm panel to home or away. It stays like that, whether they remembered or not.</summary>
     public void SetPanel(long account, bool home) =>
         database.Run("UPDATE houses SET disarmed = $home WHERE account = $account", c => c.ExecuteNonQuery(), ("$home", home), ("$account", account));
 
+    /// <summary>Every lot that's somebody's.</summary>
+    public HashSet<int> Taken() => [.. Rows("").Select(r => r.Lot)];
+
     public Row? OnLot(int lot) => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault();
 
     /// <summary>The owner has made it through this version, so it's the one that gets robbed from now on.</summary>
-    public void GoLive(long account, string house)
+    public void GoLive(long account, string house, bool shop)
     {
         var proved = HouseFile.Read(house);
         string unproved = HouseFile.Write(proved);
@@ -223,11 +235,12 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         lock (database.Changing)
         {
             var wallet = money.Load(account);
-            if (wallet.CleanDay == 0) wallet.CleanDay = Database.Today;
+            if (wallet.CleanDay == 0 && !shop) wallet.CleanDay = Database.Today;
             money.Save(account, wallet);
-            database.Run("UPDATE houses SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE account = $account", c => c.ExecuteNonQuery(),
+            var row = Of(account, shop)!;
+            database.Run($"UPDATE {row.Table} SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE account = $account", c => c.ExecuteNonQuery(),
                 ("$live", HouseFile.Write(proved)), ("$was", unproved), ("$account", account));
-            LooksDifferent(Rows("WHERE h.account = $account", ("$account", account)).First().Lot);
+            LooksDifferent(row.Lot);
         }
     }
 
@@ -245,7 +258,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         }
         lock (database.Changing)
         {
-            var row = Rows("WHERE h.account = $account", ("$account", account)).First();
+            var row = Of(account)!;
             string? house = Without(row.House);
             var wallet = money.Load(account);
             wallet.TakeHit((row.Live == null ? 0 : HouseFile.Read(row.Live).Loot.Where(l => !l.InVault).Sum(l => l.Value)) + wallet.Purse.Vault, stolen.Sum(l => l.Value));
@@ -275,21 +288,21 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     int StillInLive(long account, string id)
     {
         int In(string? text) => text == null ? 0 : Shop.Count(HouseFile.Read(text)).GetValueOrDefault(id);
-        return Rows("WHERE h.account = $account", ("$account", account)).FirstOrDefault() is { } row ? Math.Max(0, In(row.Live) - In(row.House)) : 0;
+        return Of(account) is { } row ? Math.Max(0, In(row.Live) - In(row.House)) : 0;
     }
 
-    string OutsideOf(long account, string live)
+    string OutsideOf(int lot, string live)
     {
-        if (_outsides.TryGetValue(account, out var known) && known.live == live) return known.outside;
+        if (_outsides.TryGetValue(lot, out var known) && known.live == live) return known.outside;
         string outside = HouseFile.Write(Outside.Of(HouseFile.Read(live)));
-        _outsides[account] = (live, outside);
+        _outsides[lot] = (live, outside);
         return outside;
     }
 
     /// <summary>The account's lot. On their first visit, they get the first one free.</summary>
     Row Claim(Account who)
     {
-        Row? Mine() => Rows("WHERE h.account = $account", ("$account", who.Id)).FirstOrDefault();
+        Row? Mine() => Of(who.Id);
         if (Mine() is { } mine) return mine;
         lock (database.Changing)
         {
@@ -303,12 +316,12 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     }
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
-        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, COALESCE(m.clean_day, 0), COALESCE(m.taped_until, 0), h.disarmed, a.provider, a.subject FROM houses h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
+        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.clean_day, 0) END, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.taped_until, 0) END, h.disarmed, a.provider, a.subject, h.shop FROM (SELECT account, lot, house, live, robbed, disarmed, 0 AS shop FROM houses UNION ALL SELECT account, lot, house, live, 0, 0, 1 FROM shops) h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
         {
             using var row = command.ExecuteReader();
             var rows = new List<Row>();
             while (row.Read())
-                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6), row.GetInt64(7), row.GetBoolean(8), operators.NumberOf(row.GetString(9), row.GetString(10))));
+                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6), row.GetInt64(7), row.GetBoolean(8), operators.NumberOf(row.GetString(9), row.GetString(10)), row.GetBoolean(11) ? Business.On(row.GetInt32(1)) : null));
             return rows;
         }, values);
 }

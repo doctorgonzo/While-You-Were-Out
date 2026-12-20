@@ -37,6 +37,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!proving) house.FillSafes(Catalog.EmptySlot);
             Job = new BreakIn(house, proving) { StartHour = startHour, PoliceTake = policeTake, Disarmed = disarmed };
+            Job.StartShift();
             _knowsTime = knowsTime;
             Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game

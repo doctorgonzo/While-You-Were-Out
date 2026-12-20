@@ -46,7 +46,11 @@ namespace WhileYouWereOut.Play
         {
             var screen = new GameObject("Money").AddComponent<MoneyScreen>();
             (screen._home, screen._back) = (home, back);
-            screen.Ask(home.RefreshPurse);
+            screen.Ask(async () =>
+            {
+                await home.RefreshPurse();
+                await home.FindShops();
+            });
             return screen;
         }
 
@@ -207,6 +211,12 @@ namespace WhileYouWereOut.Play
                 Add(x + 800, row, 180, DayJob.NameOf(kind), () => Ask(() => GoToWork(kind)), _home.ShiftsLeft <= 0);
                 row += 34;
             }
+            for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
+            {
+                int lot = _home.ShopsForSale[i];
+                var shop = Business.On(lot);
+                Add(x + 1010, ShopRow + i * 30, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price);
+            }
         }
 
         IEnumerable<(string id, int count)> Stored() =>
@@ -264,6 +274,7 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
             Gui.Text(new Rect(x + 800, 316, 340, 24), "Easy, dull, and always hiring", 14, Gui.Dim);
 
+            DrawShops(x + 800);
             Title(x + 800, "Paycheck", 372);
             Gui.Text(new Rect(x + 800, 416, 340, 26), $"${_home.Paycheck + _home.NicePay:n0} a day", 18, Gui.Ink, bold: true);
             Gui.Text(new Rect(x + 800, 444, 340, 22), _home.NicePay > 0 ? $"${_home.NicePay:n0} of it is for your nice things" : "It's more with nice things in a house you've proved", 14, Gui.Dim);
@@ -272,6 +283,30 @@ namespace WhileYouWereOut.Play
                 int days = _home.CleanDays, left = NiceThings.BonusEvery - days % NiceThings.BonusEvery;
                 Gui.Text(new Rect(x + 800, 464, 340, 22), days == 0 ? "It grows every day you aren't robbed" : $"{days} {(days == 1 ? "day" : "days")} without a robbery{(days < NiceThings.MostCleanDays ? ", and growing" : "")}", 14, Gui.Dim);
                 Gui.Text(new Rect(x + 800, 484, 340, 22), $"Bonus in {left} {(left == 1 ? "day" : "days")}", 14, Gui.Accent);
+            }
+        }
+
+        const int ShopsShown = 3;
+        const float ShopRow = 572;
+
+        /// <summary>The shop you own, or the ones you could.</summary>
+        void DrawShops(float x)
+        {
+            if (_home.MyShop >= 0)
+            {
+                var mine = Business.On(_home.MyShop);
+                Gui.Text(new Rect(x, 528, 340, 34), mine.Name, 24, Gui.Accent, bold: true);
+                Gui.Text(new Rect(x, ShopRow, 340, 26), $"${_home.Takings:n0} there now", 18, Gui.Ink, bold: true);
+                Gui.Text(new Rect(x, ShopRow + 28, 340, 22), _home.Takings >= mine.MostTakings ? "There's no room for any more. Go and get it" : $"${mine.PerDay:n0} a day, until you go and get it", 14, _home.Takings >= mine.MostTakings ? Gui.Bad : Gui.Dim);
+                return;
+            }
+            if (_home.ShopsForSale.Length == 0) return;
+            Gui.Text(new Rect(x, 528, 340, 34), "Buy a shop", 24, Gui.Accent, bold: true);
+            for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
+            {
+                int lot = _home.ShopsForSale[i];
+                var shop = Business.On(lot);
+                Gui.Text(new Rect(x, ShopRow + i * 30, 210, 26), $"{shop.Name}, ${shop.PerDay:n0} a day", 15, Gui.Ink, TextAnchor.MiddleLeft);
             }
         }
 

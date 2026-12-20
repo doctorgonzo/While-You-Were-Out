@@ -32,7 +32,8 @@ namespace WhileYouWereOut.Play
             float _opensAt; // or 0 for tomorrow
 
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
-            public string Label => IsMine ? "Your house" : House.Business?.Name ?? "Number " + Number;
+            public bool IsMyShop => Neighbor?.IsMyShop == true;
+            public string Label => IsMine ? "Your house" : IsMyShop ? "Your shop" : House.Business?.Name ?? "Number " + Number;
 
             /// <summary>With whose it is, for the wall of screens.</summary>
             public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, number {Number}";
@@ -250,6 +251,20 @@ namespace WhileYouWereOut.Play
                 var away = new Vector2(p.x - Mathf.Clamp(p.x, 0, size), p.z - Mathf.Clamp(p.z, 0, size));
                 lot.View.SetLamps(dark, ShowAll || away.magnitude < inside);
                 lot.View.ShowInside(ShowAll || away.magnitude < things);
+            }
+        }
+
+        /// <summary>Whoever's at work in the shops, for anyone looking in.</summary>
+        public void StaffShops(float hour, Vector3 eyes, float dt)
+        {
+            var here = transform.InverseTransformPoint(eyes);
+            for (int i = 0; i < _lots.Count; i++)
+            {
+                var lot = _lots[i];
+                if (lot.House.Business is not { } shop || lot == _centered || lot.Watched != null) continue;
+                lot.View.OtherSkin = Business.ClerkOn(i);
+                var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach ? BreakIn.ClerkAt(shop, hour) : null;
+                lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }
         }
 

@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Play
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
     public sealed class StreetPlayer : MonoBehaviour
     {
-        public enum Wish { None, Home, Rob }
+        public enum Wish { None, Home, Shop, Rob }
 
         const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
         const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
@@ -618,6 +618,11 @@ namespace WhileYouWereOut.Play
             {
                 Prompt = hasDoor ? "Go in" : "Build";
                 if (input.Use) Wants = Wish.Home;
+            }
+            else if (Nearby.IsMyShop && atDoor)
+            {
+                Prompt = "Go in";
+                if (input.Use) Wants = Wish.Shop;
             }
         }
 

@@ -91,9 +91,10 @@ namespace WhileYouWereOut.Play
             _eyes.clearFlags = CameraClearFlags.SolidColor;
             _eyes.backgroundColor = new Color(0.45f, 0.58f, 0.68f);
             _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            MakeTools();
+            if (_home?.AtShop == true) MakeShopTools();
+            else MakeTools();
             _mover = MoveTool();
-            _group = 1; // past the ready-made houses
+            _group = _home?.AtShop == true ? 0 : 1; // past the ready-made houses
             Pick(_groups[_group].tools[0]);
             if (_home == null)
             {
@@ -207,7 +208,9 @@ namespace WhileYouWereOut.Play
             House.Proved = false;
             string after = HouseFile.Write(House), old = before.Replace("proved\n", "");
             bool same = after == old;
-            if (same || !Pay(HouseFile.Read(before), House))
+            string no = same ? null : House.Business?.Refusal(House);
+            if (no != null) (_sorry, _sorryUntil, _isGood) = (no, Time.unscaledTime + 4, false);
+            if (same || no != null || !Pay(HouseFile.Read(before), House))
             {
                 if (!same) Sounds.PlayFlat("ui_denied");
                 if (_lift != null) PutBack();
@@ -278,7 +281,7 @@ namespace WhileYouWereOut.Play
             _problems = HouseRules.Problems(House);
             _floating = HouseRules.Floating(House);
             _enclosed = House.Enclosed();
-            _canGoIn = Homebody.CanLive(House);
+            _canGoIn = House.Business == null && Homebody.CanLive(House);
             if (_view) Destroy(_view.gameObject);
             var breakIn = new BreakIn(House);
             _view = HouseView.Build(breakIn, _story, _builtUp = WallsUp);
@@ -354,6 +357,28 @@ namespace WhileYouWereOut.Play
                 LookTool("Pitched roof", () => !House.FlatRoof, () => House.FlatRoof = !House.FlatRoof),
                 EraseTool(),
             }));
+            MakeTrapTools();
+            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
+        }
+
+        /// <summary>In a shop it's only the back that's yours to change.</summary>
+        void MakeShopTools()
+        {
+            MakeTrapTools();
+            _groups.Add(("Doors", new[]
+            {
+                EdgeTool("Doorway", "Click one of the doors to the back", EdgeKind.Doorway),
+                EdgeTool("Door", "Click one of the doors to the back", EdgeKind.Door),
+                EdgeTool("Locked door", "Click one of the doors to the back. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
+                EdgeTool("Slamming door", "Click one of the doors to the back. Steel, and open until something it's wired to goes off", EdgeKind.SlamDoor),
+                new Tool { Name = "Steel wall", Pieces = new[] { "steel_wall" }, Tip = "Drag along the walls in the back. Looks like any wall, until somebody tries to saw through it", Drags = true, Preview = ShowWalls,
+                    Use = () => { foreach (var e in DraggedWalls().ToList()) if (House.Edges.Any(o => o.SamePlace(e) && o.IsWall)) AddEdge(new Edge(e.X, e.Z, e.AlongX, EdgeKind.SteelWall, e.Y), true); } },
+                EraseTool(),
+            }));
+        }
+
+        void MakeTrapTools()
+        {
             _groups.Add(("Traps", new[]
             {
                 new Tool { Name = "Pit", Pieces = new[] { "pit" }, Tip = "Drag. Deadly on the ground floor. Upstairs, it drops people into the room below", Drags = true, Preview = ShowTiles, Use = AddPits },
@@ -390,7 +415,6 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
-            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
         }
 
         Tool FenceTool(string name, string tip, FenceStyle style) => new Tool
@@ -1186,7 +1210,8 @@ namespace WhileYouWereOut.Play
             Add(x + half + 2, y, half, "Redo", () => Step(_redo, _undo), false, _redo.Count == 0);
             y += RowHeight + 10;
             float slotWidth = PanelWidth / Slots;
-            if (_home != null) Add(x, y, PanelWidth, "Copy offline house", () => Replace(Current()));
+            bool shop = House.Business != null;
+            if (_home != null && !shop) Add(x, y, PanelWidth, "Copy offline house", () => Replace(Current()));
             for (int i = 0; i < Slots && _home == null; i++)
             {
                 int slot = i;
@@ -1195,8 +1220,8 @@ namespace WhileYouWereOut.Play
             y += RowHeight;
             if (_home == null) Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
             else Add(x, y, PanelWidth, "Money and storage", () => _money = MoneyScreen.Open(_home));
-            Add(x, y += RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
-            y += RowHeight + 10;
+            if (!shop) Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
+            y += RowHeight * 2 + 10;
             Add(x, y, half, "Move  " + (Keys.OnPad ? "" : Keys.Name(Act.Move)), () => Pick(_mover), _tool == _mover || _lift != null);
             Add(x + half + 2, y, half, "Remove  " + (Keys.OnPad ? "" : Keys.Name(Act.Remove)), () => Pick(_groups[_group].tools.Last()), _tool.Name == "Remove");
         }

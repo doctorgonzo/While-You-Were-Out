@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Rules
             else if (!house.TryGetFrontDoor(out _, out _))
                 problems.Add($"The front door ({Place(doors[0].Center)}) doesn't lead outside. It needs a room on one side and the yard on the other.");
             else if (!CanReachDoor(house)) problems.Add($"Nobody can walk from the sidewalk to the front door ({Place(doors[0].Center)}). Open up the fence, or put a gate in it.");
-            if (house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("There's no vault, and that's where your cash is kept. Pick one under Vault, and put it on any floor you can walk to.");
+            if (house.Business == null && house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("There's no vault, and that's where your cash is kept. Pick one under Vault, and put it on any floor you can walk to.");
             if (house.UsesPower && house.Gears.All(g => g.Kind != GearKind.Breaker))
                 problems.Add($"There's no breaker box to run your {string.Join(", ", Powered(house))}. Pick Breaker box under Wiring, then click an inside wall.");
             var floating = Floating(house).OrderBy(t => t.Y).ToList();
@@ -52,8 +52,8 @@ namespace WhileYouWereOut.Rules
 
         const int MostThings = 600;
 
-        /// <summary>Why a house couldn't have come from the game at all, or null if it's fine. For a server, which can't trust what it's sent.</summary>
-        public static string Refusal(HouseLayout house)
+        /// <summary>Why a house couldn't have come from the game at all, or null if it's fine. For a server, which can't trust what it's sent. Shop is the one it's meant to be, if it isn't a house.</summary>
+        public static string Refusal(HouseLayout house, Business shop = null)
         {
             // Anything here means the game let something through that it shouldn't have, so each one says enough to track it down.
             const string bug = " Undo your last change, or take it out. The game shouldn't have allowed it, so it's a bug worth reporting.";
@@ -61,7 +61,8 @@ namespace WhileYouWereOut.Rules
             string Off(string what, Vector3 at) => FormattableString.Invariant($"The {what} at {at.X:0.#}, {at.Z:0.#} ({Place(at)}) is off the property.") + bug;
             string Twice(string what, Vector3 at) => $"There are two {what} in the same spot ({Place(at)}).{bug}";
 
-            if (house.Business != null || house.Furniture.Cast<Placed>().Concat(house.Loot).Any(p => Catalog.Find(p.Id)?.Group == Catalog.ShopFittings)) return "That belongs in a shop, and this is a house. Take it out.";
+            if (shop?.Refusal(house) is { } no) return no;
+            if (shop == null && (house.Business != null || house.Furniture.Cast<Placed>().Concat(house.Loot).Any(p => Catalog.Find(p.Id)?.Group == Catalog.ShopFittings))) return "That belongs in a shop, and this is a house. Take it out.";
             int things = house.Furniture.Count + house.Loot.Count;
             if (things > MostThings) return Over(things, MostThings, "pieces of furniture and valuables");
             if (house.Cameras.Count > HouseLayout.MaxCameras) return Over(house.Cameras.Count, HouseLayout.MaxCameras, "cameras, counting the one by the front door");

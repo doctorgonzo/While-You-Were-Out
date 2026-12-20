@@ -106,7 +106,7 @@ namespace WhileYouWereOut.Play
                     var (look, house, isTaped) = await _home.LookAgain(_street.NumberOf(lot));
                     if (!this || _street.OutOfDate != lot) return; // you're in there by now
                     lot.Becomes(house ?? new HouseLayout(), look);
-                    (lot.Taped, lot.CanRob) = (isTaped, house != null && !isTaped);
+                    (lot.Taped, lot.CanRob) = (isTaped, house != null && !isTaped && !lot.IsMyShop);
                     _street.Rebuild(lot);
                 }
             }

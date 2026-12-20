@@ -116,7 +116,7 @@ namespace WhileYouWereOut.Rules
         public float PoliceAt { get; private set; } = float.MaxValue;
 
         /// <summary>The police are on their way, and nothing will stop them.</summary>
-        public bool HasCalled => AlarmAt >= 0 && Time >= AlarmAt + Police.CallDelay;
+        public bool HasCalled => AlarmAt >= 0 && (HasClerk || Time >= AlarmAt + Police.CallDelay);
 
         /// <summary>Index of the loot in hand, or -1.</summary>
         public int Held { get; private set; } = -1;
@@ -492,7 +492,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Sets the alarm off, if there is one and it has power.</summary>
         void Trip()
         {
-            if (PoliceTake is not float take || AlarmAt >= 0 || Proving || !House.HasAlarmPanel || !Armed) return;
+            if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed) return;
             (AlarmAt, PoliceAt) = (Time, Time + take);
         }
 
@@ -575,10 +575,11 @@ namespace WhileYouWereOut.Rules
             if (Held >= 0) CarryHeld(yaw);
             RunAppliances();
             RunOther(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
+            RunClerk(dt);
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
 
-            if (!_noticedInside && grounded && Armed && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
+            if (!_noticedInside && !HasClerk && grounded && Armed && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
             {
                 _noticedInside = true;
                 Write("Movement inside");
@@ -672,6 +673,7 @@ namespace WhileYouWereOut.Rules
             Set(EntityKind.Window, window, 1);
             Write("Window broken");
             Trip();
+            Crime(Uproar);
             Did?.Invoke($"window {window}");
             return true;
         }
@@ -723,6 +725,7 @@ namespace WhileYouWereOut.Rules
             if (!CanPick(door) || !UseUp(Toolbelt.Picks)) return false;
             Set(EntityKind.Door, door, DoorState.Shut);
             _picked.Add(door);
+            Crime(3);
             Did?.Invoke($"pick {door}");
             return true;
         }
@@ -804,6 +807,7 @@ namespace WhileYouWereOut.Rules
                 Write(kind == EntityKind.Window ? "Window broken" : $"Lost signal: {House.Cameras[index].Name} camera");
                 if (kind == EntityKind.Window) Trip();
             }
+            Crime(kind == EntityKind.Window ? Uproar : 10);
             Did?.Invoke($"throw {(int)kind} {index}");
             return true;
         }
@@ -845,6 +849,7 @@ namespace WhileYouWereOut.Rules
             if (!CanSaw(wall) || !UseUp(Toolbelt.Saw)) return false;
             Set(EntityKind.Wall, wall, 1);
             Write("Something came through a wall");
+            Crime(Uproar);
             Did?.Invoke($"saw {wall}");
             return true;
         }
@@ -866,6 +871,7 @@ namespace WhileYouWereOut.Rules
             if (StateOf(EntityKind.Camera, camera) == 1 || !InReach(EntityKind.Camera, camera)) return false;
             Set(EntityKind.Camera, camera, 1);
             Write($"Lost signal: {House.Cameras[camera].Name} camera");
+            Crime(12);
             Did?.Invoke($"camera {camera}");
             return true;
         }
@@ -975,6 +981,7 @@ namespace WhileYouWereOut.Rules
                 Set(EntityKind.Loot, loot, LootState.Held);
                 CarryHeld(States[0].Yaw);
             }
+            Crime(0);
             Did?.Invoke($"take {loot}");
             return true;
         }
@@ -987,6 +994,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!CanCrack(loot)) return false;
             Set(EntityKind.SafeDoor, loot, 1);
+            Crime(4);
             Did?.Invoke($"crack {loot}");
             return true;
         }

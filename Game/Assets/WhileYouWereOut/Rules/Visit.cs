@@ -165,7 +165,7 @@ namespace WhileYouWereOut.Rules
                 if (!IsSecret(info.Kind, info.Index)) reply.Append("their ").Append((int)info.Kind).Append(' ').Append(info.Index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
             }
             _ownersDoing.Clear();
-            string owner = !Job.OtherIn ? "gone" : Job.BurglarCanSee ? "seen " + StateText.Write(Job.Other) : Job.BurglarHears ? "heard " + StateText.Write(new EntityState { Position = Job.Other.Position }) : "quiet";
+            string owner = !Job.OtherIn || Job.HasClerk ? "gone" : Job.BurglarCanSee ? "seen " + StateText.Write(Job.Other) : Job.BurglarHears ? "heard " + StateText.Write(new EntityState { Position = Job.Other.Position }) : "quiet";
             if (owner != _toldBurglar.owner && (owner != "gone" || _toldBurglar.owner != null)) reply.Append("owner ").Append(owner).Append('\n');
             else owner = _toldBurglar.owner;
             if (Job.Grabbed != _toldBurglar.held) reply.Append("grabbed ").Append(Job.Grabbed ? 1 : 0).Append('\n');

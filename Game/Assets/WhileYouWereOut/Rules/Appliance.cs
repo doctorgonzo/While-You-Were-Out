@@ -175,6 +175,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!CanUse(appliance) || !OpenOrShut(appliance)) return false;
             if (!Proving) _loud = Math.Max(_loud, SearchNoise);
+            Crime(Appliances[appliance].Id == "cash_register" ? 3 : 0);
             Did?.Invoke($"open {appliance}");
             return true;
         }

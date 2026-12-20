@@ -77,7 +77,8 @@ namespace WhileYouWereOut.Play
                 if (head)
                 {
                     _headlamp = AddHeadlamp(head);
-                    if (skin.Contains("_worker")) AddWorkGear(body, head, skin);
+                    if (skin.Contains("_worker")) AddWorkGear(body, head, skin, "hard_hat", "safety_vest");
+                    if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, "clerk_cap", "clerk_apron");
                     AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
@@ -300,15 +301,15 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>A hard hat and a vest, in their company's colors.</summary>
-        void AddWorkGear(GameObject body, Transform head, string skin)
+        /// <summary>A hat, and a vest or an apron, in the colors of whoever they work for.</summary>
+        void AddWorkGear(GameObject body, Transform head, string skin, string hatModel, string worn)
         {
-            if (!ModelSet.Current.Find("hard_hat")) return;
-            var hat = AddTool("hard_hat", head);
+            if (!ModelSet.Current.Find(hatModel)) return;
+            var hat = AddTool(hatModel, head);
             hat.transform.localPosition = new Vector3(0, 0.142f, 0);
             Skins.Dress(hat, skin);
             var chest = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Chest");
-            string fits = skin.StartsWith("female_") ? "safety_vest_female" : "safety_vest";
+            string fits = skin.StartsWith("female_") ? worn + "_female" : worn;
             if (!chest || !ModelSet.Current.Find(fits)) return;
             var vest = AddTool(fits, transform); // it's made to be put on somebody standing here
             Skins.Dress(vest, skin);

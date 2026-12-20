@@ -30,14 +30,14 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         var row = houses.Find(who);
         int lot = row.Lot;
-        if (given.What == "door" && !houses.IsBeingRobbed(who.Id))
+        if (given.What == "door" && !houses.IsBeingRobbed(lot))
         {
             // This one's said on the way out.
             houses.LeaveDoor(who.Id, lot, given.On);
             Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} {(given.On ? "left the front door open" : "shut the front door")}");
             return Results.Ok(new { sprinklers = 0, rest = 0 });
         }
-        if (!houses.IsHome(who.Id)) return Results.BadRequest("You have to be home for that.");
+        if (!houses.IsIn(who.Id, lot)) return Results.BadRequest("You have to be home for that.");
         var front = _fronts.GetOrAdd(lot, _ => new State());
         lock (front)
         {

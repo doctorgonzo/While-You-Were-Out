@@ -22,6 +22,7 @@ public sealed class Robberies : BackgroundService
         public required long Robber;
         public required string RobberName;
         public long? Owner;
+        public Business? Shop; // if it's a shop of theirs, and not their house
         public string? OwnerName;
         public int Shown, Refused; // how much of it the window has been told
         public required int Lot;
@@ -56,25 +57,36 @@ public sealed class Robberies : BackgroundService
     readonly Casings _casings;
     readonly Cards _cards;
     readonly Town _town;
+    readonly Shops _shops;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
-    readonly ConcurrentDictionary<long, int> _lots = new(); // of everyone who's been home. Nobody moves
+    readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops)
     {
-        _town = town;
+        (_town, _shops) = (town, shops);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
         walkers.HasDrone = money.HasDrone;
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
         houses.IsBeingRobbed = IsBeingRobbed;
+        shops.TryGoIn = (account, lot) =>
+        {
+            lock (_starting)
+            {
+                if (IsBeingRobbed(lot)) return false;
+                GoneIn(account, lot);
+                return true;
+            }
+        };
+        money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && !j.Ended);
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
-        money.HasPhone = account => IsHome(account) && _houses.HasPhone(account);
+        money.HasPhone = account => IsHome(account) && _lots.TryGetValue(account, out int lot) && Business.On(lot) == null && _houses.HasPhone(account);
         money.IsOnJob = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended);
-        houses.IsHome = IsHome;
+        houses.IsIn = IsIn;
     }
 
     public void Map(WebApplication app)
@@ -98,30 +110,36 @@ public sealed class Robberies : BackgroundService
         app.MapGet("/tapes/{id:long}/log", AlarmLog);
     }
 
-    bool IsBeingRobbed(long account) => _jobs.Values.Any(j => j.Owner == account && !j.Ended);
+    bool IsBeingRobbed(int lot) => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && !j.Ended);
+    bool IsIn(long account, int lot) => IsHome(account) && _lots.TryGetValue(account, out int at) && at == lot;
+
+    void GoneIn(long account, int lot)
+    {
+        _lots[account] = lot;
+        _home[account] = DateTime.UtcNow;
+        _walkers.WentIn(account);
+    }
     bool IsHome(long account) => _home.TryGetValue(account, out var at) && DateTime.UtcNow - at < HomeLasts;
 
     /// <summary>The game says this every so often while its player is building. Nobody can be home while they're being robbed.</summary>
-    IResult Home(HttpRequest request, AtHome given)
+    IResult Home(HttpRequest request, AtHome given, bool shop = false)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         lock (_starting)
         {
-            bool burglar = IsBeingRobbed(who.Id), was = IsHome(who.Id);
+            if (_houses.Find(who, shop) is not { } row) return Results.BadRequest("You don't own a shop.");
+            bool burglar = IsBeingRobbed(row.Lot), was = IsIn(who.Id, row.Lot);
             if (given.Home && !burglar)
             {
                 if (was) Terminal.NoRequestLine(request.HttpContext); // they say so every few seconds
-                _lots.GetOrAdd(who.Id, _ => _houses.Find(who).Lot);
-                _home[who.Id] = DateTime.UtcNow;
-                _walkers.WentIn(who.Id);
-                if (!was && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
+                GoneIn(who.Id, row.Lot);
+                if (!was && !shop && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
             }
             else
             {
                 _home.TryRemove(who.Id, out _);
             }
-            if (was != IsHome(who.Id)) Terminal.Say("HOUSE", $"{Terminal.Name(who)} {(was ? "went out" : "is home")}");
-            var row = _houses.Find(who);
+            if (was != IsIn(who.Id, row.Lot)) Terminal.Say("HOUSE", $"{Terminal.Name(who)} {(was ? "went out" : shop ? "is at their shop" : "is home")}");
             return Results.Ok(new { burglar, robbed = row.Robbed, outside = _walkers.CountOutside(row.Lot, who.Id) });
         }
     }
@@ -148,25 +166,25 @@ public sealed class Robberies : BackgroundService
         {
             _home.TryRemove(who.Id, out _); // nobody's in two places at once
             var row = _houses.OnLot(lot);
-            if (row?.Account == who.Id) return No("That's your own house.");
+            if (row?.Account == who.Id) return No(row.Shop == null ? "That's your own house." : "That's your own shop.");
             if (row is { Live: null }) return No("There's nothing there to rob.");
-            if (row != null && IsHome(row.Account)) return No("Someone's home.");
-            if (row != null && IsBeingRobbed(row.Account)) return No("Someone else is already in there.");
+            if (row != null && IsIn(row.Account, lot)) return No(row.Shop == null ? "Someone's home." : "The owner's in there.");
+            if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_money.ClosedTo(who.Id).Find(c => c.Lot == lot) is { } shut)
             {
                 string until = shut.Left == 0 ? "until tomorrow" : $"{(shut.Left + 59) / 60} min";
                 return No(shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.");
             }
-            return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true);
+            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true);
         }
     }
 
-    IResult Prove(HttpRequest request)
+    IResult Prove(HttpRequest request, bool shop = false)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         Drop(who.Id);
-        if (_houses.Find(who) is not { House: { } text } row) return Results.BadRequest("You don't have a house yet.");
+        if (_houses.Find(who, shop) is not { House: { } text } row) return Results.BadRequest(shop ? "You don't own a shop." : "You don't have a house yet.");
         if (HouseRules.Problems(HouseFile.Read(text)) is { Count: > 0 } problems) return Results.BadRequest(problems[0]);
         return Begin(who, null, row.Lot, text, true);
     }
@@ -183,17 +201,17 @@ public sealed class Robberies : BackgroundService
         float? police = proving ? null : Police.Response(lot, Random.Shared.NextDouble()) * _town.Police + cased;
         var job = new Job
         {
-            Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
+            Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, Shop = proving ? Business.On(lot) : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, Outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
         var loot = job.Referee.Job.House.Loot;
-        if (owner != null) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
+        if (owner is { Shop: null }) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
         foreach (var (item, victim) in job.Whose) item.Yours = victim == who.Id;
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
-            : $"lot {lot} ► {job.RobberName} is breaking into {(Business.On(lot) is { } shop ? shop.Name : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
-        string resident = Outfits.AtHome(owner == null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
+            : $"lot {lot} ► {job.RobberName} is breaking into {(Business.On(lot) is { } shop ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
+        string resident = Outfits.AtHome(owner == null || owner.Shop != null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
         return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
     }
 
@@ -227,7 +245,7 @@ public sealed class Robberies : BackgroundService
     IResult WalkIn(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (_jobs.Values.FirstOrDefault(j => j.Owner == who.Id && !j.Ended) is not { } job) return Results.BadRequest("There's nobody in there.");
+        if (_jobs.Values.FirstOrDefault(j => j.Owner == who.Id && j.Shop == null && !j.Ended) is not { } job) return Results.BadRequest("There's nobody in there.");
         lock (job)
         {
             if (job.Ended) return Results.BadRequest("There's nobody in there.");
@@ -244,7 +262,7 @@ public sealed class Robberies : BackgroundService
     IResult HearOwner(HttpRequest request, Report given)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (_jobs.Values.Where(j => j.Owner == who.Id).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("That's over.");
+        if (_jobs.Values.Where(j => j.Owner == who.Id && j.Shop == null).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("That's over.");
         if (given.Text is not { Length: < LongestReport } text) return Results.BadRequest("That's too much at once.");
         lock (job)
         {
@@ -329,7 +347,7 @@ public sealed class Robberies : BackgroundService
         string took = $"{result.Time:0.0}s inside, put back {job.Referee.Refusals} times";
         if (result.Proving)
         {
-            if (result.Outcome == Outcome.Proved) _houses.GoLive(job.Robber, job.House);
+            if (result.Outcome == Outcome.Proved) _houses.GoLive(job.Robber, job.House, job.Shop != null);
             Terminal.Say("HEIST", result.Outcome == Outcome.Proved ? $"lot {job.Lot} ◄ {job.RobberName} PROVED IT. The house is open to burglars ({took})"
                 : $"lot {job.Lot} ◄ {job.RobberName} didn't prove it: {result.CauseOfDeath} ({took})", Shade.Loud);
             return;
@@ -352,7 +370,7 @@ public sealed class Robberies : BackgroundService
         }
 
         var returned = stolen.Where(l => l.Yours).ToList();
-        foreach (var item in stolen.Where(StolenGoods.CanTell))
+        foreach (var item in stolen.Where(l => job.Shop == null && StolenGoods.CanTell(l)))
         {
             // It's still whoever's it was first, however many times it gets stolen.
             bool hot = job.Whose.TryGetValue(item, out long victim);
@@ -361,10 +379,15 @@ public sealed class Robberies : BackgroundService
         }
         if (returned.Count > 0) _money.TakeBack(job.Robber, returned, !_money.IsCleanedOut(job.Robber, job.Lot));
         if (stolen.Count > 0) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
-        _houses.Lose(owner, stolen);
+        if (job.Shop == null) _houses.Lose(owner, stolen);
+        else if (stolen.Count > 0)
+        {
+            _shops.Lose(job.Lot, stolen);
+            _money.CleanOut(job.Robber, job.Lot);
+        }
         // Nobody's going to tell them why their front door's open.
         int front = result.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
-        if (front >= 0 && result.Outcome != Outcome.Busted) _houses.LeaveDoor(owner, job.Lot, result.IsOpen(front));
+        if (front >= 0 && job.Shop == null && result.Outcome != Outcome.Busted) _houses.LeaveDoor(owner, job.Lot, result.IsOpen(front));
         byte[] tapes = Squeeze(Tape.Write(job.Referee.Tapes)), reports = Squeeze(job.Reports.ToString());
         Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");
         var noticed = Grudges.Look(result, job.Referee.Tapes);
@@ -420,7 +443,7 @@ public sealed class Robberies : BackgroundService
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         Terminal.NoRequestLine(request.HttpContext); // a few of these every second
         // It's kept for a moment after it's over, so that they see how it ended.
-        if (_jobs.Values.Where(j => j.Owner == who.Id).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("There's nobody in there.");
+        if (_jobs.Values.Where(j => j.Owner == who.Id && j.Shop == null).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("There's nobody in there.");
         if (!_watching.ContainsKey(who.Id) || after < 0) Terminal.Say("TAPE", $"lot {job.Lot}  {Terminal.Name(who)} is watching it happen");
         _watching[who.Id] = DateTime.UtcNow;
         lock (job)

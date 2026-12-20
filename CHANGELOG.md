@@ -3,6 +3,26 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.5: Somebody at the counter
+
+- Shops keep hours. Thrifty Basket is open from 7 AM to 11 PM, and Starlite never shuts. The street tells you as you walk up.
+- While a shop's open there's no alarm. There's a clerk. Walk in like anybody else, and wait for them to go and stock a shelf. You can watch
+  them through the window first.
+- They notice hands in the till, people behind the counter, big things going out the door, and noise. If they see you, they run for the phone
+  by the register. Shove them and they have to start again. Once they've called, there's no cutting the power to stop it.
+- An empty register gets noticed too, the next time they're back at it.
+- Cut the power and they go back to the counter and get a flashlight out.
+- The clerks wear their shop's uniform: red caps and aprons at Thrifty Basket, blue at Starlite.
+- Real music on the start screen, in the van and when you get away with it, and a real cash register drawer.
+- Buy a shop of your own. The bank sells them by phone, one to a customer: Thrifty Basket for $6,000, or Starlite for $8,000. First come,
+  first served.
+- A shop you own takes in $300 or $400 a day. It piles up in the register and the safe for up to 5 days, and you have to go by and get it.
+  Whatever you leave there is what a burglar finds, and restocking what they took comes out of the rest.
+- Fill the back of your shop with traps, cameras, locks and wiring. The front stays as it is, because customers. As with a house, changes
+  only count once you've proved it.
+- Tapes of break-ins at your shop turn up with the ones from your house.
+- Getting away with a cash register you never looked in no longer says the money was in the microwave.
+
 ## 0.7.4: Open for business
 
 - There are two shops on every block: Thrifty Basket, a grocery, and Starlite, a gas station. Rob them the way you'd rob a house. There's
