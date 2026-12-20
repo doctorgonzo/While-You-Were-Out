@@ -107,7 +107,7 @@ namespace WhileYouWereOut.Rules
         public int? Left; // how it was left, for something that works. Null if nobody's touched it
 
         /// <summary>How many small things fit in it.</summary>
-        public int Room => Id == Catalog.Safe ? HouseLayout.SafeRoom : Appliance.Of(Id)?.Hides != null ? 1 : 0;
+        public int Room => Catalog.IsSafe(Id) ? HouseLayout.SafeRoom : Appliance.Of(Id)?.Hides != null ? 1 : 0;
     }
 
     public sealed class LootDef : Placed
@@ -119,7 +119,10 @@ namespace WhileYouWereOut.Rules
         public bool InVault; // out of sight until the vault is opened
         public bool Yours; // stolen from whoever's looking at it, before it ended up here
         public Placed Inside; // the safe it's in, or whatever it's hidden in, or null
-        public bool IsSafe => Id == Catalog.Safe;
+        public bool IsSafe => Catalog.IsSafe(Id);
+
+        /// <summary>Too heavy for anybody to walk off with.</summary>
+        public bool StaysPut => Id == Catalog.OfficeSafe;
 
         public void Become(Catalog item)
         {
@@ -185,6 +188,7 @@ namespace WhileYouWereOut.Rules
         public readonly List<Vector3> Lights = new List<Vector3>();
         public WallStyle Walls; // these two are only for looks
         public bool FlatRoof;
+        public Business Business; // null for a house
         public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
         public bool FrontOpen; // somebody's left the front door standing open
         public bool HasAlarmPanel;

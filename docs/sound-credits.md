@@ -214,3 +214,12 @@ and can go anywhere.
 | `tape_put_back` | **scratch**: synth |
 | `pen_write` | **scratch**: synth |
 | `arcade_game` | **scratch**: synth |
+
+# Sound credits — sound brief 13
+
+| Sound | Made from |
+| --- | --- |
+| `rain_outside` | **Sonniss**: InMotionAudio - Back Garden Storm: `STORM_StormAmbience13_InMotionAudio_BackGardenStorm.wav`<br>The Noisery - City Rain: `RAINConc_Rain Medium Exterior Splatter City Traffic 6_The Noisery_City Rain.wav`<br>synth gutter |
+| `rain_roof` | **Sonniss**: InMotionAudio - Back Garden Storm: `STORM_StormAmbience13_InMotionAudio_BackGardenStorm.wav`<br>Jake Fielding - Interior Wind Rain and Storms: `RAINInt_Heavy Rain on Window,  Constant _JF_INT Storm.wav` |
+| `thunder_far` | **Sonniss**: Jake Fielding - Interior Wind Rain and Storms: `THUN_Interior Thunder Rumble_JF_INT Storm_01.wav` |
+| `step_wet` | **Sonniss**: Ivo Vicic - Campfire - Bonfire FX: `42 Campfire, Putting Out Fire, Water from Bottle, Variation, Close.wav`<br>synth |

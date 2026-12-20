@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar";
+        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar", Shop = "business";
 
         public static string Write(HouseLayout house)
         {
@@ -48,6 +48,7 @@ namespace WhileYouWereOut.Rules
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
             if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
+            if (house.Business != null) Line(Shop, house.Business.Id);
             if (house.FrontOpen) text.Append(Ajar).Append('\n');
             if (house.Proved) Line("proved");
             return text.ToString();
@@ -150,6 +151,7 @@ namespace WhileYouWereOut.Rules
                         if (!Named(Word(), out house.Walls)) throw new FormatException("Unknown walls: " + line);
                         house.FlatRoof = Word() == "flat";
                         break;
+                    case Shop: house.Business = Business.Find(Word()) ?? throw new FormatException("Unknown business: " + line); break;
                     case "proved": house.Proved = true; break;
                     case "hiding": break; // only on recordings
                     default: throw new FormatException("Unknown piece: " + line);

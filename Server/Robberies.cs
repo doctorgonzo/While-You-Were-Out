@@ -192,7 +192,7 @@ public sealed class Robberies : BackgroundService
         foreach (var (item, victim) in job.Whose) item.Yours = victim == who.Id;
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
-            : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
+            : $"lot {lot} ► {job.RobberName} is breaking into {(Business.On(lot) is { } shop ? shop.Name : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = Outfits.AtHome(owner == null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
         return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
     }

@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Rules
     public static class StolenGoods
     {
         /// <summary>Cash is cash. Nobody can tell whose it was.</summary>
-        public static bool CanTell(LootDef item) => !item.InVault && item.Id != "cash_stack" && Catalog.Find(item.Id) != null;
+        public static bool CanTell(LootDef item) => !item.InVault && !Catalog.IsCash(item.Id) && Catalog.Find(item.Id) != null;
 
         /// <summary>Whose each thing in a house was. Marks are oldest first, and stored is how many of each the owner has that aren't in the house.</summary>
         public static Dictionary<LootDef, long> Find(HouseLayout house, IEnumerable<(string item, long victim)> marks, System.Func<string, int> stored)

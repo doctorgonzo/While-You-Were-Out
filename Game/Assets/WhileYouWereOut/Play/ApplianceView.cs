@@ -21,6 +21,8 @@ namespace WhileYouWereOut.Play
         TvScreen _screen;
         Light _light;
         bool _on, _isOpen, _shown, _near = true;
+        Transform _drawer;
+        Vector3 _pushedIn;
         Renderer[] _shut; // what there is to see of it while it's shut, if there's a whole other model for open
 
         public static ApplianceView Add(Transform body, Placed thing)
@@ -28,6 +30,8 @@ namespace WhileYouWereOut.Play
             var view = body.gameObject.AddComponent<ApplianceView>();
             (view._kind, view._size) = (Appliance.Of(thing.Id), thing.Box.ToUnity());
             if (thing.Id == "bathtub") view.AddShowerHead();
+            foreach (var part in body.GetComponentsInChildren<Transform>())
+                if (part.name == "cash_register_drawer") (view._drawer, view._pushedIn) = (part, part.localPosition + Vector3.back * 0.004f); // its front is level with the case
             return view;
         }
 
@@ -52,6 +56,7 @@ namespace WhileYouWereOut.Play
                 if (on != _on && Switching(on) is string sound) Sounds.Play(sound, transform.position);
             }
             (_shown, _on, _isOpen) = (true, on, open);
+            if (_drawer) _drawer.localPosition = _pushedIn + (open ? Vector3.back * 0.28f : Vector3.zero);
             if (open && !_open) _open = MakeOpen();
             if (_open) _open.SetActive(open);
             if (_shut != null)

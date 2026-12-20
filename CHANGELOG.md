@@ -3,6 +3,17 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.4: Open for business
+
+- There are two shops on every block: Thrifty Basket, a grocery, and Starlite, a gas station. Rob them the way you'd rob a house. There's
+  money in the register, a deposit bag in the office safe, and cartons of cigarettes and lottery tickets lying around. The safe is too heavy
+  to take with you.
+- Shops have a lot of glass. It's easy to see in and easy to break, but the police come quicker than they do to a house. The offices are
+  locked, and the other way in has something waiting for you.
+- They open again an hour after they've been robbed, and nobody can move in on their lots.
+- Streets show eight lots, up from six.
+- Real recordings for the rain, the thunder and wet footsteps.
+
 ## 0.7.3: The first ten minutes
 
 - New players start in the middle of it. Rob an easy house at the end of a street, with a man on the phone telling you how. Then you get a

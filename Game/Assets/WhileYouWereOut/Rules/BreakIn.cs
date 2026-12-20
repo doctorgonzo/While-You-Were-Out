@@ -956,7 +956,7 @@ namespace WhileYouWereOut.Rules
 
         public bool CanTake(int loot)
         {
-            if (Over || Proving || IsStuck || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot) return false;
+            if (Over || Proving || IsStuck || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot || House.Loot[loot].StaysPut) return false;
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe ? !IsOpened(House.Loot[loot].Inside) || House.Loot[loot].Inside is LootDef box && StateOf(EntityKind.Loot, House.Loot.IndexOf(box)) != LootState.Loose : state != LootState.Loose) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;

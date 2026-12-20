@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+#pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
+    /// <summary>
+    /// Somewhere that isn't a house. Two lots on every block are kept for them, and nobody moves in on those. To a burglar they work just
+    /// like a house does, so a business is a layout like any other, with a name and some things out front that are only for looks.
+    /// </summary>
+    public sealed class Business
+    {
+        /// <summary>Lots to a block, and which of them have a business.</summary>
+        public const int Block = 8;
+
+        public readonly string Id, Name;
+
+        /// <summary>The wall with the glass front, as a Z.</summary>
+        public readonly int Front;
+
+        /// <summary>What stands outside: the model, where it is, and which way it's turned.</summary>
+        public readonly IReadOnlyList<(string model, Vector3 at, float yaw)> Outside;
+
+        readonly Func<HouseLayout> _layout;
+
+        Business(string id, string name, int front, Func<HouseLayout> layout, params (string, Vector3, float)[] outside) =>
+            (Id, Name, Front, _layout, Outside) = (id, name, front, layout, outside);
+
+        public static readonly Business Grocery = new Business("grocery", "Thrifty Basket", 2, StandIns.Grocery,
+            ("sign_thrifty_basket", new Vector3(7.5f, 3.05f, 1.88f), 180),
+            ("shopping_cart", new Vector3(13.4f, 0, 1.1f), 90), ("shopping_cart", new Vector3(13.4f, 0, 0.3f), 94), ("shopping_cart", new Vector3(2.2f, 0, -1.2f), 35),
+            ("trash_can", new Vector3(5, 0, 1.4f), 180));
+
+        public static readonly Business Gas = new Business("gas", "Starlite", 9, StandIns.Gas,
+            ("gas_canopy", new Vector3(8, 0, 3.6f), 180), ("pump_island", new Vector3(8, 0, 3.6f), 180),
+            ("gas_pump", new Vector3(7.1f, 0.15f, 3.6f), 180), ("gas_pump", new Vector3(8.9f, 0.15f, 3.6f), 180),
+            ("gas_price_sign", new Vector3(0.6f, 0, -1.6f), 90), ("sign_starlite", new Vector3(6.2f, 3.05f, 8.88f), 180),
+            ("ice_chest", new Vector3(12.2f, 0, 8.4f), 180), ("trash_can", new Vector3(3.4f, 0, 8.4f), 180));
+
+        static readonly Business[] All = { Grocery, Gas };
+
+        public static Business Find(string id) => All.FirstOrDefault(b => b.Id == id);
+
+        /// <summary>The one on this lot, or null if it's for a house.</summary>
+        public static Business On(int lot) => (lot % Block) switch { 3 => Grocery, 6 => Gas, _ => null };
+
+        public HouseLayout Layout() => _layout();
+    }
+
+    public static partial class StandIns
+    {
+        /// <summary>
+        /// Aisles out front, and an office in the back corner with the safe in it. The office is locked, and the way around through
+        /// the stockroom has a plate that can be walked around by anybody who's looking down.
+        /// </summary>
+        internal static HouseLayout Grocery()
+        {
+            var h = Start(1, 2, 15, 15);
+            Line(h, 1, 11, 15, true);
+            Line(h, 10, 11, 15, false);
+            foreach (int x in new[] { 2, 3, 4, 5, 9, 10, 11, 12 }) Put(h, EdgeKind.Window, x, 2, true);
+            Put(h, EdgeKind.FrontDoor, 7, 2, true);
+            Put(h, EdgeKind.Doorway, 3, 11, true);
+            Put(h, EdgeKind.LockedDoor, 12, 11, true);
+            Put(h, EdgeKind.Doorway, 10, 13, false);
+            Trap(h, new Tile(8, 13), new Tile(9, 13));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(6, 14), 2));
+
+            foreach (float x in new[] { 4, 6.25f, 8.5f })
+                foreach (float z in new[] { 6, 8 }) Add(h, "grocery_shelf_double", x, 0, z, 90);
+            Add(h, "grocery_endcap_sale", 6.25f, 0, 4.7f, 180);
+            foreach (float z in new[] { 4.8f, 7.9f }) Add(h, "cooler_wall", 1.57f, 0, z, 90);
+            Add(h, "checkout_counter", 11.6f, 0, 4.8f, 180);
+            Add(h, "produce_bin", 11.4f, 0, 8, 180);
+            foreach (float z in new[] { 7.2f, 9.3f }) Add(h, "grocery_shelf_wall", 14.65f, 0, z, 270);
+            Add(h, "freezer_chest", 7.5f, 0, 10.4f, 180);
+            Add(h, "cash_register", 10.95f, 0.9f, 4.8f, 180);
+            h.Store(h.Loot.Last(), Catalog.Find("till_cash"));
+
+            foreach (float x in new[] { 2.2f, 6.5f }) Add(h, "grocery_shelf_wall", x, 0, 14.65f, 180);
+            Add(h, "grocery_shelf_wall", 1.35f, 0, 12.6f, 90);
+            Add(h, "cigarette_carton", 5.2f, 0, 12, 20);
+            Add(h, "cigarette_carton", 5.6f, 0, 12.1f, 70);
+
+            Add(h, "desk", 13.6f, 0, 14.58f, 180);
+            Add(h, "computer_pc", 13.6f, 0.75f, 14.58f, 180);
+            Add(h, "dining_chair", 13.6f, 0, 13.7f, 0);
+            Add(h, "office_safe", 10.5f, 0, 11.75f, 0);
+            h.Store(h.Loot.Last(), Catalog.Find("deposit_bag"));
+            h.Store(h.Loot.Last(l => l.IsSafe), Catalog.Find("cash_stack"));
+
+            h.Cameras.Add(CameraDef.Indoor("Aisles", 85, new Vector3(1.1f, 2.45f, 2.6f), 90, new Vector3(8, 0.8f, 7)));
+            h.Cameras.Add(CameraDef.Indoor("Register", 70, new Vector3(14.9f, 2.45f, 2.6f), 270, new Vector3(10.5f, 0.8f, 5.5f)));
+            h.Cameras.Add(CameraDef.Indoor("Office", 80, new Vector3(14.9f, 2.45f, 11.6f), 270, new Vector3(11, 0.6f, 13.5f)));
+            Panel(h, 8.5f, 2.1f);
+            Lights(h, 2.4f, (4.5f, 4.5f), (11.5f, 4.5f), (5, 8.5f), (11, 8.5f), (5, 13), (12.5f, 13));
+            h.Walls = WallStyle.Brick;
+            h.FlatRoof = true;
+            h.Business = Business.Grocery;
+            DemoHouse.FenceIn(h, FenceStyle.Chain);
+            return Finish(h);
+        }
+
+        /// <summary>One room and an office, behind the pumps. The office has a lock on its door, and a window with paint cans waiting.</summary>
+        internal static HouseLayout Gas()
+        {
+            var h = Start(3, 9, 14, 15);
+            Line(h, 11, 9, 15, false);
+            foreach (int x in new[] { 3, 4, 5, 6, 9 }) Put(h, EdgeKind.Window, x, 9, true);
+            Put(h, EdgeKind.FrontDoor, 8, 9, true);
+            Put(h, EdgeKind.LockedDoor, 11, 10, false);
+            Put(h, EdgeKind.Window, 12, 15, true);
+            var plate = new Tile(12, 13);
+            var cans = new Hanging(HangingKind.Cans, new Tile(12, 12), 0);
+            h.Plates.Add(plate);
+            h.Hangings.Add(cans);
+            h.Wires.Add(new Wire(plate, cans.Node));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(13, 12), 3));
+
+            Add(h, "store_counter", 8.9f, 0, 13.1f, 180);
+            Add(h, "cigarette_rack", 8.9f, 0, 14.74f, 180);
+            Add(h, "cooler_wall", 3.57f, 0, 12.2f, 90);
+            foreach (float x in new[] { 5.6f, 7 }) Add(h, "snack_rack", x, 0, 11.6f, 90);
+            Add(h, "coffee_station", 5.4f, 0, 14.58f, 180);
+            Add(h, "cash_register", 8, 1.05f, 13.1f, 180);
+            h.Store(h.Loot.Last(), Catalog.Find("till_cash"));
+            foreach (float x in new[] { 8.7f, 8.9f }) Add(h, "lottery_tickets", x, 1.05f, 13.2f, 180);
+            foreach (float x in new[] { 9.2f, 9.5f }) Add(h, "cigarette_carton", x, 1.05f, 12.9f, 180);
+
+            Add(h, "desk", 13.58f, 0, 13.9f, 270);
+            Add(h, "boombox", 13.6f, 0.75f, 13.9f, 270);
+            Add(h, "office_safe", 13.55f, 0, 9.6f, 270);
+            h.Store(h.Loot.Last(), Catalog.Find("deposit_bag"));
+
+            h.Cameras.Add(CameraDef.Indoor("Shop", 85, new Vector3(10.9f, 2.45f, 9.6f), 270, new Vector3(7, 0.8f, 13)));
+            h.Cameras.Add(CameraDef.Indoor("Office", 80, new Vector3(11.1f, 2.45f, 14.4f), 90, new Vector3(13.2f, 0.6f, 10.5f)));
+            Panel(h, 7.5f, 9.1f);
+            Lights(h, 2.4f, (5.5f, 11.5f), (8.8f, 11.5f), (12.5f, 12));
+            h.Walls = WallStyle.Siding;
+            h.FlatRoof = true;
+            h.Business = Business.Gas;
+            DemoHouse.FenceIn(h, FenceStyle.Chain);
+            return Finish(h);
+        }
+    }
+}

@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     {
         public const string StreetName = "Larceny Lane";
         const int DevelopersNumber = 420; // on your own house, while playing in the editor
-        const int FewestPerSide = 3;
+        const int FewestPerSide = Business.Block / 2;
         public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
         const float Beyond = 11; // how far you can go past the last house
         const float Front = RoadHalf + HouseView.SidewalkWidth + HouseLayout.Yard; // from the middle of the road to the lot
@@ -32,7 +32,7 @@ namespace WhileYouWereOut.Play
             float _opensAt; // or 0 for tomorrow
 
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
-            public string Label => IsMine ? "Your house" : "Number " + Number;
+            public string Label => IsMine ? "Your house" : House.Business?.Name ?? "Number " + Number;
 
             /// <summary>With whose it is, for the wall of screens.</summary>
             public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, number {Number}";

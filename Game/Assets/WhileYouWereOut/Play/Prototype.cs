@@ -1201,7 +1201,7 @@ namespace WhileYouWereOut.Play
             if (_atHome && !BreakIn.Over && RunHome()) return;
             if (_first?.At == FirstNight.Stage.Job) _first.OnJob(BreakIn);
             RunAlarm();
-            if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), "Number " + _robbing.Number, Player.AlbumTurn);
+            if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
 
             for (int id = 1; id < BreakIn.States.Length; id++)
                 if (id != BreakIn.OtherId) View.Show(id, BreakIn.States[id]);
@@ -1654,7 +1654,7 @@ namespace WhileYouWereOut.Play
                     bool had = lot.Filmed.Contains(subject.Id);
                     Corners(new Rect(at.x * w - 18, (1 - at.y) * 720 - 18, 36, 36), had ? 6 : 12, had ? 1 : 3, had ? Gui.Dim : Gui.Accent);
                 }
-                Gui.Text(new Rect(0, 52, w, 30), $"Number {lot.Number}     +{Minutes(lot.Casing.Seconds(lot.Filmed))} of {Minutes(Casing.MostSeconds)}", 18, Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(0, 52, w, 30), $"{lot.Label}     +{Minutes(lot.Casing.Seconds(lot.Filmed))} of {Minutes(Casing.MostSeconds)}", 18, Gui.Ink, TextAnchor.MiddleCenter, true);
             }
             if (Walker.Wet > 0 && !Walker.Flying) Gui.Text(new Rect(0, 400, w, 30), $"Lens is wet  {Mathf.CeilToInt(Walker.Wet)}", 19, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Walker.PhotoNote != null && Walker.PhotoAge < 4) Gui.Text(new Rect(0, 636, w, 30), Walker.PhotoNote, 19, Gui.Ink, TextAnchor.MiddleCenter, true);

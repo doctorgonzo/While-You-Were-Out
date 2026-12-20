@@ -373,6 +373,9 @@ namespace WhileYouWereOut.Play
                         Prompt = $"Touch the {_breakIn.House.Loot[info.Index].Name}";
                         use = () => { if (_breakIn.TryCheck(info.Index)) Sounds.Play("take", transform.position); };
                         break;
+                    case EntityKind.Loot when _breakIn.House.Loot[info.Index].StaysPut:
+                        if (_breakIn.IsCracked(info.Index)) Prompt = "Empty";
+                        break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
                         Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");

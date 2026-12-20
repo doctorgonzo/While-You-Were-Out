@@ -61,6 +61,7 @@ namespace WhileYouWereOut.Rules
             string Off(string what, Vector3 at) => FormattableString.Invariant($"The {what} at {at.X:0.#}, {at.Z:0.#} ({Place(at)}) is off the property.") + bug;
             string Twice(string what, Vector3 at) => $"There are two {what} in the same spot ({Place(at)}).{bug}";
 
+            if (house.Business != null || house.Furniture.Cast<Placed>().Concat(house.Loot).Any(p => Catalog.Find(p.Id)?.Group == Catalog.ShopFittings)) return "That belongs in a shop, and this is a house. Take it out.";
             int things = house.Furniture.Count + house.Loot.Count;
             if (things > MostThings) return Over(things, MostThings, "pieces of furniture and valuables");
             if (house.Cameras.Count > HouseLayout.MaxCameras) return Over(house.Cameras.Count, HouseLayout.MaxCameras, "cameras, counting the one by the front door");

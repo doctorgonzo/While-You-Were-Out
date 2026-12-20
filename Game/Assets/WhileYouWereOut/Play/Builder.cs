@@ -390,7 +390,7 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
             }));
-            foreach (var group in Catalog.All.Where(c => !c.IsShut).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
+            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
         }
 
         Tool FenceTool(string name, string tip, FenceStyle style) => new Tool

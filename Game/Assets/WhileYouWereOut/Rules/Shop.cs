@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Rules
         public static int PriceOf(string id) => Pieces.TryGetValue(id, out var piece) ? piece.price : Furniture.TryGetValue(id, out int price) ? price : Catalog.Find(id).Value;
 
         /// <summary>What you get for one by phone. Half for valuables, except that cash is cash. Nobody steals walls or couches, so those fetch what they cost.</summary>
-        public static int WorthOf(string id) => id != "cash_stack" && IsLoot(id) ? PriceOf(id) / 2 : PriceOf(id);
+        public static int WorthOf(string id) => !Catalog.IsCash(id) && IsLoot(id) ? PriceOf(id) / 2 : PriceOf(id);
 
         public static bool IsLoot(string id) => Catalog.Find(id) is { IsLoot: true };
 
@@ -113,7 +113,7 @@ namespace WhileYouWereOut.Rules
             if (live == null) return 0;
             var seen = new Dictionary<string, int>();
             float total = 0;
-            foreach (var item in live.Loot.Where(l => !l.InVault && l.Id != "cash_stack"))
+            foreach (var item in live.Loot.Where(l => !l.InVault && !Catalog.IsCash(l.Id)))
             {
                 seen.TryGetValue(item.Id, out int before);
                 seen[item.Id] = before + 1;

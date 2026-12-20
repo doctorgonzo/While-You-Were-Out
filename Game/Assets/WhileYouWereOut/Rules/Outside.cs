@@ -108,6 +108,7 @@ namespace WhileYouWereOut.Rules
             shown.Fences.AddRange(house.Fences);
             shown.Walls = house.Walls;
             shown.FlatRoof = house.FlatRoof;
+            shown.Business = house.Business;
             shown.FrontOpen = house.FrontOpen;
 
             foreach (var f in house.Furniture)

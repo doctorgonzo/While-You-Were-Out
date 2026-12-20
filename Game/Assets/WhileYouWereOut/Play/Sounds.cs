@@ -88,7 +88,7 @@ namespace WhileYouWereOut.Play
             "gasp" => 0.3f,
             "shove" or "grab" or "cough" => 0.55f,
             "cans_swing" or "plank_down" or "plank_up" or "toilet_open" or "toilet_shut" => 0.5f,
-            "switch_flip" or "fridge_open" or "tape_take" or "tape_put_back" or "pen_write" or "someone_outside" => 0.42f,
+            "switch_flip" or "fridge_open" or "cash_register_open" or "cash_register_shut" or "tape_take" or "tape_put_back" or "pen_write" or "someone_outside" => 0.42f,
             "lock_picking" => 0.2f,
             "mask_breathing" => 0.22f, // in both ears, for up to a minute
             "mask_on" => 0.4f,
@@ -218,6 +218,7 @@ namespace WhileYouWereOut.Play
                 "tape_take" or "tape_put_back" => Make(name, 0.18f, noise: 0.5f, tone: 240, fade: 18, smooth: 0.6f),
                 "pen_write" => Make(name, 0.3f, noise: 0.4f, tone: 0, fade: 8, smooth: 0.2f),
                 "tap_turn" => Make(name, 0.2f, noise: 0.3f, tone: 880, fade: 16, smooth: 0.3f),
+                "cash_register_open" or "cash_register_shut" => Make(name, 0.3f, noise: 0.25f, tone: 1400, fade: 12, smooth: 0.3f),
                 "fridge_open" or "fridge_shut" or "microwave_open" or "microwave_shut" => Make(name, 0.25f, noise: 0.6f, tone: 110, fade: 14, smooth: 0.85f),
                 "stove_open" or "stove_shut" => Make(name, 0.6f, noise: 0.5f, tone: 310, fade: 8, smooth: 0.6f),
                 "toilet_open" or "toilet_shut" => Make(name, 0.5f, noise: 0.4f, tone: 700, fade: 10, smooth: 0.4f),

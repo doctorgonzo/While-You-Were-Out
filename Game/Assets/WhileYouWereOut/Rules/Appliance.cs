@@ -52,6 +52,7 @@ namespace WhileYouWereOut.Rules
             new Appliance("stove") { Noise = 1.5f, Electric = true, TurnOn = "Turn on the stove", TurnOff = "Turn off the stove", Hides = "oven", Nook = new Vector2(0.3f, 0.36f) },
             new Appliance("fridge") { Runs = false, Hides = "fridge", Nook = new Vector2(0.95f, 0.38f) },
             new Appliance("microwave") { RunsFor = 10, Noise = 3, Electric = true, TurnOn = "Run the microwave", TurnOff = "Stop the microwave", Hides = "microwave", Nook = new Vector2(0.07f, 0.24f) },
+            new Appliance("cash_register") { Runs = false, Hides = "cash register", Nook = new Vector2(0.07f, -0.3f) }, // it opens toward whoever works there
             new Appliance("floor_lamp") { Electric = true, IsLamp = true, TurnOn = "Turn on the lamp", TurnOff = "Turn off the lamp" },
             new Appliance("tv_crt") { Noise = 5, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             new Appliance("big_screen_tv") { Noise = 7, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },

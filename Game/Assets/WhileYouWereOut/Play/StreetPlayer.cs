@@ -425,7 +425,7 @@ namespace WhileYouWereOut.Play
             if (!Album) return;
             var lot = Framed ?? Nearby ?? _street.LotBeside(Eyes.transform.position);
             bool open = input.Album && lot != null && !lot.IsMine && !InUnit;
-            Album.Hold(open, AlbumOwner, open ? _street.NumberOf(lot) : 0, open ? "Number " + lot.Number : null, input.Next);
+            Album.Hold(open, AlbumOwner, open ? _street.NumberOf(lot) : 0, open ? lot.Label : null, input.Next);
         }
 
         /// <summary>The camera, for as long as it's held up.</summary>
@@ -762,7 +762,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
-            OtherPrompt = "Rob number " + Nearby.Number;
+            OtherPrompt = "Rob " + (Nearby.House.Business?.Name ?? "number " + Nearby.Number);
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
             Target = Nearby;

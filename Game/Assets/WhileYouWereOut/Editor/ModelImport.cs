@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Editor
         static readonly string[] Merges = { "building/", "props_outside/" };
 
         // Goes up whenever the above changes, so that models already here are brought in again.
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         /// <summary>
         /// Blender's exporter lays glass flat when it's part of a door that's part of something else. The glass is meant to sit right on its
@@ -55,12 +55,46 @@ namespace WhileYouWereOut.Editor
         void OnPostprocessModel(GameObject model)
         {
             if (!assetPath.StartsWith(Folder)) return;
+            if (assetPath.StartsWith(Folder + "props_business/sign_")) RaiseLetters(model);
             foreach (var part in model.GetComponentsInChildren<Transform>())
             {
                 if (part == model.transform || part.parent == model.transform || !part.name.EndsWith("_glass")) continue;
                 if (Quaternion.Angle(part.localRotation, Quaternion.Euler(90, 0, 0)) > 1) continue;
                 part.localPosition = Vector3.zero;
                 part.localRotation = Quaternion.identity;
+            }
+        }
+
+        /// <summary>
+        /// The letters on a shop's sign stop level with the board they're on, and the two flicker. This brings the letters a little way out.
+        /// It does nothing to a sign whose letters already stick out.
+        /// </summary>
+        static void RaiseLetters(GameObject model)
+        {
+            const float outBy = 0.02f, level = 0.002f;
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                var toModel = model.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var points = mesh.vertices.Select(v => toModel.MultiplyPoint3x4(v)).ToArray();
+                var triangles = mesh.triangles;
+                float Across(int t) => Mathf.Max((points[triangles[t]] - points[triangles[t + 1]]).magnitude, (points[triangles[t + 1]] - points[triangles[t + 2]]).magnitude, (points[triangles[t + 2]] - points[triangles[t]]).magnitude);
+                var boards = new List<float>();
+                for (int t = 0; t < triangles.Length; t += 3)
+                {
+                    float z = points[triangles[t]].z;
+                    if (z > 0.05f && Across(t) > 2 && Mathf.Abs(points[triangles[t + 1]].z - z) < level && Mathf.Abs(points[triangles[t + 2]].z - z) < level) boards.Add(z);
+                }
+                var letters = new HashSet<int>();
+                for (int t = 0; t < triangles.Length; t += 3)
+                    if (Across(t) < 0.6f)
+                        for (int i = t; i < t + 3; i++)
+                            if (boards.Any(z => Mathf.Abs(points[triangles[i]].z - z) < level)) letters.Add(triangles[i]);
+                var vertices = mesh.vertices;
+                var back = toModel.inverse;
+                foreach (int i in letters) vertices[i] = back.MultiplyPoint3x4(points[i] + Vector3.forward * outBy);
+                mesh.vertices = vertices;
+                mesh.RecalculateBounds();
             }
         }
 

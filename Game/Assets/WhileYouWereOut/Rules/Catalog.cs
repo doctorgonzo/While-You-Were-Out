@@ -11,11 +11,14 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Catalog
     {
-        public const string Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", TapeShelf = "tape_shelf";
+        public const string Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", OfficeSafe = "office_safe", TapeShelf = "tape_shelf";
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
         const string Kitchen = "Kitchen and bath", Decor = "Decor";
+
+        /// <summary>What shops are furnished with. Not for sale.</summary>
+        public const string ShopFittings = "Shop fittings";
 
         public readonly string Id, Name;
 
@@ -47,6 +50,11 @@ namespace WhileYouWereOut.Rules
         public string Group { get; private set; } = "Furniture";
 
         public bool FitsInSafe => IsLoot && Size == LootSize.Small && Box.X <= 0.2f && Box.Y <= 0.2f;
+
+        /// <summary>Worth exactly what it says on it, and nobody's idea of a nice thing.</summary>
+        public static bool IsCash(string id) => id == "cash_stack" || id == "till_cash" || id == "deposit_bag";
+
+        public static bool IsSafe(string id) => id == Safe || id == OfficeSafe;
 
         Catalog(string id, string name, float w, float h, float d, float surface = 0)
         {
@@ -132,6 +140,24 @@ namespace WhileYouWereOut.Rules
             new Catalog("accordion", "Accordion", LootSize.Medium, 300, 0.45f, 0.4f, 0.24f),
             new Catalog("tape_collection", "Movie collection", LootSize.Medium, 60, 0.4f, 0.3f, 0.2f),
             new Catalog("cash_stack", "Cash", LootSize.Small, 100, 0.16f, 0.04f, 0.07f),
+            new Catalog("till_cash", "Till money", LootSize.Small, 250, 0.16f, 0.04f, 0.07f) { Model = "cash_stack" },
+            new Catalog("deposit_bag", "Deposit bag", LootSize.Small, 600, 0.2f, 0.2f, 0.14f),
+            new Catalog("cash_register", "Cash register", LootSize.Big, 200, 0.44f, 0.38f, 0.42f),
+            new Catalog("cigarette_carton", "Carton of cigarettes", LootSize.Small, 60, 0.26f, 0.06f, 0.1f),
+            new Catalog("lottery_tickets", "Roll of lottery tickets", LootSize.Small, 150, 0.1f, 0.1f, 0.21f),
+            new Catalog(OfficeSafe, "Office safe", LootSize.Big, 0, 0.6f, 0.8f, 0.7f) { Group = ShopFittings }, // nobody's carrying this one anywhere
+
+            new Catalog("grocery_shelf_double", "Shelves", 2f, 1.6f, 0.91f) { Group = ShopFittings },
+            new Catalog("grocery_shelf_wall", "Wall shelves", 2f, 1.6f, 0.45f) { Group = ShopFittings },
+            new Catalog("grocery_endcap_sale", "Sale display", 0.92f, 1.5f, 0.5f) { Group = ShopFittings },
+            new Catalog("produce_bin", "Produce bin", 1.5f, 0.89f, 0.92f) { Group = ShopFittings },
+            new Catalog("freezer_chest", "Freezer", 2f, 0.89f, 0.91f) { Group = ShopFittings },
+            new Catalog("cooler_wall", "Drink coolers", 3f, 2.5f, 0.87f) { Group = ShopFittings },
+            new Catalog("checkout_counter", "Checkout", 2.7f, 0.9f, 0.91f, 0.9f) { Group = ShopFittings },
+            new Catalog("store_counter", "Shop counter", 3.1f, 1.05f, 0.85f, 1.05f) { Group = ShopFittings },
+            new Catalog("cigarette_rack", "Cigarette rack", 2.4f, 2.4f, 0.3f) { Group = ShopFittings },
+            new Catalog("snack_rack", "Snack rack", 0.8f, 1.6f, 0.5f) { Group = ShopFittings },
+            new Catalog("coffee_station", "Coffee machine", 1.2f, 1.4f, 0.6f) { Group = ShopFittings },
         };
 
         public static Catalog Find(string id) => All.FirstOrDefault(c => c.Id == id);

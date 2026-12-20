@@ -6,15 +6,15 @@ using System.Numerics;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>Houses of ours, for the lots nobody has taken.</summary>
-    public static class StandIns
+    public static partial class StandIns
     {
         /// <summary>How long one of these stays closed to someone who robbed it, or died in it: a day in town, in seconds.</summary>
         public const int ReopensAfter = 60 * 60;
 
         public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[] { Bungalow, TwoStory, DemoHouse.Create, Ranch, Corner };
 
-        /// <summary>Which of them is on a lot. The first five around your own are all different.</summary>
-        public static HouseLayout For(int lot) => All[(lot > 2 ? lot - 1 : lot) % All.Count]();
+        /// <summary>Which of them is on a lot, or the business that is. The houses around your own are all different.</summary>
+        public static HouseLayout For(int lot) => Business.On(lot) is { } business ? business.Layout() : All[(lot > 2 ? lot - 1 : lot) % All.Count]();
 
         /// <summary>Layouts for anybody who'd sooner not draw their own. Walls, doors, windows, lights and a vault. The rest is up to them.</summary>
         public static IReadOnlyList<(string name, string about, HouseLayout house)> Starters => new[]

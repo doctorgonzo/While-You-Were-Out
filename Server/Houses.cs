@@ -295,7 +295,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         {
             var taken = Rows("").Select(r => r.Lot).ToHashSet();
             int lot = 0;
-            while (taken.Contains(lot)) lot++;
+            while (taken.Contains(lot) || Business.On(lot) != null) lot++;
             if (database.Run("INSERT OR IGNORE INTO houses (account, lot) VALUES ($account, $lot)", c => c.ExecuteNonQuery(), ("$account", who.Id), ("$lot", lot)) > 0)
                 Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} moved in", Shade.Loud);
         }

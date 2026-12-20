@@ -168,7 +168,9 @@ namespace WhileYouWereOut.Play
                     new Vector3(x1 - x0, thick, z1 - z0), color);
 
             const int lot = HouseLayout.LotSize;
-            Ground("Lawn south", -far, lot + far, -yard, 0, GrassColor);
+            var shop = h.Business;
+            var ground = shop != null ? PavedColor : GrassColor;
+            Ground(shop != null ? "Street" : "Lawn south", -far, lot + far, -yard, 0, ground);
             Ground("Lawn north", -far, lot + far, lot, lot + far, GrassColor);
             Ground("Lawn west", -far, 0, 0, lot, GrassColor);
             Ground("Lawn east", lot, lot + far, 0, lot, GrassColor);
@@ -178,7 +180,7 @@ namespace WhileYouWereOut.Play
                 {
                     int from = x;
                     while (x < lot && !h.Rooms.Contains(new Tile(x, z))) x++;
-                    if (x > from) Ground("Lawn", from, x, z, z + 1, GrassColor);
+                    if (x > from) Ground(shop != null && z < shop.Front ? "Street" : "Lawn", from, x, z, z + 1, shop != null && z < shop.Front ? PavedColor : GrassColor);
                 }
             if (!_onStreet)
             {
@@ -191,7 +193,7 @@ namespace WhileYouWereOut.Play
                 var out3 = outward.ToUnity();
                 bool clear = out3.z < -0.5f;
                 for (int z = 0; z < door.Z; z++) clear &= !h.Rooms.Contains(new Tile(door.X, z));
-                if (clear) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, PathColor, 0f);
+                if (clear && shop == null) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, PathColor, 0f);
                 // On the wall beside the door, whichever side has one.
                 bool Wall(int step) => h.Edges.Any(e => e.IsWall && e.SamePlace(
                     new Edge(door.X + (door.AlongX ? step : 0), door.Z + (door.AlongX ? 0 : step), door.AlongX, EdgeKind.Wall)));
@@ -204,20 +206,21 @@ namespace WhileYouWereOut.Play
                     _byDoor = spot + out3 * 0.005f + Vector3.down * 0.45f;
                 }
                 var step = door.Center.ToUnity() + out3 * 0.5f;
-                if (Model("porch_step") && !h.Rooms.Contains(Tile.At(step.ToRules())))
+                if (shop == null && Model("porch_step") && !h.Rooms.Contains(Tile.At(step.ToRules())))
                     AddModel(Model("porch_step"), Root("Porch step", step + Vector3.down * 0.19f, Quaternion.LookRotation(out3).eulerAngles.y), Vector3.zero, TrimColor);
-                bool modeled = Fixture("porch_light", spot, Quaternion.LookRotation(out3).eulerAngles.y, warm);
+                bool modeled = shop != null || Fixture("porch_light", spot, Quaternion.LookRotation(out3).eulerAngles.y, warm);
                 Lamp("Porch light", spot + out3 * 0.3f, warm, 5f, 8, !modeled);
                 mailbox = door.AlongX && clear ? door.X + 1.4f : mailbox;
             }
 
             BuildFences();
 
-            AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -2.7f), 180), Layers.Solid);
-            AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
-            foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) })
+            if (shop != null) BuildOutside(shop);
+            else AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -2.7f), 180), Layers.Solid);
+            if (shop == null) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
+            foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) }.Where(b => shop == null || b.Item2 > shop.Front))
                 AddProp("bush", Root("Bush", new Vector3(x, top, z), yaw), Layers.Solid);
-            foreach (var (x, z, yaw) in new[] { (14.5f, -1.5f, 20), (17.5f, 10.5f, 140), (-1.5f, 13.5f, 250) })
+            foreach (var (x, z, yaw) in new[] { (14.5f, -1.5f, 20), (17.5f, 10.5f, 140), (-1.5f, 13.5f, 250) }.Where(t => shop == null || t.Item2 > shop.Front))
             {
                 var tree = Root("Tree", new Vector3(x, top, z), yaw);
                 if (!Model("tree")) continue;
@@ -246,6 +249,35 @@ namespace WhileYouWereOut.Play
             Lamp("Streetlight", post + new Vector3(0, 4.1f, -1.3f), sodium, 14, 22, !streetlight);
             if (!_onStreet) ParkVan();
         }
+
+        static readonly Color PavedColor = new Color(0.3f, 0.3f, 0.31f);
+
+        /// <summary>Signs, pumps and shopping carts.</summary>
+        void BuildOutside(Business shop)
+        {
+            foreach (var (model, at, yaw) in shop.Outside)
+            {
+                if (!Model(model)) continue;
+                bool sign = model.StartsWith("sign_"), canopy = model == "gas_canopy";
+                var root = Root(model, at.ToUnity() + (at.Y == 0 ? Vector3.down * 0.03f : Vector3.zero), yaw);
+                if (!sign && !canopy)
+                {
+                    AddProp(model, root, Layers.Solid);
+                    continue;
+                }
+                AddModel(Model(model), root, Vector3.zero, TrimColor);
+                var white = new Color(1f, 0.96f, 0.86f);
+                if (sign) Lamp("Sign light", at.ToUnity() + new Vector3(0, 0.6f, -1.2f), white, 5, 9, false);
+                if (!canopy) continue;
+                foreach (int x in new[] { -3, 3 })
+                    foreach (float z in new[] { -1.5f, 1.5f })
+                        Look.Box("Canopy post", root, new Vector3(x, 2.3f, z), new Vector3(0.4f, 4.6f, 0.4f), TrimColor).GetComponent<Renderer>().enabled = false;
+                foreach (int x in new[] { -2, 2 }) Lamp("Canopy light", at.ToUnity() + new Vector3(x, 4.3f, 0), white, 9, 11, false);
+            }
+        }
+
+        /// <summary>True for the glass across the front of a shop, and the door in it.</summary>
+        bool IsShopFront(Edge e) => _house.Business != null && e.AlongX && e.Y == 0 && e.Z == _house.Business.Front && (e.Kind == EdgeKind.Window || e.Kind == EdgeKind.FrontDoor) && Model("wall_storefront");
 
         /// <summary>Parked with its back to the front path and the doors thrown open.</summary>
         public void ParkVan()
@@ -476,7 +508,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts brass numbers on the wall beside the front door.</summary>
         public void ShowNumber(int number)
         {
-            if (!(_byDoor is Vector3 spot)) return;
+            if (_house.Business != null || !(_byDoor is Vector3 spot)) return;
             string digits = number.ToString();
             const float size = 1.4f, apart = 0.15f;
             var right = Vector3.Cross(Vector3.up, -_doorOut);
@@ -610,6 +642,8 @@ namespace WhileYouWereOut.Play
                 bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
                 var model = !outside || _house.Walls == WallStyle.Plain ? null :
                     Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.IsWall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
+                bool shopFront = IsShopFront(edge);
+                if (shopFront) model = Model(edge.Kind == EdgeKind.Window ? "wall_storefront" : "wall_storefront_door");
                 if (outside && edge.Kind == EdgeKind.Window) AddWarmWindow(edge, piece, front);
                 var face = piece;
                 if (model && front)
@@ -619,7 +653,7 @@ namespace WhileYouWereOut.Play
                     face.localRotation = Quaternion.Euler(0, 180, 0);
                 }
                 if (!model) model = Model(edge.IsWall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
-                if (model) AddModel(model, face, Vector3.zero, WallColor, edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
+                if (model) AddModel(model, face, Vector3.zero, WallColor, shopFront ? edge.Kind == EdgeKind.Window ? "wall_storefront_glass" : "wall_storefront_door_" : edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
                     var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
@@ -876,6 +910,15 @@ namespace WhileYouWereOut.Play
                     continue;
                 }
                 var prop = AddProp(f.Model, root, Layers.Solid);
+                if (prop && kind.Group == Catalog.ShopFittings)
+                {
+                    // Some of these were made to be put down by their backs.
+                    var solid = prop.GetComponent<BoxCollider>();
+                    var middle = solid.center;
+                    // A light on a pole over a counter shouldn't keep anybody from reaching what's on it.
+                    if (kind.Box.Y < solid.size.y - 0.1f) (solid.center, solid.size) = (new Vector3(middle.x, kind.Box.Y / 2, middle.z), new Vector3(solid.size.x, kind.Box.Y, solid.size.z));
+                    prop.transform.localPosition -= new Vector3(middle.x, 0, middle.z);
+                }
                 if (!prop) Look.Box(f.Name, root, Vector3.up * f.Box.Y / 2, f.Box.ToUnity(), FurnitureColor);
                 var door = prop ? prop.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "vault_door") : null;
                 if (!door) continue;
@@ -965,7 +1008,7 @@ namespace WhileYouWereOut.Play
                             item.Tv = TvScreen.Add(glass, root.transform, info.Index);
                             item.Tv.IsGame = loot.Id == "arcade_cabinet";
                         }
-                        if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "safe_door") is Transform safeDoor && safeDoor)
+                        if (loot.IsSafe && thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name.EndsWith("safe_door")) is Transform safeDoor && safeDoor)
                         {
                             item.Hinge = safeDoor;
                             item.Shut = _hinges[safeDoor] = safeDoor.localRotation;
@@ -1001,7 +1044,9 @@ namespace WhileYouWereOut.Play
                     var leaf = Look.Box("Leaf", hinge, new Vector3(-OpeningWidth / 2, DoorTop / 2, 0), new Vector3(OpeningWidth, DoorTop, 0.05f), doorColor);
                     var doorway = Model("doorway_plain");
                     var doorModel = doorway ? doorway.transform.Find("door_plain") : null;
-                    if (doorModel) Dress(leaf, doorModel.gameObject, hinge, Vector3.zero, doorColor);
+                    if (IsShopFront(doorEdge) && Model("wall_storefront_door").transform.Find("wall_storefront_door_leaf") is { } glassDoor)
+                        Dress(leaf, glassDoor.gameObject, hinge, Vector3.right * 0.1f, doorColor);
+                    else if (doorModel) Dress(leaf, doorModel.gameObject, hinge, Vector3.zero, doorColor);
                     if (doorEdge.Kind == EdgeKind.LockedDoor)
                         foreach (int z in new[] { -1, 1 })
                         {
@@ -1027,14 +1072,23 @@ namespace WhileYouWereOut.Play
                     item.Whole.transform.SetParent(root.transform, false);
                     var pane = Look.Box("Pane", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(OpeningWidth, tall, 0.03f),
                         GlassColor, Layers.Glass, "Glass");
-                    AddGlass(Model("wall_window"), "glass_window", item.Whole.transform);
+                    bool shopWindow = IsShopFront(breakIn.Windows[info.Index]);
+                    if (shopWindow) AddGlass(Model("wall_storefront"), "wall_storefront_glass", item.Whole.transform);
+                    else AddGlass(Model("wall_window"), "glass_window", item.Whole.transform);
                     if (Model("wall_window")) pane.GetComponent<Renderer>().enabled = false;
                     else Look.Box("Bar", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(0.04f, tall, 0.05f), TrimColor, 0, collides: false);
                     item.Broken = new GameObject("Smashed");
                     item.Broken.transform.SetParent(root.transform, false);
                     var shard = new Color(0.7f, 0.85f, 0.95f, 0.4f);
-                    AddGlass(Model("wall_window_broken"), "glass_window_broken", item.Broken.transform);
-                    for (int i = 0; i < 6 && !Model("wall_window_broken"); i++)
+                    if (shopWindow)
+                    {
+                        // What's left along the bottom is what has to be climbed over.
+                        Look.Box("Pane", item.Broken.transform, new Vector3(0, 0.68f, 0), new Vector3(0.9f, 0.36f, 0.02f), GlassColor, Layers.Glass, "Glass", collides: false);
+                        for (int i = 0; i < 8; i++)
+                            Look.Box("Shard", item.Broken.transform, new Vector3(i * 0.12f - 0.42f, 0.87f + i % 3 * 0.03f, 0), new Vector3(0.08f, 0.06f + i % 3 * 0.06f, 0.02f), shard, Layers.Glass, "Glass", collides: false);
+                    }
+                    else AddGlass(Model("wall_window_broken"), "glass_window_broken", item.Broken.transform);
+                    for (int i = 0; i < 6 && !shopWindow && !Model("wall_window_broken"); i++)
                         Look.Box("Shard", item.Broken.transform, new Vector3(i * 0.12f - 0.3f, Sill + 0.03f, 0),
                             new Vector3(0.08f, 0.06f + i % 3 * 0.05f, 0.02f), shard, Layers.Glass, "Glass", collides: false);
                     // Lets the empty frame be looked at and used, without being in the way.
@@ -1711,7 +1765,7 @@ namespace WhileYouWereOut.Play
             int index = box is LootDef loot ? _house.Loot.IndexOf(loot) : -1;
             int id = index >= 0 ? _ids.Id(EntityKind.Loot, index) : _ids.Id(EntityKind.Appliance, _ids.ApplianceOf(box));
             var safe = _items[id];
-            bool standing = index < 0 || _now[id].State == LootState.Loose, isSafe = box.Id == Catalog.Safe;
+            bool standing = index < 0 || _now[id].State == LootState.Loose, isSafe = Catalog.IsSafe(box.Id);
             bool stocked = false;
             for (int i = 0; i < _house.Loot.Count; i++)
                 stocked |= _house.Loot[i].Inside == box;
