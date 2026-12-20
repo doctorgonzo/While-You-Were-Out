@@ -64,19 +64,28 @@ namespace WhileYouWereOut.Rules
             }
         }
 
-        public static HouseLayout Of(HouseLayout house)
+        /// <summary>The floor that shows through a window, or a doorway.</summary>
+        public static HashSet<Tile> FloorSeen(HouseLayout house) => Look(house, house.Enclosed(), new Sight(house), new HashSet<(int, int, int, bool)>());
+
+        static HashSet<Tile> Look(HouseLayout house, HashSet<Tile> enclosed, Sight sight, HashSet<(int, int, int, bool)> seenEdges)
         {
-            var rooms = house.Rooms;
-            var enclosed = house.Enclosed();
-            var sight = new Sight(house);
-            var seen = new HashSet<Tile>(rooms.Where(t => !enclosed.Contains(t)));
-            var seenEdges = new HashSet<(int, int, int, bool)>();
+            var seen = new HashSet<Tile>(house.Rooms.Where(t => !enclosed.Contains(t)));
             foreach (var e in house.Edges)
             {
                 bool front = enclosed.Contains(e.Front);
                 if (front == enclosed.Contains(e.Back) || !sight.SeesThrough(Sight.Key(e))) continue;
                 LookIn(e, front, sight, seen, seenEdges);
             }
+            return seen;
+        }
+
+        public static HouseLayout Of(HouseLayout house)
+        {
+            var rooms = house.Rooms;
+            var enclosed = house.Enclosed();
+            var sight = new Sight(house);
+            var seenEdges = new HashSet<(int, int, int, bool)>();
+            var seen = Look(house, enclosed, sight, seenEdges);
 
             // Upstairs counts too, now that there are drones.
             bool Seen(Tile t) => seen.Contains(t) || !enclosed.Contains(t);

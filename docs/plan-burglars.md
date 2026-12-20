@@ -1,6 +1,6 @@
 # Burglars of our own
 
-Written 2026-12-20. The first two are out, in 0.7.11. The other three are built, for 0.7.12.
+Written 2026-12-20. The first two are out, in 0.7.11. The other three are out, in 0.7.12. Their houses are out, in 0.7.13.
 
 **Why:** the best part of the game is coming home to a tape. Today that needs another player to rob you. With burglars of our own, the
 first person on an empty server still gets robbed, watches it, and wants revenge.
@@ -44,8 +44,8 @@ You should be able to tell which one it was from the tape. The names are only ou
 
 1. **0.7.11: Somebody came by (out).** The amateur learns to steal, climb stairs and report to the referee. The smasher joins him. The server sends
    them out. A new player gets the first one soon after they leave the house for the first time.
-2. **0.7.12: The usual suspects (built).** The pro, the TV guy and the houseguest, and all five learn from what got them.
-3. **0.7.13: Where he lives.** Each one gets a house on the street with what he's stolen in it. Until then it's kept for him, so nothing that
+2. **0.7.12: The usual suspects (out).** The pro, the TV guy and the houseguest, and all five learn from what got them.
+3. **0.7.13: Where he lives (out).** Each one gets a house on the street with what he's stolen in it. Until then it's kept for him, so nothing that
    gets stolen before this is lost.
 
 **Not in these:** walking in on one of them. He'd have to run, hide and shove in answer to you, which is a much bigger job. Shops come later too.
@@ -63,7 +63,12 @@ since the game doesn't keep those for anybody. If the police get him, it all goe
 **What they learn:** pits, trapdoors, electric floors and pianos that got them, by where they are. Move the trap and it works again. Gas, dogs and
 paint cans don't count.
 
-**What I picked, and nobody's decided:** the first visit to a new player is never the pro or the TV guy, since either one can leave them without a tape. It comes 15 to 30 minutes after a new house opens. They stop after 3 visits if the owner hasn't
+**How their houses work:** each of them has one of our houses that nobody's moved into, picked at random from the higher numbers, since new
+players get the lowest one free. Up to 8 stolen things are out at a time, on the ground floor where they show through a window. The rest turn up as
+those get taken. The house keeps whatever traps it came with, and its own things come back an hour after you rob it, like any house of ours. What was
+stolen doesn't. If all the lots fill up, a burglar without a house keeps what he's got until there's room.
+
+**What I picked, and nobody's decided:** nothing in the game points you to the right house. You have to look in windows. The first visit to a new player is never the pro or the TV guy, since either one can leave them without a tape. It comes 15 to 30 minutes after a new house opens. They stop after 3 visits if the owner hasn't
 been home. They skip the phone and anything that might have something hidden in it. They don't come while the owner's within 70 meters.
 
 **How we'll know it works:** tests send every one of them through every ready-made house. Nobody gets stuck, the referee never has to put one

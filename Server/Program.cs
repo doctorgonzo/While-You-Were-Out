@@ -66,6 +66,7 @@ Doors.AddLimits(builder.Services);
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Cards>();
 builder.Services.AddSingleton<Money>();
+builder.Services.AddSingleton<Hideouts>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
 builder.Services.AddSingleton<Shops>();

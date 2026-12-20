@@ -1042,7 +1042,7 @@ namespace WhileYouWereOut.Play
             var lot = _robbing;
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
-            bool ours = lot.Neighbor == null || lot.House.Business != null; // shops open again sooner, whoever owns them
+            bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
             if (_home != null && (BreakIn.Outcome == Outcome.Died || gotAway && ours && BreakIn.Stolen.Any())) lot.Close(!gotAway, ours ? StandIns.ReopensAfter : 0);
             _robbing = null;
             StopFollowing();

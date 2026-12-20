@@ -23,9 +23,10 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.9 | Just in case | Out |
 | 0.7.10 | Four blocks | Out |
 | 0.7.11 | Somebody came by | Out |
-| 0.7.12 | [The usual suspects](plan-burglars.md) | Built, not out yet |
-| 0.7.13 | [Where he lives](plan-burglars.md) | Nothing. It can start |
-| 0.7.14 | The shop window | Good tapes |
+| 0.7.12 | [The usual suspects](plan-burglars.md) | Out |
+| 0.7.13 | [Where he lives](plan-burglars.md) | Out |
+| 0.7.14 | Pick a house: ten ready-made ones to start from | Out |
+| 0.7.15 | The shop window | Good tapes |
 
 ## 0.6
 
@@ -224,7 +225,7 @@ they're robbed. $38,000 of that is in the two McMansions. If money gets too easy
 
 **Done when:** somebody alone on a new server has a week of houses to rob.
 
-### 0.7.14: The shop window
+### 0.7.15: The shop window
 
 1. **The store page:** name, short pitch, six screenshots, and a capsule picture.
 2. **A trailer** of about a minute, made from real tapes.
@@ -250,6 +251,6 @@ My pick is in bold. None of it is settled until you say so.
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
 | 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
-| 4 (decided) | 0.7.14 | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans, and mohawks |
+| 4 (decided) | 0.7.15 | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans, and mohawks |
 | 5 (decided: no) | 0.7.6 | Can a posted tape give away somebody's house? | A saved tape never says whose house it is: no name, no address, no house number, and nothing else that points to the owner |
-| 6 (decided: both) | 0.7.14 | Is there an official server too? | Both ours and other people's. Whoever downloads the game starts out on ours |
+| 6 (decided: both) | 0.7.15 | Is there an official server too? | Both ours and other people's. Whoever downloads the game starts out on ours |

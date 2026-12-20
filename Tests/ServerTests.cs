@@ -371,6 +371,53 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void WhatOursStoleCanBeStolenBack()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var (victim, other) = (server.Join("Victim"), server.Join("Other"));
+        foreach (var who in new[] { victim, other }) who.Need("GET", "/street");
+        JsonElement[] Ours(Player p) => [.. p.Need("GET", "/street").GetProperty("lots").EnumerateArray().Where(l => l.GetProperty("ours").GetBoolean())];
+        Assert.That(Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).Distinct().Count(), Is.EqualTo(Crook.All.Length), "each of them lives somewhere");
+
+        const int lot = 4;
+        const string item = "big_screen_tv";
+        server.Sql("UPDATE hideouts SET lot = 1000 + crook");
+        server.Sql("INSERT OR REPLACE INTO hideouts (crook, lot) VALUES (2, $0)", lot);
+        server.Sql("INSERT INTO hoards (crook, item, victim, at) VALUES (2, $0, $1, 1)", item, victim.Id);
+        int Glowing(Player p) => Ours(p).First(l => l.GetProperty("lot").GetInt32() == lot).GetProperty("yours").GetArrayLength();
+        Assert.That((Glowing(victim), Glowing(other)), Is.EqualTo((1, 0)), "only whoever lost it can tell");
+
+        // Somebody who only wants the TV knows how to get it out of there.
+        var house = StandIns.For(lot);
+        Stash.Put(house, [item]);
+        house.VaultCash = Shop.StandInCash;
+        house.Settle();
+        var practice = new Referee(house, false, 23, "", 150);
+        string[] moves = Burglar.Rob(Crook.All.First(c => c.Wants == Wants.TheTv), practice, 1).Reports.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(practice.Job.Stolen.Select(l => l.Id), Does.Contain(item));
+
+        var job = victim.Need("POST", $"/street/{lot}/rob");
+        Assert.That(job.GetProperty("yours").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(other.Ask("POST", $"/street/{lot}/rob").text, Does.Contain("already in there"));
+        string path = "/robbery/" + job.GetProperty("id").GetString();
+        int number = 0;
+        foreach (var part in moves.Chunk(20))
+        {
+            Thread.Sleep(part.Count(m => m.StartsWith("move")) * 50);
+            victim.Need("POST", path, new { number = ++number, text = string.Join("\n", part) });
+        }
+        Assert.That(server.Sql("SELECT COUNT(*) FROM hoards")[0][0], Is.EqualTo(0L));
+        Assert.That(server.Sql("SELECT COUNT(*) FROM marks")[0][0], Is.EqualTo(0L), "it isn't stolen any more");
+        Assert.That(Glowing(victim), Is.Zero);
+        Assert.That(victim.Need("GET", "/money").ToString(), Does.Contain("You got your own big-screen tv back"));
+
+        // When somebody moves in there, he has to live somewhere else.
+        server.Sql("UPDATE houses SET lot = $0 WHERE account = $1", lot, other.Id);
+        var left = Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).ToList();
+        Assert.That(left, Has.Count.EqualTo(Crook.All.Length).And.No.Member(lot));
+    }
+
+    [Test]
     public void TheHouseguestLeavesAMess()
     {
         using var server = new TestServer(null, "--testBurglars", "true", "--testBurglar", "5");

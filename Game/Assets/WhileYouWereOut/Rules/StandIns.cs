@@ -35,6 +35,13 @@ namespace WhileYouWereOut.Rules
             ("Bungalow", "Three rooms on one floor", Bare(Bungalow())),
             ("Ranch", "Long and low, with three rooms in a row", Bare(Ranch())),
             ("Two-story", "Five rooms, two of them up the stairs", Bare(TwoStory())),
+            ("Rental", "Two rooms, and that's it", Bare(Rental())),
+            ("Shotgun house", "One room wide and three deep, so there's only one way through", Bare(Shotgun())),
+            ("Bachelor pad", "One big room and two small ones", Bare(Bachelor())),
+            ("Cottage", "Four rooms on one floor", Bare(Grandmas())),
+            ("Townhouse", "Two small rooms with three more up the stairs", Bare(Music())),
+            ("Bunker", "Three rooms, front to back, and only one window", Bare(Bunker())),
+            ("McMansion", "Five stories, with the vault at the very top", Bare(McMansion())),
         };
 
         static HouseLayout Bare(HouseLayout h)
@@ -43,12 +50,23 @@ namespace WhileYouWereOut.Rules
             h.Pits.Clear();
             h.Plates.Clear();
             h.ElectricFloors.Clear();
+            h.Trapdoors.Clear();
+            h.Tripwires.Clear();
+            h.Hangings.Clear();
             h.Wires.Clear();
             h.Gears.Clear();
+            // Locks, steel and doors that drop are for whoever moves in to pay for.
+            for (int i = 0; i < h.Edges.Count; i++)
+            {
+                var e = h.Edges[i];
+                var plain = e.Kind switch { EdgeKind.SteelWall => EdgeKind.Wall, EdgeKind.LockedDoor => EdgeKind.Door, EdgeKind.SlamDoor => EdgeKind.Doorway, _ => e.Kind };
+                if (plain != e.Kind) h.Edges[i] = new Edge(e.X, e.Z, e.AlongX, plain, e.Y);
+            }
             h.Fences.Clear();
             h.Loot.Clear();
             h.Cameras.Clear();
             h.HasAlarmPanel = false;
+            h.Dog = null;
             h.Furniture.RemoveAll(f => f.Id != Catalog.Vault);
             Finish(h);
             HangPhone(h);

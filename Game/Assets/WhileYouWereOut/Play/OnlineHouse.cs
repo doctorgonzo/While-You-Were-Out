@@ -21,6 +21,7 @@ namespace WhileYouWereOut.Play
             public int Lot, Number, Look; // number is 0 if it goes by where the lot is. Look goes up whenever it starts looking different
             public string Name; // whose it is, which only operators are told
             public bool Insured; // they've only just moved in, so there's not much in it for a burglar
+            public bool IsOurs; // nobody lives there but us, and it opens again as soon as the rest of ours
             public bool CanRob, Taped, IsMyShop, IsOpened; // opened is for a shop of yours that you built yourself
             public HouseLayout House;
         }
@@ -309,7 +310,7 @@ namespace WhileYouWereOut.Play
                 else
                 {
                     bool built = !string.IsNullOrEmpty(lot.house);
-                    plan.Neighbors.Add(new Neighbor { Lot = lot.lot, Number = lot.number, Look = lot.look, Name = lot.name, CanRob = built && !lot.taped && !lot.shop, IsMyShop = lot.shop, IsOpened = lot.opened, Taped = lot.taped, Insured = lot.insured, House = built ? Claim(HouseFile.Read(lot.house), lot.yours) : new HouseLayout() });
+                    plan.Neighbors.Add(new Neighbor { Lot = lot.lot, Number = lot.number, Look = lot.look, Name = lot.name, CanRob = built && !lot.taped && !lot.shop, IsMyShop = lot.shop, IsOpened = lot.opened, Taped = lot.taped, Insured = lot.insured, IsOurs = lot.ours, House = built ? Claim(HouseFile.Read(lot.house), lot.yours) : new HouseLayout() });
                 }
             }
             return plan;
@@ -626,7 +627,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
         /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>
         [Serializable] public sealed class ClosedText { public int lot, left; public bool died; }
-        [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped, shop, opened, insured; public int[] yours; }
+        [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped, shop, opened, insured, ours; public int[] yours; }
         [Serializable] sealed class StreetText { public long time; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
 #pragma warning restore 0649
     }

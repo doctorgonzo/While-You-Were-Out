@@ -75,5 +75,5 @@ Inspired by Jason Rohrer's *The Castle Doctrine*.
 
 1. **The $1.99 has to work first.** Until the game can tell who's paid, the page stays a draft. A draft has a secret link that can be shared.
 2. **One street won't hold everybody.** They all start out on our server, which can take the players, but every game has to build every
-   house. See the plan for 0.7.14.
+   house. See the plan for 0.7.15.
 3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10.

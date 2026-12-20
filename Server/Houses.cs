@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Server;
 /// Everyone's houses, and the street they're on. An owner gets their whole house. Everyone else gets
 /// only what they could see from outside, until they rob it.
 /// </summary>
-public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards, Town town)
+public sealed class Houses(Database database, Accounts accounts, Money money, Operators operators, Cards cards, Town town, Hideouts hideouts)
 {
     public sealed record Row(long Account, int Lot, string? House, string? Live, string Name, long Robbed, int CleanDay, long TapedUntil, bool Disarmed, int Number, Business? Shop)
     {
@@ -118,8 +118,14 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             insured = insured.Contains(row.Account),
             yard = row.Account == yard, taped = row.IsTaped,
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
-            yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
-        });
+            yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
+        }).ToList();
+        // Our burglars' houses look like any other house of ours, apart from what's in them.
+        lots.AddRange(hideouts.All().Select(p => new
+        {
+            insured = false, yard = false, taped = false, p.Lot, name = (string?)null, Number = 0, look = Changed.GetValueOrDefault(p.Lot), mine = false, shop = false, opened = false, home = false,
+            house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
+        }));
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
     }
 
@@ -128,6 +134,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     /// <summary>One house as it looks from outside right now.</summary>
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
+        : OnLot(lot) == null && hideouts.On(lot) is { } place ? Results.Ok(new { insured = false, look = Changed.GetValueOrDefault(lot), house = full && SeesAll(who) ? place.Live : place.Outside, taped = false, yours = full && SeesAll(who) ? [] : YoursIn(who.Id, place) })
         : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
         : Results.Ok(new { insured = OnLot(lot) is { } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
@@ -137,9 +144,16 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         if (row.Live == null || row.Account == victim || row.Shop != null) return [];
         var live = HouseFile.Read(row.Live);
         var yours = WhoseIn(row.Account, live).Where(w => w.Value == victim).Select(w => w.Key).ToList();
+        return yours.Count == 0 ? [] : FromOutside(yours, OutsideOf(row.Lot, row.Live));
+    }
+
+    static int[] YoursIn(long victim, Hideouts.Place place) => FromOutside([.. place.Things.Where(t => t.thing.Victim == victim).Select(t => t.where)], place.Outside);
+
+    /// <summary>Seen from outside, there's less in the list.</summary>
+    static int[] FromOutside(List<LootDef> yours, string outside)
+    {
         if (yours.Count == 0) return [];
-        // Seen from outside, there's less in the list.
-        var loot = HouseFile.Read(OutsideOf(row.Lot, row.Live)).Loot;
+        var loot = HouseFile.Read(outside).Loot;
         return [.. Enumerable.Range(0, loot.Count).Where(i => yours.Any(y => y.Inside == null && y.Id == loot[i].Id && (y.Position - loot[i].Position).Length() < 0.05f))];
     }
 

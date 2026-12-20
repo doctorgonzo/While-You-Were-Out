@@ -123,7 +123,10 @@ public sealed partial class Robberies
         return tiles;
     }, ("$account", owner), ("$crook", who.Id));
 
-    /// <summary>What one of ours got away with. It's kept, so that one day somebody can go and take it back.</summary>
-    void Hoard(Job job, LootDef item, long victim) => _database.Run("INSERT INTO hoards (crook, item, victim, at) VALUES ($crook, $item, $victim, $at)",
-        c => c.ExecuteNonQuery(), ("$crook", -job.Robber), ("$item", item.Id), ("$victim", victim), ("$at", Database.Now));
+    /// <summary>What one of ours got away with. It goes to his house, so somebody can go and take it back.</summary>
+    void Hoard(Job job, LootDef item, long victim)
+    {
+        _database.Run("INSERT INTO hoards (crook, item, victim, at) VALUES ($crook, $item, $victim, $at)", c => c.ExecuteNonQuery(), ("$crook", -job.Robber), ("$item", item.Id), ("$victim", victim), ("$at", Database.Now));
+        if (_hideouts.LotOf((int)-job.Robber) is { } lot) _houses.LooksDifferent(lot);
+    }
 }

@@ -22,10 +22,12 @@ public sealed class Casings
     readonly Accounts _accounts;
     readonly Houses _houses;
     readonly Walkers _walkers;
+    readonly Hideouts _hideouts;
     readonly ConcurrentDictionary<long, DateTime> _last = new();
 
-    public Casings(Database database, Accounts accounts, Houses houses, Walkers walkers)
+    public Casings(Database database, Accounts accounts, Houses houses, Walkers walkers, Hideouts hideouts)
     {
+        _hideouts = hideouts;
         (_database, _accounts, _houses, _walkers) = (database, accounts, houses, walkers);
         database.Run("CREATE TABLE IF NOT EXISTS cased (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, thing TEXT NOT NULL, PRIMARY KEY (account, lot, thing))",
             c => c.ExecuteNonQuery());
@@ -73,7 +75,7 @@ public sealed class Casings
         return Results.Ok(new { things });
     }
 
-    static HouseLayout HouseOn(int lot, Houses.Row? row) => row?.Live is { } live ? HouseFile.Read(live) : StandIns.For(lot);
+    HouseLayout HouseOn(int lot, Houses.Row? row) => (row?.Live ?? _hideouts.On(lot)?.Live) is { } live ? HouseFile.Read(live) : StandIns.For(lot);
 
     HashSet<string> Filmed(long account, int lot) => _database.Run("SELECT thing FROM cased WHERE account = $account AND lot = $lot", command =>
     {

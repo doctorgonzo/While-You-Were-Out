@@ -3,6 +3,19 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.14: Pick a house
+
+- Seven more ready-made houses to start from when you're building, so there are ten: a rental, a shotgun house, a bachelor pad, a cottage, a townhouse,
+  a bunker and the five-story McMansion. They run from $1,075 to $7,525, and come with walls, doors, windows, lights and a vault.
+
+## 0.7.13: Where he lives
+
+- Each of our five burglars has a house on the street, and what he's stolen is in it. If some of it's yours, it glows, and you can see it
+  through his windows. Break in and take it back, for the same bonus as from anybody else. Other people can steal it too.
+- Everything they've taken since 0.7.11 was kept, so it's all in there.
+- Nobody tells you which houses are theirs. If somebody moves onto the lot, he moves somewhere else and takes it all with him.
+- Only one person at a time can rob one of those houses, since there's only one of your TV.
+
 ## 0.7.12: The usual suspects
 
 - Three more burglars of our own, so there are five now, and you should be able to tell them apart on tape. One goes for the power first and steps

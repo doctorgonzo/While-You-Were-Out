@@ -71,7 +71,26 @@ public sealed class HouseTests
 
     /// <summary>Walks the whole house from the van, through every door that opens and over anything that can be jumped, without stepping on a trigger.</summary>
     [TestCaseSource(nameof(OurHouses))]
-    public void EverythingInItCanBeReached(HouseLayout house)
+    public void EverythingInItCanBeReached(HouseLayout house) => Assert.That(OutOfReach(house), Is.Empty);
+
+    /// <summary>One of our burglars could live in any of these, with anything he's stolen.</summary>
+    [TestCaseSource(nameof(OurHouses))]
+    public void ThereIsRoomForWhatABurglarStole(HouseLayout house)
+    {
+        if (house.Business != null) return;
+        string[] items = ["big_screen_tv", "watch", "painting_large", "stereo_system", "jewelry_box", "accordion", "tv_crt", "silverware"];
+        string before = HouseFile.Write(house);
+        var put = Stash.Put(house, items);
+        Assert.That(put.Count(p => p != null), Is.GreaterThanOrEqualTo(6));
+        var again = HouseFile.Read(before);
+        Stash.Put(again, items);
+        Assert.That(HouseFile.Write(again), Is.EqualTo(HouseFile.Write(house)), "everything's in the same place every time");
+        var shown = Outside.Of(HouseFile.Read(HouseFile.Write(house))).Loot;
+        Assert.That(put.Count(p => p != null && shown.Any(l => l.Id == p.Id && (l.Position - p.Position).Length() < 0.05f)), Is.GreaterThanOrEqualTo(4), "most of it shows from the street");
+        Assert.That(OutOfReach(house), Is.Empty);
+    }
+
+    static List<string> OutOfReach(HouseLayout house)
     {
         house.Settle();
         var plan = new BreakIn(house);
@@ -104,8 +123,7 @@ public sealed class HouseTests
                 }
         bool Reached(Vector3 goal) => seen.Values.Any(p => HouseLayout.StoryOf(p.Y + 0.1f) == HouseLayout.StoryOf(goal.Y + 0.1f) && new Vector2(p.X - goal.X, p.Z - goal.Z).Length() < 1.5f &&
             !solids.StopsWalking(p, new Vector3(goal.X, p.Y, goal.Z), -1));
-        var missed = house.Loot.Where(l => l.Inside == null && !Reached(l.Position)).Select(l => $"{l.Id} at {l.Position}").ToList();
-        Assert.That(missed, Is.Empty);
+        return house.Loot.Where(l => l.Inside == null && !Reached(l.Position)).Select(l => $"{l.Id} at {l.Position}").ToList();
     }
 
     /// <summary>Ours play by the same rules as anybody, and never get stuck or take more than they should.</summary>

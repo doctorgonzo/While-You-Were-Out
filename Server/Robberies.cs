@@ -37,6 +37,7 @@ public sealed partial class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
+        public Dictionary<LootDef, Hideouts.Stolen> Hoard = []; // the same, if it's one of our own burglars who stole them
         public Dictionary<LootDef, long> Whose = []; // the things in there that were stolen from somebody else
 
         // The owner, if they've walked in on it
@@ -60,15 +61,16 @@ public sealed partial class Robberies : BackgroundService
     readonly Cards _cards;
     readonly Town _town;
     readonly Shops _shops;
+    readonly Hideouts _hideouts;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts)
     {
-        (_town, _shops) = (town, shops);
+        (_town, _shops, _hideouts) = (town, shops, hideouts);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
@@ -178,7 +180,9 @@ public sealed partial class Robberies : BackgroundService
             if (undercover && !home) return No("Nobody's answering the door. You'd just be breaking in.");
             if (home && !(undercover && row!.Shop == null && _money.HasDisguise(who.Id))) return No(row!.Shop == null ? SomeonesHome : "The owner's in there.");
             if (undercover && Town.Hour is < BreakIn.CallsFrom or >= BreakIn.CallsUntil) return No("Nobody reads a meter at this hour. Try between 8 AM and 6 PM.");
-            if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
+            // There's only one of anything that was stolen, so one at a time there too.
+            var hideout = row == null ? _hideouts.On(lot) : null;
+            if (row != null && IsBeingRobbed(lot) || hideout != null && _jobs.Values.Any(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (undercover && !_walkers.IsUpAndAbout(row!.Account)) return No("Nobody's coming to the door.");
             if (_money.ClosedTo(who.Id).Find(c => c.Lot == lot) is { } shut)
@@ -186,7 +190,7 @@ public sealed partial class Robberies : BackgroundService
                 string until = shut.Left == 0 ? "until tomorrow" : $"{(shut.Left + 59) / 60} min";
                 return No(shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.");
             }
-            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover);
+            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout);
         }
     }
 
@@ -199,7 +203,7 @@ public sealed partial class Robberies : BackgroundService
         return Begin(who, null, row.Lot, text, true, shop: row.Shop);
     }
 
-    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null)
     {
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
@@ -223,6 +227,11 @@ public sealed partial class Robberies : BackgroundService
         if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide));
         var loot = job.Referee.Job.House.Loot;
         if (owner is { Shop: null }) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
+        if (hideout != null)
+        {
+            job.Hoard = hideout.In(job.Referee.Job.House);
+            job.Whose = job.Hoard.ToDictionary(h => h.Key, h => h.Value.Victim);
+        }
         foreach (var (item, victim) in job.Whose) item.Yours = victim == who.Id;
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
@@ -383,7 +392,7 @@ public sealed partial class Robberies : BackgroundService
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing);
         if (job.Owner is not { } owner)
         {
-            if (stolen.Count > 0) _money.CleanOut(job.Robber, job.Lot);
+            if (stolen.Count > 0 && !job.IsOurs) TakeFromOurs(job, stolen);
             return;
         }
 
@@ -422,6 +431,25 @@ public sealed partial class Robberies : BackgroundService
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
+    }
+
+    /// <summary>They've robbed a house of ours. If one of our burglars lives there, what he stole is gone from it for good.</summary>
+    void TakeFromOurs(Job job, List<LootDef> stolen)
+    {
+        var hoard = stolen.Where(job.Hoard.ContainsKey).ToList();
+        foreach (var item in hoard)
+        {
+            _hideouts.Take(job.Hoard[item].Id);
+            if (!item.Yours) _cards.Mark(item.Id, job.Hoard[item].Victim, job.Robber);
+        }
+        var returned = hoard.Where(l => l.Yours).ToList();
+        if (returned.Count > 0) _money.TakeBack(job.Robber, returned, !_money.IsCleanedOut(job.Robber, job.Lot));
+        _money.CleanOut(job.Robber, job.Lot);
+        if (hoard.Count > 0)
+        {
+            _houses.LooksDifferent(job.Lot);
+            Terminal.Say("HEIST", $"lot {job.Lot}  {hoard.Count} of those had been stolen by one of ours, and {returned.Count} went back to whoever they were stolen from");
+        }
     }
 
     /// <summary>What it means for the burglar: the loot, the tools, and the bills.</summary>
