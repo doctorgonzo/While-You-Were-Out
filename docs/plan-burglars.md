@@ -1,6 +1,6 @@
 # Burglars of our own
 
-Written 2026-12-20. The first two are out, in 0.7.11.
+Written 2026-12-20. The first two are out, in 0.7.11. The other three are built, for 0.7.12.
 
 **Why:** the best part of the game is coming home to a tape. Today that needs another player to rob you. With burglars of our own, the
 first person on an empty server still gets robbed, watches it, and wants revenge.
@@ -44,7 +44,7 @@ You should be able to tell which one it was from the tape. The names are only ou
 
 1. **0.7.11: Somebody came by (out).** The amateur learns to steal, climb stairs and report to the referee. The smasher joins him. The server sends
    them out. A new player gets the first one soon after they leave the house for the first time.
-2. **0.7.12: The usual suspects.** The pro, the TV guy and the houseguest, and all five learn from what got them.
+2. **0.7.12: The usual suspects (built).** The pro, the TV guy and the houseguest, and all five learn from what got them.
 3. **0.7.13: Where he lives.** Each one gets a house on the street with what he's stolen in it. Until then it's kept for him, so nothing that
    gets stolen before this is lost.
 
@@ -53,7 +53,17 @@ You should be able to tell which one it was from the tape. The names are only ou
 **How the first two do:** across 27 layouts (the 24 houses on the street and the 3 starters), neither got stuck and the referee never had to
 put one back. The amateur got killed in 4 and the smasher in 1. A visit takes the server about a second to work out, and 3 for the mansion.
 
-**What I picked, and nobody's decided:** the first visit comes 15 to 30 minutes after a new house opens. They stop after 3 visits if the owner hasn't
+**How the other three do:** across the same 27 layouts, nobody gets stuck and the referee never has to put one back. A visit takes the server half a
+second on average and 2 to 3 for the biggest houses. The pro didn't die once in the 15 he was watched in, so it takes a trap he can't see. The houseguest died
+in 4 of them. Dogs bite him every seven seconds and he carries on.
+
+**What stays after the houseguest:** what he moved, and any tap, lamp, TV or stove he touched. Fridge and oven doors are shut again by the time you're home,
+since the game doesn't keep those for anybody. If the police get him, it all goes back.
+
+**What they learn:** pits, trapdoors, electric floors and pianos that got them, by where they are. Move the trap and it works again. Gas, dogs and
+paint cans don't count.
+
+**What I picked, and nobody's decided:** the first visit to a new player is never the pro or the TV guy, since either one can leave them without a tape. It comes 15 to 30 minutes after a new house opens. They stop after 3 visits if the owner hasn't
 been home. They skip the phone and anything that might have something hidden in it. They don't come while the owner's within 70 meters.
 
 **How we'll know it works:** tests send every one of them through every ready-made house. Nobody gets stuck, the referee never has to put one

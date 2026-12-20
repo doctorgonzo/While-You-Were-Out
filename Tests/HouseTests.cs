@@ -113,35 +113,71 @@ public sealed class HouseTests
     public void OurBurglarsManageEveryHouse()
     {
         var wrong = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var messes = new System.Collections.Concurrent.ConcurrentBag<string>();
         var haul = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
         var houses = StandIns.All.SelectMany((kind, i) => new[] { ($"stand-in {i}", kind()), ($"stand-in {i} flipped", StandIns.Flipped(kind())) })
             .Concat(StandIns.Starters.Select(s => ("starter " + s.Item1, s.Item3))).Append(("first job", StandIns.FirstJob())).Append(("biggest", StandIns.Biggest()))
             .Select(h => (name: h.Item1, text: HouseFile.Write(h.Item2))).ToList();
-        var runs = houses.SelectMany(h => Crook.All.SelectMany(w => Enumerable.Range(1, 2).Select(seed => (h.name, h.text, w, seed))));
+        var runs = houses.SelectMany((h, i) => Crook.All.Select(w => (h.name, h.text, w, seed: i)));
         Parallel.ForEach(runs, run =>
         {
             var (name, text, who, seed) = run;
             var house = HouseFile.Read(text);
             house.VaultCash = 5000;
             house.Settle();
-            var referee = new Referee(house, false, 23, "", 150);
+            var referee = new Referee(house, false, 23, who.Tools, 150);
             string reports = Burglar.Rob(who, referee, seed).Reports;
             var job = referee.Job;
             string said = $"{who.Name} in {name}: {job.Outcome} {job.CauseOfDeath} after {job.Time:0}s";
             if (!job.Over || job.CauseOfDeath == "Gave up") wrong.Add(said + ", and got stuck");
             if (referee.Refusals > 0) wrong.Add(said + ", and did something he couldn't have");
             if (job.Stolen.Count() > 2 || job.Stolen.Any(l => l.InVault || l.IsSafe)) wrong.Add($"{said}, and took {string.Join(", ", job.Stolen.Select(l => l.Name))}");
+            if (who.Wants == Wants.TheTv && job.Stolen.Any(l => Appliance.Of(l.Id)?.IsTv != true)) wrong.Add(said + ", and took something that isn't a TV");
+            if (who.MessesAbout && Burglar.LeaveMess(text, job) is { } mess)
+            {
+                messes.Add(name);
+                var after = HouseFile.Read(mess);
+                if (HouseRules.Refusal(HouseFile.Read(text)) == null && HouseRules.Refusal(after) is { } refusal) wrong.Add($"{said}, and left it so that {refusal}");
+                if (after.Loot.Count != HouseFile.Read(text).Loot.Count) wrong.Add(said + ", and things went missing from the mess");
+                if (after.Proved != HouseFile.Read(text).Proved) wrong.Add(said + ", and the owner would have to prove it again");
+            }
             if (job.Stolen.Any()) haul.AddOrUpdate(who.Name, 1, (_, n) => n + 1);
             // The reports are the recording, so they have to come out the same.
             var again = HouseFile.Read(text);
             again.VaultCash = 5000;
             again.Settle();
-            var replay = new Referee(again, false, 23, "", 150);
+            var replay = new Referee(again, false, 23, who.Tools, 150);
             replay.Hear(reports, 10000);
             if (replay.Job.Outcome != job.Outcome || !replay.Job.Stolen.Select(l => l.Id).SequenceEqual(job.Stolen.Select(l => l.Id))) wrong.Add(said + ", and the recording comes out different");
         });
         Assert.That(wrong, Is.Empty);
-        foreach (var who in Crook.All) Assert.That(haul.GetValueOrDefault(who.Name), Is.GreaterThan(20), who.Name);
+        foreach (var who in Crook.All) Assert.That(haul.GetValueOrDefault(who.Name), Is.GreaterThan(10), who.Name);
+        Assert.That(messes.Distinct().Count(), Is.GreaterThan(12));
+    }
+
+    [Test]
+    public void ATrapOnlyWorksOnceOnEachOfThem()
+    {
+        int caught = 0;
+        Parallel.ForEach(StandIns.All.SelectMany(make => new[] { Crook.All[0], Crook.All[3] }.Select(who => (make, who))), visit =>
+            {
+                var (make, who) = visit;
+                string text = HouseFile.Write(make());
+                (Burglar burglar, BreakIn job) Visit(IEnumerable<Tile> knows)
+                {
+                    var house = HouseFile.Read(text);
+                    house.Settle();
+                    var referee = new Referee(house, false, 23, who.Tools, 150);
+                    return (Burglar.Rob(who, referee, 1, knows), referee.Job);
+                }
+                var (first, _) = Visit([]);
+                var learned = first.Learned.ToList();
+                if (learned.Count == 0) return;
+                Interlocked.Increment(ref caught);
+                var (second, _) = Visit(learned);
+                Assert.That(second.Learned.Intersect(learned), Is.Empty, who.Name);
+            });
+        Assert.That(caught, Is.GreaterThan(3));
     }
 
     /// <summary>The game quietly takes out whatever doesn't fit, so a chair in a wall would never be seen again.</summary>

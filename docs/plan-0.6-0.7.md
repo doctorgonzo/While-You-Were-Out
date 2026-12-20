@@ -23,7 +23,8 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.9 | Just in case | Out |
 | 0.7.10 | Four blocks | Out |
 | 0.7.11 | Somebody came by | Out |
-| 0.7.12 and 0.7.13 | [The rest of our burglars](plan-burglars.md) | Nothing. It can start |
+| 0.7.12 | [The usual suspects](plan-burglars.md) | Built, not out yet |
+| 0.7.13 | [Where he lives](plan-burglars.md) | Nothing. It can start |
 | 0.7.14 | The shop window | Good tapes |
 
 ## 0.6

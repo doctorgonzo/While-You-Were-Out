@@ -190,17 +190,25 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         return true;
     });
 
+    /// <summary>Whatever somebody moved or turned on is still like that when the owner gets home.</summary>
+    public bool LeaveMess(long account, int lot, BreakIn job) => Rewrite(account, lot, text => Burglar.LeaveMess(text, job));
+
     /// <summary>Changes something that doesn't need proving, in the house burglars get and in the one being built.</summary>
-    bool Alter(long account, int lot, Func<HouseLayout, bool> change)
+    bool Alter(long account, int lot, Func<HouseLayout, bool> change) => Rewrite(account, lot, text =>
+    {
+        var house = HouseFile.Read(text);
+        return change(house) ? HouseFile.Write(house) : null;
+    });
+
+    /// <summary>The same, for something that gives back the whole house, or null if it's fine as it was.</summary>
+    bool Rewrite(long account, int lot, Func<string, string?> change)
     {
         bool found = false;
         string? Changed(string? text)
         {
-            if (text == null) return null;
-            var house = HouseFile.Read(text);
-            if (!change(house)) return text;
+            if (text == null || change(text) is not { } now) return text;
             found = true;
-            return HouseFile.Write(house);
+            return now;
         }
         lock (database.Changing)
         {

@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.12: The usual suspects
+
+- Three more burglars of our own, so there are five now, and you should be able to tell them apart on tape. One goes for the power first and steps
+  around any trap he can see. One only wants your TV. One isn't really there to rob you. He runs your taps, opens your fridge, watches
+  some TV and leaves your things in the wrong rooms.
+- What he moves and turns on stays that way until you put it right. It never means proving your house again.
+- They learn. A pit, a trapdoor, an electric floor or a piano only works once on each of them. After that he walks around it, unless you move it.
+- The first one to visit a new player never cuts the power or goes for the TV, so there's always a tape to watch.
+- Burglars of ours can get down off a counter after climbing in over it.
+
 ## 0.7.11: Somebody came by
 
 - Two burglars of our own rob people's houses while they're out, about once a day each house, so there's a tape to come home to even if nobody

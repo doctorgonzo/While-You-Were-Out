@@ -113,6 +113,9 @@ public sealed class Database
             CREATE TABLE IF NOT EXISTS hoards (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, crook INTEGER NOT NULL, item TEXT NOT NULL, victim INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, at INTEGER NOT NULL);
             """, c => c.ExecuteNonQuery());
+        // Which traps each of them knows about, in each house.
+        Run("CREATE TABLE IF NOT EXISTS lessons (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, crook INTEGER NOT NULL, x INTEGER NOT NULL, z INTEGER NOT NULL, y INTEGER NOT NULL, PRIMARY KEY (account, crook, x, z, y))",
+            c => c.ExecuteNonQuery());
 
         // Shops that belong to somebody. Takings is what was in there when it was last counted, in seconds since 1970.
         Run("""

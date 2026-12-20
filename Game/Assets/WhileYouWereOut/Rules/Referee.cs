@@ -263,7 +263,7 @@ namespace WhileYouWereOut.Rules
         bool WaitedFor(int loot, float seconds) => seconds <= 0 || _reachedAt[loot] >= 0 && Job.Time - _reachedAt[loot] >= seconds * 0.9f;
 
         /// <summary>True if there isn't a wall or a floor in the way of it.</summary>
-        bool CanTouch(EntityKind kind, int index, bool thrown = false)
+        internal bool CanTouch(EntityKind kind, int index, bool thrown = false)
         {
             if (!Job.Has(kind, index)) return false;
             if (kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } inside && Job.StateOf(kind, index) == LootState.InSafe)

@@ -25,6 +25,11 @@ namespace WhileYouWereOut.Rules
         readonly HashSet<Tile> _floors, _roofs, _columns;
         readonly List<FurnitureDef> _furniture;
 
+        // What could be underfoot at each spot on the grid, on any floor, so there's no need to go through the whole house.
+        readonly ILookup<(int, int), Edge> _sills;
+        readonly ILookup<(int, int), Stairs> _stairs;
+        readonly Dictionary<(int, int), List<FurnitureDef>> _tops = new Dictionary<(int, int), List<FurnitureDef>>();
+
         public Solids(BreakIn job)
         {
             _job = job;
@@ -40,6 +45,18 @@ namespace WhileYouWereOut.Rules
             _roofs = new HashSet<Tile>(house.Enclosed().Select(t => t.Above).Where(t => !house.Rooms.Contains(t)));
             _columns = new HashSet<Tile>(house.Rooms.Select(t => new Tile(t.X, t.Z)));
             _furniture = house.Furniture.Where(f => Catalog.Find(f.Id) is { } kind && !kind.Flat && !kind.OnWall && !kind.OnWindow).ToList();
+            _sills = house.Edges.Where(e => e.Kind == EdgeKind.Window).SelectMany(e => new[] { (e.X, e.Z), e.AlongX ? (e.X, e.Z - 1) : (e.X - 1, e.Z) }.Select(at => (at, e))).ToLookup(s => s.at, s => s.e);
+            _stairs = house.Stairs.SelectMany(s => s.Tiles.Select(t => (t.X, t.Z)).Distinct().Select(at => (at, s))).ToLookup(s => s.at, s => s.s);
+            foreach (var f in _furniture)
+            {
+                float far = new Vector2(f.Box.X, f.Box.Z).Length() / 2 + 0.5f; // whichever way it's turned
+                for (int x = (int)MathF.Floor(f.Position.X - far); x <= (int)MathF.Floor(f.Position.X + far); x++)
+                    for (int z = (int)MathF.Floor(f.Position.Z - far); z <= (int)MathF.Floor(f.Position.Z + far); z++)
+                    {
+                        if (!_tops.TryGetValue((x, z), out var here)) _tops[(x, z)] = here = new List<FurnitureDef>();
+                        here.Add(f);
+                    }
+            }
         }
 
         /// <summary>True if any story of the house is over or under this spot.</summary>
@@ -109,22 +126,21 @@ namespace WhileYouWereOut.Rules
                 for (int y = 0; y <= HouseLayout.MaxStories; y++)
                     if (HasFloor(new Tile(x, z, y)) || _roofs.Contains(new Tile(x, z, y))) Hold(y * HouseLayout.StoryHeight);
                 // Windowsills can be perched on.
-                foreach (var e in _job.House.Edges)
+                foreach (var e in _sills[(x, z)])
                 {
-                    if (e.Kind != EdgeKind.Window) continue;
                     var off = p - e.Center;
                     if (Math.Abs(e.AlongX ? off.X : off.Z) < 0.5f && Math.Abs(e.AlongX ? off.Z : off.X) < 0.25f) Hold(e.Y * HouseLayout.StoryHeight + Sill);
                 }
-                foreach (var s in _job.House.Stairs)
+                foreach (var s in _stairs[(x, z)])
                 {
-                    if (!s.Tiles.Any(t => t.X == x && t.Z == z)) continue;
                     var off = p - s.Center;
                     var up = HouseLayout.Facing(s.Turn * 90);
                     Hold(s.Foot.Y * HouseLayout.StoryHeight + HouseLayout.StoryHeight * (0.5f + (off.X * up.X + off.Z * up.Z) / Stairs.Length));
                 }
             }
-            foreach (var f in _furniture)
-                if (IsIn(f.Position, f.Yaw, f.Box, at, 0.25f)) Hold(f.Position.Y + f.Box.Y);
+            if (_tops.TryGetValue(((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z)), out var tops))
+                foreach (var f in tops)
+                    if (IsIn(f.Position, f.Yaw, f.Box, at, 0.25f)) Hold(f.Position.Y + f.Box.Y);
             for (int i = 0; i < _job.House.Hangings.Count; i++)
             {
                 var h = _job.House.Hangings[i];

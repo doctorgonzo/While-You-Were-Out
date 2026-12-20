@@ -68,7 +68,10 @@ public sealed partial class Robberies
 
     void Visit(long owner, int lot)
     {
-        var who = Crook.All[Random.Shared.Next(Crook.All.Length)];
+        // The first tape anybody gets has to have something on it, so it isn't whoever cuts the power or walks off with the TV.
+        bool isFirst = _database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner", c => (long)c.ExecuteScalar()!, ("$owner", owner)) == 0;
+        var could = Crook.All.Where(c => _town.TestBurglar == 0 ? !isFirst || !c.IsCareful && c.Wants != Wants.TheTv : c.Id == _town.TestBurglar).ToList();
+        var who = could[Random.Shared.Next(could.Count)];
         Job job;
         lock (_starting)
         {
@@ -82,7 +85,7 @@ public sealed partial class Robberies
             job = new Job
             {
                 Id = Accounts.NewSecret(), Robber = IdOf(who), RobberName = who.Name + ", one of ours", Owner = owner, OwnerName = $"{row.Name}#{owner}", Lot = lot, House = live, Hour = hour, Outfit = who.Outfit,
-                Referee = new Referee(layout, false, hour, "", Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
+                Referee = new Referee(layout, false, hour, who.Tools, Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
             };
             job.Referee.Job.StartedAt = job.Started;
             if (Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(_houses.PerSide()));
@@ -96,8 +99,13 @@ public sealed partial class Robberies
         {
             try
             {
-                job.Reports.Append(Burglar.Rob(who, job.Referee, Random.Shared.Next()).Reports);
+                var burglar = Burglar.Rob(who, job.Referee, Random.Shared.Next(), LessonsOf(who, owner));
+                job.Reports.Append(burglar.Reports);
                 End(job);
+                foreach (var tile in burglar.Learned)
+                    _database.Run("INSERT OR IGNORE INTO lessons (account, crook, x, z, y) VALUES ($account, $crook, $x, $z, $y)", c => c.ExecuteNonQuery(), ("$account", owner), ("$crook", who.Id), ("$x", tile.X), ("$z", tile.Z), ("$y", tile.Y));
+                // If the police got him, they put it all back.
+                if (who.MessesAbout && job.Referee.Job.Outcome != Outcome.Busted && _houses.LeaveMess(owner, lot, job.Referee.Job)) Terminal.Say("HEIST", $"lot {lot}  {job.RobberName}, left a mess");
             }
             finally
             {
@@ -105,6 +113,15 @@ public sealed partial class Robberies
             }
         }
     }
+
+    /// <summary>The traps that have already got him in this house.</summary>
+    List<Tile> LessonsOf(Crook who, long owner) => _database.Run("SELECT x, z, y FROM lessons WHERE account = $account AND crook = $crook", command =>
+    {
+        var tiles = new List<Tile>();
+        using var row = command.ExecuteReader();
+        while (row.Read()) tiles.Add(new Tile(row.GetInt32(0), row.GetInt32(1), row.GetInt32(2)));
+        return tiles;
+    }, ("$account", owner), ("$crook", who.Id));
 
     /// <summary>What one of ours got away with. It's kept, so that one day somebody can go and take it back.</summary>
     void Hoard(Job job, LootDef item, long victim) => _database.Run("INSERT INTO hoards (crook, item, victim, at) VALUES ($crook, $item, $victim, $at)",

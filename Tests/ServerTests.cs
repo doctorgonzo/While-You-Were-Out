@@ -350,7 +350,7 @@ public sealed class ServerTests
         var owner = server.Join("Owner");
         long Tapes() => (long)server.Sql("SELECT COUNT(*) FROM robberies WHERE owner = $0 AND robber < 0", owner.Id)[0][0];
         owner.Need("POST", "/home", new { home = true });
-        string house = HouseFile.Write(StandIns.For(0)); // either of them gets away with something from here
+        string house = HouseFile.Write(StandIns.For(1)); // any of them gets away with something from here
         owner.MoveIn(house);
         server.Sql("UPDATE money SET insured_until = 1 WHERE account = $0", owner.Id);
         Thread.Sleep(13000);
@@ -368,6 +368,23 @@ public sealed class ServerTests
         Assert.That(owner.Ask("GET", "/tapes").text, Does.Not.Contain("smasher").And.Not.Contain("amateur").And.Not.Contain("ours"));
         Thread.Sleep(6000);
         Assert.That(Tapes(), Is.EqualTo(1), "once a day");
+    }
+
+    [Test]
+    public void TheHouseguestLeavesAMess()
+    {
+        using var server = new TestServer(null, "--testBurglars", "true", "--testBurglar", "5");
+        var owner = server.Join("Owner");
+        string house = HouseFile.Write(StandIns.For(2));
+        owner.MoveIn(house);
+        owner.Need("POST", "/home", new { home = false });
+        string Live() => (string)server.Sql("SELECT live FROM houses WHERE account = $0", owner.Id)[0][0];
+        // The tape's there a moment before the mess is.
+        bool IsMoved(LootDef l) => HouseFile.Read(house).Loot.All(was => was.Id != l.Id || (was.Position - l.Position).Length() > 0.5f);
+        for (int i = 0; i < 120 && !HouseFile.Read(Live()).Loot.Any(IsMoved); i++) Thread.Sleep(250);
+        var left = HouseFile.Read(Live());
+        Assert.That(left.Loot.Any(IsMoved), "something's in the wrong room");
+        Assert.That(left.Proved, Is.EqualTo(HouseFile.Read(house).Proved), "and nobody has to prove the house again for it");
     }
 
     [Test]

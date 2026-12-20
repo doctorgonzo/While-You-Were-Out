@@ -26,6 +26,9 @@ public sealed class Town
     /// <summary>Only the tests set this, so they don't have to wait for one.</summary>
     public bool BurglarsHurry { get; }
 
+    /// <summary>The only one of them who comes, or 0 for any. Only the tests set this too.</summary>
+    public int TestBurglar { get; }
+
     /// <summary>Operators can see into every house, live. Off unless it's asked for, and players are told when it's on.</summary>
     public bool Watch { get; }
 
@@ -50,6 +53,7 @@ public sealed class Town
         MostPlayers = Whole("mostPlayers", UsualMostPlayers, 1, 10_000);
         BurglarHours = Whole("rules:burglarHours", 24, 0, 24 * 30);
         BurglarsHurry = settings["testBurglars"] == "true";
+        TestBurglar = Whole("testBurglar", 0, 0, 5);
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
         Watch = settings["watch"] is "true" or "True";
         bool others = Ready(settings, "discord") || Ready(settings, "google");
