@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class FenceCall : MonoBehaviour
     {
         const int Rows = 12, GoodSale = 200;
-        const float Top = 200, ToolRow = 54, RowHeight = 30, DialTime = 1.2f, RingTime = 3;
+        const float Top = 200, ToolRow = 54, RowHeight = 30, DialTime = 1.6f, RingTime = 4;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
             Empty = { "You called me with nothing? Nothing?", "Call me when you've got something.", "I don't do small talk." },
@@ -48,10 +48,15 @@ namespace WhileYouWereOut.Play
 
         static string Any(string[] lines) => lines[UnityEngine.Random.Range(0, lines.Length)];
 
+        /// <summary>He has six noises: two interested, two not, one insulted, and goodbye.</summary>
+        static void Mumble(int first, int last) => Sounds.PlayFlat("fence_mumble_0" + UnityEngine.Random.Range(first, last + 1));
+
         void Say(string line)
         {
             (_line, _bad) = (line, false);
-            Sounds.PlayFlat("fence_mumble");
+            if (Array.IndexOf(Empty, line) >= 0) Mumble(5, 5);
+            else if (Array.IndexOf(Cheap, line) >= 0) Mumble(3, 4);
+            else Mumble(1, 2);
         }
 
         async void Sell(string id, int count)
@@ -66,7 +71,7 @@ namespace WhileYouWereOut.Play
                 _made += worth;
                 _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
                 Say(Any(worth >= GoodSale ? Good : Cheap));
-                Sounds.PlayFlat("cash_register");
+                Sounds.PlayFlat(worth >= GoodSale ? "cash_register" : "coins");
                 _sold();
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
@@ -126,7 +131,8 @@ namespace WhileYouWereOut.Play
 
         void HangUp()
         {
-            Sounds.PlayFlat("phone_hangup");
+            if (_answered) Mumble(6, 6);
+            Sounds.PlayFlat("phone_hangup", _answered ? 0.9f : 0);
             Done = true;
         }
 
@@ -151,11 +157,9 @@ namespace WhileYouWereOut.Play
                 Say(Any(_home.Purse.Storage.Count == 0 ? Empty : Hello));
             }
             LayOut();
-            var mouse = Mouse.current;
-            if (mouse == null) return;
-            float wheel = mouse.scroll.y.ReadValue();
-            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - (int)Mathf.Sign(wheel) * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
-            if (!mouse.leftButton.wasPressedThisFrame || Time.frameCount <= _pausedOn + 1) return;
+            int wheel = Keys.Scroll;
+            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
+            if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in _buttons)
             {
                 if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
@@ -233,7 +237,7 @@ namespace WhileYouWereOut.Play
             }
             foreach (var b in _buttons)
             {
-                bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
+                bool over = Gui.Over(b.Area, b.Label, b.Faded);
                 Gui.Fill(b.Area, over || b.Lit ? Gui.Accent : new Color(1, 1, 1, b.Faded ? 0.04f : 0.12f));
                 Gui.Text(b.Area, b.Label, 14, over || b.Lit ? Color.black : b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, over || b.Lit);
             }

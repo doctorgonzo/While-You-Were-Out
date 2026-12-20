@@ -14,6 +14,7 @@ namespace WhileYouWereOut.Play
         Transform _door;
         Quaternion _shut;
         float _angle, _way = 1;
+        bool _open;
 
         public static void Add(GameObject model)
         {
@@ -35,6 +36,8 @@ namespace WhileYouWereOut.Play
                 open = true;
                 break;
             }
+            if (open != _open) Sounds.Play(open ? "gate_open" : "gate_close", transform.position);
+            _open = open;
             float to = open ? OpenAngle : 0;
             if (_angle == to) return;
             _angle = Mathf.MoveTowards(_angle, to, Speed * Time.deltaTime);

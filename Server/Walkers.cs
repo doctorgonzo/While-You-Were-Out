@@ -34,6 +34,7 @@ public sealed class Walkers(Accounts accounts)
         public bool Out;
         public int Worn; // what they've got on their belt
         public bool HasDrone;
+        public (string Home, string Job) Outfits;
         public DateTime NextLook, WetUntil;
     }
 
@@ -68,6 +69,7 @@ public sealed class Walkers(Accounts accounts)
             Toolbelt.Read(BeltOf(who.Id), belt);
             me.Worn = Toolbelt.Worn(belt);
             me.HasDrone = HasDrone(who.Id);
+            me.Outfits = accounts.OutfitsOf(who.Id);
         }
         if (given.Drone && !me.HasDrone) given = given with { Drone = false };
         if (given.How == AtHome && HomeLot(who.Id) == null) given = given with { How = Indoors };
@@ -98,6 +100,7 @@ public sealed class Walkers(Accounts accounts)
             others.Add(new
             {
                 key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+                outfit = at.How == AtHome && HomeLot(id) is { } theirs ? Outfits.AtHome(person.Outfits.Home, theirs) : Outfits.OnJob(person.Outfits.Job),
                 vanX = at.VanX, vanZ = at.VanZ, vanYaw = at.VanYaw,
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = at.DroneX, droneY = at.DroneY, droneZ = at.DroneZ, droneYaw = at.DroneYaw,
             });

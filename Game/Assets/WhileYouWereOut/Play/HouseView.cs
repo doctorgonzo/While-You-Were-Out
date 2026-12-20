@@ -86,14 +86,19 @@ namespace WhileYouWereOut.Play
 
         /// <summary>In the owner's own game, the other one is the burglar. Anywhere else it's the owner, who's got nothing on them.</summary>
         public bool OtherIsBurglar { get; set; }
+
+        /// <summary>What the other person looks like.</summary>
+        public string OtherSkin { get; set; } = Skins.Burglar;
         RobberBody _other;
+        string _burglarSkin = Skins.Burglar;
         float _otherTime = TapeDeck.Interval;
 
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
-        public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false)
+        public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false, string burglar = null)
         {
             var view = new GameObject("House").AddComponent<HouseView>();
             view._house = breakIn.House;
+            view._burglarSkin = Outfits.OnJob(burglar);
             view._story = onlyStory;
             view._wallHeight = tallWalls ? 1 : 0.4f;
             view._items = new Item[breakIn.Entities.Length];
@@ -113,8 +118,26 @@ namespace WhileYouWereOut.Play
             for (int id = 0; id < breakIn.Entities.Length; id++)
                 view._items[id] = view.BuildItem(id, breakIn);
             view._parent = view.transform;
+            view.Merge();
             Physics.SyncTransforms();
             return view;
+        }
+
+        Merged _merged; // null while building, when it's all made again at every change
+
+        /// <summary>Makes a few big pieces of the house itself. Whatever can move, break or be carried off is left alone.</summary>
+        void Merge()
+        {
+            if (Building) return;
+            var loose = new HashSet<Transform> { _inside };
+            foreach (var item in _items)
+            {
+                if (item.Info.Kind == EntityKind.Wall) continue; // let go of when somebody saws through one
+                foreach (var part in new[] { item.Body, item.Whole ? item.Whole.transform : null, item.Broken ? item.Broken.transform : null })
+                    if (part) loose.Add(part);
+            }
+            _merged = gameObject.AddComponent<Merged>();
+            _merged.TakeIn(loose);
         }
 
         /// <summary>While building, leaves only what's on the story being worked on and the one below.</summary>
@@ -247,11 +270,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Outdoor lamps come on when it's dark. Indoor ones are lit only for someone near enough to see in.</summary>
         public void SetLamps(bool dark, bool near)
         {
-            foreach (var lamp in _porchLamps)
-            {
-                lamp.enabled = dark;
-                lamp.shadows = near ? LightShadows.Soft : LightShadows.None;
-            }
+            foreach (var lamp in _porchLamps) lamp.enabled = dark;
             foreach (var lamp in _roomLamps) lamp.enabled = dark && near && !_lightsOut;
             foreach (var item in _items)
                 if (item.Works) item.Works.Near = near;
@@ -411,6 +430,12 @@ namespace WhileYouWereOut.Play
             var at = new GameObject("Police tape").transform;
             at.SetParent(transform, false);
             at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.16f, Quaternion.LookRotation(-outward.ToUnity()));
+            if (Model("police_tape_door"))
+            {
+                at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.13f, Quaternion.LookRotation(outward.ToUnity()));
+                AddModel(Model("police_tape_door"), at, Vector3.zero, Color.yellow);
+                return;
+            }
             var yellow = new Color(1, 0.8f, 0.05f);
             foreach (var (height, tilt) in new[] { (0.95f, 14f), (1.25f, -18f), (1.65f, 6f) })
             {
@@ -460,10 +485,11 @@ namespace WhileYouWereOut.Play
             light.range = range;
             light.enabled = !Building;
             (name == "Ceiling light" ? _roomLamps : _porchLamps).Add(light);
-            light.shadows = LightShadows.Soft;
+            light.shadows = LightShadows.None; // until it's one of the nearest, which Lamps decides
             // A point light draws six shadow maps, so keep each one small.
             light.gameObject.AddComponent<UniversalAdditionalLightData>().additionalLightsShadowResolutionTier =
                 UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierLow;
+            Lamps.Add(light, name == "Ceiling light");
             if (!bulb) return;
             var box = Look.Box(name + " bulb", transform, at + Vector3.up * 0.15f, new Vector3(0.2f, 0.08f, 0.2f),
                 color, 0, "Glow", collides: false);
@@ -905,7 +931,7 @@ namespace WhileYouWereOut.Play
             {
                 case EntityKind.Robber:
                     Robber = root.AddComponent<RobberBody>();
-                    Robber.Build();
+                    Robber.Build(_burglarSkin);
                     break;
 
                 case EntityKind.Loot:
@@ -958,6 +984,14 @@ namespace WhileYouWereOut.Play
                     if (doorEdge.Kind == EdgeKind.LockedDoor)
                         foreach (int z in new[] { -1, 1 })
                         {
+                            if (Model("deadbolt"))
+                            {
+                                var bolt = new GameObject("Deadbolt").transform;
+                                bolt.SetParent(hinge, false);
+                                bolt.SetLocalPositionAndRotation(new Vector3(-OpeningWidth + 0.08f, 1.22f, z * 0.025f), Quaternion.Euler(0, z > 0 ? 0 : 180, 0));
+                                AddModel(Model("deadbolt"), bolt, Vector3.zero, Color.yellow);
+                                continue;
+                            }
                             Look.Box("Deadbolt", hinge, new Vector3(-OpeningWidth + 0.08f, 1.22f, z * 0.035f), new Vector3(0.09f, 0.13f, 0.03f), new Color(0.85f, 0.65f, 0.2f), collides: false);
                             Look.Box("Keyhole", hinge, new Vector3(-OpeningWidth + 0.08f, 1.22f, z * 0.052f), new Vector3(0.018f, 0.05f, 0.004f), Color.black, collides: false);
                         }
@@ -1121,14 +1155,18 @@ namespace WhileYouWereOut.Play
         /// <summary>Frames of steel either side, and a panel that drops. It's squashed up at the top while it's open.</summary>
         void BuildSteelDoor(Item item)
         {
+            bool framed = Model("slam_door_frame");
+            if (framed) AddModel(Model("slam_door_frame"), item.Body, Vector3.zero, SteelColor);
             foreach (int x in new[] { -1, 1 })
-                Look.Box("Rail", item.Body, new Vector3(x * (OpeningWidth / 2 - 0.02f), DoorTop / 2, 0), new Vector3(0.05f, DoorTop, Wall + 0.04f), SteelColor, Layers.Touchable, collides: false);
-            Look.Box("Housing", item.Body, new Vector3(0, DoorTop + 0.07f, 0), new Vector3(OpeningWidth + 0.16f, 0.16f, Wall + 0.1f), SteelColor * 0.8f, collides: false);
+                if (!framed) Look.Box("Rail", item.Body, new Vector3(x * (OpeningWidth / 2 - 0.02f), DoorTop / 2, 0), new Vector3(0.05f, DoorTop, Wall + 0.04f), SteelColor, Layers.Touchable, collides: false);
+            if (!framed) Look.Box("Housing", item.Body, new Vector3(0, DoorTop + 0.07f, 0), new Vector3(OpeningWidth + 0.16f, 0.16f, Wall + 0.1f), SteelColor * 0.8f, collides: false);
             item.Panel = new GameObject("Panel").transform;
             item.Panel.SetParent(item.Body, false);
             item.Panel.localPosition = Vector3.up * DoorTop;
-            Look.Box("Steel", item.Panel, new Vector3(0, -DoorTop / 2, 0), new Vector3(OpeningWidth, DoorTop, 0.06f), SteelColor);
-            for (int i = 1; i < 6; i++) Look.Box("Rib", item.Panel, new Vector3(0, -DoorTop * i / 6, 0), new Vector3(OpeningWidth, 0.03f, 0.08f), SteelColor * 0.7f, collides: false);
+            var steel = Look.Box("Steel", item.Panel, new Vector3(0, -DoorTop / 2, 0), new Vector3(OpeningWidth, DoorTop, 0.06f), SteelColor);
+            var panel = Model("slam_door_panel");
+            if (panel) Dress(steel, panel, item.Panel, Vector3.zero, SteelColor);
+            for (int i = 1; i < 6 && !panel; i++) Look.Box("Rib", item.Panel, new Vector3(0, -DoorTop * i / 6, 0), new Vector3(OpeningWidth, 0.03f, 0.08f), SteelColor * 0.7f, collides: false);
             _panels[item.Panel] = PanelUp;
             item.Panel.localScale = new Vector3(1, PanelUp, 1);
         }
@@ -1140,7 +1178,9 @@ namespace WhileYouWereOut.Play
             item.Body.localPosition = wire.Tile.Center.ToUnity();
             item.Body.localRotation = Quaternion.Euler(0, wire.AlongX ? 0 : 90, 0);
             var peg = new Color(0.25f, 0.22f, 0.2f);
-            foreach (int x in new[] { -1, 1 }) Look.Box("Peg", item.Body, new Vector3(x * 0.38f, 0.07f, 0), new Vector3(0.025f, 0.14f, 0.025f), peg, collides: false);
+            foreach (int x in new[] { -1, 1 })
+                if (Model("tripwire_peg")) AddModel(Model("tripwire_peg"), item.Body, new Vector3(x * 0.38f, 0, 0), peg);
+                else Look.Box("Peg", item.Body, new Vector3(x * 0.38f, 0.07f, 0), new Vector3(0.025f, 0.14f, 0.025f), peg, collides: false);
             item.Whole = Look.Box("Wire", item.Body, new Vector3(0, 0.12f, 0), new Vector3(0.76f, Building ? 0.03f : 0.005f, Building ? 0.03f : 0.005f), Building ? Color.red : new Color(0.55f, 0.55f, 0.55f), collides: false);
             item.Broken = new GameObject("Snapped");
             item.Broken.transform.SetParent(item.Body, false);
@@ -1158,7 +1198,14 @@ namespace WhileYouWereOut.Play
                 var leaf = new GameObject("Leaf").transform;
                 leaf.SetParent(item.Body, false);
                 leaf.localPosition = new Vector3(x * 0.5f, 0, 0);
-                Look.Box("Flap", leaf, new Vector3(x * -0.249f, -0.03f, 0), new Vector3(0.49f, 0.06f, 0.988f), color, collides: false);
+                if (!Building && Model("trapdoor_flap"))
+                {
+                    var turned = new GameObject("Turned").transform;
+                    turned.SetParent(leaf, false);
+                    turned.localRotation = Quaternion.Euler(0, x > 0 ? 0 : 180, 0);
+                    AddModel(Model("trapdoor_flap"), turned, Vector3.zero, color);
+                }
+                else Look.Box("Flap", leaf, new Vector3(x * -0.249f, -0.03f, 0), new Vector3(0.49f, 0.06f, 0.988f), color, collides: false);
                 _hinges[leaf] = Quaternion.identity;
                 return leaf;
             }).ToArray();
@@ -1389,7 +1436,8 @@ namespace WhileYouWereOut.Play
                 item.Extra.transform.SetParent(item.Body, false);
                 bool Hole(int x, int z) => _house.Pits.Contains(new Tile(tile.X + x, tile.Z + z, tile.Y)) || _house.Trapdoors.Contains(new Tile(tile.X + x, tile.Z + z, tile.Y));
                 item.Extra.transform.localRotation = Quaternion.Euler(0, Hole(0, 1) || Hole(0, -1) ? 90 : 0, 0);
-                for (int i = -1; i <= 1; i++)
+                if (Model("plank_laid")) AddModel(Model("plank_laid"), item.Extra.transform, Vector3.zero, Color.gray);
+                else for (int i = -1; i <= 1; i++)
                     Look.Box("Board", item.Extra.transform, new Vector3(i * 0.2f, 0.02f, 0), new Vector3(0.18f, 0.04f, 1.24f), new Color(0.68f, 0.5f, 0.3f) * (1 + i * 0.06f), collides: false);
                 // All of the tile holds you up, so nobody dies by a finger's width.
                 var box = Look.Box("Solid", item.Extra.transform, Vector3.down * 0.02f, new Vector3(1, 0.06f, 1), Color.white);
@@ -1453,7 +1501,7 @@ namespace WhileYouWereOut.Play
                     {
                         _other = item.Body.gameObject.AddComponent<RobberBody>();
                         _other.EmptyHanded = !OtherIsBurglar;
-                        _other.Build();
+                        _other.Build(OtherSkin);
                     }
                     if (!_other) break;
                     if (_other.gameObject.activeSelf != here) _other.gameObject.SetActive(here);
@@ -1563,6 +1611,15 @@ namespace WhileYouWereOut.Play
             if (!item.Body || !sawn && !item.Broken) return;
             if (!item.Broken)
             {
+                if (_merged) _merged.LetGo(item.Body);
+                var sawnModel = Model("wall_plain_sawn");
+                GameObject Part(string name, Vector3 at, Vector3 size, Color color, bool solid = true)
+                {
+                    if (sawnModel && !solid) return null;
+                    var part = Look.Box(name, item.Broken.transform, at, size, color, collides: solid);
+                    if (sawnModel) part.GetComponent<Renderer>().enabled = false; // only to bump into
+                    return part;
+                }
                 item.Whole = new GameObject("Whole");
                 item.Whole.transform.SetParent(item.Body, false);
                 foreach (var part in item.Body.Cast<Transform>().Where(t => t != item.Whole.transform).ToList()) part.SetParent(item.Whole.transform, false);
@@ -1573,24 +1630,30 @@ namespace WhileYouWereOut.Play
                 const float side = (1 - OpeningWidth) / 2;
                 foreach (int x in new[] { -1, 1 })
                 {
-                    Look.Box("Wall", hole, new Vector3(x * (1 - side) / 2, Story / 2, 0), new Vector3(side, Story, Wall), WallColor);
+                    Part("Wall", new Vector3(x * (1 - side) / 2, Story / 2, 0), new Vector3(side, Story, Wall), WallColor);
                     for (int i = 0; i < 7; i++) // it wasn't a careful job
-                        Look.Box("Edge", hole, new Vector3(x * (OpeningWidth / 2 - 0.008f), (i + 0.5f) * DoorTop / 7, 0), new Vector3(0.02f + i * 5 % 3 * 0.012f, DoorTop / 7, Wall * 0.96f), wood, collides: false);
+                        Part("Edge", new Vector3(x * (OpeningWidth / 2 - 0.008f), (i + 0.5f) * DoorTop / 7, 0), new Vector3(0.02f + i * 5 % 3 * 0.012f, DoorTop / 7, Wall * 0.96f), wood, false);
                 }
-                Look.Box("Wall", hole, new Vector3(0, (DoorTop + Story) / 2, 0), new Vector3(OpeningWidth, Story - DoorTop, Wall), WallColor);
+                Part("Wall", new Vector3(0, (DoorTop + Story) / 2, 0), new Vector3(OpeningWidth, Story - DoorTop, Wall), WallColor);
                 for (int i = 0; i < 5; i++)
-                    Look.Box("Edge", hole, new Vector3((i - 2) * OpeningWidth / 5, DoorTop - 0.01f, 0), new Vector3(OpeningWidth / 5, 0.02f + i * 3 % 4 * 0.014f, Wall * 0.96f), wood, collides: false);
+                    Part("Edge", new Vector3((i - 2) * OpeningWidth / 5, DoorTop - 0.01f, 0), new Vector3(OpeningWidth / 5, 0.02f + i * 3 % 4 * 0.014f, Wall * 0.96f), wood, false);
                 foreach (int z in new[] { -1, 1 })
-                    Look.Box("Sawdust", hole, new Vector3(0.05f * z, 0.008f, z * 0.2f), new Vector3(0.55f, 0.012f, 0.22f), wood, collides: false);
+                    Part("Sawdust", new Vector3(0.05f * z, 0.008f, z * 0.2f), new Vector3(0.55f, 0.012f, 0.22f), wood, false);
+                if (sawnModel)
+                {
+                    AddModel(sawnModel, hole, Vector3.zero, WallColor);
+                    if (Model("wall_plain_sawn_debris")) AddModel(Model("wall_plain_sawn_debris"), hole, Vector3.zero, wood);
+                }
             }
             if (item.Whole.activeSelf == sawn) item.Whole.SetActive(!sawn);
             if (item.Broken.activeSelf != sawn) item.Broken.SetActive(sawn);
         }
 
         /// <summary>Somebody who's really here, and not on a tape, this long after the last time.</summary>
-        public void ShowOther(int id, EntityState state, float time)
+        public void ShowOther(int id, EntityState state, float time, string doing = null)
         {
             _otherTime = time;
+            if (_other) _other.Doing = doing;
             Show(id, state);
             _otherTime = TapeDeck.Interval;
         }

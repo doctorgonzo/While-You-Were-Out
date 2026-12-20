@@ -17,7 +17,8 @@ namespace WhileYouWereOut.Play
         Vector3 _size;
         GameObject _open, _running;
         readonly List<Transform> _drops = new List<Transform>();
-        AudioSource _sound;
+        AudioSource _sound, _static;
+        TvScreen _screen;
         Light _light;
         bool _on, _isOpen, _shown, _near = true;
         Renderer[] _shut; // what there is to see of it while it's shut, if there's a whole other model for open
@@ -71,7 +72,7 @@ namespace WhileYouWereOut.Play
         static string LoopOf(string id) => id switch
         {
             "bathtub" => "shower_running", "bathroom_sink" or "counter_sink" => "tap_running", "stove" => "stove_on",
-            "microwave" => "microwave_hum", "tv_crt" or "big_screen_tv" or "arcade_cabinet" => "tv_murmur", _ => null,
+            "microwave" => "microwave_hum", "tv_crt" or "big_screen_tv" => "tv_murmur", "arcade_cabinet" => "arcade_game", _ => null,
         };
 
         void Refresh()
@@ -83,6 +84,7 @@ namespace WhileYouWereOut.Play
                 if (heard) _sound.Play();
                 else _sound.Stop();
             }
+            if (_static && !heard) _static.Stop();
             if (_light) _light.enabled = _near;
         }
 
@@ -207,6 +209,17 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             if (!_on || !_near) return;
+            if (_sound && LoopOf(_kind.Id) == "tv_murmur" && (_screen ? _screen : _screen = GetComponentInChildren<TvScreen>()))
+            {
+                bool fuzz = _screen.IsStatic;
+                _sound.mute = fuzz;
+                if (fuzz && !_static) _static = Sounds.Loop("tv_static", transform, Vector3.up * _size.y / 2);
+                if (_static && _static.isPlaying != fuzz)
+                {
+                    if (fuzz) _static.Play();
+                    else _static.Stop();
+                }
+            }
             foreach (var drop in _drops) drop.localRotation = Quaternion.Euler(Random.value * 1.4f - 0.7f, 0, Random.value * 1.4f - 0.7f);
         }
     }

@@ -199,6 +199,65 @@ namespace WhileYouWereOut.Rules
             return Finish(h);
         }
 
+        /// <summary>
+        /// As much house as the rules allow: the whole lot, five floors, four furnished rooms on each, every light and every
+        /// camera. Nobody lives in it. It's what the game's speed is measured against, a street of them at a time.
+        /// </summary>
+        public static HouseLayout Biggest()
+        {
+            const int size = HouseLayout.LotSize, stories = HouseLayout.MaxStories;
+            var h = Start(0, 0, size, size, stories);
+            for (int y = 0; y < stories; y++)
+            {
+                float up = y * HouseLayout.StoryHeight;
+                Line(h, 8, 0, size, false, y);
+                Line(h, 0, 8, size, true, y);
+                Put(h, EdgeKind.Doorway, 8, 5, false, y);
+                Put(h, EdgeKind.Doorway, 8, 12, false, y);
+                Put(h, EdgeKind.Doorway, 3, 8, true, y);
+                Put(h, EdgeKind.Doorway, 12, 8, true, y);
+                foreach (int i in new[] { 2, 5, 10, 13 })
+                {
+                    if (y > 0 || i != 5) Put(h, EdgeKind.Window, i, 0, true, y);
+                    Put(h, EdgeKind.Window, i, size, true, y);
+                    Put(h, EdgeKind.Window, 0, i, false, y);
+                    Put(h, EdgeKind.Window, size, i, false, y);
+                }
+                if (y < stories - 1) h.Stairs.Add(new Stairs(new Tile(y % 2 == 0 ? 10 : 13, 1, y), 0));
+
+                Add(h, "couch", 3.5f, up, 1, 0);
+                Add(h, "coffee_table", 3.5f, up, 2.5f, 0);
+                Add(h, "tv_stand", 3.5f, up, 7.4f, 180);
+                Add(h, "tv_crt", 3.5f, up + 0.5f, 7.4f, 180);
+                Add(h, "guitar", 0.6f, up, 7.3f, 135);
+                Add(h, "counter", 1.5f, up, 15.58f, 180);
+                Add(h, "counter_sink", 2.5f, up, 15.58f, 180);
+                Add(h, "stove", 3.5f, up, 15.56f, 180);
+                Add(h, "fridge", 4.7f, up, 15.53f, 180);
+                Add(h, "microwave", 1.5f, up + 0.9f, 15.6f, 180);
+                Add(h, "dining_table", 4, up, 12, 0);
+                Add(h, "silverware", 4, up + 0.75f, 12, 0);
+                Add(h, "bed", 12, up, 14.8f, 180);
+                Add(h, "nightstand", 13.4f, up, 15.65f, 180);
+                Add(h, "watch", 13.4f, up + 0.55f, 15.65f, 180);
+                Add(h, "safe", 9.5f, up, 15.55f, 180);
+                Add(h, "desk", 12, up, 7.45f, 180);
+                Add(h, "computer_pc", 12, up + 0.75f, 7.45f, 180);
+            }
+            Put(h, EdgeKind.FrontDoor, 5, 0, true);
+            Add(h, "vault", 15.4f, 0, 10, 270);
+            // Twelve lights is every light: one in the front rooms of each floor, and two more downstairs.
+            for (int y = 0; y < stories; y++) Lights(h, y * HouseLayout.StoryHeight + 2.4f, (4, 4), (12, 5));
+            Lights(h, 2.4f, (4, 12), (12, 12));
+            for (int i = 0; i < HouseLayout.MaxCameras; i++)
+            {
+                float up = i % stories * HouseLayout.StoryHeight;
+                h.Cameras.Add(CameraDef.Indoor("Camera " + (i + 1), 70, new Vector3(i < stories ? 0.1f : 15.9f, up + 2.45f, 4), i < stories ? 90 : 270, new Vector3(i < stories ? 5 : 11, up + 0.8f, 4)));
+            }
+            Panel(h, 0.1f, 2);
+            return Finish(h);
+        }
+
         static HouseLayout Start(int x0, int z0, int x1, int z1, int stories = 1)
         {
             var h = new HouseLayout();

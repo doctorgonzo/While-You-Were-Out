@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// How this player likes the game: how loud, how fast the mouse is, how wide the view, which keys. It's all one file,
+    /// settings.txt, with a name and a value on each line, so it can be read, copied to another PC, or thrown away.
+    /// </summary>
+    [NoAutoStaticsCleanup] // cleared in Reset
+    public static class Settings
+    {
+        /// <summary>How much there is to draw. Low is for an old laptop.</summary>
+        public enum Detail { Low, Medium, High }
+
+        static readonly Dictionary<string, string> Kept = new Dictionary<string, string>();
+        static readonly Dictionary<string, float> Numbers = new Dictionary<string, float>(); // read once, asked for every frame
+        static bool _read;
+        static (int wide, int high, bool windowed) _window;
+
+        /// <summary>Something was changed. Whatever goes by a setting looks again.</summary>
+        public static event Action Changed;
+
+        static string File => Path.Combine(Application.persistentDataPath, "settings.txt");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset()
+        {
+            Kept.Clear();
+            Numbers.Clear();
+            (_read, _window, Changed) = (false, default, null);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Begin() => Apply();
+
+        static void Read()
+        {
+            if (_read) return;
+            _read = true;
+            try
+            {
+                if (!System.IO.File.Exists(File)) return;
+                foreach (string line in System.IO.File.ReadAllLines(File))
+                {
+                    int space = line.IndexOf(' ');
+                    if (space > 0) Kept[line.Substring(0, space)] = line.Substring(space + 1).Trim();
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+            }
+        }
+
+        public static string Get(string name, string otherwise = null)
+        {
+            Read();
+            return Kept.TryGetValue(name, out string value) ? value : otherwise;
+        }
+
+        static float Number(string name, float otherwise, float least, float most)
+        {
+            if (Numbers.TryGetValue(name, out float known)) return known;
+            return Numbers[name] = float.TryParse(Get(name), NumberStyles.Float, CultureInfo.InvariantCulture, out float value) ? Mathf.Clamp(value, least, most) : otherwise;
+        }
+
+        /// <summary>Null puts it back to the usual. Not kept is for a slider that's still being dragged: Save when it's let go.</summary>
+        public static void Set(string name, string value, bool keep = true)
+        {
+            Read();
+            if (value == null) Kept.Remove(name);
+            else Kept[name] = value;
+            Numbers.Clear();
+            if (keep) Save();
+            Apply();
+            Changed?.Invoke();
+        }
+
+        public static void Set(string name, float value, bool keep = true) => Set(name, value.ToString("0.###", CultureInfo.InvariantCulture), keep);
+
+        public static void Save()
+        {
+            try
+            {
+                System.IO.File.WriteAllLines(File, Kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key} {k.Value}"));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // It still holds for as long as the game's open.
+            }
+        }
+
+        /// <summary>Everything back to the usual, except the keys, which have a button of their own.</summary>
+        public static void ForgetAllBut(string prefix)
+        {
+            Read();
+            foreach (string name in Kept.Keys.Where(k => !k.StartsWith(prefix)).ToList()) Kept.Remove(name);
+            Set("volume", null);
+        }
+
+        // Sound, each from 0 to 1. The first is over all the others.
+        public static float Volume => Number("volume", 1, 0, 1);
+        public static float Noises => Number("volume.noises", 1, 0, 1);
+        public static float Surroundings => Number("volume.surroundings", 1, 0, 1);
+        public static float Shows => Number("volume.shows", 1, 0, 1);
+
+        // Looking around
+        public static float MouseSpeed => Number("look.mouse", 1, 0.2f, 3);
+        public static float StickSpeed => Number("look.stick", 1, 0.2f, 3);
+        public static bool FlipsLook => Get("look.flip") == "yes";
+
+        /// <summary>How wide the view is on foot, in degrees up and down.</summary>
+        public static float FieldOfView => Number("view", 70, 60, 100);
+
+        // Picture
+        public static bool Windowed => Get("window") == "yes";
+        public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 2));
+
+        /// <summary>Everything written on screen is this many times its usual size.</summary>
+        public static float TextSize => Number("text", 1, 0.85f, 1.35f);
+
+        /// <summary>How many lamps cast shadows at once. The rest still give light.</summary>
+        public static int ShadowLamps => Quality == Detail.High ? 8 : Quality == Detail.Medium ? 3 : 0;
+
+        /// <summary>How far off a house still has its things and its lamps in it, as a share of the usual.</summary>
+        public static float Reach => Quality == Detail.High ? 1 : Quality == Detail.Medium ? 0.75f : 0.55f;
+
+        /// <summary>Does whatever can be done right away. The rest is asked for by whoever needs it.</summary>
+        static void Apply()
+        {
+            if (!Application.isBatchMode) AudioListener.volume = Volume; // test runs with no window stay silent
+            Sounds.Rescale();
+            if (Application.isEditor) return; // the rest would change the project's own files, or the editor's window
+            if (UniversalRenderPipeline.asset is { } pipeline)
+            {
+                // On low, the world is drawn smaller and stretched. The writing isn't.
+                pipeline.renderScale = Quality == Detail.Low ? 0.75f : 1;
+                foreach (var data in pipeline.rendererDataList)
+                    foreach (var feature in data.rendererFeatures)
+                        if (feature.name == "ScreenSpaceAmbientOcclusion") feature.SetActive(Quality != Detail.Low);
+            }
+            // A window is three quarters of the screen. Full screen is the whole of it, without taking the screen over, so other windows still work.
+            var screen = Screen.currentResolution;
+            var wanted = Windowed ? (screen.width * 3 / 4, screen.height * 3 / 4, true) : (Display.main.systemWidth, Display.main.systemHeight, false);
+            if (wanted == _window) return;
+            _window = wanted;
+            Screen.SetResolution(wanted.Item1, wanted.Item2, Windowed ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow);
+        }
+    }
+}

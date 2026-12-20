@@ -64,6 +64,8 @@ namespace WhileYouWereOut.Editor
             models.All = ModelImport.SetUp();
             models.Art = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => p.Contains("/art/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
+            models.Skins = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.SkinFolder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => !p.Contains("template")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             models.BurglarClips = AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/burglar.fbx")
                 .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name).ToList();
             EditorUtility.SetDirty(models);

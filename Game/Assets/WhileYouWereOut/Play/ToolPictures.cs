@@ -19,8 +19,15 @@ namespace WhileYouWereOut.Play
         static void Reset() => Pictures.Clear();
 
         /// <summary>Takes them all. Not from OnGUI.</summary>
-        public static void Take()
+        public static void Take() => Take(Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone));
+
+        /// <summary>People, in what they can wear. Not from OnGUI.</summary>
+        public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => Outfits.Join(s, jobHair))));
+
+        static void Take(IEnumerable<string> ids)
         {
+            ids = ids.Where(id => !Pictures.TryGetValue(id, out var taken) || !taken).ToList();
+            if (!ids.Any()) return;
             // For a moment, the only lights there are belong to the photographer.
             var others = Object.FindObjectsByType<Light>().Where(l => l.enabled).ToList();
             var (mode, ambient, fog) = (RenderSettings.ambientMode, RenderSettings.ambientLight, RenderSettings.fog);
@@ -44,8 +51,7 @@ namespace WhileYouWereOut.Play
             camera.targetTexture = target;
             try
             {
-                foreach (string id in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone))
-                    if (!Pictures.TryGetValue(id, out var taken) || !taken) Pictures[id] = Take(id, studio, camera);
+                foreach (string id in ids) Pictures[id] = Take(id, studio, camera);
             }
             finally
             {
@@ -62,7 +68,19 @@ namespace WhileYouWereOut.Play
         {
             var stand = new GameObject(id).transform;
             stand.SetParent(studio, false);
-            RobberBody.AddTool(id, stand);
+            bool person = id.StartsWith("male_") || id.StartsWith("female_");
+            if (person)
+            {
+                var body = new GameObject("Model").AddComponent<RobberBody>();
+                body.transform.SetParent(stand, false);
+                body.EmptyHanded = true;
+                body.Build(id);
+                body.Show(new EntityState(), 1);
+                body.gameObject.SetActive(true);
+                body.SendMessage("LateUpdate");
+                body.transform.localPosition = Vector3.zero;
+            }
+            else RobberBody.AddTool(id, stand);
             foreach (var part in stand.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layer;
             // Which side to show, then how far to lean it. Long things lean the most, to fill the frame.
             var (side, lean) = id switch
@@ -75,7 +93,7 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
                 Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
-                _ => (Quaternion.Euler(0, 165, 0), -15),
+                _ => (Quaternion.Euler(0, person ? 232 : 165, 0), person ? 0 : -15),
             };
             stand.localRotation = Quaternion.AngleAxis(lean, Vector3.forward) * side;
 
@@ -89,6 +107,8 @@ namespace WhileYouWereOut.Play
                     Vector2 at = studio.InverseTransformPoint(part.transform.TransformPoint(corner));
                     (low, high) = (Vector2.Min(low, at), Vector2.Max(high, at));
                 }
+            // People are all shown at the same size, feet on the same line.
+            if (person) (low, high) = (new Vector2(0, -0.02f), new Vector2(0, 2.06f));
             var middle = (low + high) / 2;
             stand.localPosition = new Vector3(-middle.x, -middle.y, 0);
             camera.orthographicSize = Mathf.Max(high.x - low.x, high.y - low.y) / 2 * 1.04f;

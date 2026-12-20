@@ -5,12 +5,13 @@ using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WhileYouWereOut.Play;
 
 namespace WhileYouWereOut.Editor
 {
     /// <summary>
     /// Every model in Assets/Models shares one set of materials, matched by the name the modeler gave
-    /// them: palette, palette_glass, screen and canvas. Dropping in new models, or replacing the whole
+    /// them: palette, palette_glass, screen, canvas and character. Dropping in new models, or replacing the whole
     /// folder, needs no setup: they're hooked up and added to the game's model list as they arrive.
     /// </summary>
     [NoAutoStaticsCleanup]
@@ -19,11 +20,12 @@ namespace WhileYouWereOut.Editor
         public const string Folder = "Assets/Models/";
         const string Materials = "Assets/WhileYouWereOut/Materials/"; // not in Folder, which gets replaced
         static string PathOf(string material) => Materials + material + ".mat";
-        static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas" };
+        static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas", "character" };
+        public const string SkinFolder = Folder + "characters/skins/";
 
         void OnPreprocessTexture()
         {
-            if (assetPath != Folder + "palette.png") return;
+            if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder)) return;
             // Flat color swatches: blending or compressing them makes neighbors bleed into each other.
             var importer = (TextureImporter)assetImporter;
             importer.mipmapEnabled = false;
@@ -33,8 +35,17 @@ namespace WhileYouWereOut.Editor
 
         void OnPreprocessModel()
         {
-            if (assetPath.StartsWith(Folder)) UseSharedMaterials((ModelImporter)assetImporter);
+            if (!assetPath.StartsWith(Folder)) return;
+            var importer = (ModelImporter)assetImporter;
+            UseSharedMaterials(importer);
+            // The game makes a few big pieces out of these, which it can only do if it can read them.
+            if (Merges.Any(f => assetPath.StartsWith(Folder + f))) importer.isReadable = true;
         }
+
+        static readonly string[] Merges = { "building/", "props_outside/" };
+
+        // Goes up whenever the above changes, so that models already here are brought in again.
+        public override uint GetVersion() => 1;
 
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
@@ -90,11 +101,15 @@ namespace WhileYouWereOut.Editor
                 m.SetFloat("_Smoothness", 0.05f);
             });
 
-            foreach (var name in new[] { "palette", "palette_glass" })
+            Make("character", m => m.SetFloat("_Smoothness", 0.1f));
+
+            foreach (var name in new[] { "palette", "palette_glass", "character" })
             {
+                // People are on a palette of their own, so that they can change clothes.
+                var picture = name == "character" ? AssetDatabase.LoadAssetAtPath<Texture2D>(SkinFolder + Skins.Burglar + ".png") : palette;
                 var material = AssetDatabase.LoadAssetAtPath<Material>(PathOf(name));
-                if (material.mainTexture == palette) continue;
-                material.mainTexture = palette;
+                if (material.mainTexture == picture) continue;
+                material.mainTexture = picture;
                 EditorUtility.SetDirty(material);
                 AssetDatabase.SaveAssetIfDirty(material);
             }

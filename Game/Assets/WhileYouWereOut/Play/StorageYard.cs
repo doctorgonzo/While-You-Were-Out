@@ -219,16 +219,18 @@ namespace WhileYouWereOut.Play
             _bench.SetParent(_room, false);
             _bench.SetLocalPositionAndRotation(new Vector3(-(w - BenchDepth / 2 - 0.05f), 0, -0.35f), FromWall(-1));
             var plank = new Color(0.5f, 0.36f, 0.22f);
-            Box("Top", _bench, new Vector3(0, BenchHeight - 0.04f, 0), new Vector3(1.8f, 0.08f, BenchDepth), plank);
-            Box("Low shelf", _bench, new Vector3(0, 0.25f, 0), new Vector3(1.7f, 0.04f, BenchDepth - 0.1f), plank * 0.8f);
+            bool benched = Put("workbench", _bench, Vector3.zero), pegged = Put("pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut - 0.06f)), lit = Put("work_light", _bench, new Vector3(0, 2.58f, 0.05f));
+            if (benched) Look.Box("Solid", _bench, Vector3.up * BenchHeight / 2, new Vector3(1.8f, BenchHeight, BenchDepth), plank).GetComponent<Renderer>().enabled = false;
+            else Box("Top", _bench, new Vector3(0, BenchHeight - 0.04f, 0), new Vector3(1.8f, 0.08f, BenchDepth), plank);
+            if (!benched) Box("Low shelf", _bench, new Vector3(0, 0.25f, 0), new Vector3(1.7f, 0.04f, BenchDepth - 0.1f), plank * 0.8f);
             foreach (int x in new[] { -1, 1 })
                 foreach (int deep in new[] { -1, 1 })
-                    Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
-            Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
+                    if (!benched) Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
+            if (!pegged) Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
             // Hung up between jobs, so that it faces out.
             if (Put("toolbelt", _bench, new Vector3(-0.62f, 1.72f, -BenchDepth / 2 + PegsOut + 0.08f)) is { } belt) belt.localRotation = Quaternion.Euler(90, 0, 0);
-            foreach (float x in new[] { -0.6f, 0.6f }) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
-            Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
+            foreach (float x in new[] { -0.6f, 0.6f }) if (!lit) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
+            if (!lit) Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
 
             var phone = new GameObject("Payphone").transform;
             phone.SetParent(_room, false);
@@ -331,7 +333,7 @@ namespace WhileYouWereOut.Play
             for (int t = 0; t < others.Length; t++)
             {
                 for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, others[t]), 4); i++)
-                    Put(others[t], new Vector3(-0.72f + t * 0.43f + i * 0.1f, 0.3f, 0.1f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
+                    Put(others[t], new Vector3(-0.72f + t * 0.43f + i * 0.1f, 0.3f, 0.2f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
                 for (int i = 0; i < Toolbelt.Count(purse.Belt, others[t]); i++)
                     Put(others[t], new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + 0.02f + i * 0.02f, 0.02f), Quaternion.Euler(90, 0, 0));
             }

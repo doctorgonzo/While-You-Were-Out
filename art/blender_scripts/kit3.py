@@ -62,7 +62,11 @@ FONT = {
  "O":"01110 10001 10001 10001 10001 10001 01110", "Q":"01110 10001 10001 10001 10101 10010 01101",
  "R":"11110 10001 10001 11110 10100 10010 10001", "S":"01111 10000 10000 01110 00001 00001 11110",
  "T":"11111 00100 00100 00100 00100 00100 00100", "U":"10001 10001 10001 10001 10001 10001 01110",
- "Y":"10001 10001 01010 00100 00100 00100 00100", " ":"00000 00000 00000 00000 00000 00000 00000"}
+ "Y":"10001 10001 01010 00100 00100 00100 00100",
+ "W":"10001 10001 10001 10101 10101 10101 01010", "P":"11110 10001 10001 11110 10000 10000 10000",
+ "K":"10001 10010 10100 11000 10100 10010 10001", "V":"10001 10001 10001 10001 10001 01010 00100",
+ "X":"10001 10001 01010 00100 01010 10001 10001", "J":"00111 00010 00010 00010 00010 10010 01100",
+ "Z":"11111 00001 00010 00100 01000 10000 11111", " ":"00000 00000 00000 00000 00000 00000 00000"}
 def text_width(s, cell): return (len(s)*6 - 1)*cell
 def block_text(bm, s, cx, z_top, cell, y0, y1, col, mirror=False):
     """Raised block letters on a plane facing -Y (or +Y if mirror, so it reads from behind). Runs of pixels merge."""
@@ -91,3 +95,24 @@ def report_and_export(items, out):
         lo = [round(min(p[i] for p in pts), 3) for i in range(3)]; hi = [round(max(p[i] for p in pts), 3) for i in range(3)]
         print(f"{name:22s} tris={sum(tris(o) for o in objs):5d} size={[round(h - l, 3) for h, l in zip(hi, lo)]} min={lo} max={hi} parts={[o.name for o in objs]}")
         export(d, name, objs)
+
+def flat_text(bm, s, cx, z_top, cell, y, col, facing=-1, mat=None):
+    """Letters as single flat quads (2 tris per pixel run) on a plane at y, facing -Y (or +Y, mirrored to read right)."""
+    w = text_width(s, cell); x = cx - w/2; fs = []
+    M = mat or Matrix.Identity(4)
+    for ch in s:
+        for r, row in enumerate(FONT[ch].split()):
+            c = 0
+            while c < 5:
+                if row[c] == "1":
+                    e = c
+                    while e < 5 and row[e] == "1": e += 1
+                    xa, xb = x + c*cell, x + e*cell
+                    if facing > 0: xa, xb = 2*cx - xb, 2*cx - xa
+                    za, zb = z_top - (r + 1)*cell, z_top - r*cell
+                    v = [bm.verts.new(M @ Vector(p)) for p in ((xa, y, za), (xb, y, za), (xb, y, zb), (xa, y, zb))]
+                    fs.append(bm.faces.new(v if facing < 0 else list(reversed(v))))
+                    c = e
+                else: c += 1
+        x += 6*cell
+    paint(bm, fs, col); return fs

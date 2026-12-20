@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Play
         /// <summary>You're looking, so houses come whole, and not as they show from the street.</summary>
         public bool SeesAll { get; set; }
 
+        public (string home, string job) Outfits => (_online.HomeOutfit, _online.JobOutfit);
+        public Task PickOutfits(string home, string job) => _online.PickOutfits(home, job);
+
         /// <summary>How long the police take here, next to the usual.</summary>
         public float Police => _online.Police;
 
@@ -199,6 +202,7 @@ namespace WhileYouWereOut.Play
             Purse.HasDrone = money.drone;
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
+            Purse.ReadBought(money.bought);
             Toolbelt.Read(money.bench, Purse.Bench);
             Toolbelt.Read(money.belt, Purse.Belt);
             (ShiftsLeft, NicePay, CleanDays, Bounty) = (money.shifts, money.nice, money.cleanDays, money.bounty);
@@ -362,7 +366,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
-        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed)> Rob(int lot)
+        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident)> Rob(int lot)
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob"));
             var house = HouseFile.Read(job.house);
@@ -370,18 +374,18 @@ namespace WhileYouWereOut.Play
             house.Settle();
             house.FillSafes(Catalog.UnknownSlot);
             Claim(house, job.yours);
-            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed);
+            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident);
         }
 
         /// <summary>Walks in on whoever's robbing you.</summary>
-        public async Task<(HouseLayout house, float hour, bool disarmed, string state)> WalkIn()
+        public async Task<(HouseLayout house, float hour, bool disarmed, string state, string outfit)> WalkIn()
         {
             var found = JsonUtility.FromJson<WalkInText>(await _online.Ask(HttpMethod.Post, "/walkin"));
             var house = HouseFile.Read(found.house);
             house.VaultCash = 0;
             house.Settle();
             house.FillSafes(Catalog.EmptySlot); // numbered the way the server numbers things
-            return (house, found.hour, found.disarmed, found.state);
+            return (house, found.hour, found.disarmed, found.state, found.outfit);
         }
 
         public Visit Follow(BreakIn job, string state) => new Visit(_online, job, state);
@@ -414,7 +418,7 @@ namespace WhileYouWereOut.Play
         public sealed class LiveJob
         {
             public int lot;
-            public string key, house, states;
+            public string key, house, states, outfit;
             public bool proving;
             public float time, hour;
         }
@@ -430,7 +434,7 @@ namespace WhileYouWereOut.Play
         {
             public HouseLayout House;
             public float Hour;
-            public string Headline, Who = "Nobody saw who it was.";
+            public string Headline, Outfit, Who = "Nobody saw who it was.";
             public List<Tape> Tapes;
             public readonly List<LogLine> Log = new List<LogLine>();
             public readonly List<LootDef> Stolen = new List<LootDef>();
@@ -466,7 +470,7 @@ namespace WhileYouWereOut.Play
         public async Task<Recorded> Watch(long id)
         {
             var found = JsonUtility.FromJson<TapeText>(await _online.Ask(HttpMethod.Get, "/tapes/" + id));
-            var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Tapes = Tape.Read(found.tapes) };
+            var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Outfit = found.outfit, Tapes = Tape.Read(found.tapes) };
             recorded.House.FillSafes(Catalog.EmptySlot, found.house.Contains(HouseLayout.Hiding)); // numbered the way the server numbers things
             recorded.Log.AddRange(ReadLog(found.log));
             foreach (string line in found.stolen.Split('\n'))
@@ -492,20 +496,20 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay; public bool drone; public string storage, van, bench, belt, news; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay; public bool drone; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
         [Serializable] sealed class HomeText { public bool burglar; public long robbed; public int outside; }
-        [Serializable] sealed class JobText { public string id, house, tools; public float hour; public int cased; public int[] yours; public bool disarmed; }
-        [Serializable] sealed class WalkInText { public string house, state; public float hour; public bool disarmed; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident; public float hour; public int cased; public int[] yours; public bool disarmed; }
+        [Serializable] sealed class WalkInText { public string house, state, outfit; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
-        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who; public float hour; public int times; }
+        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public float hour; public int times; }
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }

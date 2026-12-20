@@ -61,7 +61,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, bought FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
@@ -73,6 +73,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             Toolbelt.Read(row.GetString(12), w.Purse.Belt);
             (w.Bounty, w.HitWorth, w.HitLost, w.HitAt, w.TapedUntil) = (row.GetInt32(13), row.GetInt32(14), row.GetInt32(15), row.GetInt64(16), row.GetInt64(17));
             w.Purse.HasDrone = row.GetBoolean(18);
+            w.Purse.ReadBought(row.GetString(19));
             return w;
         }, ("$account", who));
         if (found == null)
@@ -89,18 +90,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     public void Save(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, bought)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $bought)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
         ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()),
         ("$bench", Toolbelt.Write(w.Purse.Bench)), ("$belt", Toolbelt.Write(w.Purse.Belt)),
-        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone));
+        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone), ("$bought", w.Purse.WriteBought()));
 
     /// <summary>What the game gets to see of it.</summary>
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;

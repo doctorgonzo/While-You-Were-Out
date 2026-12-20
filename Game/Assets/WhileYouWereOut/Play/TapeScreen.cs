@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -291,34 +292,39 @@ namespace WhileYouWereOut.Play
         void ReadControls()
         {
             var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            if (keys == null) return;
-            for (int i = 0; i < _tapes.Count && i < 9; i++)
+            for (int i = 0; keys != null && i < _tapes.Count && i < 9; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) Select(i);
-            if (_live == null && keys.spaceKey.wasPressedThisFrame)
+            // On a controller, the shoulders go from one camera to the next.
+            int along = (Keys.PadDown(GamepadButton.RightShoulder) ? 1 : 0) - (Keys.PadDown(GamepadButton.LeftShoulder) ? 1 : 0);
+            if (along != 0 && _tapes.Count > 1) Select((_tape + along + _tapes.Count) % _tapes.Count);
+            if (_live == null && Keys.Down(Act.Play))
             {
                 if (_time >= _tapes[_tape].Length) Seek(0);
                 Playing = !Playing;
             }
-            if (_live == null && keys.leftArrowKey.wasPressedThisFrame) Seek(_time - 3);
-            if (_live == null && keys.rightArrowKey.wasPressedThisFrame) Seek(_time + 3);
-            if (_live == null && keys.nKey.wasPressedThisFrame)
+            if (_live == null && Keys.Down(Act.SkipBack)) Seek(_time - 3);
+            if (_live == null && Keys.Down(Act.SkipAhead)) Seek(_time + 3);
+            if (_live == null && Keys.Down(Act.NextSighting))
             {
                 Seek(FirstSighting(_time + 0.6f) - 0.5f);
                 Playing = true;
             }
-            _speed = keys.leftShiftKey.isPressed ? 4 : 1;
-            if (_cameHome) WantsOut |= keys.enterKey.wasPressedThisFrame;
-            else if (keys.rKey.wasPressedThisFrame) WantsAnotherGo = true;
-            else if (keys.bKey.wasPressedThisFrame) WantsToBuild = true;
-
-            if (mouse == null || !mouse.leftButton.isPressed) return;
+            _speed = Keys.Held(Act.Fast) ? 4 : 1;
             var p = Gui.Pointer;
+            bool click = Keys.Click;
+            // What to do next is written at the bottom right, and it's clicked like anything else.
+            if (_cameHome) WantsOut |= Keys.Enter || click && NextAt(0).Contains(p);
+            else if (keys != null && keys.rKey.wasPressedThisFrame || click && NextAt(0).Contains(p)) WantsAnotherGo = true;
+            else if (keys != null && keys.bKey.wasPressedThisFrame || click && NextAt(1).Contains(p)) WantsToBuild = true;
+
+            if (!Keys.ClickHeld) return;
             if (_live == null && _bar.Contains(p)) Seek((p.x - _bar.x) / _bar.width * _tapes[_tape].Length);
-            if (!mouse.leftButton.wasPressedThisFrame) return;
+            if (!click) return;
             for (int i = 0; i < _tapes.Count; i++)
                 if (TabAt(i).Contains(p)) Select(i);
         }
+
+        static Rect NextAt(int which) => new Rect(775 + which * 190, 660, 180, 38);
 
         const float Scale = 1355; // screen units per meter of monitor
         static readonly Color Background = new Color(0.07f, 0.07f, 0.08f);
@@ -358,7 +364,8 @@ namespace WhileYouWereOut.Play
             float length = Mathf.Max(0.01f, tape.Length);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
             Gui.Text(new Rect(_bar.x, 654, 700, 24),
-                "Number keys camera    Space play    Arrows skip    N next sighting    Shift fast", 15, Gui.Dim);
+                Keys.OnPad ? $"LB RB camera    {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.NextSighting)} next sighting    {Keys.Name(Act.Fast)} fast"
+                : $"Number keys camera    {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} and {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.NextSighting)} next sighting    {Keys.Name(Act.Fast)} fast", 15, Gui.Dim);
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
@@ -392,7 +399,8 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, past ? Gui.Ink : Gui.Dim);
                 y += 19;
             }
-            Gui.Text(new Rect(x, 664, w, 30), _cameHome ? "Enter  Done" : "R  Rob it again     B  Build", 19, Gui.Accent, bold: true);
+            Gui.Button(NextAt(0), _cameHome ? "Done" : "Rob it again", 18);
+            if (!_cameHome) Gui.Button(NextAt(1), "Build", 18);
         }
 
         /// <summary>The right-hand side, and the light that says it's really happening.</summary>
@@ -400,7 +408,7 @@ namespace WhileYouWereOut.Play
         {
             if (!_over && Time.unscaledTime % 1 < 0.6f) Gui.Fill(new Rect(Picture.x + 16, 586, 12, 12), Gui.Bad);
             Gui.Text(new Rect(Picture.x + 36, 578, 300, 28), _over ? "It's over" : "LIVE", 18, _over ? Gui.Dim : Gui.Bad, TextAnchor.MiddleLeft, true);
-            Gui.Text(new Rect(Picture.x, 654, 700, 24), "Number keys camera", 15, Gui.Dim);
+            Gui.Text(new Rect(Picture.x, 654, 700, 24), Keys.OnPad ? "LB RB camera" : "Number keys camera", 15, Gui.Dim);
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "Your cameras", 26, Gui.Ink, bold: true);
@@ -419,7 +427,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 86, y, w - 86, 20), line.Text, 13, Gui.Ink);
                 y += 19;
             }
-            Gui.Text(new Rect(x, 664, w, 30), _over ? "Enter  Go and see" : "Enter  Stop watching", 19, Gui.Accent, bold: true);
+            Gui.Button(NextAt(0), _over ? "Go and see" : "Stop watching", 18);
         }
 
         void OnDestroy()

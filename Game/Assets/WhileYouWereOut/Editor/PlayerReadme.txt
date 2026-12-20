@@ -8,6 +8,11 @@ TO PLAY
   Windows may say it doesn't know this program, because it isn't signed. Choose "More info", then
   "Run anyway".
 
+SETTINGS AND KEYS
+  Settings is at the bottom of the first screen, and on the pause screen (Esc, or Start on a
+  controller). Every key can be changed there. If the game is slow, set the detail to Low.
+  A controller works as soon as it's plugged in.
+
 OTHER PEOPLE'S SERVERS
   Anybody can run a street of their own. To play on one, click the server's name at the bottom of
   the first screen, choose "Add a server", and type or paste the address they gave you. The game
@@ -34,12 +39,13 @@ WHAT'S IN THIS FOLDER, AND WHY
 
 WHAT THE GAME KEEPS ON YOUR COMPUTER
   In AppData\LocalLow\DefaultCompany\While You Were Out, in your user folder: your sign-in for
-  each server, key.txt, the list of servers you've added, the houses you build offline, your
-  photos, and Unity's log. Deleting that folder signs you out and
-  removes those houses. While updating, the game also uses a folder called WhileYouWereOutUpdate in
+  each server, key.txt, the list of servers you've added, settings.txt with your settings
+  and keys, the houses you build offline, your photos, and Unity's log. Deleting that folder signs
+  you out and removes those houses. While updating, the game also uses a folder called WhileYouWereOutUpdate in
   your temporary files.
 
 WHAT THE SERVER KNOWS ABOUT YOU
   An account number from Discord or Google, and a display name. No email address and no password.
+  Your house, your money, your outfits, and the tapes of any break-ins.
   On a server you signed in to with the game's own key: a fingerprint of that key, and the name
   you typed.

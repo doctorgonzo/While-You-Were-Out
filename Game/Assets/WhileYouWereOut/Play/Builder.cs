@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -12,7 +13,7 @@ namespace WhileYouWereOut.Play
     /// Build mode: looks down at one story at a time, and changes the house with whichever tool is picked.
     /// Every change is saved at once, and can be undone.
     /// </summary>
-    public sealed class Builder : MonoBehaviour
+    public sealed partial class Builder : MonoBehaviour
     {
         public enum Wish { None, Prove, Rob, Outside, Inside }
 
@@ -40,6 +41,7 @@ namespace WhileYouWereOut.Play
             public Rect Area;
             public string Label;
             public bool On, Faded;
+            public bool Keeps; // can be pressed with something in hand
             public Action Press;
         }
 
@@ -66,6 +68,7 @@ namespace WhileYouWereOut.Play
         MoneyScreen _money;
         string _sorry;
         float _sorryUntil;
+        bool _isGood; // what it's saying is good news
         OnlineHouse _home; // where the house is kept, or null for the slots on this computer
 
         public HouseLayout House { get; private set; }
@@ -89,6 +92,7 @@ namespace WhileYouWereOut.Play
             _eyes.backgroundColor = new Color(0.45f, 0.58f, 0.68f);
             _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
             MakeTools();
+            _mover = MoveTool();
             _group = 1; // past the ready-made houses
             Pick(_groups[_group].tools[0]);
             if (_home == null)
@@ -179,21 +183,26 @@ namespace WhileYouWereOut.Play
 
         void Change(Action edit)
         {
-            string before = HouseFile.Write(House);
+            string before = HouseFile.Write(_lift?.From ?? House);
             edit();
+            _lift?.Settle?.Invoke();
             HouseRules.Tidy(House);
             bool wasProved = House.Proved;
             House.Proved = false;
             string after = HouseFile.Write(House), old = before.Replace("proved\n", "");
-            if (after == old)
+            bool same = after == old;
+            if (same || !Pay(HouseFile.Read(before), House))
             {
-                House = HouseFile.Read(before);
+                if (!same) Sounds.PlayFlat("ui_denied");
+                if (_lift != null) PutBack();
+                else House = HouseFile.Read(before);
                 return;
             }
-            if (!Pay(HouseFile.Read(before), House))
+            Sounds.PlayFlat(_lift != null ? "build_place" : SoundOf(HouseFile.Read(before), House));
+            if (_lift != null)
             {
-                House = HouseFile.Read(before);
-                return;
+                _lift = null;
+                Pick(_mover);
             }
             House.Proved = wasProved && HouseFile.WithoutLook(after) == HouseFile.WithoutLook(old); // only repainted
             _undo.Push(before);
@@ -209,18 +218,34 @@ namespace WhileYouWereOut.Play
             if (!Pay(House, house)) return;
             from.Pop();
             to.Push(HouseFile.Write(House));
+            Sounds.PlayFlat(SoundOf(House, house));
             House = house;
             Save();
             Rebuild();
         }
 
+        static string SoundOf(HouseLayout before, HouseLayout after)
+        {
+            int Walls(HouseLayout h) => h.Floors.Count + h.Edges.Count + h.Fences.Count + h.Stairs.Count + h.Pits.Count;
+            int Things(HouseLayout h) => Shop.Count(h).Values.Sum();
+            int walls = Walls(after) - Walls(before), things = Things(after) - Things(before);
+            if (walls == 0 && things == 0 && after.Wires.Count != before.Wires.Count) return "build_wire";
+            return walls > 0 ? "build_wall" : walls < 0 || things < 0 ? "build_remove" : "build_place";
+        }
+
         /// <summary>Online, new things cost money. Says so and returns false if there isn't enough.</summary>
         bool Pay(HouseLayout before, HouseLayout after)
         {
-            if (_home == null || _home.Purse.TryRebuild(Shop.Count(before), Shop.Count(after), out int bill)) return true;
-            _sorry = $"That comes to ${bill:n0}, and you have ${_home.Purse.Cash:n0}";
-            _sorryUntil = Time.unscaledTime + 3;
-            return false;
+            if (_home == null) return true;
+            int Kept() => _home.Purse.Storage.Values.Sum();
+            int kept = Kept();
+            bool paid = _home.Purse.TryRebuild(Shop.Count(before), Shop.Count(after), out int bill);
+            _isGood = paid;
+            string back = bill < 0 ? $"You got ${-bill:n0} back" : "";
+            if (paid && Kept() > kept) back += (back == "" ? "It" : ". What") + " wasn't bought" + (back == "" ? ", so it's" : " is") + " in storage";
+            _sorry = paid ? back : $"That comes to ${bill:n0}, and you have ${_home.Purse.Cash:n0}";
+            _sorryUntil = _sorry == "" ? 0 : Time.unscaledTime + 3;
+            return paid;
         }
 
         /// <summary>What the tool in hand costs, and how many are already paid for.</summary>
@@ -259,13 +284,19 @@ namespace WhileYouWereOut.Play
 
         void Pick(Tool tool)
         {
+            bool puttingBack = _lift != null && tool != _lift.Tool;
+            if (puttingBack)
+            {
+                House = _lift.From;
+                _lift = null;
+            }
             _tool = tool;
             _dragging = false;
             _wireFrom = null;
             _aiming = null;
             if (_ghost) Destroy(_ghost);
             _ghost = tool.Item == null ? null : HouseView.Ghost(tool.Item.Model);
-            if (_view && WallsUp != _builtUp) Rebuild();
+            if (_view && (puttingBack || WallsUp != _builtUp)) Rebuild();
         }
 
         /// <summary>You can't hang something on a wall that's been cut off at the knees.</summary>
@@ -427,7 +458,7 @@ namespace WhileYouWereOut.Play
 
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
-        Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone", Drags = true, InYard = true, Preview = ShowTiles, Use = Erase };
+        Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone" + (_home != null ? ". You get back what you paid" : ""), Drags = true, InYard = true, Preview = ShowTiles, Use = Erase };
 
         Tool EdgeTool(string name, string tip, EdgeKind kind) => new Tool
         {
@@ -493,7 +524,7 @@ namespace WhileYouWereOut.Play
 
         void Point()
         {
-            var mouse = Mouse.current.position.ReadValue();
+            var mouse = Keys.Pointer;
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
             _onLot = false;
             _ray = ray;
@@ -601,7 +632,7 @@ namespace WhileYouWereOut.Play
         Placed BoxUnderMouse()
         {
             // Aim at the middle of the safe itself, not at the floor behind it.
-            var mouse = Mouse.current.position.ReadValue();
+            var mouse = Keys.Pointer;
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
             return House.Loot.Where(l => l.Inside == null).Concat(House.Furniture.Cast<Placed>()).Where(l => l.Room > 0 && HouseLayout.StoryOf(l.Position.Y) == _story)
                 .FirstOrDefault(l => Vector3.Cross(ray.direction, l.Position.ToUnity() + Vector3.up * l.Box.Y / 2 - ray.origin).magnitude < 0.32f);
@@ -743,7 +774,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The box on a wall that the mouse is over.</summary>
         int GearUnderMouse()
         {
-            var mouse = Mouse.current.position.ReadValue();
+            var mouse = Keys.Pointer;
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
             return Enumerable.Range(0, House.Gears.Count).Where(i => House.Gears[i].Tile.Y == _story && Vector3.Cross(ray.direction, House.Gears[i].Mount.ToUnity() - ray.origin).magnitude < 0.3f)
                 .OrderBy(i => Vector3.Dot(House.Gears[i].Mount.ToUnity() - ray.origin, ray.direction)).DefaultIfEmpty(-1).First();
@@ -752,7 +783,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The piano or paint cans that the mouse is over, up at the ceiling.</summary>
         int HangingUnderMouse()
         {
-            var mouse = Mouse.current.position.ReadValue();
+            var mouse = Keys.Pointer;
             var ray = _eyes.ScreenPointToRay(new Vector3(mouse.x, mouse.y));
             return Enumerable.Range(0, House.Hangings.Count).Where(i => House.Hangings[i].Tile.Y == _story && Vector3.Cross(ray.direction, MiddleOf(House.Hangings[i]) - ray.origin).magnitude < 0.45f)
                 .OrderBy(i => Vector3.Dot(MiddleOf(House.Hangings[i]) - ray.origin, ray.direction)).DefaultIfEmpty(-1).First();
@@ -1005,26 +1036,26 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            if (Wants != Wish.None || Mouse.current == null || Keyboard.current == null) return;
+            if (Wants != Wish.None) return;
             if (_money)
             {
                 if (_money.Done) Destroy(_money.gameObject);
                 _wokeOn = Time.frameCount;
                 return;
             }
-            var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            MoveCamera(keys, mouse);
+            MoveCamera();
             LayOutButtons();
 
-            bool ctrl = keys.leftCtrlKey.isPressed || keys.rightCtrlKey.isPressed;
-            if (ctrl && keys.zKey.wasPressedThisFrame) Step(_undo, _redo);
-            else if (ctrl && keys.yKey.wasPressedThisFrame) Step(_redo, _undo);
-            else if (keys.qKey.wasPressedThisFrame) GoTo(_story - 1);
-            else if (keys.eKey.wasPressedThisFrame) GoTo(_story + 1);
-            else if (keys.rKey.wasPressedThisFrame) _turn++;
-            else if (keys.xKey.wasPressedThisFrame) Pick(_groups[_group].tools.Last());
-            else if (keys.hKey.wasPressedThisFrame)
+            HearPutBack();
+            if (_lift != null && Keys.Down(Act.Undo)) PutBack();
+            else if (Keys.Down(Act.Undo)) Step(_undo, _redo);
+            else if (Keys.Down(Act.Redo) && _lift == null) Step(_redo, _undo);
+            else if (Keys.Down(Act.Move)) Pick(_mover);
+            else if (Keys.Down(Act.FloorDown)) GoTo(_story - 1);
+            else if (Keys.Down(Act.FloorUp)) GoTo(_story + 1);
+            else if (Keys.Down(Act.Turn)) _turn++;
+            else if (Keys.Down(Act.Remove)) Pick(_groups[_group].tools.Last());
+            else if (Keys.Down(Act.WallHeight))
             {
                 _tallWalls = !WallsUp;
                 Rebuild();
@@ -1038,11 +1069,12 @@ namespace WhileYouWereOut.Play
             if (!overPanel || _dragging) _tool.Preview();
 
             bool fresh = Time.frameCount <= _wokeOn + 1; // the click that closed the pause screen
-            if (mouse.leftButton.wasPressedThisFrame && !fresh)
+            if (Keys.Click && !fresh)
             {
                 if (overPanel)
                 {
                     var button = _buttons.Last(b => b.Area.Contains(Gui.Pointer));
+                    if (!button.Faded && !button.Keeps) PutBack();
                     if (!button.Faded) button.Press?.Invoke();
                 }
                 else if (_tool.Drags && _onLot)
@@ -1050,14 +1082,20 @@ namespace WhileYouWereOut.Play
                     _dragging = true;
                     _dragFrom = _point;
                 }
-                else if (!_tool.Drags) _tool.Use();
+                else if (!_tool.Drags)
+                {
+                    bool bad = _why != null;
+                    int done = _undo.Count;
+                    _tool.Use();
+                    if (bad && _undo.Count == done) Sounds.PlayFlat("ui_denied");
+                }
             }
-            if (mouse.leftButton.wasReleasedThisFrame && _dragging)
+            if (Keys.ClickUp && _dragging)
             {
                 Change(_tool.Use);
                 _dragging = false;
             }
-            if (mouse.rightButton.wasPressedThisFrame)
+            if (Keys.OtherClick)
             {
                 _dragging = false;
                 _aiming = null;
@@ -1065,21 +1103,31 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void MoveCamera(Keyboard keys, Mouse mouse)
+        void MoveCamera()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-            if (mouse.rightButton.isPressed)
+            var keys = Keyboard.current;
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.rightButton.isPressed)
             {
-                var turn = mouse.delta.ReadValue() * 0.25f;
+                var turn = mouse.delta.ReadValue() * (0.25f * Settings.MouseSpeed);
                 _yaw += turn.x;
                 _pitch = Mathf.Clamp(_pitch - turn.y, 25, 89);
             }
-            float wheel = mouse.scroll.y.ReadValue();
+            float wheel = mouse != null ? mouse.scroll.y.ReadValue() : 0;
             if (wheel != 0) _distance = Mathf.Clamp(_distance * (wheel > 0 ? 0.88f : 1.14f), 5, 34);
-            if (!keys.leftCtrlKey.isPressed)
+            if (Keys.OnPad)
             {
-                var way = new Vector3((keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0), 0, (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
-                _pivot += Quaternion.Euler(0, _yaw, 0) * way * _distance * 0.7f * dt;
+                // The left stick is the pointer here. The D-pad turns the view, and the triggers bring it closer or take it back.
+                int Held(GamepadButton more, GamepadButton less) => (Keys.PadHeld(more) ? 1 : 0) - (Keys.PadHeld(less) ? 1 : 0);
+                _yaw += Held(GamepadButton.DpadRight, GamepadButton.DpadLeft) * 100 * dt;
+                _pitch = Mathf.Clamp(_pitch + Held(GamepadButton.DpadUp, GamepadButton.DpadDown) * 55 * dt, 25, 89);
+                _distance = Mathf.Clamp(_distance * Mathf.Pow(3.5f, -Held(GamepadButton.RightTrigger, GamepadButton.LeftTrigger) * dt), 5, 34);
+            }
+            if (keys == null || !keys.leftCtrlKey.isPressed)
+            {
+                var slide = Keys.MoveKeys + Keys.Stick(true);
+                _pivot += Quaternion.Euler(0, _yaw, 0) * new Vector3(slide.x, 0, slide.y) * _distance * 0.7f * dt;
             }
             _pivot = new Vector3(Mathf.Clamp(_pivot.x, -2, 18), Mathf.MoveTowards(_pivot.y, FloorHeight, 20 * dt), Mathf.Clamp(_pivot.z, -4, 18));
             var look = Quaternion.Euler(_pitch, _yaw, 0);
@@ -1091,8 +1139,8 @@ namespace WhileYouWereOut.Play
         void LayOutButtons()
         {
             _buttons.Clear();
-            void Add(float x, float y, float w, string label, Action press, bool on = false, bool faded = false) =>
-                _buttons.Add(new Button { Area = new Rect(x, y, w, RowHeight - 2), Label = label, Press = press, On = on, Faded = faded });
+            void Add(float x, float y, float w, string label, Action press, bool on = false, bool faded = false, bool keeps = false) =>
+                _buttons.Add(new Button { Area = new Rect(x, y, w, RowHeight - 2), Label = label, Press = press, On = on, Faded = faded, Keeps = keeps });
 
             float y = 14;
             for (int i = 0; i < _groups.Count; i++, y += RowHeight)
@@ -1115,8 +1163,8 @@ namespace WhileYouWereOut.Play
             Add(x, y += RowHeight, PanelWidth, House.Proved ? "Proved" : "Prove it", () => { Save(); Wants = Wish.Prove; }, false, _problems.Count > 0 || House.Proved);
             Add(x, y += RowHeight, PanelWidth, "Rob it", () => Wants = Wish.Rob, false, !House.Proved);
             y += RowHeight + 10;
-            Add(x, y, half, "Down  Q", () => GoTo(_story - 1), false, _story == 0);
-            Add(x + half + 2, y, half, "Up  E", () => GoTo(_story + 1), false, _story == HouseLayout.MaxStories - 1);
+            Add(x, y, half, "Down  " + Keys.Name(Act.FloorDown), () => GoTo(_story - 1), false, _story == 0, true);
+            Add(x + half + 2, y, half, "Up  " + Keys.Name(Act.FloorUp), () => GoTo(_story + 1), false, _story == HouseLayout.MaxStories - 1, true);
             y += RowHeight;
             Add(x, y, half, "Undo", () => Step(_undo, _redo), false, _undo.Count == 0);
             Add(x + half + 2, y, half, "Redo", () => Step(_redo, _undo), false, _redo.Count == 0);
@@ -1131,7 +1179,10 @@ namespace WhileYouWereOut.Play
             y += RowHeight;
             if (_home == null) Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
             else Add(x, y, PanelWidth, "Money and storage", () => _money = MoneyScreen.Open(_home));
-            Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
+            Add(x, y += RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
+            y += RowHeight + 10;
+            Add(x, y, half, "Move  " + (Keys.OnPad ? "" : Keys.Name(Act.Move)), () => Pick(_mover), _tool == _mover || _lift != null);
+            Add(x + half + 2, y, half, "Remove  " + (Keys.OnPad ? "" : Keys.Name(Act.Remove)), () => Pick(_groups[_group].tools.Last()), _tool.Name == "Remove");
         }
 
         /// <summary>Swaps in a whole different house. Undo brings the old one back.</summary>
@@ -1175,12 +1226,12 @@ namespace WhileYouWereOut.Play
             Gui.Begin();
             foreach (var b in _buttons)
             {
-                bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
+                bool over = Gui.Over(b.Area, b.Label, b.Faded);
                 Gui.Fill(b.Area, b.On ? new Color(0.55f, 0.36f, 0.08f, 0.95f) : over ? new Color(0.3f, 0.3f, 0.32f, 0.95f) : new Color(0.12f, 0.12f, 0.14f, 0.85f));
                 Gui.Text(b.Area, b.Label, 14, b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, b.On);
             }
 
-            float w = Gui.Width, x = w - 14 - PanelWidth, y = 262;
+            float w = Gui.Width, x = w - 14 - PanelWidth, y = 280;
             Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
             Gui.Text(new Rect(x, y += 24, PanelWidth, 22), _home != null ? $"Vault  ${_home.Purse.Vault:n0}" : $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
             if (_home != null) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"Bank  ${_home.Purse.Bank:n0}", 14, Gui.Ink);
@@ -1208,9 +1259,12 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
 
             if (_why != null && Time.unscaledTime >= _sorryUntil) Gui.Text(new Rect(0, 632, w, 24), _why, 17, Gui.Bad, TextAnchor.MiddleCenter, true);
-            if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? "Now click what it should watch    Right-click cancel" : (_tool.Name == "Timer" ? $"{Wait} seconds.    " : "") + _tool.Tip + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 686, w, 22), "WASD move    Right-drag turn    Wheel zoom    X remove    H wall height    Ctrl+Z undo    Esc pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
+            if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, _isGood ? Gui.Accent : Gui.Bad, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? $"Now click what it should watch    {(Keys.OnPad ? Keys.PadName(GamepadButton.East) : "Right-click")} cancel"
+                : (_tool.Name == "Timer" ? $"{Wait} seconds.    " : "") + _tool.Tip.Replace("R turn", Keys.Name(Act.Turn) + " turn") + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 686, w, 22), Keys.OnPad
+                ? $"Left stick point    Right stick move    D-pad turn    LT RT closer and back    {Keys.Name(Act.Remove)} remove    {Keys.Name(Act.WallHeight)} wall height    {Keys.Name(Act.Undo)} undo    {Keys.PauseName} pause"
+                : $"{Keys.MoveName} move    Right-drag turn    Wheel zoom    {Keys.Name(Act.Move)} move something    {Keys.Name(Act.Remove)} remove    {Keys.Name(Act.WallHeight)} wall height    {Keys.Name(Act.Undo)} undo    {Keys.PauseName} pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
         }
     }
 }

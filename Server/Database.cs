@@ -32,6 +32,16 @@ public sealed class Database
         // Added after the first houses were saved.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'robbed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN robbed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        // Google doesn't say what to call anybody, so they're given a name until they pick one.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = 'unnamed'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("""
+                ALTER TABLE accounts ADD COLUMN unnamed INTEGER NOT NULL DEFAULT 0;
+                UPDATE accounts SET unnamed = 1 WHERE provider = 'google' AND name GLOB 'Neighbor [0-9][0-9][0-9][0-9]';
+                """, c => c.ExecuteNonQuery());
+        // What they wear, or empty until they pick.
+        foreach (string column in new[] { "home_outfit", "job_outfit" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE accounts ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // Whether the alarm panel was left on home.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'disarmed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN disarmed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
@@ -53,6 +63,10 @@ public sealed class Database
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE money ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
 
+        // Which of their valuables were paid for. Nobody knows about the ones from before this.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = 'bought'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE money ADD COLUMN bought TEXT NOT NULL DEFAULT '?'", c => c.ExecuteNonQuery());
+
         // Whether they own a drone, the price on a burglar's head, and how a house's last bad night is going: what it was worth before, what's gone, and since when.
         foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
@@ -67,7 +81,7 @@ public sealed class Database
                 holder INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE);
             CREATE INDEX IF NOT EXISTS marks_by_holder ON marks (holder);
             """, c => c.ExecuteNonQuery());
-        foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0" })
+        foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0", "outfit TEXT NOT NULL DEFAULT ''" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = '{column.Split(' ')[0]}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE robberies ADD COLUMN {column}", c => c.ExecuteNonQuery());
         Run("CREATE TABLE IF NOT EXISTS locked_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot))",

@@ -31,6 +31,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Who's signed in, or null.</summary>
         public string Name { get; private set; }
 
+        /// <summary>Their name's one the server made up, because it was never told one.</summary>
+        public bool Unnamed { get; private set; }
+
         /// <summary>Whether you run this server. The server checks it again for anything that matters.</summary>
         public bool IsOperator { get; private set; }
 
@@ -74,6 +77,23 @@ namespace WhileYouWereOut.Play
             Id = me.id;
             IsOperator = me.@operator;
             CanWatch = me.watch;
+            Unnamed = me.unnamed;
+            (HomeOutfit, JobOutfit) = (me.home, me.job);
+        }
+
+        /// <summary>What they've picked to wear, or empty until they do.</summary>
+        public string HomeOutfit { get; private set; }
+        public string JobOutfit { get; private set; }
+
+        public Task PickOutfits(string home, string job) => Ask(HttpMethod.Post, "/me/outfits", JsonUtility.ToJson(new OutfitsIn { home = home, job = job }));
+
+        /// <summary>Takes a name for good, for somebody who hasn't got one of their own. Refused if it's no good.</summary>
+        public async Task PickName(string name)
+        {
+            using var reply = await Send(HttpMethod.Post, "/me/name", File.ReadAllText(_tokenPath).Trim(), JsonUtility.ToJson(new NameIn { name = name }));
+            if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
+            reply.EnsureSuccessStatusCode();
+            await Check();
         }
 
         /// <summary>What a server says about itself before anybody signs in.</summary>
@@ -262,7 +282,9 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed; public string home, job; }
+        [Serializable] sealed class OutfitsIn { public string home, job; }
+        [Serializable] sealed class NameIn { public string name; }
         [Serializable] sealed class KeyIn { public string key, name; }
         [Serializable] sealed class Session { public string token; }
         [Serializable] sealed class TradeIn { public string code, verifier; }

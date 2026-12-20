@@ -11,8 +11,8 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.6.2 | Reasons to stay in | Out. Needs an evening at home |
 | 0.6.3 | Grudges | Out. Needs two people with a reason |
 | 0.6.4 | Your own server | Out. Needs a friend to run one |
-| 0.7.0 | Plays on your machine | Nothing |
-| 0.7.1 | Looks the part | The open art and sound briefs |
+| 0.7.0 | Plays on your machine | Out. Needs a real controller and an ordinary laptop |
+| 0.7.1 | Looks the part | Somebody who isn't us enjoying ten minutes of casing |
 | 0.7.2 | The first ten minutes | 0.7.0 |
 | 0.7.3 | The tape room | Decision 5 |
 | 0.7.4 | The shop window | Decision 4, and good tapes |
@@ -127,6 +127,11 @@ Goes first, because every screen after it gets built on top of it.
    simple piece, and only the nearest lights cast shadows. Unity already complains about too many shadows at once.
 
 **Done when:** a five-year-old laptop holds 60 frames a second on a full street, and the whole game can be played from the couch.
+
+**Where it is, 2026-12-19:** all five are built. On a street of eight of the biggest houses the rules allow, at night, in the Unity editor on
+the PC it's made on, at 1280 x 720, it went from 11 frames a second to 63 looking down the street. Draw calls went from 58,000 to 3,600.
+Low detail gets 81. **No laptop has tried it, and no real controller:** both have only been stood in for. It went out on 2026-12-19,
+along with a lot of 0.7.1: every art and sound brief up to then, people who move for what they're doing, and outfits to pick.
 
 ### 0.7.1: Looks the part
 

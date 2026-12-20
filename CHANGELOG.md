@@ -3,6 +3,44 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.0: Plays on your machine
+
+- Settings, from the start screen or the pause screen. Four volumes, how wide you see, full screen or a window, three levels of detail, the
+  size of the writing, and how fast the mouse and the sticks turn you.
+- Change any key, on the keyboard, the mouse or a controller. If two things end up on the same one, it says so. Prompts on screen name
+  whatever key you've really got it on.
+- Play with a controller, all of it, build mode included. On menus the left stick moves a pointer and A clicks. Where something has to be typed,
+  there's a keyboard on screen. Touch the mouse and it goes straight back.
+- The pause screen is buttons now. Quitting in the middle of a robbery asks twice, because it counts as dying in there.
+- Build mode can move things. Press M or pick Move, click something, then click where it goes. What's on a table, in a safe or wired to a
+  box comes along, and a window brings its blinds. Right-click puts it back.
+- Removing something gives you back everything you paid for it: walls, floors, doors, fences, traps and furniture too. It goes into your
+  vault. What you stole was never paid for, so it goes into storage and fetches half by phone, like before.
+- Walls, traps and furniture left in storage from before this sell for their full price too.
+- If a burglar takes something you've already had your money back for, before you've proved the new house, that refund is gone.
+- The stand-in boxes are gone. Steel doors, trapdoors, tripwires, deadbolts, wiring boxes, pianos, paint cans, sawn walls, police tape,
+  blinds, the cork board, the tape shelf, the workbench and all the tools have real models. So do open fridges, ovens, toilets and
+  microwaves, the shower and the police car. There are three new shows on TV.
+- People move for what they're doing: holding up a camera, flying a drone with the controller in hand, getting knocked flat, grabbing, being
+  held, and shoving. Tools hang from a real belt and a strap.
+- Water on a camera lens is water now. Drops land, join up, get heavy and run down the glass, taking others with them and leaving trails, and
+  you see the street bent and upside down in every one. It dries off a bit at a time.
+- New people. Everybody's blocky now, with a man's body and a woman's, and first-person hands to match. People wear
+  their own clothes at home, instead of a balaclava.
+- Pick your outfits from the pause screen: one of 20 for at home, and one of 6 for a job. Everyone else sees them, and what you wore on a
+  job stays on the tape. Until you pick, you get whatever goes with your lot, and the usual burglar clothes.
+- Mohawks, in six colors. At home, on the job, or both. Yes, it goes through the balaclava.
+- 169 new sounds. The van starts, idles, speeds up, brakes and hits the kerb, and you hear other people's vans go by. Birds by day, and a dog a
+  few streets off. Garden gates, stairs, heavier steps with your hands full, the headlamp, and a burglar breathing hard once the alarm's going.
+- Building has hammering and wiring in it, and every button clicks. The man who buys stolen goods finally has a voice, and so does your boss.
+  A TV turned to cameras that aren't there plays static.
+- Every trap, tool, alarm, siren and appliance has its real sound, and so do tapes and the VCR. Getting caught sounds like it: a gasp, a grab, a
+  struggle, a shove and somebody hitting the floor. The arcade machine has a game on it.
+- Signing in with Google asks what to call you, instead of making you "Neighbor" and a number. If you already are one, it asks the next time you
+  open the game. You pick once, so check your spelling.
+- Much faster on a street of big houses. A house is drawn in a few large pieces instead of thousands of tiles, only the nearest lamps cast
+  shadows, and TVs stopped looking up what's on every single frame.
+
 ## 0.6.4: Your own server
 
 - Run a street of your own for your friends. It's one download: unzip it, run it, and its window shows the address to give them. Nothing to

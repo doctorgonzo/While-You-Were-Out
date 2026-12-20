@@ -8,7 +8,6 @@ namespace WhileYouWereOut.Play
     /// <summary>Something at home that's easier to read up close: the cork board, and the tape shelf. Esc still pauses.</summary>
     public abstract class DeskScreen : MonoBehaviour
     {
-        const float BackspaceDelay = 0.35f, BackspaceEvery = 0.04f;
 
         struct Button
         {
@@ -18,9 +17,8 @@ namespace WhileYouWereOut.Play
         }
 
         readonly List<Button> _buttons = new List<Button>();
-        Keyboard _listeningTo;
+        bool _hearing;
         Action<string> _written;
-        float _backspace;
         int _pausedOn = -9;
 
         protected OnlineHouse Home;
@@ -57,14 +55,14 @@ namespace WhileYouWereOut.Play
         protected void Write(string now, Action<string> then)
         {
             StopWriting();
-            (Typed, _written, _listeningTo) = (now ?? "", then, Keyboard.current);
-            if (_listeningTo != null) _listeningTo.onTextInput += Type;
+            (Typed, _written, _hearing) = (now ?? "", then, true);
+            Keys.Typed += Type;
         }
 
         protected void StopWriting()
         {
-            if (_listeningTo != null) _listeningTo.onTextInput -= Type;
-            (_listeningTo, _written) = (null, null);
+            if (_hearing) Keys.Typed -= Type;
+            (_hearing, _written) = (false, null);
         }
 
         void Type(char c)
@@ -79,17 +77,10 @@ namespace WhileYouWereOut.Play
                 _pausedOn = Time.frameCount;
                 return;
             }
-            var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            if (keys == null || mouse == null) return;
             if (Writing)
             {
-                if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && Time.unscaledTime > _backspace)
-                {
-                    _backspace = Time.unscaledTime + (keys.backspaceKey.wasPressedThisFrame ? BackspaceDelay : BackspaceEvery);
-                    if (Typed.Length > 0) Typed = Typed.Substring(0, Typed.Length - 1);
-                }
-                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+                if (Keys.Backspace && Typed.Length > 0) Typed = Typed.Substring(0, Typed.Length - 1);
+                if (Keys.Enter)
                 {
                     var (then, text) = (_written, Typed);
                     StopWriting();
@@ -99,9 +90,9 @@ namespace WhileYouWereOut.Play
             }
             _buttons.Clear();
             LayOut();
-            float wheel = mouse.scroll.y.ReadValue();
-            if (wheel != 0) Scroll(-(int)Mathf.Sign(wheel));
-            if (!mouse.leftButton.wasPressedThisFrame || Time.frameCount <= _pausedOn + 1) return;
+            int wheel = Keys.Scroll;
+            if (wheel != 0) Scroll(-wheel);
+            if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in _buttons)
             {
                 if (!b.Area.Contains(Gui.Pointer)) continue;
@@ -124,7 +115,7 @@ namespace WhileYouWereOut.Play
             Draw(Gui.Width);
             foreach (var b in _buttons)
             {
-                bool over = !Busy && b.Area.Contains(Gui.Pointer);
+                bool over = Gui.Over(b.Area, b.Label, Busy);
                 Gui.Fill(b.Area, over ? Gui.Accent : new Color(0.16f, 0.14f, 0.12f, 0.92f));
                 Gui.Text(b.Area, b.Label, 14, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, over);
             }

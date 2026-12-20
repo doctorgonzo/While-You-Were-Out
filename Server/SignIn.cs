@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using WhileYouWereOut.Rules;
+
 namespace WhileYouWereOut.Server;
 
 /// <summary>
@@ -41,8 +43,9 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         app.MapPost("/session", Trade);
         app.MapPost("/session/key", WithKey);
         app.MapGet("/hello", Hello);
-        app.MapGet("/me", (HttpRequest r) => accounts.WhoIs(r) is { } who
-            ? Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch }) : Results.Unauthorized());
+        app.MapGet("/me", Me);
+        app.MapPost("/me/name", PickName);
+        app.MapPost("/me/outfits", PickOutfits);
         app.MapDelete("/session", (HttpRequest r) =>
         {
             if (Accounts.Token(r) is { } t) accounts.SignOut(t);
@@ -164,6 +167,32 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         var ways = Providers.Keys.Where(p => Id(p) != null && Secret(p) != null).ToList();
         if (town.Keys) ways.Add("key");
         return Results.Ok(new { game = "While You Were Out", town.Name, signin = ways, watched = town.Watch, town.StartingCash, town.Paycheck, policePercent = (int)MathF.Round(town.Police * 100) });
+    }
+
+    IResult Me(HttpRequest request)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        var (home, job) = accounts.OutfitsOf(who.Id);
+        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job });
+    }
+
+    public sealed record OutfitsIn(string? Home, string? Job);
+
+    IResult PickOutfits(OutfitsIn given, HttpRequest request)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (given is not { Home: { } home, Job: { } job } || !Outfits.CanWear(home, job)) return Results.BadRequest("Nobody has those clothes.");
+        accounts.Wear(who.Id, home, job);
+        return Results.NoContent();
+    }
+
+    public sealed record NameIn(string? Name);
+
+    IResult PickName(NameIn given, HttpRequest request)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (Town.Clean(given.Name, 24) is not { } name) return Results.BadRequest("That name won't work. Try another.");
+        return accounts.SetName(who.Id, name) ? Results.NoContent() : Results.BadRequest("You've already got a name here.");
     }
 
     public sealed record KeyIn(string? Key, string? Name);

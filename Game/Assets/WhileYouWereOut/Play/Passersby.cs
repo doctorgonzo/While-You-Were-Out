@@ -26,6 +26,7 @@ namespace WhileYouWereOut.Play
             public Light Headlights;
             public Collider VanSolid;
             public Drone Drone;
+            public AudioSource Engine;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
             public Vector3 Feet;
@@ -121,13 +122,12 @@ namespace WhileYouWereOut.Play
             if (!_people.TryGetValue(spot.key, out var person))
             {
                 _people[spot.key] = person = new Person { Clock = spot.time - Behind };
-                person.Body = new GameObject("Passerby").AddComponent<RobberBody>();
-                person.Body.transform.SetParent(transform, false);
-                person.Body.Build();
-                person.Body.EmptyHanded = true; // nobody strolls about with a crowbar
+                person.Body = MakeBody(Outfits.OnJob(spot.outfit));
                 person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights);
                 person.VanSolid = person.Van.GetComponentInChildren<Collider>();
                 person.VanSolid.enabled = false;
+                person.Engine = Sounds.Loop("van_idle", person.Van, Vector3.up);
+                (person.Engine.minDistance, person.Engine.maxDistance) = (4, 35);
             }
             person.LastHeard = Time.unscaledTime;
             person.Name = spot.name;
@@ -142,6 +142,15 @@ namespace WhileYouWereOut.Play
                 }
             }
             person.Heard.Add(spot);
+        }
+
+        RobberBody MakeBody(string skin)
+        {
+            var body = new GameObject("Passerby").AddComponent<RobberBody>();
+            body.transform.SetParent(transform, false);
+            body.Build(skin);
+            body.EmptyHanded = true; // nobody strolls about with a crowbar
+            return body;
         }
 
         void Show(Person person, float dt)
@@ -181,7 +190,13 @@ namespace WhileYouWereOut.Play
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
             person.Headlights.enabled = Dark && b.how == Driving;
-            StreetPlayer.SetDriver(person.Van, b.how == Driving);
+            StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.OnJob(b.outfit));
+            if (person.Engine.isPlaying != (b.how == Driving))
+            {
+                if (b.how == Driving) person.Engine.Play();
+                else person.Engine.Stop();
+            }
+            person.Engine.pitch = Mathf.MoveTowards(person.Engine.pitch, person.VanStill > 0.1f ? 1 : 1.6f, dt);
 
             // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server
             // doesn't have it in the way there.
@@ -215,7 +230,16 @@ namespace WhileYouWereOut.Play
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
+            // They change when they get home.
+            string skin = string.IsNullOrEmpty(b.outfit) ? person.Body.Skin : b.outfit;
+            if (skin != person.Body.Skin)
+            {
+                Destroy(person.Body.gameObject);
+                person.Body = MakeBody(skin);
+                person.Body.gameObject.SetActive(true);
+            }
             var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | (RobberFlags)Toolbelt.WornMask);
+            person.Body.Doing = b.drone ? "fly_drone" : null;
             person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
@@ -244,7 +268,7 @@ namespace WhileYouWereOut.Play
         public sealed class Spot
         {
             public int key, flags;
-            public string how, name;
+            public string how, name, outfit;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
             public bool drone;

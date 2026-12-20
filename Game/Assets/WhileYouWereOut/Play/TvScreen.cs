@@ -46,7 +46,19 @@ namespace WhileYouWereOut.Play
             return tv;
         }
 
-        static List<Texture2D> Sheets => ModelSet.Current.Art.Where(a => a && a.name.StartsWith("tv_") && a.name != "tv_news").ToList(); // the news is our own
+        static List<Texture2D> _sheets;
+        static ModelSet _sheetsFrom;
+
+        /// <summary>Looked up once. Forty TVs asking every frame was most of the work of a street.</summary>
+        static List<Texture2D> Sheets
+        {
+            get
+            {
+                if (_sheets != null && _sheetsFrom == ModelSet.Current && _sheets.TrueForAll(s => s)) return _sheets;
+                _sheetsFrom = ModelSet.Current;
+                return _sheets = _sheetsFrom.Art.Where(a => a && a.name.StartsWith("tv_") && a.name != "tv_news").ToList(); // the news is our own
+            }
+        }
         static int ShowCount => Sheets.Count is int n and > 0 ? n : HomeMade;
 
         /// <summary>The shows, the news, and your cameras.</summary>
@@ -63,6 +75,9 @@ namespace WhileYouWereOut.Play
         public bool IsGame { get; set; }
 
         public bool IsOnCameras => !IsGame && _show == ChannelCount - 1;
+
+        /// <summary>Turned to the cameras, and there aren't any.</summary>
+        public bool IsStatic => On && IsOnCameras && !Feed;
 
         /// <summary>What your cameras see, if this one's yours and you're there.</summary>
         public Texture Feed { get; set; }

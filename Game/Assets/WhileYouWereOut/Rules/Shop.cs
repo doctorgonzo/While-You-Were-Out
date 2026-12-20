@@ -59,8 +59,10 @@ namespace WhileYouWereOut.Rules
 
         public static int PriceOf(string id) => Pieces.TryGetValue(id, out var piece) ? piece.price : Furniture.TryGetValue(id, out int price) ? price : Catalog.Find(id).Value;
 
-        /// <summary>What you get for one. Half, except that cash is cash.</summary>
-        public static int WorthOf(string id) => id == "cash_stack" ? PriceOf(id) : PriceOf(id) / 2;
+        /// <summary>What you get for one by phone. Half for valuables, except that cash is cash. Nobody steals walls or couches, so those fetch what they cost.</summary>
+        public static int WorthOf(string id) => id != "cash_stack" && IsLoot(id) ? PriceOf(id) / 2 : PriceOf(id);
+
+        public static bool IsLoot(string id) => Catalog.Find(id) is { IsLoot: true };
 
         public static string NameOf(string id) => Pieces.TryGetValue(id, out var piece) ? piece.name : Catalog.Find(id)?.Name ?? id;
 
@@ -125,14 +127,18 @@ namespace WhileYouWereOut.Rules
     }
 
     /// <summary>
-    /// What somebody has apart from their house. Anything they take out of the house goes into storage, and
-    /// comes back out of it before anything new is bought, so moving a wall never costs a thing.
+    /// What somebody has apart from their house. Anything they take out of the house is refunded in full if they bought
+    /// it, so moving a wall never costs a thing. What they stole goes into storage, and comes back out before anything new is bought.
     /// </summary>
     public sealed class Purse
     {
         public int Vault, Bank, Debt;
         public bool HasDrone;
         public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
+
+        /// <summary>How many of the valuables in the house were paid for. The rest are somebody else's, so they can't be handed back for the full price.</summary>
+        readonly Dictionary<string, int> _bought = new Dictionary<string, int>();
+        bool _knowsBought = true; // false for a purse from before anybody kept track
 
         /// <summary>Stolen, and not unloaded yet. It can't be used or sold until it is.</summary>
         public readonly Dictionary<string, int> Van = new Dictionary<string, int>();
@@ -191,23 +197,50 @@ namespace WhileYouWereOut.Rules
             Vault += amount - back;
         }
 
-        /// <summary>Changes a house from one thing to another, buying what isn't in storage. If there isn't enough cash, nothing changes.</summary>
+        /// <summary>
+        /// Changes a house from one thing to another. Buys what isn't in storage, and refunds what was bought. The bill is what it
+        /// comes to, so it's below zero if there's money back. If there isn't enough cash, nothing changes.
+        /// </summary>
         public bool TryRebuild(Dictionary<string, int> before, Dictionary<string, int> after, out int bill)
         {
             bill = 0;
-            var changes = new List<(string id, int more)>();
+            var changes = new List<(string id, int stored, int bought)>();
             foreach (string id in before.Keys.Union(after.Keys))
             {
                 before.TryGetValue(id, out int had);
                 after.TryGetValue(id, out int wants);
                 if (had == wants) continue;
-                changes.Add((id, wants - had));
-                bill += Math.Max(0, wants - had - Stored(id)) * Shop.PriceOf(id);
+                int bought = !_knowsBought || !Shop.IsLoot(id) ? had : _bought.TryGetValue(id, out int paidFor) ? Math.Min(paidFor, had) : 0;
+                int fromStorage = Math.Min(Math.Max(wants - had, 0), Stored(id)), buys = Math.Max(wants - had, 0) - fromStorage;
+                int refunds = Math.Min(Math.Max(had - wants, 0), bought), toStorage = Math.Max(had - wants, 0) - refunds;
+                bill += (buys - refunds) * Shop.PriceOf(id);
+                changes.Add((id, toStorage - fromStorage, bought + buys - refunds));
             }
             if (bill > Cash) return false;
+            if (!_knowsBought)
+            {
+                // Everything that's there already counts as paid for.
+                foreach (var thing in before.Where(t => Shop.IsLoot(t.Key))) _bought[thing.Key] = thing.Value;
+                _knowsBought = true;
+            }
             Pay(bill);
-            foreach (var (id, more) in changes) Store(id, -more);
+            if (bill < 0) Vault -= bill;
+            foreach (var (id, stored, bought) in changes)
+            {
+                Store(id, stored);
+                if (!Shop.IsLoot(id) || bought == 0) _bought.Remove(id);
+                else _bought[id] = bought;
+            }
             return true;
+        }
+
+        /// <summary>As "tv_crt 1", or a question mark if nobody's been keeping track.</summary>
+        public string WriteBought() => _knowsBought ? Write(_bought) : "?";
+
+        public void ReadBought(string text)
+        {
+            _knowsBought = text != null && text != "?";
+            Read(text, _bought);
         }
 
         /// <summary>As "couch 1,floor 12".</summary>

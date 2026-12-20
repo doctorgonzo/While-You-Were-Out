@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -13,10 +14,58 @@ namespace WhileYouWereOut.Play
         static readonly Dictionary<string, List<AudioClip>> Recorded = new Dictionary<string, List<AudioClip>>();
         static readonly Dictionary<string, AudioClip> Last = new Dictionary<string, AudioClip>();
 
+        // Loops that are playing, so a turn of a slider is heard at once.
+        static readonly List<(AudioSource source, string name, bool faded)> Loops = new List<(AudioSource, string, bool)>();
+        static float _noises = 1, _surroundings = 1, _shows = 1;
+
+        /// <summary>How loud a sound is, after the player's had a say.</summary>
+        static float Level(string name) => Loud(name) * Share(name);
+
+        /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
+        static float Share(string name) => name switch
+        {
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" => _surroundings,
+            "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" => _shows,
+            _ => _noises,
+        };
+
+        /// <summary>The sliders moved. Whatever's looping goes up or down with them.</summary>
+        public static void Rescale()
+        {
+            Loops.RemoveAll(l => !l.source);
+            var before = Loops.Select(l => Share(l.name)).ToList();
+            (_noises, _surroundings, _shows) = (Settings.Noises, Settings.Surroundings, Settings.Shows);
+            for (int i = 0; i < Loops.Count; i++)
+            {
+                var (source, name, faded) = Loops[i];
+                if (before[i] > 0) source.volume *= Share(name) / before[i];
+                else if (!faded) source.volume = Level(name); // the ones that fade find their own way back
+            }
+        }
+
         /// <summary>How loud each sound is. The files all peak at the same level, so the balance is here.</summary>
-        static float Level(string name) => name switch
+        static float Loud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
         {
             "step_wood" or "step_grass" or "step_path" => 0.5f,
+            "step_stairs" => 0.45f,
+            "step_carry" => 0.4f,
+            "day_outside" => 0.22f,
+            "dog_far" => 0.3f,
+            "van_start" => 0.5f,
+            "van_idle" => 0.28f,
+            "van_drive" => 0.34f,
+            "van_brake" => 0.35f,
+            "van_bump" or "gate_open" or "gate_close" => 0.5f,
+            "storage_door_up" or "storage_door_down" => 0.55f,
+            "breath_hurry" => 0.3f,
+            "build_place" or "build_remove" or "build_wall" or "build_wire" or "proved" or "fence_mumble" or "boss_grumble" or "tool_switch" => 0.5f,
+            "phone_dial" or "phone_ringing" => 0.22f,
+            "cash_register" or "coins" or "flashlight" => 0.42f,
+            "typing" or "ui_click" or "ui_back" => 0.35f,
+            "ui_denied" => 0.28f,
+            "ui_hover" => 0.16f,
+            "tv_static" => 0.09f,
+            "arcade_game" => 0.1f,
             "plate_click" => 0.6f,
             "electric_hum" => 0.35f,
             "vault_wheel" => 0.6f,
@@ -25,15 +74,24 @@ namespace WhileYouWereOut.Play
             "house_inside" or "storage_inside" => 0.2f,
             "tape_hiss" => 0.06f,
             "tape_static" => 0.2f,
-            "siren" => 0.55f,
-            "drone_fly" => 0.45f,
+            "siren" => 0.5f,
+            "drone_fly" or "drone_up" => 0.45f,
+            "steel_door_slam" or "piano_crash" or "struggle" => 1,
+            "alarm_called" => 0.4f,
+            "sensor_beep" => 0.35f,
+            "gasp" => 0.3f,
+            "shove" or "grab" or "cough" => 0.55f,
+            "cans_swing" or "plank_down" or "plank_up" or "toilet_open" or "toilet_shut" => 0.5f,
+            "switch_flip" or "fridge_open" or "tape_take" or "tape_put_back" or "pen_write" or "someone_outside" => 0.42f,
+            "lock_picking" => 1,
             "sprinkler" => 0.4f,
             "alarm_beep" => 0.4f,
             "photo_flip" => 0.35f,
             "shower_running" => 0.4f,
             "tap_running" => 0.25f,
-            "microwave_hum" or "stove_on" => 0.2f,
-            "tv_murmur" => 0.16f,
+            "microwave_hum" => 0.18f,
+            "stove_on" => 0.12f,
+            "tv_murmur" => 0.1f,
             "toilet_flush" => 0.5f,
             "microwave_ding" => 0.4f,
             _ => 0.7f,
@@ -45,6 +103,8 @@ namespace WhileYouWereOut.Play
             Clips.Clear();
             Recorded.Clear();
             Last.Clear();
+            Loops.Clear();
+            (_noises, _surroundings, _shows) = (1, 1, 1);
             AudioListener.pause = false;
             if (Application.isBatchMode) AudioListener.volume = 0; // test runs with no window stay silent
         }
@@ -61,6 +121,7 @@ namespace WhileYouWereOut.Play
             var source = new GameObject("Sound " + name).AddComponent<AudioSource>();
             source.clip = clip;
             source.volume = Level(name);
+            source.ignoreListenerPause = true; // a click on the pause screen is still heard
             source.PlayDelayed(delay);
             Object.Destroy(source.gameObject, delay + clip.length + 0.1f);
         }
@@ -69,6 +130,7 @@ namespace WhileYouWereOut.Play
         public static AudioSource FlatLoop(string name, Transform parent)
         {
             var source = Loop(name, parent, Vector3.zero);
+            Loops[Loops.Count - 1] = (source, name, true);
             source.spatialBlend = 0;
             source.volume = 0;
             source.Play();
@@ -78,6 +140,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves a loop's volume toward on or off.</summary>
         public static void Fade(AudioSource loop, string name, bool on, float dt, float seconds = 0.6f) =>
             loop.volume = Mathf.MoveTowards(loop.volume, on ? Level(name) : 0, Level(name) * dt / seconds);
+
+        /// <summary>The same, toward part of the way on.</summary>
+        public static void Fade(AudioSource loop, string name, float part, float dt, float seconds) =>
+            loop.volume = Mathf.MoveTowards(loop.volume, Level(name) * part, Level(name) * dt / seconds);
 
         public static AudioSource Loop(string name, Transform parent, Vector3 at)
         {
@@ -92,6 +158,7 @@ namespace WhileYouWereOut.Play
             source.maxDistance = 9;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.volume = Level(name);
+            Loops.Add((source, name, false));
             return source;
         }
 
@@ -119,7 +186,17 @@ namespace WhileYouWereOut.Play
             if (Clips.TryGetValue(name, out var clip) && clip) return clip;
             return Clips[name] = name switch
             {
+                "struggle" => Make(name, 2, noise: 0.25f, tone: 0, fade: 0, smooth: 0.8f),
+                "grab" or "shove" => Make(name, 0.2f, noise: 0.5f, tone: 0, fade: 14, smooth: 0.8f),
+                "body_fall" or "spill" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
                 "siren" => Wail(name, 4),
+                "arcade_game" => Bleeps(name, 8),
+                "van_start" => Make(name, 1, noise: 0.6f, tone: 55, fade: 2, smooth: 0.9f),
+                "van_idle" or "van_drive" => Make(name, 1, noise: 0.3f, tone: name == "van_idle" ? 45 : 70, fade: 0, smooth: 0.9f),
+                "van_bump" or "build_place" or "build_wall" or "build_remove" => Make(name, 0.2f, noise: 0.7f, tone: 90, fade: 20, smooth: 0.9f),
+                "step_stairs" or "step_carry" => Make(name, 0.12f, noise: 0.5f, tone: 75, fade: 34, smooth: 0.92f),
+                "ui_click" or "ui_back" or "typing" or "flashlight" or "build_wire" => Make(name, 0.05f, noise: 0.5f, tone: name == "ui_back" ? 500 : 900, fade: 70, smooth: 0.3f),
+                "ui_denied" => Make(name, 0.2f, noise: 0.1f, tone: 160, fade: 10, smooth: 0.4f),
                 "shower_running" => Make(name, 4, noise: 0.8f, tone: 0, fade: 0, smooth: 0.25f),
                 "tap_running" => Make(name, 3, noise: 0.6f, tone: 0, fade: 0, smooth: 0.5f),
                 "toilet_flush" => Make(name, 5, noise: 1, tone: 0, fade: 0.6f, smooth: 0.8f),
@@ -177,6 +254,24 @@ namespace WhileYouWereOut.Play
                 loud = Mathf.Lerp(loud, aim, 0.002f);
                 phase += pitch / Rate;
                 data[i] = (Mathf.Sin(2 * Mathf.PI * phase) + 0.5f * Mathf.Sin(4 * Mathf.PI * phase) + 0.3f * Mathf.Sin(10 * Mathf.PI * phase)) * 0.5f * loud;
+            }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>An arcade machine trying to get somebody to put a coin in. Nobody's recorded one yet.</summary>
+        static AudioClip Bleeps(string name, float seconds)
+        {
+            var random = new System.Random(3);
+            var data = new float[(int)(seconds * Rate)];
+            float phase = 0, pitch = 0, loud = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (i % (Rate / 9) == 0) (pitch, loud) = (220 * Mathf.Pow(2, new[] { 0, 3, 5, 7, 10, 12, 15 }[random.Next(7)] / 12f), random.NextDouble() < 0.4 ? 0 : 0.5f);
+                loud *= 0.9996f;
+                phase += pitch / Rate;
+                data[i] = phase % 1 < 0.25f ? loud : -loud * 0.33f;
             }
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);

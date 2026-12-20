@@ -37,6 +37,7 @@ public sealed class Robberies : BackgroundService
         public Dictionary<LootDef, long> Whose = []; // the things in there that were stolen from somebody else
 
         // The owner, if they've walked in on it
+        public required string Outfit; // what the burglar wore. It stays this way on the tape
         public bool OwnerIn;
         public DateTime OwnerHeard;
         public int OwnerNumber;
@@ -180,7 +181,7 @@ public sealed class Robberies : BackgroundService
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
+            Lot = lot, House = house, Hour = hour, Outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         var loot = job.Referee.Job.House.Loot;
         if (owner != null) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
@@ -188,7 +189,8 @@ public sealed class Robberies : BackgroundService
         _jobs[job.Id] = job;
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
             : $"lot {lot} ► {job.RobberName} is breaking into {(job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
-        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
+        string resident = Outfits.AtHome(owner == null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
+        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -231,7 +233,7 @@ public sealed class Robberies : BackgroundService
             job.Reports.Append("owner in\n");
             Terminal.Say("HEIST", $"lot {job.Lot} ► {Terminal.Name(who)} JUST WALKED IN ON {job.RobberName}", Shade.Loud);
             string state = job.Referee.WalkIn();
-            return Results.Ok(new { hour = job.Hour, house = job.House, disarmed = job.Referee.Job.Disarmed, state });
+            return Results.Ok(new { hour = job.Hour, house = job.House, disarmed = job.Referee.Job.Disarmed, state, outfit = job.Outfit });
         }
     }
 
@@ -366,14 +368,14 @@ public sealed class Robberies : BackgroundService
         Terminal.Say("TAPE", $"lot {job.Lot}  {(card == 0 ? "nobody saw who it was" : $"{job.RobberName} is burglar {card} to {job.OwnerName}{(noticed.InPerson ? ", who saw them in person" : "")}")}");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.
         _database.Run("""
-            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry)
-            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry)
+            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit)
+            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit)
             """, c => c.ExecuteNonQuery(),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}"))), ("$tapes", tapes), ("$reports", reports),
-            ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry));
+            ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
     }
 
     /// <summary>Puts the break-ins from before there were cards on cards of their own.</summary>
@@ -449,7 +451,7 @@ public sealed class Robberies : BackgroundService
                 var states = new StringBuilder();
                 foreach (var (kind, index, id) in now.Everything())
                     states.Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(now.States[id])).Append('\n');
-                jobs.Add(new { job.Lot, key, proving = now.Proving, time = now.Time, hour = job.Hour, house = known.Contains(key) ? "" : HouseFile.Write(now.House), states = states.ToString() });
+                jobs.Add(new { job.Lot, key, proving = now.Proving, time = now.Time, hour = job.Hour, outfit = job.Outfit, house = known.Contains(key) ? "" : HouseFile.Write(now.House), states = states.ToString() });
             }
         }
         return Results.Ok(new { jobs });
@@ -511,12 +513,12 @@ public sealed class Robberies : BackgroundService
     IResult Tapes(HttpRequest request, long id)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card", command =>
+        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card, outfit", command =>
         {
             using var row = command.ExecuteReader();
             return !row.Read() ? null : new
             {
-                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6),
+                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6), outfit = row.GetString(7),
             };
         }, ("$id", id), ("$owner", who.Id));
         if (found != null) Terminal.Say("TAPE", $"{Terminal.Name(who)} is watching tape {id}");
@@ -527,7 +529,7 @@ public sealed class Robberies : BackgroundService
             using var row = command.ExecuteReader();
             return row.Read() ? (row.GetString(0), row.GetInt32(1)) : ("", 0);
         }, ("$id", id), ("$owner", who.Id), ("$card", found.card));
-        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, found.stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times });
+        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, found.stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit });
     }
 
     static byte[] Squeeze(string text)

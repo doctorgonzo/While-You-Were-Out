@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class MoneyScreen : MonoBehaviour
     {
         const int Rows = 15;
-        const float RowHeight = 29, BackspaceDelay = 0.35f, BackspaceEvery = 0.04f;
+        const float RowHeight = 29;
 
         static readonly Color Back = new Color(0.05f, 0.055f, 0.08f, 0.96f);
 
@@ -35,8 +35,8 @@ namespace WhileYouWereOut.Play
         DayJobKind _job;
         Texture2D _workplace;
         string _typed = "";
-        float _began, _backspace;
-        Keyboard _listeningTo;
+        float _began;
+        bool _hearing;
 
         public bool Done { get; private set; }
 
@@ -50,10 +50,10 @@ namespace WhileYouWereOut.Play
             return screen;
         }
 
-        void OnDestroy() => Listen(null);
+        void OnDestroy() => Listen(false);
 
         /// <summary>Does something with the server, one thing at a time, and says what went wrong if anything did.</summary>
-        async void Ask(Func<System.Threading.Tasks.Task> what, string then = "")
+        async void Ask(Func<System.Threading.Tasks.Task> what, string then = "", string sound = null)
         {
             if (_busy) return;
             _busy = true;
@@ -61,6 +61,7 @@ namespace WhileYouWereOut.Play
             {
                 await what();
                 if (!this) return;
+                if (sound != null) Sounds.PlayFlat(sound);
                 _message = string.IsNullOrEmpty(_home.News) ? then : _home.News;
                 _bad = false;
             }
@@ -75,7 +76,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Move(string what, int amount) => Ask(() => _home.MoveMoney(what, null, amount));
+        void Move(string what, int amount) => Ask(() => _home.MoveMoney(what, null, amount), sound: "coins");
 
         // Work
 
@@ -89,38 +90,36 @@ namespace WhileYouWereOut.Play
             _answers = new List<string>();
             _typed = "";
             _began = Time.unscaledTime;
-            Listen(Keyboard.current);
+            Listen(true);
         }
 
-        void Listen(Keyboard keys)
+        void Listen(bool on)
         {
-            if (_listeningTo != null) _listeningTo.onTextInput -= Type;
-            _listeningTo = keys;
-            if (keys != null) keys.onTextInput += Type;
+            if (_hearing) Keys.Typed -= Type;
+            _hearing = on;
+            if (on) Keys.Typed += Type;
         }
 
         void Type(char c)
         {
-            if (!char.IsControl(c) && _typed.Length < 60 && Time.timeScale > 0) _typed += c;
+            if (char.IsControl(c) || _typed.Length >= 60 || Time.timeScale == 0) return;
+            _typed += c;
+            Sounds.PlayFlat("typing");
         }
 
-        void Work(Keyboard keys)
+        void Work()
         {
-            if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && Time.unscaledTime > _backspace)
-            {
-                _backspace = Time.unscaledTime + (keys.backspaceKey.wasPressedThisFrame ? BackspaceDelay : BackspaceEvery);
-                if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
-            }
+            if (Keys.Backspace && _typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
             if (_answers.Count == _tasks.Count)
             {
                 // The server won't believe anyone's faster than this.
                 if (_busy || Time.unscaledTime - _began < DayJob.FastestShift + 0.5f) return;
                 var answers = _answers.ToArray();
                 EndShift();
-                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay}. Same time tomorrow.");
+                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay}. Same time tomorrow.", "cash_register");
                 return;
             }
-            if (!keys.enterKey.wasPressedThisFrame && !keys.numpadEnterKey.wasPressedThisFrame || _typed.Trim() == "") return;
+            if (!Keys.Enter || _typed.Trim() == "") return;
             if (DayJob.IsRight(_tasks[_answers.Count].answer, _typed))
             {
                 _answers.Add(_typed.Trim());
@@ -131,7 +130,7 @@ namespace WhileYouWereOut.Play
             {
                 _message = Grumble();
                 _bad = true;
-                Sounds.PlayFlat("panel_beep");
+                Sounds.PlayFlat("boss_grumble");
             }
             _typed = "";
         }
@@ -149,7 +148,7 @@ namespace WhileYouWereOut.Play
         void EndShift()
         {
             _tasks = null;
-            Listen(null);
+            Listen(false);
         }
 
         // Every frame
@@ -161,14 +160,11 @@ namespace WhileYouWereOut.Play
                 _pausedOn = Time.frameCount;
                 return;
             }
-            var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            if (keys == null || mouse == null) return;
-            if (_tasks != null) Work(keys);
+            if (_tasks != null) Work();
             LayOut();
-            float wheel = mouse.scroll.y.ReadValue();
-            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - (int)Mathf.Sign(wheel) * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
-            if (!mouse.leftButton.wasPressedThisFrame || Time.frameCount <= _pausedOn + 1) return;
+            int wheel = Keys.Scroll;
+            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
+            if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in _buttons)
             {
                 if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
@@ -226,7 +222,7 @@ namespace WhileYouWereOut.Play
             else DrawMoney(x);
             foreach (var b in _buttons)
             {
-                bool over = !b.Faded && b.Area.Contains(Gui.Pointer);
+                bool over = Gui.Over(b.Area, b.Label, b.Faded);
                 Gui.Fill(b.Area, over ? Gui.Accent : new Color(1, 1, 1, b.Faded ? 0.04f : 0.12f));
                 Gui.Text(b.Area, b.Label, 14, over ? Color.black : b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, over);
             }
@@ -260,8 +256,8 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x + 500, row, 86, 26), $"${Shop.WorthOf(id):n0} each", 14, Gui.Dim, TextAnchor.MiddleRight);
                 row += RowHeight;
             }
-            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row, 330, 26), "Nothing in here. What you unload ends up here,", 15, Gui.Dim);
-            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row + 20, 330, 26), "and so does what you take out of the house.", 15, Gui.Dim);
+            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row, 330, 26), "Nothing in here. What you steal ends up here,", 15, Gui.Dim);
+            if (purse.Storage.Count == 0) Gui.Text(new Rect(x + 350, row + 20, 330, 26), "once it's out of the van.", 15, Gui.Dim);
             else if (purse.Storage.Count > Rows) Gui.Text(new Rect(x + 350, row + 4, 330, 24), $"{purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim);
 
             Title(x + 800, "Day job");

@@ -93,8 +93,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && Time.frameCount > _opened + 1)
+            if (Keys.Click && Time.frameCount > _opened + 1)
             {
                 if (_big != null) _big = null;
                 else if (_drawn.FirstOrDefault(d => d.area.Contains(Gui.Pointer)).screen is { } picked) _big = picked;
@@ -140,7 +139,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0.01f, 0.012f, 0.018f));
             _drawn.Clear();
             Gui.Text(new Rect(24, 12, 600, 26), Neighborhood.StreetName + ", live", 18, Gui.Accent, bold: true);
-            Gui.Text(new Rect(0, 12, w - 24, 26), _big != null ? "Click to go back to the wall     Esc to leave" : "Click a screen to make it big     Esc to leave", 15, Gui.Dim, TextAnchor.UpperRight);
+            Gui.Text(new Rect(0, 12, w - 24, 26), _big != null ? $"{Keys.ClickName} to go back to the wall     {Keys.PauseName} to leave" : $"{Keys.ClickName} a screen to make it big     {Keys.PauseName} to leave", 15, Gui.Dim, TextAnchor.UpperRight);
             if (_screens.Count == 0)
             {
                 Gui.Text(new Rect(0, 330, w, 40), "Nobody on this street has a camera.", 22, Gui.Dim, TextAnchor.MiddleCenter);

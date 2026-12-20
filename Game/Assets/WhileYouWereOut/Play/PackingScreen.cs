@@ -71,8 +71,7 @@ namespace WhileYouWereOut.Play
                 _pausedOn = Time.frameCount;
                 return;
             }
-            var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame || Time.frameCount <= _pausedOn + 1) return;
+            if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in Buttons())
             {
                 if (!b.works || !b.area.Contains(Gui.Pointer)) continue;
@@ -110,7 +109,7 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(0, 538, w, 24), "Your crowbar always comes along, and it's free", 14, Gui.Dim, TextAnchor.MiddleCenter);
             foreach (var b in Buttons())
             {
-                bool over = b.works && b.area.Contains(Gui.Pointer);
+                bool over = Gui.Over(b.area, b.label, !b.works);
                 Gui.Fill(b.area, over ? Gui.Accent : new Color(1, 1, 1, b.works ? 0.12f : 0.04f));
                 Gui.Text(b.area, b.label, 17, over ? Color.black : b.works ? Gui.Ink : Gui.Dim, TextAnchor.MiddleCenter, over);
             }

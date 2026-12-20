@@ -234,6 +234,8 @@ import anim
 bpy.context.scene.render.fps = anim.FPS
 A = anim.Animator(body_rig)
 ACTIONS, ACTDEF = anim.make_all(A)
+import anim2
+ACTIONS += anim2.make_more(A, ACTDEF)
 body_rig.animation_data.action = None
 for p_ in body_rig.pose.bones: p_.matrix_basis = Matrix.Identity(4)
 bpy.context.view_layer.update()

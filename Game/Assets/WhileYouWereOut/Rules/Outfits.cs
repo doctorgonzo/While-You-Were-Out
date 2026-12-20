@@ -1,0 +1,54 @@
+#nullable enable annotations
+using System;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// What people can wear: one outfit for at home and one for a job. Each is the name of a skin, and the ones that start
+    /// with female_ go on that body. A mohawk goes
+    /// after the skin, as in male_punk+mohawk_green. Police uniforms aren't here, so nobody gets taken for the police.
+    /// </summary>
+    public static class Outfits
+    {
+        public static readonly string[] Home =
+        {
+            "male_dad", "female_mom", "female_retiree", "male_preppy", "female_aerobics", "male_retiree", "male_punk", "female_business",
+            "male_jogger", "female_jogger", "male_nerd", "female_punk", "female_teen", "male_gardener", "female_nurse", "female_gardener",
+            "male_pizza_guy", "female_mail_carrier", "male_construction", "male_mailman",
+        };
+
+        public static readonly string[] Job =
+        {
+            "male_burglar", "female_burglar", "male_burglar_red", "female_burglar_purple", "male_burglar_camo", "female_burglar_grey",
+        };
+
+        /// <summary>The colors a mohawk comes in. Without one, it's whatever hair comes with the outfit.</summary>
+        public static readonly string[] Mohawks = { "mohawk_green", "mohawk_pink", "mohawk_red", "mohawk_blue", "mohawk_yellow", "mohawk_black" };
+
+        /// <summary>The skin, and the mohawk or an empty string.</summary>
+        public static (string skin, string hair) Split(string outfit)
+        {
+            int plus = outfit.IndexOf('+');
+            return plus < 0 ? (outfit, "") : (outfit.Substring(0, plus), outfit.Substring(plus + 1));
+        }
+
+        public static string Join(string skin, string hair) => hair == "" ? skin : skin + "+" + hair;
+
+        static bool Has(string[] skins, string? outfit)
+        {
+            if (string.IsNullOrEmpty(outfit)) return false;
+            var (skin, hair) = Split(outfit!);
+            return Array.IndexOf(skins, skin) >= 0 && (Array.IndexOf(Mohawks, hair) >= 0 || outfit == skin);
+        }
+
+        /// <summary>How many of the first ones people are given before they've picked. Nobody starts out in a work uniform.</summary>
+        const int Given = 16;
+
+        public static bool CanWear(string home, string job) => Has(Home, home) && Has(Job, job);
+
+        /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
+        public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Home[Math.Max(0, lot) % Given];
+
+        public static string OnJob(string? picked) => Has(Job, picked) ? picked! : Job[0];
+    }
+}

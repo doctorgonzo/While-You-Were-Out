@@ -64,7 +64,7 @@ namespace WhileYouWereOut.Play
             if (lot.Watched != job.key)
             {
                 if (string.IsNullOrEmpty(job.house)) return; // it comes the next time, now that we've stopped saying we have it
-                _street.Rebuild(lot, showing: new BreakIn(HouseFile.Read(job.house), job.proving) { StartHour = job.hour });
+                _street.Rebuild(lot, showing: new BreakIn(HouseFile.Read(job.house), job.proving) { StartHour = job.hour }, burglar: job.outfit);
                 lot.Watched = job.key;
             }
             var view = lot.View.transform;

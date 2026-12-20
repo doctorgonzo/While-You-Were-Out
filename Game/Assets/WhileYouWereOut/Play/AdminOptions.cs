@@ -74,10 +74,10 @@ namespace WhileYouWereOut.Play
                 Row(3, "Wall of screens", _game.Walker ? "Open" : "Out on the street", _game.Walker);
             }
             float y = 296 + Rows * 52;
-            string hint = Flies ? $"Space up     Ctrl down     Shift faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : "Look at any house to see whose it is";
+            string hint = Flies ? $"{Keys.Name(Act.Jump)} up     {Keys.Name(Act.Crouch)} down     {Keys.Name(Act.Run)} faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : "Look at any house to see whose it is";
             Gui.Text(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
             if (_canWatch) Gui.Text(new Rect(0, y + 28, w, 28), "Everybody on this server was told you can do this", 16, Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), "Click anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), Keys.ClickName + " anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
         /// <summary>The names, over whatever can be seen of the street from here.</summary>

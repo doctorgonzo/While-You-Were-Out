@@ -12,6 +12,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: character
+    second: {fileID: 2100000, guid: 867962130f50d5e4f8b4f96f9e51e75d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: palette
     second: {fileID: 2100000, guid: f921883197312d24fbf6e466d72dc084, type: 2}
   - first:

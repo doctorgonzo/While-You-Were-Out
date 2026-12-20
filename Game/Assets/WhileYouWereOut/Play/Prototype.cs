@@ -24,7 +24,9 @@ namespace WhileYouWereOut.Play
         EntityState[] _before;
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
-        bool _paused;
+        bool _paused, _sure;
+        SettingsScreen _settings;
+        OutfitScreen _outfits;
         AdminOptions _admin; // null unless you run the server
         Watcher _watcher; // goes when the street does
         ScreenWall _wall;
@@ -33,6 +35,7 @@ namespace WhileYouWereOut.Play
         Light _moon;
         HouseLayout _house;
         StartScreen _start;
+        string _resident; // what the neighbor wears at home
         Neighborhood.Lot _robbing; // the neighbor being robbed, or null
         OnlineHouse _home; // your house on the server, or null offline
         Homebody _atHome; // while you're just in your own house
@@ -44,6 +47,11 @@ namespace WhileYouWereOut.Play
         System.Action _retry;
         Visit _visit; // you walked in on somebody, or null
         EntityState _seenOther; // them, moving smoothly
+        AudioSource _struggle;
+        bool _wasHeld, _otherWasDown;
+        float _gaspAt;
+        bool _wasDown;
+        float _shoving; // how much longer they'll be at it
         float _otherStride, _spottedFor;
         bool _wasSpotted;
         OnlineJob _job; // the server's side of this break-in, or null offline
@@ -189,7 +197,7 @@ namespace WhileYouWereOut.Play
         /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is, with
         /// the street moved so that your house is in the middle.
         /// </summary>
-        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state)? walkedIn = null)
+        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit)? walkedIn = null)
         {
             _goingHome = false;
             var van = Walker.Parked;
@@ -209,6 +217,7 @@ namespace WhileYouWereOut.Play
             {
                 _backTo = null;
                 View.OtherIsBurglar = true;
+                View.OtherSkin = Outfits.OnJob(going.outfit);
                 _visit = _home.Follow(BreakIn, going.state);
                 _visit.Ended += () => FinishVisit(mine);
             }
@@ -435,7 +444,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Whatever you're up to in there. True if you've stopped being there.</summary>
-        bool RunHome(Keyboard keys)
+        bool RunHome()
         {
             if (OnPhone)
             {
@@ -452,7 +461,7 @@ namespace WhileYouWereOut.Play
                 PickUp();
                 return false;
             }
-            if (_visit == null && keys != null && keys.bKey.wasPressedThisFrame && Controls == null)
+            if (_visit == null && Keys.Down(Act.Build) && Controls == null)
             {
                 GoBuild();
                 return true;
@@ -527,10 +536,7 @@ namespace WhileYouWereOut.Play
         {
             if (_home == null || _waitingEyes || _visit != null) return;
             bool home = !Walker && _robbing == null && (Builder || Player || Tapes && (Surveillance || _backTo != null)); // testing counts
-            var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            bool busy = keys != null && keys.anyKey.isPressed || mouse != null && (mouse.delta.ReadValue() != Vector2.zero || mouse.leftButton.isPressed || mouse.rightButton.isPressed);
-            _living.Idle = busy || home && !_living.Home ? 0 : _living.Idle + Time.unscaledDeltaTime;
+            _living.Idle = Keys.Busy || home && !_living.Home ? 0 : _living.Idle + Time.unscaledDeltaTime;
             if (home && !_living.Home) _living.Next = 0;
             if (home && (Builder || _atHome || Tapes) && _living.Idle >= IdleLimit)
             {
@@ -591,7 +597,7 @@ namespace WhileYouWereOut.Play
                 StopWaiting();
                 SetDaylight(false);
                 var job = new BreakIn(found.House) { StartHour = found.Hour };
-                View = HouseView.Build(job);
+                View = HouseView.Build(job, burglar: found.Outfit);
                 View.Show(job.States);
                 Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
                 Tapes.Who = found.Who;
@@ -695,7 +701,7 @@ namespace WhileYouWereOut.Play
         {
             var walker = Walker;
             _outside = lot.House;
-            string id = null;
+            string id = _resident = null;
             int bought = _home == null ? lot.Casing.Seconds(lot.Filmed) : 0;
             _cased = bought > 0;
             if (_home != null)
@@ -711,6 +717,7 @@ namespace WhileYouWereOut.Play
                     lot.Job.StartHour = job.hour;
                     Toolbelt.Read(job.tools, lot.Job.Tools);
                     _cased = job.cased;
+                    _resident = job.resident;
                     lot.Job.Disarmed = job.disarmed;
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -841,7 +848,7 @@ namespace WhileYouWereOut.Play
         {
             BreakIn = new BreakIn(_house, proving) { PoliceTake = proving ? (float?)null : Police.Response(0, Random.value) };
             _cased = false;
-            View = HouseView.Build(BreakIn);
+            View = HouseView.Build(BreakIn, burglar: Skins.OnJob);
             BeginPlaying(id);
         }
 
@@ -858,7 +865,8 @@ namespace WhileYouWereOut.Play
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
-            Player = RobberPlayer.Create(BreakIn);
+            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
+            if (_robbing != null) View.OtherSkin = Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             if (Controls != null) Player.Controls = Controls;
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
@@ -868,6 +876,8 @@ namespace WhileYouWereOut.Play
                 _job.Revealed += loot => View.Refit(BreakIn.Id(EntityKind.Loot, loot), BreakIn);
             }
             _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("electric_hum", View.transform, f.Center.ToUnity())).ToArray();
+            _struggle = Sounds.Loop("struggle", View.transform, Vector3.zero);
+            (_wasHeld, _otherWasDown, _gaspAt) = (false, false, 0);
             _ended = -1;
             _heard = BreakIn.States.Select(s => s.State).ToArray();
             _logged = BreakIn.Log.Count();
@@ -894,7 +904,7 @@ namespace WhileYouWereOut.Play
 
         void SetPaused(bool paused)
         {
-            _paused = paused;
+            (_paused, _sure) = (paused, false);
             bool playing = !paused && !OnPhone && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             bool frozen = paused && _job == null && _visit == null; // the server's clock doesn't stop
@@ -945,6 +955,7 @@ namespace WhileYouWereOut.Play
                 {
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
+                    Skins.Wear(_home.Outfits.home, _home.Outfits.job);
                     if (_home.IsOperator) _admin = new AdminOptions(this, _home.CanWatch);
                 }
                 Destroy(_start.gameObject);
@@ -955,38 +966,54 @@ namespace WhileYouWereOut.Play
 
             KeepHouse();
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
-            var keys = Keyboard.current;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
-            if (keys != null && keys.escapeKey.wasPressedThisFrame)
+            if (_settings)
+            {
+                // It has the screen, and Esc is its own until it's done.
+                if (!_settings.Done) return;
+                Destroy(_settings.gameObject);
+                _settings = null;
+                if (Player) Player.Eyes.fieldOfView = Settings.FieldOfView; // out on the street it's looked at every frame
+                return;
+            }
+            if (_outfits)
+            {
+                if (!_outfits.Done) return;
+                Destroy(_outfits.gameObject);
+                _outfits = null;
+                if (Player && _robbing == null) Player.Wear(BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
+                return;
+            }
+            if (Keys.Pause)
             {
                 if (_admin?.Open == true) _admin.Open = false;
                 else if (_wall) _wall.Leave();
-                else SetPaused(!_paused);
+                else
+                {
+                    if (_paused) Sounds.PlayFlat("ui_back");
+                    SetPaused(!_paused);
+                }
             }
             if (_paused && _admin?.Open == true)
             {
-                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !_admin.Click(Gui.Width)) _admin.Open = false;
+                if (Keys.Click && !_admin.Click(Gui.Width)) _admin.Open = false;
                 return;
             }
             if (_paused)
             {
-                if (_admin != null && keys != null && keys.aKey.wasPressedThisFrame)
+                if (Keys.Click && PauseButtons().Find(b => b.area.Contains(Gui.Pointer)).act is { } chosen)
                 {
-                    _admin.Open = true;
-                    return;
+                    chosen();
                 }
-                if (keys != null && keys.qKey.wasPressedThisFrame) Quit();
-                else if (keys != null && keys.bKey.wasPressedThisFrame && CanGoBuild) GoBuild();
-                else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) SetPaused(false);
                 return;
             }
 
             if (_waitingEyes)
             {
-                if (_retry == null) return;
-                if (keys != null && keys.oKey.wasPressedThisFrame) GoOffline();
-                else if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) _retry();
+                if (_retry == null || !Keys.Click) return;
+                if (WaitingAt(0).Contains(Gui.Pointer)) _retry();
+                else if (WaitingAt(1).Contains(Gui.Pointer)) GoOffline();
                 return;
             }
 
@@ -1035,7 +1062,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
-            if (_atHome && !BreakIn.Over && RunHome(keys)) return;
+            if (_atHome && !BreakIn.Over && RunHome()) return;
             RunAlarm();
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), "Number " + _robbing.Number, Player.AlbumTurn);
 
@@ -1049,15 +1076,18 @@ namespace WhileYouWereOut.Play
             if (logged > _logged && !BreakIn.Disarmed) Sounds.Play("panel_beep", BreakIn.House.AlarmPanel.ToUnity());
             _logged = logged;
 
+            bool spilled = false;
             for (int id = 1; id < _heard.Length; id++)
             {
                 int now = BreakIn.States[id].State;
                 if (now == _heard[id]) continue;
+                spilled |= BreakIn.Entities[id].Kind == EntityKind.Loot && _heard[id] == LootState.Pocketed && now == LootState.Loose;
                 bool theirs = BreakIn.TheirDoing.Remove(id);
                 string sound = id == BreakIn.OtherId ? null : SoundOf(BreakIn.Entities[id], _heard[id], now) ?? (theirs ? SoundOfThem(BreakIn.Entities[id], _heard[id], now) : null);
                 if (sound != null) Sounds.Play(sound, View.BodyOf(id).position);
                 _heard[id] = now;
             }
+            if (spilled) Sounds.Play("spill", (BreakIn.Visiting ? _seenOther.Position.ToUnity() : Player.transform.position) + Vector3.up * 0.1f);
             for (int i = 0; i < _buzz.Length; i++)
             {
                 bool live = BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1;
@@ -1094,7 +1124,11 @@ namespace WhileYouWereOut.Play
             {
                 bool proved = BreakIn.Outcome == Outcome.Proved;
                 GoBuild();
-                if (proved) Builder.MarkProved();
+                if (proved)
+                {
+                    Builder.MarkProved();
+                    Sounds.PlayFlat("proved");
+                }
             }
         }
 
@@ -1123,10 +1157,40 @@ namespace WhileYouWereOut.Play
                 }
             }
             else _seenOther.State = (int)RobberFlags.Absent;
-            View.ShowOther(BreakIn.OtherId, seen || dead ? _seenOther : new EntityState { State = (int)RobberFlags.Absent }, Time.deltaTime);
+            // Going down with them right there means they shoved you.
+            if (BreakIn.IsDown && !_wasDown && seen && Vector3.Distance(Player.transform.position, now.Position.ToUnity()) < 2.2f) _shoving = 0.5f;
+            _wasDown = BreakIn.IsDown;
+            HearOther(now, seen);
+            _shoving -= Time.deltaTime;
+            string doing = _shoving > 0 ? "shove" : !BreakIn.Grabbed ? null : BreakIn.Visiting ? "held" : "grab_hold";
+            View.ShowOther(BreakIn.OtherId, seen || dead ? _seenOther : new EntityState { State = (int)RobberFlags.Absent }, Time.deltaTime, doing);
             if (BreakIn.Spotted && !_wasSpotted) _spottedFor = 3;
             _wasSpotted = BreakIn.Spotted;
             _spottedFor -= Time.deltaTime;
+        }
+
+        /// <summary>Two people in one house, running into each other, getting hold of each other, and one of them ending up on the floor.</summary>
+        void HearOther(EntityState now, bool seen)
+        {
+            var at = _seenOther.Position.ToUnity() + Vector3.up;
+            bool held = BreakIn.Grabbed && !BreakIn.Over;
+            if (held && !_wasHeld) Sounds.Play("grab", at);
+            _wasHeld = held;
+            _struggle.transform.position = at;
+            if (held != _struggle.isPlaying)
+            {
+                if (held) _struggle.Play();
+                else _struggle.Stop();
+            }
+
+            bool down = BreakIn.OtherIn && (now.State & (int)RobberFlags.Down) != 0;
+            if (down && !_otherWasDown) Sounds.Play("body_fall", at - Vector3.up);
+            _otherWasDown = down;
+
+            // Only when they turn up out of nowhere, and close. Losing sight of them for a moment doesn't count.
+            if (!seen || BreakIn.Over) return;
+            if (Time.time > _gaspAt && Vector3.Distance(at, Player.transform.position + Vector3.up) < 4) Sounds.Play("gasp", Player.Eyes.transform.position);
+            _gaspAt = Time.time + 15;
         }
 
         /// <summary>What it sounds like when somebody else in the house does something to it.</summary>
@@ -1238,9 +1302,28 @@ namespace WhileYouWereOut.Play
             Cursor.visible = true;
         }
 
+        /// <summary>What's on the pause screen, top to bottom. Each has a picture's name, for when there are pictures.</summary>
+        List<(Rect area, string label, string icon, System.Action act)> PauseButtons()
+        {
+            var all = new List<(Rect, string, string, System.Action)>();
+            void Add(string label, string icon, System.Action act) => all.Add((new Rect(Gui.Width / 2 - 150, 292 + all.Count * 54, 300, 46), label, icon, act));
+            Add("Back to it", "resume", () => SetPaused(false));
+            Add("Settings", "settings", () => _settings = SettingsScreen.Open());
+            // Nobody gets changed halfway through a job.
+            if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
+            if (CanGoBuild) Add("Build", "build", GoBuild);
+            if (_admin != null) Add("Admin options", "admin", () => _admin.Open = true);
+            // Walking out on a robbery is dying in there, so it asks twice.
+            if (_robbing != null && _job != null && !_sure) Add("Quit", "quit", () => _sure = true);
+            else Add(_sure ? "Quit, and die in there" : "Quit", "quit", Quit);
+            return all;
+        }
+
+        static Rect WaitingAt(int which) => new Rect(Gui.Width / 2 - 215 + which * 220, 366, 210, 44);
+
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _start || _wall) return; // the wall of screens has the whole screen
+            if (Event.current.type != EventType.Repaint || _start || _wall || _settings || _outfits) return; // the last three have the whole screen
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
@@ -1257,9 +1340,9 @@ namespace WhileYouWereOut.Play
                 return;
             }
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
-            Gui.Text(new Rect(0, 300, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 355, w, 30), !CanGoBuild ? (_robbing != null && _job != null ? "They won't wait for you. Quitting counts as dying in there.     Click to go back     Q to quit" : "Click to go back     Q to quit") : "Click to go back     B to build     Q to quit", 18, Gui.Dim, TextAnchor.MiddleCenter);
-            if (_admin != null) Gui.Text(new Rect(0, 385, w, 30), "A for admin options", 18, Gui.Accent, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 206, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (_robbing != null && _job != null) Gui.Text(new Rect(0, 254, w, 26), "They won't wait for you. Quitting counts as dying in there.", 17, _sure ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
+            foreach (var (area, label, icon, _) in PauseButtons()) Gui.Button(area, label, 19, icon: icon);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
@@ -1267,7 +1350,9 @@ namespace WhileYouWereOut.Play
         void DrawWaiting(float w)
         {
             Gui.Text(new Rect(0, 320, w, 34), _waitingFor, 22, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (_retry != null) Gui.Text(new Rect(0, 360, w, 28), "Click to try again     O to play offline", 18, Gui.Dim, TextAnchor.MiddleCenter);
+            if (_retry == null) return;
+            Gui.Button(WaitingAt(0), "Try again", 18);
+            Gui.Button(WaitingAt(1), "Play offline", 18);
         }
 
         void DrawStreet(float w)
@@ -1313,14 +1398,14 @@ namespace WhileYouWereOut.Play
             }
             if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float y = Walker.Driving ? 600 : 400;
-            if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), "E   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (Walker.OtherPrompt != null) Gui.Text(new Rect(0, y + 28, w, 30), "R   " + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), Keys.Name(Act.Use) + "   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Walker.OtherPrompt != null) Gui.Text(new Rect(0, y + 28, w, 30), Keys.Name(Act.Other) + "   " + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move or drive    Shift run    Space jump    Ctrl crouch    E use    Esc pause", 16, ink);
-            Gui.Text(new Rect(28, 84, 700, 26), "F headlamp    Right mouse camera    " + (Walker.HasDrone ? "Q drone    " : "") + "Tab photos", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move or drive    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Crouch)} crouch    {Keys.Name(Act.Use)} use    {Keys.PauseName} pause", 16, ink);
+            Gui.Text(new Rect(28, 84, 700, 26), $"{Keys.Name(Act.Light)} headlamp    {Keys.Name(Act.Camera)} camera    " + (Walker.HasDrone ? Keys.Name(Act.Drone) + " drone    " : "") + Keys.Name(Act.Photos) + " photos", 16, ink);
         }
 
         /// <summary>What's on the belt, with the one in hand lit up. Just a crowbar isn't worth mentioning.</summary>
@@ -1396,7 +1481,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Aiming) return;
             Gui.Text(new Rect(40, 24, 400, 28), Walker.Nearby != null && !Walker.Nearby.IsMine ? Walker.Nearby.Label : "", 20, Gui.Ink, TextAnchor.UpperLeft, true);
-            Gui.Text(new Rect(0, 672, w, 26), "Space up    Ctrl down    Right mouse camera    F light    Q bring it home", 16, Gui.Ink, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 672, w, 26), $"{Keys.Name(Act.Jump)} up    {Keys.Name(Act.Crouch)} down    {Keys.Name(Act.Camera)} camera    {Keys.Name(Act.Light)} light    {Keys.Name(Act.Drone)} bring it home", 16, Gui.Ink, TextAnchor.MiddleCenter);
         }
 
         /// <summary>Through the camera: what's worth having is marked, until you have it.</summary>
@@ -1443,9 +1528,9 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             var said = Gui.Ink;
             said.a *= Mathf.Clamp01(3 - Player.WatchingFor); // they'd be in the way of the show
-            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
-            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
-            if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), "G   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), Keys.Name(Act.Use) + "   " + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Keys.Name(Act.Other) + "   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), Keys.Name(Act.Lift) + "   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (_alarmLog != null)
             {
                 const int most = 16;
@@ -1456,7 +1541,7 @@ namespace WhileYouWereOut.Play
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
-            Gui.Text(new Rect(0, 676, w, 26), "B  Build      F  Headlamp      Esc  Pause", 17, ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(0, 676, w, 26), $"{Keys.Name(Act.Build)}  Build      {Keys.Name(Act.Light)}  Headlamp      {Keys.PauseName}  Pause", 17, ink, TextAnchor.MiddleCenter, true);
         }
 
         void DrawPlaying(float w)
@@ -1489,8 +1574,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
-            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), "E   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), "R   " + Player.OtherPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), Keys.Name(Act.Use) + "   " + Player.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Keys.Name(Act.Other) + "   " + Player.OtherPrompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (Player.HoldProgress > 0) Gui.Fill(new Rect(w / 2 - 80, 462, 160 * Player.HoldProgress, 5), Gui.Accent);
 
             if (BreakIn.Proving)
@@ -1514,7 +1599,8 @@ namespace WhileYouWereOut.Play
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), "WASD move    Shift run    Space jump    Ctrl crouch    E use    Click swing    1-8 or wheel switch tools    F headlamp    Esc pause", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Crouch)} crouch    {Keys.Name(Act.Use)} use    {Keys.Name(Act.Swing)} swing    "
+                + (Keys.OnPad ? $"{Keys.Name(Act.LastTool)} {Keys.Name(Act.NextTool)}" : $"1-8, {Keys.Name(Act.LastTool)} or {Keys.Name(Act.NextTool)}") + $" switch tools    {Keys.Name(Act.Light)} headlamp    {Keys.PauseName} pause", 16, ink);
         }
     }
 }

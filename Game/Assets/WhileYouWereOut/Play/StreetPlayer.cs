@@ -18,7 +18,11 @@ namespace WhileYouWereOut.Play
         RobberMotor _motor;
         Transform _van;
         Light _flashlight, _headlights;
-        AudioSource _night, _hum;
+        AudioSource _hum, _idle, _engine;
+        Outdoors _outdoors;
+        WetLens _lens;
+        float _started = -9, _nextBump;
+        bool _braking;
         float _yaw, _pitch, _vanYaw, _speed, _strideLeft, _chaseYaw;
         bool _settled;
 
@@ -66,7 +70,8 @@ namespace WhileYouWereOut.Play
 
         // Casing a house
 
-        const float Unzoomed = 70, BetweenPhotos = 1.1f;
+        const float BetweenPhotos = 1.1f;
+        static float Unzoomed => Settings.FieldOfView;
         float _nextPhoto, _nextLook;
         Light _flash;
 
@@ -166,7 +171,11 @@ namespace WhileYouWereOut.Play
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _droneYaw = Mathf.Repeat(_droneYaw + input.Turn.x, 360);
             _dronePitch = Mathf.Clamp(_dronePitch + input.Turn.y, -60, 89);
-            if (input.Light) _flashlight.enabled = !_flashlight.enabled;
+            if (input.Light)
+            {
+                _flashlight.enabled = !_flashlight.enabled;
+                Sounds.PlayFlat("flashlight");
+            }
 
             bool busy = Album && Album.Open; // it hovers
             var wish = busy ? Vector3.zero : Vector3.ClampMagnitude(Quaternion.Euler(0, _droneYaw, 0) * new Vector3(input.Move.Direction.x, 0, input.Move.Direction.y), 1) * DroneSpeed + Vector3.up * input.Climb * DroneClimb;
@@ -232,11 +241,13 @@ namespace WhileYouWereOut.Play
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
             Eyes.transform.SetParent(transform, false);
-            Eyes.fieldOfView = 70;
+            Eyes.fieldOfView = Settings.FieldOfView;
             Eyes.nearClipPlane = 0.05f;
             Eyes.clearFlags = CameraClearFlags.SolidColor;
             Eyes.gameObject.AddComponent<AudioListener>();
-            _night = Sounds.FlatLoop("night_outside", transform);
+            _outdoors = new Outdoors(transform);
+            _idle = Sounds.FlatLoop("van_idle", transform);
+            _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
@@ -293,9 +304,16 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Shows or hides somebody at the wheel.</summary>
-        public static void SetDriver(Transform van, bool driving)
+        public static void SetDriver(Transform van, bool driving, string skin = null)
         {
+            skin ??= Skins.OnJob;
             var driver = van.Find("Driver");
+            if (driver && driving && driver.GetComponent<RobberBody>() is { } was && was.Skin != skin)
+            {
+                driver.name = "Got changed";
+                Destroy(driver.gameObject);
+                driver = null;
+            }
             if (!driver)
             {
                 if (!driving) return;
@@ -303,7 +321,7 @@ namespace WhileYouWereOut.Play
                 driver = body.transform;
                 driver.SetParent(van, false);
                 driver.localPosition = new Vector3(-0.42f, 0.55f, 0.8f); // the cab's floor, on the left
-                body.Build();
+                body.Build(skin);
                 if (!body.Sit())
                 {
                     driver.name = "Can't drive";
@@ -355,7 +373,12 @@ namespace WhileYouWereOut.Play
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = Looking = LookingDetail = null;
-            Sounds.Fade(_night, "night_outside", Dark && !InUnit, dt);
+            _outdoors.Hear(!InUnit, Dark, dt);
+            float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
+            bool running = Driving && Time.time > _started + 0.9f;
+            Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
+            Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
+            _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
             if (Call)
             {
@@ -377,6 +400,8 @@ namespace WhileYouWereOut.Play
             if (Driving) Drive(input, dt);
             else if (Flying) Fly(input, dt);
             else Walk(input, dt);
+            if (Wet > 0 && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
+            if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt);
         }
 
         /// <summary>Photos of whichever house you're outside.</summary>
@@ -500,7 +525,11 @@ namespace WhileYouWereOut.Play
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
-            if (input.Light) _flashlight.enabled = !_flashlight.enabled;
+            if (input.Light)
+            {
+                _flashlight.enabled = !_flashlight.enabled;
+                Sounds.PlayFlat("flashlight");
+            }
 
             var before = _motor.transform.position;
             _motor.Flies = Flies && !InUnit;
@@ -540,6 +569,8 @@ namespace WhileYouWereOut.Play
                 }
                 if (!input.Use) return;
                 Sounds.PlayFlat("van_door");
+                Sounds.PlayFlat("van_start", 0.35f);
+                _started = Time.time + 0.35f;
                 Destroy(_motor.gameObject);
                 _motor = null;
                 _flashlight.enabled = false;
@@ -647,9 +678,18 @@ namespace WhileYouWereOut.Play
 
         // Driving
 
+        void Bump()
+        {
+            if (Mathf.Abs(_speed) > 2 && Time.time > _nextBump) Sounds.PlayFlat("van_bump");
+            if (Mathf.Abs(_speed) > 0.5f) _nextBump = Time.time + 0.6f; // once, however long it's against it
+        }
+
         void Drive(RobberInput input, float dt)
         {
             float pedal = input.Move.Direction.y, wheel = input.Move.Direction.x;
+            bool braking = pedal * _speed < 0 && Mathf.Abs(_speed) > 0.5f;
+            if (braking && !_braking && Mathf.Abs(_speed) > 4) Sounds.PlayFlat("van_brake");
+            _braking = braking;
             if (pedal == 0) _speed = Mathf.MoveTowards(_speed, 0, Roll * dt);
             else if (pedal * _speed < 0) _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
             else _speed = Mathf.Clamp(_speed + pedal * Pull * dt, -ReverseSpeed, TopSpeed);
@@ -660,10 +700,15 @@ namespace WhileYouWereOut.Play
             else if (OnRoad(new Vector3(at.x, at.y, _van.position.z), _vanYaw))
             {
                 // Scrape along the kerb.
+                Bump();
                 _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
                 Move(new Vector3(at.x, at.y, _van.position.z), _vanYaw);
             }
-            else _speed = 0;
+            else
+            {
+                Bump();
+                _speed = 0;
+            }
             _headlights.enabled = Dark;
             SetDriver(_van, true);
 
@@ -693,7 +738,7 @@ namespace WhileYouWereOut.Play
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
             OtherPrompt = "Rob number " + Nearby.Number;
-            bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keyboard.current.rKey.wasPressedThisFrame;
+            bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
             Target = Nearby;
             Wants = Wish.Rob;

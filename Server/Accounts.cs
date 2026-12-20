@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace WhileYouWereOut.Server;
 
-public sealed record Account(long Id, string Name, bool Operator);
+public sealed record Account(long Id, string Name, bool Operator, bool Unnamed);
 
 /// <summary>Who has an account, and who is signed in. Holds no passwords, and only fingerprints of sign-in tokens.</summary>
 public sealed class Accounts(Database database, Operators operators)
@@ -14,10 +14,24 @@ public sealed class Accounts(Database database, Operators operators)
 
     /// <summary>The account for someone Discord or Google has vouched for, made on their first visit.</summary>
     public Account FindOrCreate(string provider, string subject, string? name) => database.Run("""
-        INSERT INTO accounts (provider, subject, name, created) VALUES ($provider, $subject, $name, $now)
-        ON CONFLICT (provider, subject) DO UPDATE SET subject = subject RETURNING id, name, provider, subject
+        INSERT INTO accounts (provider, subject, name, created, unnamed) VALUES ($provider, $subject, $name, $now, $unnamed)
+        ON CONFLICT (provider, subject) DO UPDATE SET subject = subject RETURNING id, name, provider, subject, unnamed
         """, c => Read(c)!,
-        ("$provider", provider), ("$subject", subject), ("$name", name ?? $"Neighbor {RandomNumberGenerator.GetInt32(1000, 10000)}"), ("$now", Database.Now));
+        ("$provider", provider), ("$subject", subject), ("$name", name ?? $"Neighbor {RandomNumberGenerator.GetInt32(1000, 10000)}"), ("$now", Database.Now), ("$unnamed", name == null ? 1 : 0));
+
+    /// <summary>The name they picked, if they haven't got one already. It's once only.</summary>
+    public bool SetName(long account, string name) => database.Run("UPDATE accounts SET name = $name, unnamed = 0 WHERE id = $id AND unnamed = 1",
+        c => c.ExecuteNonQuery() > 0, ("$name", name), ("$id", account));
+
+    /// <summary>What they've picked to wear at home and on a job. Empty until they do.</summary>
+    public (string Home, string Job) OutfitsOf(long account) => database.Run("SELECT home_outfit, job_outfit FROM accounts WHERE id = $id", command =>
+    {
+        using var row = command.ExecuteReader();
+        return row.Read() ? (row.GetString(0), row.GetString(1)) : ("", "");
+    }, ("$id", account));
+
+    public void Wear(long account, string home, string job) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job WHERE id = $id",
+        c => c.ExecuteNonQuery(), ("$home", home), ("$job", job), ("$id", account));
 
     public bool Exists(string provider, string subject) => database.Run("SELECT COUNT(*) FROM accounts WHERE provider = $provider AND subject = $subject",
         c => (long)c.ExecuteScalar()! > 0, ("$provider", provider), ("$subject", subject));
@@ -44,7 +58,7 @@ public sealed class Accounts(Database database, Operators operators)
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;
 
     Account? WhoIs(string token) => database.Run("""
-        SELECT a.id, a.name, a.provider, a.subject FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now
+        SELECT a.id, a.name, a.provider, a.subject, a.unnamed FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now
         """, Read, ("$token", Fingerprint(token)), ("$now", Database.Now));
 
     public void SignOut(string token) => database.Run("DELETE FROM sessions WHERE token = $token", c => c.ExecuteNonQuery(), ("$token", Fingerprint(token)));
@@ -56,6 +70,6 @@ public sealed class Accounts(Database database, Operators operators)
     Account? Read(SqliteCommand command)
     {
         using var row = command.ExecuteReader();
-        return row.Read() ? new Account(row.GetInt64(0), row.GetString(1), operators.Has(row.GetString(2), row.GetString(3))) : null;
+        return row.Read() ? new Account(row.GetInt64(0), row.GetString(1), operators.Has(row.GetString(2), row.GetString(3)), row.GetInt64(4) != 0) : null;
     }
 }

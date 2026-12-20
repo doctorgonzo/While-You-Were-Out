@@ -24,11 +24,11 @@ namespace WhileYouWereOut.Play
         Texture2D _logo, _street;
 
         // Something being typed: an address or a name.
-        Keyboard _listeningTo;
+        bool _hearing;
+        SettingsScreen _settings;
         string _typed;
         int _longest;
         Action<string> _then;
-        float _backspace;
 
         /// <summary>Set once the player has picked how to play.</summary>
         public bool Done { get; private set; }
@@ -151,6 +151,34 @@ namespace WhileYouWereOut.Play
             Show(message, buttons.ToArray());
         }
 
+        /// <summary>Google doesn't say what to call anybody, so whoever comes that way gets asked, once.</summary>
+        void AskName(string prompt = "What should this street call you?", string start = "") => Type(prompt, start, LongestName, PickName, Welcome);
+
+        async void PickName(string name)
+        {
+            var at = _at;
+            Show("Signing in...");
+            try
+            {
+                await _online.PickName(name);
+                if (this && at == _at) Welcome();
+            }
+            catch (Online.Refused e)
+            {
+                if (this && at == _at) AskName(e.Message, name);
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                if (this && at == _at) CantReach();
+            }
+        }
+
+        void Welcomed()
+        {
+            if (_online.Unnamed) AskName();
+            else Welcome();
+        }
+
         void Welcome()
         {
             var buttons = new List<(string, Action)>
@@ -176,7 +204,7 @@ namespace WhileYouWereOut.Play
             {
                 await _online.Check();
                 if (!this || at != _at) return;
-                if (_online.Name != null) Welcome();
+                if (_online.Name != null) Welcomed();
                 else Offer("Sign in again to keep playing online.");
             }
             catch (Exception e) when (Online.Unreachable(e))
@@ -195,7 +223,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 Show("Finish signing in in your browser.", ("Cancel", signingIn.Cancel));
                 await _online.SignIn(provider, Application.OpenURL, signingIn.Token);
-                if (_online.Name != null) Welcome();
+                if (_online.Name != null) Welcomed();
                 else Offer("That didn't work. Try again.");
             }
             catch (TaskCanceledException) when (signingIn.IsCancellationRequested)
@@ -298,14 +326,14 @@ namespace WhileYouWereOut.Play
         void Type(string prompt, string start, int longest, Action<string> then, Action back)
         {
             Show(prompt, ("OK", Typed), ("Back", back));
-            (_typed, _longest, _then, _listeningTo) = (start ?? "", longest, then, Keyboard.current);
-            if (_listeningTo != null) _listeningTo.onTextInput += Hear;
+            (_typed, _longest, _then, _hearing) = (start ?? "", longest, then, true);
+            Keys.Typed += Hear;
         }
 
         void StopTyping()
         {
-            if (_listeningTo != null) _listeningTo.onTextInput -= Hear;
-            (_listeningTo, _then, _typed) = (null, null, null);
+            if (_hearing) Keys.Typed -= Hear;
+            (_hearing, _then, _typed) = (false, null, null);
         }
 
         void Hear(char c)
@@ -330,32 +358,29 @@ namespace WhileYouWereOut.Play
         }
 
         static Rect QuitAt => new Rect(20, 672, 80, 32);
+        static Rect SettingsAt => new Rect(104, 672, 110, 32);
         static Rect ServerAt => new Rect(Gui.Width / 2 - 220, 674, 440, 28);
         bool CanChange => !_updating && !Typing;
 
         void Update()
         {
-            var keys = Keyboard.current;
-            if (keys != null && keys.escapeKey.wasPressedThisFrame) _signingIn?.Cancel();
-            if (Typing && keys != null)
+            if (_settings)
             {
-                if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && Time.unscaledTime > _backspace)
-                {
-                    _backspace = Time.unscaledTime + (keys.backspaceKey.wasPressedThisFrame ? 0.35f : 0.04f);
-                    if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
-                }
-                if ((keys.leftCtrlKey.isPressed || keys.rightCtrlKey.isPressed) && keys.vKey.wasPressedThisFrame)
-                {
-                    string pasted = new string((GUIUtility.systemCopyBuffer ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
-                    _typed = (_typed + pasted).Substring(0, Mathf.Min(_longest, _typed.Length + pasted.Length));
-                }
-                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+                if (_settings.Done) Destroy(_settings.gameObject);
+                return;
+            }
+            if (Keys.Pause) _signingIn?.Cancel();
+            if (Typing)
+            {
+                if (Keys.Backspace && _typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
+                if (Keys.Pasted is string pasted) _typed = (_typed + pasted).Substring(0, Mathf.Min(_longest, _typed.Length + pasted.Length));
+                if (Keys.Enter)
                 {
                     Typed();
                     return;
                 }
             }
-            if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+            if (!Keys.Click) return;
             for (int i = 0; i < _buttons.Count; i++)
             {
                 if (!ButtonAt(i).Contains(Gui.Pointer)) continue;
@@ -363,12 +388,13 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (QuitAt.Contains(Gui.Pointer)) Prototype.Quit();
+            else if (SettingsAt.Contains(Gui.Pointer)) _settings = SettingsScreen.Open();
             else if (ServerAt.Contains(Gui.Pointer) && CanChange) ChooseServer();
         }
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint || _settings) return;
             Gui.Begin();
             float w = Gui.Width;
             if (_street)
@@ -390,15 +416,16 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _buttons.Count; i++)
             {
                 var at = ButtonAt(i);
-                bool over = at.Contains(Gui.Pointer);
+                bool over = Gui.Over(at, _buttons[i].label);
                 Gui.Fill(at, over ? Gui.Accent : new Color(0.12f, 0.12f, 0.16f, 0.85f));
                 Gui.Text(at, _buttons[i].label, _buttons.Count > 5 ? 17 : 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
             }
             DrawNotes(w);
-            Gui.Text(QuitAt, "Quit", 18, QuitAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim);
+            Gui.Text(QuitAt, "Quit", 18, Gui.Over(QuitAt) ? Gui.Accent : Gui.Dim);
+            Gui.Text(SettingsAt, "Settings", 18, Gui.Over(SettingsAt) ? Gui.Accent : Gui.Dim);
             if (_at != null)
                 Gui.Text(ServerAt, (string.IsNullOrEmpty(_hello?.name) ? "" : _hello.name + "   ") + Short(_at.Host, 40) + (CanChange ? "   change" : ""), 15,
-                    CanChange && ServerAt.Contains(Gui.Pointer) ? Gui.Accent : Gui.Dim, TextAnchor.MiddleCenter);
+                    CanChange && Gui.Over(ServerAt) ? Gui.Accent : Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }
 

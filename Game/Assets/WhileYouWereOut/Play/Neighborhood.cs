@@ -92,6 +92,7 @@ namespace WhileYouWereOut.Play
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
             street.BuildGround();
+            Skins.MyLot = myLot;
             street.Storage = StorageYard.Build(street.transform, street.West + StorageLot.Length / 2, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
             {
@@ -161,12 +162,12 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.</summary>
-        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null)
+        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null)
         {
             if (lot.View) Destroy(lot.View.gameObject);
             lot.Watched = null;
             lot.Job = showing ?? new BreakIn(lot.House, living: living);
-            lot.View = HouseView.Build(lot.Job, onStreet: true);
+            lot.View = HouseView.Build(lot.Job, onStreet: true, burglar: burglar);
             lot.View.ShowNumber(lot.Number);
             lot.View.transform.SetParent(transform, false);
             lot.View.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
@@ -218,14 +219,15 @@ namespace WhileYouWereOut.Play
             if (Time.time < _nextLook) return;
             _nextLook = Time.time + 0.25f;
             var here = transform.InverseTransformPoint(eyes);
+            float inside = SeeInside * Settings.Reach, things = SeeThings * Settings.Reach;
             Storage.SetLamps(dark && here.x < -HalfLength + SeeThings);
             foreach (var lot in _lots)
             {
                 var p = lot.FromStreet(here);
                 const float size = HouseLayout.LotSize;
                 var away = new Vector2(p.x - Mathf.Clamp(p.x, 0, size), p.z - Mathf.Clamp(p.z, 0, size));
-                lot.View.SetLamps(dark, ShowAll || away.magnitude < SeeInside);
-                lot.View.ShowInside(ShowAll || away.magnitude < SeeThings);
+                lot.View.SetLamps(dark, ShowAll || away.magnitude < inside);
+                lot.View.ShowInside(ShowAll || away.magnitude < things);
             }
         }
 

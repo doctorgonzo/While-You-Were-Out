@@ -24,37 +24,32 @@ namespace WhileYouWereOut.Play
 
     public sealed class KeyboardAndMouse : IRobberControls
     {
-        const float Sensitivity = 0.09f;
-
         public RobberInput Read()
         {
             var input = new RobberInput();
+            if (Cursor.lockState != CursorLockMode.Locked) return input;
+            var look = Keys.Look;
+            input.Move.Direction = Keys.Move;
+            input.Move.Sprint = Keys.Held(Act.Run);
+            input.Move.Crouch = Keys.Held(Act.Crouch);
+            input.Move.Jump = Keys.Down(Act.Jump);
+            input.Turn = new Vector2(look.x, -look.y);
+            input.Use = Keys.Down(Act.Use);
+            input.UseHeld = Keys.Held(Act.Use);
+            input.CrackHeld = Keys.Held(Act.Other);
+            input.Swing = Keys.Down(Act.Swing);
+            input.SwingHeld = Keys.Held(Act.Swing);
+            input.Aim = Keys.Held(Act.Camera);
+            input.Album = Keys.Held(Act.Photos);
+            input.Drone = Keys.Down(Act.Drone);
+            input.Climb = (Keys.Held(Act.Jump) ? 1 : 0) - (Keys.Held(Act.Crouch) ? 1 : 0);
+            // The number keys go straight to a tool, and those stay as they are.
             var keys = Keyboard.current;
-            var mouse = Mouse.current;
-            if (keys == null || mouse == null || Cursor.lockState != CursorLockMode.Locked) return input;
-            float Axis(UnityEngine.InputSystem.Controls.KeyControl minus, UnityEngine.InputSystem.Controls.KeyControl plus) =>
-                (plus.isPressed ? 1 : 0) - (minus.isPressed ? 1 : 0);
-
-            input.Move.Direction = new Vector2(Axis(keys.aKey, keys.dKey), Axis(keys.sKey, keys.wKey));
-            input.Move.Sprint = keys.leftShiftKey.isPressed;
-            input.Move.Crouch = keys.leftCtrlKey.isPressed || keys.cKey.isPressed;
-            input.Move.Jump = keys.spaceKey.wasPressedThisFrame;
-            input.Turn = new Vector2(mouse.delta.x.ReadValue(), -mouse.delta.y.ReadValue()) * Sensitivity;
-            input.Use = keys.eKey.wasPressedThisFrame;
-            input.UseHeld = keys.eKey.isPressed;
-            input.CrackHeld = keys.rKey.isPressed;
-            input.Swing = mouse.leftButton.wasPressedThisFrame;
-            input.SwingHeld = mouse.leftButton.isPressed;
-            input.Aim = mouse.rightButton.isPressed;
-            input.Album = keys.tabKey.isPressed;
-            input.Drone = keys.qKey.wasPressedThisFrame;
-            input.Climb = Axis(keys.leftCtrlKey, keys.spaceKey);
-            for (int i = 0; i <= Toolbelt.All.Length; i++)
+            for (int i = 0; keys != null && i <= Toolbelt.All.Length; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) input.Slot = i + 1;
-            float wheel = mouse.scroll.y.ReadValue();
-            input.Next = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;
-            input.Drop = keys.gKey.wasPressedThisFrame;
-            input.Light = keys.fKey.wasPressedThisFrame;
+            input.Next = Keys.Down(Act.NextTool) ? 1 : Keys.Down(Act.LastTool) ? -1 : 0;
+            input.Drop = Keys.Down(Act.Lift);
+            input.Light = Keys.Down(Act.Light);
             return input;
         }
     }
@@ -79,8 +74,9 @@ namespace WhileYouWereOut.Play
         float _picked;
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
-        AudioSource _wheel, _night, _indoors, _air;
-        bool _down, _caught;
+        AudioSource _wheel, _indoors, _air, _breath;
+        Outdoors _outdoors;
+        bool _down;
         float _roll, _nextCough;
 
         public Camera Eyes { get; private set; }
@@ -119,21 +115,25 @@ namespace WhileYouWereOut.Play
         public string LiftPrompt { get; private set; }
         public float HoldProgress { get; private set; }
 
-        public static RobberPlayer Create(BreakIn breakIn)
+        public static RobberPlayer Create(BreakIn breakIn, string skin = Skins.Burglar)
         {
             var motor = RobberMotor.Create(breakIn.House.Start.ToUnity());
             var player = motor.gameObject.AddComponent<RobberPlayer>();
             player._breakIn = breakIn;
             player._motor = motor;
             player.BuildView();
+            player.Wear(skin);
             return player;
         }
+
+        /// <summary>All you ever see of it is your sleeves.</summary>
+        public void Wear(string skin) => Skins.Dress(gameObject, skin);
 
         void BuildView()
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
             Eyes.transform.SetParent(transform, false);
-            Eyes.fieldOfView = 70;
+            Eyes.fieldOfView = Settings.FieldOfView;
             Eyes.nearClipPlane = 0.04f;
             Eyes.farClipPlane = 70;
             Eyes.backgroundColor = new Color(0.02f, 0.03f, 0.06f);
@@ -142,7 +142,8 @@ namespace WhileYouWereOut.Play
             _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
             _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
-            _night = Sounds.FlatLoop("night_outside", transform);
+            _outdoors = new Outdoors(transform);
+            _breath = Sounds.FlatLoop("breath_hurry", transform);
             _air = Sounds.FlatLoop("mask_breathing", transform);
             _indoors = Sounds.FlatLoop("house_inside", transform);
 
@@ -182,7 +183,9 @@ namespace WhileYouWereOut.Play
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool inside = _breakIn.House.IsInside(transform.position.ToRules());
-            Sounds.Fade(_night, "night_outside", !inside && Dark, dt);
+            _outdoors.Hear(!inside, Dark, dt);
+            // Once the alarm's going, a burglar can't help it.
+            Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
             Sounds.Fade(_indoors, "house_inside", inside, dt);
             Sounds.Fade(_air, "mask_breathing", _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
             if (_breakIn.Over)
@@ -199,17 +202,24 @@ namespace WhileYouWereOut.Play
             if (input.Album) (input.Next, input.Swing, input.SwingHeld) = (0, false, false); // both hands are on the photos
             Yaw = Mathf.Repeat(Yaw + input.Turn.x, 360);
             Pitch = Mathf.Clamp(Pitch + input.Turn.y, -85, 85);
-            if (input.Light) _light.enabled = !_light.enabled;
+            if (input.Light)
+            {
+                _light.enabled = !_light.enabled;
+                Sounds.PlayFlat("flashlight");
+            }
             if (_breakIn.IsDown)
             {
                 input.Move = new MoveInput { Crouch = true };
-                if (!_down) Sounds.Play("can_hit", Eyes.transform.position);
+                if (!_down)
+                {
+                    bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, _breakIn.Other.Position.ToUnity()) < 2.2f;
+                    Sounds.Play(shoved ? "shove" : "can_hit", Eyes.transform.position);
+                    Sounds.Play("body_fall", transform.position);
+                }
             }
             _down = _breakIn.IsDown;
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
             if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
-            if (caught && !_caught) Sounds.Play("take", Eyes.transform.position);
-            _caught = caught;
             _roll = Mathf.MoveTowards(_roll, _down ? 70 : 0, (_down ? 420 : 110) * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
             {
@@ -261,8 +271,7 @@ namespace WhileYouWereOut.Play
         void Shove()
         {
             if (!_breakIn.TryShove()) return;
-            Sounds.Play("swing", transform.position);
-            Sounds.Play("thud", _breakIn.Other.Position.ToUnity());
+            Sounds.Play("shove", _breakIn.Other.Position.ToUnity() + Vector3.up);
             _reach = 1;
         }
 
@@ -435,7 +444,6 @@ namespace WhileYouWereOut.Play
             if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
             {
                 if (!_breakIn.TryGrab()) return;
-                Sounds.Play("swing", transform.position);
                 _reach = 1;
             });
             else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
@@ -621,7 +629,7 @@ namespace WhileYouWereOut.Play
             if (Tool == Toolbelt.Mask)
             {
                 if (!_breakIn.CanWear) return;
-                ToolPrompt = "Click to put it on";
+                ToolPrompt = Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to put it on";
                 if (input.Swing && _breakIn.TryWear()) Sounds.Play("mask_on", transform.position);
             }
             else if (Tool == Toolbelt.Doorstop)
@@ -630,14 +638,14 @@ namespace WhileYouWereOut.Play
                 int door = Enumerable.Range(0, _breakIn.Doors.Count).Where(_breakIn.CanWedge)
                     .OrderByDescending(i => Vector3.Dot(ahead, (_breakIn.Doors[i].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized)).DefaultIfEmpty(-1).First();
                 if (door < 0 || Vector3.Dot(ahead, (_breakIn.Doors[door].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized) < 0.7f) return;
-                ToolPrompt = "Click to wedge it open";
+                ToolPrompt = Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to wedge it open";
                 if (input.Swing && _breakIn.TryWedge(door)) Sounds.Play("doorstop_in", transform.position);
             }
             else if (!(floor is Tile tile)) return;
             else if (Tool == Toolbelt.Plank)
             {
                 if (!_breakIn.TryGetHole(tile, out var kind, out int hole) || !_breakIn.CanPlank(kind, hole)) return;
-                ToolPrompt = "Click to lay the plank";
+                ToolPrompt = Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to lay the plank";
                 if (input.Swing && _breakIn.TryPlank(kind, hole)) Sounds.Play("plank_down", transform.position);
             }
             else
@@ -647,7 +655,7 @@ namespace WhileYouWereOut.Play
                     : house.ElectricFloors.IndexOf(tile) is int electric && electric >= 0 ? (EntityKind.ElectricFloor, electric, "floor")
                     : (EntityKind.Trapdoor, house.Trapdoors.IndexOf(tile), "trapdoor");
                 if (index < 0 || !_breakIn.CanCut(kind, index)) return;
-                ToolPrompt = $"Click to cut the {name}" + (name == "tripwire" ? "" : "'s wires");
+                ToolPrompt = $"{Keys.Name(WhileYouWereOut.Play.Act.Swing)} to cut the {name}" + (name == "tripwire" ? "" : "'s wires");
                 if (input.Swing && _breakIn.TryCut(kind, index)) Sounds.Play("wire_cut", transform.position);
             }
         }
@@ -743,14 +751,15 @@ namespace WhileYouWereOut.Play
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;
             _strideLeft = 1.5f;
-            Sounds.Play(Underfoot(transform.position), transform.position, _motor.Crouched ? 0.3f : 1);
+            string step = Underfoot(transform.position);
+            Sounds.Play(step == "step_wood" && _breakIn.HasBothHandsFull ? "step_carry" : step, transform.position, _motor.Crouched ? 0.3f : 1);
         }
 
         internal static string Underfoot(Vector3 at)
         {
             if (!Physics.Raycast(at + Vector3.up * 0.4f, Vector3.down, out var ground, 0.8f, 1 << Layers.Solid)) return "step_wood";
             string name = ground.collider.name;
-            return name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? "step_path" : "step_wood";
+            return name == "Ramp" ? "step_stairs" : name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? "step_path" : "step_wood";
         }
 
         void AnimateHands(float dt)

@@ -84,7 +84,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 ("$house", text), ("$proved", house.Proved), ("$account", who.Id));
             money.Save(who.Id, wallet);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
-            Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
+            Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : bill < 0 ? $" and got ${-bill} back" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
             return Results.Ok(new { house.Proved, money = money.Show(who.Id, wallet) });
         }
     }
@@ -254,8 +254,15 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             // safe in the new version may have had other things in it, which weren't stolen.
             var before = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
             var after = Shop.Count(house == null ? null : HouseFile.Read(house));
+            int owed = 0;
             foreach (string kind in stolen.Where(l => !l.InVault).Select(l => l.Id).Union(before.Keys))
-                wallet.Purse.Store(kind, before.GetValueOrDefault(kind) - after.GetValueOrDefault(kind) - stolen.Count(l => l.Id == kind));
+            {
+                int more = before.GetValueOrDefault(kind) - after.GetValueOrDefault(kind) - stolen.Count(l => l.Id == kind);
+                // Not in the new version and not in storage, so they'd had their money back for it while it was still there to steal.
+                owed += Math.Max(0, -more - wallet.Purse.Stored(kind)) * Shop.PriceOf(kind);
+                wallet.Purse.Store(kind, more);
+            }
+            if (wallet.Purse.Pay(owed) is > 0 and var lost) wallet.Tell($"A burglar got to something before the shop could collect it. Your ${lost:n0} refund went back.");
             wallet.CleanDay = Database.Today;
             money.Save(account, wallet);
             database.Run("UPDATE houses SET house = $house, live = $live, robbed = robbed + 1 WHERE account = $account", c => c.ExecuteNonQuery(),

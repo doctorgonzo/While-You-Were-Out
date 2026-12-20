@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class RobberBody : MonoBehaviour
     {
-        const float FadeTime = 0.15f, PitBottom = -3f;
+        const float FadeTime = 0.15f, PitBottom = -3f, LampHeight = 0.11f, BeltHeight = 1.07f; // over the belt they've already got
 
         sealed class Pose
         {
@@ -41,19 +41,32 @@ namespace WhileYouWereOut.Play
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
-        bool _dead, _sitting;
+        bool _dead, _sitting, _burglar;
+
+        public string Skin { get; private set; }
 
         /// <summary>With nothing in hand, and no crowbar anywhere on them.</summary>
         public bool EmptyHanded { get; set; }
 
-        public void Build()
+        /// <summary>The animation for something that isn't in what's recorded: grab_hold, held, shove or fly_drone. Null for nothing special.</summary>
+        public string Doing { get; set; }
+        string _did;
+        float _doingFor;
+
+        Transform _leftHand, _rightHand;
+        GameObject _controller, _beltModel, _strapModel;
+
+        public void Build(string skin = Skins.Burglar)
         {
-            var model = ModelSet.Current.Find("burglar");
+            Skin = skin;
+            _burglar = skin.Contains("burglar");
+            var model = Skins.Body(skin);
             if (model)
             {
                 var body = Instantiate(model, transform);
                 body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.updateWhenOffscreen = true;
+                Skins.Dress(body, skin);
+                foreach (var part in body.GetComponentsInChildren<SkinnedMeshRenderer>()) part.updateWhenOffscreen = true;
                 var tool = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
                 if (tool)
                 {
@@ -64,12 +77,20 @@ namespace WhileYouWereOut.Play
                 if (head)
                 {
                     _headlamp = AddHeadlamp(head);
+                    AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
-                    _mask.transform.localPosition = new Vector3(0, 0.04f, 0.1f);
+                    _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
                     _camera = AddTool("photo_camera", head);
                     _camera.transform.localPosition = new Vector3(0, -0.04f, 0.17f);
                     _camera.SetActive(false);
+                }
+                _leftHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "LeftHand");
+                _rightHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "RightHand");
+                if (_leftHand && _rightHand && ModelSet.Current.Find("drone_controller"))
+                {
+                    _controller = AddTool("drone_controller", body.transform);
+                    _controller.SetActive(false);
                 }
                 if (_headlamp) _lens = _headlamp.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("lens", System.StringComparison.OrdinalIgnoreCase));
                 if (_lens) _lensOff = _lens.sharedMaterial;
@@ -108,12 +129,18 @@ namespace WhileYouWereOut.Play
                 spot.SetParent(bone, true);
                 return spot;
             }
-            foreach (int angle in new[] { 50, -50, 130, -130, 15, -15, 165 })
+            // The belt's square, so everything hangs flat against one side of it.
+            foreach (var (x, z, angle) in new[] { (0.12f, 0.15f, 0), (-0.12f, 0.15f, 0), (0.2f, -0.04f, 90), (-0.2f, -0.04f, -90), (0.1f, -0.15f, 180), (-0.1f, -0.15f, 180), (0f, 0.15f, 0) })
+                _belt.Add(Spot(hips, new Vector3(x, BeltHeight, z), Quaternion.Euler(0, angle, 0)));
+            GameObject Strap(string model, Transform bone, float height)
             {
-                var outward = Quaternion.Euler(0, angle, 0);
-                var way = outward * Vector3.forward;
-                _belt.Add(Spot(hips, new Vector3(way.x * 0.19f, 0.96f, way.z * 0.15f), outward));
+                if (!ModelSet.Current.Find(model)) return null;
+                var strap = AddTool(model, Spot(bone, Vector3.up * height, Quaternion.identity));
+                strap.SetActive(false);
+                return strap;
             }
+            _beltModel = Strap("tool_belt", hips, BeltHeight);
+            _strapModel = Strap("back_strap", chest, 0);
             _back[Toolbelt.Crowbar] = Spot(chest, new Vector3(0.08f, 1.08f, -0.16f), Quaternion.Euler(0, 0, 30) * Quaternion.Euler(0, 90, 0));
             _back[Toolbelt.Saw] = Spot(chest, new Vector3(0.15f, 1.03f, -0.185f), Quaternion.Euler(0, 0, -52));
             _back[Toolbelt.Plank] = Spot(chest, new Vector3(0.01f, 1.15f, -0.215f), Quaternion.Euler(0, 0, -28));
@@ -154,13 +181,16 @@ namespace WhileYouWereOut.Play
             }
             if (!_spareCrowbar) _spareCrowbar = AddWorn(Toolbelt.Crowbar, _back[Toolbelt.Crowbar]);
             _spareCrowbar.SetActive(!EmptyHanded && inHand != Toolbelt.Crowbar); // it only comes out for a job
-            bool missing = false;
+            bool missing = false, masked = (state & (int)RobberFlags.Masked) != 0;
             foreach (var (id, tool) in _worn)
             {
-                bool held = !missing && id == inHand;
-                missing |= held;
+                bool held = !missing && id == inHand || masked && id == Toolbelt.Mask;
+                missing |= held && id == inHand;
+                masked &= id != Toolbelt.Mask;
                 if (tool.activeSelf == held) tool.SetActive(!held);
             }
+            if (_beltModel) _beltModel.SetActive(_worn.Any(w => !_back.ContainsKey(w.id)));
+            if (_strapModel) _strapModel.SetActive(_spareCrowbar.activeSelf || _worn.Any(w => _back.ContainsKey(w.id)));
         }
 
         void BuildPoses(GameObject body)
@@ -179,7 +209,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone",
                     Stride = name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0,
                 };
             }
@@ -246,13 +276,38 @@ namespace WhileYouWereOut.Play
             return tool;
         }
 
+        public static Color ColorOf(string hair) => hair switch
+        {
+            "mohawk_green" => new Color(0.23f, 0.73f, 0.22f),
+            "mohawk_pink" => new Color(0.88f, 0.29f, 0.62f),
+            "mohawk_red" => new Color(0.78f, 0.12f, 0.1f),
+            "mohawk_blue" => new Color(0.15f, 0.38f, 0.85f),
+            "mohawk_yellow" => new Color(0.95f, 0.8f, 0.25f),
+            _ => new Color(0.07f, 0.07f, 0.08f),
+        };
+
+        /// <summary>Spikes down the middle of the head, front to back, whatever else is on it. Each leans out from the middle of the skull.</summary>
+        static void AddMohawk(Transform head, string hair)
+        {
+            if (hair == "") return;
+            float[] lengths = { 0.07f, 0.12f, 0.15f, 0.17f, 0.17f, 0.15f, 0.12f, 0.08f };
+            for (int i = 0; i < lengths.Length; i++)
+            {
+                var turn = Quaternion.Euler(34 - i * 17, 0, 0);
+                float from = 0.1f, to = SkullRadius + lengths[i];
+                Look.Box("Mohawk", head, new Vector3(0, SkullHeight, 0) + turn * Vector3.up * (from + to) / 2, new Vector3(i % 2 == 0 ? 0.034f : 0.04f, to - from, 0.066f), ColorOf(hair), Layers.Robber, collides: false).transform.localRotation = turn;
+            }
+        }
+
+        const float SkullHeight = 0.08f, SkullRadius = 0.13f;
+
         /// <summary>The pivot is in the middle of the strap, so it goes around whatever head it's given.</summary>
         static Transform AddHeadlamp(Transform head)
         {
             var model = ModelSet.Current.Find("headlamp");
             var headlamp = new GameObject("Headlamp");
             headlamp.transform.SetParent(head, false);
-            headlamp.transform.SetLocalPositionAndRotation(new Vector3(0, 0.11f, 0.01f), Quaternion.identity);
+            headlamp.transform.SetLocalPositionAndRotation(new Vector3(0, LampHeight, 0.01f), Quaternion.identity);
             if (model)
             {
                 HouseView.AddModel(model, headlamp.transform, Vector3.zero, Color.gray);
@@ -292,7 +347,23 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
-        static string PoseFor(RobberFlags flags, float speed, float height)
+        string PoseFor(RobberFlags flags, float speed, float height)
+        {
+            string pose = UsualPose(flags, speed, height);
+            if (pose == "shocked" && (flags & RobberFlags.Dead) == 0) return Had("knocked_down", pose);
+            if (pose != "idle" && pose != "walk" && pose != "crouch_idle") return pose;
+            switch (Doing)
+            {
+                case "grab_hold": return Had(_doingFor < 0.5f ? "grab" : "grab_hold", pose);
+                case "held": case "shove": return Had(Doing, pose);
+                case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
+            }
+            return pose == "idle" && (flags & RobberFlags.Filming) != 0 ? Had("take_photo", pose) : pose;
+        }
+
+        string Had(string pose, string otherwise) => _poses.ContainsKey(pose) ? pose : otherwise;
+
+        static string UsualPose(RobberFlags flags, float speed, float height)
         {
             bool Is(RobberFlags flag) => (flags & flag) != 0;
             if (Is(RobberFlags.Dead)) return height < -1 ? "fall" : "shocked";
@@ -322,8 +393,17 @@ namespace WhileYouWereOut.Play
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
             if (_mask) _mask.SetActive((flags & RobberFlags.Masked) != 0);
+            if (_headlamp)
+            {
+                // Nobody sits around at home in a headlamp. It goes up over a mask, so it doesn't cover an eye.
+                bool worn = _burglar || _light.enabled;
+                if (_headlamp.gameObject.activeSelf != worn) _headlamp.gameObject.SetActive(worn);
+                _headlamp.localPosition = new Vector3(0, (flags & RobberFlags.Masked) != 0 ? 0.165f : LampHeight, (flags & RobberFlags.Masked) != 0 ? 0.02f : 0.01f);
+            }
             if (_camera) _camera.SetActive((flags & RobberFlags.Filming) != 0);
-            bool free = !EmptyHanded && (flags & RobberFlags.Carrying) == 0, other = false;
+            _doingFor = Doing == _did ? _doingFor + time : 0;
+            _did = Doing;
+            bool free = !EmptyHanded && Doing == null && (flags & RobberFlags.Carrying) == 0, other = false;
             foreach (var tool in _tools)
             {
                 bool held = free && (flags & tool.Key) != 0;
@@ -336,6 +416,7 @@ namespace WhileYouWereOut.Play
             if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
+            if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
             Advance(time, jumped ? 0 : moved, jumped);
         }
 
@@ -365,6 +446,9 @@ namespace WhileYouWereOut.Play
                 _mixer.SetInputWeight(input++, total > 0 ? pose.Weight / total : pose == _pose ? 1 : 0);
             }
             _graph.Evaluate();
+            // Held between both hands, tipped up toward them.
+            if (_controller && _controller.activeSelf)
+                _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));
             if (_headlamp && _light) _light.transform.position = _headlamp.position + _light.transform.forward * 0.17f;
         }
     }

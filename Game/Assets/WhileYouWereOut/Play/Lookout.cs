@@ -78,17 +78,16 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             if (Done || Time.timeScale == 0) return;
-            var keys = Keyboard.current;
-            bool Hit(Key key) => Pressed == key || keys != null && keys[key].wasPressedThisFrame;
-            if (Mouse.current != null && Pressed == null && Cursor.lockState == CursorLockMode.Locked)
+            bool Hit(Key key, Act act) => Pressed == key || Keys.Down(act);
+            if (Pressed == null && Cursor.lockState == CursorLockMode.Locked)
             {
-                var turn = Mouse.current.delta.ReadValue() * 0.1f;
+                var turn = Keys.Look;
                 _yaw = Mathf.Clamp(_yaw + turn.x, -MostTurn, MostTurn);
                 _pitch = Mathf.Clamp(_pitch - turn.y, -50, 70);
             }
-            if (Hit(Key.R) && !IsPeephole && _who.CoveringName(_opening) != null) _who.TurnBlinds(_opening);
-            else if (Hit(Key.Q) && _home != null) TurnOnSprinklers();
-            else if (Hit(Key.E)) Done = true;
+            if (Hit(Key.R, Act.Other) && !IsPeephole && _who.CoveringName(_opening) != null) _who.TurnBlinds(_opening);
+            else if (Hit(Key.Q, Act.Drone) && _home != null) TurnOnSprinklers();
+            else if (Hit(Key.E, Act.Use)) Done = true;
             Pressed = null;
 
             var at = _at + _out * (IsPeephole ? 0.1f : _who.IsCovered(_opening) ? -BehindBlinds : -BehindGlass);
@@ -156,8 +155,8 @@ namespace WhileYouWereOut.Play
             }
             if (_sorry != null && Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 610, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             int rest = Mathf.CeilToInt(_dryUntil - Time.unscaledTime);
-            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : "Q  Sprinklers";
-            Gui.Text(new Rect(0, 672, w, 26), (IsPeephole || _who.CoveringName(_opening) is not string hung ? "" : $"R  {(_who.IsCovered(_opening) ? "Open" : "Shut")} the {hung}      ") + (_home == null ? "" : water + "      ") + "E  Step back", 17, Gui.Ink, TextAnchor.MiddleCenter, true);
+            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : Keys.Name(Act.Drone) + "  Sprinklers";
+            Gui.Text(new Rect(0, 672, w, 26), (IsPeephole || _who.CoveringName(_opening) is not string hung ? "" : $"{Keys.Name(Act.Other)}  {(_who.IsCovered(_opening) ? "Open" : "Shut")} the {hung}      ") + (_home == null ? "" : water + "      ") + Keys.Name(Act.Use) + "  Step back", 17, Gui.Ink, TextAnchor.MiddleCenter, true);
         }
     }
 }
