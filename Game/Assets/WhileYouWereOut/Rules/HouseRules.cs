@@ -28,6 +28,9 @@ namespace WhileYouWereOut.Rules
             return problems;
         }
 
+        /// <summary>True if there's a camera with nothing to run it. The one by the front door has its own power.</summary>
+        public static bool CamerasAreDead(HouseLayout house) => house.Cameras.Any(c => c.Smashable) && house.Gears.All(g => g.Kind != GearKind.Breaker);
+
         static string Count(int n, string thing) => n == 1 ? "1 " + thing : $"{n} {thing}s";
 
         /// <summary>Everything in the house that needs electricity, by name.</summary>
@@ -99,6 +102,7 @@ namespace WhileYouWereOut.Rules
 
             var breakers = house.Gears.Where(g => g.Kind == GearKind.Breaker).ToList();
             if (breakers.Count > 1) return $"This house has {breakers.Count} breaker boxes, and it can only have one. The second is at {Place(breakers[1].Mount)}.{bug}";
+            if (CamerasAreDead(house)) return "Cameras run off a breaker box, and this house hasn't got one. Pick Breaker box under Wiring and click an inside wall, or take the cameras out.";
             foreach (var g in house.Gears)
                 if (g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait) return $"The timer at {Place(g.Mount)} is set to {g.Seconds} seconds. It has to be from 1 to {Gear.LongestWait}.{bug}";
             if (Repeat(house.Wires.Select(w => (w.From, w.To)).ToList()) is int wire && wire >= 0) return Twice("wires", house.Wires[wire].From.Tile.Center);

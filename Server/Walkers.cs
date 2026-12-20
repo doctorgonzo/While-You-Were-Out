@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Server;
@@ -11,10 +12,10 @@ public sealed class Walkers(Accounts accounts)
 {
     public const string OnFoot = "foot", Driving = "van", Indoors = "in", AtHome = "home"; // indoors is robbing a house, when only the van can be seen. At home they can be seen through the windows
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
-    const float FarthestSeen = 130, Plot = 22; // meters, and how much of the road one lot takes up
+    const float FarthestSeen = 130, FarthestPhoto = 12; // meters, and the last is from the edge of their plot
 
     /// <summary>
-    /// X is measured from the west end of the street, which stays put when the street grows. Time is the sender's own clock.
+    /// X is how far along the street, and Z is how far to the left of the middle. Yaw is by the compass. Time is the sender's own clock.
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
@@ -22,7 +23,12 @@ public sealed class Walkers(Accounts accounts)
     {
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
-            (!Drone || Math.Abs(DroneX - X) < 100 && Math.Abs(DroneY) < 40 && Math.Abs(DroneZ) < 100 && float.IsFinite(DroneYaw));
+            (!Drone || Math.Abs(DroneX) < 1e6f && Math.Abs(DroneZ) < 100 && Vector2.Distance(DroneAt, At) < 100 && Math.Abs(DroneY) < 40 && float.IsFinite(DroneYaw));
+
+        // On the map. The road bends, so this is the only way to say how far apart two things are.
+        public Vector2 At => Road.At(X, Z);
+        public Vector2 VanAt => Road.At(VanX, VanZ);
+        public Vector2 DroneAt => Road.At(DroneX, DroneZ);
     }
 
     sealed class Person
@@ -89,14 +95,14 @@ public sealed class Walkers(Accounts accounts)
             if (isNew || now > me.NextLine) me.NextLine = now.AddSeconds(5);
         }
 
-        float x = HomeLot(who.Id) is { } home ? (home / 2 + 0.5f) * Plot : me.At!.How == OnFoot ? me.At.X : me.At.VanX;
+        var here = HomeLot(who.Id) is { } home ? Road.Lot(home).at : me.At!.How == OnFoot ? me.At.At : me.At.VanAt;
         var others = new List<object>();
         foreach (var (id, person) in _people)
         {
             if (id == who.Id || person.At is not { } at) continue;
             bool quiet = now - person.Heard > GoneAfter;
             if (quiet && !IsBusy(id)) continue;
-            if (Math.Min(Math.Abs((at.How == OnFoot ? at.X : at.VanX) - x), Math.Abs(at.VanX - x)) > FarthestSeen) continue;
+            if (Math.Min(Vector2.Distance(at.How is OnFoot or AtHome ? at.At : at.VanAt, here), Vector2.Distance(at.VanAt, here)) > FarthestSeen) continue;
             others.Add(new
             {
                 key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
@@ -127,8 +133,13 @@ public sealed class Walkers(Accounts accounts)
     /// <summary>Out of the van, with them or their drone somewhere a photo of this lot could be taken from.</summary>
     public bool IsOnFootBy(long account, int lot)
     {
-        bool By(float x) => x > lot / 2 * Plot - 12 && x < (lot / 2 + 1) * Plot + 12;
-        return _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter && By(at.Drone ? at.DroneX : at.X);
+        bool By(Vector2 at)
+        {
+            var p = Road.InLot(lot, at.X, at.Y);
+            const float near = -HouseLayout.Yard - FarthestPhoto, far = HouseLayout.LotSize + HouseLayout.Yard + FarthestPhoto, acrossTheRoad = -Road.ToLot - Road.Back;
+            return p.X > near && p.X < far && p.Y > acrossTheRoad && p.Y < far;
+        }
+        return _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter && By(at.Drone ? at.DroneAt : at.At);
     }
 
     /// <summary>Their camera's no use until it dries out. A little early, because their game heard about the water late.</summary>
@@ -155,6 +166,6 @@ public sealed class Walkers(Accounts accounts)
     static int NearestLot(Spot at)
     {
         var (x, z) = at.How == OnFoot ? (at.X, at.Z) : (at.VanX, at.VanZ);
-        return Math.Max(0, (int)(x / Plot)) * 2 + (z > 0 ? 0 : 1);
+        return Road.NearestHouse(x) * 2 + (z > 0 ? 0 : 1);
     }
 }

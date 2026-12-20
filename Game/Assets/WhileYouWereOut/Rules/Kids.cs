@@ -20,7 +20,7 @@ namespace WhileYouWereOut.Rules
     {
         const int Slot = 240; // seconds. At most one bunch of them sets out in each
         const double Chance = 0.7;
-        const float Strolling = 1.05f, Running = 2.6f, Sidewalk = 4.75f, Beyond = 42, Earliest = 8, Latest = 18; // the last two are hours
+        const float Strolling = 1.05f, Running = 2.6f, Sidewalk = 4.75f, Earliest = 8, Latest = 18; // the last two are hours
 
         readonly int _perSide;
         readonly Dictionary<long, List<(Kid kid, Route route, float starts)>> _bunches = new Dictionary<long, List<(Kid, Route, float)>>();
@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Rules
             }
             double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
             long slot = (long)Math.Floor(now / Slot);
-            int back = 2 + (int)((_perSide * Front.Plot + 2 * Beyond) * 3 / Slot);
+            int back = 2 + (int)((Road.NorthEnd(_perSide) - Road.WestEnd + 2 * Road.OutOfSight) * 3 / Slot);
             for (long s = slot - back; s <= slot; s++)
             {
                 if (!_bunches.TryGetValue(s, out var bunch))
@@ -61,7 +61,8 @@ namespace WhileYouWereOut.Rules
                 if (into < 0 || into >= route.Lasts) continue;
                 var now = route.At(into);
                 var kid = who;
-                (kid.X, kid.Z, kid.Yaw, kid.Speed) = (now.At.X, now.At.Y, now.Yaw, now.Speed);
+                var at = Road.At(now.At.X, now.At.Y);
+                (kid.X, kid.Z, kid.Yaw, kid.Speed) = (at.X, at.Y, Road.Turned(now.At.X, now.Yaw), now.Speed);
                 yield return kid;
             }
         }
@@ -82,8 +83,8 @@ namespace WhileYouWereOut.Rules
             var luck = new Luck(slot, 4);
             int many = 1 + luck.Next(3);
             bool fromEast = luck.Next() < 0.5;
-            float z = luck.Next() < 0.5 ? Sidewalk : -Sidewalk, length = _perSide * Front.Plot, starts = luck.Next(0, Slot);
-            float from = fromEast ? length + Beyond : -StorageLot.Length - Beyond;
+            float z = luck.Next() < 0.5 ? Sidewalk : -Sidewalk, length = Road.Length(_perSide), starts = luck.Next(0, Slot);
+            float east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight, from = fromEast ? east : west;
             // Where the bunch stops, how long for, and whether they race there.
             var stops = new List<(float x, float seconds, bool race)>();
             int most = 3 + luck.Next(4);
@@ -100,7 +101,7 @@ namespace WhileYouWereOut.Rules
                 var route = new Route(new Vector2(from + (fromEast ? 1 : -1) * i * 0.8f, z + spot.Y));
                 foreach (var (x, seconds, race) in stops)
                     route.Go(new Vector2(x, z) + spot, (race ? Running : Strolling) * quick).Stay(seconds + luck.Next(0, 1.5f), many == 1 ? z > 0 ? 180 : 0 : Route.YawOf(-spot));
-                route.Go(new Vector2(leavesEast ? length + Beyond : -StorageLot.Length - Beyond, z + spot.Y), Strolling * quick);
+                route.Go(new Vector2(leavesEast ? east : west, z + spot.Y), Strolling * quick);
                 bunch.Add((new Kid { Id = (int)(slot & 0xFFFFFFF) * 4 + i, Skin = skin < 5 ? $"kid_boy_0{skin + 1}" : $"kid_girl_0{skin - 4}" }, route, starts));
             }
             return bunch;

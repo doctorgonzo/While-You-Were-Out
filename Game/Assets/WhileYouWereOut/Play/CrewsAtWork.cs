@@ -30,7 +30,12 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>True if a parked truck is here.</summary>
-        public bool IsInTheWay(Vector3 p) => _jobs.Any(j => j.Solid.enabled && Mathf.Abs(p.x - j.Truck.localPosition.x) < j.Half + 0.1f && Mathf.Abs(p.z - j.Truck.localPosition.z) < j.Side + 0.1f);
+        public bool IsInTheWay(Vector3 p) => _jobs.Any(j =>
+        {
+            if (!j.Solid.enabled) return false;
+            var off = j.Root.InverseTransformPoint(p) - j.Truck.localPosition;
+            return Mathf.Abs(off.x) < j.Half + 0.1f && Mathf.Abs(off.z) < j.Side + 0.1f;
+        });
 
         /// <summary>Moves everyone on to where they are at this time. You're whoever is out on the street, or null.</summary>
         public void Run(DateTime town, StreetPlayer you, float dt)
@@ -79,8 +84,10 @@ namespace WhileYouWereOut.Play
             public float Starts; // seconds after they've parked
         }
 
+        /// <summary>Everything about one is measured from where it stopped, as if the street went on straight from there. Only driving has to know that it doesn't.</summary>
         sealed class Job
         {
+            public float Along; // the street, to where the rest is measured from
             public int Id, Spot;
             public Transform Root, Truck, Turntable, Arm, Bucket;
             public GameObject Gear;
@@ -97,10 +104,10 @@ namespace WhileYouWereOut.Play
         {
             int along = _street.Lots.Count / 2;
             bool IsCar(int spot) => spot == 2 || spot == (along - 1) * 2 + 1;
-            var spots = Enumerable.Range(0, (along + 1) * 2).Where(s => !IsCar(s));
+            var spots = Enumerable.Range(0, along * 2).Where(s => !IsCar(s));
             return (company switch
             {
-                Crews.Electric => spots.Where(s => s % 2 == 0), // the poles are on the north side
+                Crews.Electric => spots.Where(s => s % 2 == 0), // the poles are on the outside
                 Crews.Telephone => spots.Where(s => s % 2 == 0 || s == 1), // or the phone booth's broken again
                 Crews.Sewer => spots.Where(s => s % 2 == 0 && s / 2 % 2 == 1), // just behind a manhole
                 _ => spots,
@@ -128,18 +135,19 @@ namespace WhileYouWereOut.Play
             // People drive on the right.
             bool north = spot % 2 == 0, booth = visit.Company == Crews.Telephone && !north;
             var job = new Job { Id = visit.Id, Spot = spot, Half = half, Side = side, Ahead = north ? Vector3.left : Vector3.right, Curb = north ? Vector3.forward : Vector3.back };
-            var gap = new Vector3(-_street.HalfLength + spot / 2 * Neighborhood.Plot, Ground, 0);
-            if (booth) gap.x = _street.Payphone.localPosition.x;
+            var gap = new Vector3(0, Ground, 0);
+            job.Along = booth ? Neighborhood.PayphoneAt : Road.PlotStart(spot / 2);
             job.Parked = gap + job.Curb * (Neighborhood.RoadHalf - side - 0.12f) + job.Ahead * (visit.Company == Crews.Electric ? 1.6f : visit.Company == Crews.Sewer ? -0.6f : 0);
             job.Door = job.Parked + job.Ahead * (half - 1) + job.Curb * (side + 0.35f);
-            float end = _street.HalfLength + 45, westEnd = _street.West - 45;
-            job.Comes = Mathf.Abs((north ? end : westEnd) - job.Parked.x);
-            job.Goes = Mathf.Abs((north ? westEnd : end) - job.Parked.x);
+            float stops = job.Along + job.Parked.x, end = _street.End + Road.OutOfSight, westEnd = Road.WestEnd - Road.OutOfSight;
+            job.Comes = Mathf.Abs((north ? end : westEnd) - stops);
+            job.Goes = Mathf.Abs((north ? westEnd : end) - stops);
             job.Arrives = Takes(job.Comes);
             job.Leaves = visit.Lasts - Takes(job.Goes);
 
             job.Root = new GameObject("Crew from " + visit.Company).transform;
             job.Root.SetParent(transform, false);
+            job.Root.SetLocalPositionAndRotation(Neighborhood.OnStreet(job.Along, 0, 0), Quaternion.Euler(0, Road.YawAt(job.Along) - 90, 0));
             job.Truck = new GameObject("Truck").transform;
             job.Truck.SetParent(job.Root, false);
             var copy = HouseView.AddModel(HouseView.Model(model), job.Truck, Vector3.zero, Color.white);
@@ -251,7 +259,8 @@ namespace WhileYouWereOut.Play
             {
                 var at = job.Parked + job.Ahead * forward;
                 at.z = Mathf.Lerp(job.Parked.z, job.Curb.z * 0.6f, Mathf.SmoothStep(0, 1, Mathf.Abs(forward) / 14));
-                return at;
+                var bent = Neighborhood.OnStreet(job.Along + at.x, at.y, at.z) - job.Root.localPosition;
+                return Quaternion.Inverse(job.Root.localRotation) * bent;
             }
             job.Truck.SetLocalPositionAndRotation(Along(away), Quaternion.LookRotation(Along(away + 0.5f) - Along(away - 0.5f)));
             job.Engine.volume = Mathf.MoveTowards(job.Engine.volume, (coming || going ? 1.4f : 0.5f) * Sounds.Level("van_idle"), dt);
@@ -266,7 +275,11 @@ namespace WhileYouWereOut.Play
 
         static bool Touches(Job job, StreetPlayer you)
         {
-            bool Near(Vector3 p, float margin) => Mathf.Abs(p.x - job.Parked.x) < job.Half + margin && Mathf.Abs(p.z - job.Parked.z) < job.Side + margin;
+            bool Near(Vector3 p, float margin)
+            {
+                var off = job.Root.InverseTransformPoint(p) - job.Parked;
+                return Mathf.Abs(off.x) < job.Half + margin && Mathf.Abs(off.z) < job.Side + margin;
+            }
             return Near(you.Feet, 0.6f) || Near(you.VanAt, 2.2f);
         }
 
@@ -292,14 +305,14 @@ namespace WhileYouWereOut.Play
             }
             if (job.Bucket && worker == job.Workers[0] && parked > InBucket && left > OutOfBucket)
             {
-                at = transform.InverseTransformPoint(job.Bucket.position) + Vector3.up * 0.08f;
+                at = job.Root.InverseTransformPoint(job.Bucket.position) + Vector3.up * 0.08f;
                 yaw = YawOf(job.Curb);
                 stop = new Stop(at, at + job.Curb, 0, doing: parked > Up && left > Down ? "fly_drone" : null);
             }
             bool carrying = !back && loaded;
             if (worker.Bag.activeSelf != carrying) worker.Bag.SetActive(carrying);
             worker.Body.Doing = stop?.Doing;
-            worker.Body.Show(new EntityState { Position = transform.TransformPoint(at).ToRules(), Yaw = yaw + _street.Turn, State = (int)(carrying ? RobberFlags.Carrying : stop?.Flags ?? 0) }, dt);
+            worker.Body.Show(new EntityState { Position = job.Root.TransformPoint(at).ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)(carrying ? RobberFlags.Carrying : stop?.Flags ?? 0) }, dt);
         }
 
         static float YawOf(Vector3 way) => Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;

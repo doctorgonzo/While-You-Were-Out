@@ -28,7 +28,8 @@
   there, over the phone. Other people can see you go in.
 - Your tools live there too. Before a job, you pick what goes on your belt. What stays on the bench is safe, and
   what's on the belt goes to the homeowner if you die. The crowbar is free and always with you.
-- Nothing stops second accounts for now. That gets settled before strangers arrive (0.8).
+- Robbing your own second account doesn't pay. For a new player's first three days, their starting cash and everything they buy is insured: a
+  burglar gets nothing for it, and the owner gets it back. What they've earned or stolen is fair game. Somebody who waits it out can still do it.
 - Tapes show only what your cameras saw. Two things make sure you always learn something:
   - Every house has one free camera on the front door that can't be smashed.
   - The alarm panel keeps a plain log of what happened and when, such as "2:14 AM, pit triggered".

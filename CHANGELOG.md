@@ -3,6 +3,21 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.10: Four blocks
+
+- The street is four blocks long from the start: 24 houses and 8 shops, even if you're the only one on it. Any lot nobody has moved into has a
+  house of ours on it, to rob.
+- Larceny Lane isn't one long straight road any more. It goes around a square with a block on each side, and crosses itself on the way out. The middle's
+  got trees, a path and a basketball court, and you can get to everybody's back fence from it.
+- Seven new houses of ours, from a student rental with hardly anything in it to a bunker. One's a five-story McMansion with the vault at the very
+  top, and a great deal in the way. No two houses of ours on the four blocks are the same.
+- Garden gnomes and plastic flamingos, for your own yard. They're under Decor when you're building.
+- A camera needs a breaker box in the house before you can put it up, and the box can't come out while there are cameras. Four of the ready-made
+  houses had cameras and no box. They've each got one now, so you can cut the power there too.
+- New players are insured for their first three days. A burglar gets nothing for their starting cash or anything they've bought, and it all goes
+  back. Wages and stolen goods aren't covered. The street tells you who's just moved in. Nobody who's already playing is insured.
+- Every release gets tested first, in about half a minute. If anything fails, it doesn't go out.
+
 ## 0.7.9: Just in case
 
 - If the game breaks, it tells us what broke, so you don't have to. It sends where in the code it happened and what sort of PC you have, and

@@ -175,7 +175,7 @@ public sealed class Robberies : BackgroundService
             bool home = row != null && IsIn(row.Account, lot);
             if (undercover && !home) return No("Nobody's answering the door. You'd just be breaking in.");
             if (home && !(undercover && row!.Shop == null && _money.HasDisguise(who.Id))) return No(row!.Shop == null ? SomeonesHome : "The owner's in there.");
-            if (undercover && TownClock.HourAt(DateTime.UtcNow) is < BreakIn.CallsFrom or >= BreakIn.CallsUntil) return No("Nobody reads a meter at this hour. Try between 8 AM and 6 PM.");
+            if (undercover && Town.Hour is < BreakIn.CallsFrom or >= BreakIn.CallsUntil) return No("Nobody reads a meter at this hour. Try between 8 AM and 6 PM.");
             if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (undercover && !_walkers.IsUpAndAbout(row!.Account)) return No("Nobody's coming to the door.");
@@ -200,7 +200,7 @@ public sealed class Robberies : BackgroundService
     IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false)
     {
         shop ??= owner != null ? owner.Shop : Business.On(lot);
-        float hour = TownClock.HourAt(DateTime.UtcNow);
+        float hour = Town.Hour;
         var layout = HouseFile.Read(house);
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
@@ -218,7 +218,7 @@ public sealed class Robberies : BackgroundService
         job.Referee.Job.StartedAt = job.Started;
         if (company != null) job.Referee.Job.GoUndercover(company);
         int perSide = _houses.PerSide();
-        if (!proving) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide));
+        if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide));
         var loot = job.Referee.Job.House.Loot;
         if (owner is { Shop: null }) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
         foreach (var (item, victim) in job.Whose) item.Yours = victim == who.Id;
@@ -226,7 +226,7 @@ public sealed class Robberies : BackgroundService
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
             : $"lot {lot} ► {job.RobberName} is breaking into {(shop != null ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(company != null ? $". THEY SAID THEY'RE FROM THE {company.ToUpperInvariant()} COMPANY, AND SOMEBODY'S HOME" : disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = shop != null ? shop.ClerkOn(lot) : Outfits.AtHome(owner == null || owner.Shop != null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
-        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
+        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, insured = owner != null && _money.Insured().Contains(owner.Account), house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -370,6 +370,10 @@ public sealed class Robberies : BackgroundService
             return;
         }
         var stolen = result.Stolen.Where(l => l.Id != Catalog.EmptySlot).ToList();
+        List<LootDef> insured = [];
+        if (stolen.Count > 0 && job.Owner is { } insuredBy)
+            (stolen, insured) = _houses.Insure(insuredBy, job.Shop == null ? Houses.Which.House : job.Shop.Opened ? Houses.Which.Opened : Houses.Which.Bought, stolen, job.Whose.Keys);
+        if (insured.Count > 0) Terminal.Say("HEIST", $"lot {job.Lot}  ${insured.Sum(l => l.Value)} of that was a new player's, so it's insured and goes back");
         Terminal.Say("HEIST", result.Outcome == Outcome.Busted ? $"lot {job.Lot} ◄ {job.RobberName} GOT BUSTED. Everything goes back ({took})"
             : result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. Everything goes back ({took})"
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
@@ -377,7 +381,7 @@ public sealed class Robberies : BackgroundService
         if (theirDoing) _casings.UseUp(job.Robber, job.Lot);
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Busted) _money.Bust(job.Robber, job.RobberName, result.Tools);
-        else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen);
+        else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
         else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
         else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);
@@ -419,7 +423,7 @@ public sealed class Robberies : BackgroundService
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
-            ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}"))), ("$tapes", tapes), ("$reports", reports),
+            ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
     }
 
@@ -601,7 +605,7 @@ public sealed class Robberies : BackgroundService
                 // Once a minute, so a quiet window still shows it's alive.
                 if (tick % 12 == 0)
                     Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  requests {Terminal.TakeAsked()}  " +
-                        $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}", Shade.Chatter);
+                        $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(Town.Hour)}", Shade.Chatter);
                 foreach (var job in _jobs.Values)
                 {
                     if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);

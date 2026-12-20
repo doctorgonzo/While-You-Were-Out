@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything that has to hold before a release goes out. test.ps1 at the top of the repository runs it, and so does every release. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>WhileYouWereOut.Tests</RootNamespace>
+    <AssemblyName>WhileYouWereOut.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The ones Unity's own test window has too. -->
+    <Compile Include="../Game/Assets/WhileYouWereOut/Tests/Rules/*.cs" LinkBase="FromUnity" />
+    <ProjectReference Include="../Rules/Rules.csproj" />
+    <!-- The real program, started for real. Nothing in here reaches inside it. -->
+    <ProjectReference Include="../Server/Server.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="NUnit" Version="3.14.*" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.*" />
+  </ItemGroup>
+</Project>

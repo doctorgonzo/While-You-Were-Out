@@ -1,0 +1,407 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using NUnit.Framework;
+using WhileYouWereOut.Rules;
+
+[assembly: Parallelizable(ParallelScope.All)]
+[assembly: FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[assembly: LevelOfParallelism(8)]
+
+namespace WhileYouWereOut.Tests;
+
+/// <summary>Players against the real server. Each test has one to itself.</summary>
+public sealed class ServerTests
+{
+    static readonly string House = HouseFile.Write(Dark(DemoHouse.Create()));
+    static readonly int FrontDoor = DoorsOf(DemoHouse.Create()).FindIndex(d => d == EdgeKind.FrontDoor);
+    static readonly int Jewelry = DemoHouse.Create().Loot.FindIndex(l => l.Id == "jewelry_box");
+
+    static HouseLayout Dark(HouseLayout house)
+    {
+        house.Proved = true;
+        return house;
+    }
+
+    static List<EdgeKind> DoorsOf(HouseLayout house) => house.Edges.Where(e => e.IsDoor).Select(e => e.Kind).ToList();
+
+    static void WalkIn(Body burglar)
+    {
+        Assert.That(burglar.Walk(8.5f, -4.5f) && burglar.Walk(8.5f, 1.8f));
+        burglar.Send($"door {FrontDoor}");
+        Assert.That(burglar.Walk(9.4f, 4) && burglar.Walk(9.4f, 5.5f), "couldn't get in by the front door");
+    }
+
+    static void StealJewelry(Body burglar)
+    {
+        Assert.That(burglar.Walk(10.7f, 5.5f));
+        burglar.Stay(0.3f);
+        burglar.Send($"take {Jewelry}");
+        burglar.Stay(0.3f);
+    }
+
+    static void GetAway(Body burglar)
+    {
+        foreach (var (x, z) in new[] { (10.7f, 5.5f), (9.4f, 5.5f), (9.4f, 4f), (8.5f, 2.2f), (8.5f, 1.2f), (8.5f, -4.5f), (5f, -4.5f), (5f, -3.5f) })
+            for (int tries = 0; tries < 3 && !burglar.Walk(x, z); tries++) { }
+        Assert.That(burglar.Send("drive"), Has.Some.StartsWith("over Escaped"), "didn't get away");
+    }
+
+    [Test]
+    public void SomebodyNewStartsWithCashAndAnEmptyLot()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Maria");
+        var money = player.Need("GET", "/money");
+        Assert.That(money.GetProperty("vault").GetInt32() + money.GetProperty("bank").GetInt32(), Is.EqualTo(Shop.StartingCash));
+        Assert.That(player.Need("GET", "/house").GetProperty("house").GetString() ?? "", Is.Empty);
+        Assert.That(player.Ask("POST", "/session/key", new { key = player.Key }).status, Is.EqualTo(200), "the same key gets back in without a name");
+        Assert.That(server.Sql("SELECT COUNT(*) FROM accounts")[0][0], Is.EqualTo(1));
+    }
+
+    [Test]
+    public void NothingWorksWithoutSigningIn()
+    {
+        using var server = new TestServer();
+        foreach (var (method, path) in new[]
+        {
+            ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/hospital"),
+            ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
+            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"),
+        })
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), server.Address + path);
+            if (method != "GET") request.Content = new StringContent("{\"how\":\"foot\",\"number\":1,\"text\":\"\"}", System.Text.Encoding.UTF8, "application/json");
+            using var reply = server.Http.Send(request);
+            // What's only for whoever runs the server doesn't admit to being there.
+            Assert.That((int)reply.StatusCode, path.StartsWith("/operator") ? Is.EqualTo(404) : method == "GET" ? Is.EqualTo(401) : Is.AnyOf(400, 401), $"{method} {path}");
+        }
+    }
+
+    [Test]
+    public void OnlyWhoeverRunsItSeesNames()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it"); // the first one in from this PC
+        var (one, two) = (server.Join("Secretname"), server.Join("Two"));
+        two.IsAt("foot");
+        one.IsAt("foot");
+        Assert.That(two.Ask("GET", "/street").text, Does.Not.Contain("Secretname"));
+        Assert.That(two.Ask("POST", "/street/here", new { how = "foot", time = 1.0 }).text, Does.Contain("outfit").And.Not.Contain("Secretname"));
+        Assert.That(two.Ask("GET", "/operator/live").status, Is.Not.EqualTo(200));
+        Assert.That(two.Ask("GET", "/watch").status, Is.Not.EqualTo(200));
+    }
+
+    [Test]
+    public void AHouseIsPaidForAndTheServerDoesTheSums()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Builder");
+        var house = new HouseLayout();
+        for (int x = 4; x < 8; x++)
+            for (int z = 4; z < 8; z++) house.Floors.Add(new Tile(x, z));
+        for (int i = 4; i < 8; i++)
+        {
+            house.Edges.Add(new Edge(i, 4, true, i == 5 ? EdgeKind.FrontDoor : EdgeKind.Wall));
+            house.Edges.Add(new Edge(i, 8, true, EdgeKind.Wall));
+            house.Edges.Add(new Edge(4, i, false, EdgeKind.Wall));
+            house.Edges.Add(new Edge(8, i, false, EdgeKind.Wall));
+        }
+        int bill = Shop.Count(house).Sum(t => Shop.PriceOf(t.Key) * t.Value), cash = player.Need("GET", "/money").GetProperty("vault").GetInt32();
+        Assert.That(bill, Is.GreaterThan(0));
+        house.Proved = true; // saying so isn't enough
+        var saved = player.Need("PUT", "/house", new { house = HouseFile.Write(house), robbed = 0 });
+        Assert.That(saved.GetProperty("proved").GetBoolean(), Is.False);
+        Assert.That(player.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.EqualTo(cash - bill));
+        Assert.That(player.Ask("PUT", "/house", new { house = "rubbish", robbed = 0 }).status, Is.EqualTo(400));
+        for (int i = 0; i < 40; i++) Catalog.Find("tv_crt").Place(house, new System.Numerics.Vector3(6, 0, 6), 0);
+        Assert.That(player.Ask("PUT", "/house", new { house = HouseFile.Write(house), robbed = 0 }).status, Is.EqualTo(400));
+        Assert.That(player.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.EqualTo(cash - bill), "nothing was charged for what was turned down");
+    }
+
+    [Test]
+    public void ARobberyMovesTheLootAndTheOwnerGetsATapeWithNoNameOnIt()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Secretname"));
+        owner.MoveIn(House);
+        var burglar = robber.Rob(owner);
+        Assert.That(owner.Ask("PUT", "/house", new { house = House, robbed = 0 }).status, Is.EqualTo(409), "nobody builds in a house with a burglar in it");
+        WalkIn(burglar);
+        StealJewelry(burglar);
+        GetAway(burglar);
+        Assert.That(robber.Need("GET", "/money").GetProperty("van").GetString(), Does.Contain("jewelry_box"));
+        Assert.That(owner.Need("GET", "/house").GetProperty("house").GetString(), Does.Not.Contain("jewelry_box"));
+        var tapes = owner.Need("GET", "/tapes").GetProperty("tapes");
+        Assert.That(tapes.GetArrayLength(), Is.EqualTo(1));
+        long id = tapes[0].GetProperty("id").GetInt64();
+        Assert.That(owner.Ask("GET", $"/tapes/{id}").text, Does.Contain("Escaped").And.Not.Contain("Secretname").And.Not.Contain("\"robber\""));
+        Assert.That(robber.Ask("GET", $"/tapes/{id}").status, Is.Not.EqualTo(200), "and it's nobody else's tape");
+    }
+
+    /// <summary>One room with a vault and a jewelry box, and nothing in the way.</summary>
+    static HouseLayout Shack(bool jewelry = true)
+    {
+        var house = new HouseLayout { Proved = true };
+        for (int x = 4; x < 11; x++)
+            for (int z = 3; z < 10; z++) house.Floors.Add(new Tile(x, z));
+        for (int i = 0; i < 7; i++)
+        {
+            house.Edges.Add(new Edge(4 + i, 3, true, i == 3 ? EdgeKind.Doorway : EdgeKind.Wall));
+            house.Edges.Add(new Edge(4 + i, 10, true, EdgeKind.Wall));
+            house.Edges.Add(new Edge(4, 3 + i, false, EdgeKind.Wall));
+            house.Edges.Add(new Edge(11, 3 + i, false, EdgeKind.Wall));
+        }
+        Catalog.Find("vault").Place(house, new System.Numerics.Vector3(7.5f, 0, 9.4f), 180);
+        if (jewelry) Catalog.Find("jewelry_box").Place(house, new System.Numerics.Vector3(9.5f, 0, 7.5f), 0);
+        return house;
+    }
+
+    static void TakeItAll(Player robber, Player owner)
+    {
+        var inside = HouseFile.Read(HouseFile.Write(Shack()));
+        inside.Settle();
+        var burglar = robber.Rob(owner);
+        Assert.That(burglar.Walk(7.5f, -4.5f) && burglar.Walk(7.5f, 7.5f), "couldn't get in");
+        burglar.Stay(3.5f, 0);
+        burglar.Send($"take {inside.Loot.FindIndex(l => l.InVault)}");
+        Assert.That(burglar.Walk(8.6f, 7.3f));
+        burglar.Stay(1, 90);
+        burglar.Send($"take {inside.Loot.FindIndex(l => l.Id == "jewelry_box")}");
+        burglar.Stay(0.3f);
+        Assert.That(burglar.Walk(7.5f, 7.3f) && burglar.Walk(7.5f, -4.5f) && burglar.Walk(5, -4.5f) && burglar.Walk(5, -3.5f));
+        Assert.That(burglar.Send("drive"), Has.Some.StartsWith("over Escaped"));
+    }
+
+    static (int cash, string van) HasNow(Player player)
+    {
+        var money = player.Need("GET", "/money");
+        return (money.GetProperty("vault").GetInt32(), money.GetProperty("van").GetString());
+    }
+
+    [Test]
+    public void ASecondAccountsStartingMoneyIsWorthNothing()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (alt, main, later) = (server.Join("Alt"), server.Join("Main"), server.Join("Later"));
+        alt.MoveIn(HouseFile.Write(Shack()));
+        // They bought the jewelry, and they've earned $300 on top of what they started with.
+        server.Sql("UPDATE money SET bought = 'jewelry_box 1', vault = vault + 300 WHERE account = $0", alt.Id);
+        Assert.That(main.Ask("GET", "/street").text, Does.Contain("\"insured\":true"));
+        TakeItAll(main, alt);
+        Assert.That(HasNow(main), Is.EqualTo((Shop.StartingCash + 300, "")), "only what they'd earned");
+        Assert.That(HasNow(alt).cash, Is.EqualTo(Shop.StartingCash));
+        Assert.That(alt.Need("GET", "/house").GetProperty("house").GetString(), Does.Contain("jewelry_box"), "and they keep the rest");
+        long tape = alt.Need("GET", "/tapes").GetProperty("tapes")[0].GetProperty("id").GetInt64();
+        Assert.That(alt.Ask("GET", $"/tapes/{tape}").text, Does.Contain("(insured)"));
+        Assert.That(main.Ask("GET", "/news").text, Does.Contain("$300").And.Not.Contain("INSURED"));
+
+        // A few days on, it's like anybody else's.
+        server.Sql("UPDATE money SET insured_until = 1 WHERE account = $0", alt.Id);
+        TakeItAll(later, alt);
+        Assert.That(HasNow(later), Is.EqualTo((Shop.StartingCash * 2, "jewelry_box 1")));
+        Assert.That(HasNow(alt).cash, Is.Zero);
+        Assert.That(alt.Need("GET", "/house").GetProperty("house").GetString(), Does.Not.Contain("jewelry_box"));
+    }
+
+    /// <summary>However it's moved about, starting cash is still starting cash.</summary>
+    [Test]
+    public void BuyingAndReturningThingsDoesntMakeNewMoneyOld()
+    {
+        using var server = new TestServer();
+        var alt = server.Join("Alt");
+        int Fresh() => Convert.ToInt32(server.Sql("SELECT fresh FROM money WHERE account = $0", alt.Id)[0][0]);
+        int Save(HouseLayout house) => alt.Need("PUT", "/house", new { house = HouseFile.Write(house), robbed = 0 }).GetProperty("money").GetProperty("vault").GetInt32();
+        Assert.That(Fresh(), Is.EqualTo(Shop.StartingCash));
+        int bare = Save(Shack(false)), full = Save(Shack());
+        Assert.That((bare - full, Fresh()), Is.EqualTo((Shop.PriceOf("jewelry_box"), full)), "starting cash gets spent first");
+        Assert.That((Save(Shack(false)), Fresh()), Is.EqualTo((bare, bare)));
+        alt.Need("POST", "/money", new { what = "deposit", amount = 1000 });
+        alt.Need("POST", "/money", new { what = "withdraw", amount = 900 });
+        Assert.That(Fresh(), Is.EqualTo(bare - 100), "the bank's fee comes out of it");
+    }
+
+    [Test]
+    public void ToolsOnANewPlayerDontGoToTheHomeowner()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (main, alt, old) = (server.Join("Main"), server.Join("Alt"), server.Join("Old"));
+        main.MoveIn(HouseFile.Write(Shack()));
+        string tool = Toolbelt.All[0].Id;
+        server.Sql($"UPDATE money SET belt = '{tool} 1' WHERE account IN ($0, $1)", alt.Id, old.Id);
+        server.Sql("UPDATE money SET insured_until = 0, fresh = 0 WHERE account = $0", old.Id);
+        string Bench() => main.Need("GET", "/money").GetProperty("bench").GetString();
+        foreach (var (who, gets) in new[] { (alt, ""), (old, tool + " 1") })
+        {
+            var job = who.Need("POST", $"/street/{main.Lot}/rob");
+            who.Need("DELETE", "/robbery/" + job.GetProperty("id").GetString()); // walking out counts as dying
+            Assert.That(Bench(), Is.EqualTo(gets));
+        }
+    }
+
+    [Test]
+    public void CheatingGetsPutBack()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Cheat"));
+        owner.MoveIn(House);
+        var burglar = robber.Rob(owner);
+        burglar.Stay(0.3f);
+        burglar.JumpTo(10.7f, 5.5f);
+        Assert.That(burglar.At.Z, Is.LessThan(0), "walked through a wall");
+        burglar.Send($"take {Jewelry}");
+        Assert.That(burglar.Walk(5, -4.5f) && burglar.Walk(5, -3.5f));
+        burglar.Send("drive");
+        Assert.That(robber.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty, "took something from outside");
+        Assert.That(owner.Need("GET", "/house").GetProperty("house").GetString(), Does.Contain("jewelry_box"));
+        Assert.That(robber.Ask("POST", $"/street/{robber.Lot}/rob").status, Is.EqualTo(400), "and nobody robs themselves");
+    }
+
+    [Test]
+    public void SomebodyHomeCantBeRobbedExceptByTheGasMan()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Gas man"));
+        owner.MoveIn(House);
+        owner.Need("POST", "/home", new { home = true });
+        Assert.That(robber.Ask("POST", $"/street/{owner.Lot}/rob").text, Does.Contain(Undercover.SomeonesHome));
+        Assert.That(robber.Ask("POST", $"/street/{owner.Lot}/rob?undercover=true").status, Is.EqualTo(400), "that takes a uniform");
+        server.Sql("UPDATE money SET disguise = 1 WHERE account = $0", robber.Id);
+        owner.IsAt("home");
+        owner.Need("POST", "/home", new { home = true });
+        var burglar = robber.Rob(owner, undercover: true);
+        Assert.That(owner.Need("POST", "/home", new { home = true }).GetProperty("company").GetString(), Is.AnyOf(Outfits.Companies.Cast<object>().ToArray()));
+        owner.Need("POST", "/walkin?x=9.4&y=0&z=8.2&yaw=180");
+        var host = new Body(owner, "/walkin/say", new System.Numerics.Vector3(9.4f, 0, 8.2f));
+        Together(() => WalkIn(burglar), () => host.Stay(5, 180));
+        Together(() => burglar.Stay(1), () =>
+        {
+            host.Walk(9.4f, 6.2f);
+            host.Send("grab");
+        });
+        Assert.That(burglar.Heard, Has.None.StartsWith("grabbed 1"), "they can't lay a hand on the gas man");
+        Together(() => burglar.Walk(10.7f, 5.5f), () => host.Walk(9.9f, 5.5f));
+        Together(() =>
+        {
+            burglar.Send($"take {Jewelry}");
+            burglar.Stay(1.5f);
+        }, () => host.Stay(1.8f, 90));
+        Assert.That(burglar.Heard, Has.Some.StartsWith("made"), "until they've seen what he's up to");
+        Together(() => burglar.Stay(1), () =>
+        {
+            host.Send("grab");
+            host.Stay(0.6f);
+        });
+        Assert.That(burglar.Heard, Has.Some.StartsWith("grabbed 1"));
+        Together(() =>
+        {
+            burglar.Stay(1.4f);
+            burglar.Send("shove");
+            burglar.Stay(0.3f);
+            GetAway(burglar);
+        }, () => host.Stay(4));
+        Assert.That(robber.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty, "being grabbed makes them drop everything");
+        Assert.That(server.Sql("SELECT disguise FROM money WHERE account = $0", robber.Id)[0][0], Is.EqualTo(0), "and the uniform's no good any more");
+    }
+
+    static void Together(params Action[] all) => Task.WaitAll(all.Select(a => Task.Factory.StartNew(a, TaskCreationOptions.LongRunning)).ToArray());
+
+    [Test]
+    public void ABackupPutsBackWhatWasLost()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Owner");
+        player.MoveIn(House);
+        string backups = Path.Combine(server.Folder, "backups");
+        foreach (string early in Directory.GetFiles(backups, "*.db")) File.Delete(early); // those were from before anybody moved in
+        server.Stop();
+        server.Start();
+        for (int i = 0; i < 100 && Directory.GetFiles(backups, "daily-*.db").Length == 0; i++) Thread.Sleep(100);
+        Assert.That(server.Restore("newest"), Is.False, "not while it's running");
+        server.Stop();
+        server.Sql("UPDATE houses SET house = NULL, live = NULL");
+        File.WriteAllBytes(Path.Combine(backups, "daily-2020-01-01.db"), new byte[5000]);
+        Assert.That(server.Restore("newest"), server.Said);
+        server.Start();
+        Assert.That(player.Need("GET", "/house").GetProperty("house").GetString(), Is.EqualTo(House));
+    }
+
+    [Test]
+    public void CrashReportsArriveAndAFloodDoesnt()
+    {
+        using var server = new TestServer();
+        int Report(string what, string version = "0.1.2") => (int)server.Http.PostAsync(server.Address + "/report",
+            new StringContent(JsonSerializer.Serialize(new { from = "game", version, what, where = "A.B ()\nC.D ()", log = "C:\\Users\\Maria\\x" }), System.Text.Encoding.UTF8, "application/json")).Result.StatusCode;
+        Assert.That((Report("Broke at 1"), Report("Broke at 2"), Report("Something else"), Report("x", "../..")), Is.EqualTo((204, 204, 204, 400)));
+        var files = Directory.GetFiles(Path.Combine(server.Folder, "reports"), "*.json");
+        Assert.That(files, Has.Length.EqualTo(2), "the same trouble twice is one file");
+        Assert.That(string.Concat(files.Select(File.ReadAllText)), Does.Not.Contain("Maria").And.Contain("\"Times\": 2"));
+        Assert.That(Enumerable.Range(0, 60).Select(_ => Report("Broke")), Has.Some.EqualTo(429));
+    }
+
+    /// <summary>A database as the first version of the server left it. Every update since has to be able to open it.</summary>
+    [Test]
+    public void TheOldestDatabaseStillOpens()
+    {
+        using var server = new TestServer(path =>
+        {
+            using var old = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+            old.Open();
+            using var command = old.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, subject TEXT NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE (provider, subject));
+                CREATE TABLE sessions (token TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+                CREATE TABLE houses (account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL UNIQUE, house TEXT, live TEXT);
+                INSERT INTO accounts VALUES (1, 'discord', '1', 'First', 0), (2, 'google', '2', 'Neighbor 1234', 0);
+                INSERT INTO houses VALUES (1, 0, NULL, NULL), (2, 1, NULL, NULL);
+                """;
+            command.ExecuteNonQuery();
+        });
+        Assert.That(server.Sql("SELECT name, unnamed FROM accounts ORDER BY id"), Is.EqualTo(new[] { new object[] { "First", 0L }, ["Neighbor 1234", 1L] }));
+        Assert.That(server.Join("New").Lot, Is.Not.AnyOf(0, 1));
+    }
+
+    /// <summary>
+    /// The rehearsal: this version of the server, on a copy of this PC's own database, before it gets the real one. Says
+    /// nothing about who's in it. Anywhere that hasn't got one, there's nothing to do.
+    /// </summary>
+    [Test]
+    public void TheRealDatabaseComesThroughThisUpdate()
+    {
+        string real = Environment.GetEnvironmentVariable("WYWO_REHEARSE");
+        if (string.IsNullOrEmpty(real) || !File.Exists(real)) Assert.Ignore("No database here to rehearse on.");
+        List<object[]> before = null;
+        const string all = "SELECT a.id, a.name, h.lot, h.house, h.live, m.vault, m.bank, m.debt, m.storage, m.van, m.bench, m.belt, m.drone, (SELECT COUNT(*) FROM robberies WHERE owner = a.id) FROM accounts a LEFT JOIN houses h ON h.account = a.id LEFT JOIN money m ON m.account = a.id ORDER BY a.id";
+        using var server = new TestServer(path =>
+        {
+            using (var from = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = real, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
+            using (var to = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+            {
+                from.Open();
+                to.Open();
+                from.BackupDatabase(to);
+                using var command = to.CreateCommand();
+                command.CommandText = all;
+                using var row = command.ExecuteReader();
+                before = [];
+                while (row.Read())
+                {
+                    var cells = new object[row.FieldCount];
+                    row.GetValues(cells);
+                    before.Add(cells);
+                }
+            }
+        });
+        var after = server.Sql(all);
+        Assert.That(after, Has.Count.EqualTo(before.Count));
+        for (int i = 0; i < before.Count; i++)
+            for (int k = 0; k < before[i].Length; k++) Assert.That(Equals(before[i][k], after[i][k]), $"account {i + 1} of {before.Count} came out different in column {k}");
+        foreach (var row in after)
+            foreach (string house in new[] { row[3], row[4] }.OfType<string>()) HouseFile.Read(house);
+        TestContext.Progress.WriteLine($"Rehearsed on the real database: {after.Count} accounts came through the same.");
+    }
+}

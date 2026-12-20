@@ -93,8 +93,8 @@ What the first game never had.
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.
 **Can wait:** more than one street. For now everyone lives on Larceny Lane. The idea for later is a real block,
-then a neighborhood, that grows with the number of people playing: a street holds 8 houses, and when
-they're all taken, a new street opens. Streets meet at real corners you drive around, with no loading
+then a neighborhood, that grows with the number of people playing: a street starts with four blocks of 8 lots,
+with houses of ours on any that nobody has taken, and when they're all taken, a new street opens. Streets meet at real corners you drive around, with no loading
 between them, and you can drive to and rob any house in the whole neighborhood on that server.
 
 ### 0.7: Looks and sounds like a game
@@ -113,7 +113,7 @@ between them, and you can drive to and rob any house in the whole neighborhood o
 
 The first 20 to 50 players. From here, people have houses to lose, so we slow down:
 
-- Automated tests run before each release again, and every change to saved houses gets a rehearsal.
+- Automated tests run before each release again, and every change to saved houses gets a rehearsal. Built: `test.ps1`, and every release runs it.
 - Backups, taken daily and actually restored once to prove it. Built for 0.7.9.
 - Reports of crashes and errors reach us without anyone having to write in. Built for 0.7.9.
 - Tuning from what players really do: which traps kill, what nobody buys, where people quit.
@@ -160,16 +160,15 @@ costs your belt, your loot and a fine. Photos taken from outside buy more time. 
 
 | Before | Question | Options |
 | --- | --- | --- |
-| 0.8 | How do we stop people farming their own second accounts? We trust each other until strangers arrive | **Earn nothing from a house tied to you or too new**, or a phone number check, or rely on the price |
+| 0.8 (decided) | How do we stop people farming their own second accounts? | New money is worth nothing to a burglar for an account's first three days. Built for 0.7.10. Linking accounts, or a daily limit for each victim, if it turns out that isn't enough |
 | 0.6 (decided: the first) | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
 | 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
-| 0.7 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
+| 0.7 (decided) | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans |
 | 1.0 | What's on lots nobody has taken? Until then, houses of ours that can be robbed | Undecided: probably empty lots with For Sale signs |
 | 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
 
-Selling it once also helps against second accounts, but only if every account needs its own copy. A
-Discord or Google sign-in doesn't check that by itself, so the server would have to.
+The price doesn't stop second accounts, since anybody can play for free.
 
 ## What could sink it
 

@@ -10,7 +10,7 @@ using UnityEngine;
 namespace WhileYouWereOut.Editor
 {
     /// <summary>
-    /// Makes the build that players get, signs it, and puts it on this PC's server as the newest version. Their games
+    /// Tests everything, makes the build that players get, signs it, and puts it on this PC's server as the newest version. Their games
     /// find it there the next time they start. It also packs the server itself, for anyone who'd like a street of
     /// their own. release.ps1 at the top of the repository runs this.
     /// </summary>
@@ -124,6 +124,32 @@ namespace WhileYouWereOut.Editor
             return null;
         }
 
+        /// <summary>Runs everything in the Tests folder, which takes about half a minute. Returns what failed, or null.</summary>
+        static string Test()
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet", "test ../Tests -c Check --nologo -v q --logger \"console;verbosity=normal\"")
+            {
+                WorkingDirectory = Path.GetFullPath("."), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            };
+            // It also tries this version on a copy of the real houses.
+            string real = Path.GetFullPath("../Server/data/game.db");
+            if (File.Exists(real)) start.EnvironmentVariables["WYWO_REHEARSE"] = real;
+            try
+            {
+                using var dotnet = System.Diagnostics.Process.Start(start);
+                string said = dotnet.StandardOutput.ReadToEnd();
+                dotnet.WaitForExit();
+                File.WriteAllText("Logs/tests.txt", said);
+                if (dotnet.ExitCode == 0) return null;
+                var failed = said.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("Failed ") || l.Contains("error CS")).Distinct().Take(5).ToList();
+                return (failed.Count > 0 ? string.Join("; ", failed) : "the tests didn't run") + ". All of it is in Game/Logs/tests.txt";
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return "dotnet isn't installed, so the tests can't be run";
+            }
+        }
+
         [MenuItem("While You Were Out/Release to Players")]
         public static void FromMenu() => Debug.Log("Release: " + Build());
 
@@ -154,6 +180,7 @@ namespace WhileYouWereOut.Editor
             if (!System.Version.TryParse(version, out _)) return $"failed: the version, {version}, has to be numbers and dots";
             if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
             if (Sign(version, new string('0', 64), 1) == null) return "failed: the key that signs updates isn't in WhileYouWereOut-secrets, or isn't the one the game checks against";
+            if (Test() is string broken) return "failed: " + broken;
             if (PackServer(version, File.ReadAllText(server).Trim().TrimEnd('/'), out string serverZip) is string trouble) return "failed: " + trouble;
 
             PrototypeSetup.SetUp();

@@ -740,12 +740,12 @@ namespace WhileYouWereOut.Play
             float yaw = _vanYaw + wheel * _speed / TurningCircle * Mathf.Rad2Deg * Mathf.InverseLerp(TopSpeed * 2.2f, 0, Mathf.Abs(_speed)) * dt;
             var at = _van.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * _speed * dt;
             if (OnRoad(at, yaw)) Move(at, yaw);
-            else if (OnRoad(new Vector3(at.x, at.y, _van.position.z), _vanYaw))
+            else if (Scraping(at) is { } along && OnRoad(along, _vanYaw))
             {
                 // Scrape along the kerb.
                 Bump();
                 _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
-                Move(new Vector3(at.x, at.y, _van.position.z), _vanYaw);
+                Move(along, _vanYaw);
             }
             else
             {
@@ -768,15 +768,16 @@ namespace WhileYouWereOut.Play
                 _speed = 0;
                 Sounds.PlayFlat("van_door");
                 _headlights.enabled = false;
-                _yaw = _van.position.z > 0 ? 0 : 180;
-                if (_van.position.z > Neighborhood.RoadHalf)
+                var (far, left) = Road.From(_van.position.x, _van.position.z);
+                _yaw = Road.Turned(far, left > 0 ? 0 : 180);
+                if (left > Neighborhood.RoadHalf)
                 {
                     // In front of the storage units. Out of whichever side is nearer the road.
                     var side = _van.right * (VanHalfWidth + 0.8f);
                     StandAt(_van.position + (side.z > 0 ? -side : side) + Vector3.up * 0.02f);
                     return;
                 }
-                StandAt(new Vector3(_van.position.x, 0, Mathf.Sign(_van.position.z) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+                StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
                 return;
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
@@ -794,16 +795,23 @@ namespace WhileYouWereOut.Play
             _van.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
         }
 
+        /// <summary>The same way along the road, without getting any nearer the curb. Null where that's some other piece of road.</summary>
+        Vector3? Scraping(Vector3 to)
+        {
+            var (_, left) = Road.From(_van.position.x, _van.position.z, out int from);
+            var (along, _) = Road.From(to.x, to.z, out int part);
+            return part == from ? Neighborhood.OnStreet(along, to.y, left) : (Vector3?)null;
+        }
+
         bool OnRoad(Vector3 at, float yaw)
         {
-            float halfLength = _street.HalfLength;
             var turn = Quaternion.Euler(0, yaw, 0);
             for (int i = 0; i < 6; i++)
             {
                 var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
                 if (_street.HitsCar(corner)) return false;
                 if (_street.Storage.IsPaved(corner)) continue;
-                if (Mathf.Abs(corner.z) > Neighborhood.RoadHalf + KerbOverlap || corner.x > halfLength + 10 || corner.x < _street.West - 10) return false;
+                if (!_street.IsRoad(corner, KerbOverlap)) return false;
             }
             return true;
         }

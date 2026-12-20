@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which door is yours, from 1. Not in the order of the houses, so a door doesn't say whose it is.</summary>
         public static int DoorOf(int lot) => (lot * 5 + 3) % Doors + 1;
 
-        /// <summary>X is measured from the west end of the houses, where the server measures from.</summary>
+        /// <summary>X is how far along the street, from where the houses start.</summary>
         public static bool Contains(float x) => x > -Length - 1 && x < 1;
     }
 }

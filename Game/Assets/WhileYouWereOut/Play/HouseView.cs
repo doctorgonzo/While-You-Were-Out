@@ -546,7 +546,7 @@ namespace WhileYouWereOut.Play
             (name == "Ceiling light" ? _roomLamps : _porchLamps).Add(light);
             light.shadows = LightShadows.None; // until it's one of the nearest, which Lamps decides
             // A point light draws six shadow maps, so keep each one small.
-            light.gameObject.AddComponent<UniversalAdditionalLightData>().additionalLightsShadowResolutionTier =
+            if (Application.isPlaying) light.gameObject.AddComponent<UniversalAdditionalLightData>().additionalLightsShadowResolutionTier =
                 UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierLow;
             Lamps.Add(light, name == "Ceiling light");
             if (!bulb) return;

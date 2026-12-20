@@ -104,7 +104,7 @@ namespace WhileYouWereOut.Play
             dog.Show(at, away > 3 ? yaw : Mathf.MoveTowardsAngle(dog.transform.localEulerAngles.y, yaw, 240 * dt), moving ? DogMode.Walking : DogMode.Sitting, dt);
         }
 
-        Vector3 At(float x, float z) => new Vector3(x - _street.HalfLength, Ground, z);
+        static Vector3 At(float x, float z) => new Vector3(x, Ground, z);
 
         void Clear(Dictionary<int, Person> people, IEnumerable<int> here)
         {
@@ -169,7 +169,7 @@ namespace WhileYouWereOut.Play
             if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(marked);
             var at = At(officer.X, officer.Z);
             // It's only whoever's driving who turns to look.
-            float yaw = officer.Listening || caught != null ? officer.Z > 0 ? 270 : 90 : officer.Yaw;
+            float yaw = officer.Heading;
             car.Root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
             bool red = Time.time * 3 % 1 < 0.5f;
             (car.Red.enabled, car.Blue.enabled) = (caught != null && red, caught != null && !red);
@@ -177,7 +177,8 @@ namespace WhileYouWereOut.Play
             if (car.RoofLight) car.RoofLight.SetActive(caught != null);
             if (caught == null) return;
             car.Out ??= Make(officer.Skin);
-            var beside = at + new Vector3(0, 0, Mathf.Sign(caught.Value.z - at.z) * 1.5f);
+            var right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+            var beside = at + right * (Mathf.Sign(Vector3.Dot(caught.Value - at, right)) * 1.5f);
             ShowOfficer(car.Out, officer, beside, caught, dark, dt);
         }
 

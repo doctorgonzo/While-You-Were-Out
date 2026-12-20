@@ -15,8 +15,6 @@ namespace WhileYouWereOut.Rules
         /// <summary>How high the water gets. A drone below this comes down with it.</summary>
         public const float WaterHeight = 4;
 
-        public const float Road = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
-        const float Deep = 1.5f + HouseLayout.LotSize + 2 * HouseLayout.Yard;
 
         /// <summary>What a window is called when somebody pulls the blinds. It only depends on where the window is.</summary>
         public static string NameOf(Edge window) => FormattableString.Invariant($"{window.X},{window.Z},{window.Y},{(window.AlongX ? 1 : 0)}");
@@ -35,13 +33,13 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>
         /// True if a lot's sprinklers reach here. They're on all of its yard and the sidewalk in front, so the only
-        /// dry place is the road. X is measured from the west end of the street.
+        /// dry place is the road. X is how far along the street, and Z is how far to the left.
         /// </summary>
         public static bool Sprays(int lot, float x, float y, float z) =>
-            (int)MathF.Floor(x / Plot) == lot / 2 && z > 0 == (lot % 2 == 0) && Math.Abs(z) > Road && Math.Abs(z) < Road + Deep && y < WaterHeight;
+            Road.HouseAt(x) == lot / 2 && z > 0 == (lot % 2 == 0) && Math.Abs(z) > Road.Half && Math.Abs(z) < Road.Back && y < WaterHeight;
 
         /// <summary>Close enough to a house, on its own side of the road, for whoever's inside to wonder what they want.</summary>
         public static bool IsOutside(int lot, float x, float z) =>
-            x > lot / 2 * Plot - 2 && x < (lot / 2 + 1) * Plot + 2 && Math.Abs(z) < Road + Deep && (lot % 2 == 0 ? z > -1 : z < 1);
+            x > Road.PlotStart(lot / 2) - 2 && x < Road.PlotStart(lot / 2) + Road.Plot + 2 && Math.Abs(z) < Road.Back && (lot % 2 == 0 ? z > -1 : z < 1);
     }
 }

@@ -210,6 +210,12 @@ namespace WhileYouWereOut.Play
             string after = HouseFile.Write(House), old = before.Replace("proved\n", "");
             bool same = after == old;
             string no = same ? null : House.Business?.Refusal(House);
+            if (!same && no == null && HouseRules.CamerasAreDead(House))
+            {
+                // A house from before this rule can still be changed, as long as it doesn't get any worse.
+                var had = HouseFile.Read(before);
+                if (!HouseRules.CamerasAreDead(had) || House.Cameras.Count > had.Cameras.Count) no = "The cameras need the breaker box. Take them out first, or move it instead";
+            }
             if (no != null) (_sorry, _sorryUntil, _isGood) = (no, Time.unscaledTime + 4, false);
             if (same || no != null || !Pay(HouseFile.Read(before), House))
             {
@@ -420,7 +426,7 @@ namespace WhileYouWereOut.Play
             }));
             _groups.Add(("Security", new[]
             {
-                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
+                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Needs a breaker box. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
                 new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
@@ -937,8 +943,15 @@ namespace WhileYouWereOut.Play
                 var mount = _aiming;
                 Change(() => House.Cameras.Add(CameraDef.Indoor("Camera " + number, 75, mount.Mount, mount.MountYaw, target.ToRules())));
             }
-            else if (House.Cameras.Count < HouseLayout.MaxCameras && OnWall(CameraHeight, out var at, out float yaw))
+            else if (House.Cameras.Count < HouseLayout.MaxCameras && OnWall(CameraHeight, out var at, out float yaw) && HasPower())
                 _aiming = new CameraDef { Mount = at.ToRules(), MountYaw = yaw };
+        }
+
+        bool HasPower()
+        {
+            if (House.Gears.Any(g => g.Kind == GearKind.Breaker)) return true;
+            _why = "Cameras need a breaker box. Put one in first, under Wiring";
+            return false;
         }
 
         bool Aim(out Vector3 target)
@@ -1103,6 +1116,7 @@ namespace WhileYouWereOut.Play
             if (_aiming == null)
             {
                 ShowMounted(CameraHeight, new Vector3(0.2f, 0.2f, 0.4f));
+                if (_why == null) HasPower();
                 return;
             }
             bool good = Aim(out var target);

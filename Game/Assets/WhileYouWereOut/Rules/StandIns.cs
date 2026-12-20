@@ -11,10 +11,23 @@ namespace WhileYouWereOut.Rules
         /// <summary>How long one of these stays closed to someone who robbed it, or died in it: a day in town, in seconds.</summary>
         public const int ReopensAfter = 60 * 60;
 
-        public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[] { Bungalow, TwoStory, DemoHouse.Create, Ranch, Corner };
+        public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[]
+            { Rental, Bungalow, TwoStory, Grandmas, DemoHouse.Create, McMansion, Ranch, Bachelor, Music, Shotgun, Corner, Bunker };
 
-        /// <summary>Which of them is on a lot, or the business that is. The houses around your own are all different.</summary>
-        public static HouseLayout For(int lot) => Business.On(lot) is { } business ? business.Layout() : All[(lot > 2 ? lot - 1 : lot) % All.Count]();
+        /// <summary>
+        /// Which of them is on a lot, or the business that is. No two are the same for four blocks: once each of them has had a turn,
+        /// they go around again the other way about.
+        /// </summary>
+        public static HouseLayout For(int lot)
+        {
+            if (Business.On(lot) is { } business) return business.Layout();
+            int house = Enumerable.Range(0, lot).Count(l => Business.On(l) == null);
+            var found = All[house % All.Count]();
+            return house / All.Count % 2 == 0 ? found : Flipped(found);
+        }
+
+        /// <summary>For the tests. Hears about anything in one of these that didn't fit where it was put, and so isn't there.</summary>
+        public static Action<string> Dropped;
 
         /// <summary>Layouts for anybody who'd sooner not draw their own. Walls, doors, windows, lights and a vault. The rest is up to them.</summary>
         public static IReadOnlyList<(string name, string about, HouseLayout house)> Starters => new[]
@@ -117,6 +130,7 @@ namespace WhileYouWereOut.Rules
             Add(h, "jewelry_box", 8, 0.85f, 10.6f, 180);
             Add(h, "vault", 11.4f, 0, 10.47f, 180);
             h.Cameras.Add(CameraDef.Indoor("Living room", 75, new Vector3(11.5f, 2.45f, 7.9f), 180, new Vector3(7, 0.8f, 5.5f)));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(9, 9), 1));
             Panel(h, 8.55f, 4.1f);
             Lights(h, 2.4f, (8, 6), (6.5f, 9.5f), (10.5f, 9.5f));
             h.Walls = WallStyle.Brick;
@@ -173,6 +187,7 @@ namespace WhileYouWereOut.Rules
             h.Store(safe, Catalog.Find("cash_stack"));
             h.Cameras.Add(CameraDef.Indoor("Stairs", 70, new Vector3(9.1f, 2.45f, 8.5f), 90, new Vector3(11, 0.8f, 4)));
             h.Cameras.Add(CameraDef.Indoor("Landing", 70, new Vector3(9.1f, 5.45f, 11.5f), 90, new Vector3(11, 3.8f, 9)));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(8, 4, 1), 3));
             Panel(h, 11.5f, 3.1f);
             Lights(h, 2.4f, (6.5f, 5.5f), (9.8f, 4.5f), (7.5f, 10.5f));
             Lights(h, 5.4f, (6, 4.5f), (6.5f, 9), (10.5f, 10));
@@ -208,6 +223,7 @@ namespace WhileYouWereOut.Rules
             Add(h, "painting_small", 13.9f, 1.5f, 7.5f, 270);
             Add(h, "vault", 13.4f, 0, 10.45f, 180);
             h.Cameras.Add(CameraDef.Indoor("Kitchen", 80, new Vector3(9.9f, 2.45f, 9.5f), 270, new Vector3(7, 0.8f, 7.5f)));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(13, 9), 3));
             Panel(h, 5.5f, 5.1f);
             Lights(h, 2.4f, (4, 8), (8, 8), (12, 8));
             h.Walls = WallStyle.Brick;
@@ -246,6 +262,7 @@ namespace WhileYouWereOut.Rules
             Add(h, "vault", 6, 0, 11.45f, 180);
             Add(h, "trophy", 3.5f, 0, 11.5f, 150);
             h.Cameras.Add(CameraDef.Indoor("Hall", 75, new Vector3(12.9f, 2.45f, 3.5f), 270, new Vector3(10, 0.8f, 6)));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(7, 11), 2));
             Panel(h, 12.5f, 3.1f);
             Lights(h, 2.4f, (6, 5.5f), (11, 5), (11, 9.5f), (6, 10));
             h.Walls = WallStyle.Plain;
@@ -309,6 +326,7 @@ namespace WhileYouWereOut.Rules
                 float up = i % stories * HouseLayout.StoryHeight;
                 h.Cameras.Add(CameraDef.Indoor("Camera " + (i + 1), 70, new Vector3(i < stories ? 0.1f : 15.9f, up + 2.45f, 4), i < stories ? 90 : 270, new Vector3(i < stories ? 5 : 11, up + 0.8f, 4)));
             }
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(15, 12), 3));
             Panel(h, 0.1f, 2);
             return Finish(h);
         }
@@ -373,8 +391,15 @@ namespace WhileYouWereOut.Rules
 
         static HouseLayout Finish(HouseLayout h)
         {
+            static IEnumerable<string> Things(HouseLayout of) => of.Furniture.Cast<Placed>().Concat(of.Loot.Where(l => !l.InVault)).Select(p => p is LootDef { Inside: { } } ? p.Id + " in something" : $"{p.Id} at {p.Position}")
+                .Concat(of.Gears.Select(g => $"{g.Kind} at {g.Tile.Center}")).Concat(of.Hangings.Select(o => $"{o.Kind} at {o.Tile.Center}")).Concat(of.Wires.Select(w => $"wire from {w.From.Point} to {w.To.Point}"))
+                .Concat(of.Cameras.Where(c => c.Smashable).Select(c => "camera " + c.Name)).Concat(of.Lights.Select(l => $"light at {l}")).Concat(of.HasAlarmPanel ? new[] { "alarm panel" } : new string[0])
+                .Concat(of.Plates.Concat(of.ElectricFloors).Select(t => $"trap at {t.Center}")).Concat(of.Stairs.Select(s => $"stairs at {s.Center}"));
+            var before = Dropped == null ? null : Things(h).ToList();
             HouseRules.Tidy(h);
             h.Proved = true;
+            if (before != null)
+                foreach (string gone in before.GroupBy(t => t).Where(g => Things(h).Count(t => t == g.Key) < g.Count()).Select(g => g.Key)) Dropped(gone);
             return h;
         }
     }

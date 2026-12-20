@@ -84,6 +84,9 @@ namespace WhileYouWereOut.Rules
         public static Business Find(string id, bool opened = false) => (opened ? ToOpen : All).FirstOrDefault(b => b.Id == id);
 
         /// <summary>The one on this lot, or null if it's for a house.</summary>
+        /// <summary>How many blocks there are before anybody has moved in. Lots nobody has taken get houses of ours, so there's somebody to rob.</summary>
+        public const int Blocks = 4;
+
         public static Business On(int lot) => (lot % Block) switch { 3 => Grocery, 6 => Gas, _ => null };
 
         public HouseLayout Layout() => _layout();

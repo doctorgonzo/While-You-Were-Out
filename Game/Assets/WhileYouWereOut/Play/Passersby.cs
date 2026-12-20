@@ -83,9 +83,9 @@ namespace WhileYouWereOut.Play
                 var spot = new Spot { how = Indoors };
                 if (You) You.Describe(spot);
                 else if (Resident) Resident.Describe(spot);
-                spot.x += _street.HalfLength;
-                spot.vanX += _street.HalfLength;
-                spot.droneX += _street.HalfLength;
+                (spot.x, spot.z) = Road.From(spot.x, spot.z);
+                (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
+                (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
@@ -104,10 +104,10 @@ namespace WhileYouWereOut.Play
                         _street.Rebuild(lot);
                         return;
                     }
-                    var (look, house, isTaped) = await _home.LookAgain(_street.NumberOf(lot));
+                    var (look, house, isTaped, insured) = await _home.LookAgain(_street.NumberOf(lot));
                     if (!this || _street.OutOfDate != lot) return; // you're in there by now
                     lot.Becomes(house ?? new HouseLayout(), look);
-                    (lot.Taped, lot.CanRob) = (isTaped, house != null && !isTaped && !lot.IsMyShop);
+                    (lot.Insured, lot.Taped, lot.CanRob) = (insured, isTaped, house != null && !isTaped && !lot.IsMyShop);
                     _street.Rebuild(lot);
                 }
             }
@@ -259,7 +259,7 @@ namespace WhileYouWereOut.Play
             Sounds.Play(RobberPlayer.Underfoot(world), world, (flags & RobberFlags.Crouched) != 0 ? 0.3f : 1);
         }
 
-        Vector3 OnStreet(float x, float y, float z) => new Vector3(x - _street.HalfLength, y, z);
+        static Vector3 OnStreet(float x, float y, float z) => Neighborhood.OnStreet(x, y, z);
 
         static void Remove(Person person)
         {
@@ -268,7 +268,7 @@ namespace WhileYouWereOut.Play
             if (person.Drone) Destroy(person.Drone.gameObject);
         }
 
-        /// <summary>Where somebody is. X is measured from the west end of the street, which stays put when the street grows.</summary>
+        /// <summary>Where somebody is. X is how far along the street, and Z is how far to the left of the middle. Which way they're facing is by the compass.</summary>
         [Serializable]
         public sealed class Spot
         {

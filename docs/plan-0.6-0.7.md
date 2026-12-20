@@ -21,7 +21,8 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.7 | Your name over the door | Out |
 | 0.7.8 | Here to read the meter | Out |
 | 0.7.9 | Just in case | Out |
-| 0.7.10 | The shop window | Decision 4, and good tapes |
+| 0.7.10 | Four blocks | Out |
+| 0.7.11 | The shop window | Good tapes |
 
 ## 0.6
 
@@ -199,7 +200,28 @@ Get let into a house while the owner's home, in a uniform bought from the fence.
 
 Brought forward from 0.8: daily backups that have been restored for real, and crash reports that reach us by themselves.
 
-### 0.7.10: The shop window
+### 0.7.10: Four blocks
+
+Asked for on 2026-12-20, because a street with nobody on it has nobody to rob. It goes out before the store page.
+
+1. **The street starts at four blocks:** 24 houses and 8 shops, whoever has moved in. It still gets longer once they're full.
+2. **It goes around a square,** one block to a side, with some grass and a basketball court in the middle. `Rules/Road.cs` is the only place that knows
+   where the bends are. Everything else, the server included, still goes by how far along the street something is.
+3. **Seven more ready-made houses,** which makes twelve: a student rental with nothing in it, a shotgun house, a bachelor's, a grandmother's with a
+   terrier, a music teacher's, a bunker, and a five-story McMansion. Each also comes the other way around, in other siding, so all 24 are different.
+4. **Every one of them can be robbed:** a test walks each house to everything in it and back out.
+5. **Speed:** the bigger street runs as well as the short one did.
+6. **Also in this one:** new players are insured for three days, cameras need a breaker box, and the tests that run before a release.
+
+**Built on 2026-12-20.** Everything in all 24 can be reached without setting anything off. In the editor, all of it takes 2.3 seconds to put up
+where one block took 1.3. A frame takes about 4 ms, which is what one block took. That's by day, with nobody else around.
+
+**To watch:** everything in our 24 houses comes to about $99,000, where the old block's came to about $13,000, and they open again an hour after
+they're robbed. $38,000 of that is in the two McMansions. If money gets too easy, that's the first thing to turn down.
+
+**Done when:** somebody alone on a new server has a week of houses to rob.
+
+### 0.7.11: The shop window
 
 1. **The store page:** name, short pitch, six screenshots, and a capsule picture.
 2. **A trailer** of about a minute, made from real tapes.
@@ -220,6 +242,6 @@ My pick is in bold. None of it is settled until you say so.
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
 | 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
-| 4 | 0.7.10 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
+| 4 (decided) | 0.7.11 | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans |
 | 5 (decided: no) | 0.7.6 | Can a posted tape give away somebody's house? | A saved tape never says whose house it is: no name, no address, no house number, and nothing else that points to the owner |
-| 6 | 0.7.10 | Is there an official server too? | **Both ours and other people's**, or only people's own |
+| 6 | 0.7.11 | Is there an official server too? | **Both ours and other people's**, or only people's own |

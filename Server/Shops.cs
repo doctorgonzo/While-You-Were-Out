@@ -71,8 +71,8 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         var mine = houses.Find(who, Houses.Which.Bought);
         var opened = houses.Find(who, Houses.Which.Opened);
         var taken = houses.Taken();
-        // As far as the street goes, which is at least one block.
-        int end = (taken.Max() / Business.Block + 1) * Business.Block;
+        // As far as the street goes.
+        int end = Patrols.SideOf(taken.Max()) * 2;
         return new
         {
             mine = mine?.Lot ?? -1, takings = mine == null ? 0 : (int)Takings(mine),

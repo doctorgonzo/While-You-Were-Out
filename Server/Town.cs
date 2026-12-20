@@ -23,6 +23,12 @@ public sealed class Town
     /// <summary>Signing in with the key each game keeps, which needs nothing set up. On when there's no other way in.</summary>
     public bool Keys { get; }
 
+    /// <summary>Only the tests set this. It stops the town's clock at one hour, and keeps the police off the street, so nothing depends on when they're run.</summary>
+    public static float? TestHour { get; private set; }
+
+    /// <summary>The hour it is in town.</summary>
+    public static float Hour => TestHour ?? TownClock.HourAt(DateTime.UtcNow);
+
     public Town(IConfiguration settings)
     {
         int Whole(string name, int usual, int least, int most) => int.TryParse(settings[name], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Clamp(n, least, most) : usual;
@@ -30,6 +36,7 @@ public sealed class Town
         StartingCash = Whole("rules:startingCash", Shop.StartingCash, 0, 1_000_000);
         Paycheck = Whole("rules:paycheck", Shop.Paycheck, 0, 100_000);
         Police = Whole("rules:policePercent", 100, 25, 400) / 100f;
+        TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
         Watch = settings["watch"] is "true" or "True";
         bool others = Ready(settings, "discord") || Ready(settings, "google");
         Keys = settings["keys"] is "true" or "True" || !others && settings["keys"] is not ("false" or "False");

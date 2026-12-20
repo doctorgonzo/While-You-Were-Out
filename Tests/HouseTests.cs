@@ -1,0 +1,199 @@
+using System.Numerics;
+using NUnit.Framework;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Tests;
+
+/// <summary>Houses survive being saved, and the ones that come with the game are ones a player could have built.</summary>
+public sealed class HouseTests
+{
+    public static IEnumerable<TestCaseData> OurHouses()
+    {
+        for (int i = 0; i < StandIns.All.Count; i++) yield return new TestCaseData(StandIns.All[i]()).SetArgDisplayNames($"stand-in {i}");
+        for (int i = 0; i < StandIns.All.Count; i++) yield return new TestCaseData(StandIns.Flipped(StandIns.All[i]())).SetArgDisplayNames($"stand-in {i} flipped");
+        foreach (var (name, _, house) in StandIns.Starters) yield return new TestCaseData(house).SetArgDisplayNames("starter " + name);
+        yield return new TestCaseData(StandIns.FirstJob()).SetArgDisplayNames("first job");
+        yield return new TestCaseData(StandIns.Biggest()).SetArgDisplayNames("biggest");
+        yield return new TestCaseData(Business.Grocery.Layout()).SetArgDisplayNames("grocery");
+        yield return new TestCaseData(Business.Gas.Layout()).SetArgDisplayNames("gas station");
+    }
+
+    [TestCaseSource(nameof(OurHouses))]
+    public void ComesBackTheSameFromAFile(HouseLayout house)
+    {
+        string text = HouseFile.Write(house);
+        Assert.That(HouseFile.Write(HouseFile.Read(text)), Is.EqualTo(text));
+        Assert.That(HouseFile.Write(HouseFile.Read(text.Replace("\n", "\r\n"))), Is.EqualTo(text), "with Windows line ends");
+    }
+
+    /// <summary>Ours never have to be proved, so nobody minds that there's no vault at the first job.</summary>
+    [TestCaseSource(nameof(OurHouses))]
+    public void HasNothingWrongWithIt(HouseLayout house) =>
+        Assert.That(HouseRules.Problems(house).Where(p => !p.StartsWith("There's no vault")), Is.Empty);
+
+    /// <summary>What none of our own houses have, so the files above wouldn't show it going missing.</summary>
+    [Test]
+    public void ADogIsSavedWithItsHouse()
+    {
+        var house = DemoHouse.Create();
+        Catalog.Find(Dogs.House).Place(house, new Vector3(1.5f, 0, 1.5f), 0);
+        house.Dog = new DogDef(Dogs.Coats[1].id, "Rex");
+        var again = HouseFile.Read(HouseFile.Write(house));
+        Assert.That((again.Dog?.Coat, again.Dog?.Name, again.DogHome?.Id), Is.EqualTo((Dogs.Coats[1].id, "Rex", Dogs.House)));
+    }
+
+    [Test]
+    public void ACameraNeedsABreakerBox()
+    {
+        var house = DemoHouse.Create();
+        Assert.That(house.Cameras.Any(c => c.Smashable));
+        Assert.That(HouseRules.Refusal(house), Is.Null);
+        house.Gears.RemoveAll(g => g.Kind == GearKind.Breaker);
+        Assert.That(HouseRules.Refusal(house), Does.Contain("breaker box"));
+        house.Cameras.RemoveAll(c => c.Smashable);
+        Assert.That(HouseRules.Refusal(house), Is.Null, "the one by the front door doesn't");
+    }
+
+    [Test]
+    public void AStarterCanBeProvedAsItComes()
+    {
+        foreach (var (name, _, house) in StandIns.Starters) Assert.That(HouseRules.Problems(house), Is.Empty, name);
+    }
+
+    [TestCaseSource(nameof(OurHouses))]
+    public void CanBeBrokenInto(HouseLayout house)
+    {
+        var job = new BreakIn(house);
+        for (int i = 0; i < 100; i++) job.MoveRobber(new Vector3(7, 0, -4.5f), 0, 0, 0, 0.1f);
+        Assert.That(job.Over, Is.False, "standing at the van for ten seconds shouldn't end it");
+        Assert.That(house.TryGetFrontDoor(out _, out _));
+    }
+
+    /// <summary>Walks the whole house from the van, through every door that opens and over anything that can be jumped, without stepping on a trigger.</summary>
+    [TestCaseSource(nameof(OurHouses))]
+    public void EverythingInItCanBeReached(HouseLayout house)
+    {
+        house.Settle();
+        var plan = new BreakIn(house);
+        for (int i = 0; i < plan.Doors.Count; i++)
+        {
+            var state = plan.States[plan.Id(EntityKind.Door, i)];
+            state.State = DoorState.Open;
+            plan.Correct(EntityKind.Door, i, state);
+        }
+        var solids = new Solids(plan);
+        var triggers = house.Plates.Concat(house.Tripwires.Select(t => t.Tile)).ToHashSet();
+        var inTheWay = house.Furniture.Cast<Placed>().Concat(house.Loot.Where(l => l.Inside == null && !l.InVault))
+            .Where(f => Catalog.Find(f.Id) is { } kind && !kind.Flat && !kind.OnWall && !kind.OnWindow && f.Position.Y % HouseLayout.StoryHeight < 0.2f)
+            .Select(f => (at: f.Position, half: HouseRules.Footprint(f.Box, f.Yaw) / 2)).ToList();
+        const float step = 0.25f;
+        bool Blocked(Vector3 p) => inTheWay.Any(f => HouseLayout.StoryOf(p.Y + 0.1f) == HouseLayout.StoryOf(f.at.Y + 0.1f) && MathF.Abs(p.X - f.at.X) < f.half.X + 0.15f && MathF.Abs(p.Z - f.at.Z) < f.half.Z + 0.15f);
+        (int, int, int) Key(Vector3 p) => ((int)MathF.Floor(p.X / step), (int)MathF.Floor(p.Z / step), (int)MathF.Round(p.Y));
+        var start = new Vector3(MathF.Floor(house.Start.X / step) * step + step / 2, 0, MathF.Floor(house.Start.Z / step) * step + step / 2);
+        var seen = new Dictionary<(int, int, int), Vector3> { [Key(start)] = start };
+        var next = new Queue<Vector3>(seen.Values);
+        while (next.TryDequeue(out var p))
+            foreach (var way in new[] { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitZ })
+                foreach (float far in new[] { step, 5 * step, 6 * step })
+                {
+                    var to = p + way * far;
+                    if (to.X < -3 || to.Z < -6 || to.X > 19 || to.Z > 19 || Blocked(to) || solids.StopsWalking(p, to, -1)) continue;
+                    to.Y = solids.Support(to);
+                    if (MathF.Abs(to.Y - p.Y) > (far == step ? 0.4f : 0.05f) || to.Y > -0.5f && triggers.Contains(Tile.At(to + Vector3.UnitY * 0.1f))) continue;
+                    if (seen.TryAdd(Key(to), to)) next.Enqueue(to);
+                }
+        bool Reached(Vector3 goal) => seen.Values.Any(p => HouseLayout.StoryOf(p.Y + 0.1f) == HouseLayout.StoryOf(goal.Y + 0.1f) && new Vector2(p.X - goal.X, p.Z - goal.Z).Length() < 1.5f &&
+            !solids.StopsWalking(p, new Vector3(goal.X, p.Y, goal.Z), -1));
+        var missed = house.Loot.Where(l => l.Inside == null && !Reached(l.Position)).Select(l => $"{l.Id} at {l.Position}").ToList();
+        Assert.That(missed, Is.Empty);
+    }
+
+    /// <summary>The game quietly takes out whatever doesn't fit, so a chair in a wall would never be seen again.</summary>
+    [Test, NonParallelizable]
+    public void NothingWasLeftOutOfOurHouses()
+    {
+        var gone = new List<string>();
+        int at = 0;
+        StandIns.Dropped = what => gone.Add($"house {at}: {what}");
+        try
+        {
+            for (at = 0; at < StandIns.All.Count * 2; at++)
+            {
+                var house = StandIns.All[at / 2]();
+                if (at % 2 == 1) StandIns.Flipped(house);
+            }
+        }
+        finally
+        {
+            StandIns.Dropped = null;
+        }
+        Assert.That(gone, Is.Empty);
+    }
+
+    /// <summary>Somebody who's alone on a new server has four blocks of different houses to rob.</summary>
+    [Test]
+    public void NoTwoHousesOnTheStreetAreTheSame()
+    {
+        int lots = Patrols.SideOf(0) * 2;
+        Assert.That(lots, Is.EqualTo(32));
+        var houses = Enumerable.Range(0, lots).Where(l => Business.On(l) == null).Select(l => HouseFile.Write(StandIns.For(l))).ToList();
+        Assert.That(houses, Has.Count.EqualTo(24).And.Unique);
+        foreach (var kind in StandIns.All) Assert.That(HouseFile.Write(StandIns.Flipped(StandIns.Flipped(kind()))).Split('\n').Where(l => l.StartsWith("floor")), Is.EquivalentTo(HouseFile.Write(kind()).Split('\n').Where(l => l.StartsWith("floor"))));
+    }
+
+    [Test]
+    public void WhatOurHousesAreWorth()
+    {
+        foreach (var kind in StandIns.All)
+        {
+            var house = kind();
+            TestContext.Progress.WriteLine($"worth {kind.Method.Name,-10} ${house.Loot.Where(l => !l.InVault).Sum(l => l.Value),6}  {house.Loot.Count} things");
+        }
+    }
+
+    /// <summary>Whatever somebody sends as a house, the server says no and carries on. It only expects these two kinds of trouble.</summary>
+    [Test]
+    public void RubbishIsTurnedDownAndNothingWorse()
+    {
+        var luck = new Random(7);
+        var good = HouseFile.Write(DemoHouse.Create()).Split('\n');
+        for (int n = 0; n < 3000; n++)
+        {
+            var lines = good.ToList();
+            for (int k = 0; k < 3; k++)
+            {
+                int at = luck.Next(1, lines.Count);
+                var words = lines[at].Split(' ');
+                words[luck.Next(words.Length)] = luck.Next(7) switch { 0 => "", 1 => "NaN", 2 => "999999999999", 3 => "-1", 4 => "nonsense", 5 => "1e30", _ => "0" };
+                lines[at] = string.Join(" ", luck.Next(5) == 0 ? words.Take(words.Length - 1) : words);
+            }
+            string text = string.Join("\n", lines);
+            try
+            {
+                HouseRules.Refusal(HouseFile.Read(text));
+            }
+            catch (Exception e) when (e is FormatException or OverflowException)
+            {
+            }
+            catch (Exception e)
+            {
+                Assert.Fail($"{e.GetType().Name}: {e.Message}\n{string.Join("\n", lines.Except(good))}\n{e.StackTrace}");
+            }
+        }
+    }
+
+    [Test]
+    public void EverythingForSaleHasAPriceAndAName()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var item in Catalog.All.Where(c => !Catalog.IsCash(c.Id)))
+            {
+                Assert.That(Shop.NameOf(item.Id), Is.Not.Empty, item.Id);
+                Assert.That(Shop.PriceOf(item.Id), Is.GreaterThanOrEqualTo(0), item.Id);
+                if (item.IsLoot) Assert.That(Shop.WorthOf(item.Id), Is.LessThanOrEqualTo(Shop.PriceOf(item.Id)), item.Id + " mustn't sell for more than it costs");
+            }
+            Assert.That(Catalog.All.Select(c => c.Id), Is.Unique);
+        });
+    }
+}

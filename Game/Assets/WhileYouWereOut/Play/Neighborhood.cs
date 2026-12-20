@@ -10,19 +10,17 @@ namespace WhileYouWereOut.Play
     /// The rules always have a house at the middle of the world, so for a robbery the whole street is
     /// moved until the house being robbed is there.
     /// </summary>
-    public sealed class Neighborhood : MonoBehaviour
+    public sealed partial class Neighborhood : MonoBehaviour
     {
         public const string StreetName = "Larceny Lane";
         const int DevelopersNumber = 420; // on your own house, while playing in the editor
-        public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
-        const float Beyond = 11; // how far you can go past the last house
-        const float Front = RoadHalf + HouseView.SidewalkWidth + HouseLayout.Yard; // from the middle of the road to the lot
+        public const float RoadHalf = Road.Half, Plot = Road.Plot;
         const float SeeInside = 24, SeeThings = 42;
 
         public sealed class Lot
         {
             public int Number;
-            public bool IsMine, CanRob, HasSign, Taped;
+            public bool IsMine, CanRob, HasSign, Taped, Insured;
 
             /// <summary>Why you can't rob it for now, or null. The server has the last word.</summary>
             public string Closed => _closed == null || _opensAt == 0 ? _closed
@@ -87,15 +85,19 @@ namespace WhileYouWereOut.Play
         Lot _centered; // being robbed
         int _perSide;
 
-        public float HalfLength => _perSide * Plot / 2;
+        /// <summary>As far along the street as you can go.</summary>
+        public float End => Road.NorthEnd(_perSide);
+
+        /// <summary>The middle of the storage lot, on the road.</summary>
+        static readonly Vector3 StorageAt = new Vector3(-StorageLot.Length / 2, 0, 0);
+
+        /// <summary>How far along the street the phone booth is.</summary>
+        public const float PayphoneAt = -2.5f;
 
         /// <summary>Everything in every house is put out and lit, however far off. For the wall of screens, which looks at all of it.</summary>
         public bool ShowAll { get; set; }
 
         public bool IsCentered(Lot lot) => lot == _centered;
-
-        /// <summary>The far end of the storage lot. The houses start at its other end.</summary>
-        public float West => -HalfLength - StorageLot.Length;
 
         public StorageYard Storage { get; private set; }
 
@@ -119,7 +121,7 @@ namespace WhileYouWereOut.Play
 
         public StreetLife Life { get; private set; }
 
-        /// <summary>Lots are numbered along the road, with even ones on the north side. Without a plan, you're offline.</summary>
+        /// <summary>Lots are numbered along the road, with even ones on the outside of the square. Without a plan, you're offline.</summary>
         public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
             int myLot = plan?.MyLot ?? 2, last = plan == null ? myLot : plan.Neighbors.Select(n => n.Lot).Append(myLot).Max();
@@ -129,22 +131,21 @@ namespace WhileYouWereOut.Play
             street.Crews = CrewsAtWork.Open(street);
             street.Life = StreetLife.Open(street, street._perSide);
             Skins.MyLot = myLot;
-            street.Storage = StorageYard.Build(street.transform, street.West + StorageLot.Length / 2, myLot);
+            street.Storage = StorageYard.Build(street.transform, StorageAt.x, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
             {
-                bool north = i % 2 == 0, isMine = i == myLot;
-                int along = i / 2;
+                bool isMine = i == myLot;
+                var (corner, yaw) = Road.Lot(i);
                 var neighbor = plan?.Neighbors.Find(n => n.Lot == i);
                 var lot = new Lot
                 {
                     IsMine = isMine, HasSign = i == plan?.YardLot,
                     Neighbor = neighbor,
+                    Insured = neighbor?.Insured == true,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob), Taped = isMine ? plan?.MyTaped == true : neighbor?.Taped == true,
                     Number = isMine && Application.isEditor ? DevelopersNumber : (isMine ? plan?.MyNumber : neighbor?.Number) is int given and > 0 ? given : AddressOf(i),
                     House = isMine ? mine : neighbor != null ? neighbor.House : StandIns.For(i),
-                    Yaw = north ? 0 : 180,
-                    At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
-                        : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
+                    Yaw = yaw, At = new Vector3(corner.X, 0, corner.Y),
                 };
                 lot.Look = lot.NewestLook = neighbor?.Look ?? (isMine ? plan?.MyLook ?? 0 : 0);
                 if (plan != null && System.Array.Find(plan.Closed, c => c.lot == i) is { } closed) lot.Close(closed.died, closed.left);
@@ -195,7 +196,9 @@ namespace WhileYouWereOut.Play
         public bool IsSprayed(Vector3 p)
         {
             var lot = LotBeside(p);
-            return lot != null && lot.SprinklersOn && Rules.Front.Sprays(NumberOf(lot), p.x + HalfLength, p.y, p.z);
+            if (lot == null || !lot.SprinklersOn) return false;
+            var (along, left) = Road.From(p.x, p.z);
+            return Rules.Front.Sprays(NumberOf(lot), along, p.y, left);
         }
 
         /// <summary>Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.</summary>
@@ -241,13 +244,14 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The lot this spot on the street belongs to, yard included, or null on the road and sidewalk.</summary>
-        public Lot LotAt(Vector3 p) => Mathf.Abs(p.z) < RoadHalf + HouseView.SidewalkWidth ? null : LotBeside(p);
+        public Lot LotAt(Vector3 p) => Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge ? null : LotBeside(p);
 
-        /// <summary>The lot on this side of the road, level with this spot, or null past the ends.</summary>
+        /// <summary>The lot on this side of the road, level with this spot, or null at the corners and past the ends.</summary>
         public Lot LotBeside(Vector3 p)
         {
-            int along = Mathf.FloorToInt((p.x + HalfLength) / Plot);
-            return along < 0 || along >= _perSide || Mathf.Abs(p.z) > Front + HouseLayout.LotSize + HouseLayout.Yard ? null : _lots[along * 2 + (p.z > 0 ? 0 : 1)];
+            var (along, left) = Road.From(p.x, p.z);
+            int house = Road.HouseAt(along);
+            return house < 0 || house >= _perSide || Mathf.Abs(left) > Road.Back ? null : _lots[house * 2 + (left > 0 ? 0 : 1)];
         }
 
         /// <summary>Lights what's worth lighting from here, and leaves out what's too far off to see.</summary>
@@ -257,7 +261,7 @@ namespace WhileYouWereOut.Play
             _nextLook = Time.time + 0.25f;
             var here = transform.InverseTransformPoint(eyes);
             float inside = SeeInside * Settings.Reach, things = SeeThings * Settings.Reach;
-            Storage.SetLamps(dark && here.x < -HalfLength + SeeThings);
+            Storage.SetLamps(dark && (here - StorageAt).magnitude < StorageLot.Length / 2 + SeeThings);
             foreach (var lot in _lots)
             {
                 var p = lot.FromStreet(here);
@@ -288,168 +292,20 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        readonly List<Vector3> _cars = new List<Vector3>();
+        readonly List<(float along, float left)> _cars = new List<(float, float)>();
 
         /// <summary>True if one of the parked cars is here.</summary>
-        public bool HitsCar(Vector3 p) => Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(p.x - c.x) < 2.3f && Mathf.Abs(p.z - c.z) < 1);
-
-        /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
-        void Furnish(float end, float top)
+        public bool HitsCar(Vector3 p)
         {
-            GameObject Put(string name, Vector3 at, float yaw, Vector3 size = default, float stretch = 1)
-            {
-                var model = HouseView.Model(name);
-                if (!model) return null;
-                var root = new GameObject(name).transform;
-                root.SetParent(transform, false);
-                root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-                root.localScale = new Vector3(stretch, 1, 1);
-                HouseView.AddModel(model, root, Vector3.zero, Color.gray);
-                if (size != default) Play.Look.Box("Solid", root, Vector3.up * size.y / 2, size, Color.gray).GetComponent<Renderer>().enabled = false;
-                return root.gameObject;
-            }
-
-            const float curb = 4; // one piece stretched to this, or there'd be hundreds
-            float court = West + StorageLot.Length / 2; // no curb where vans drive in
-            for (float x = court - StorageYard.HalfWidth - 10 * curb; x < end - 1; x += curb)
-            {
-                if (Mathf.Abs(x + curb / 2 - court) > StorageYard.HalfWidth) Put("curb", new Vector3(x + curb / 2, top, RoadHalf + 0.1f), 180, stretch: curb);
-                Put("curb", new Vector3(x + curb / 2, top, -RoadHalf - 0.1f), 0, stretch: curb);
-            }
-
-            const float edge = RoadHalf + HouseView.SidewalkWidth - 0.25f, sag = 0.7f;
-            var ends = new[] { -0.95f, -0.45f, 0.45f, 0.95f };
-            for (float x = -HalfLength; x <= HalfLength + 1; x += Plot)
-            {
-                if (!Put("power_pole", new Vector3(x, top, edge), 90, new Vector3(0.3f, 8, 0.3f)) || x > HalfLength - 1) continue;
-                foreach (float z in ends)
-                {
-                    var cable = new GameObject("Cable").AddComponent<LineRenderer>();
-                    cable.transform.SetParent(transform, false);
-                    cable.useWorldSpace = false;
-                    cable.sharedMaterial = Play.Look.Material(new Color(0.03f, 0.03f, 0.03f));
-                    cable.widthMultiplier = 0.03f;
-                    cable.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    cable.positionCount = 11;
-                    for (int i = 0; i <= 10; i++)
-                    {
-                        float t = i / 10f;
-                        cable.SetPosition(i, new Vector3(x + t * Plot, top + 7.6f - sag * 4 * t * (1 - t), edge + z));
-                    }
-                }
-            }
-
-            for (float x = -HalfLength + Plot * 0.75f; x < HalfLength; x += Plot * 2) Put("manhole", new Vector3(x, top, 1.9f), 0);
-            Put("neighborhood_watch_sign", new Vector3(-HalfLength + 1, top, -RoadHalf - 0.6f), 90, new Vector3(0.1f, 2.3f, 0.1f)); // watching the storage lot
-
-            // By the storage lot, for anyone whose own phone's been stolen.
-            Payphone = new GameObject("Phone booth").transform;
-            Payphone.SetParent(transform, false);
-            Payphone.SetLocalPositionAndRotation(new Vector3(-HalfLength - 2.5f, top, -RoadHalf - HouseView.SidewalkWidth - 0.7f), Quaternion.identity);
-            bool booth = HouseView.Model("phone_booth");
-            void Side(string name, Vector3 at, Vector3 size) =>
-                Play.Look.Box(name, Payphone, at, size, new Color(0.1f, 0.2f, 0.45f), Layers.Glass).GetComponent<Renderer>().enabled = !booth;
-            Side("Back", new Vector3(0, 1.25f, -0.55f), new Vector3(1.16f, 2.5f, 0.06f));
-            foreach (int side in new[] { -1, 1 }) Side("Side", new Vector3(side * 0.55f, 1.25f, 0), new Vector3(0.06f, 2.5f, 1.16f));
-            Side("Roof", new Vector3(0, 2.4f, 0), new Vector3(1.16f, 0.2f, 1.16f));
-            if (booth)
-            {
-                var built = HouseView.AddModel(HouseView.Model("phone_booth"), Payphone, Vector3.zero, Color.gray);
-                // The door's propped open, for good.
-                if (built.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "phone_booth_door") is { } door)
-                    door.RotateAround(door.position, Vector3.up, 100);
-            }
-            else HouseView.AddModel(HouseView.Model("payphone"), Payphone, new Vector3(0, 1.45f, -0.5f), Color.gray);
-            var lamp = new GameObject("Lamp").AddComponent<Light>();
-            lamp.transform.SetParent(Payphone, false);
-            lamp.transform.localPosition = new Vector3(0, 2.1f, 0);
-            (lamp.type, lamp.range, lamp.intensity, lamp.color, lamp.shadows) = (LightType.Point, 4, 0.5f, new Color(1, 0.95f, 0.8f), LightShadows.None);
-
-            // In the gap between two yards, away from the cars.
-            Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));
-            Put("fire_hydrant", new Vector3(-HalfLength + Plot - 2, top, -RoadHalf - 0.5f), 0, new Vector3(0.35f, 0.75f, 0.35f));
-
-            // One at each end, on the right, facing whoever's about to drive off the edge of the world.
-            float stop = HalfLength + Beyond - 2.5f, westStop = West - Beyond + 2.5f;
-            Put("stop_sign", new Vector3(stop, top, -RoadHalf - 0.6f), 270, new Vector3(0.1f, 2.4f, 0.1f));
-            Put("stop_sign", new Vector3(westStop, top, RoadHalf + 0.6f), 90, new Vector3(0.1f, 2.4f, 0.1f));
-
-            // Across the road from each of those.
-            foreach (var at in new[] { new Vector3(stop, top, RoadHalf + 0.6f), new Vector3(westStop, top, -RoadHalf - 0.6f) })
-            {
-                var sign = Put("street_sign", at, 0, new Vector3(0.1f, 2.6f, 0.1f));
-                if (sign) StreetSign.Write(sign.transform, StreetName);
-            }
-
-            // Between two lots, so they're never where the van has to stop.
-            foreach (var car in new[] { new Vector3(-HalfLength + Plot, top, RoadHalf - 1.05f), new Vector3(HalfLength - Plot, top, -RoadHalf + 1.05f) })
-                if (Put("car_parked", car, car.z > 0 ? 270 : 90, new Vector3(1.8f, 1.35f, 4.4f))) _cars.Add(car);
+            var (along, left) = Road.From(p.x, p.z);
+            return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.along) < 2.3f && Mathf.Abs(left - c.left) < 1);
         }
 
-        void BuildGround()
+        /// <summary>True on the road, or this much over the curb, and not past either end.</summary>
+        public bool IsRoad(Vector3 p, float over)
         {
-            float end = HalfLength + 50, westEnd = West - 50;
-            const float top = -0.03f, back = Front + HouseLayout.LotSize + HouseLayout.Yard;
-            var grass = new Color(0.16f, 0.24f, 0.13f);
-            void Ground(string name, float x0, float x1, float z0, float z1, Color color) =>
-                Play.Look.Box(name, transform, new Vector3((x0 + x1) / 2, top - 0.2f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.4f, z1 - z0), color);
-
-            // In lengths, because only so many lamps can light one piece.
-            for (float x = westEnd; x < end - 1; x += Plot / 2)
-            {
-                float to = Mathf.Min(x + Plot / 2, end);
-                Ground("Street", x, to, -RoadHalf, RoadHalf, HouseView.StreetColor);
-                Ground("Sidewalk", x, to, RoadHalf, RoadHalf + HouseView.SidewalkWidth, HouseView.SidewalkColor);
-                Ground("Sidewalk", x, to, -RoadHalf - HouseView.SidewalkWidth, -RoadHalf, HouseView.SidewalkColor);
-                Play.Look.Box("Line", transform, new Vector3(x + 2, top + 0.005f, 0), new Vector3(2.4f, 0.01f, 0.14f), new Color(0.75f, 0.62f, 0.2f), collides: false);
-            }
-            const float verge = RoadHalf + HouseView.SidewalkWidth;
-            foreach (int side in new[] { -1, 1 })
-            {
-                void Grass(float x0, float x1, float near, float far) => Ground("Lawn", x0, x1, side > 0 ? near : -far, side > 0 ? far : -near, grass);
-                if (side < 0) Grass(westEnd, -HalfLength, verge, back + 45);
-                else
-                {
-                    float court = West + StorageLot.Length / 2, from = court - StorageYard.HalfWidth, to = court + StorageYard.HalfWidth;
-                    Grass(westEnd, from, verge, back + 45);
-                    Grass(to, -HalfLength, verge, back + 45);
-                    Grass(from, to, StorageYard.FrontAt, back + 45);
-                    Ground("Street", from, to, verge, StorageYard.FrontAt, HouseView.StreetColor);
-                }
-                Grass(HalfLength, end, verge, back + 45);
-                Grass(-HalfLength, HalfLength, back, back + 45);
-            }
-
-            Furnish(end, top);
-
-            // You can't go past these.
-            float reach = HalfLength + Beyond, westReach = West - Beyond, middle = (reach + westReach) / 2, whole = reach - westReach;
-            foreach (var (center, size) in new[]
-            {
-                (new Vector3(reach, 18, 0), new Vector3(0.2f, 40, 100)), (new Vector3(westReach, 18, 0), new Vector3(0.2f, 40, 100)),
-                (new Vector3(middle, 18, back + 2), new Vector3(whole, 40, 0.2f)), (new Vector3(middle, 18, -back - 2), new Vector3(whole, 40, 0.2f)),
-            })
-                Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
-
-            // Woods all the way around, the same ones every time.
-            var trees = new[] { "tree", "tree_02", "tree_03" }.Select(HouseView.Model).Where(t => t).ToList();
-            if (trees.Count == 0) return;
-            var random = new System.Random(1992);
-            float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
-            void Tree(float x, float z)
-            {
-                var root = new GameObject("Tree").transform;
-                root.SetParent(transform, false);
-                root.SetLocalPositionAndRotation(new Vector3(x, top, z), Quaternion.Euler(0, Any(0, 360), 0));
-                root.localScale = Vector3.one * Any(1.1f, 1.9f);
-                HouseView.AddModel(trees[random.Next(trees.Count)], root, Vector3.zero, grass);
-            }
-            for (float x = westReach - 8; x <= reach + 8; x += 4.5f)
-                foreach (int side in new[] { -1, 1 }) Tree(x + Any(-1.5f, 1.5f), side * (back + Any(4.5f, 11)));
-            for (float z = -back; z <= back; z += 4.5f)
-                foreach (int side in new[] { -1, 1 })
-                    Tree((side > 0 ? reach : westReach) + side * ((Mathf.Abs(z) < verge + 2 ? 18 : 0) + Any(3, 9)), z + Any(-1, 1));
-            for (int i = 0; i < 9; i++) Tree(West + Any(1, StorageLot.Length - 2), -Any(verge + 3, back - 2)); // across from the storage lot
+            var (along, left) = Road.From(p.x, p.z);
+            return Mathf.Abs(left) < RoadHalf + over && along > Road.WestEnd + 1 && along < End - 1;
         }
     }
 }

@@ -113,6 +113,9 @@ namespace WhileYouWereOut.Rules
             new Catalog(Phone, "Phone", LootSize.Small, 20, 0.2f, 0.25f, 0.1f, onWall: true) { Group = Decor }, // everyone starts with one, and it can be stolen like anything else
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
 
+            new Catalog("lawn_gnome", "Garden gnome", 0.22f, 0.53f, 0.22f) { Group = Decor, Outdoors = true },
+            new Catalog("lawn_flamingo", "Plastic flamingo", 0.2f, 1.05f, 0.46f) { Group = Decor, Outdoors = true },
+
             new Catalog(Dogs.Bed, "Dog bed", 0.9f, 0.15f, 0.7f) { Group = Dogs.Group },
             new Catalog(Dogs.House, "Doghouse", 0.9f, 0.9f, 1.1f) { Group = Dogs.Group, Outdoors = true },
             new Catalog(Dogs.Sign, "Beware of Dog sign", 0.5f, 0.9f, 0.06f) { Group = Dogs.Group, Outdoors = true },

@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Play
         OnlineHouse _home; // your house on the server, or null offline
         Homebody _atHome; // while you're just in your own house
         (Vector3 at, float yaw)? _backTo; // where you were standing in there, while you're building or watching something
-        StreetPlayer.Pose? _parked; // where the van was left, with X from the west end of the street. Null is outside your house
+        StreetPlayer.Pose? _parked; // where the van was left, on the map. Null is outside your house
         bool _hasBeenIn, _offlineDisarmed;
         string _who, _waitingFor, _notice;
         float _noticeLeft;
@@ -326,7 +326,7 @@ namespace WhileYouWereOut.Play
         {
             _goingHome = false;
             var van = Walker.Parked;
-            _parked = new StreetPlayer.Pose { At = van.At + Vector3.right * Street.HalfLength, Yaw = van.Yaw };
+            _parked = van;
             Destroy(Walker.gameObject);
             Walker = null;
             var mine = Street.Mine;
@@ -918,7 +918,7 @@ namespace WhileYouWereOut.Play
         void GoWalking(Neighborhood.Lot drivingFrom, StreetPlayer.Pose? at = null)
         {
             StreetPlayer.Pose? van = null;
-            if (drivingFrom == null && _parked is { } left) van = new StreetPlayer.Pose { At = left.At - Vector3.right * Street.HalfLength, Yaw = left.Yaw };
+            if (drivingFrom == null && _parked is { } left) van = left;
             _parked = null;
             Walker = StreetPlayer.Open(Street, drivingFrom, at, van);
             if (Passersby) Passersby.You = Walker;
@@ -1421,7 +1421,7 @@ namespace WhileYouWereOut.Play
         void LookAtThem(Officer cop)
         {
             var eyes = Player.Eyes;
-            var them = (BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X - Street.HalfLength, 1.35f, cop.Z))) - eyes.transform.position;
+            var them = (BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X, 1.35f, cop.Z))) - eyes.transform.position;
             float part = 1 - Mathf.Exp(-5 * Time.deltaTime);
             eyes.transform.rotation = Quaternion.Slerp(eyes.transform.rotation, Quaternion.LookRotation(them), part);
             float wide = Mathf.Clamp(2 * Mathf.Atan2(2.2f, them.magnitude) * Mathf.Rad2Deg, 8, Settings.FieldOfView);
@@ -1676,7 +1676,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Flying) return;
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}{(Walker.Nearby.Insured ? ", just moved in, mostly insured" : "")}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
@@ -1861,7 +1861,7 @@ namespace WhileYouWereOut.Play
                 if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
-                string detail = cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van.";
+                string detail = cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
                     detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the {Arranging.NameOf(BreakIn.House.Loot[BreakIn.LockedSafes.First(i => BreakIn.Contents(i).Any(c => BreakIn.House.Loot[c].Value > 0))])}." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
                 Gui.Text(new Rect(0, 300, w, 60), title, 46, died ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);

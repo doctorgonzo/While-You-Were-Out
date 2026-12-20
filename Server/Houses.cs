@@ -95,6 +95,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             // A new coat of paint shows from the street right away.
             database.Run($"UPDATE {row.Table} SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE lot = $lot", c => c.ExecuteNonQuery(),
                 ("$house", text), ("$proved", house.Proved), ("$lot", row.Lot));
+            if (bill < 0) wallet.Fresh = Math.Min(town.StartingCash, wallet.Fresh - bill); // or buying something and taking it back would make new money old
             money.Save(who.Id, wallet);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : bill < 0 ? $" and got ${-bill} back" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
@@ -111,8 +112,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var rows = Rows("");
         long? yard = YardOfTheMonth(rows);
         var thieves = cards.HoldersFor(who.Id);
+        var insured = money.Insured();
         var lots = rows.Select(row => new
         {
+            insured = insured.Contains(row.Account),
             yard = row.Account == yard, taped = row.IsTaped,
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
@@ -126,7 +129,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>One house as it looks from outside right now.</summary>
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
         : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
-        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+        : Results.Ok(new { insured = OnLot(lot) is { } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
     int[] YoursIn(long victim, Row row)
@@ -254,6 +257,39 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         }
     }
 
+    /// <summary>
+    /// Splits what a burglar got away with into what's theirs now and what was insured, which is whatever a new player
+    /// bought and what's left of their starting cash. Hot is what had been stolen from somebody else already.
+    /// </summary>
+    public (List<LootDef> taken, List<LootDef> insured) Insure(long account, Which which, IReadOnlyList<LootDef> stolen, ICollection<LootDef> hot)
+    {
+        lock (database.Changing)
+        {
+            var wallet = money.Load(account);
+            if (!wallet.IsInsured || Of(account, which) is not { } row) return ([.. stolen], []);
+            List<LootDef> taken = [], insured = [];
+            static Dictionary<string, int> In(string? text) => Shop.Count(text == null ? null : HouseFile.Read(text));
+            var (now, live, covered) = (In(row.House), In(row.Live), new Dictionary<string, int>());
+            foreach (var item in stolen)
+            {
+                if (item.InVault)
+                {
+                    static LootDef Cash(LootDef all, int value) => new() { Id = all.Id, Name = all.Name, Size = all.Size, InVault = true, Value = value };
+                    int safe = Math.Min(item.Value, wallet.InsuredInVault);
+                    if (safe > 0) insured.Add(Cash(item, safe));
+                    if (item.Value > safe) taken.Add(Cash(item, item.Value - safe));
+                    continue;
+                }
+                // Burglars can still see what's been taken out and refunded since the house was proved.
+                int left = covered.GetValueOrDefault(item.Id, wallet.Purse.Bought(item.Id) + Math.Max(0, live.GetValueOrDefault(item.Id) - now.GetValueOrDefault(item.Id)));
+                bool isCovered = left > 0 && !hot.Contains(item);
+                (isCovered ? insured : taken).Add(item);
+                covered[item.Id] = isCovered ? left - 1 : left;
+            }
+            return (taken, insured);
+        }
+    }
+
     /// <summary>Takes what was stolen out of the house, and out of whatever its owner has been building since.</summary>
     public void Lose(long account, IReadOnlyList<LootDef> stolen, Which which = Which.House)
     {
@@ -272,7 +308,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             string? house = Without(row.House);
             var wallet = money.Load(account);
             if (which == Which.House) wallet.TakeHit((row.Live == null ? 0 : HouseFile.Read(row.Live).Loot.Where(l => !l.InVault).Sum(l => l.Value)) + wallet.Purse.Vault, stolen.Sum(l => l.Value));
-            wallet.Purse.Vault -= Math.Min(wallet.Purse.Vault, stolen.Where(l => l.InVault).Sum(l => l.Value));
+            int cash = Math.Min(wallet.Purse.Vault, stolen.Where(l => l.InVault).Sum(l => l.Value));
+            wallet.Purse.Vault -= cash;
+            wallet.CashWas -= cash; // none of it was the insured kind
             // If they've been rebuilding, what was stolen may be in storage by now. It's gone either way. And a
             // safe in the new version may have had other things in it, which weren't stolen.
             var before = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));

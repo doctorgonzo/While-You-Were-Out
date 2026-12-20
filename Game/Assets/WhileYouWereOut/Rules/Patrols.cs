@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Rules
 {
     public enum PatrolKind { OnFoot, Car, Unmarked }
 
-    /// <summary>One police officer on the street, as they are at some moment. X is from the west end, and Z is how far north of the middle of the road.</summary>
+    /// <summary>One police officer on the street, as they are at some moment. X and Z are on the map, and so is the way they're facing.</summary>
     public struct Officer
     {
         /// <summary>The same for everyone who sees them.</summary>
@@ -18,6 +18,9 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>There's a shepherd walking next to them.</summary>
         public bool HasDog;
+
+        /// <summary>The way the street goes there, which is how a car stays.</summary>
+        public float Heading;
 
         /// <summary>They've heard something, and they're looking at where it came from.</summary>
         public bool Listening;
@@ -32,7 +35,7 @@ namespace WhileYouWereOut.Rules
         const double WithDog = 0.45; // of the ones on foot
         const int Slot = 300; // seconds. There's at most one that sets out in each
         const double Chance = 0.6;
-        const float Walking = 1.4f, Cruising = 5, Creeping = 4, Sidewalk = 4.75f, Lane = 1, Beyond = 42; // meters, and meters a second
+        const float Walking = 1.4f, Cruising = 5, Creeping = 4, Sidewalk = 4.75f, Lane = 1; // meters, and meters a second
 
         readonly int _perSide;
         readonly Dictionary<long, (Officer officer, Route route, float starts)?> _rounds = new Dictionary<long, (Officer, Route, float)?>();
@@ -45,7 +48,7 @@ namespace WhileYouWereOut.Rules
         public Patrols(int perSide) => _perSide = perSide;
 
         /// <summary>How many houses there are along each side, given the last lot that's taken.</summary>
-        public static int SideOf(int lastLot) => Math.Max(Business.Block / 2, lastLot / 2 + 1);
+        public static int SideOf(int lastLot) => Math.Max(Business.Blocks * Business.Block / 2, lastLot / 2 + 1);
 
         /// <summary>They put their flashlights on.</summary>
         public static bool IsDark(float hour) => hour % 24 < 6 || hour % 24 > 18.5f;
@@ -62,7 +65,7 @@ namespace WhileYouWereOut.Rules
             }
             double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
             long slot = (long)Math.Floor(now / Slot);
-            int back = 2 + (int)((_perSide * Front.Plot + 2 * Beyond + StorageLot.Length) * 3 / Walking / Slot);
+            int back = 2 + (int)((Road.NorthEnd(_perSide) - Road.WestEnd + 2 * Road.OutOfSight) * 3 / Walking / Slot);
             for (long s = slot - back; s <= slot; s++)
             {
                 if (!_rounds.TryGetValue(s, out var round))
@@ -78,7 +81,9 @@ namespace WhileYouWereOut.Rules
 
         static Officer As(Officer who, Route.Moment now)
         {
-            (who.X, who.Z, who.Yaw, who.Speed, who.Doing) = (now.At.X, now.At.Y, now.Yaw, now.Speed, now.Doing);
+            var at = Road.At(now.At.X, now.At.Y);
+            (who.X, who.Z, who.Yaw, who.Speed, who.Doing) = (at.X, at.Y, Road.Turned(now.At.X, now.Yaw), now.Speed, now.Doing);
+            who.Heading = Road.Turned(now.At.X, now.At.Y > 0 ? 270 : 90);
             return who;
         }
 
@@ -104,7 +109,7 @@ namespace WhileYouWereOut.Rules
                 Skin = kind == PatrolKind.Unmarked ? $"{sex}_detective_{1 + luck.Next(2)}" : $"{sex}_police_officer_{1 + luck.Next(3)}",
                 HasDog = kind == PatrolKind.OnFoot && new Luck(slot, 7).Next() < WithDog || FixedDog,
             };
-            float starts = luck.Next(0, Slot), length = _perSide * Front.Plot, east = length + Beyond, west = -StorageLot.Length - Beyond;
+            float starts = luck.Next(0, Slot), length = Road.Length(_perSide), east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight;
             float near = fromEast ? east : west, far = fromEast ? west : east;
             float side = fromEast ? 1 : -1; // everyone keeps to the right, and west is right on the north side
             if (kind != PatrolKind.OnFoot)
@@ -118,7 +123,7 @@ namespace WhileYouWereOut.Rules
                 {
                     int house = eastward ? i : _perSide - 1 - i;
                     if (luck.Next() > 0.45) continue;
-                    route.Go(new Vector2((house + luck.Next(0.3f, 0.7f)) * Front.Plot, z), Walking);
+                    route.Go(new Vector2(Road.PlotStart(house) + luck.Next(0.3f, 0.7f) * Road.Plot, z), Walking);
                     if (luck.Next() < 0.25) route.Stay(luck.Next(4, 7), eastward ? 90 : 270, "radio_talk");
                     else route.Stay(luck.Next(4, 8), z > 0 ? 0 : 180, "flashlight_aim");
                 }

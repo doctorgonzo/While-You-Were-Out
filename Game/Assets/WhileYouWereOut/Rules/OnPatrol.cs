@@ -32,16 +32,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>Puts this house on a street with police on it. The time comes from StartedAt.</summary>
         public void PutOnBeat(int lot, Patrols patrols) => (_lot, _patrols) = (lot, patrols);
 
-        /// <summary>A spot on the street, as it's measured in this house.</summary>
+        /// <summary>A spot on the map, as it's measured in this house.</summary>
         Vector3 FromStreet(float x, float y, float z)
         {
-            float west = _lot / 2 * Front.Plot + HouseLayout.Yard;
-            return _lot % 2 == 0 ? new Vector3(x - west, y, z - ToLot) : new Vector3(west + HouseLayout.LotSize - x, y, -z - ToLot);
+            var at = Road.InLot(_lot, x, z);
+            return new Vector3(at.X, y, at.Y);
         }
 
-        const float ToLot = Front.Road + 1.5f + HouseLayout.Yard; // from the middle of the road
-
-        float YawFromStreet(float yaw) => _lot % 2 == 0 ? yaw : yaw + 180;
+        float YawFromStreet(float yaw) => yaw - Road.Lot(_lot).yaw;
+        float YawToStreet(float yaw) => yaw + Road.Lot(_lot).yaw;
 
         float LateBy(int officer) => _late.TryGetValue(officer, out float late) ? late : 0;
 
@@ -62,7 +61,7 @@ namespace WhileYouWereOut.Rules
                     // They stand there and let the dog do the running.
                     _late[officer.Id] = LateBy(officer.Id) + dt;
                     float toward = HouseLayout.YawOf(States[0].Position - FromStreet(officer.X, 0, officer.Z));
-                    (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (YawFromStreet(toward), 0, true, "flashlight_aim");
+                    (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (YawToStreet(toward), 0, true, "flashlight_aim");
                 }
                 _officers.Add(officer);
             }
@@ -145,7 +144,7 @@ namespace WhileYouWereOut.Rules
             {
                 var way = States[0].Position - FromStreet(officer.X, 0, officer.Z);
                 if (Flat(way).Length() > Math.Min(loud * 1.5f, 32) * (1 - 0.5f * Rain)) continue;
-                _listens[officer.Id] = (Time + ListensFor, YawFromStreet(HouseLayout.YawOf(way)));
+                _listens[officer.Id] = (Time + ListensFor, YawToStreet(HouseLayout.YawOf(way)));
             }
         }
     }
