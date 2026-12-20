@@ -5,7 +5,7 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
 - **Art (3D models and 2D art):** nothing open. Everything up to brief 18 has been delivered and is in the game. Thank you, it looks great.
-- **Sound: [sound brief 1](briefs/sound-01-2026-12-19.md)**, then [sound brief 2](briefs/sound-02-2026-12-19.md), then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md), then [sound brief 7](briefs/sound-07-2026-12-19.md), then [sound brief 8](briefs/sound-08-2026-12-19.md), then [sound brief 9](briefs/sound-09-2026-12-19.md), then [sound brief 10](briefs/sound-10-2026-12-19.md).
+- **Sound: [sound brief 2](briefs/sound-02-2026-12-19.md)**, then [sound brief 3](briefs/sound-03-2026-12-19.md), then [sound brief 4](briefs/sound-04-2026-12-19.md), then [sound brief 5](briefs/sound-05-2026-12-19.md), then [sound brief 6](briefs/sound-06-2026-12-19.md), then [sound brief 7](briefs/sound-07-2026-12-19.md), then [sound brief 8](briefs/sound-08-2026-12-19.md), then [sound brief 9](briefs/sound-09-2026-12-19.md), then [sound brief 10](briefs/sound-10-2026-12-19.md), then [sound brief 11](briefs/sound-11-2026-12-19.md). Sound brief 1 has been delivered and is in the game.
 
 ## Art
 
@@ -34,6 +34,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 11](briefs/sound-11-2026-12-19.md) | 2026-12-19 | **Open**, any time, it's quick | An arcade machine, and three to touch up |
 | [Sound 10](briefs/sound-10-2026-12-19.md) | 2026-12-19 | **Open**, after 9 | Taking tapes, the VCR, and writing on cards |
 | [Sound 9](briefs/sound-09-2026-12-19.md) | 2026-12-19 | **Open**, after 8 | Showers, taps, toilets, stoves, fridges and microwaves |
 | [Sound 8](briefs/sound-08-2026-12-19.md) | 2026-12-19 | **Open**, after 7 | An owner and a burglar getting into it |
@@ -42,8 +43,8 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 | [Sound 5](briefs/sound-05-2026-12-19.md) | 2026-12-19 | **Open**, after 4 | The alarm counting down, police sirens, getting busted, taking photos |
 | [Sound 4](briefs/sound-04-2026-12-19.md) | 2026-12-19 | **Open**, after 3 | A falling piano, paint cans, gas, a motion sensor, a gas mask |
 | [Sound 3](briefs/sound-03-2026-12-19.md) | 2026-12-19 | **Open**, after 2 | Traps going off, and four tools |
-| [Sound 2](briefs/sound-02-2026-12-19.md) | 2026-12-19 | **Open**, after 1 | Sawing and throwing bricks |
-| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | **Open, do this first** | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
+| [Sound 2](briefs/sound-02-2026-12-19.md) | 2026-12-19 | **Open, do this first** | Sawing and throwing bricks |
+| [Sound 1](briefs/sound-01-2026-12-19.md) | 2026-12-19 | Finished | The van, daytime, build mode, menus, gates, storage, phone calls, TVs, money |
 
 ## From before they were split
 
