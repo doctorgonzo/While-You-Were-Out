@@ -30,7 +30,7 @@ The program knows it's the download because `settings.json` is beside it. It the
    It stays out of this repository because anyone holding those secrets can pretend to be the game.
 2. In the Discord and Google developer pages, allow these return addresses:
    `http://localhost:5180/signin/discord` and `http://localhost:5180/signin/google`.
-3. `Server/run.ps1` starts it, and `-Stop` and `-Restart` do what they say. Open <http://localhost:5180> to try signing in.
+3. `Server/run.ps1` starts it, and `-Stop`, `-Restart` and `-Restore` do what they say. Open <http://localhost:5180> to try signing in.
 
 Run this way, the server only answers on this PC. To give it an address on the internet:
 
@@ -54,6 +54,8 @@ it, as `--name "Elm Street"`. The server reads them once, when it starts.
 | `tunnel` | `"off"` stops the download from starting Cloudflare's tunnel | On, in the download only |
 | `listen` | Where it answers | Port 5180: everywhere for the download, this PC only otherwise |
 | `address` | The server's address on the internet, which Discord and Google send people back to | `http://localhost:5180` |
+| `backupTo` | Another folder, for a second copy of every backup. See [Backups](#backups) | One copy, beside the database |
+| `reports` | `false` stops the server from sending crash reports, or from taking them. See [Crash reports](#crash-reports) | On |
 | `updatesFrom` | Another server's address, to fetch signed versions of the game from | Fetches nothing. The download comes with ours filled in |
 
 Every game is told the name, the rules and whether `watch` is on, at `/hello`, before anybody signs in.
@@ -117,6 +119,34 @@ on, the game installs nothing without that signature, whichever server hands it 
 - A server with `updatesFrom` set asks that address every half hour, and fetches a newer version only if its signature is right. That's
   how other people's servers keep their players up to date.
 - The server doesn't replace itself. When there's a newer one, its window says so.
+
+## Backups
+
+The server copies its whole database into `data/backups`:
+
+- once a day, as `daily-` and the date. It keeps 14 of them, and the first of each month for a year.
+- before a server that isn't the one from last time changes anything, as `before-update-` and the time. It keeps 10.
+
+Each copy is read back before it counts: SQLite checks it, and every house in it is opened. If a copy fails, the window says so in red, and
+it tries again in an hour. `backupTo` keeps a second copy somewhere else, which is the only thing that helps if the drive dies.
+
+To put one back, `Server/run.ps1 -Restore newest` stops the server, does it, and starts it again. Any name from the folder works in place of
+`newest`, and `list` only shows them. `newest` skips a damaged one. The download does the same with `--restore newest`, once it's closed. What
+was there before is kept as `replaced-` and the time, and nothing is changed while a server is running.
+
+## Crash reports
+
+A game that breaks tells the server in its own `server.txt`, at `/report`, wherever it was playing. A server with `updatesFrom` set sends its
+own trouble to that address. Nobody has to be signed in, since it might be signing in that's broken.
+
+The server the game comes from, which is the one with no `updatesFrom`, keeps them in `data/reports`. There's one file for each kind of
+trouble, with how many times it's happened, in which versions, when it was last seen, where in the code, and the last few lines of the log.
+The window says so when there's a new kind.
+
+- A report never says who sent it. [Scrub.cs](../Game/Assets/WhileYouWereOut/Rules/Scrub.cs) takes out names, folders, addresses, keys and
+  account numbers, once in the game and again here.
+- The address it came from is only used to stop somebody sending hundreds. It's held in memory for an hour, and never written down.
+- Anybody can send one, so what's in them is only ever text to read.
 
 ## Cloudflare's tunnel program
 

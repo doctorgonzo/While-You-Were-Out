@@ -1210,6 +1210,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            CrashReports.Doing = _start ? "First screen" : _visit != null ? "Walking in on a burglar" : _robbing != null ? "Robbing a house" : Builder ? "Building" : Tapes ? "Watching tapes" : _atHome ? "At home" : Walker ? "On the street" : "In a break-in";
             if (_start)
             {
                 if (!_start.Done) return;

@@ -30,10 +30,35 @@ builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
 
 string databasePath = Path.GetFullPath(builder.Configuration["database"] ?? Path.Combine(builder.Environment.ContentRootPath, "data", "game.db"));
-var database = new Database(databasePath);
+if (builder.Configuration["restore"] is { } which)
+{
+    var (said, worked) = Backups.Restore(databasePath, which);
+    foreach (string line in said.Split('\n')) Terminal.Say(worked ? "SYS" : "ERROR", line, worked ? Shade.Loud : Shade.Fail);
+    Terminal.Close();
+    return worked ? 0 : 1;
+}
+
+// The server the game comes from keeps everybody's crash reports. Anybody else's sends its own there, unless it's told not to.
+var web = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+string? home = builder.Configuration["updatesFrom"] is { Length: > 0 } source ? source : null;
+var reports = builder.Configuration["reports"]?.ToLowerInvariant() is "false" or "off" ? null : new Reports(Path.Combine(Path.GetDirectoryName(databasePath)!, "reports"), home, web);
+Database database;
+try
+{
+    Backups.BeforeUpgrade(databasePath);
+    database = new Database(databasePath);
+}
+catch (Exception e) when (e is InvalidDataException or Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 11 or 26 })
+{
+    Terminal.Say("ERROR", $"the database is damaged: {databasePath}", Shade.Fail);
+    Terminal.Say("ERROR", "start the server with --restore newest to put the last good backup back. What's there now is kept", Shade.Fail);
+    Terminal.Close();
+    return 1;
+}
 builder.Services.AddSingleton(database);
 builder.Services.AddSingleton(new Operators(Path.Combine(Path.GetDirectoryName(databasePath)!, "operators.txt")));
-builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton(web);
+builder.Services.AddHostedService(_ => new Backups(database, databasePath, builder.Configuration["backupTo"] is { Length: > 0 } also ? Path.GetFullPath(also) : null));
 builder.Services.AddSingleton<Town>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<SignIn>();
@@ -69,6 +94,7 @@ app.Services.GetRequiredService<Walkers>().Map(app);
 app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Shops>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);
+if (home == null) reports?.Map(app);
 
 var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM houses WHERE house IS NOT NULL), (SELECT COUNT(*) FROM houses WHERE live IS NOT NULL), (SELECT COUNT(*) FROM robberies)", command =>
 {
@@ -100,6 +126,8 @@ Terminal.Say("SYS", $"window      {Terminal.Mode}");
 Terminal.Say("SYS", $"console     {(Terminal.Full ? "full: names, addresses, and who's doing what to whom" : "anonymous: no names, no addresses, and nothing about who's doing what")}");
 Terminal.Say("SYS", $"database    {databasePath}");
 Terminal.Say("SYS", $"            {counts.accounts} accounts, {counts.houses} houses built, {counts.live} of them open to burglars, {counts.robberies} break-ins on tape");
+Terminal.Say("SYS", $"backups     {Backups.Newest(databasePath)}");
+Terminal.Say("SYS", $"reports     {reports?.Waiting ?? "off: nobody hears about it if something breaks"}");
 Terminal.Say("SYS", $"sign-in     Discord {Ready("discord")}, Google {Ready("google")}, the game's own key {(town.Keys ? "ready" : "off")}");
 Terminal.Say("SYS", operators.Count > 0 ? $"operators   {operators.Count}" : $"operators   nobody yet. Sign in from the game on this PC, at http://localhost:{port}, and it's you", operators.Count > 0 ? Shade.Normal : Shade.Loud);
 Terminal.Say("SYS", $"watching    {(town.Watch ? "operators can see into every house, and players are told so" : "off: operators see the street, and no further")}");
@@ -110,3 +138,4 @@ if (app.Configuration["updatesFrom"] is { Length: > 0 } from) _ = updates.KeepUp
 app.Run();
 Terminal.Say("SYS", $"closed after {Terminal.Uptime:d\\.hh\\:mm\\:ss}");
 Terminal.Close();
+return 0;

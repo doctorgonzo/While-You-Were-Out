@@ -152,6 +152,7 @@ public static class Terminal
                 var shade = level >= LogLevel.Error ? Shade.Fail : level == LogLevel.Warning ? Shade.Warn : level == LogLevel.Information ? Shade.Normal : Shade.Chatter;
                 string tag = level >= LogLevel.Error ? "ERROR" : level == LogLevel.Warning ? "WARN" : "SYS";
                 foreach (string line in formatter(state, exception).Split('\n')) Say(tag, (from == "SYS" ? "" : from + ": ") + line.TrimEnd(), shade);
+                if (level >= LogLevel.Error) Reports.Own(formatter(state, null), exception);
                 foreach (string line in (exception?.ToString() ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(14)) Say(tag, "  " + line.TrimEnd(), shade);
             }
         }

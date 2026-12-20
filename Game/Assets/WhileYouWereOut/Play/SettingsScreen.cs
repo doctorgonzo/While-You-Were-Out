@@ -181,6 +181,8 @@ namespace WhileYouWereOut.Play
                     Slide("How wide you see", "view", 60, 100, 1, Settings.FieldOfView, Mathf.RoundToInt(Settings.FieldOfView) + "°");
                     Choose("Writing", new[] { ("Small", 0.9f), ("Usual", 1f), ("Large", 1.15f), ("Larger", 1.3f) }
                         .Select(size => (size.Item1, Mathf.Approximately(Settings.TextSize, size.Item2), (Action)(() => Settings.Set("text", size.Item2)))).ToArray());
+                    Choose("If the game breaks", ("Tell the makers", !CrashReports.IsOff, () => CrashReports.Allow(true)), ("Keep quiet", CrashReports.IsOff, () => CrashReports.Allow(false)));
+                    Say(new Rect(x, y + 34, Wide, 24), "Telling us sends what broke and what sort of PC it was on. Never who you are.", 15, Gui.Dim);
                     Say(new Rect(x, y + 8, Wide, 24), "Low detail is for an older laptop: fewer shadows, and less in the houses down the street.", 15, Gui.Dim);
                     break;
                 case Tab.Looking:

@@ -41,6 +41,9 @@ SETTINGS
     watch           false or true. See WHAT YOU CAN SEE.
     tunnel          "auto" or "off". Off means no address from Cloudflare.
     listen          Where the server answers. Change the number to use another port.
+    reports         true or false. See WHAT IT SENDS, AND WHERE.
+    backupTo        Another folder to keep a second copy of each backup in, such as one on
+                    another drive. Write it with two backslashes: "D:\\Street backups"
     updatesFrom     Where this server gets new versions of the game from.
   Players are shown your name, your rules and whether you can watch before they sign in.
 
@@ -61,7 +64,16 @@ NEW VERSIONS
   get it. Unzip the new one and move your "data" folder into it.
 
 KEEPING IT SAFE
-  Copy the "data" folder somewhere now and then, with the server closed. It's the whole street.
+  The server makes a copy of everything once a day, in the "backups" folder in "data", and another
+  before a new version of the server opens it for the first time. It reads each one back to be
+  sure it's good. It keeps two weeks of them, and the first of each month for a year.
+  They're on the same drive as the real thing, so they won't help if the drive dies. Set backupTo
+  to a folder on another one, and it keeps a second copy there.
+
+  To put one back: close the server, open a command window in this folder, and type
+      WhileYouWereOut.Server.exe --restore newest
+  Use "list" in place of "newest" to see them all, or the name of the one you want. What was there
+  before is kept, so you can change your mind. Everybody goes back to how they were that day.
 
 WHAT'S IN THIS FOLDER, AND WHY
 {files}
@@ -72,4 +84,8 @@ WHAT THE SERVER KEEPS
 
 WHAT IT SENDS, AND WHERE
   It asks the address in updatesFrom for new versions of the game. With the tunnel on, everything
-  your friends send goes through Cloudflare. Nothing else leaves your PC.
+  your friends send goes through Cloudflare.
+  If the server itself breaks, it tells whoever makes the game what broke and where in the code, at
+  that same address. Never who was on it or what they were doing. Set reports to false to stop it.
+  If a friend's game breaks, that report goes from them to the makers, and not through you.
+  Nothing else leaves your PC.

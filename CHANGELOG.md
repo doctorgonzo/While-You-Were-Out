@@ -3,6 +3,14 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.9: Just in case
+
+- If the game breaks, it tells us what broke, so you don't have to. It sends where in the code it happened and what sort of PC you have, and
+  never who you are. You can turn it off under Settings, Picture.
+- If it crashes outright, it tells us the next time you start it.
+- The server backs up everybody's houses and money once a day, and again before every update. It checks that each copy can be read.
+- If you run a server of your own, you can put any of those copies back with one command, and keep a second set on another drive.
+
 ## 0.7.8: Here to read the meter
 
 - Rob somebody while they're home. The fence sells utility uniforms for $1,000, with an afternoon of training on how to talk to people. Pull up

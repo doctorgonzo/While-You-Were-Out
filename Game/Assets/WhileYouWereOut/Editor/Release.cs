@@ -26,7 +26,7 @@ namespace WhileYouWereOut.Editor
             [Name + ".exe"] = "Starts the game.",
             [Name + "_Data"] = "The game itself: its code, models, sounds and settings. StreamingAssets\\server.txt in it is the address of the server the game plays on.",
             ["UnityPlayer.dll"] = "The Unity engine, which the game is made with.",
-            ["UnityCrashHandler64.exe"] = "Unity's crash reporter. If the game crashes, it writes a report on this computer.",
+            ["UnityCrashHandler64.exe"] = "Unity's crash reporter. If the game crashes, it writes a report on this computer. IF THE GAME BREAKS, above, says what gets sent.",
             ["MonoBleedingEdge"] = "The .NET runtime that runs the game's code.",
             ["D3D12"] = "Microsoft's Direct3D 12 files, which Unity uses to draw.",
             ["README.txt"] = "This file.",
@@ -108,6 +108,8 @@ namespace WhileYouWereOut.Editor
                 "  \"rules\": { \"startingCash\": 5000, \"paycheck\": 150, \"policePercent\": 100 },",
                 "  \"watch\": false,",
                 "  \"tunnel\": \"auto\",",
+                "  \"reports\": true,",
+                "  \"backupTo\": \"\",",
                 "  \"listen\": \"http://0.0.0.0:5180\",",
                 $"  \"updatesFrom\": \"{address}\"",
                 "}", ""));

@@ -40,9 +40,19 @@ WHAT'S IN THIS FOLDER, AND WHY
 WHAT THE GAME KEEPS ON YOUR COMPUTER
   In AppData\LocalLow\DefaultCompany\While You Were Out, in your user folder: your sign-in for
   each server, key.txt, the list of servers you've added, settings.txt with your settings
-  and keys, the houses you build offline, your photos, and Unity's log. Deleting that folder signs
+  and keys, the houses you build offline, your photos, crash reports that haven't been sent yet,
+  running.txt while the game's open, and Unity's log. Deleting that folder signs
   you out and removes those houses. While updating, the game also uses a folder called WhileYouWereOutUpdate in
   your temporary files.
+
+IF THE GAME BREAKS
+  It tells us by itself: what went wrong, where in the code, the last few lines of its log, which
+  version it is, what you were doing (building, robbing, and so on), and what sort of PC, graphics
+  card and Windows it was on. If it crashed outright, it does that the next time it starts.
+  It never sends who you are. Names, folders with your name in them, addresses and keys are taken
+  out first, and we don't keep where it came from. It goes to us even if you were playing on
+  somebody else's server, and they don't get it.
+  To stop it, go to Settings, Picture, and set "If the game breaks" to "Keep quiet".
 
 WHAT THE SERVER KNOWS ABOUT YOU
   An account number from Discord or Google, and a display name. No email address and no password.

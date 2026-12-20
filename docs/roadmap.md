@@ -114,8 +114,8 @@ between them, and you can drive to and rob any house in the whole neighborhood o
 The first 20 to 50 players. From here, people have houses to lose, so we slow down:
 
 - Automated tests run before each release again, and every change to saved houses gets a rehearsal.
-- Backups, taken daily and actually restored once to prove it.
-- Reports of crashes and errors reach us without anyone having to write in.
+- Backups, taken daily and actually restored once to prove it. Built for 0.7.9.
+- Reports of crashes and errors reach us without anyone having to write in. Built for 0.7.9.
 - Tuning from what players really do: which traps kill, what nobody buys, where people quit.
 
 **Done when:** two weeks pass with no lost houses, and most people who start are still playing.
