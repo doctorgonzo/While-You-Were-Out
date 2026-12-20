@@ -13,19 +13,25 @@ namespace WhileYouWereOut.Play
         /// <summary>From 0 in the dark to 1 in full daylight.</summary>
         static float Brightness(float hour) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.1f, 0.3f, SunHeight(hour)));
 
+        /// <summary>From 0 in the dark to 1 in full daylight.</summary>
+        public static float Light(float hour) => Brightness(hour);
+
         public static bool IsDark(float hour) => Brightness(hour) < 0.5f;
 
         /// <summary>turn is how far the street has been turned, so the sun stays put over it.</summary>
-        public static void Set(float hour, Light light, Camera eyes, float turn = 0)
+        public static void Set(float hour, Light light, Camera eyes, float turn = 0, float rain = 0)
         {
             float sun = SunHeight(hour), day = Brightness(hour);
             float glow = Mathf.Exp(-Mathf.Pow((sun - 0.05f) / 0.2f, 2)) * 0.6f;
-            var sky = Color.Lerp(Color.Lerp(Night, Day, day), Dusk, glow);
+            var sky = Color.Lerp(Color.Lerp(Night, Day, day), Dusk, glow * (1 - 0.8f * rain));
+            // Under clouds everything is gray, and nearer.
+            float gray = Mathf.Lerp(0.028f, 0.42f, day);
+            sky = Color.Lerp(sky, new Color(gray * 0.94f, gray, gray * 1.07f), 0.85f * rain);
 
             RenderSettings.fog = true;
             RenderSettings.fogColor = sky;
-            RenderSettings.fogStartDistance = Mathf.Lerp(16, 50, day);
-            RenderSettings.fogEndDistance = Mathf.Lerp(52, 130, day);
+            RenderSettings.fogStartDistance = Mathf.Lerp(16, 50, day) * (1 - 0.35f * rain);
+            RenderSettings.fogEndDistance = Mathf.Lerp(52, 130, day) * (1 - 0.25f * rain);
             RenderSettings.ambientLight = Color.Lerp(new Color(0.13f, 0.15f, 0.2f), new Color(0.5f, 0.52f, 0.56f), day);
 
             // One light does both jobs, and swaps over when there's none of either.
@@ -42,6 +48,8 @@ namespace WhileYouWereOut.Play
                 light.intensity = 0.35f * Mathf.InverseLerp(swap, swap - 0.2f, sun);
                 light.transform.rotation = Quaternion.Euler(48, 35 + turn, 0);
             }
+
+            light.intensity *= 1 - 0.65f * rain;
 
             if (!eyes) return;
             eyes.backgroundColor = sky;

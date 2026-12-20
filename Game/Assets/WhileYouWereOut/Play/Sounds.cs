@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
         static float Share(string name) => name switch
         {
-            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" => _surroundings,
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" => _shows,
             _ => _noises,
         };
@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
         /// <summary>How loud each sound is. The files all peak at the same level, so the balance is here.</summary>
         static float Loud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
         {
-            "step_wood" or "step_grass" or "step_path" => 0.5f,
+            "step_wood" or "step_grass" or "step_path" or "step_wet" => 0.5f,
             "step_stairs" => 0.45f,
             "step_carry" => 0.4f,
             "day_outside" => 0.22f,
@@ -72,6 +72,9 @@ namespace WhileYouWereOut.Play
             "panel_beep" => 0.25f,
             "night_outside" => 0.25f,
             "house_inside" or "storage_inside" => 0.2f,
+            "rain_outside" => 0.3f,
+            "thunder_far" => 0.35f,
+            "rain_roof" => 0.16f,
             "tape_hiss" => 0.06f,
             "tape_static" => 0.2f,
             "siren" => 0.5f,
@@ -83,7 +86,9 @@ namespace WhileYouWereOut.Play
             "shove" or "grab" or "cough" => 0.55f,
             "cans_swing" or "plank_down" or "plank_up" or "toilet_open" or "toilet_shut" => 0.5f,
             "switch_flip" or "fridge_open" or "tape_take" or "tape_put_back" or "pen_write" or "someone_outside" => 0.42f,
-            "lock_picking" => 1,
+            "lock_picking" => 0.2f,
+            "mask_breathing" => 0.22f, // in both ears, for up to a minute
+            "mask_on" => 0.4f,
             "sprinkler" => 0.4f,
             "alarm_beep" => 0.4f,
             "photo_flip" => 0.35f,
@@ -169,6 +174,8 @@ namespace WhileYouWereOut.Play
             {
                 var set = Resources.Load<SoundSet>("Prototype/Sounds");
                 versions = set ? set.All.FindAll(c => c && (c.name == name || IsVersion(c.name, name))) : new List<AudioClip>();
+                if (versions.Count == 0 && set && name.StartsWith("rain_")) versions = set.All.FindAll(c => c && c.name == "shower_running"); // which is rain on a window, as it happens
+                if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
                 Recorded[name] = versions;
             }
             if (versions.Count == 0) return StandIn(name);

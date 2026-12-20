@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1, Panel = -2, Phone = -3, Board = -4, Shelf = -5;
+        public const int Van = -1, Panel = -2, Board = -4, Shelf = -5;
         public int Entity;
     }
 
@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
         static readonly Color TrimColor = new Color(0.42f, 0.36f, 0.3f);
         static readonly Color FloorColor = new Color(0.46f, 0.38f, 0.3f);
         static readonly Color CeilingColor = new Color(0.7f, 0.68f, 0.64f);
-        static readonly Color GrassColor = new Color(0.16f, 0.24f, 0.13f);
+        public static readonly Color GrassColor = new Color(0.16f, 0.24f, 0.13f);
         static readonly Color FurnitureColor = new Color(0.45f, 0.45f, 0.48f);
         static readonly Color LootColor = new Color(0.86f, 0.64f, 0.2f);
 
@@ -191,7 +191,7 @@ namespace WhileYouWereOut.Play
                 var out3 = outward.ToUnity();
                 bool clear = out3.z < -0.5f;
                 for (int z = 0; z < door.Z; z++) clear &= !h.Rooms.Contains(new Tile(door.X, z));
-                if (clear) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, new Color(0.4f, 0.4f, 0.4f), 0f);
+                if (clear) Ground("Path", door.X, door.X + 1, -yard, door.Z - 0.1f, PathColor, 0f);
                 // On the wall beside the door, whichever side has one.
                 bool Wall(int step) => h.Edges.Any(e => e.IsWall && e.SamePlace(
                     new Edge(door.X + (door.AlongX ? step : 0), door.Z + (door.AlongX ? 0 : step), door.AlongX, EdgeKind.Wall)));
@@ -265,7 +265,7 @@ namespace WhileYouWereOut.Play
         }
 
         public const float SidewalkWidth = 1.5f;
-        public static readonly Color SidewalkColor = new Color(0.36f, 0.36f, 0.35f), StreetColor = new Color(0.13f, 0.13f, 0.15f);
+        public static readonly Color PathColor = new Color(0.41f, 0.4f, 0.4f), SidewalkColor = new Color(0.36f, 0.36f, 0.35f), StreetColor = new Color(0.13f, 0.13f, 0.15f);
 
         /// <summary>Outdoor lamps come on when it's dark. Indoor ones are lit only for someone near enough to see in.</summary>
         public void SetLamps(bool dark, bool near)
@@ -830,12 +830,6 @@ namespace WhileYouWereOut.Play
                     continue;
                 }
                 _pieces[f] = root;
-                if (f.Id == Catalog.Phone)
-                {
-                    if (!AddProp(f.Model, root, Layers.Touchable)) Look.Box(f.Name, root, Vector3.forward * f.Box.Z / 2, f.Box.ToUnity(), FurnitureColor, Layers.Touchable);
-                    root.gameObject.AddComponent<Usable>().Entity = Usable.Phone;
-                    continue;
-                }
                 if (f.Id == Catalog.Board)
                 {
                     if (!AddProp(f.Model, root, Layers.Touchable)) BuildBoard(root, f.Box.ToUnity());

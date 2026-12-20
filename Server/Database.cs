@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Server;
 
@@ -84,6 +85,16 @@ public sealed class Database
         foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0", "outfit TEXT NOT NULL DEFAULT ''" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = '{column.Split(' ')[0]}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE robberies ADD COLUMN {column}", c => c.ExecuteNonQuery());
+        // Everyone starts with a phone. Whoever was here before that gets theirs now, once.
+        if (Run("PRAGMA user_version", c => (long)c.ExecuteScalar()!) < 1)
+            Run($"""
+                BEGIN;
+                UPDATE money SET storage = storage || CASE WHEN storage = '' THEN '' ELSE ',' END || '{Catalog.Phone} 1',
+                    news = news || CASE WHEN news = '' THEN '' ELSE '    ' END || 'There''s a free phone in your storage unit. Hang it up in build mode.'
+                    WHERE storage NOT LIKE '%{Catalog.Phone} %' AND account NOT IN (SELECT account FROM houses WHERE house LIKE '%item {Catalog.Phone} %');
+                PRAGMA user_version = 1;
+                COMMIT;
+                """, c => c.ExecuteNonQuery());
         Run("CREATE TABLE IF NOT EXISTS locked_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot))",
             c => c.ExecuteNonQuery());
     }

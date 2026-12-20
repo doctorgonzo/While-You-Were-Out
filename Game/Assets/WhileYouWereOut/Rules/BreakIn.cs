@@ -94,6 +94,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>The hour in the neighborhood when it started, or null for 2:14 AM on a clock of its own.</summary>
         public float? StartHour;
 
+        /// <summary>When it really started, for the weather. Without it, the weather's dry.</summary>
+        public DateTime? StartedAt;
+
+        /// <summary>How hard it's raining.</summary>
+        public float Rain => StartedAt is { } started ? Weather.RainAt(started.AddSeconds(Time)) : 0;
+
         public string ClockAt(float time) => StartHour is float hour ? TownClock.Show(hour + time * 24 / TownClock.DaySeconds) : Clock(time);
 
         public Outcome Outcome { get; private set; }

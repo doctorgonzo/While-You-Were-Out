@@ -59,8 +59,11 @@ namespace WhileYouWereOut.Play
         public FenceCall Call { get; private set; }
         public PackingScreen Packing { get; private set; }
 
+        /// <summary>The bank, or work, on the payphone.</summary>
+        public MoneyScreen Desk { get; private set; }
+
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing || Watching;
+        public bool HasScreen => Call || Packing || Desk || Watching;
         public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
 
         /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
@@ -386,6 +389,12 @@ namespace WhileYouWereOut.Play
                 Destroy(Call.gameObject);
                 Call = null;
             }
+            if (Desk)
+            {
+                if (!Desk.Done) return;
+                Destroy(Desk.gameObject);
+                Desk = null;
+            }
             if (Packing)
             {
                 if (!Packing.Done) return;
@@ -400,8 +409,9 @@ namespace WhileYouWereOut.Play
             if (Driving) Drive(input, dt);
             else if (Flying) Fly(input, dt);
             else Walk(input, dt);
-            if (Wet > 0 && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
-            if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt);
+            float rain = Driving || InUnit || Rain.IsCovered ? 0 : Rain.Now;
+            if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
+            if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt, rain);
         }
 
         /// <summary>Photos of whichever house you're outside.</summary>
@@ -578,6 +588,16 @@ namespace WhileYouWereOut.Play
                 Driving = true;
                 _settled = false;
                 _headlights.enabled = Dark;
+                return;
+            }
+            var phone = _street.Payphone.position;
+            if (Vector3.ProjectOnPlane(here - phone, Vector3.up).magnitude < 1.5f && Vector3.Angle(Eyes.transform.forward, phone + Vector3.up * 1.45f - Eyes.transform.position) < 40)
+            {
+                Prompt = "Call the bank, or call in to work";
+                if (!input.Use) return;
+                Sounds.PlayFlat("phone_pickup");
+                if (Home == null) Tell("There's no dial tone. You're offline.");
+                else Desk = MoneyScreen.Open(Home, "Hang up");
                 return;
             }
             if (Home != null && Vector3.ProjectOnPlane(here - storage.Outside, Vector3.up).magnitude < 1.7f)

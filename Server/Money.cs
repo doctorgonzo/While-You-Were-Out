@@ -37,6 +37,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     public sealed record Move(string? What, string? Id, int Amount);
     public sealed record Start(int Kind);
+    public sealed record Shut(int Lot, bool Died);
     public sealed record Finish(string[]? Answers);
 
     // Filled in by Houses, which knows.
@@ -80,7 +81,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         {
             found = new Wallet { PayDay = today };
             found.Purse.Vault = town.StartingCash;
-            found.Tell($"You've got ${town.StartingCash:n0} and an empty lot. Go in and build something.");
+            found.Purse.Store(Catalog.Phone, 1);
+            found.Tell($"You've got ${town.StartingCash:n0}, an empty lot, and a phone in storage to hang up once there's a wall. Go in and build something.");
         }
         for (; found.DebtDay < today && found.Purse.Debt is > 0 and < Shop.MostDebt; found.DebtDay++)
             found.Purse.Debt = Math.Min(Shop.MostDebt, found.Purse.Debt + Math.Max(1, found.Purse.Debt * Shop.DebtInterestPercent / 100));
@@ -308,15 +310,26 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>Coming home takes the police tape down, and starts the count again.</summary>
-    public void TakeTapeDown(long who)
+    /// <summary>The houses this account can't rob until tomorrow: ours that they've stolen from, and any they died in.</summary>
+    public List<Shut> ClosedTo(long robber) => database.Run("SELECT lot, 1 FROM locked_out WHERE account = $account AND day = $day UNION ALL SELECT lot, 0 FROM cleaned_out WHERE account = $account AND day = $day AND lot NOT IN (SELECT lot FROM houses)", c =>
+    {
+        using var row = c.ExecuteReader();
+        var found = new List<Shut>();
+        while (row.Read()) found.Add(new(row.GetInt32(0), row.GetInt32(1) == 1));
+        return found;
+    }, ("$account", robber), ("$day", Database.Today));
+
+    /// <summary>Coming home takes the police tape down, and starts the count again. True if there was any.</summary>
+    public bool TakeTapeDown(long who)
     {
         lock (database.Changing)
         {
             var w = Load(who);
-            if (w.HitAt == 0 && w.TapedUntil == 0) return;
+            if (w.HitAt == 0 && w.TapedUntil == 0) return false;
+            bool was = w.TapedUntil > Database.Now;
             w.HitAt = w.TapedUntil = 0;
             Save(who, w);
+            return was;
         }
     }
 

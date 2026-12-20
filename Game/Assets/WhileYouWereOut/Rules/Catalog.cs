@@ -99,7 +99,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("blinds_closed", "Blinds", 1f, 1.5f, 0.06f) { Group = Decor, OnWindow = true, IsShut = true },
             new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
             new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
-            new Catalog(Phone, "Phone", 0.2f, 0.25f, 0.1f) { Group = Decor, OnWall = true },
+            new Catalog(Phone, "Phone", LootSize.Small, 20, 0.2f, 0.25f, 0.1f, onWall: true) { Group = Decor }, // everyone starts with one, and it can be stolen like anything else
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),

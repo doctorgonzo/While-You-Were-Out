@@ -104,7 +104,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id, home = IsHome(row.Account), house = row.Account == who.Id || row.Live == null ? null : full ? row.Live : OutsideOf(row.Account, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [],
         });
-        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots });
+        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
     }
 
     /// <summary>An operator, on a server that's set to let them watch. They get every house whole, not just what shows from the street.</summary>
@@ -112,8 +112,8 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     /// <summary>One house as it looks from outside right now.</summary>
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
-        : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, yours = Array.Empty<int>() })
-        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+        : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
+        : Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Account, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
     int[] YoursIn(long victim, Row row)
@@ -197,7 +197,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         return found;
     }
 
-    void LooksDifferent(int lot) => Changed.AddOrUpdate(lot, 1, (_, n) => n + 1);
+    public void LooksDifferent(int lot) => Changed.AddOrUpdate(lot, 1, (_, n) => n + 1);
 
     /// <summary>Whoever has gone longest without a robbery gets the sign, if they have anything worth taking.</summary>
     static long? YardOfTheMonth(List<Row> rows) => rows

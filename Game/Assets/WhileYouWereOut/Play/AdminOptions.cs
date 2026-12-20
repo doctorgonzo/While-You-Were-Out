@@ -5,7 +5,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// For whoever runs the server, from the pause screen: names over people's heads, whose house you're looking at, and
+    /// For whoever runs the server, from the pause screen: names on people and houses, and
     /// flying. On a server that's set to let them watch, also seeing into every house, and the wall of screens. The
     /// server decides what any of them get: these are only the switches.
     /// </summary>
@@ -66,7 +66,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(area.x + 16, area.y, 300, area.height), name, 19, Gui.Ink, TextAnchor.MiddleLeft);
                 Gui.Text(new Rect(area.x, area.y, area.width - 16, area.height), state, 19, on ? Gui.Accent : Gui.Dim, TextAnchor.MiddleRight, true);
             }
-            Row(0, "Names over people's heads", ShowsNames ? "On" : "Off", ShowsNames);
+            Row(0, "Names on people and houses", ShowsNames ? "On" : "Off", ShowsNames);
             Row(1, "Flying", Flies ? "On" : "Off", Flies);
             if (_canWatch)
             {
@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
                 Row(3, "Wall of screens", _game.Walker ? "Open" : "Out on the street", _game.Walker);
             }
             float y = 296 + Rows * 52;
-            string hint = Flies ? $"{Keys.Name(Act.Jump)} up     {Keys.Name(Act.Crouch)} down     {Keys.Name(Act.Run)} faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : "Look at any house to see whose it is";
+            string hint = Flies ? $"{Keys.Name(Act.Jump)} up     {Keys.Name(Act.Crouch)} down     {Keys.Name(Act.Run)} faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off";
             Gui.Text(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
             if (_canWatch) Gui.Text(new Rect(0, y + 28, w, 28), "Everybody on this server was told you can do this", 16, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), Keys.ClickName + " anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
@@ -90,8 +90,8 @@ namespace WhileYouWereOut.Play
                     var spot = eyes.WorldToViewportPoint(at);
                     if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24, 400, 24), name, spot.z < 25 ? 18 : 14, Gui.Accent, TextAnchor.LowerCenter, true);
                 }
-            if (LookedAt(eyes) is { Neighbor: { Name: { Length: > 0 } owner } } lot)
-                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{owner}'s house, number {lot.Number}{(lot.Watched != null ? ". Somebody's in there" : "")}", 18, lot.Watched != null ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
+            if ((ShowsNames || SeesIn) && LookedAt(eyes) is { Neighbor: { Name: { Length: > 0 } owner } } lot && (ShowsNames || lot.Watched != null))
+                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{(ShowsNames ? owner + "'s house, number " : "Number ")}{lot.Number}{(lot.Watched != null ? ". Somebody's in there" : "")}", 18, lot.Watched != null ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>The nearest house in the middle of the view.</summary>

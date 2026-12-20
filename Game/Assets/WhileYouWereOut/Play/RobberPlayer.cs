@@ -759,7 +759,7 @@ namespace WhileYouWereOut.Play
         {
             if (!Physics.Raycast(at + Vector3.up * 0.4f, Vector3.down, out var ground, 0.8f, 1 << Layers.Solid)) return "step_wood";
             string name = ground.collider.name;
-            return name == "Ramp" ? "step_stairs" : name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? "step_path" : "step_wood";
+            return name == "Ramp" ? "step_stairs" : name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? Rain.IsWetUnderfoot ? "step_wet" : "step_path" : "step_wood";
         }
 
         void AnimateHands(float dt)

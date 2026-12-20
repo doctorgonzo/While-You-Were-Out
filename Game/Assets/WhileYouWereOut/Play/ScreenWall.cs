@@ -179,7 +179,7 @@ namespace WhileYouWereOut.Play
                 GUI.DrawTexture(part, screen.Feeds[i].Picture, ScaleMode.ScaleToFit);
                 if (area.width > 300) Gui.Text(new Rect(part.x + 6, part.y + 4, part.width, 20), screen.Feeds[i].Def.Name, 12, Gui.Dim);
             }
-            string label = screen.Lot.IsMine ? "Your house" : screen.Lot.Label;
+            string label = screen.Lot.FullLabel;
             Gui.Text(new Rect(area.x + 6, area.yMax - 22, area.width - 12, 20), burglar ? label + "     SOMEBODY'S IN THERE" : label, area.width > 300 ? 15 : 12, burglar ? Gui.Bad : Gui.Ink, TextAnchor.LowerLeft, burglar);
         }
 

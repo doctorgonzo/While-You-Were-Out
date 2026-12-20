@@ -3,6 +3,23 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.1: Looks the part
+
+- It rains, on some nights and the odd day, on everyone at once. Rain covers footsteps, outside most of all, so a wet night is a good one to
+  rob somebody and a bad one to be listening for it. Roads shine, the sky closes in, and you can see it through the windows.
+- Hold a camera up in the rain and drops land on the lens. Tapes show the weather there was.
+- When the police tape off a house, everyone on the street sees the tape go up right away, and come down when the owner's home. It's on your
+  own door too, if it was your house. Before, you only saw it after starting the game again.
+- A house you can't rob until tomorrow says so as you walk or drive up, and why: you've cleaned it out, or you died in there.
+- A neighbor who proves their first house while you're playing can be robbed without starting the game again.
+- Everybody starts with a free phone, waiting in storage, and anyone who was here already gets one too. The ready-made houses have a
+  place for it. Phones can be stolen now, so you might be buying another.
+- There's a payphone on the street, across from the storage lot. Call the bank or call in to work from it, with no phone of your own.
+- Whoever runs the server doesn't see anybody's name unless "Names on people and houses" is on in Admin options.
+
+- You can hear yourself breathe in a gas mask, and hear the scraping when you pick a lock. Before, it was only the clicks.
+- The Outfits button has its icon.
+
 ## 0.7.0: Plays on your machine
 
 - Settings, from the start screen or the pause screen. Four volumes, how wide you see, full screen or a window, three levels of detail, the

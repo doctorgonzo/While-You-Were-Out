@@ -138,7 +138,7 @@ along with a lot of 0.7.1: every art and sound brief up to then, people who move
 1. **Every open art and sound brief goes in**, oldest first. Stand-in boxes and beeps all go.
 2. **Hands that do things:** grab, shove, pick a lock, saw, carry.
 3. **A burglar who moves like a person:** caught, held, knocked flat, getting up.
-4. **Light and weather:** warm windows at night, rain now and then. Rain covers footsteps.
+4. **Light and weather:** warm windows at night. Rain now and then, which covers footsteps, is in.
 5. **Music, barely:** the start screen, the end of a job, and whatever's on the radio. Nothing during a break-in, since you have to hear.
 
 **Done when:** a screenshot doesn't need an excuse.

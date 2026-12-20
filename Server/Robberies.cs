@@ -114,7 +114,7 @@ public sealed class Robberies : BackgroundService
                 _lots.GetOrAdd(who.Id, _ => _houses.Find(who).Lot);
                 _home[who.Id] = DateTime.UtcNow;
                 _walkers.WentIn(who.Id);
-                if (!was) _money.TakeTapeDown(who.Id);
+                if (!was && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
             }
             else
             {
@@ -183,6 +183,7 @@ public sealed class Robberies : BackgroundService
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, Outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
+        job.Referee.Job.StartedAt = job.Started;
         var loot = job.Referee.Job.House.Loot;
         if (owner != null) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
         foreach (var (item, victim) in job.Whose) item.Yours = victim == who.Id;
@@ -513,12 +514,12 @@ public sealed class Robberies : BackgroundService
     IResult Tapes(HttpRequest request, long id)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card, outfit", command =>
+        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card, outfit, at", command =>
         {
             using var row = command.ExecuteReader();
             return !row.Read() ? null : new
             {
-                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6), outfit = row.GetString(7),
+                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6), outfit = row.GetString(7), at = row.GetInt64(8),
             };
         }, ("$id", id), ("$owner", who.Id));
         if (found != null) Terminal.Say("TAPE", $"{Terminal.Name(who)} is watching tape {id}");
@@ -529,7 +530,7 @@ public sealed class Robberies : BackgroundService
             using var row = command.ExecuteReader();
             return row.Read() ? (row.GetString(0), row.GetInt32(1)) : ("", 0);
         }, ("$id", id), ("$owner", who.Id), ("$card", found.card));
-        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, found.stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit });
+        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, found.stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit, found.at });
     }
 
     static byte[] Squeeze(string text)

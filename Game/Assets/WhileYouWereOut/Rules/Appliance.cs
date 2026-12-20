@@ -223,10 +223,12 @@ namespace WhileYouWereOut.Rules
                 var off = Appliances[i].Position - at;
                 most = Math.Max(most, 1 - new Vector3(off.X, off.Y * 1.6f, off.Z).Length() / noise);
             }
-            return most * MostCover;
+            most *= MostCover;
+            float rain = Rain;
+            return rain <= 0 ? most : Math.Max(most, rain * (House.IsInside(at) ? Weather.CoverInside : Weather.CoverOutside));
         }
 
-        /// <summary>A shower running beside either of them will do.</summary>
+        /// <summary>A shower running beside either of them will do, and so will rain.</summary>
         float Heard(float loud) => loud <= 0 ? 0 : loud * (1 - Math.Max(CoverAt(States[0].Position), CoverAt(Other.Position)));
     }
 }

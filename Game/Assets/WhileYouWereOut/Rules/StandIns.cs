@@ -35,8 +35,26 @@ namespace WhileYouWereOut.Rules
             h.HasAlarmPanel = false;
             h.Furniture.RemoveAll(f => f.Id != Catalog.Vault);
             Finish(h);
+            HangPhone(h);
             h.Proved = false;
             return h;
+        }
+
+        /// <summary>Everyone's got a phone in storage to start with, so these come with somewhere for it: inside, on the wall nearest the front door.</summary>
+        static void HangPhone(HouseLayout h)
+        {
+            if (!h.TryGetFrontDoor(out var door, out _)) return;
+            var spots = from e in h.Edges where e.Kind == EdgeKind.Wall && e.Y == door.Y
+                        from n in new[] { e.Normal, -e.Normal } where h.IsInside(e.Center + n * 0.5f + Vector3.UnitY * 0.1f)
+                        let at = e.Center + n * 0.1f + Vector3.UnitY * 1.5f
+                        where (at - h.AlarmPanel).Length() > 0.8f && h.Furniture.All(f => (f.Position - e.Center).Length() > 1.2f)
+                        orderby (at - door.Center).Length()
+                        select (at, yaw: (MathF.Atan2(n.X, n.Z) * 180 / MathF.PI + 360) % 360);
+            foreach (var (at, yaw) in spots)
+            {
+                Catalog.Find(Catalog.Phone).Place(h, at, yaw);
+                return;
+            }
         }
 
         static HouseLayout Bungalow()

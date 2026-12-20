@@ -23,9 +23,16 @@ namespace WhileYouWereOut.Play
         public sealed class Lot
         {
             public int Number;
-            public bool IsMine, CanRob, HasSign;
+            public bool IsMine, CanRob, HasSign, Taped;
+
+            /// <summary>Why you can't rob it until tomorrow, or null. The server has the last word.</summary>
+            public string Closed;
+
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
-            public string Label => IsMine ? "Your house" : !string.IsNullOrEmpty(Neighbor?.Name) ? $"{Neighbor.Name}, number {Number}" : "Number " + Number;
+            public string Label => IsMine ? "Your house" : "Number " + Number;
+
+            /// <summary>With whose it is, for the wall of screens.</summary>
+            public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, number {Number}";
             public HouseLayout House;
             public HouseView View;
             public BreakIn Job;
@@ -44,6 +51,8 @@ namespace WhileYouWereOut.Play
 
             public Sprinklers Sprinklers;
             public bool SprinklersOn => Sprinklers;
+
+            public void Close(bool died) => Closed = died ? "you died in there today" : "you've cleaned it out today";
 
             /// <summary>They've drawn the curtains, or moved something.</summary>
             public void Becomes(HouseLayout house, int look) => (House, Look, _casing) = (house, look, null);
@@ -85,6 +94,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How far the street is turned at the moment.</summary>
         public float Turn => transform.eulerAngles.y;
 
+        /// <summary>The bank and the bosses take calls from it. The fence only picks up for a number he knows.</summary>
+        public Transform Payphone { get; private set; }
+
         /// <summary>Lots are numbered along the road, with even ones on the north side. Without a plan, you're offline.</summary>
         public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
@@ -103,7 +115,7 @@ namespace WhileYouWereOut.Play
                 {
                     IsMine = isMine, HasSign = i == plan?.YardLot,
                     Neighbor = neighbor,
-                    CanRob = !isMine && (neighbor == null || neighbor.CanRob),
+                    CanRob = !isMine && (neighbor == null || neighbor.CanRob), Taped = isMine ? plan?.MyTaped == true : neighbor?.Taped == true,
                     Number = isMine && Application.isEditor ? DevelopersNumber : (isMine ? plan?.MyNumber : neighbor?.Number) is int given and > 0 ? given : 100 + along * 4 + (north ? 1 : 2),
                     House = isMine ? mine : neighbor != null ? neighbor.House : StandIns.For(i),
                     Yaw = north ? 0 : 180,
@@ -111,6 +123,7 @@ namespace WhileYouWereOut.Play
                         : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
                 };
                 lot.Look = lot.NewestLook = neighbor?.Look ?? (isMine ? plan?.MyLook ?? 0 : 0);
+                if (plan != null && System.Array.Find(plan.Closed, c => c.lot == i) is { } closed) lot.Close(closed.died);
                 if (isMine) street.Mine = lot;
                 street._lots.Add(lot);
                 street.Rebuild(lot);
@@ -180,7 +193,7 @@ namespace WhileYouWereOut.Play
                 sign.SetLocalPositionAndRotation(new Vector3(door + (door < HouseLayout.LotSize / 2f ? 2.5f : -2.5f), -0.03f, -1.4f), Quaternion.Euler(0, 180, 0));
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
-            if (lot.Neighbor != null && lot.Neighbor.Taped) lot.View.TapeOff();
+            if (lot.Taped && !living) lot.View.TapeOff();
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);
@@ -284,6 +297,32 @@ namespace WhileYouWereOut.Play
 
             for (float x = -HalfLength + Plot * 0.75f; x < HalfLength; x += Plot * 2) Put("manhole", new Vector3(x, top, 1.9f), 0);
             Put("neighborhood_watch_sign", new Vector3(-HalfLength + 1, top, -RoadHalf - 0.6f), 90, new Vector3(0.1f, 2.3f, 0.1f)); // watching the storage lot
+
+            // By the storage lot, for anyone whose own phone's been stolen.
+            Payphone = new GameObject("Payphone").transform;
+            Payphone.SetParent(transform, false);
+            Payphone.SetLocalPositionAndRotation(new Vector3(-HalfLength - 2.5f, top, -RoadHalf - HouseView.SidewalkWidth - 0.3f), Quaternion.identity);
+            GameObject Part(string name, Vector3 at, Vector3 size, Color color, string kind = "Solid") => Play.Look.Box(name, Payphone, at, size, color, kind: kind);
+            var steel = new Color(0.32f, 0.33f, 0.36f);
+            var blue = new Color(0.1f, 0.2f, 0.45f);
+            if (!HouseView.Model("payphone_stand")) // until there's one
+            {
+                Part("Post", new Vector3(0, 0.55f, -0.16f), new Vector3(0.14f, 1.1f, 0.14f), steel);
+                Part("Back", new Vector3(0, 1.5f, -0.13f), new Vector3(0.7f, 1.05f, 0.05f), steel);
+                foreach (int side in new[] { -1, 1 }) Part("Side", new Vector3(side * 0.35f, 1.5f, 0.08f), new Vector3(0.04f, 1.05f, 0.45f), blue);
+                Part("Hood", new Vector3(0, 2.05f, 0.08f), new Vector3(0.78f, 0.08f, 0.5f), blue);
+                Part("Light", new Vector3(0, 2, 0.16f), new Vector3(0.5f, 0.03f, 0.12f), new Color(1, 0.95f, 0.8f), "Glow");
+            }
+            else HouseView.AddModel(HouseView.Model("payphone_stand"), Payphone, Vector3.zero, Color.gray);
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(Payphone, false);
+            lamp.transform.localPosition = new Vector3(0, 1.95f, 0.3f);
+            (lamp.type, lamp.range, lamp.intensity, lamp.color, lamp.shadows) = (LightType.Point, 4, 1.6f, new Color(1, 0.95f, 0.8f), LightShadows.None);
+            var phone = new GameObject("Phone").transform;
+            phone.SetParent(Payphone, false);
+            phone.localPosition = new Vector3(0, 1.45f, -0.1f);
+            if (HouseView.Model("payphone")) HouseView.AddModel(HouseView.Model("payphone"), phone, Vector3.zero, Color.gray);
+            else Play.Look.Box("Case", phone, Vector3.forward * 0.1f, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f));
 
             // In the gap between two yards, away from the cars.
             Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));

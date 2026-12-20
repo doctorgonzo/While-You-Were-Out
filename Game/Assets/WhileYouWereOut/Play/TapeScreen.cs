@@ -33,6 +33,10 @@ namespace WhileYouWereOut.Play
         Material _cctv;
         Texture2D[] _activity;
         int _tape, _shown = -1;
+        /// <summary>When it was filmed, for the weather.</summary>
+        public System.DateTime? FilmedAt;
+
+        Rain _rain;
         float _time, _speed = 1;
         Rect _bar;
         AudioSource _hiss, _noise;
@@ -283,6 +287,12 @@ namespace WhileYouWereOut.Play
             bool signal = _tapes[_tape].Frames[_shown].Signal;
             Sounds.Fade(_hiss, "tape_hiss", Playing && signal, Time.deltaTime, 0.1f);
             Sounds.Fade(_noise, "tape_static", Playing && !signal, Time.deltaTime, 0.1f);
+            if (FilmedAt is { } filmed)
+            {
+                if (!_rain) _rain = Rain.Make(transform);
+                var then = filmed.AddSeconds(_time);
+                _rain.Run(_camera.transform.position, Weather.RainAt(then), Weather.WetAt(then), 0.3f);
+            }
             LineUpMonitor();
             _cctv.SetFloat("_Static", signal ? 0 : 1);
             _cctv.SetFloat("_Clock", Time.unscaledTime);

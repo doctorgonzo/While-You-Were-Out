@@ -79,7 +79,14 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The hour in the neighborhood. Tests can set it.</summary>
         public float? FixedHour { get; set; }
-        float Hour => FixedHour ?? TownClock.HourAt(System.DateTime.UtcNow + (_home?.Ahead ?? System.TimeSpan.Zero));
+        float Hour => FixedHour ?? TownClock.HourAt(TownTime);
+
+        /// <summary>The server's idea of what time it really is.</summary>
+        System.DateTime TownTime => System.DateTime.UtcNow + (_home?.Ahead ?? System.TimeSpan.Zero);
+
+        /// <summary>Weather that stays how it is, for looking at.</summary>
+        public float? FixedRain { get; set; }
+        Rain _rain;
 
         /// <summary>Set before Start to drive the burglar with something other than a person.</summary>
         public IRobberControls Controls;
@@ -211,6 +218,7 @@ namespace WhileYouWereOut.Play
             _house = mine.House;
             BreakIn = mine.Job;
             BreakIn.StartHour = walkedIn?.hour ?? Hour;
+            BreakIn.StartedAt = TownTime;
             BreakIn.Disarmed = _house.HasAlarmPanel && (walkedIn?.disarmed ?? _home?.Disarmed ?? _offlineDisarmed);
             View = mine.View;
             if (walkedIn is { } going)
@@ -600,7 +608,7 @@ namespace WhileYouWereOut.Play
                 View = HouseView.Build(job, burglar: found.Outfit);
                 View.Show(job.States);
                 Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
-                Tapes.Who = found.Who;
+                (Tapes.Who, Tapes.FilmedAt) = (found.Who, found.At);
                 SetPaused(false);
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -783,6 +791,7 @@ namespace WhileYouWereOut.Play
             Street.Center(lot);
             BreakIn = lot.Job;
             BreakIn.StartHour ??= Hour;
+            BreakIn.StartedAt = TownTime;
             View = lot.View;
             View.ParkVan();
             Sounds.PlayFlat("van_door");
@@ -794,6 +803,7 @@ namespace WhileYouWereOut.Play
             var lot = _robbing;
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
+            if (_home != null && (BreakIn.Outcome == Outcome.Died || gotAway && lot.Neighbor == null && BreakIn.Stolen.Any())) lot.Close(!gotAway);
             _robbing = null;
             StopFollowing();
             Destroy(Player.gameObject);
@@ -811,11 +821,20 @@ namespace WhileYouWereOut.Play
             float hour = Hour;
             var eyes = Lookout ? Lookout.Eyes : Walker ? Walker.Eyes : Player.Eyes;
             bool dark = Sky.IsDark(hour);
-            Sky.Set(hour, _moon, eyes, Street.Turn);
+            float rain = FixedRain ?? Weather.RainAt(TownTime);
+            Sky.Set(hour, _moon, eyes, Street.Turn, rain);
+            if (!_rain) _rain = Rain.Make(transform);
+            _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
             Street.Look(eyes.transform.position, dark);
             if (Passersby) Passersby.Dark = dark;
             if (Walker) Walker.Dark = dark;
             else if (Player) Player.Dark = dark;
+        }
+
+        /// <summary>Building, and anything else that isn't out on the street, is always dry.</summary>
+        void StayDry()
+        {
+            if (_rain) _rain.Stop();
         }
 
         /// <summary>Building happens in plain daylight, and robbing at night.</summary>
@@ -1236,6 +1255,7 @@ namespace WhileYouWereOut.Play
             bool died = BreakIn.Outcome == Outcome.Died;
             string headline = BreakIn.Outcome == Outcome.Busted ? "The police got one." : died ? "Your house got one." : BreakIn.StolenValue > 0 ? "Someone's been here." : "Someone had a look around.";
             Tapes = TapeScreen.Open(View, BreakIn.House, _before, tapes, BreakIn.Log.ToList(), BreakIn.Stolen.ToList(), headline);
+            Tapes.FilmedAt = BreakIn.StartedAt;
 
             SetPaused(false);
         }
@@ -1261,6 +1281,7 @@ namespace WhileYouWereOut.Play
 
         void ClearAway()
         {
+            StayDry(); // until there's a street again
             HangUp();
             if (_atHome) (_backTo, _offlineDisarmed) = ((Player.transform.position, Player.Yaw), BreakIn.Disarmed);
             _atHome = null; // it goes with the street
@@ -1370,7 +1391,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Flying) return;
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby)) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + (Walker.Nearby.Neighbor?.Taped == true ? ", taped off by the police" : ", nothing to rob yet"), 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby)) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);

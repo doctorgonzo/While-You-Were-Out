@@ -96,14 +96,17 @@ namespace WhileYouWereOut.Play
                     {
                         int newest = lot.NewestLook;
                         await _home.Refresh();
+                        bool taped = (await _home.LookAgain(_street.NumberOf(lot))).taped;
                         if (!this || _street.OutOfDate != lot) return;
                         lot.Becomes(_home.House, newest);
+                        lot.Taped = taped;
                         _street.Rebuild(lot);
                         return;
                     }
-                    var (look, house) = await _home.LookAgain(_street.NumberOf(lot));
+                    var (look, house, isTaped) = await _home.LookAgain(_street.NumberOf(lot));
                     if (!this || _street.OutOfDate != lot) return; // you're in there by now
                     lot.Becomes(house ?? new HouseLayout(), look);
+                    (lot.Taped, lot.CanRob) = (isTaped, house != null && !isTaped);
                     _street.Rebuild(lot);
                 }
             }

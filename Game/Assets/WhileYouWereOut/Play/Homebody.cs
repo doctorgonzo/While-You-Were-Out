@@ -110,7 +110,6 @@ namespace WhileYouWereOut.Play
         public Offered Offer(Usable target)
         {
             if (target.Entity == Usable.Panel) return OfferPanel();
-            if (target.Entity == Usable.Phone) return _job.Visiting ? default : new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
             if (target.Entity == Usable.Board) return _job.Visiting ? default : new Offered { Prompt = "Look at the board", Use = () => WantsBoard = true };
             if (target.Entity == Usable.Shelf)
                 return _job.Visiting ? default : Carried != null ? new Offered { Prompt = "Put the tape back", Use = () => { Carry(null); Sounds.PlayFlat("tape_put_back"); } }
@@ -129,6 +128,7 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut:
                     var door = _job.Doors[info.Index];
                     return new Offered { OtherPrompt = "Look through the peephole", Other = () => WantsLook = door };
+                case EntityKind.Loot when _job.House.Loot[info.Index].Id == Catalog.Phone: return new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
                 case EntityKind.Loot when _job.House.Loot[info.Index].Id == "vcr": return OfferVcr();
                 case EntityKind.Loot when _job.House.Loot[info.Index].IsSafe:
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);

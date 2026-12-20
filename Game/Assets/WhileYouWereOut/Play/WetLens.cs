@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Play
     public sealed class WetLens : MonoBehaviour
     {
         const int High = 720, MostStamps = 64, MostRunning = 24, MostBeads = 560;
-        const float Heavy = 0.031f, Light = 0.012f, Evaporates = 0.0004f, LastDrying = 3;
+        const float Heavy = 0.031f, Light = 0.012f, Evaporates = 0.0004f, LastDrying = 3, RainDries = 9;
         const float Bead = 0, Trail = 1, Wiped = 2; // what a stamp does
 
         struct Drop
@@ -35,7 +35,7 @@ namespace WhileYouWereOut.Play
         Material _look;
         Pass _pass;
         Camera _camera;
-        float _wide, _film, _splash, _nextLetGo;
+        float _wide, _film, _splash, _nextLetGo, _rainedOn;
         bool _shown, _clean = true;
 
         void Awake()
@@ -74,8 +74,11 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Every frame, whether or not the camera's up: it dries either way.</summary>
-        public void Run(bool soaked, float left, bool shown, float dt)
+        public void Run(bool soaked, float left, bool shown, float dt, float rain = 0)
         {
+            // Rain only gets on it while it's up, a drop here and there.
+            _rainedOn = rain > 0 && shown ? RainDries : Mathf.Max(0, _rainedOn - dt);
+            left = Mathf.Max(left, _rainedOn);
             _shown = shown && left > 0;
             if (left <= 0)
             {
@@ -85,7 +88,8 @@ namespace WhileYouWereOut.Play
             if (dt <= 0) return;
             _clean = false;
             _film = Mathf.MoveTowards(_film, soaked ? 1 : 0, dt / (soaked ? 0.4f : 12));
-            if (soaked) Splash(dt);
+            if (soaked) Splash(190 * dt);
+            else if (rain > 0 && shown) Splash(14 * rain * dt);
             if (!soaked && left > LastDrying && (_nextLetGo -= dt) <= 0) LetOneGo();
             for (int i = _beads.Count - 1; i >= 0; i--)
             {
@@ -98,9 +102,9 @@ namespace WhileYouWereOut.Play
             Paint(Evaporates * dt, Mathf.Clamp01(1 - left / LastDrying));
         }
 
-        void Splash(float dt)
+        void Splash(float drops)
         {
-            for (_splash += 190 * dt; _splash >= 1; _splash--)
+            for (_splash += drops; _splash >= 1; _splash--)
                 Land(new Vector2(Random.value * _wide, Random.value), Mathf.Lerp(0.005f, 0.03f, Mathf.Pow(Random.value, 3.2f)));
         }
 

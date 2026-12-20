@@ -39,6 +39,10 @@ def glide(x, s0, s1):
     """Play x with pitch sliding from s0 to s1 semitones."""
     n = len(x); rate = 2 ** (np.linspace(s0, s1, n) / 12); pos = np.cumsum(rate); pos = pos[pos < n - 1]
     return np.interp(pos, np.arange(n), x).astype(np.float32)
+def comp(x, drive=3.0):
+    """Even out a sound with spiky clicks: scale by its typical level, then soft-limit the peaks."""
+    e, n = env(x, .05); ref = np.median(e[e > e.max() * 1e-3]) + 1e-9
+    return np.tanh(x / ref / drive).astype(np.float32)
 def at(*events, length):   # events: (signal, time, dB)
     return mix(*events, length=length)
 
@@ -89,7 +93,7 @@ S("power_off", 1, 1.5, False, ["latch", "synth hum"], lambda v: power(True))
 S("power_on", 1, 1.5, False, ["latch", "synth hum"], lambda v: power(False))
 S("wire_cut", 2, .3, False, ["synth"],
   lambda v: at((click(.05, 3400 + 300 * v), 0, 0), (modes([2100 + 200 * v, 5300], .25, [.05, .02], [1, .4]), .005, -6), (click(.04, 1800), .12, -10), length=.3))
-S("lock_picking", 1, 4, True, ["lockt"], lambda v: loopify(hp(steady(load("lockt"), 4.4), 800), 4, .3))
+S("lock_picking", 1, 4, True, ["lockt"], lambda v: comp(loopify(hp(steady(load("lockt"), 4.4), 800), 4, .3), 4))
 S("lock_open", 1, .6, False, ["suitlock", "latch"],
   lambda v: at((hp(hit("suitlock", 0, 2, .15), 1500), 0, -4), (hit("latch", 0, 2, .3), .12, 0), (grain(.2, 80, 400, 3000), .15, -10), length=.6))
 S("plank_down", 2, .6, False, ["woodhit", "synth"],
@@ -131,9 +135,9 @@ S("gassed", 1, 1.5, False, ["cough", "punch", "synth"],
 S("sensor_beep", 1, .3, False, ["synth"],
   lambda v: at((fade(tone(3600, .06) + .3 * tone(7200, .06), .002, .01), 0, 0), (fade(tone(3600, .06) + .3 * tone(7200, .06), .002, .01), .1, 0), length=.3))
 S("mask_on", 1, .8, False, ["velcro", "tshirt2", "respirator", "synth"],
-  lambda v: at((hit("velcro", 0, 2, .3), 0, -2), (hit("tshirt2", 0, 2, .3), .05, -6), (click(.05, 1500) * 1.5, .32, 0), (lp(hit("respirator", 0, 2, .4), 3000), .4, -2), length=.8))
+  lambda v: at((comp(hit("velcro", 0, 2, .3), 5), 0, 0), (comp(hit("tshirt2", 0, 2, .3), 2), .05, -4), (click(.05, 1500), .32, -10), (comp(lp(hit("respirator", 0, 2, .4), 3000), 5), .4, 0), length=.8))
 S("mask_breathing", 1, 6, True, ["respirator", "synth valve click"],
-  lambda v: loopify(at((lp(steady(load("respirator"), 6.6), 3500), 0, 0), (click(.04, 1200), 1.6, -12), (click(.04, 1200), 4.6, -12), length=6.6), 6, .4))
+  lambda v: loopify(at((comp(lp(steady(load("respirator"), 6.6), 3500), 8), 0, 0), (lp(click(.04, 1200), 3000), 1.6, -16), (lp(click(.04, 1200), 3000), 4.6, -16), length=6.6), 6, .4))
 
 # ================= brief 5: alarm, police, photos =================
 def sq(f, d):
