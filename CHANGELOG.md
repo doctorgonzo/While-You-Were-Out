@@ -3,6 +3,12 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.15: Premium
+
+- If the server you play on keeps some outfits for premium, there's a Premium button on the outfit screen. Buy premium on itch.io, press it, sign
+  in on itch in your browser, and everything unlocks. It's yours for good, on the account you're signed in with.
+- The game itself stays free. Premium is every outfit, every paint job for your van, and the mohawks. None of it helps you rob anybody.
+
 ## 0.7.14.2: More fixes
 
 - If you come home while somebody's robbing you, you can walk in on them, the same as before. The server only tells you when you're actually at the door.
