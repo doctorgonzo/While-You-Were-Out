@@ -49,6 +49,7 @@ public sealed class Accounts(Database database, Operators operators)
     /// <summary>Who sent this, or null if they aren't signed in.</summary>
     public Account? WhoIs(HttpRequest request)
     {
+        if (request.HttpContext.Items.TryGetValue(typeof(Account), out var found)) return found as Account;
         var who = Token(request) is { } token ? WhoIs(token) : null;
         // Left where the window's log can find it, so it doesn't have to look them up again.
         if (who != null) request.HttpContext.Items[typeof(Account)] = who;
@@ -59,8 +60,35 @@ public sealed class Accounts(Database database, Operators operators)
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;
 
     Account? WhoIs(string token) => database.Run("""
-        SELECT a.id, a.name, a.provider, a.subject, a.unnamed FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now
+        SELECT a.id, a.name, a.provider, a.subject, a.unnamed FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now AND a.banned = 0
         """, Read, ("$token", Fingerprint(token)), ("$now", Database.Now));
+
+    public bool IsBanned(long account) => database.Run("SELECT banned FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long banned && banned != 0, ("$id", account));
+
+    public void Ban(long account, bool banned) => database.Run("UPDATE accounts SET banned = $banned WHERE id = $id; DELETE FROM sessions WHERE account = $id AND $banned = 1",
+        c => c.ExecuteNonQuery(), ("$banned", banned ? 1 : 0), ("$id", account));
+
+    /// <summary>Premium from whoever runs the place, for nothing. False if there's nobody with that number.</summary>
+    public bool Gift(long account, bool given) => database.Run("UPDATE accounts SET gifted = $given WHERE id = $id", c => c.ExecuteNonQuery() > 0, ("$given", given ? 1 : 0), ("$id", account));
+
+    public bool HasPremium(long account) => database.Run("SELECT gifted FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long given && given != 0, ("$id", account));
+
+    public bool IsOperator(long account) => database.Run("SELECT provider, subject FROM accounts WHERE id = $id", command =>
+    {
+        using var row = command.ExecuteReader();
+        return row.Read() && operators.Has(row.GetString(0), row.GetString(1));
+    }, ("$id", account));
+
+    public sealed record Somebody(long Id, string Name, long Joined, bool Banned, bool Gifted);
+
+    /// <summary>Everybody with an account, newest first.</summary>
+    public List<Somebody> Everybody() => database.Run("SELECT id, name, created, banned, gifted FROM accounts ORDER BY id DESC", command =>
+    {
+        using var row = command.ExecuteReader();
+        var all = new List<Somebody>();
+        while (row.Read()) all.Add(new(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3) != 0, row.GetInt64(4) != 0));
+        return all;
+    });
 
     public void SignOut(string token) => database.Run("DELETE FROM sessions WHERE token = $token", c => c.ExecuteNonQuery(), ("$token", Fingerprint(token)));
 

@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Server;
 /// Break-ins as they happen. The burglar's game sends what they do, and a Referee here decides what comes
 /// of it. An owner proving their own house goes through the same thing.
 /// </summary>
-public sealed class Robberies : BackgroundService
+public sealed partial class Robberies : BackgroundService
 {
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), HomeLasts = TimeSpan.FromSeconds(50);
     const int LongestReport = 100_000;
@@ -20,7 +20,8 @@ public sealed class Robberies : BackgroundService
     sealed class Job
     {
         public required string Id;
-        public required long Robber;
+        public required long Robber; // below zero if it's one of ours
+        public bool IsOurs => Robber < 0;
         public required string RobberName;
         public long? Owner;
         public Business? Shop; // if it's a shop of theirs, and not their house
@@ -136,6 +137,7 @@ public sealed class Robberies : BackgroundService
             {
                 if (was) Terminal.NoRequestLine(request.HttpContext); // they say so every few seconds
                 GoneIn(who.Id, row.Lot);
+                if (!was && !shop) HasComeHome(who.Id);
                 if (!was && !shop && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
             }
             else
@@ -378,13 +380,7 @@ public sealed class Robberies : BackgroundService
             : result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. Everything goes back ({took})"
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
-        if (theirDoing) _casings.UseUp(job.Robber, job.Lot);
-        if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
-        if (result.Outcome == Outcome.Busted) _money.Bust(job.Robber, job.RobberName, result.Tools);
-        else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
-        else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
-        if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
-        else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);
+        if (!job.IsOurs) Settle(job, stolen, insured, theirDoing);
         if (job.Owner is not { } owner)
         {
             if (stolen.Count > 0) _money.CleanOut(job.Robber, job.Lot);
@@ -397,10 +393,11 @@ public sealed class Robberies : BackgroundService
             // It's still whoever's it was first, however many times it gets stolen.
             bool hot = job.Whose.TryGetValue(item, out long victim);
             if (hot) _cards.Unmark(item.Id, victim, owner);
-            if (!item.Yours) _cards.Mark(item.Id, hot ? victim : owner, job.Robber);
+            if (job.IsOurs) Hoard(job, item, hot ? victim : owner);
+            else if (!item.Yours) _cards.Mark(item.Id, hot ? victim : owner, job.Robber);
         }
         if (returned.Count > 0) _money.TakeBack(job.Robber, returned, !_money.IsCleanedOut(job.Robber, job.Lot));
-        if (stolen.Count > 0) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
+        if (stolen.Count > 0 && !job.IsOurs) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
         if (job.Shop == null) _houses.Lose(owner, stolen);
         else if (stolen.Count > 0)
         {
@@ -425,6 +422,19 @@ public sealed class Robberies : BackgroundService
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
+    }
+
+    /// <summary>What it means for the burglar: the loot, the tools, and the bills.</summary>
+    void Settle(Job job, List<LootDef> stolen, List<LootDef> insured, bool theirDoing)
+    {
+        var result = job.Referee.Job;
+        if (theirDoing) _casings.UseUp(job.Robber, job.Lot);
+        if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
+        if (result.Outcome == Outcome.Busted) _money.Bust(job.Robber, job.RobberName, result.Tools);
+        else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
+        else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
+        if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
+        else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);
     }
 
     /// <summary>Puts the break-ins from before there were cards on cards of their own.</summary>
@@ -602,7 +612,10 @@ public sealed class Robberies : BackgroundService
             for (int tick = 1; await timer.WaitForNextTickAsync(stopping); tick++)
             {
                 _walkers.Tidy();
+                if (tick % 6 == 0 || _town.BurglarsHurry) SendSomebody(stopping);
                 // Once a minute, so a quiet window still shows it's alive.
+                if (tick % 12 == 0 && Doors.TakeTurnedAway() is > 0 and var away)
+                    Terminal.Say("WARN", $"turned away {away} requests that came too fast in the last minute", Shade.Warn);
                 if (tick % 12 == 0)
                     Terminal.Say("SYS", $"pulse  up {Terminal.Uptime:d\\.hh\\:mm\\:ss}  at home {_home.Keys.Count(IsHome)}  on the street {_walkers.CountOut}  break-ins {_jobs.Values.Count(j => !j.Ended)}  requests {Terminal.TakeAsked()}  " +
                         $"memory {GC.GetTotalMemory(false) / 1_000_000} MB  town clock {TownClock.Show(Town.Hour)}", Shade.Chatter);

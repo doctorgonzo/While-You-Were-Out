@@ -26,7 +26,7 @@ namespace WhileYouWereOut.Play
             }
         }
         readonly string _server, _tokenPath;
-        readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        readonly HttpClient _http = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip }) { Timeout = TimeSpan.FromSeconds(10) };
 
         /// <summary>Who's signed in, or null.</summary>
         public string Name { get; private set; }
@@ -39,6 +39,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>You run it, and it's set to let you see into every house.</summary>
         public bool CanWatch { get; private set; }
+
+        /// <summary>There's no room on the street for you right now.</summary>
+        public bool Full { get; private set; }
 
         /// <summary>Which server this is.</summary>
         public Servers.Entry At { get; }
@@ -61,10 +64,11 @@ namespace WhileYouWereOut.Play
         public void Dispose() => _http.Dispose();
 
         /// <summary>Asks the server who we are. Throws HttpRequestException or OperationCanceledException if it can't be reached.</summary>
-        public async Task Check()
+        /// <param name="playing">Takes a place on the street, if there's room. Full says whether there was.</param>
+        public async Task Check(bool playing = false)
         {
             string token = Remembered ? File.ReadAllText(_tokenPath).Trim() : null;
-            using var reply = await Send(HttpMethod.Get, "/me", token);
+            using var reply = await Send(HttpMethod.Get, playing ? "/me?playing=true" : "/me", token);
             Name = null;
             if (reply.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -78,6 +82,7 @@ namespace WhileYouWereOut.Play
             IsOperator = me.@operator;
             CanWatch = me.watch;
             Unnamed = me.unnamed;
+            Full = me.full;
             (HomeOutfit, JobOutfit, Van) = (me.home, me.job, me.van);
         }
 
@@ -283,7 +288,7 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed; public string home, job, van; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed, full; public string home, job, van; }
         [Serializable] sealed class OutfitsIn { public string home, job, van; }
         [Serializable] sealed class NameIn { public string name; }
         [Serializable] sealed class KeyIn { public string key, name; }

@@ -61,6 +61,8 @@ builder.Services.AddSingleton(web);
 builder.Services.AddHostedService(_ => new Backups(database, databasePath, builder.Configuration["backupTo"] is { Length: > 0 } also ? Path.GetFullPath(also) : null));
 builder.Services.AddSingleton<Town>();
 builder.Services.AddSingleton<Accounts>();
+builder.Services.AddSingleton<Doors>();
+Doors.AddLimits(builder.Services);
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Cards>();
 builder.Services.AddSingleton<Money>();
@@ -72,6 +74,8 @@ builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
+// Games from 0.7.11 on take their answers zipped, which makes them about a fifth of the size.
+builder.Services.AddResponseCompression(o => o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>());
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 512 * 1024); // the biggest house is well under this
 
 var app = builder.Build();
@@ -83,6 +87,11 @@ app.Use((context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     return next();
 });
+app.UseResponseCompression();
+app.UseRateLimiter();
+var doors = app.Services.GetRequiredService<Doors>();
+app.Use(doors.Watch);
+doors.Map(app);
 app.MapGet("/", () => Results.Redirect("/signin"));
 app.Services.GetRequiredService<SignIn>().Map(app);
 app.Services.GetRequiredService<Houses>().Map(app);
@@ -132,6 +141,8 @@ Terminal.Say("SYS", $"sign-in     Discord {Ready("discord")}, Google {Ready("goo
 Terminal.Say("SYS", operators.Count > 0 ? $"operators   {operators.Count}" : $"operators   nobody yet. Sign in from the game on this PC, at http://localhost:{port}, and it's you", operators.Count > 0 ? Shade.Normal : Shade.Loud);
 Terminal.Say("SYS", $"watching    {(town.Watch ? "operators can see into every house, and players are told so" : "off: operators see the street, and no further")}");
 Terminal.Say("SYS", $"rules       ${town.StartingCash:n0} to start, ${town.Paycheck:n0} a day, police take {town.Police * 100:0}% of the usual time");
+Terminal.Say("SYS", $"room for    {town.MostPlayers} players at once");
+Terminal.Say("SYS", town.BurglarHours == 0 ? "burglars    only real ones" : $"burglars    ours come round about every {town.BurglarHours} hours");
 Terminal.Say("SYS", $"updates     {(updates.NewestVersion is { } newest ? $"players get version {newest}{(updates.NewestIsSigned ? "" : ", WHICH ISN'T SIGNED: games from 0.6.4 on will refuse it")}" : "nothing released yet")}");
 Terminal.Say("SYS", $"town clock  {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}");
 if (app.Configuration["updatesFrom"] is { Length: > 0 } from) _ = updates.KeepUp(from, app.Lifetime.ApplicationStopping);

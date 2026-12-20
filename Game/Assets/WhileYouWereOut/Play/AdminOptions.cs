@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Play
     /// flying. On a server that's set to let them watch, also seeing into every house, and the wall of screens. The
     /// server decides what any of them get: these are only the switches.
     /// </summary>
-    public sealed class AdminOptions
+    public sealed partial class AdminOptions
     {
         const string NamesKey = "admin_names";
         const float FarthestHouse = 70;
@@ -29,15 +29,20 @@ namespace WhileYouWereOut.Play
         /// <summary>The wall of screens was asked for. Whoever opens it sets this back.</summary>
         public bool WantsWall { get; set; }
 
-        public AdminOptions(Prototype game, bool canWatch) => (_game, _canWatch) = (game, canWatch);
+        public AdminOptions(Prototype game, OnlineHouse home) => (_game, _home, _canWatch) = (game, home, home.CanWatch);
 
-        int Rows => _canWatch ? 4 : 2;
+        readonly OnlineHouse _home;
+
+        int Rows => _canWatch ? 5 : 3;
+        int PeopleRow => Rows - 1;
         static Rect Switch(int row, float w) => new Rect(w / 2 - 190, 290 + row * 52, 380, 42);
 
         /// <summary>One of the switches was clicked. False if it was anywhere else.</summary>
         public bool Click(float w)
         {
-            if (Switch(0, w).Contains(Gui.Pointer))
+            if (_people != null) return ClickPeople(w);
+            if (Switch(PeopleRow, w).Contains(Gui.Pointer)) LookAtPeople();
+            else if (Switch(0, w).Contains(Gui.Pointer))
             {
                 ShowsNames = !ShowsNames;
                 PlayerPrefs.SetInt(NamesKey, ShowsNames ? 1 : 0);
@@ -58,6 +63,11 @@ namespace WhileYouWereOut.Play
         public void Draw(float w)
         {
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
+            if (_people != null)
+            {
+                DrawPeople(w);
+                return;
+            }
             Gui.Text(new Rect(0, 215, w, 50), "Admin options", 32, Gui.Ink, TextAnchor.MiddleCenter, true);
             void Row(int row, string name, string state, bool on)
             {
@@ -73,6 +83,7 @@ namespace WhileYouWereOut.Play
                 Row(2, "See into every house", SeesIn ? "On" : "Off", SeesIn);
                 Row(3, "Wall of screens", _game.Walker ? "Open" : "Out on the street", _game.Walker);
             }
+            Row(PeopleRow, "Players", "Open", true);
             float y = 296 + Rows * 52;
             string hint = Flies ? $"{Keys.Name(Act.Jump)} up     {Keys.Name(Act.Crouch)} down     {Keys.Name(Act.Run)} faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off";
             Gui.Text(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);

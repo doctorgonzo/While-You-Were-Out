@@ -14,7 +14,8 @@ TO PLAY ON IT YOURSELF
   Start the game on this PC. On the first screen, click the server's name at the bottom, then
   "Add a server", and type localhost:5180
   The first person to sign in that way, from this PC, runs the server. That gets you the admin
-  options on the pause screen: names over people's heads, whose house is whose, and flying.
+  options on the pause screen: names over people's heads, whose house is whose, flying, and a
+  list of players. From the list you can ban somebody, or give them premium for nothing.
 
 TO LET YOUR FRIENDS IN
   They add your server the same way, with one of the addresses the window shows:
@@ -37,7 +38,11 @@ SETTINGS
   settings.json, in this folder. Open it in Notepad, and start the server again after a change.
     name            What your street is called on the game's first screen.
     rules           What everybody starts with, what a day's pay is, and how long the police take,
-                    as a percentage of the usual: 200 is twice as long.
+                    as a percentage of the usual: 200 is twice as long. burglarHours is
+                    about how many hours there are between visits from our own burglars,
+                    for each house. 0 keeps them away.
+    mostPlayers     How many people can be on at once. Anybody after that is told the street's full, but you
+                    always fit.
     watch           false or true. See WHAT YOU CAN SEE.
     tunnel          "auto" or "off". Off means no address from Cloudflare.
     listen          Where the server answers. Change the number to use another port.
@@ -62,6 +67,12 @@ NEW VERSIONS
   only hand out the real thing: every version is signed, and the game refuses one that isn't.
   The server doesn't replace itself. When there's a newer one, the window says so, and where to
   get it. Unzip the new one and move your "data" folder into it.
+
+IF SOMEBODY'S A PROBLEM
+  Open Players in the admin options and choose Ban. They're signed out, and can't sign in again
+  until you let them back in. Their house stays on the street, where it can still be robbed.
+  The server also ignores anybody who sends far more than a game would. The window says so when it
+  happens.
 
 KEEPING IT SAFE
   The server makes a copy of everything once a day, in the "backups" folder in "data", and another

@@ -3,6 +3,19 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.11: Somebody came by
+
+- Two burglars of our own rob people's houses while they're out, about once a day each house, so there's a tape to come home to even if nobody
+  else is playing. They take one or two things and never the vault, and they fall for traps like anybody else. If a real player has robbed you that
+  day, they don't come. If you stay away, they give up after three visits.
+- A new player gets the first visit 15 to 30 minutes after their house opens, or as soon as they're out after that. Insurance covers it.
+- If you run a server, `burglarHours` sets how often they come. 0 keeps them away.
+- If you run a server, the admin options have a list of players. You can ban somebody from it, or give them premium for nothing. Premium doesn't
+  do anything yet.
+- A street only holds so many people at once. If it's full, the game says so and you can try again. Whoever runs the server picks the number.
+- A server ignores anybody who sends far more than a game would, so one person can't slow it down for everybody.
+- The game downloads a lot less while you're playing, most of all when there's a crowd.
+
 ## 0.7.10: Four blocks
 
 - The street is four blocks long from the start: 24 houses and 8 shops, even if you're the only one on it. Any lot nobody has moved into has a

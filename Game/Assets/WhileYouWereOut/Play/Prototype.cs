@@ -1219,7 +1219,7 @@ namespace WhileYouWereOut.Play
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
                     Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van);
-                    if (_home.IsOperator) _admin = new AdminOptions(this, _home.CanWatch);
+                    if (_home.IsOperator) _admin = new AdminOptions(this, _home);
                 }
                 Destroy(_start.gameObject);
                 _start = null;
@@ -1256,7 +1256,7 @@ namespace WhileYouWereOut.Play
             }
             if (Keys.Pause)
             {
-                if (_admin?.Open == true) _admin.Open = false;
+                if (_admin?.Open == true) _admin.Leave();
                 else if (_wall) _wall.Leave();
                 else
                 {

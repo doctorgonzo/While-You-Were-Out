@@ -43,6 +43,10 @@ public sealed class Database
         foreach (string column in new[] { "home_outfit", "job_outfit", "van" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE accounts ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
+        // Banned by whoever runs the place, or given premium by them. Buying it is something else, so taking a gift back can't undo that.
+        foreach (string column in new[] { "banned", "gifted" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE accounts ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
         // Whether the alarm panel was left on home.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'disarmed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN disarmed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
@@ -102,6 +106,13 @@ public sealed class Database
         foreach (string table in new[] { "locked_out", "cleaned_out" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'at'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE {table} ADD COLUMN at INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+
+        // Our own burglars: when each house is next due a visit, how many there have been since anybody was home, and what they've got.
+        Run("""
+            CREATE TABLE IF NOT EXISTS visits (account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE, next INTEGER NOT NULL, waiting INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS hoards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, crook INTEGER NOT NULL, item TEXT NOT NULL, victim INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, at INTEGER NOT NULL);
+            """, c => c.ExecuteNonQuery());
 
         // Shops that belong to somebody. Takings is what was in there when it was last counted, in seconds since 1970.
         Run("""

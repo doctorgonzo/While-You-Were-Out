@@ -108,6 +108,42 @@ public sealed class HouseTests
         Assert.That(missed, Is.Empty);
     }
 
+    /// <summary>Ours play by the same rules as anybody, and never get stuck or take more than they should.</summary>
+    [Test]
+    public void OurBurglarsManageEveryHouse()
+    {
+        var wrong = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var haul = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        var houses = StandIns.All.SelectMany((kind, i) => new[] { ($"stand-in {i}", kind()), ($"stand-in {i} flipped", StandIns.Flipped(kind())) })
+            .Concat(StandIns.Starters.Select(s => ("starter " + s.Item1, s.Item3))).Append(("first job", StandIns.FirstJob())).Append(("biggest", StandIns.Biggest()))
+            .Select(h => (name: h.Item1, text: HouseFile.Write(h.Item2))).ToList();
+        var runs = houses.SelectMany(h => Crook.All.SelectMany(w => Enumerable.Range(1, 2).Select(seed => (h.name, h.text, w, seed))));
+        Parallel.ForEach(runs, run =>
+        {
+            var (name, text, who, seed) = run;
+            var house = HouseFile.Read(text);
+            house.VaultCash = 5000;
+            house.Settle();
+            var referee = new Referee(house, false, 23, "", 150);
+            string reports = Burglar.Rob(who, referee, seed).Reports;
+            var job = referee.Job;
+            string said = $"{who.Name} in {name}: {job.Outcome} {job.CauseOfDeath} after {job.Time:0}s";
+            if (!job.Over || job.CauseOfDeath == "Gave up") wrong.Add(said + ", and got stuck");
+            if (referee.Refusals > 0) wrong.Add(said + ", and did something he couldn't have");
+            if (job.Stolen.Count() > 2 || job.Stolen.Any(l => l.InVault || l.IsSafe)) wrong.Add($"{said}, and took {string.Join(", ", job.Stolen.Select(l => l.Name))}");
+            if (job.Stolen.Any()) haul.AddOrUpdate(who.Name, 1, (_, n) => n + 1);
+            // The reports are the recording, so they have to come out the same.
+            var again = HouseFile.Read(text);
+            again.VaultCash = 5000;
+            again.Settle();
+            var replay = new Referee(again, false, 23, "", 150);
+            replay.Hear(reports, 10000);
+            if (replay.Job.Outcome != job.Outcome || !replay.Job.Stolen.Select(l => l.Id).SequenceEqual(job.Stolen.Select(l => l.Id))) wrong.Add(said + ", and the recording comes out different");
+        });
+        Assert.That(wrong, Is.Empty);
+        foreach (var who in Crook.All) Assert.That(haul.GetValueOrDefault(who.Name), Is.GreaterThan(20), who.Name);
+    }
+
     /// <summary>The game quietly takes out whatever doesn't fit, so a chair in a wall would never be seen again.</summary>
     [Test, NonParallelizable]
     public void NothingWasLeftOutOfOurHouses()

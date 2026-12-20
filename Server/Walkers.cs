@@ -12,6 +12,7 @@ public sealed class Walkers(Accounts accounts)
 {
     public const string OnFoot = "foot", Driving = "van", Indoors = "in", AtHome = "home"; // indoors is robbing a house, when only the van can be seen. At home they can be seen through the windows
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
+    const int MostSeen = 40; // the nearest. A crowd would take more sending than it's worth
     const float FarthestSeen = 130, FarthestPhoto = 12; // meters, and the last is from the edge of their plot
 
     /// <summary>
@@ -55,6 +56,10 @@ public sealed class Walkers(Accounts accounts)
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
     public Func<IEnumerable<(int lot, int look, float sprinklers)>> Fronts = () => [];
 
+    /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
+    public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
+        Math.Min(Vector2.Distance(at.At, Road.Lot(lot).at), Vector2.Distance(at.VanAt, Road.Lot(lot).at)) < meters;
+
     public int CountOut => _people.Values.Count(p => p.Out);
 
     public void Map(WebApplication app) => app.MapPost("/street/here", Here);
@@ -96,19 +101,28 @@ public sealed class Walkers(Accounts accounts)
         }
 
         var here = HomeLot(who.Id) is { } home ? Road.Lot(home).at : me.At!.How == OnFoot ? me.At.At : me.At.VanAt;
-        var others = new List<object>();
+        var near = new List<(float away, long id, Person person, Spot at, bool quiet)>();
         foreach (var (id, person) in _people)
         {
             if (id == who.Id || person.At is not { } at) continue;
             bool quiet = now - person.Heard > GoneAfter;
             if (quiet && !IsBusy(id)) continue;
-            if (Math.Min(Vector2.Distance(at.How is OnFoot or AtHome ? at.At : at.VanAt, here), Vector2.Distance(at.VanAt, here)) > FarthestSeen) continue;
+            float away = Math.Min(Vector2.Distance(at.How is OnFoot or AtHome ? at.At : at.VanAt, here), Vector2.Distance(at.VanAt, here));
+            if (away <= FarthestSeen) near.Add((away, id, person, at, quiet));
+        }
+        if (near.Count > MostSeen) near.Sort((a, b) => a.away.CompareTo(b.away));
+        // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.
+        static float Cm(float meters) => MathF.Round(meters, 2);
+        static float Turn(float degrees) => MathF.Round(degrees, 1);
+        var others = new List<object>();
+        foreach (var (_, id, person, at, quiet) in near.Take(MostSeen))
+        {
             others.Add(new
             {
-                key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = at.X, y = at.Y, z = at.Z, yaw = at.Yaw, pitch = at.Pitch, flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+                key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 outfit = at.How == AtHome && HomeLot(id) is { } theirs ? Outfits.AtHome(person.Outfits.Home, theirs) : Outfits.OnJob(person.Outfits.Job),
-                van = Outfits.Van(person.Outfits.Van), vanX = at.VanX, vanZ = at.VanZ, vanYaw = at.VanYaw,
-                drone = at.Drone && at.How == OnFoot && !quiet, droneX = at.DroneX, droneY = at.DroneY, droneZ = at.DroneZ, droneYaw = at.DroneYaw,
+                van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
+                drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             });
         }
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers }) });

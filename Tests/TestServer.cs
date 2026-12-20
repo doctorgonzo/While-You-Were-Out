@@ -15,6 +15,7 @@ namespace WhileYouWereOut.Tests;
 public sealed class TestServer : IDisposable
 {
     readonly StringBuilder _said = new();
+    readonly string[] _more;
     Process _process;
 
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), "wywo-tests", Guid.NewGuid().ToString("N"));
@@ -30,8 +31,10 @@ public sealed class TestServer : IDisposable
     }
 
     /// <param name="prepare">Puts something in the folder before the server first starts.</param>
-    public TestServer(Action<string> prepare = null)
+    /// <param name="more">More settings for it, after the usual ones.</param>
+    public TestServer(Action<string> prepare = null, params string[] more)
     {
+        _more = more;
         Directory.CreateDirectory(Folder);
         using (var spare = new TcpListener(IPAddress.Loopback, 0))
         {
@@ -50,7 +53,7 @@ public sealed class TestServer : IDisposable
             WorkingDirectory = Folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
         };
         // Noon for as long as it's up, with nobody on patrol, so nothing depends on when the tests are run.
-        foreach (string word in new[] { "--database", Database, "--listen", Address, "--address", Address, "--keys", "true", "--console", "full", "--testHour", "12" }.Concat(more)) how.ArgumentList.Add(word);
+        foreach (string word in new[] { "--database", Database, "--listen", Address, "--address", Address, "--keys", "true", "--console", "full", "--testHour", "12" }.Concat(_more).Concat(more)) how.ArgumentList.Add(word);
         how.Environment["WYWO_SECRETS"] = Path.Combine(Folder, "none.json");
         how.Environment["NO_COLOR"] = "1";
         var process = new Process { StartInfo = how };
@@ -139,15 +142,18 @@ public sealed class Player
     readonly TestServer _server;
     readonly string _token;
 
-    public string Key { get; } = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public string Key { get; }
+    static string NewKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     public long Id { get; }
     public int Lot { get; }
 
-    public Player(TestServer server, string name)
+    /// <param name="hurry">Signs in and goes no further.</param>
+    public Player(TestServer server, string name, string key = null, bool hurry = false)
     {
-        _server = server;
+        (_server, Key) = (server, key ?? NewKey());
         _token = Need("POST", "/session/key", new { key = Key, name }).GetProperty("token").GetString();
         Id = Need("GET", "/me").GetProperty("id").GetInt64();
+        if (hurry) return;
         Need("GET", "/street");
         Need("GET", "/house");
         Need("GET", "/money");

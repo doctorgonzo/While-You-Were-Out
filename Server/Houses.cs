@@ -236,6 +236,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>Every lot that's somebody's.</summary>
     public HashSet<int> Taken() => [.. Rows("").Select(r => r.Lot)];
 
+    /// <summary>Every house of somebody's that can be robbed.</summary>
+    public List<(long Account, int Lot)> Built() => [.. Rows("WHERE h.shop = 0 AND h.live IS NOT NULL").Select(r => (r.Account, r.Lot))];
+
     public Row? OnLot(int lot) => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault();
 
     /// <summary>The owner has made it through this version, so it's the one that gets robbed from now on.</summary>

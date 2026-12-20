@@ -163,8 +163,8 @@ costs your belt, your loot and a fine. Photos taken from outside buy more time. 
 | 0.8 (decided) | How do we stop people farming their own second accounts? | New money is worth nothing to a burglar for an account's first three days. Built for 0.7.10. Linking accounts, or a daily limit for each victim, if it turns out that isn't enough |
 | 0.6 (decided: the first) | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
-| 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
-| 0.7 (decided) | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans |
+| 0.7 (decided) | Is there an official server too, or only ones people run? | Both. Whoever downloads the game starts out on ours |
+| 0.7 (decided) | What it costs. It's on itch.io, most likely | Free, or $1.99. Free is the whole game. Paying gets every skin there is for people and vans, and mohawks |
 | 1.0 | What's on lots nobody has taken? Until then, houses of ours that can be robbed | Undecided: probably empty lots with For Sale signs |
 | 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
 

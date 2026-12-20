@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Server;
 /// works once, and only for the game that started it. So a sign-in link sent to someone else is useless:
 /// it would come back to their computer, not the sender's.
 /// </summary>
-public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
+public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, Doors doors, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
 {
     const string Cookie = "wywo_signin";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
@@ -112,6 +112,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
             return Page("That didn't work", $"{Providers[provider].Name} didn't confirm who you are. Try again in a minute.", 502);
         }
 
+        if (accounts.IsBanned(account.Id)) return Page("You're banned", "Whoever runs this street has banned you from it.", 403);
         if (attempt.Port == 0) return Page("It works", $"Signed in as <b>{WebUtility.HtmlEncode(account.Name)}</b>. You can close this page.");
         string ticket = Accounts.NewSecret();
         _tickets[ticket] = new Ticket(account.Id, attempt.Challenge, DateTime.UtcNow.AddMinutes(1));
@@ -169,11 +170,11 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         return Results.Ok(new { game = "While You Were Out", town.Name, signin = ways, watched = town.Watch, town.StartingCash, town.Paycheck, policePercent = (int)MathF.Round(town.Police * 100) });
     }
 
-    IResult Me(HttpRequest request)
+    IResult Me(HttpRequest request, bool playing = false)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         var (home, job, van) = accounts.OutfitsOf(who.Id);
-        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van });
+        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van, premium = accounts.HasPremium(who.Id), full = doors.IsFullFor(who, playing) });
     }
 
     public sealed record OutfitsIn(string? Home, string? Job, string? Van = null); // games from before 0.7.7 don't send a van
@@ -223,6 +224,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
             }
         }
         var account = accounts.FindOrCreate("key", subject, name);
+        if (accounts.IsBanned(account.Id)) return Results.BadRequest("You're banned from this street.");
         if (operators.Count == 0 && Town.IsThisPc(context) && operators.Claim("key", subject))
             Terminal.Say("SYS", "operators   whoever just signed in on this PC runs this server now. Their admin options are on the pause screen", Shade.Loud);
         Terminal.Say("AUTH", $"{Terminal.Name(account)} signed in with their game's key{(name != null ? ", for the first time" : "")}", Shade.Loud);

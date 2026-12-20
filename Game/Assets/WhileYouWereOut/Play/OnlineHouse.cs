@@ -499,6 +499,33 @@ namespace WhileYouWereOut.Play
         public async Task<LiveJob[]> WatchAll(IEnumerable<string> have) =>
             JsonUtility.FromJson<LiveJobs>(await _online.Ask(HttpMethod.Get, "/operator/live?have=" + string.Join(",", have))).jobs ?? Array.Empty<LiveJob>();
 
+        /// <summary>Somebody with an account, as whoever runs the server sees them.</summary>
+        [Serializable]
+        public sealed class Somebody
+        {
+            public long id, joined;
+            public string name;
+            public bool banned, gifted, on;
+        }
+
+        [Serializable]
+        public sealed class Crowd
+        {
+            public Somebody[] people = Array.Empty<Somebody>();
+            public int count, most;
+        }
+
+        [Serializable] sealed class BanText { public long id; public bool banned; }
+        [Serializable] sealed class GiftText { public long id; public bool given; }
+
+        /// <summary>Everybody with an account here. Only for whoever runs the server.</summary>
+        public async Task<Crowd> People() => JsonUtility.FromJson<Crowd>(await _online.Ask(HttpMethod.Get, "/operator/people"));
+
+        public Task Ban(long id, bool banned) => _online.Ask(HttpMethod.Post, "/operator/ban", JsonUtility.ToJson(new BanText { id = id, banned = banned }));
+
+        /// <summary>Premium, for nothing.</summary>
+        public Task Gift(long id, bool given) => _online.Ask(HttpMethod.Post, "/operator/gift", JsonUtility.ToJson(new GiftText { id = id, given = given }));
+
         public OnlineJob Follow(string id, BreakIn job) => new OnlineJob(_online, id, job);
 
         /// <summary>One break-in at your house, as far as your cameras and your alarm can tell.</summary>

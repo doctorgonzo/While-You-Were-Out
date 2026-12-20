@@ -1,0 +1,79 @@
+# The itch.io page
+
+Everything the page needs, ready to paste in. The pictures are in `art/store`.
+
+## The form
+
+| Field | What goes in it |
+| --- | --- |
+| Title | While You Were Out |
+| Short description | Build a house full of traps. Rob the neighbors. Come home and watch the tapes of whoever robbed you. |
+| Kind of project | Downloadable |
+| Release status | In development |
+| Pricing | See "Before it goes public" |
+| Upload | The game's zip, ticked as Windows only |
+| Genre | Simulation |
+| Tags | stealth, building, heist, crime, first-person, low-poly, sandbox, traps, 3d, funny |
+| Multiplayer | Online. This goes under Metadata, not in the tags |
+| AI disclosure | Yes |
+| Cover | `cover.png`, 630 x 500 |
+| Banner | `banner.png`, 960 x 400 |
+| Screenshots | `1-break-in.png` to `6-police.png`, in that order |
+| Colors | Background `#0f1420`, text `#e8e4d4`, links and buttons `#f7b3c6` |
+
+## The description
+
+**You have a house. So does everybody else. You want their stuff, and they want yours.**
+
+Build a house, then make it as hard as you can to get out of alive. Dig a pit in the hallway. Wire the floor to a pressure plate. Hang a piano
+over the good rug. Then get in your van and go see what the neighbors have done with their place.
+
+While you're out, they'll be at yours. When you get home, there'll be a tape.
+
+**At home**
+
+- Build up to five stories, with pits, trapdoors, gas, electric floors and wiring to set them all off
+- Prove it can be beaten: before anybody else gets a try, you have to rob it yourself
+- Put up cameras, then watch what they caught on your own TV
+- Get a dog
+
+**At everybody else's**
+
+- Case the place first, on foot, with a camera or by drone
+- Crowbars, bricks, lock picks, wire cutters, and a plank for the pits
+- You only get what you can carry to the van before the police come
+- Sell it over the phone, or keep it in your storage unit and gloat
+
+**On the street**
+
+- Real players live on Larceny Lane, and what you take from them is gone
+- Come home early and you might catch somebody holding your TV
+- Put a name on whoever keeps robbing you, and pin them to the cork board
+- Watch out for the man from the gas company, unless that's you
+- Buy a shop. People will rob that too
+
+No guns. Nobody's name is ever on the tape.
+
+**What it costs**
+
+Nothing. The whole game is free. $1.99 gets you every outfit, every paint job for your van, and the mohawks. None of it helps you rob
+anybody.
+
+**Good to know**
+
+- It's for Windows. The street needs the internet, but you can build and rob offline too
+- It isn't finished. It updates itself, and it gets new things often
+- Windows may say it doesn't know the program. Choose "More info", then "Run anyway"
+- Some of the burglars are ours, so there's always somebody out there. We won't tell you which
+- If it breaks, it tells us what broke, and never who you are. You can turn that off in Settings
+- There are two of us, and we use AI a lot: for the code, and to help make the models, the pictures and the sounds. The sounds start as real
+  recordings
+
+Inspired by Jason Rohrer's *The Castle Doctrine*.
+
+## Before it goes public
+
+1. **The $1.99 has to work first.** Until the game can tell who's paid, the page stays a draft. A draft has a secret link that can be shared.
+2. **One street won't hold everybody.** They all start out on our server, which can take the players, but every game has to build every
+   house. See the plan for 0.7.14.
+3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10.

@@ -17,11 +17,22 @@ public sealed class Town
     /// <summary>How long the police take here, next to how long they usually take. 1 is the usual.</summary>
     public float Police { get; }
 
+    /// <summary>How many people can be on at once. Anybody after that is told the street's full.</summary>
+    public int MostPlayers { get; }
+
+    /// <summary>About how many hours there are between visits from our own burglars, for each house. 0 is never.</summary>
+    public int BurglarHours { get; }
+
+    /// <summary>Only the tests set this, so they don't have to wait for one.</summary>
+    public bool BurglarsHurry { get; }
+
     /// <summary>Operators can see into every house, live. Off unless it's asked for, and players are told when it's on.</summary>
     public bool Watch { get; }
 
     /// <summary>Signing in with the key each game keeps, which needs nothing set up. On when there's no other way in.</summary>
     public bool Keys { get; }
+
+    const int UsualMostPlayers = 100;
 
     /// <summary>Only the tests set this. It stops the town's clock at one hour, and keeps the police off the street, so nothing depends on when they're run.</summary>
     public static float? TestHour { get; private set; }
@@ -36,6 +47,9 @@ public sealed class Town
         StartingCash = Whole("rules:startingCash", Shop.StartingCash, 0, 1_000_000);
         Paycheck = Whole("rules:paycheck", Shop.Paycheck, 0, 100_000);
         Police = Whole("rules:policePercent", 100, 25, 400) / 100f;
+        MostPlayers = Whole("mostPlayers", UsualMostPlayers, 1, 10_000);
+        BurglarHours = Whole("rules:burglarHours", 24, 0, 24 * 30);
+        BurglarsHurry = settings["testBurglars"] == "true";
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
         Watch = settings["watch"] is "true" or "True";
         bool others = Ready(settings, "discord") || Ready(settings, "google");

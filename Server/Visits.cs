@@ -1,0 +1,112 @@
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// Sends our own burglars round to people's houses while they're out, so there's a tape to come home to even when nobody
+/// else is playing. Each one is a real break-in with a Referee watching, over in the moment it takes to work out.
+/// </summary>
+public sealed partial class Robberies
+{
+    const int MostWhileAway = 3; // visits in a row, for somebody who hasn't been home since
+    const float TooNear = 70; // meters. Nobody should see their own front door open by itself
+
+    /// <summary>On a robbery, ours are whoever has a number below zero.</summary>
+    static long IdOf(Crook who) => -who.Id;
+
+    Task _visiting = Task.CompletedTask;
+
+    void SendSomebody(CancellationToken stopping)
+    {
+        if (_town.BurglarHours == 0 || !_visiting.IsCompleted) return;
+        _visiting = Task.Run(() =>
+        {
+            try
+            {
+                foreach (var row in _houses.Built())
+                {
+                    if (stopping.IsCancellationRequested) return;
+                    if (IsDue(row.Account)) Visit(row.Account, row.Lot);
+                }
+            }
+            catch (Exception e)
+            {
+                Terminal.Say("ERROR", $"one of our burglars got lost: {e}", Shade.Warn);
+            }
+        }, stopping);
+    }
+
+    /// <summary>Between 5/6 and 7/6 of the usual wait, so nobody can set a clock by it.</summary>
+    long NextTime() => Database.Now + (long)(_town.BurglarHours * 3600 * (5 + 2 * Random.Shared.NextDouble()) / 6);
+
+    void SetNext(long account, long next, int waiting) => _database.Run("INSERT OR REPLACE INTO visits (account, next, waiting) VALUES ($account, $next, $waiting)",
+        c => c.ExecuteNonQuery(), ("$account", account), ("$next", next), ("$waiting", waiting));
+
+    bool IsDue(long account)
+    {
+        var (next, waiting) = _database.Run("SELECT next, waiting FROM visits WHERE account = $account", command =>
+        {
+            using var row = command.ExecuteReader();
+            return row.Read() ? (row.GetInt64(0), row.GetInt32(1)) : (-1L, 0);
+        }, ("$account", account));
+        if (next < 0)
+        {
+            // Somebody who's never been robbed doesn't have to wait a day to find out what it's like.
+            bool isNew = _database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner", c => (long)c.ExecuteScalar()!, ("$owner", account)) == 0;
+            SetNext(account, _town.BurglarsHurry ? Database.Now : isNew ? Database.Now + Random.Shared.Next(15 * 60, 30 * 60) : NextTime(), 0);
+            return false;
+        }
+        if (Database.Now < next || waiting >= MostWhileAway) return false;
+        // A real one has been today, and that's enough.
+        if (_database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner AND robber > 0 AND at > $since", c => (long)c.ExecuteScalar()!, ("$owner", account), ("$since", Database.Now - _town.BurglarHours * 3600L)) == 0) return true;
+        SetNext(account, NextTime(), waiting);
+        return false;
+    }
+
+    /// <summary>They've come home, so it counts from the start again.</summary>
+    void HasComeHome(long account) => _database.Run("UPDATE visits SET waiting = 0 WHERE account = $account AND waiting > 0", c => c.ExecuteNonQuery(), ("$account", account));
+
+    void Visit(long owner, int lot)
+    {
+        var who = Crook.All[Random.Shared.Next(Crook.All.Length)];
+        Job job;
+        lock (_starting)
+        {
+            // If it isn't a good moment, he'll try again in a bit.
+            if (_houses.OnLot(lot) is not { Shop: null, Live: { } live, IsTaped: false } row || row.Account != owner || IsIn(owner, lot) || IsBeingRobbed(lot) || _walkers.IsNear(owner, lot, TooNear)) return;
+            var layout = HouseFile.Read(live);
+            layout.VaultCash = _money.VaultOf(owner);
+            layout.Settle();
+            float hour = Town.Hour;
+            bool disarmed = row.Disarmed && layout.HasAlarmPanel;
+            job = new Job
+            {
+                Id = Accounts.NewSecret(), Robber = IdOf(who), RobberName = who.Name + ", one of ours", Owner = owner, OwnerName = $"{row.Name}#{owner}", Lot = lot, House = live, Hour = hour, Outfit = who.Outfit,
+                Referee = new Referee(layout, false, hour, "", Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
+            };
+            job.Referee.Job.StartedAt = job.Started;
+            if (Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(_houses.PerSide()));
+            job.Whose = _houses.WhoseIn(owner, job.Referee.Job.House);
+            _jobs[job.Id] = job;
+            Terminal.Say("HEIST", $"lot {lot} ► {job.RobberName}, is breaking into {job.OwnerName}'s house{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
+            _database.Run("INSERT OR REPLACE INTO visits (account, next, waiting) VALUES ($account, $next, COALESCE((SELECT waiting FROM visits WHERE account = $account), 0) + 1)",
+                c => c.ExecuteNonQuery(), ("$account", owner), ("$next", NextTime()));
+        }
+        lock (job)
+        {
+            try
+            {
+                job.Reports.Append(Burglar.Rob(who, job.Referee, Random.Shared.Next()).Reports);
+                End(job);
+            }
+            finally
+            {
+                job.Ended = true; // whatever happens, nobody's locked out of their own house
+            }
+        }
+    }
+
+    /// <summary>What one of ours got away with. It's kept, so that one day somebody can go and take it back.</summary>
+    void Hoard(Job job, LootDef item, long victim) => _database.Run("INSERT INTO hoards (crook, item, victim, at) VALUES ($crook, $item, $victim, $at)",
+        c => c.ExecuteNonQuery(), ("$crook", -job.Robber), ("$item", item.Id), ("$victim", victim), ("$at", Database.Now));
+}

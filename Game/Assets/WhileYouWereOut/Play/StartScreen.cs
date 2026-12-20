@@ -181,21 +181,41 @@ namespace WhileYouWereOut.Play
             else Welcome();
         }
 
-        void Welcome()
+        /// <summary>Takes a place on the street, which might have filled up while this screen was open.</summary>
+        async void Play()
         {
-            var buttons = new List<(string, Action)>
+            var at = _at;
+            Show("Reaching the server...");
+            try
             {
-                ("Play", () =>
+                await _online.Check(playing: true);
+                if (!this || at != _at) return;
+                if (_online.Name == null) Offer("Sign in again to keep playing online.");
+                else if (_online.Full) Welcome();
+                else
                 {
                     SignedIn = _online;
                     _online = null;
                     Done = true;
-                }),
+                }
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                if (this && at == _at) CantReach();
+            }
+        }
+
+        void Welcome()
+        {
+            var buttons = new List<(string, Action)>
+            {
+                (_online.Full ? "Try again" : "Play", Play),
                 ("Sign out", SignOut),
             };
             // The key is the whole account. Losing it loses the house.
             if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add(("Back up my key", () => Application.OpenURL("file:///" + Servers.Folder.Replace('\\', '/'))));
-            Show("Signed in as " + _online.Name, buttons.ToArray());
+            if (_online.Full) buttons.Insert(1, ("Play offline", () => Done = true));
+            Show(_online.Full ? "The street's full right now." : "Signed in as " + _online.Name, buttons.ToArray());
         }
 
         async void Recall()

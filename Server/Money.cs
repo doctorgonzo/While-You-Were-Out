@@ -95,7 +95,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             found = new Wallet { PayDay = today, InsuredUntil = Database.Now + Shop.InsuredDays * 86400, Fresh = town.StartingCash };
             found.Purse.Vault = town.StartingCash;
             found.Purse.Store(Catalog.Phone, 1);
-            found.Tell($"You've got ${town.StartingCash:n0}, an empty lot, and a phone in storage to hang up once there's a wall. Go in and build something. For your first {Shop.InsuredDays} days that money, and whatever you buy, is insured: a burglar gets nothing for it, and you get it back.");
+            found.Tell($"You've got ${town.StartingCash:n0}, an empty lot, and a phone in storage to hang up once there's a wall. Go in and build something. For your first {Shop.InsuredDays} days that money, and whatever you buy, is insured: a burglar gets nothing for it, and you get it back.{(town.BurglarHours > 0 ? " Not every burglar around here is a real person. Nobody's going to tell you which." : "")}");
         }
         found.CashWas = found.Purse.Cash;
         for (; found.DebtDay < today && found.Purse.Debt is > 0 and < Shop.MostDebt; found.DebtDay++)

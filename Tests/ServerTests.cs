@@ -343,6 +343,103 @@ public sealed class ServerTests
         Assert.That(Enumerable.Range(0, 60).Select(_ => Report("Broke")), Has.Some.EqualTo(429));
     }
 
+    [Test]
+    public void OneOfOursComesRoundWhileYoureOut()
+    {
+        using var server = new TestServer(null, "--testBurglars", "true");
+        var owner = server.Join("Owner");
+        long Tapes() => (long)server.Sql("SELECT COUNT(*) FROM robberies WHERE owner = $0 AND robber < 0", owner.Id)[0][0];
+        owner.Need("POST", "/home", new { home = true });
+        string house = HouseFile.Write(StandIns.For(0)); // either of them gets away with something from here
+        owner.MoveIn(house);
+        server.Sql("UPDATE money SET insured_until = 1 WHERE account = $0", owner.Id);
+        Thread.Sleep(13000);
+        Assert.That(Tapes(), Is.Zero, "not while they're home");
+
+        owner.Need("POST", "/home", new { home = false });
+        for (int i = 0; i < 80 && Tapes() == 0; i++) Thread.Sleep(250);
+        Assert.That(Tapes(), Is.EqualTo(1));
+        var tape = server.Sql("SELECT stolen, outcome FROM robberies")[0];
+        int stolen = ((string)tape[0]).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        Assert.That(stolen, Is.InRange(1, 2), (string)tape[1]);
+        string left = (string)server.Sql("SELECT live FROM houses WHERE account = $0", owner.Id)[0][0];
+        Assert.That(HouseFile.Read(left).Loot, Has.Count.EqualTo(HouseFile.Read(house).Loot.Count - stolen));
+        Assert.That(server.Sql("SELECT COUNT(*) FROM hoards WHERE victim = $0", owner.Id)[0][0], Is.EqualTo((long)stolen));
+        Assert.That(owner.Ask("GET", "/tapes").text, Does.Not.Contain("smasher").And.Not.Contain("amateur").And.Not.Contain("ours"));
+        Thread.Sleep(6000);
+        Assert.That(Tapes(), Is.EqualTo(1), "once a day");
+    }
+
+    [Test]
+    public void SomebodyBannedIsOutUntilTheyreLetBackIn()
+    {
+        using var server = new TestServer();
+        var (boss, pest) = (server.Join("Runs it"), server.Join("Pest"));
+        int SignIn() => pest.Ask("POST", "/session/key", new { key = pest.Key }).status;
+        Assert.That(pest.Ask("POST", "/operator/ban", new { id = boss.Id, banned = true }).status, Is.EqualTo(404));
+        Assert.That(pest.Ask("GET", "/operator/people").status, Is.EqualTo(404));
+        Assert.That(boss.Ask("POST", "/operator/ban", new { id = boss.Id, banned = true }).status, Is.EqualTo(400), "nobody can lock themselves out");
+
+        boss.Need("POST", "/operator/ban", new { id = pest.Id, banned = true });
+        Assert.That(pest.Ask("GET", "/street").status, Is.EqualTo(401));
+        Assert.That(SignIn(), Is.EqualTo(400));
+        Assert.That(server.Sql("SELECT COUNT(*) FROM houses WHERE account = $0", pest.Id)[0][0], Is.EqualTo(1L), "their house stays");
+        boss.Need("POST", "/operator/ban", new { id = pest.Id, banned = false });
+        Assert.That(SignIn(), Is.EqualTo(200));
+    }
+
+    [Test]
+    public void PremiumCanBeGivenAndTakenBack()
+    {
+        using var server = new TestServer();
+        var (boss, friend) = (server.Join("Runs it"), server.Join("Friend"));
+        bool Has() => friend.Need("GET", "/me").GetProperty("premium").GetBoolean();
+        Assert.That(Has(), Is.False);
+        Assert.That(friend.Ask("POST", "/operator/gift", new { id = friend.Id, given = true }).status, Is.EqualTo(404), "nobody gives it to themselves");
+        boss.Need("POST", "/operator/gift", new { id = friend.Id, given = true });
+        Assert.That(Has(), Is.True);
+        boss.Need("POST", "/operator/gift", new { id = friend.Id, given = false });
+        Assert.That(Has(), Is.False);
+    }
+
+    [Test]
+    public void AFullStreetStaysFullUntilSomebodyLeaves()
+    {
+        using var server = new TestServer(null, "--mostPlayers", "2");
+        var boss = server.Join("Runs it");
+        var one = server.Join("One");
+        string key = new string('k', 43);
+        var late = new Player(server, "Late", key, hurry: true);
+        bool IsFull() => late.Need("GET", "/me?playing=true").GetProperty("full").GetBoolean();
+        Assert.That(IsFull(), Is.True);
+        Assert.That(late.Ask("GET", "/street").status, Is.EqualTo(503));
+        one.Need("GET", "/street");
+        boss.Need("GET", "/street"); // always fits
+        one.Ask("DELETE", "/session");
+        Assert.That(IsFull(), Is.False);
+        late.Need("GET", "/street");
+    }
+
+    [Test]
+    public void OneAddressCantDrownTheServer()
+    {
+        using var server = new TestServer();
+        var (boss, pest) = (server.Join("Runs it"), server.Join("Pest"));
+        var flood = Enumerable.Range(0, 400).AsParallel().WithDegreeOfParallelism(32).Select(_ => pest.Ask("GET", "/cased").status).ToList();
+        Assert.That(flood, Has.Some.EqualTo(429).And.Some.EqualTo(200));
+        boss.Need("GET", "/street"); // and nobody else notices
+
+        int From(string address, string path)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, server.Address + path);
+            request.Headers.Add("CF-Connecting-IP", address);
+            return (int)server.Http.Send(request).StatusCode;
+        }
+        Assert.That(Enumerable.Range(0, 40).Select(_ => From("203.0.113.5", "/signin")).ToList(), Has.Some.EqualTo(429));
+        Assert.That(From("203.0.113.6", "/signin"), Is.EqualTo(200));
+        Assert.That(From("203.0.113.5", "/hello"), Is.EqualTo(200), "it's only signing in that's used up");
+    }
+
     /// <summary>A database as the first version of the server left it. Every update since has to be able to open it.</summary>
     [Test]
     public void TheOldestDatabaseStillOpens()

@@ -47,7 +47,7 @@ it, as `--name "Elm Street"`. The server reads them once, when it starts.
 | Setting | What it does | If it's left out |
 | --- | --- | --- |
 | `name` | What the street is called on the game's first screen | No name, and the game shows the address |
-| `rules` | `startingCash`, `paycheck`, and `policePercent`: how long the police take, as a percentage of the usual, from 25 to 400 | 5000, 150 and 100 |
+| `rules` | `startingCash`, `paycheck`, `policePercent`: how long the police take, as a percentage of the usual, from 25 to 400. `burglarHours`: about how many hours there are between visits from our own burglars, for each house, and 0 for never | 5000, 150, 100 and 24 |
 | `watch` | `true` lets operators fly through houses and see every camera. Players are told before they sign in | Off |
 | `console` | `"full"` has the window show everything, with names. See [The window](#the-window) | Anonymous |
 | `keys` | `true` or `false`: whether the game's own key is a way to sign in | On, unless Discord or Google is set up |
@@ -102,6 +102,33 @@ ones are the server's own trouble.
 - `run.ps1 -Plain` starts it without the colors. Started any other way, the server also goes plain if
   `NO_COLOR` is set. `run.ps1` clears that, because programs that start it for you tend to set it. The
   window's first lines say which it is, and why.
+
+## Who gets in
+
+All of this is in [Doors.cs](Doors.cs).
+
+- **Not too fast.** A game sends about 25 requests a second at most. Anything past 60 a second from one player, or 240 from one address, is
+  refused with a 429. Signing in, downloading the game and the requests that read every house have tighter limits. The window says
+  once a minute how many were turned away. This PC itself is only held to the limit for one player. Addresses are kept in memory and never
+  written down.
+- **Not too many.** `mostPlayers` in the settings is how many can be on at once: 100, unless it's set. Operators always fit. Somebody who
+  goes quiet keeps their place for a minute.
+- **Not if they're banned.** Operators do that from the list of players in the game's admin options.
+
+How it held up on 2026-12-20, on a Ryzen 7 4800HS, with fake players who all moved at once and a fifth of them robbing houses. The fake
+players ran on the same PC, and nothing went through the tunnel:
+
+| Players | Cores | Sending | Typical answer | Slowest 1% |
+| --- | --- | --- | --- | --- |
+| 100 | 1.1 | 8 Mbit/s | 2 ms | 10 ms |
+| 400 | 2.6 | 28 Mbit/s | 14 ms | 29 ms |
+| 800 | 4.8 | 52 Mbit/s | 14 ms | 50 ms |
+| 1,500 | 7.0 | 51 Mbit/s | 90 ms | 1.5 s |
+
+Each game is only told about the 40 nearest people, and answers go out zipped.
+
+**The street runs out first.** Every account has a house on the one street, and every game builds all of it. In the editor, 32 lots take 3.5
+seconds, 74 take 5.7, and 160 take 12.8.
 
 ## Updates
 
@@ -184,5 +211,6 @@ It goes by the id and not the name, since anybody can change their name.
 On a server with no operators yet, the first person to sign in with the game's key from the server's own PC becomes one, and is written
 to that file. Somebody coming in through a tunnel or from another PC never is.
 
-Operators get the admin options on the game's pause screen: names over people's heads, whose house is whose, and flying. With `watch` on
+Operators get the admin options on the game's pause screen: names over people's heads, whose house is whose, flying, and the list of players, where they can ban somebody or
+give them premium for nothing. With `watch` on
 they can also fly through walls, see every break-in as it happens, and open the wall of screens, which is every camera on the street.
