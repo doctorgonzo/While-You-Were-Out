@@ -10,7 +10,7 @@ Everything the page needs, ready to paste in. The pictures are in `art/store`.
 | Short description | Build a house full of traps. Rob the neighbors. Come home and watch the tapes of whoever robbed you. |
 | Kind of project | Downloadable |
 | Release status | In development |
-| Pricing | See "Before it goes public" |
+| Pricing | No payments. The $1.99 is a page of its own: see "The premium page" |
 | Upload | The game's zip, ticked as Windows only |
 | Genre | Simulation |
 | Tags | stealth, building, heist, crime, first-person, low-poly, sandbox, traps, 3d, funny |
@@ -71,9 +71,16 @@ anybody.
 
 Inspired by Jason Rohrer's *The Castle Doctrine*.
 
+## The premium page
+
+A second itch page, `while-you-were-out-premium`, Paid at $1.99, with nothing to download. Buying it is what premium is: the
+server asks itch whether the player owns this page (`itch.game` in the server's settings is its number), not the game's.
+The game's own page stays free, so nobody pays to play. Both pages are drafts until launch.
+
 ## Before it goes public
 
-1. **The $1.99 has to work first.** Until the game can tell who's paid, the page stays a draft. A draft has a secret link that can be shared.
+1. **The $1.99 has to work first.** The server side is built (0.7.15); the Premium button needs that release, and it has to be tried once
+   with a real purchase. A draft has a secret link that can be shared.
 2. **One street won't hold everybody.** They all start out on our server, which can take the players, but every game has to build every
    house. See the plan for 0.7.15.
 3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10.

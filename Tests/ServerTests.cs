@@ -133,6 +133,98 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void BuyingOnItchUnlocksPremiumForOneAccountAtATime()
+    {
+        using var itch = new FakeItch();
+        using var server = new TestServer(null, "--lockPremium", "true", "--itch:clientId", "test-app", "--itch:game", "77", "--itch:api", itch.Address, "--itch:site", itch.Address);
+        server.Join("Runs it");
+        var (first, second) = (server.Join("First"), server.Join("Second"));
+        Assert.That(first.Need("GET", "/me").GetProperty("buy").GetBoolean(), Is.True);
+
+        Assert.That(Unlock(server, first, "cheap"), Does.Contain("Not bought yet"));
+        Assert.That(first.Need("GET", "/me").GetProperty("locked").GetBoolean(), Is.True, "an itch account that didn't buy it unlocks nothing");
+
+        Assert.That(Unlock(server, first, "buyer"), Does.Contain("Premium's yours"));
+        Assert.That(first.Need("GET", "/me").GetProperty("locked").GetBoolean(), Is.False);
+        first.Need("POST", "/me/outfits", new { home = "male_punk+mohawk_green", job = "male_burglar", van = "van_skin_statik" });
+        Assert.That(first.Ask("POST", "/premium/itch").status, Is.EqualTo(400), "nothing to unlock twice");
+
+        Assert.That(Unlock(server, second, "buyer"), Does.Contain("Premium's yours"));
+        Assert.That(second.Need("GET", "/me").GetProperty("locked").GetBoolean(), Is.False);
+        Assert.That(first.Need("GET", "/me").GetProperty("locked").GetBoolean(), Is.True, "one purchase is one account: it moved");
+
+    }
+
+    /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>
+    static string Unlock(TestServer server, Player who, string code)
+    {
+        string url = who.Need("POST", "/premium/itch").GetProperty("url").GetString();
+        using var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new System.Net.CookieContainer() });
+        using var start = browser.GetAsync(url).Result;
+        Assert.That((int)start.StatusCode, Is.EqualTo(302));
+        var to = start.Headers.Location!;
+        var query = System.Web.HttpUtility.ParseQueryString(to.Query);
+        Assert.That(query["client_id"], Is.EqualTo("test-app"));
+        Assert.That(query["scope"], Does.Contain("game:view:ownership"));
+        using var stranger = new HttpClient();
+        Assert.That((int)stranger.GetAsync($"{server.Address}/premium/itch?code={code}&state={query["state"]}").Result.StatusCode, Is.EqualTo(400), "another browser can't finish it");
+        return browser.GetStringAsync($"{server.Address}/premium/itch?code={code}&state={query["state"]}").Result;
+    }
+
+    /// <summary>Stands in for itch.io. The code is the token, and "buyer" (itch user 11) owns game 77; "cheap" (12) doesn't.</summary>
+    sealed class FakeItch : IDisposable
+    {
+        readonly System.Net.HttpListener _listener = new();
+        public string Address { get; }
+
+        public FakeItch()
+        {
+            using (var spare = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+            {
+                spare.Start();
+                Address = $"http://localhost:{((System.Net.IPEndPoint)spare.LocalEndpoint).Port}";
+            }
+            _listener.Prefixes.Add(Address + "/");
+            _listener.Start();
+            new Thread(Serve) { IsBackground = true }.Start();
+        }
+
+        void Serve()
+        {
+            while (_listener.IsListening)
+            {
+                System.Net.HttpListenerContext context;
+                try
+                {
+                    context = _listener.GetContext();
+                }
+                catch (System.Net.HttpListenerException)
+                {
+                    return;
+                }
+                string path = context.Request.Url!.AbsolutePath, token = context.Request.Headers["Authorization"]?.Replace("Bearer ", "");
+                string body = "{}";
+                int status = 200;
+                if (path == "/oauth/token")
+                {
+                    var form = System.Web.HttpUtility.ParseQueryString(new StreamReader(context.Request.InputStream).ReadToEnd());
+                    if (form["client_id"] == "test-app" && form["code_verifier"] is { Length: > 40 }) body = $"{{\"access_token\":\"{form["code"]}\",\"token_type\":\"bearer\"}}";
+                    else status = 400;
+                }
+                else if (path == "/profile" && token is "buyer" or "cheap") body = $"{{\"user\":{{\"id\":{(token == "buyer" ? 11 : 12)},\"username\":\"x\"}}}}";
+                else if (path == "/games/77/ownership" && token is "buyer" or "cheap") body = $"{{\"owns\":{(token == "buyer" ? "true" : "false")},\"game_id\":77}}";
+                else status = 401;
+                context.Response.StatusCode = status;
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                context.Response.OutputStream.Write(bytes);
+                context.Response.Close();
+            }
+        }
+
+        public void Dispose() => _listener.Close();
+    }
+
+    [Test]
     public void OnlyComingHomeTellsYouSomebodysInAndOnlyThenCanYouWalkIn()
     {
         using var server = new TestServer();

@@ -81,10 +81,10 @@ public sealed class Accounts(Database database, Operators operators)
     public void Ban(long account, bool banned) => database.Run("UPDATE accounts SET banned = $banned WHERE id = $id; DELETE FROM sessions WHERE account = $id AND $banned = 1",
         c => c.ExecuteNonQuery(), ("$banned", banned ? 1 : 0), ("$id", account));
 
-    /// <summary>Premium from whoever runs the place, for nothing. False if there's nobody with that number.</summary>
+    /// <summary>Premium from whoever runs the place, for nothing. Taking it back leaves premium that was bought. False if there's nobody with that number.</summary>
     public bool Gift(long account, bool given) => database.Run("UPDATE accounts SET gifted = $given WHERE id = $id", c => c.ExecuteNonQuery() > 0, ("$given", given ? 1 : 0), ("$id", account));
 
-    public bool HasPremium(long account) => database.Run("SELECT gifted FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long given && given != 0, ("$id", account));
+    public bool HasPremium(long account) => database.Run("SELECT gifted != 0 OR itch != '' FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long has && has != 0, ("$id", account));
 
     public bool IsOperator(long account) => database.Run("SELECT provider, subject FROM accounts WHERE id = $id", command =>
     {

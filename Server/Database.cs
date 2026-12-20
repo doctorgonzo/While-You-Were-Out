@@ -47,6 +47,9 @@ public sealed class Database
         foreach (string column in new[] { "banned", "gifted" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE accounts ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        // The itch.io account that bought premium for this one, or empty.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = 'itch'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE accounts ADD COLUMN itch TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // Whether the alarm panel was left on home.
         if (Run("SELECT COUNT(*) FROM pragma_table_info('houses') WHERE name = 'disarmed'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE houses ADD COLUMN disarmed INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());

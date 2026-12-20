@@ -38,6 +38,10 @@ namespace WhileYouWereOut.Play
         }
 
         static Rect BackAt => new Rect(Gui.Width / 2 - 80, 664, 160, 42);
+        static Rect UnlockAt => new Rect(Gui.Width / 2 + 100, 664, 160, 42);
+
+        bool CanUnlock => Locked && _online.CanBuy;
+        float _checkUntil, _nextCheck; // after the browser's opened, it keeps asking whether premium came through
 
         static Rect TabAt(bool vans) => new Rect(Gui.Width / 2 + (vans ? 4 : -164), 18, 160, 40);
 
@@ -80,7 +84,13 @@ namespace WhileYouWereOut.Play
                 Done = true;
                 return;
             }
+            if (Locked && Time.unscaledTime < _checkUntil && Time.unscaledTime >= _nextCheck) CheckPremium();
             if (!Keys.Click) return;
+            if (CanUnlock && UnlockAt.Contains(Gui.Pointer))
+            {
+                Unlock();
+                return;
+            }
             foreach (bool vans in new[] { false, true })
                 if (TabAt(vans).Contains(Gui.Pointer))
                 {
@@ -99,6 +109,37 @@ namespace WhileYouWereOut.Play
                 if (area.Contains(Gui.Pointer) && !IsShut(id, job)) Change(job, id, Outfits.Split(job ? _job : _home).hair);
             foreach (var (hair, job, area) in Hair())
                 if (area.Contains(Gui.Pointer) && !IsShut(hair)) Change(job, Outfits.Split(job ? _job : _home).skin, hair);
+        }
+
+        async void Unlock()
+        {
+            if (_asking) return;
+            (_asking, _trouble) = (true, null);
+            try
+            {
+                Application.OpenURL(await _online.PremiumLink());
+                (_checkUntil, _nextCheck) = (Time.unscaledTime + 600, Time.unscaledTime + 5);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
+            {
+                _trouble = e is Online.Refused ? e.Message : "Can't reach the server.";
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+
+        async void CheckPremium()
+        {
+            _nextCheck = Time.unscaledTime + 3;
+            try
+            {
+                await _online.CheckPremium();
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+            }
         }
 
         void Change(bool job, string skin, string hair)
@@ -139,6 +180,11 @@ namespace WhileYouWereOut.Play
             Gui.Button(TabAt(true), "Van", 20, on: _vans);
             if (_trouble != null) Gui.Text(new Rect(0, 62, w, 24), _trouble, 15, Gui.Bad, TextAnchor.MiddleCenter, true);
             Gui.Button(BackAt, "Back", 18);
+            if (CanUnlock)
+            {
+                Gui.Button(UnlockAt, Time.unscaledTime < _checkUntil ? "Waiting..." : "Premium", 18);
+                Gui.TipOver(UnlockAt, "Bought it on itch.io? Unlock everything");
+            }
             if (_vans)
             {
                 foreach (var (id, area) in Vans())

@@ -494,6 +494,17 @@ namespace WhileYouWereOut.Play
         /// <summary>Only the plain clothes and the first van, until they've got premium.</summary>
         public bool Locked => _online.Locked;
 
+        /// <summary>This server can unlock premium for people who bought the game on itch.io.</summary>
+        public bool CanBuy => _online.CanBuy;
+
+        /// <summary>A link for the browser that checks itch.io and unlocks premium. Works once, for ten minutes.</summary>
+        public async System.Threading.Tasks.Task<string> PremiumLink() => JsonUtility.FromJson<Link>(await _online.Ask(System.Net.Http.HttpMethod.Post, "/premium/itch")).url;
+
+        [Serializable] sealed class Link { public string url; }
+
+        /// <summary>Asks the server again whether they've got premium.</summary>
+        public System.Threading.Tasks.Task CheckPremium() => _online.Check();
+
         public async Task<string[]> Photograph(int lot, System.Numerics.Vector3 from, float yaw, float pitch) =>
             JsonUtility.FromJson<CasedText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/photo", JsonUtility.ToJson(new PhotoText { x = from.X, y = from.Y, z = from.Z, yaw = yaw, pitch = pitch }))).things;
 

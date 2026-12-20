@@ -56,6 +56,8 @@ it, as `--name "Elm Street"`. The server reads them once, when it starts.
 | `address` | The server's address on the internet, which Discord and Google send people back to | `http://localhost:5180` |
 | `backupTo` | Another folder, for a second copy of every backup. See [Backups](#backups) | One copy, beside the database |
 | `reports` | `false` stops the server from sending crash reports, or from taking them. See [Crash reports](#crash-reports) | On |
+| `lockPremium` | `true` keeps skins, vans and mohawks for people with premium: bought, or given by an operator. The rest get the plain clothes | Off |
+| `itch` | `clientId`: an OAuth app on itch.io, with `https://your.address/premium/itch` as its redirect URI. `game`: the number of the itch page that sells premium (ours is a separate $1.99 page, so the game itself stays free). `page`: that page, for people who haven't bought it. With these set, people who bought the game unlock premium from the outfit screen | Not set up |
 | `updatesFrom` | Another server's address, to fetch signed versions of the game from | Fetches nothing. The download comes with ours filled in |
 
 Every game is told the name, the rules and whether `watch` is on, at `/hello`, before anybody signs in.
@@ -193,7 +195,7 @@ ends it when the server ends, however that happens.
 For each account: how they sign in, a display name, and when the account was made. That's an account number from Discord or Google, or a
 fingerprint of the game's key. No email addresses or passwords. For each account, it also keeps its lot, the house as it is now, and the
 last version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete recording, and the tapes
-cut from it, which are all the owner gets to see. It keeps the outfits each player has picked, and what the burglar wore each time. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
+cut from it, which are all the owner gets to see. If they bought premium on itch.io, it keeps their itch account number, so one purchase unlocks one account. It keeps the outfits each player has picked, and what the burglar wore each time. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
 things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `data/game.db`, which git
 ignores.
 

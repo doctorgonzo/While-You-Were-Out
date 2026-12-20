@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Server;
 /// works once, and only for the game that started it. So a sign-in link sent to someone else is useless:
 /// it would come back to their computer, not the sender's.
 /// </summary>
-public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, Doors doors, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
+public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, Doors doors, Premium premium, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
 {
     const string Cookie = "wywo_signin";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
@@ -174,7 +174,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         var (home, job, van) = accounts.OutfitsOf(who.Id);
-        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van, premium = accounts.HasPremium(who.Id), locked = town.LockPremium && !accounts.HasPremium(who.Id), full = doors.IsFullFor(who, playing) });
+        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van, premium = accounts.HasPremium(who.Id), buy = premium.CanBuy, locked = town.LockPremium && !accounts.HasPremium(who.Id), full = doors.IsFullFor(who, playing) });
     }
 
     public sealed record OutfitsIn(string? Home, string? Job, string? Van = null); // games from before 0.7.7 don't send a van
@@ -237,7 +237,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
 
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{43}\z")] private static partial Regex Code();
 
-    static IResult Page(string title, string body, int status = 200) => Results.Content($$"""
+    internal static IResult Page(string title, string body, int status = 200) => Results.Content($$"""
         <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{{title}} - While You Were Out</title>
         <style>body{background:#14161c;color:#e9e2d0;font:18px system-ui;display:grid;place-items:center;min-height:100vh;margin:0}
         main{text-align:center;max-width:24em;padding:1em}small{color:#f0a93a}a{display:block;margin:.6em 0;padding:.7em;background:#8c5c14;color:#fff;border-radius:4px;text-decoration:none}
