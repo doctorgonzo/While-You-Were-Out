@@ -35,6 +35,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     // Filled in by Robberies, which knows.
     public Func<int, bool> IsBeingRobbed = _ => false; // by lot
     public Func<long, int, bool> IsIn = (_, _) => false; // the owner, on this lot
+    public Func<long, int, bool> WasJustIn = (_, _) => false; // the owner, on this lot or on their way out of it
 
     public void Map(WebApplication app)
     {
@@ -115,8 +116,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var insured = money.Insured();
         var lots = rows.Select(row => new
         {
-            insured = insured.Contains(row.Account),
-            yard = row.Account == yard, taped = row.IsTaped,
+            // Only on houses: the same flags on a shop would say whose shop it is.
+            insured = row.Shop == null && insured.Contains(row.Account),
+            yard = row.Shop == null && row.Account == yard, taped = row.IsTaped,
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
         }).ToList();
@@ -136,7 +138,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
         : OnLot(lot) == null && hideouts.On(lot) is { } place ? Results.Ok(new { insured = false, look = Changed.GetValueOrDefault(lot), house = full && SeesAll(who) ? place.Live : place.Outside, taped = false, yours = full && SeesAll(who) ? [] : YoursIn(who.Id, place) })
         : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
-        : Results.Ok(new { insured = OnLot(lot) is { } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+        : Results.Ok(new { insured = OnLot(lot) is { Shop: null } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
     int[] YoursIn(long victim, Row row)

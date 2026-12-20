@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Server;
 
@@ -23,8 +24,20 @@ public sealed class Accounts(Database database, Operators operators)
     public bool SetName(long account, string name) => database.Run("UPDATE accounts SET name = $name, unnamed = 0 WHERE id = $id AND unnamed = 1",
         c => c.ExecuteNonQuery() > 0, ("$name", name), ("$id", account));
 
+    /// <summary>Set from the server's settings. Without premium, everybody's in the free clothes, whatever they picked before.</summary>
+    public bool LockPremium;
+
     /// <summary>What they've picked to wear at home and on a job, and how their van's painted. Empty until they do.</summary>
-    public (string Home, string Job, string Van) OutfitsOf(long account) => database.Run("SELECT home_outfit, job_outfit, van FROM accounts WHERE id = $id", command =>
+    public (string Home, string Job, string Van) OutfitsOf(long account)
+    {
+        var picked = Picked(account);
+        if (!LockPremium || HasPremium(account)) return picked;
+        if (Outfits.IsFree(picked.Home, picked.Job, picked.Van is "" ? null : picked.Van)) return picked;
+        var (home, job, van) = Outfits.Plain(picked.Home, picked.Job);
+        return (home, job, van);
+    }
+
+    (string Home, string Job, string Van) Picked(long account) => database.Run("SELECT home_outfit, job_outfit, van FROM accounts WHERE id = $id", command =>
     {
         using var row = command.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetString(1), row.GetString(2)) : ("", "", "");

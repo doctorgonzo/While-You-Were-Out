@@ -83,8 +83,12 @@ namespace WhileYouWereOut.Play
             CanWatch = me.watch;
             Unnamed = me.unnamed;
             Full = me.full;
+            Locked = me.locked;
             (HomeOutfit, JobOutfit, Van) = (me.home, me.job, me.van);
         }
+
+        /// <summary>This server keeps skins, vans and mohawks for people with premium, and they haven't got it.</summary>
+        public bool Locked { get; private set; }
 
         /// <summary>What they've picked to wear, or empty until they do.</summary>
         public string HomeOutfit { get; private set; }
@@ -288,7 +292,7 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed, full; public string home, job, van; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed, full, locked; public string home, job, van; }
         [Serializable] sealed class OutfitsIn { public string home, job, van; }
         [Serializable] sealed class NameIn { public string name; }
         [Serializable] sealed class KeyIn { public string key, name; }

@@ -3,6 +3,17 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.14.2: More fixes
+
+- If you come home while somebody's robbing you, you can walk in on them, the same as before. The server only tells you when you're actually at the door.
+- You can't prove your house while somebody's robbing it, and nobody can rob it while you're proving it.
+- If you pull up at a house and drive off without going in, no tape gets made, and you have to wait a couple of minutes before trying that house again.
+- A bounty now comes out of the burglar's own money.
+- Photos only count from where you're really standing.
+- If you were robbed after a change you couldn't save, coming home now shows the house as it is.
+- Fixes to shops, front doors and other people's servers.
+- Whoever runs a server can keep outfits, mohawks and van paint for players with premium. It's off unless they turn it on, and anyone without premium gets the plain clothes and the Dave & Son van.
+
 ## 0.7.14.1: Fixes
 
 - If your connection drops for a while during a break-in, the game says so and takes you back to the street. Before, it could leave you stuck on

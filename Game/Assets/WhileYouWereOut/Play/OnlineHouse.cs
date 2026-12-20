@@ -294,6 +294,8 @@ namespace WhileYouWereOut.Play
         public async Task FinishShift(string[] answers) =>
             Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Post, "/work/finish", JsonUtility.ToJson(new FinishText { answers = answers }))));
 
+        const int MostLots = 4000;
+
         /// <summary>Who lives where, as of now. Loads your own house first if it hasn't been.</summary>
         public async Task<StreetPlan> FindStreet()
         {
@@ -305,6 +307,8 @@ namespace WhileYouWereOut.Play
             var plan = new StreetPlan { Closed = found.closed ?? Array.Empty<ClosedText>() };
             foreach (var lot in found.lots)
             {
+                // A street that long would take all day to build. Somebody else's server could say so anyway.
+                if (lot.lot < 0 || lot.lot >= MostLots) continue;
                 if (lot.yard) plan.YardLot = lot.lot;
                 if (lot.mine) (plan.MyLot, plan.MyNumber, plan.MyLook, plan.MyTaped) = (lot.lot, lot.number, lot.look, lot.taped);
                 else
@@ -325,14 +329,21 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Sends any changes, then gets the house as it is now.</summary>
-        public async Task Refresh()
+        public async Task Refresh(bool robbed = false)
         {
             if (House != null || File.Exists(_unsentPath))
             {
                 if (House == null) await Load();
                 await Flush();
             }
-            // Changes the server won't take are kept, so there's a chance to fix them.
+            // Changes the server won't take are kept, so there's a chance to fix them. Unless somebody's been in since,
+            // and then the house they were made to isn't there any more.
+            if (robbed && Trouble != null && !Overtaken && File.Exists(_unsentPath))
+            {
+                File.Copy(_unsentPath, _unsentPath + ".refused", true);
+                File.Delete(_unsentPath);
+                Trouble = null;
+            }
             if (Trouble == null || Overtaken) await Load();
             Overtaken = false;
             await Flush();
@@ -480,6 +491,9 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Tells the server where a photo was taken from, and gets everything you've got on that house.</summary>
+        /// <summary>Only the plain clothes and the first van, until they've got premium.</summary>
+        public bool Locked => _online.Locked;
+
         public async Task<string[]> Photograph(int lot, System.Numerics.Vector3 from, float yaw, float pitch) =>
             JsonUtility.FromJson<CasedText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/photo", JsonUtility.ToJson(new PhotoText { x = from.X, y = from.Y, z = from.Z, yaw = yaw, pitch = pitch }))).things;
 

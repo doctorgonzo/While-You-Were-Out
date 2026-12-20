@@ -94,6 +94,12 @@ namespace WhileYouWereOut.Play
             if (over) (_tip, _tipBy) = (label, area);
         }
 
+        /// <summary>A tip for something that isn't a button, when the pointer's on it.</summary>
+        public static void TipOver(Rect area, string text)
+        {
+            if (area.Contains(Pointer)) (_tip, _tipBy) = (text, area);
+        }
+
         /// <summary>What the button under the pointer is, drawn over everything else. Whatever draws last calls this.</summary>
         public static void Tip()
         {

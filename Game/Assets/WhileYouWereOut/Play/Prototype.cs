@@ -274,7 +274,7 @@ namespace WhileYouWereOut.Play
                         return;
                     }
                     // Whatever's missing is missing. It's up to you to notice.
-                    if (robbed) await _home.Refresh();
+                    if (robbed) await _home.Refresh(robbed: true);
                     _tapes = await _home.ListTapes();
                     if (!this || !walker || Walker != walker) return;
                 }
@@ -953,7 +953,7 @@ namespace WhileYouWereOut.Play
                     Toolbelt.Read(job.tools, lot.Job.Tools);
                     _cased = job.cased;
                     _resident = job.resident;
-                    _perSide = job.perSide;
+                    _perSide = Mathf.Clamp(job.perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything
                     lot.Job.Disarmed = job.disarmed;
                     if (job.company != null) lot.Job.GoUndercover(job.company);
                 }

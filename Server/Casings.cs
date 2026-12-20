@@ -60,7 +60,7 @@ public sealed class Casings
         var now = DateTime.UtcNow;
         if (_last.TryGetValue(who.Id, out var last) && now - last < BetweenPhotos) return Results.BadRequest("Let it wind on first.");
         _last[who.Id] = now;
-        if (!_walkers.IsOnFootBy(who.Id, lot)) return Results.BadRequest("You're not there.");
+        if (!_walkers.IsOnFootBy(who.Id, lot) || !_walkers.CouldShoot(who.Id, lot, given.X, given.Z)) return Results.BadRequest("You're not there.");
         if (_walkers.IsWet(who.Id)) return Results.BadRequest("The lens is soaked.");
         if (given.Y > HighestOnFoot && !_walkers.IsFlying(who.Id)) return Results.BadRequest("You'd need a drone for that one.");
         var row = _houses.OnLot(lot);

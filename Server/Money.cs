@@ -340,9 +340,10 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             var w = Load(robber);
             if (left.Count > 0) w.Tell($"You lost {Toolbelt.Describe(left)}.");
             w.Purse.Belt.Clear();
-            int bounty = owner == null ? 0 : w.Bounty;
+            // It comes out of their own money, as far as that goes. Otherwise dying at a friend's would be a way to print it.
+            int bounty = owner == null ? 0 : w.Purse.Pay(w.Bounty);
             if (bounty > 0) w.Tell($"The homeowner collected the ${bounty:n0} on your head.");
-            w.Bounty -= bounty;
+            if (owner != null) w.Bounty = 0;
             Save(robber, w);
             database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at) VALUES ($account, $lot, $day, $at)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now));
             // A new player's tools were bought with their starting cash. Dying in a friend's house isn't a way to hand it over.

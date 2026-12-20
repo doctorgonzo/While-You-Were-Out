@@ -14,6 +14,9 @@ public sealed class Walkers(Accounts accounts)
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
     const int MostSeen = 40; // the nearest. A crowd would take more sending than it's worth
     const float FarthestSeen = 130, FarthestPhoto = 12; // meters, and the last is from the edge of their plot
+    // Nobody on foot or in a drone goes faster than this, and no drone gets farther from its pilot. A little over, for lag.
+    const float FastestOnFoot = 12, FastestVan = 25, DroneReach = 55, LagRoom = 4, PhotoRoom = 6;
+    static readonly TimeSpan JumpedFor = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// X is how far along the street, and Z is how far to the left of the middle. Yaw is by the compass. Time is the sender's own clock.
@@ -24,7 +27,7 @@ public sealed class Walkers(Accounts accounts)
     {
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
-            (!Drone || Math.Abs(DroneX) < 1e6f && Math.Abs(DroneZ) < 100 && Vector2.Distance(DroneAt, At) < 100 && Math.Abs(DroneY) < 40 && float.IsFinite(DroneYaw));
+            (!Drone || Math.Abs(DroneX) < 1e6f && Math.Abs(DroneZ) < 100 && Vector2.Distance(DroneAt, At) < DroneReach && Math.Abs(DroneY) < 40 && float.IsFinite(DroneYaw));
 
         // On the map. The road bends, so this is the only way to say how far apart two things are.
         public Vector2 At => Road.At(X, Z);
@@ -43,6 +46,7 @@ public sealed class Walkers(Accounts accounts)
         public bool HasDrone;
         public (string Home, string Job, string Van) Outfits;
         public DateTime NextLook, WetUntil;
+        public DateTime JumpedAt; // when they last turned up somewhere they couldn't have got to
     }
 
     readonly ConcurrentDictionary<long, Person> _people = new();
@@ -90,6 +94,11 @@ public sealed class Walkers(Accounts accounts)
             // Someone robbing a house left their van where it was. Their game hasn't got anything newer to say.
             var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time } : given;
             bool isNew = !me.Out || me.At?.How != spot.How;
+            if (me.Out && me.At is { } was && Jumped(was, spot, (float)(now - me.Heard).TotalSeconds))
+            {
+                me.JumpedAt = now;
+                Terminal.Say("WALK", $"{me.Name} jumped from by lot {NearestLot(was)} to by lot {NearestLot(spot)}", Shade.Warn);
+            }
             (me.At, me.Heard, me.Out) = (spot, now, true);
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);
             string place = $"by lot {NearestLot(spot)}";
@@ -127,6 +136,24 @@ public sealed class Walkers(Accounts accounts)
         }
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers }) });
     }
+
+    /// <summary>
+    /// Further than anyone gets in the time. Only on foot or in the van, and from one to the other, since coming out of a house
+    /// puts them somewhere else and that's fine.
+    /// </summary>
+    static bool Jumped(Spot was, Spot now, float seconds)
+    {
+        Vector2? Body(Spot s) => s.How == OnFoot ? s.At : s.How == Driving ? s.VanAt : null;
+        if (Body(was) is not { } from || Body(now) is not { } to) return false;
+        float fastest = was.How == Driving || now.How == Driving ? FastestVan : FastestOnFoot;
+        if (Vector2.Distance(from, to) > fastest * seconds + LagRoom) return true;
+        return was.Drone && now.Drone && Vector2.Distance(was.DroneAt, now.DroneAt) > FastestOnFoot * seconds + LagRoom;
+    }
+
+    /// <summary>Their camera was about where they are, measured from the lot's corner, and they haven't just turned up out of nowhere.</summary>
+    public bool CouldShoot(long account, int lot, float x, float z) =>
+        _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.JumpedAt > JumpedFor &&
+        Vector2.Distance(Road.InLot(lot, (at.Drone ? at.DroneAt : at.At).X, (at.Drone ? at.DroneAt : at.At).Y), new Vector2(x, z)) < PhotoRoom;
 
     /// <summary>They've gone into their own house. The van stays outside.</summary>
     public void WentIn(long account)

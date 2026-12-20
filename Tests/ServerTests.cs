@@ -119,6 +119,35 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void WithPremiumLockedOnlyThePlainClothesAreFree()
+    {
+        using var server = new TestServer(null, "--lockPremium", "true");
+        server.Join("Runs it");
+        var who = server.Join("Plain");
+        Assert.That(who.Ask("POST", "/me/outfits", new { home = "male_punk+mohawk_green", job = "male_burglar" }).status, Is.EqualTo(400), "mohawks take premium");
+        Assert.That(who.Ask("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", van = "van_skin_statik" }).status, Is.EqualTo(400), "so do vans");
+        who.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar" });
+        server.Sql("UPDATE accounts SET home_outfit = 'male_punk+mohawk_green', van = 'van_skin_statik' WHERE id = $0", who.Id);
+        server.Sql("UPDATE accounts SET gifted = 1 WHERE id = $0", who.Id);
+        who.Need("POST", "/me/outfits", new { home = "male_punk+mohawk_green", job = "male_burglar", van = "van_skin_statik" });
+    }
+
+    [Test]
+    public void OnlyComingHomeTellsYouSomebodysInAndOnlyThenCanYouWalkIn()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Burglar"));
+        owner.MoveIn(House);
+        robber.Rob(owner);
+        Assert.That(owner.Need("POST", "/home", new { home = false }).GetProperty("burglar").GetBoolean(), Is.False, "saying you're out isn't an alarm");
+        Assert.That(owner.Ask("POST", "/walkin").status, Is.EqualTo(400), "nobody walks in from across town");
+        Assert.That(owner.Ask("POST", "/prove").status, Is.EqualTo(400), "proving now would put back whatever they take");
+        Assert.That(owner.Need("POST", "/home", new { home = true }).GetProperty("burglar").GetBoolean(), Is.True);
+        owner.Need("POST", "/walkin");
+    }
+
+    [Test]
     public void ARobberyMovesTheLootAndTheOwnerGetsATapeWithNoNameOnIt()
     {
         using var server = new TestServer();

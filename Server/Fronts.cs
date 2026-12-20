@@ -32,6 +32,7 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
         int lot = row.Lot;
         if (given.What == "door" && !houses.IsBeingRobbed(lot))
         {
+            if (!houses.WasJustIn(who.Id, lot)) return Results.BadRequest("You have to be home for that.");
             // This one's said on the way out.
             houses.LeaveDoor(who.Id, lot, given.On);
             Terminal.Say("HOUSE", $"lot {lot}  {Terminal.Name(who)} {(given.On ? "left the front door open" : "shut the front door")}");

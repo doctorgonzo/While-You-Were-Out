@@ -32,6 +32,9 @@ public sealed class Town
     /// <summary>Operators can see into every house, live. Off unless it's asked for, and players are told when it's on.</summary>
     public bool Watch { get; }
 
+    /// <summary>Skins, vans and mohawks are only for people with premium. Off unless it's asked for.</summary>
+    public bool LockPremium { get; }
+
     /// <summary>Signing in with the key each game keeps, which needs nothing set up. On when there's no other way in.</summary>
     public bool Keys { get; }
 
@@ -56,6 +59,7 @@ public sealed class Town
         TestBurglar = Whole("testBurglar", 0, 0, 5);
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
         Watch = settings["watch"] is "true" or "True";
+        LockPremium = settings["lockPremium"] is "true" or "True";
         bool others = Ready(settings, "discord") || Ready(settings, "google");
         Keys = settings["keys"] is "true" or "True" || !others && settings["keys"] is not ("false" or "False");
     }

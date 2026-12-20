@@ -74,5 +74,20 @@ namespace WhileYouWereOut.Rules
         public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) is { } shop ? shop.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
 
         public static string OnJob(string? picked) => Has(Job, picked) || IsUniform(picked) ? picked! : Job[0];
+
+        // Without premium: one outfit for at home and one for a job, in either body, no mohawks, and the first van.
+        // Which ones are placeholders until they're picked.
+        public static readonly string[] FreeHome = { "male_dad", "female_mom" }, FreeJob = { "male_burglar", "female_burglar" };
+
+        /// <summary>Whether somebody without premium could have these on.</summary>
+        public static bool IsFree(string home, string job, string? van) =>
+            Array.IndexOf(FreeHome, home) >= 0 && Array.IndexOf(FreeJob, job) >= 0 && (van == null || van == Vans[0]);
+
+        /// <summary>The free ones in the same body as what they'd picked. A woman's outfit stays a woman's.</summary>
+        public static (string home, string job, string van) Plain(string? home, string? job)
+        {
+            static bool Female(string? outfit) => outfit != null && outfit.StartsWith("female_", StringComparison.Ordinal);
+            return (FreeHome[Female(home) ? 1 : 0], FreeJob[Female(job) ? 1 : 0], Vans[0]);
+        }
     }
 }

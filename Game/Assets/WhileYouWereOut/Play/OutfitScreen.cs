@@ -59,6 +59,19 @@ namespace WhileYouWereOut.Play
                 yield return (Outfits.Job[i], true, new Rect(Gui.Width / 2 - wide / 2 + i * (Side + Gap), JobTop, Side, Side + 22));
         }
 
+        bool Locked => _online != null && _online.Locked;
+
+        bool IsShut(string id, bool job) => Locked && Array.IndexOf(job ? Outfits.FreeJob : Outfits.FreeHome, id) < 0;
+        bool IsShut(string hair) => Locked && hair != "";
+        bool IsShutVan(string id) => Locked && id != Outfits.Vans[0];
+
+        /// <summary>Dimmed, with a tip saying why.</summary>
+        static void Shut(Rect area)
+        {
+            Gui.Fill(area, new Color(0, 0, 0, 0.6f));
+            Gui.TipOver(area, "Premium");
+        }
+
         void Update()
         {
             if (Time.frameCount <= _opened) return;
@@ -79,13 +92,13 @@ namespace WhileYouWereOut.Play
             if (_vans)
             {
                 foreach (var (id, area) in Vans())
-                    if (area.Contains(Gui.Pointer)) Pick(_home, _job, id);
+                    if (area.Contains(Gui.Pointer) && !IsShutVan(id)) Pick(_home, _job, id);
                 return;
             }
             foreach (var (id, job, area) in Choices())
-                if (area.Contains(Gui.Pointer)) Change(job, id, Outfits.Split(job ? _job : _home).hair);
+                if (area.Contains(Gui.Pointer) && !IsShut(id, job)) Change(job, id, Outfits.Split(job ? _job : _home).hair);
             foreach (var (hair, job, area) in Hair())
-                if (area.Contains(Gui.Pointer)) Change(job, Outfits.Split(job ? _job : _home).skin, hair);
+                if (area.Contains(Gui.Pointer) && !IsShut(hair)) Change(job, Outfits.Split(job ? _job : _home).skin, hair);
         }
 
         void Change(bool job, string skin, string hair)
@@ -132,7 +145,9 @@ namespace WhileYouWereOut.Play
                 {
                     Gui.Button(area, "", on: id == _van);
                     ToolPictures.Draw(new Rect(area.x + 6, area.y + 2, area.width - 12, area.height - 4), id);
+                    if (IsShutVan(id)) Shut(area);
                 }
+                Gui.Tip();
                 return;
             }
             Gui.Text(new Rect(0, 86, w, 30), "At home", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -142,6 +157,7 @@ namespace WhileYouWereOut.Play
                 var (skin, hair) = Outfits.Split(job ? _job : _home);
                 Gui.Button(area, "", on: id == skin);
                 ToolPictures.Draw(new Rect(area.center.x - area.height / 2 + 3, area.y + 3, area.height - 6, area.height - 6), Outfits.Join(id, hair));
+                if (IsShut(id, job)) Shut(area);
             }
             foreach (var (hair, job, area) in Hair())
             {
@@ -149,8 +165,10 @@ namespace WhileYouWereOut.Play
                 if (on) Gui.Fill(new Rect(area.x - 3, area.y - 3, area.width + 6, area.height + 6), Gui.Accent);
                 Gui.Button(area, hair == "" ? "X" : "", 15);
                 if (hair != "") Gui.Fill(new Rect(area.x + 2, area.y + 2, area.width - 4, area.height - 4), RobberBody.ColorOf(hair));
+                if (IsShut(hair)) Shut(area);
             }
             foreach (float top in new[] { HomeTop, JobTop }) Gui.Text(new Rect(w / 2 + 40, top - 36, 120, 30), "Mohawk", 16, Gui.Dim, TextAnchor.MiddleRight);
+            Gui.Tip();
         }
     }
 }
