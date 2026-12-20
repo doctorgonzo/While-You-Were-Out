@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// Somebody's first ten minutes: rob an easy house, build one, go out, and come home to a tape of one of ours robbing it.
+    /// Nothing stops to explain. The man on the phone talks while you get on with it, and there's a note on the fridge.
+    /// </summary>
+    public sealed class FirstNight
+    {
+        public enum Stage { Job = 0, Build = 1, Out = 2, Tape = 3, Done = 4 }
+
+        /// <summary>The hour of the first job. It's always night for that.</summary>
+        public const float Hour = 22.5f;
+        const float LongEnough = 40, FarEnough = 34;
+
+        readonly string _key;
+        readonly Queue<(string line, float wait)> _toSay = new Queue<(string, float)>();
+        readonly HashSet<string> _said = new HashSet<string>();
+        string _line;
+        float _lineLeft, _gap, _away;
+        Amateur _amateur;
+        int _ticked = -1;
+        bool _toldToBuild;
+
+        public Stage At { get; private set; }
+
+        FirstNight(string key, Stage at) => (_key, At) = (key, at);
+
+        /// <summary>Null for anybody who's been here before. A new player is one with nothing on their lot.</summary>
+        public static FirstNight For(OnlineHouse home)
+        {
+            string key = "FirstNight." + (home?.Id ?? "offline");
+            int at = PlayerPrefs.GetInt(key, -1);
+            if (at < 0)
+            {
+                bool isNew = home != null ? home.House.Floors.Count == 0 && home.House.Edges.Count == 0 : Builder.NothingSaved;
+                at = isNew ? 0 : (int)Stage.Done;
+                PlayerPrefs.SetInt(key, at);
+            }
+            return at >= (int)Stage.Done ? null : new FirstNight(key, (Stage)at);
+        }
+
+        public void MoveOn(Stage to)
+        {
+            At = to;
+            PlayerPrefs.SetInt(_key, (int)to);
+            PlayerPrefs.Save();
+        }
+
+        // The man on the phone
+
+        /// <summary>Says this once, however often it comes up.</summary>
+        void Say(string line, float wait = 0.4f)
+        {
+            if (_said.Add(line)) _toSay.Enqueue((line, wait));
+        }
+
+        /// <summary>Drops whatever he was going on about, because something's happened.</summary>
+        void Interrupt(string line)
+        {
+            if (_said.Contains(line)) return;
+            _toSay.Clear();
+            (_lineLeft, _line) = (0, null);
+            Say(line, 0.2f);
+        }
+
+        public void Talk(float dt)
+        {
+            if (_line != null)
+            {
+                if ((_lineLeft -= dt) <= 0) (_line, _gap) = (null, 0);
+                return;
+            }
+            if (_toSay.Count == 0) return;
+            if ((_gap += dt) < _toSay.Peek().wait) return;
+            _line = _toSay.Dequeue().line;
+            _lineLeft = 2.2f + _line.Length * 0.052f;
+            Sounds.PlayFlat("fence_mumble_0" + UnityEngine.Random.Range(1, 4));
+        }
+
+        public bool IsTalking => _line != null || _toSay.Count > 0;
+
+        public void Draw(float w)
+        {
+            if (_line == null) return;
+            float wide = Mathf.Min(w - 80, 860), shown = Mathf.Clamp01(_lineLeft * 3);
+            Gui.Fill(new Rect((w - wide) / 2, 536, wide, 62), new Color(0.03f, 0.03f, 0.05f, 0.72f * shown));
+            var (name, ink) = (Gui.Accent, Gui.Ink);
+            (name.a, ink.a) = (shown, shown);
+            Gui.Text(new Rect((w - wide) / 2 + 18, 541, 300, 20), "On the phone", 13, name, bold: true);
+            Gui.Text(new Rect((w - wide) / 2 + 18, 560, wide - 36, 30), _line, 18, ink);
+        }
+
+        // Robbing somebody
+
+        public void StartJob(bool again)
+        {
+            if (again) return;
+            Say("You the new one? Good. See that house? Nobody's home until morning.", 1.5f);
+            Say("They never lock the front door. Go on in and bring me something nice.");
+        }
+
+        public void OnJob(BreakIn job)
+        {
+            var at = job.States[0].Position;
+            if (!job.House.IsInside(at)) return;
+            Say("Pit in the middle of the floor. That's the one he wants you to see. Walk around it.", 0.1f);
+            if (job.House.Plates.Count > 0 && job.StateOf(EntityKind.Plate, 0) != 0)
+                Interrupt("And that's the one he didn't. Remember that when it's your house.");
+            if (job.Held >= 0 || job.States.Where((s, i) => job.Entities[i].Kind == EntityKind.Loot && s.State == LootState.Pocketed).Any())
+                Say(job.Held >= 0 ? "That'll do. Put it in the van, and then get in and drive." : "That'll do. Get back to the van and drive.");
+        }
+
+        /// <summary>True if that was good enough, and it's time for a house of your own.</summary>
+        public bool FinishJob(BreakIn job)
+        {
+            if (job.Outcome != Outcome.Escaped)
+            {
+                Interrupt(job.CauseOfDeath == "Fell in the pit" ? "You walked into the hole. We'll call that a rehearsal. Again." : "We'll call that a rehearsal. Again.");
+                _said.Remove("You walked into the hole. We'll call that a rehearsal. Again.");
+                _said.Remove("We'll call that a rehearsal. Again.");
+                return false;
+            }
+            if (job.StolenValue == 0)
+            {
+                Interrupt("There's nothing in the van. That's not a robbery, that's a visit. Again.");
+                _said.Remove("There's nothing in the van. That's not a robbery, that's a visit. Again.");
+                return false;
+            }
+            MoveOn(Stage.Build);
+            return true;
+        }
+
+        // A house of your own
+
+        public void StartBuilding(OnlineHouse home)
+        {
+            if (_toldToBuild) return;
+            _toldToBuild = true;
+            Say((home != null ? $"Nice work. There's ${home.Purse.Cash:n0} with your name on it, and a house to go with it." : "Nice work. Now you get a house of your own."), 1);
+            Say("Here's the thing, though. Everybody else on your street does what you just did.");
+            Say("So I left you a note on the fridge.");
+        }
+
+        static (string what, string why, bool done)[] Wanted(HouseLayout h) => new[]
+        {
+            ("A TV", "No TV, no tapes. It's under Valuables", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
+            ("A camera", "So you see who it was. Security, on a wall, pointed at the good stuff", h.Cameras.Any(c => c.Smashable)),
+            ("Something worth stealing", "They'll go straight for it, so you pick where they walk. Valuables", h.Loot.Any(l => l.Id != Catalog.Phone && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
+            ("A pit", "Between the door and the good stuff. Leave yourself a way past. Traps", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Kind == GearKind.Gas) > 0),
+            ("An alarm panel", "It calls the police, and writes down what it hears. Security", h.HasAlarmPanel),
+        };
+
+        /// <summary>The note on the fridge, with what's done crossed off.</summary>
+        public void DrawNote(HouseLayout house)
+        {
+            if (At != Stage.Build) return;
+            var wanted = Wanted(house);
+            int done = wanted.Count(i => i.done);
+            if (_ticked >= 0 && done > _ticked) Sounds.PlayFlat("pen_write");
+            _ticked = done;
+            var paper = new Rect(182, 14, 372, 44 + done * 21 + (wanted.Length - done) * 37);
+            float y = paper.y + 32;
+            Gui.Fill(new Rect(paper.x + 3, paper.y + 4, paper.width, paper.height), new Color(0, 0, 0, 0.3f));
+            Gui.Fill(paper, new Color(0.97f, 0.9f, 0.55f));
+            Gui.Print(new Rect(paper.x + 14, paper.y + 7, 340, 22), done == wanted.Length ? "Now press Prove it: touch everything, get out alive" : "Five things, before you go anywhere:", 15, TextAnchor.MiddleLeft);
+            for (int i = 0; i < wanted.Length; i++)
+            {
+                var (what, why, isDone) = wanted[i];
+                Gui.Print(new Rect(paper.x + 14, y, 340, 20), (isDone ? "x  " : "-  ") + what, 16, TextAnchor.MiddleLeft);
+                if (isDone) Gui.Fill(new Rect(paper.x + 12, y + 10, 24 + what.Length * 8.2f, 2), new Color(0.12f, 0.12f, 0.16f, 0.8f));
+                else Gui.Print(new Rect(paper.x + 34, y + 17, 336, 18), why, 12, TextAnchor.MiddleLeft);
+                y += isDone ? 21 : 37;
+            }
+        }
+
+        /// <summary>The house has been proved. It's only time to go out if there'll be something to see afterwards.</summary>
+        public void Proved(HouseLayout house)
+        {
+            if (At != Stage.Build) return;
+            if (Wanted(house).FirstOrDefault(i => !i.done) is { what: { } missing })
+            {
+                Say($"You got out, fine. You're still missing something, though. {missing}.");
+                return;
+            }
+            MoveOn(Stage.Out);
+            Say("You got out of your own house. You'd be surprised how many don't.", 1);
+            Say("Now go out for a bit. Nobody robs a place while the owner's standing in it.");
+        }
+
+        // Going out, and coming home
+
+        public void Outside(Vector3 at, Vector3 doorstep, float dt)
+        {
+            if (At != Stage.Out) return;
+            Say("Take the van around the block. See what the neighbors have got.");
+            _away += dt;
+            if (_away < LongEnough && (at - doorstep).magnitude < FarEnough) return;
+            MoveOn(Stage.Tape);
+            Interrupt("Word is somebody was just in your house. Go home and look at your tape. It's on the TV.");
+        }
+
+        public bool HasTape => At == Stage.Tape;
+
+        /// <summary>The same house gets the same visit, so it's worked out when somebody asks.</summary>
+        public Amateur WhoCame(HouseLayout house, float hour) => _amateur ??= Amateur.Rob(house, (hour + 23.5f) % 24); // a while ago
+
+        public void BackHome(HouseLayout house)
+        {
+            if (At != Stage.Tape) return;
+            if (house.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })) Say("The TV. Play your tapes.", 1.5f);
+            else Finish("There'd be a tape of it, if you still had a TV.");
+        }
+
+        public void Watched()
+        {
+            if (At != Stage.Tape) return;
+            Finish(_amateur?.Caught == true ? "Your house got one. He never saw it coming, and now he's somebody else's problem."
+                : _amateur?.GotThere == true ? "He lost his nerve, so you got lucky. He walked right up to it. Put something in his way."
+                : "He couldn't even get to it. The next one will have better tools.");
+        }
+
+        void Finish(string line)
+        {
+            MoveOn(Stage.Done);
+            Interrupt(line);
+            Say("That's all there is to it. Everybody on this street has something. When you've got it, call me. I'm on your phone.");
+        }
+    }
+}

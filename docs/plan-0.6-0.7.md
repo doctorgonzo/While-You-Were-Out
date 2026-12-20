@@ -13,9 +13,10 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.6.4 | Your own server | Out. Needs a friend to run one |
 | 0.7.0 | Plays on your machine | Out. Needs a real controller and an ordinary laptop |
 | 0.7.1 | Looks the part | Somebody who isn't us enjoying ten minutes of casing |
-| 0.7.2 | The first ten minutes | 0.7.0 |
-| 0.7.3 | The tape room | Decision 5 |
-| 0.7.4 | The shop window | Decision 4, and good tapes |
+| 0.7.2 | Open again in an hour | Out. A small one that wasn't planned |
+| 0.7.3 | The first ten minutes | Three people who've never heard of it |
+| 0.7.4 | The tape room | Decision 5 |
+| 0.7.5 | The shop window | Decision 4, and good tapes |
 
 ## 0.6
 
@@ -144,7 +145,7 @@ along with a lot of 0.7.1: every art and sound brief up to then, people who move
 **Done when:** a screenshot doesn't need an excuse.
 **Goes first if we're short:** weather, then music.
 
-### 0.7.2: The first ten minutes
+### 0.7.3: The first ten minutes
 
 1. **Start by robbing somebody.** A house of ours at the end of the street, easy, with one trap you see coming and one you don't.
 2. **Then you get a lot**, a ready-made house to start from, and five things to place, with a reason for each.
@@ -154,7 +155,7 @@ along with a lot of 0.7.1: every art and sound brief up to then, people who move
 
 **Done when:** three people who've never heard of it get through without asking anything.
 
-### 0.7.3: The tape room
+### 0.7.4: The tape room
 
 1. **A place for it.** The TV, a shelf of tapes with labels you write yourself, and the ones you like kept for good.
 2. **Better playback:** jump to the good part, slow motion, switching cameras on a key.
@@ -165,7 +166,7 @@ along with a lot of 0.7.1: every art and sound brief up to then, people who move
 **Done when:** somebody sends us a tape we didn't ask for.
 **Goes first if we're short:** 4.
 
-### 0.7.4: The shop window
+### 0.7.5: The shop window
 
 1. **The store page:** name, short pitch, six screenshots, and a capsule picture.
 2. **A trailer** of about a minute, made from real tapes.
@@ -186,6 +187,6 @@ My pick is in bold. None of it is settled until you say so.
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
 | 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
-| 4 | 0.7.4 | Price, and where to sell it | **Paid once, on Steam**, or free |
-| 5 | 0.7.3 | Can a posted tape give away somebody's house? | **Yes, it's a tape of your own house and your own problem**, or wait a day before it can be saved |
-| 6 | 0.7.4 | Is there an official server too? | **Both ours and other people's**, or only people's own |
+| 4 | 0.7.5 | Price, and where to sell it | **Paid once, on Steam**, or free |
+| 5 | 0.7.4 | Can a posted tape give away somebody's house? | **Yes, it's a tape of your own house and your own problem**, or wait a day before it can be saved |
+| 6 | 0.7.5 | Is there an official server too? | **Both ours and other people's**, or only people's own |

@@ -30,6 +30,9 @@ namespace WhileYouWereOut.Play
         /// <summary>There's something on tape. It doesn't say what, or whether it's new.</summary>
         public bool HasTapes { get; set; }
 
+        /// <summary>It's already in the TV, so it doesn't have to come off a shelf.</summary>
+        public bool IsTapeIn { get; set; }
+
         /// <summary>The window or front door you want to look out of, if any.</summary>
         public Edge? WantsLook { get; set; }
         public bool WantsTapes { get; private set; }
@@ -164,7 +167,7 @@ namespace WhileYouWereOut.Play
                     if (_job.TryChangeChannel(index, 0)) Remember(index);
                 };
                 if (Carried != null && !Has("vcr")) (offer.OtherPrompt, offer.Other) = ("Put the tape in", PutIn); // it has a slot of its own
-                else if (HasTapes && !Has(Catalog.TapeShelf)) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
+                else if (HasTapes && (IsTapeIn || !Has(Catalog.TapeShelf))) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
                 else if (on && next < TvScreen.ChannelCount) (offer.OtherPrompt, offer.Other) = (kind.TurnOff, Turn);
             }
             if (kind.Hides == null) return offer;

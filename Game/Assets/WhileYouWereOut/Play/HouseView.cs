@@ -267,11 +267,37 @@ namespace WhileYouWereOut.Play
         public const float SidewalkWidth = 1.5f;
         public static readonly Color PathColor = new Color(0.41f, 0.4f, 0.4f), SidewalkColor = new Color(0.36f, 0.36f, 0.35f), StreetColor = new Color(0.13f, 0.13f, 0.15f);
 
+        // From too far away to see in, a lit room is just a warm window.
+        readonly List<(Edge edge, Renderer pane)> _warmWindows = new List<(Edge, Renderer)>();
+        bool _warm;
+        const float LightsUp = 6.5f; // this far from a lamp
+
+        void AddWarmWindow(Edge edge, Transform piece, bool insideIsFront)
+        {
+            if (!_onStreet || !_house.Lights.Any(l => HouseLayout.StoryOf(l.Y) == edge.Y && new Vector2(l.X - edge.Center.X, l.Z - edge.Center.Z).magnitude < LightsUp)) return;
+            var pane = Look.Box("Warm window", piece, new Vector3(0, (Sill + WindowTop) / 2, insideIsFront ? 0.2f : -0.2f), new Vector3(OpeningWidth + 0.1f, WindowTop - Sill + 0.1f, 0.01f), Color.black, 0, "Glow", collides: false).GetComponent<Renderer>();
+            pane.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pane.enabled = false;
+            _warmWindows.Add((edge, pane));
+        }
+
         /// <summary>Outdoor lamps come on when it's dark. Indoor ones are lit only for someone near enough to see in.</summary>
         public void SetLamps(bool dark, bool near)
         {
             foreach (var lamp in _porchLamps) lamp.enabled = dark;
             foreach (var lamp in _roomLamps) lamp.enabled = dark && near && !_lightsOut;
+            bool warm = dark && !near && !_lightsOut;
+            if (warm != _warm)
+            {
+                _warm = warm;
+                foreach (var (edge, pane) in _warmWindows)
+                {
+                    pane.enabled = warm;
+                    if (!warm) continue;
+                    bool covered = Front.CoveringOn(_house, Front.NameOf(edge)) is { } hung && Catalog.Find(hung.Id).IsShut;
+                    pane.sharedMaterial = Look.Material(covered ? new Color(0.2f, 0.13f, 0.06f) : new Color(0.44f, 0.31f, 0.15f), "Glow");
+                }
+            }
             foreach (var item in _items)
                 if (item.Works) item.Works.Near = near;
         }
@@ -584,6 +610,7 @@ namespace WhileYouWereOut.Play
                 bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
                 var model = !outside || _house.Walls == WallStyle.Plain ? null :
                     Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.IsWall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
+                if (outside && edge.Kind == EdgeKind.Window) AddWarmWindow(edge, piece, front);
                 var face = piece;
                 if (model && front)
                 {

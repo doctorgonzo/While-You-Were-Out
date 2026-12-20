@@ -272,7 +272,7 @@ namespace WhileYouWereOut.Play
         {
             if (!_breakIn.TryShove()) return;
             Sounds.Play("shove", _breakIn.Other.Position.ToUnity() + Vector3.up);
-            _reach = 1;
+            _shoved = ShoveTime;
         }
 
         /// <summary>Whether the other one is right in front of you.</summary>
@@ -443,8 +443,7 @@ namespace WhileYouWereOut.Play
 
             if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
             {
-                if (!_breakIn.TryGrab()) return;
-                _reach = 1;
+                _breakIn.TryGrab();
             });
             else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
 
@@ -474,7 +473,11 @@ namespace WhileYouWereOut.Play
             {
                 _holdTime = 0;
                 HoldProgress = 0;
-                if (hold <= 0 && input.Use) use?.Invoke();
+                if (hold <= 0 && input.Use && use != null)
+                {
+                    _touched = TouchTime;
+                    use();
+                }
             }
 
             bool searching = search >= 0 && input.CrackHeld && !input.UseHeld;
@@ -762,13 +765,86 @@ namespace WhileYouWereOut.Play
             return name == "Ramp" ? "step_stairs" : name.StartsWith("Lawn") ? "step_grass" : name == "Path" || name == "Street" || name == "Sidewalk" ? Rain.IsWetUnderfoot ? "step_wet" : "step_path" : "step_wood";
         }
 
+        static readonly Vector3 RightRests = new Vector3(0.24f, -0.26f, 0.42f), LeftRests = new Vector3(-0.24f, -0.28f, 0.42f);
+        Vector3 _right = RightRests, _left = LeftRests;
+        Quaternion _rightTurn = Quaternion.Euler(-10, 0, 0), _leftTurn = Quaternion.Euler(-10, 0, 0);
+        float _touched, _shoved, _stepping; // the first two are seconds left
+        const float TouchTime = 0.35f, ShoveTime = 0.4f;
+
+        /// <summary>Where the hands go for whatever they're doing. They get there quickly, but they don't jump.</summary>
+        void PoseHands(float dt)
+        {
+            Vector3 right = RightRests, left = LeftRests, rightTurn = new Vector3(-10, 0, 0), leftTurn = new Vector3(-10, 0, 0);
+            float quick = 14;
+            _touched = Mathf.Max(0, _touched - dt);
+            _shoved = Mathf.Max(0, _shoved - dt);
+            if (_shoved > 0)
+            {
+                // Both of them, hard.
+                float push = Mathf.Sin(Mathf.Clamp01(1 - _shoved / ShoveTime) * Mathf.PI);
+                (right, left) = (new Vector3(0.15f, -0.2f + push * 0.06f, 0.4f + push * 0.32f), new Vector3(-0.15f, -0.2f + push * 0.06f, 0.4f + push * 0.32f));
+                rightTurn = leftTurn = new Vector3(-35, 0, 0);
+                quick = 30;
+            }
+            else if (_breakIn.Visiting && _breakIn.Grabbed)
+            {
+                // Hanging on to somebody who'd sooner you didn't.
+                var pull = new Vector3(Mathf.Sin(Time.time * 11) * 0.012f, Mathf.Sin(Time.time * 17) * 0.01f, 0);
+                (right, left) = (new Vector3(0.17f, -0.17f, 0.56f) + pull, new Vector3(-0.17f, -0.17f, 0.56f) + pull);
+                (rightTurn, leftTurn) = (new Vector3(-25, -18, 0), new Vector3(-25, 18, 0));
+            }
+            else if (_sawing >= 0)
+            {
+                // The other hand's flat on the wall, to lean on.
+                right = new Vector3(0.18f, -0.2f, 0.44f + Mathf.Sin(_sawed * 14) * 0.09f);
+                (left, leftTurn) = (new Vector3(-0.2f, -0.08f, 0.56f), new Vector3(-55, 12, 0));
+            }
+            else if (_picking >= 0)
+            {
+                // One to turn it, and one to feel about inside.
+                right = new Vector3(0.08f, -0.17f + Mathf.Sin(_picked * 5) * 0.006f, 0.44f + Mathf.Sin(_picked * 9) * 0.014f);
+                rightTurn = new Vector3(-10 + Mathf.Sin(_picked * 7) * 4, -20, Mathf.Sin(_picked * 4) * 8);
+                (left, leftTurn) = (new Vector3(-0.1f, -0.19f, 0.47f), new Vector3(-14, 28, Mathf.Sin(_picked * 1.7f) * 6));
+            }
+            else if (_crackTime > 0)
+            {
+                // Leaning on the crowbar.
+                float lean = Mathf.Sin(_crackTime * 6);
+                (right, rightTurn) = (new Vector3(0.12f, -0.2f - lean * 0.035f, 0.5f), new Vector3(-10 + lean * 14, -8, 0));
+                (left, leftTurn) = (new Vector3(-0.03f, -0.16f - lean * 0.045f, 0.52f), new Vector3(-10 + lean * 14, 14, 0));
+            }
+            else if (_wheel.isPlaying)
+            {
+                // Hand over hand.
+                var around = new Vector3(Mathf.Cos(_holdTime * 5), Mathf.Sin(_holdTime * 5), 0) * 0.1f;
+                (right, left) = (new Vector3(0.04f, -0.12f, 0.52f) + around, new Vector3(-0.04f, -0.12f, 0.52f) - around);
+            }
+            else
+            {
+                if (_touched > 0 || _searching >= 0)
+                {
+                    float part = _searching >= 0 ? 0.8f + Mathf.Sin(_searched * 8) * 0.2f : Mathf.Sin(_touched / TouchTime * Mathf.PI);
+                    left = Vector3.Lerp(left, new Vector3(-0.06f, -0.13f, 0.6f), part);
+                    leftTurn = new Vector3(-10, 14 * part, 0);
+                    quick = 24;
+                }
+                // They swing a little with each step.
+                float pace = _motor.Grounded ? Mathf.Clamp01(_motor.Speed / 3) : 0;
+                _stepping += _motor.Speed * dt * Mathf.PI / 1.5f;
+                var sway = new Vector3(Mathf.Sin(_stepping) * 0.008f, -Mathf.Abs(Mathf.Cos(_stepping)) * 0.011f, 0) * pace;
+                (right, left) = (right + sway, left + sway);
+            }
+            float part_ = dt <= 0 ? 1 : 1 - Mathf.Exp(-quick * dt);
+            (_right, _left) = (Vector3.Lerp(_right, right, part_), Vector3.Lerp(_left, left, part_));
+            (_rightTurn, _leftTurn) = (Quaternion.Slerp(_rightTurn, Quaternion.Euler(rightTurn), part_), Quaternion.Slerp(_leftTurn, Quaternion.Euler(leftTurn), part_));
+        }
+
         void AnimateHands(float dt)
         {
             bool big = _breakIn.HasBothHandsFull && !(Home && Home.Arranging.Lowered);
             float swing = _swingLeft > 0 ? Mathf.Sin((1 - _swingLeft / SwingTime) * Mathf.PI) : 0;
             var down = new Vector3(0, big ? -0.95f : 0, 0);
             _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);
-            _rightHand.localRotation = Quaternion.Euler(-10 + swing * 18, -swing * 25, 0);
             // Leaned away from the fist, or it stands up in the middle of the view. Most of a swing is in the wrist.
             _tools[Toolbelt.Crowbar].localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
             _tools[Toolbelt.Saw].localRotation = Quaternion.Euler(0, 78, 0);
@@ -779,13 +855,14 @@ namespace WhileYouWereOut.Play
             _tools[Toolbelt.Mask].SetLocalPositionAndRotation(new Vector3(-0.04f, 0.12f, 0.04f), Quaternion.Euler(8, 205, 0));
             _tools[Toolbelt.Plank].SetLocalPositionAndRotation(new Vector3(0.06f, 0, 0.25f), Quaternion.Euler(78, -8, 0));
             _reach = Mathf.MoveTowards(_reach, 0, 5 * dt);
-            float stroke = _sawing >= 0 ? Mathf.Sin(_sawed * 14) * 0.07f : _picking >= 0 ? Mathf.Sin(_picked * 9) * 0.012f : 0;
-            _rightHand.localPosition = new Vector3(0.24f - swing * 0.12f, -0.26f + swing * 0.12f - _reach * 0.35f, 0.42f + swing * 0.15f + stroke);
+            PoseHands(dt);
+            _rightHand.localPosition = _right + new Vector3(-swing * 0.12f, swing * 0.12f - _reach * 0.35f, swing * 0.15f);
+            _rightHand.localRotation = _rightTurn * Quaternion.Euler(swing * 18, -swing * 25, 0);
 
             if (_carryHands.gameObject.activeSelf != big) _carryHands.gameObject.SetActive(big);
             if (_breakIn.Held < 0)
             {
-                _leftHand.SetLocalPositionAndRotation(new Vector3(-0.24f, -0.28f, 0.42f), Quaternion.Euler(-10, 0, 0));
+                _leftHand.SetLocalPositionAndRotation(_left, _leftTurn);
                 return;
             }
             // Hold on to the thing where it really is: by the sides if it's big, and by the top if not.

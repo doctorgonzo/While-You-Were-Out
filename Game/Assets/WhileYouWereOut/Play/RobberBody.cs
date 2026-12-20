@@ -77,6 +77,7 @@ namespace WhileYouWereOut.Play
                 if (head)
                 {
                     _headlamp = AddHeadlamp(head);
+                    if (skin.Contains("_worker")) AddWorkGear(body, head, skin);
                     AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
@@ -297,6 +298,21 @@ namespace WhileYouWereOut.Play
                 float from = 0.1f, to = SkullRadius + lengths[i];
                 Look.Box("Mohawk", head, new Vector3(0, SkullHeight, 0) + turn * Vector3.up * (from + to) / 2, new Vector3(i % 2 == 0 ? 0.034f : 0.04f, to - from, 0.066f), ColorOf(hair), Layers.Robber, collides: false).transform.localRotation = turn;
             }
+        }
+
+        /// <summary>A hard hat and a vest, in their company's colors.</summary>
+        void AddWorkGear(GameObject body, Transform head, string skin)
+        {
+            if (!ModelSet.Current.Find("hard_hat")) return;
+            var hat = AddTool("hard_hat", head);
+            hat.transform.localPosition = new Vector3(0, 0.142f, 0);
+            Skins.Dress(hat, skin);
+            var chest = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Chest");
+            string fits = skin.StartsWith("female_") ? "safety_vest_female" : "safety_vest";
+            if (!chest || !ModelSet.Current.Find(fits)) return;
+            var vest = AddTool(fits, transform); // it's made to be put on somebody standing here
+            Skins.Dress(vest, skin);
+            vest.transform.SetParent(chest, true);
         }
 
         const float SkullHeight = 0.08f, SkullRadius = 0.13f;

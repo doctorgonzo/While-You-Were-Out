@@ -19,13 +19,13 @@ namespace WhileYouWereOut.Play
         static float _noises = 1, _surroundings = 1, _shows = 1;
 
         /// <summary>How loud a sound is, after the player's had a say.</summary>
-        static float Level(string name) => Loud(name) * Share(name);
+        public static float Level(string name) => Loud(name) * Share(name);
 
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
         static float Share(string name) => name switch
         {
             "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" => _surroundings,
-            "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" => _shows,
+            "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
             _ => _noises,
         };
 
@@ -50,6 +50,9 @@ namespace WhileYouWereOut.Play
             "step_stairs" => 0.45f,
             "step_carry" => 0.4f,
             "day_outside" => 0.22f,
+            "music_start" => 0.2f,
+            "music_job" => 0.22f,
+            "music_radio" => 0.07f,
             "dog_far" => 0.3f,
             "van_start" => 0.5f,
             "van_idle" => 0.28f,
@@ -243,6 +246,7 @@ namespace WhileYouWereOut.Play
                 "saw_cutting" or "lock_picking" => Make(name, 0.45f, noise: 0.8f, tone: 0, fade: 5, smooth: 0.35f),
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
+                "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
                 _ => null,
             };

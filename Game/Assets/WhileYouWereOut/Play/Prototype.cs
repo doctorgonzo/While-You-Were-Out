@@ -105,9 +105,100 @@ namespace WhileYouWereOut.Play
             BeginBreakIn(false);
         }
 
+        FirstNight _first; // null once you know your way around
+
+        /// <summary>Out to the street, unless you've never been here before.</summary>
+        async void Begin()
+        {
+            if (_home != null)
+            {
+                Wait("Finding your street...");
+                try
+                {
+                    await _home.RefreshPurse();
+                    if (_home.House == null) await _home.Load();
+                    if (!this || !_waitingEyes) return;
+                }
+                catch (System.Exception e) when (IsOnlineTrouble(e))
+                {
+                    if (!this || !_waitingEyes) return;
+                    _waitingFor = Explain(e);
+                    _retry = Begin;
+                    return;
+                }
+                StopWaiting();
+            }
+            _first = FirstNight.For(_home);
+            if (_first?.At == FirstNight.Stage.Job) BeginFirstJob(false);
+            else if (_first?.At == FirstNight.Stage.Build) GoBuild();
+            else GoOutside();
+        }
+
+        /// <summary>A house of ours at the end of a street of ours. The server's got nothing to do with it.</summary>
+        void BeginFirstJob(bool again)
+        {
+            (FixedHour, FixedRain) = (FirstNight.Hour, 0);
+            Street = Neighborhood.Open(new HouseLayout());
+            var lot = Street.Lots.Last(l => !l.IsMine);
+            lot.Becomes(StandIns.FirstJob(), 0);
+            Street.Rebuild(lot);
+            _robbing = lot;
+            _house = lot.House;
+            _help = again ? 0 : 14;
+            Street.Center(lot);
+            BreakIn = lot.Job;
+            BreakIn.StartHour = FirstNight.Hour;
+            View = lot.View;
+            View.ParkVan();
+            BeginPlaying();
+            BreakIn.Tools.Clear(); // a crowbar's plenty
+            _cased = false;
+            Sounds.PlayFlat("van_door");
+            _first.StartJob(again);
+        }
+
+        void EndFirstJob()
+        {
+            bool done = _first.FinishJob(BreakIn);
+            ClearAway();
+            (FixedHour, FixedRain) = (null, null);
+            if (done) GoBuild();
+            else BeginFirstJob(true);
+        }
+
+        void SkipFirstNight()
+        {
+            _first.MoveOn(FirstNight.Stage.Done);
+            _first = null;
+            (FixedHour, FixedRain) = (null, null);
+            ClearAway();
+            if (Builder) Destroy(Builder.gameObject);
+            Builder = null;
+            GoOutside();
+        }
+
+        /// <summary>The tape of the one who came by while you were out. He's one of ours, so it was never on the server.</summary>
+        void WatchFirstTape()
+        {
+            var came = _first.WhoCame(_house, Hour);
+            var house = _house;
+            ClearAway();
+            SetDaylight(false);
+            var job = new BreakIn(house) { StartHour = came.Job.StartHour };
+            View = HouseView.Build(job, burglar: Outfits.OnJob(null));
+            View.Show(job.States);
+            Tapes = TapeScreen.Open(View, house, (EntityState[])job.States.Clone(), came.Tapes, came.Job.Log, new List<LootDef>(), came.Caught ? "Your house got one." : "Someone's been here.", job.ClockAt, true);
+            SetPaused(false);
+        }
+
         void OpenBuilder()
         {
             Builder = Builder.Open(_home);
+            if (_first?.At == FirstNight.Stage.Build)
+            {
+                Builder.GiveStarter();
+                _first.StartBuilding(_home);
+            }
             SetDaylight(true);
             SetPaused(false);
         }
@@ -237,7 +328,9 @@ namespace WhileYouWereOut.Play
                     _hasBeenIn = _house.IsInside(at.ToRules()); // being put back on the porch isn't walking out
                 };
             _atHome = Homebody.Open(Street, _home, Player, van);
-            (_atHome.HasTapes, _atHome.Tell, Player.Home) = (_tapes.Count > 0, Notify, _atHome);
+            _first?.BackHome(_house);
+            _atHome.IsTapeIn = _first?.HasTape == true;
+            (_atHome.HasTapes, _atHome.Tell, Player.Home) = (_tapes.Count > 0 || _atHome.IsTapeIn, Notify, _atHome);
             _atHome.Arranging.Done = KeepArrangement;
             StreetPlayer.MakeVan("Your van", _atHome.transform, out _).SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
             if (Passersby) Passersby.Resident = _atHome;
@@ -393,7 +486,7 @@ namespace WhileYouWereOut.Play
             BreakIn.Disarmed = _house.HasAlarmPanel && _home.Disarmed;
             BreakIn.HearAlarm(-1, null);
             _living.Home = false;
-            if (_atHome) _atHome.HasTapes = _tapes.Count > 0;
+            if (_atHome) _atHome.HasTapes = _tapes.Count > 0 || _atHome.IsTapeIn;
         }
 
         static bool HasRoom(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * 0.45f, feet + Vector3.up * 1.5f, 0.22f, 1 << Layers.Solid | 1 << Layers.Glass);
@@ -437,6 +530,12 @@ namespace WhileYouWereOut.Play
             if (_alarmLog != null)
             {
                 _alarmLog = null;
+                return;
+            }
+            if (_first?.HasTape == true)
+            {
+                var job = _first.WhoCame(_house, Hour).Job;
+                _alarmLog = job.Log.Select(l => job.ClockAt(l.Time) + "  " + l.Text).ToList();
                 return;
             }
             var home = _atHome;
@@ -595,6 +694,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Opens the newest tapes you haven't seen, or the last ones again.</summary>
         async void WatchTapes()
         {
+            if (_first?.HasTape == true && !(_atHome && _atHome.Carried != null))
+            {
+                WatchFirstTape();
+                return;
+            }
             var next = (_atHome ? _atHome.Carried : null) ?? _tapes.Find(t => !t.seen) ?? _tapes[0];
             ClearAway();
             Wait("Rewinding the tapes...");
@@ -748,6 +852,11 @@ namespace WhileYouWereOut.Play
         void TellNews()
         {
             if (string.IsNullOrEmpty(_home?.News) || _home.News == _told) return;
+            if (_first != null)
+            {
+                _told = _home.News; // it's about the empty lot they had, and they've been told
+                return;
+            }
             _told = _home.News;
             Notify(_noticeLeft > 0 ? _notice + "\n" + _told : _told);
             _noticeLeft = 9;
@@ -825,6 +934,7 @@ namespace WhileYouWereOut.Play
             Sky.Set(hour, _moon, eyes, Street.Turn, rain);
             if (!_rain) _rain = Rain.Make(transform);
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
+            Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Look(eyes.transform.position, dark);
             if (Passersby) Passersby.Dark = dark;
             if (Walker) Walker.Dark = dark;
@@ -979,10 +1089,15 @@ namespace WhileYouWereOut.Play
                 }
                 Destroy(_start.gameObject);
                 _start = null;
-                GoOutside();
+                Begin();
                 return;
             }
 
+            if (_first != null && !_waitingEyes)
+            {
+                if (!_paused) _first.Talk(Time.unscaledDeltaTime);
+                if (_first.At == FirstNight.Stage.Done && !_first.IsTalking) _first = null;
+            }
             KeepHouse();
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
@@ -1046,6 +1161,7 @@ namespace WhileYouWereOut.Play
             {
                 if (Tapes.WantsOut)
                 {
+                    _first?.Watched();
                     ClearAway();
                     GoOutside(_backTo != null);
                 }
@@ -1066,6 +1182,7 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             if (Walker)
             {
+                _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
                 bool onScreen = Walker.HasScreen;
                 if (_onScreen != onScreen)
                 {
@@ -1082,6 +1199,7 @@ namespace WhileYouWereOut.Play
             }
 
             if (_atHome && !BreakIn.Over && RunHome()) return;
+            if (_first?.At == FirstNight.Stage.Job) _first.OnJob(BreakIn);
             RunAlarm();
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), "Number " + _robbing.Number, Player.AlbumTurn);
 
@@ -1132,11 +1250,13 @@ namespace WhileYouWereOut.Play
                 {
                     Sounds.PlayFlat("van_door");
                     Sounds.PlayFlat("van_drive_off", 0.6f);
+                    if (BreakIn.Outcome == Outcome.Escaped && BreakIn.StolenValue > 0) Sounds.PlayFlat("music_job", 2.2f);
                 }
             }
             _ended += Time.deltaTime;
             if (_ended < EndPause || _job != null && !_job.Settled) return;
             if (_atHome) WakeUpOutside();
+            else if (_robbing != null && _first?.At == FirstNight.Stage.Job) EndFirstJob();
             else if (_robbing != null) EndRobbery();
             else if (!BreakIn.Proving) OpenTapes();
             else
@@ -1146,6 +1266,7 @@ namespace WhileYouWereOut.Play
                 if (proved)
                 {
                     Builder.MarkProved();
+                    _first?.Proved(Builder.House);
                     Sounds.PlayFlat("proved");
                 }
             }
@@ -1333,6 +1454,7 @@ namespace WhileYouWereOut.Play
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
+            if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
             if (_admin != null) Add("Admin options", "admin", () => _admin.Open = true);
             // Walking out on a robbery is dying in there, so it asks twice.
             if (_robbing != null && _job != null && !_sure) Add("Quit", "quit", () => _sure = true);
@@ -1352,6 +1474,11 @@ namespace WhileYouWereOut.Play
             else if (Walker) DrawStreet(w);
             else if (_atHome && !Lookout) DrawHome(w);
             else if (!Tapes && !Builder && !Lookout) DrawPlaying(w);
+            if (_first != null && !_waitingEyes && !_paused)
+            {
+                if (Builder) _first.DrawNote(Builder.House);
+                _first.Draw(w);
+            }
             if (_noticeLeft > 0 && !_waitingEyes) Gui.Text(new Rect(0, 280, w, 60), _notice, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;

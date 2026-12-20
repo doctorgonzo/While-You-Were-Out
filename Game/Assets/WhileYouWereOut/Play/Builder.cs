@@ -129,6 +129,22 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The house you were last working on.</summary>
+        public static bool NothingSaved => Enumerable.Range(0, Slots).All(i => !File.Exists(PathOf(i)));
+
+        /// <summary>Puts up one of the ready-made houses for somebody with an empty lot, if they can pay for it.</summary>
+        public void GiveStarter()
+        {
+            if (_home == null ? !NothingSaved : House.Floors.Count > 0) return;
+            if (_home == null) House = new HouseLayout();
+            Change(() =>
+            {
+                House = HouseFile.Read(HouseFile.Write(StandIns.Starters[0].house));
+                House.Gears.Add(new Gear(GearKind.Breaker, new Tile(8, 9), 3)); // cameras need one, and nobody would know that yet
+            });
+            _undo.Clear();
+            _sorryUntil = 0;
+        }
+
         public static HouseLayout Current() => ReadSlot(Mathf.Clamp(PlayerPrefs.GetInt("Slot", 0), 0, Slots - 1));
 
         static HouseLayout ReadSlot(int slot)

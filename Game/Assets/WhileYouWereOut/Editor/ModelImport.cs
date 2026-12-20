@@ -46,7 +46,23 @@ namespace WhileYouWereOut.Editor
         static readonly string[] Merges = { "building/", "props_outside/" };
 
         // Goes up whenever the above changes, so that models already here are brought in again.
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
+
+        /// <summary>
+        /// Blender's exporter lays glass flat when it's part of a door that's part of something else. The glass is meant to sit right on its
+        /// door, so that's where it goes.
+        /// </summary>
+        void OnPostprocessModel(GameObject model)
+        {
+            if (!assetPath.StartsWith(Folder)) return;
+            foreach (var part in model.GetComponentsInChildren<Transform>())
+            {
+                if (part == model.transform || part.parent == model.transform || !part.name.EndsWith("_glass")) continue;
+                if (Quaternion.Angle(part.localRotation, Quaternion.Euler(90, 0, 0)) > 1) continue;
+                part.localPosition = Vector3.zero;
+                part.localRotation = Quaternion.identity;
+            }
+        }
 
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {

@@ -19,6 +19,7 @@ namespace WhileYouWereOut.Play
         Transform _van;
         Light _flashlight, _headlights;
         AudioSource _hum, _idle, _engine;
+        AudioSource _radio; // the van's
         Outdoors _outdoors;
         WetLens _lens;
         float _started = -9, _nextBump;
@@ -252,6 +253,8 @@ namespace WhileYouWereOut.Play
             _idle = Sounds.FlatLoop("van_idle", transform);
             _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
+            _radio = Sounds.FlatLoop("music_radio", transform);
+            _radio.time = Random.value * _radio.clip.length; // it was playing before you got in
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
             _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
@@ -346,6 +349,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Where you're standing, or sitting.</summary>
+        public Vector3 VanAt => _van.position;
         public Vector3 Feet => _motor ? _motor.transform.position : _van.position;
 
         /// <summary>Fills in where you and your van are, for the other people on the street.</summary>
@@ -380,6 +384,7 @@ namespace WhileYouWereOut.Play
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
             Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
+            Sounds.Fade(_radio, "music_radio", running, dt, 0.8f);
             Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
             _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);

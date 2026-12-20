@@ -60,6 +60,40 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        /// <summary>
+        /// The first house anybody robs, and it's easy. The pit's in plain sight with room to go around it, and the paint cans past the
+        /// doorway aren't. Nothing in here that can't be seen can kill anyone.
+        /// </summary>
+        public static HouseLayout FirstJob()
+        {
+            var h = Start(4, 4, 12, 12);
+            Line(h, 4, 8, 12, true);
+            Put(h, EdgeKind.FrontDoor, 7, 4, true);
+            foreach (int x in new[] { 5, 10 }) Put(h, EdgeKind.Window, x, 4, true);
+            foreach (int x in new[] { 5, 10 }) Put(h, EdgeKind.Window, x, 12, true);
+            Put(h, EdgeKind.Doorway, 8, 8, true);
+            foreach (int x in new[] { 7, 8 }) Pit(h, x, 6);
+            var plate = new Tile(8, 8);
+            var cans = new Hanging(HangingKind.Cans, new Tile(8, 9), 2);
+            h.Plates.Add(plate);
+            h.Hangings.Add(cans);
+            h.Wires.Add(new Wire(plate, cans.Node));
+            h.Gears.Add(new Gear(GearKind.Breaker, new Tile(11, 11), 2));
+
+            Add(h, "couch", 4.57f, 0, 6, 90);
+            Add(h, "tv_stand", 11.65f, 0, 6, 270);
+            Add(h, "tv_crt", 11.6f, 0.5f, 6, 270);
+            Add(h, "houseplant", 11.5f, 0, 7.5f, 0);
+            Add(h, "bed", 5, 0, 10.83f, 180);
+            Add(h, "dresser", 8.5f, 0, 11.6f, 180);
+            Add(h, "jewelry_box", 8.5f, 0.85f, 11.6f, 180);
+            Add(h, "rug_small", 7, 0, 10, 0);
+            Lights(h, 2.4f, (8, 6), (8, 10));
+            h.Walls = WallStyle.Siding;
+            DemoHouse.FenceIn(h, FenceStyle.Picket);
+            return Finish(h);
+        }
+
         static HouseLayout Bungalow()
         {
             var h = Start(4, 4, 12, 11);

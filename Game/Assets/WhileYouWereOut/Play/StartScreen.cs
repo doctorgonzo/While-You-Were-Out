@@ -43,6 +43,7 @@ namespace WhileYouWereOut.Play
             eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
             eyes.cullingMask = 0;
             screen.gameObject.AddComponent<AudioListener>();
+            screen._music = Sounds.FlatLoop("music_start", screen.transform);
             screen._logo = Resources.Load<Texture2D>("Title/logo");
             screen._street = Resources.Load<Texture2D>("Title/title_background");
             screen.Connect(Servers.Current());
@@ -362,8 +363,11 @@ namespace WhileYouWereOut.Play
         static Rect ServerAt => new Rect(Gui.Width / 2 - 220, 674, 440, 28);
         bool CanChange => !_updating && !Typing;
 
+        AudioSource _music;
+
         void Update()
         {
+            Sounds.Fade(_music, "music_start", true, Time.unscaledDeltaTime, 4);
             if (_settings)
             {
                 if (_settings.Done) Destroy(_settings.gameObject);

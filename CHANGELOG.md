@@ -3,6 +3,21 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.3: The first ten minutes
+
+- New players start in the middle of it. Rob an easy house at the end of a street, with a man on the phone telling you how. Then you get a
+  house of your own, a note on the fridge with five things to put in it, and a reason to go out for a while. When you come home, there's
+  something on tape. "Skip the intro" is on the pause screen.
+- Crews from eight companies turn up on the street by day and get to work: electric, telephone, sewer, gas, cable, water, sanitation and
+  heating oil. They bring their own trucks, cones and hard hats, and the one from the electric company goes up the pole. Everyone on the
+  street sees the same crew.
+- Your hands do the job they're doing. One holds the lock while the other turns the pick, one braces against the wall while the other saws,
+  both lean on a crowbar, and they reach, shove and hang on to people.
+- Lit houses have warm windows at night from all the way down the street. Shut the blinds and they're dimmer.
+- A little music: on the start screen, when you get away with something, and on the radio in the van. Never during a break-in. It's on the
+  "TV, tapes and music" slider.
+- The glass in the phone booth's door is in the door, and not lying on the ground through it.
+
 ## 0.7.2: Open again in an hour
 
 - The payphone is a whole phone booth now, lit up at night.

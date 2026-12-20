@@ -29,6 +29,9 @@ CO = {   # company: shirt, trim, pants, hard hat, vest, vest stripe, badge (logo
   "sewer":     dict(top="3a6a3a", trim="2a4a2a", pants="4a4a3a", hat="e8e8e8", vest="d0f040", stripe="d0d0d0", badge="1a5a2a"),
   "gas":       dict(top="e8e4d8", trim="f06a10", pants="2a2a30", hat="f06a10", vest="f06a10", stripe="d8d8d8", badge="f06a10"),
   "cable":     dict(top="2a8a8a", trim="1a5a5a", pants="4a4a50", hat="2a2a2a", vest="f0e040", stripe="c8c8c8", badge="e04aa0"),
+  "water":     dict(top="a8c8e8", trim="2a4a9a", pants="2a3a5a", hat="2a6ac8", vest="f0e040", stripe="d0d0d0", badge="2a6ac8"),
+  "sanitation":dict(top="6a6a50", trim="3a3a2a", pants="3a3a2a", hat="f0f0e8", vest="f08a20", stripe="d8d8d8", badge="3a7a2a"),
+  "oil":       dict(top="7a2a2a", trim="e8c040", pants="2a2a2a", hat="e8c040", vest="f0e040", stripe="c8c8c8", badge="7a2a2a"),
 }
 SK = f"{OUT}/characters/skins"; os.makedirs(SK, exist_ok=True)
 def write_palette(path, cols):
@@ -86,7 +89,9 @@ WORN = [("hard_hat", cobj("hard_hat", hard_hat)), ("safety_vest", cobj("safety_v
 import cairocffi as cairo
 LOGO = {"electric": ("LANTERN", "ELECTRIC", (.9, .75, .15), (.07, .07, .08)), "telephone": ("PARTYLINE", "TELEPHONE", (.4, .45, .68), (.96, .96, .94)),
         "sewer": ("UNDERTOWN", "SEWER & WATER", (.08, .4, .22), (.96, .96, .94)), "gas": ("KETTLE", "GAS CO.", (1, .42, .04), (.07, .07, .08)),
-        "cable": ("STATIC", "CABLE TV", (.15, .55, .55), (.96, .96, .94))}
+        "cable": ("STATIC", "CABLE TV", (.15, .55, .55), (.96, .96, .94)),
+        "water": ("WELLSPRING", "WATER WORKS", (.68, .84, .9), (.15, .25, .55)), "sanitation": ("CURBSIDE", "SANITATION", (.25, .42, .18), (.96, .96, .94)),
+        "oil": ("HEARTHSTONE", "HEATING OIL", (.42, .11, .14), (.9, .75, .15))}
 def emblem(c, co, x, y, s, col, col2):
     c.save(); c.translate(x, y); c.scale(s, s); c.set_source_rgb(*col)
     if co == "electric":   # lantern with a lightning bolt
@@ -101,7 +106,17 @@ def emblem(c, co, x, y, s, col, col2):
         for k in range(-2, 3): c.rectangle(-26, 14 + k*7, 52, 3); c.fill()
     elif co == "gas":         # a kettle with a blue-tipped flame under it
         c.rectangle(-44, -14, 88, 46); c.fill(); c.arc(0, -14, 30, math.pi, 2*math.pi); c.fill(); c.rectangle(44, -6, 26, 10); c.fill()
-        c.set_source_rgb(*col2); c.move_to(-14, 60); c.curve_to(-20, 46, -4, 42, 0, 34); c.curve_to(6, 44, 20, 46, 14, 60); c.close_path(); c.fill()
+        c.set_source_rgb(.9, .75, .15); c.move_to(-14, 60); c.curve_to(-20, 46, -4, 42, 0, 34); c.curve_to(6, 44, 20, 46, 14, 60); c.close_path(); c.fill()
+    elif co == "water":       # a tap with a drop
+        c.rectangle(-50, -40, 70, 22); c.fill(); c.rectangle(10, -40, 22, 50); c.fill(); c.rectangle(-30, -60, 16, 24); c.fill(); c.rectangle(-46, -64, 48, 10); c.fill()
+        c.move_to(21, 22); c.curve_to(36, 44, 36, 60, 21, 62); c.curve_to(6, 60, 6, 44, 21, 22); c.fill()
+    elif co == "sanitation":  # a trash can
+        c.rectangle(-36, -30, 72, 88); c.fill(); c.rectangle(-46, -46, 92, 14); c.fill(); c.rectangle(-12, -58, 24, 12); c.fill()
+        c.set_source_rgb(*col2)
+        for k in (-18, 0, 18): c.rectangle(k - 3, -18, 6, 64); c.fill()
+    elif co == "oil":         # a drop with a flame inside
+        c.move_to(0, -64); c.curve_to(30, -20, 44, 0, 44, 16); c.curve_to(44, 44, 22, 58, 0, 58); c.curve_to(-22, 58, -44, 44, -44, 16); c.curve_to(-44, 0, -30, -20, 0, -64); c.fill()
+        c.set_source_rgb(*col2); c.move_to(-16, 44); c.curve_to(-26, 20, -4, 10, 0, -8); c.curve_to(6, 14, 26, 20, 16, 44); c.close_path(); c.fill()
     else:                     # a TV with a zigzag of static
         c.rectangle(-56, -40, 112, 82); c.fill(); c.set_source_rgb(*col2); c.rectangle(-46, -30, 92, 62); c.fill(); c.set_source_rgb(*col)
         c.set_line_width(7); c.move_to(-40, 4); [c.line_to(-40 + k*10, 4 + (-14 if k % 2 else 14)) for k in range(1, 9)]; c.stroke()
@@ -151,6 +166,13 @@ def emblem3d(bm, co, s, x, y, z, size, col, col2):
         for k in range(3): bx(-.25, .25, -.35 + k*.12, -.31 + k*.12, col2, .006)
     elif co == "gas":
         bx(-.45, .45, -.15, .3, col); bx(-.3, .3, .3, .45, col); bx(.45, .7, .0, .1, col); bx(-.15, .15, -.6, -.25, col2)
+    elif co == "water":
+        bx(-.5, .2, .2, .4, col); bx(.1, .3, -.1, .4, col); bx(-.3, -.15, .4, .6, col); bx(.12, .28, -.55, -.25, col)
+    elif co == "sanitation":
+        bx(-.36, .36, -.6, .3, col); bx(-.46, .46, .3, .44, col); bx(-.12, .12, .44, .56, col)
+        for k in (-.18, 0, .18): bx(k - .03, k + .03, -.45, .2, col2, .006)
+    elif co == "oil":
+        bx(-.4, .4, -.55, .15, col); bx(-.25, .25, .15, .4, col); bx(-.08, .08, .4, .6, col); bx(-.15, .15, -.45, -.05, col2, .006)
     else:
         bx(-.56, .56, -.4, .42, col); bx(-.46, .46, -.3, .32, col2)
         for k in range(8): bx(-.4 + k*.1, -.34 + k*.1, (-.1 if k % 2 else .08), (.0 if k % 2 else .18), col, .006)
@@ -262,7 +284,7 @@ def gas_truck(bm):
         c0, c1 = sorted((s*W/2, s*(W/2 + .006)))
         B(bm, (c0, -.5, .85), (c1, 2.65, .95), "storage_orange")
         logo_side(bm, "gas", s, s*(W/2 + .006), 1.25 if s > 0 else .9, 1.3, .05, "black", "KETTLE", "GAS CO")
-        emblem3d(bm, "gas", s, s*(W/2 + .006), .1 if s > 0 else 2.05, 1.1, .25, "storage_orange", "blanket")
+        emblem3d(bm, "gas", s, s*(W/2 + .006), .1 if s > 0 else 2.05, 1.1, .25, "storage_orange", "hazard")
         a2, b2 = sorted((s*(W/2 + .006), s*(W/2 + .002)))
         B(bm, (a2, -2.0, .95), (b2, -1.2, 1.15), "storage_orange")                                   # door stripe
     B(bm, (-.45, -.5, .55), (.45, 2.65, .75), "metal")
@@ -275,6 +297,61 @@ def cable_van(bm):
     phone_van(bm, "cable", "porcelain", "rug_teal", "STATIC", "CABLE TV", "rug_teal", ("rug_teal", "black"))
     cyl(bm, (.5, 1.0, 2.82), .27, .45, "X", "fence_wood", 12); cyl(bm, (.5, 1.0, 2.82), .2, .4, "X", "black", 12)   # cable spool
 item("cable_van", cable_van)
+
+# ---- water works pickup (Wellspring Water Works): utility pickup with a pipe rack ----
+def water_truck(bm):
+    W = 2.0
+    cab(bm, -2.7, -.6, W, 1.85, "porcelain", "blanket"); amber_bar(bm, -1.3, 1.85, W)
+    B(bm, (-W/2, -.55, .35), (W/2, 2.7, .55), "black")
+    for s in (-1, 1):
+        a, b = sorted((s*.45, s*W/2)); B(bm, (a, -.5, .55), (b, 2.65, 1.35), "porcelain")
+        c0, c1 = sorted((s*W/2, s*(W/2 + .006))); B(bm, (c0, -.5, .55), (c1, 2.65, .72), "blanket")
+        logo_side(bm, "water", s, s*(W/2 + .006), 1.25 if s > 0 else .9, 1.3, .045, "blanket", "WELLSPRING", "WATER WORKS")
+        emblem3d(bm, "water", s, s*(W/2 + .006), .05 if s > 0 else 2.15, 1.05, .25, "blanket", "porcelain")
+    B(bm, (-.45, -.5, .55), (.45, 2.65, .75), "metal")
+    for y in (-.4, 2.5): B(bm, (-.95, y - .04, 1.35), (.95, y + .04, 2.1), "metal")        # pipe rack
+    B(bm, (-.95, -.44, 2.06), (.95, 2.54, 2.12), "metal")
+    for k in range(4): cyl(bm, (-.6 + k*.4, 1.05, 2.2), .07, 3.6, "Y", "porcelain", 8)      # PVC pipes
+    wheels(bm, (-.88, .88), (-1.75, 1.75), .38, .26)
+item("water_truck", water_truck)
+
+# ---- garbage truck (Curbside Sanitation): rear loader ----
+def garbage_truck(bm):
+    W = 2.4
+    cab(bm, -4.0, -2.0, W, 2.5, "porcelain"); amber_bar(bm, -2.7, 2.5, W)
+    B(bm, (-W/2, -1.95, .35), (W/2, 3.4, .6), "black")
+    prof = [(-1.95, .6), (-1.95, 3.0), (2.6, 3.0), (3.4, 2.4), (3.6, 1.0), (3.4, .6)]       # body, taller at the front
+    extrude_profile(bm, prof, -W/2, W/2, 'X', "leaf", lambda i: "leaf")
+    B(bm, (-W/2 + .1, 3.45, .7), (W/2 - .1, 3.62, 1.5), "black")                           # hopper mouth
+    B(bm, (-W/2 - .01, 3.3, .55), (W/2 + .01, 3.7, .7), "metal")                           # hopper lip
+    for s in (-1, 1):
+        a, b = sorted((s*W/2, s*(W/2 + .006)))
+        B(bm, (a, -1.9, .65), (b, 3.3, .9), "porcelain")
+        logo_side(bm, "sanitation", s, s*(W/2 + .006), .6 if s > 0 else 1.0, 2.55, .07, "porcelain", "CURBSIDE", "SANITATION")
+        emblem3d(bm, "sanitation", s, s*(W/2 + .006), -1.35 if s > 0 else 2.85, 1.7, .4, "porcelain", "leaf")
+        B(bm, (min(s*W/2, s*(W/2 + .2)), 3.4, .7), (max(s*W/2, s*(W/2 + .2)), 3.9, .76), "metal")   # riding step
+        B(bm, (min(s*W/2, s*(W/2 + .03)), 3.3, .9), (max(s*W/2, s*(W/2 + .03)), 3.36, 2.2), "metal_light")   # grab bar
+    wheels(bm, (-1.05, 1.05), (-3.0, 1.6, 2.8), .48, .34)
+item("garbage_truck", garbage_truck)
+def trash_can(bm):
+    cyl(bm, (0, 0, .4), .26, .8, "Z", "metal_light", 12); cyl(bm, (0, 0, .82), .28, .05, "Z", "metal_light", 12); B(bm, (-.07, -.02, .85), (.07, .02, .9), "metal")
+item("trash_can", trash_can)
+
+# ---- heating oil truck (Hearthstone Heating Oil): small tanker ----
+def oil_truck(bm):
+    W = 2.3
+    cab(bm, -3.4, -1.4, W, 2.45, "porcelain", "car_maroon"); amber_bar(bm, -2.1, 2.45, W)
+    B(bm, (-W/2, -1.35, .35), (W/2, 3.2, .6), "black")
+    bef = set(bm.verts); cyl(bm, (0, .95, 1.55), .95, 4.3, "Y", "car_maroon", 16)
+    bmesh.ops.scale(bm, vec=(1.15, 1, .95), space=Matrix.Translation((0, .95, 1.55)).inverted(), verts=[v for v in bm.verts if v not in bef])   # oval tank
+    for y in (-1.15, .95, 3.05): cyl(bm, (0, y, 1.55), 1.0, .08, "Y", "metal_light", 16) if False else None
+    for s in (-1, 1):
+        logo_side(bm, "oil", s, s*1.1, .7, 1.95, .04, "hazard", "HEARTHSTONE", "HEATING OIL")
+        emblem3d(bm, "oil", s, s*1.1, -.85 if s > 0 else 2.55, 1.6, .3, "hazard", "car_maroon")
+    B(bm, (-.5, 3.1, .7), (.5, 3.4, 1.4), "metal")                                         # hose reel box
+    cyl(bm, (0, 3.25, 1.05), .3, .8, "X", "black", 12)
+    wheels(bm, (-1.0, 1.0), (-2.5, 1.9), .45, .32)
+item("oil_truck", oil_truck)
 
 # ---- traffic cone, and a sign for the street ----
 def cone(bm):

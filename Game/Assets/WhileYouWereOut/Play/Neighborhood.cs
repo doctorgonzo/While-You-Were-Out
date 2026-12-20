@@ -102,6 +102,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The bank and the bosses take calls from it. The fence only picks up for a number he knows.</summary>
         public Transform Payphone { get; private set; }
 
+        /// <summary>The people from the power company, and the rest of them.</summary>
+        public CrewsAtWork Crews { get; private set; }
+
         /// <summary>Lots are numbered along the road, with even ones on the north side. Without a plan, you're offline.</summary>
         public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
@@ -109,6 +112,7 @@ namespace WhileYouWereOut.Play
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
             street.BuildGround();
+            street.Crews = CrewsAtWork.Open(street);
             Skins.MyLot = myLot;
             street.Storage = StorageYard.Build(street.transform, street.West + StorageLot.Length / 2, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
@@ -252,7 +256,7 @@ namespace WhileYouWereOut.Play
         readonly List<Vector3> _cars = new List<Vector3>();
 
         /// <summary>True if one of the parked cars is here.</summary>
-        public bool HitsCar(Vector3 p) => _cars.Any(c => Mathf.Abs(p.x - c.x) < 2.3f && Mathf.Abs(p.z - c.z) < 1);
+        public bool HitsCar(Vector3 p) => Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(p.x - c.x) < 2.3f && Mathf.Abs(p.z - c.z) < 1);
 
         /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
         void Furnish(float end, float top)
