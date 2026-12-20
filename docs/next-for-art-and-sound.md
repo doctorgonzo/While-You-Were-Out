@@ -4,14 +4,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** [brief 20](briefs/art-20-2026-12-19.md) is open: one stand for a payphone. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. Thank you, they look great.
+- **Art (3D models and 2D art):** nothing open. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. Thank you, they look great.
 - **Sound:** [brief 13](briefs/sound-13-2026-12-19.md) is open: rain, thunder and wet footsteps. Briefs 1 to 12 have all been delivered and are in the game. Thank you, that was fast.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 20](briefs/art-20-2026-12-19.md) | 2026-12-19 | Open | A stand for a payphone on the street |
+| [Art 20](briefs/art-20-2026-12-19.md) | 2026-12-19 | Not needed | A stand for a payphone on the street. The phone booth took its place |
 | [Art 19](briefs/art-19-2026-12-19.md) | 2026-12-19 | Finished | One icon for the pause screen, for picking outfits |
 | [Art 18](briefs/art-18-2026-12-19.md) | 2026-12-19 | Finished | Five icons for the pause screen |
 | [Art 17](briefs/art-17-2026-12-19.md) | 2026-12-19 | Finished | One fix to the arcade machine, and what happened to brief 3 |
