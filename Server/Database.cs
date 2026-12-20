@@ -97,6 +97,10 @@ public sealed class Database
                 """, c => c.ExecuteNonQuery());
         Run("CREATE TABLE IF NOT EXISTS locked_out (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, lot INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (account, lot))",
             c => c.ExecuteNonQuery());
+        // The time as well as the day, since our own houses open again sooner.
+        foreach (string table in new[] { "locked_out", "cleaned_out" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'at'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE {table} ADD COLUMN at INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
     }
 
     /// <summary>

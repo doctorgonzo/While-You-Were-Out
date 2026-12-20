@@ -519,8 +519,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class NewsText { public string news; }
         [Serializable] sealed class FrontAnswer { public float rest; }
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
-        /// <summary>A house that's no use until tomorrow.</summary>
-        [Serializable] public sealed class ClosedText { public int lot; public bool died; }
+        /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>
+        [Serializable] public sealed class ClosedText { public int lot, left; public bool died; }
         [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped; public int[] yours; }
         [Serializable] sealed class StreetText { public long time; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
 #pragma warning restore 0649

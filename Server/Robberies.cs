@@ -153,8 +153,11 @@ public sealed class Robberies : BackgroundService
             if (row != null && IsHome(row.Account)) return No("Someone's home.");
             if (row != null && IsBeingRobbed(row.Account)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
-            if (_money.IsLockedOut(who.Id, lot)) return No("You died in there today. They'll be watching for you until tomorrow.");
-            if (row == null && _money.IsCleanedOut(who.Id, lot)) return No("You cleaned this place out. Give them until tomorrow.");
+            if (_money.ClosedTo(who.Id).Find(c => c.Lot == lot) is { } shut)
+            {
+                string until = shut.Left == 0 ? "until tomorrow" : $"{(shut.Left + 59) / 60} min";
+                return No(shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.");
+            }
             return Begin(who, row, lot, row?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true);
         }
     }

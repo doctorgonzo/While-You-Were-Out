@@ -25,8 +25,11 @@ namespace WhileYouWereOut.Play
             public int Number;
             public bool IsMine, CanRob, HasSign, Taped;
 
-            /// <summary>Why you can't rob it until tomorrow, or null. The server has the last word.</summary>
-            public string Closed;
+            /// <summary>Why you can't rob it for now, or null. The server has the last word.</summary>
+            public string Closed => _closed == null || _opensAt == 0 ? _closed
+                : Time.unscaledTime >= _opensAt ? null : $"{_closed}, try again in {Mathf.CeilToInt((_opensAt - Time.unscaledTime) / 60)} min";
+            string _closed;
+            float _opensAt; // or 0 for tomorrow
 
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
             public string Label => IsMine ? "Your house" : "Number " + Number;
@@ -52,7 +55,9 @@ namespace WhileYouWereOut.Play
             public Sprinklers Sprinklers;
             public bool SprinklersOn => Sprinklers;
 
-            public void Close(bool died) => Closed = died ? "you died in there today" : "you've cleaned it out today";
+            /// <summary>For this many seconds, or until tomorrow if it's 0.</summary>
+            public void Close(bool died, int seconds) => (_closed, _opensAt) =
+                ((died ? "you died in there" : "you've cleaned it out") + (seconds == 0 ? " today" : ""), seconds == 0 ? 0 : Time.unscaledTime + seconds);
 
             /// <summary>They've drawn the curtains, or moved something.</summary>
             public void Becomes(HouseLayout house, int look) => (House, Look, _casing) = (house, look, null);
@@ -123,7 +128,7 @@ namespace WhileYouWereOut.Play
                         : new Vector3(-street.HalfLength + (along + 1) * Plot - HouseLayout.Yard, 0, -Front),
                 };
                 lot.Look = lot.NewestLook = neighbor?.Look ?? (isMine ? plan?.MyLook ?? 0 : 0);
-                if (plan != null && System.Array.Find(plan.Closed, c => c.lot == i) is { } closed) lot.Close(closed.died);
+                if (plan != null && System.Array.Find(plan.Closed, c => c.lot == i) is { } closed) lot.Close(closed.died, closed.left);
                 if (isMine) street.Mine = lot;
                 street._lots.Add(lot);
                 street.Rebuild(lot);
@@ -299,30 +304,27 @@ namespace WhileYouWereOut.Play
             Put("neighborhood_watch_sign", new Vector3(-HalfLength + 1, top, -RoadHalf - 0.6f), 90, new Vector3(0.1f, 2.3f, 0.1f)); // watching the storage lot
 
             // By the storage lot, for anyone whose own phone's been stolen.
-            Payphone = new GameObject("Payphone").transform;
+            Payphone = new GameObject("Phone booth").transform;
             Payphone.SetParent(transform, false);
-            Payphone.SetLocalPositionAndRotation(new Vector3(-HalfLength - 2.5f, top, -RoadHalf - HouseView.SidewalkWidth - 0.3f), Quaternion.identity);
-            GameObject Part(string name, Vector3 at, Vector3 size, Color color, string kind = "Solid") => Play.Look.Box(name, Payphone, at, size, color, kind: kind);
-            var steel = new Color(0.32f, 0.33f, 0.36f);
-            var blue = new Color(0.1f, 0.2f, 0.45f);
-            if (!HouseView.Model("payphone_stand")) // until there's one
+            Payphone.SetLocalPositionAndRotation(new Vector3(-HalfLength - 2.5f, top, -RoadHalf - HouseView.SidewalkWidth - 0.7f), Quaternion.identity);
+            bool booth = HouseView.Model("phone_booth");
+            void Side(string name, Vector3 at, Vector3 size) =>
+                Play.Look.Box(name, Payphone, at, size, new Color(0.1f, 0.2f, 0.45f), Layers.Glass).GetComponent<Renderer>().enabled = !booth;
+            Side("Back", new Vector3(0, 1.25f, -0.55f), new Vector3(1.16f, 2.5f, 0.06f));
+            foreach (int side in new[] { -1, 1 }) Side("Side", new Vector3(side * 0.55f, 1.25f, 0), new Vector3(0.06f, 2.5f, 1.16f));
+            Side("Roof", new Vector3(0, 2.4f, 0), new Vector3(1.16f, 0.2f, 1.16f));
+            if (booth)
             {
-                Part("Post", new Vector3(0, 0.55f, -0.16f), new Vector3(0.14f, 1.1f, 0.14f), steel);
-                Part("Back", new Vector3(0, 1.5f, -0.13f), new Vector3(0.7f, 1.05f, 0.05f), steel);
-                foreach (int side in new[] { -1, 1 }) Part("Side", new Vector3(side * 0.35f, 1.5f, 0.08f), new Vector3(0.04f, 1.05f, 0.45f), blue);
-                Part("Hood", new Vector3(0, 2.05f, 0.08f), new Vector3(0.78f, 0.08f, 0.5f), blue);
-                Part("Light", new Vector3(0, 2, 0.16f), new Vector3(0.5f, 0.03f, 0.12f), new Color(1, 0.95f, 0.8f), "Glow");
+                var built = HouseView.AddModel(HouseView.Model("phone_booth"), Payphone, Vector3.zero, Color.gray);
+                // The door's propped open, for good.
+                if (built.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "phone_booth_door") is { } door)
+                    door.RotateAround(door.position, Vector3.up, 100);
             }
-            else HouseView.AddModel(HouseView.Model("payphone_stand"), Payphone, Vector3.zero, Color.gray);
+            else HouseView.AddModel(HouseView.Model("payphone"), Payphone, new Vector3(0, 1.45f, -0.5f), Color.gray);
             var lamp = new GameObject("Lamp").AddComponent<Light>();
             lamp.transform.SetParent(Payphone, false);
-            lamp.transform.localPosition = new Vector3(0, 1.95f, 0.3f);
-            (lamp.type, lamp.range, lamp.intensity, lamp.color, lamp.shadows) = (LightType.Point, 4, 1.6f, new Color(1, 0.95f, 0.8f), LightShadows.None);
-            var phone = new GameObject("Phone").transform;
-            phone.SetParent(Payphone, false);
-            phone.localPosition = new Vector3(0, 1.45f, -0.1f);
-            if (HouseView.Model("payphone")) HouseView.AddModel(HouseView.Model("payphone"), phone, Vector3.zero, Color.gray);
-            else Play.Look.Box("Case", phone, Vector3.forward * 0.1f, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f));
+            lamp.transform.localPosition = new Vector3(0, 2.1f, 0);
+            (lamp.type, lamp.range, lamp.intensity, lamp.color, lamp.shadows) = (LightType.Point, 4, 0.5f, new Color(1, 0.95f, 0.8f), LightShadows.None);
 
             // In the gap between two yards, away from the cars.
             Put("fire_hydrant", new Vector3(HalfLength - Plot + 2, top, RoadHalf + 0.5f), 180, new Vector3(0.35f, 0.75f, 0.35f));

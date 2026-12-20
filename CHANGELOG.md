@@ -3,6 +3,12 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.2: Open again in an hour
+
+- The payphone is a whole phone booth now, lit up at night.
+- The van has a paint job: Dave & Son, Plumbing and Heating.
+- Ready-made houses open again an hour after you rob them or die in them, instead of the next day, and say how long is left.
+
 ## 0.7.1: Looks the part
 
 - It rains, on some nights and the odd day, on everyone at once. Rain covers footsteps, outside most of all, so a wet night is a good one to

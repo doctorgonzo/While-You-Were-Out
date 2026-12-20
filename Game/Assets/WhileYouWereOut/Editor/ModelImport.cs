@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Editor
 {
     /// <summary>
     /// Every model in Assets/Models shares one set of materials, matched by the name the modeler gave
-    /// them: palette, palette_glass, screen, canvas and character. Dropping in new models, or replacing the whole
+    /// them: palette, palette_glass, screen, canvas, character and van_skin. Dropping in new models, or replacing the whole
     /// folder, needs no setup: they're hooked up and added to the game's model list as they arrive.
     /// </summary>
     [NoAutoStaticsCleanup]
@@ -20,7 +20,8 @@ namespace WhileYouWereOut.Editor
         public const string Folder = "Assets/Models/";
         const string Materials = "Assets/WhileYouWereOut/Materials/"; // not in Folder, which gets replaced
         static string PathOf(string material) => Materials + material + ".mat";
-        static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas", "character" };
+        static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas", "character", "van_skin" };
+        const string PlainVan = Folder + "props_outside/van_skins/van_skin_dave_and_son.png";
         public const string SkinFolder = Folder + "characters/skins/";
 
         void OnPreprocessTexture()
@@ -102,11 +103,13 @@ namespace WhileYouWereOut.Editor
             });
 
             Make("character", m => m.SetFloat("_Smoothness", 0.1f));
+            Make("van_skin", m => m.SetFloat("_Smoothness", 0.3f));
 
-            foreach (var name in new[] { "palette", "palette_glass", "character" })
+            foreach (var name in new[] { "palette", "palette_glass", "character", "van_skin" })
             {
                 // People are on a palette of their own, so that they can change clothes.
-                var picture = name == "character" ? AssetDatabase.LoadAssetAtPath<Texture2D>(SkinFolder + Skins.Burglar + ".png") : palette;
+                var picture = name == "character" ? AssetDatabase.LoadAssetAtPath<Texture2D>(SkinFolder + Skins.Burglar + ".png")
+                    : name == "van_skin" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PlainVan) : palette;
                 var material = AssetDatabase.LoadAssetAtPath<Material>(PathOf(name));
                 if (material.mainTexture == picture) continue;
                 material.mainTexture = picture;

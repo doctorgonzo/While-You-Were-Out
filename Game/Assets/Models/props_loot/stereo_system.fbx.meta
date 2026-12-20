@@ -29,6 +29,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: screen
     second: {fileID: 2100000, guid: 6c1d925eea5e6d742b5ef00be91f8180, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: van_skin
+    second: {fileID: 2100000, guid: 0958ce07193f2ca4496a06829d72c21f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

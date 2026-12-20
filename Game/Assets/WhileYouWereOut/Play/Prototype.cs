@@ -803,7 +803,7 @@ namespace WhileYouWereOut.Play
             var lot = _robbing;
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
-            if (_home != null && (BreakIn.Outcome == Outcome.Died || gotAway && lot.Neighbor == null && BreakIn.Stolen.Any())) lot.Close(!gotAway);
+            if (_home != null && (BreakIn.Outcome == Outcome.Died || gotAway && lot.Neighbor == null && BreakIn.Stolen.Any())) lot.Close(!gotAway, lot.Neighbor == null ? StandIns.ReopensAfter : 0);
             _robbing = null;
             StopFollowing();
             Destroy(Player.gameObject);

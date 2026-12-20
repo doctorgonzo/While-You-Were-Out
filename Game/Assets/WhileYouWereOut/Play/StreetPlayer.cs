@@ -591,7 +591,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var phone = _street.Payphone.position;
-            if (Vector3.ProjectOnPlane(here - phone, Vector3.up).magnitude < 1.5f && Vector3.Angle(Eyes.transform.forward, phone + Vector3.up * 1.45f - Eyes.transform.position) < 40)
+            if (Vector3.ProjectOnPlane(here - phone, Vector3.up).magnitude < 1.5f && Vector3.Angle(Eyes.transform.forward, phone + new Vector3(0, 1.4f, -0.4f) - Eyes.transform.position) < 40)
             {
                 Prompt = "Call the bank, or call in to work";
                 if (!input.Use) return;

@@ -37,7 +37,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     public sealed record Move(string? What, string? Id, int Amount);
     public sealed record Start(int Kind);
-    public sealed record Shut(int Lot, bool Died);
+    /// <summary>A house someone can't rob for now, and how many seconds that lasts. 0 is until tomorrow.</summary>
+    public sealed record Shut(int Lot, bool Died, int Left);
     public sealed record Finish(string[]? Answers);
 
     // Filled in by Houses, which knows.
@@ -270,7 +271,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>They died in there. The homeowner keeps their tools and collects the bounty, and they can't try this house again today.</summary>
+    /// <summary>They died in there. The homeowner keeps their tools and collects the bounty, and they can't try this house again for a while.</summary>
     public void Caught(long robber, long? owner, int lot, Dictionary<string, int> left)
     {
         lock (database.Changing)
@@ -282,7 +283,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             if (bounty > 0) w.Tell($"The homeowner collected the ${bounty:n0} on your head.");
             w.Bounty -= bounty;
             Save(robber, w);
-            database.Run("INSERT OR REPLACE INTO locked_out VALUES ($account, $lot, $day)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today));
+            database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at) VALUES ($account, $lot, $day, $at)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now));
             if (owner is not { } home || left.Count == 0 && bounty == 0) return;
             var theirs = Load(home);
             foreach (var tool in left) Toolbelt.Add(theirs.Purse.Bench, tool.Key, tool.Value);
@@ -292,9 +293,6 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             if (bounty > 0) Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }
     }
-
-    public bool IsLockedOut(long robber, int lot) => database.Run("SELECT COUNT(*) FROM locked_out WHERE account = $account AND lot = $lot AND day = $day",
-        c => (long)c.ExecuteScalar()!, ("$account", robber), ("$lot", lot), ("$day", Database.Today)) > 0;
 
     /// <summary>Stealing from real people puts a price on your head. It only goes up once a day for each house.</summary>
     public void RaiseBounty(long robber, int lot, int stolen)
@@ -310,14 +308,22 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>The houses this account can't rob until tomorrow: ours that they've stolen from, and any they died in.</summary>
-    public List<Shut> ClosedTo(long robber) => database.Run("SELECT lot, 1 FROM locked_out WHERE account = $account AND day = $day UNION ALL SELECT lot, 0 FROM cleaned_out WHERE account = $account AND day = $day AND lot NOT IN (SELECT lot FROM houses)", c =>
+    /// <summary>
+    /// The houses this account can't rob for now. Ours open again after a while, whether they were stolen from or died in.
+    /// Somebody's own house, if they died in it, is closed until tomorrow.
+    /// </summary>
+    public List<Shut> ClosedTo(long robber) => database.Run("""
+        SELECT lot, 1, at, 1 FROM locked_out WHERE account = $account AND at > $since AND lot NOT IN (SELECT lot FROM houses)
+        UNION ALL SELECT lot, 0, at, 1 FROM cleaned_out WHERE account = $account AND at > $since AND lot NOT IN (SELECT lot FROM houses)
+        UNION ALL SELECT lot, 1, at, 0 FROM locked_out WHERE account = $account AND day = $day AND lot IN (SELECT lot FROM houses)
+        ORDER BY 3 DESC
+        """, c =>
     {
         using var row = c.ExecuteReader();
         var found = new List<Shut>();
-        while (row.Read()) found.Add(new(row.GetInt32(0), row.GetInt32(1) == 1));
+        while (row.Read()) found.Add(new(row.GetInt32(0), row.GetInt32(1) == 1, row.GetInt32(3) == 0 ? 0 : (int)(row.GetInt64(2) + StandIns.ReopensAfter - Database.Now)));
         return found;
-    }, ("$account", robber), ("$day", Database.Today));
+    }, ("$account", robber), ("$day", Database.Today), ("$since", Database.Now - StandIns.ReopensAfter));
 
     /// <summary>Coming home takes the police tape down, and starts the count again. True if there was any.</summary>
     public bool TakeTapeDown(long who)
@@ -411,10 +417,10 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>True if this account has already robbed this house of ours today.</summary>
+    /// <summary>True if this account has already stolen from this house today.</summary>
     public bool IsCleanedOut(long robber, int lot) => database.Run("SELECT COUNT(*) FROM cleaned_out WHERE account = $account AND lot = $lot AND day = $day",
         c => (long)c.ExecuteScalar()!, ("$account", robber), ("$lot", lot), ("$day", Database.Today)) > 0;
 
-    public void CleanOut(long robber, int lot) => database.Run("INSERT OR REPLACE INTO cleaned_out VALUES ($account, $lot, $day)",
-        c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today));
+    public void CleanOut(long robber, int lot) => database.Run("INSERT OR REPLACE INTO cleaned_out (account, lot, day, at) VALUES ($account, $lot, $day, $at)",
+        c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now));
 }

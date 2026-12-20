@@ -8,6 +8,9 @@ namespace WhileYouWereOut.Rules
     /// <summary>Houses of ours, for the lots nobody has taken.</summary>
     public static class StandIns
     {
+        /// <summary>How long one of these stays closed to someone who robbed it, or died in it: a day in town, in seconds.</summary>
+        public const int ReopensAfter = 60 * 60;
+
         public static IReadOnlyList<Func<HouseLayout>> All => new Func<HouseLayout>[] { Bungalow, TwoStory, DemoHouse.Create, Ranch, Corner };
 
         /// <summary>Which of them is on a lot. The first five around your own are all different.</summary>
