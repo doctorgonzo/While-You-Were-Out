@@ -322,7 +322,7 @@ namespace WhileYouWereOut.Play
         /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is, with
         /// the street moved so that your house is in the middle.
         /// </summary>
-        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit)? walkedIn = null)
+        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null)
         {
             _goingHome = false;
             var van = Walker.Parked;
@@ -341,7 +341,8 @@ namespace WhileYouWereOut.Play
             View = mine.View;
             if (walkedIn is { } going)
             {
-                _backTo = null;
+                if (going.company != null) BreakIn.GoUndercover(going.company);
+                else _backTo = null;
                 View.OtherIsBurglar = true;
                 View.OtherSkin = Outfits.OnJob(going.outfit);
                 _visit = _home.Follow(BreakIn, going.state);
@@ -701,6 +702,28 @@ namespace WhileYouWereOut.Play
             GoOutside();
         }
 
+        /// <summary>Somebody's at the door, and they look all right. The house becomes a break-in with you already in it.</summary>
+        async void LetThemIn()
+        {
+            string company = _home.Caller;
+            (Vector3 at, float yaw) here = (Player.transform.position, Player.Yaw);
+            bool inside = _house.IsInside(here.at.ToRules());
+            try
+            {
+                var found = await _home.WalkIn(inside ? here : ((Vector3, float)?)null);
+                if (!this || !_atHome || Builder || _visit != null) return;
+                EndLiving();
+                if (inside) _backTo = here;
+                BeginLiving(found);
+                Sounds.PlayFlat("someone_outside");
+                Notify($"Somebody from the {company} company is here to {Undercover.Excuse(company)}.");
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                // They've gone again already, or the server has.
+            }
+        }
+
         async void SayHome(bool home)
         {
             _living.Asking = true;
@@ -710,6 +733,11 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 if (_home.Outside > _wereOutside && (Builder || _atHome)) Sounds.PlayFlat("someone_outside");
                 _wereOutside = _home.Outside;
+                if (home && burglar && _home.Caller != null && _atHome && !Builder && _visit == null && !_waitingEyes)
+                {
+                    LetThemIn();
+                    return;
+                }
                 // You lost touch for a while, and somebody took their chance.
                 if (home && !_waitingEyes && (Builder || _atHome) && (burglar || robbed || _home.Overtaken)) WanderOff();
             }
@@ -916,7 +944,7 @@ namespace WhileYouWereOut.Play
                 _askingToRob = true;
                 try
                 {
-                    var job = await _home.Rob(Street.NumberOf(lot));
+                    var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot);
                     if (!this || !walker || Walker != walker) return;
                     id = job.id;
                     lot.House = job.house;
@@ -927,11 +955,14 @@ namespace WhileYouWereOut.Play
                     _resident = job.resident;
                     _perSide = job.perSide;
                     lot.Job.Disarmed = job.disarmed;
+                    if (job.company != null) lot.Job.GoUndercover(job.company);
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
                     if (!this || !walker || Walker != walker) return;
                     Notify(Explain(e));
+                    // It stays up as long as they're parked there, so they can think about it.
+                    walker.Knocking = e is Online.Refused && e.Message == Undercover.SomeonesHome && _home.Purse.HasDisguise ? lot : null;
                     walker.NeverMind();
                     return;
                 }
@@ -1096,7 +1127,7 @@ namespace WhileYouWereOut.Play
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
-            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
+            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             if (Controls != null) Player.Controls = Controls;
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
@@ -1396,6 +1427,7 @@ namespace WhileYouWereOut.Play
             eyes.fieldOfView = Mathf.Lerp(eyes.fieldOfView, wide, part);
         }
 
+        bool _wasMade;
         EntityState _seenDog;
         BreakIn _dogOf;
         BreakIn.DogMind _dogThought;
@@ -1453,7 +1485,8 @@ namespace WhileYouWereOut.Play
             _shoving -= Time.deltaTime;
             string doing = _shoving > 0 ? "shove" : !BreakIn.Grabbed ? null : BreakIn.Visiting ? "held" : "grab_hold";
             View.ShowOther(BreakIn.OtherId, seen || dead ? _seenOther : new EntityState { State = (int)RobberFlags.Absent }, Time.deltaTime, doing);
-            if (BreakIn.Spotted && !_wasSpotted) _spottedFor = 3;
+            if (BreakIn.Spotted && !_wasSpotted || BreakIn.WasMade && !_wasMade) _spottedFor = 3;
+            _wasMade = BreakIn.WasMade;
             _wasSpotted = BreakIn.Spotted;
             _spottedFor -= Time.deltaTime;
         }
@@ -1796,6 +1829,7 @@ namespace WhileYouWereOut.Play
             }
             DrawBreath(w);
             if (OnPhone) return;
+            if (_visit != null && _spottedFor > 0 && BreakIn.WasMade && !BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "They're robbing you! Grab them", 22, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (_visit != null && BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "You've got them", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             var said = Gui.Ink;
@@ -1839,8 +1873,8 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Proving)
             {
                 bool hidden = BreakIn.IsHidden;
-                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.Grabbed ? "They've got you" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
-                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
+                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
+                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
             }
             if (_album && _album.Open)
             {

@@ -20,16 +20,21 @@ namespace WhileYouWereOut.Rules
         (float, float?) _toldOwnerAlarm;
         (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
         float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
-        bool _dropped, _ownerHeld, _ownerDown;
+        bool _dropped, _ownerHeld, _ownerDown, _toldMade, _ownerMade;
         int _toldBites;
         BreakIn.DogMind _toldMind;
         bool _toldLooseSleeps;
 
-        /// <summary>The owner comes in by the front door. Returns everything their game needs to know.</summary>
-        public string WalkIn()
+        /// <summary>
+        /// The owner comes in by the front door, or they were in there all along and it's the burglar who came in. Returns
+        /// everything their game needs to know.
+        /// </summary>
+        public string WalkIn(Vector3? at = null, float yaw = 0)
         {
             Job.House.TryGetFrontDoor(out var door, out var outward);
-            Job.OtherArrives(door.Center + outward * 1.2f, MathF.Atan2(-outward.X, -outward.Z) * 180 / MathF.PI);
+            if (at is { } here && Job.House.IsInside(here) && Math.Abs(_solids.Support(here + Vector3.UnitY * 0.1f) - here.Y) < 0.3f) Job.OtherArrives(here, yaw);
+            else Job.OtherArrives(door.Center + outward * 1.2f, MathF.Atan2(-outward.X, -outward.Z) * 180 / MathF.PI);
+            _ownerMade = !Job.Undercover;
             _toldOwner = new EntityState?[Job.States.Length];
             _toldOwnerAlarm = (-1, null);
             (_ownerTime, _ownerStride, _ownerAir, _ownerGround, _ownerHeld, _ownerDown) = (SavedTime, Slack, 0, 0, false, false);
@@ -153,6 +158,11 @@ namespace WhileYouWereOut.Rules
             else reply.Append("nobody\n");
             if (Job.Grabbed != _ownerHeld) reply.Append("hold ").Append((_ownerHeld = Job.Grabbed) ? 1 : 0).Append('\n');
             if (Job.IsOtherDown != _ownerDown && (_ownerDown = Job.IsOtherDown)) reply.Append(FormattableString.Invariant($"down {Job.DownSeconds:0.##}\n"));
+            if (Job.WasMade && !_ownerMade)
+            {
+                _ownerMade = true;
+                reply.Append("made\n");
+            }
             if (Job.Over) reply.Append("over ").Append(Job.Outcome).Append('\n');
             return reply.ToString();
         }
@@ -162,6 +172,11 @@ namespace WhileYouWereOut.Rules
         {
             if (_dropped) reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
             _dropped = false;
+            if (Job.WasMade && !_toldMade)
+            {
+                _toldMade = true;
+                reply.Append("made\n");
+            }
             if (Job.TimesBitten != _toldBites)
             {
                 _toldBites = Job.TimesBitten;

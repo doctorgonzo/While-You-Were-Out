@@ -116,6 +116,9 @@ public sealed class Walkers(Accounts accounts)
                 if (person.At is { How: not AtHome } at) person.At = at with { How = Indoors };
     }
 
+    /// <summary>Walking around in their own house, and not building or asleep in front of the TV.</summary>
+    public bool IsUpAndAbout(long account) => _people.TryGetValue(account, out var p) && p.At is { How: AtHome } && DateTime.UtcNow - p.Heard < GoneAfter;
+
     /// <summary>At the storage lot, or inside a unit there.</summary>
     public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How != Driving && StorageLot.Contains(at.X);
 

@@ -154,7 +154,7 @@ My pick comes first. None of these is settled until you say so.
 
 **Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
-There are no guns. Robberies can't start while the owner's home, but the owner can walk in on one, and there's no calling the police yourself (0.6). Guard dogs are in (0.7.7). The traps and tools are in
+There are no guns. Robberies can't start while the owner's home, unless the burglar gets let in wearing a utility uniform (0.7.8), but the owner can walk in on one, and there's no calling the police yourself (0.6). Guard dogs are in (0.7.7). The traps and tools are in
 [the list](traps-draft.md) (0.5). The police clock starts when the alarm trips, and cutting the power in time stops it. Getting busted
 costs your belt, your loot and a fine. Photos taken from outside buy more time. Drones are a luxury: they cost a lot, and not everyone has one (0.6).
 

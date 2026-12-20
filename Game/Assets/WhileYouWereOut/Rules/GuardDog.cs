@@ -112,6 +112,11 @@ namespace WhileYouWereOut.Rules
         {
             _dogNoise = Math.Max(_dogNoise - 40 * dt, Loudness(speed, MyFlags));
             if (IsSwingingCrowbar) DogHears(Clank);
+            if (Undercover && !LooksBad)
+            {
+                (_dogSees, _dogHears, _dogNoise) = (false, false, 0); // its owner let them in, so they must be all right
+                return;
+            }
             if (Time < _dogLooksAt && _dogLooksAt < Time + 1) return;
             _dogLooksAt = Time + 0.1f;
             var dog = States[DogId];

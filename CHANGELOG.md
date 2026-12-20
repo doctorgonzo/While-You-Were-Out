@@ -3,6 +3,18 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.8: Here to read the meter
+
+- Rob somebody while they're home. The fence sells utility uniforms for $1,000, with an afternoon of training on how to talk to people. Pull up
+  to a house where somebody's home, and you can knock in uniform.
+- They let you in, and the alarm's off. They know somebody from the gas, electric or cable company is in the house, and they can't lay a hand on you.
+  Their dog leaves you alone too.
+- Don't let them see you take anything, swing a crowbar, smash a window or carry out the TV. If they do, your cover's blown, and they can
+  grab you like any other burglar. Shoving them gives you away as well.
+- Once you've been caught in a uniform, it's no good any more. Get away clean and you can use it again.
+- It only works between 8 AM and 6 PM, and only if they're walking around at home. Nobody comes to the door if they're out or busy building.
+- If somebody turns up at your door from the gas company, they might really be from the gas company. Keep an eye on them.
+
 ## 0.7.7: Your name over the door
 
 - Police are on patrol, on foot and in cars, and some of the cars aren't marked. If one sees you swinging a crowbar, climbing in a window,

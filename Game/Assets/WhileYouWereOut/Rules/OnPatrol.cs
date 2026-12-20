@@ -96,6 +96,7 @@ namespace WhileYouWereOut.Rules
                 var feet = States[0].Position;
                 if (HasBothHandsFull || (MyFlags & RobberFlags.Swinging) != 0) return true;
                 if ((MyFlags & RobberFlags.Airborne) != 0 && (MyFlags & RobberFlags.Crouched) != 0) return true; // halfway in a window
+                if (Undercover && House.IsInside(feet)) return false; // somebody let them in
                 if (House.IsInside(feet)) return !HasClerk || ClerkKnows || House.Business.IsForStaff(feet); // an open shop's just somebody shopping
                 if ((MyFlags & RobberFlags.Picks) != 0 && Doors.Any(d => Flat(d.Center - feet).Length() < AtWork)) return true;
                 return (MyFlags & RobberFlags.Saw) != 0 && Walls.Any(w => Flat(w.Center - feet).Length() < AtWork);

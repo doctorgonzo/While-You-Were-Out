@@ -19,7 +19,8 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.5 | Somebody at the counter | Out |
 | 0.7.6 | The tape room | Out |
 | 0.7.7 | Your name over the door | Out |
-| 0.7.8 | The shop window | Decision 4, and good tapes |
+| 0.7.8 | Here to read the meter | Out |
+| 0.7.9 | The shop window | Decision 4, and good tapes |
 
 ## 0.6
 
@@ -189,7 +190,11 @@ the eight houses a street needs before it grows. One bought and one opened is th
 Police patrol the street, and bust anyone they see at it. Kids play out on the sidewalk by day. Houses and shops can have a dog, and
 some of the cops do too.
 
-### 0.7.8: The shop window
+### 0.7.8: Here to read the meter
+
+Get let into a house while the owner's home, in a uniform bought from the fence. They can't touch you until they see you steal something.
+
+### 0.7.9: The shop window
 
 1. **The store page:** name, short pitch, six screenshots, and a capsule picture.
 2. **A trailer** of about a minute, made from real tapes.
@@ -210,6 +215,6 @@ My pick is in bold. None of it is settled until you say so.
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
 | 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
-| 4 | 0.7.8 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
+| 4 | 0.7.9 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
 | 5 (decided: no) | 0.7.6 | Can a posted tape give away somebody's house? | A saved tape never says whose house it is: no name, no address, no house number, and nothing else that points to the owner |
-| 6 | 0.7.8 | Is there an official server too? | **Both ours and other people's**, or only people's own |
+| 6 | 0.7.9 | Is there an official server too? | **Both ours and other people's**, or only people's own |

@@ -582,6 +582,7 @@ namespace WhileYouWereOut.Rules
             RunAppliances();
             RunOther(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
             RunClerk(dt);
+            RunCover(dt);
             RunPatrols(dt);
             if (!Over) RunDog(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
             if (!Over) RunLooseDog(dt);

@@ -384,6 +384,9 @@ namespace WhileYouWereOut.Play
         /// <summary>It can't be done after all, so carry on.</summary>
         public void NeverMind() => Wants = Wish.None;
 
+        /// <summary>Somebody's home here, and there's a uniform in the van.</summary>
+        public Neighborhood.Lot Knocking;
+
         void Update()
         {
             if (Wants != Wish.None || Watching) return;
@@ -777,7 +780,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
-            OtherPrompt = "Rob " + (Nearby.House.Business?.Name ?? "number " + Nearby.Number);
+            if (Nearby != Knocking) Knocking = null;
+            OtherPrompt = Knocking != null ? "Knock, in uniform" : "Rob " + (Nearby.House.Business?.Name ?? "number " + Nearby.Number);
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
             Target = Nearby;

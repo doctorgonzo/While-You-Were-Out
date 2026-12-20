@@ -63,7 +63,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, bought FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
@@ -74,8 +74,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             Toolbelt.Read(row.GetString(11), w.Purse.Bench);
             Toolbelt.Read(row.GetString(12), w.Purse.Belt);
             (w.Bounty, w.HitWorth, w.HitLost, w.HitAt, w.TapedUntil) = (row.GetInt32(13), row.GetInt32(14), row.GetInt32(15), row.GetInt64(16), row.GetInt64(17));
-            w.Purse.HasDrone = row.GetBoolean(18);
-            w.Purse.ReadBought(row.GetString(19));
+            (w.Purse.HasDrone, w.Purse.HasDisguise) = (row.GetBoolean(18), row.GetBoolean(19));
+            w.Purse.ReadBought(row.GetString(20));
             return w;
         }, ("$account", who));
         if (found == null)
@@ -93,18 +93,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     public void Save(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, bought)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $bought)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
         ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()),
         ("$bench", Toolbelt.Write(w.Purse.Bench)), ("$belt", Toolbelt.Write(w.Purse.Belt)),
-        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone), ("$bought", w.Purse.WriteBought()));
+        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone), ("$disguise", w.Purse.HasDisguise), ("$bought", w.Purse.WriteBought()));
 
     /// <summary>What the game gets to see of it.</summary>
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
@@ -194,6 +194,13 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     purse.Pay(Shop.DronePrice);
                     purse.HasDrone = true;
                     break;
+                case "disguise":
+                    if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy things by phone: the one in your storage unit, or one on your own wall.");
+                    if (purse.HasDisguise) return Results.BadRequest("You've already got one.");
+                    if (purse.Cash < Shop.DisguisePrice) return Results.BadRequest("You can't afford that.");
+                    purse.Pay(Shop.DisguisePrice);
+                    purse.HasDisguise = true;
+                    break;
                 case "pack":
                 case "unpack":
                     if (!IsAtStorage(who.Id) || IsOnJob(who.Id)) return Results.BadRequest("You pack for a job at the bench in your storage unit.");
@@ -202,7 +209,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What == "drone" ? "bought one" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" ? "bought one" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }
@@ -251,6 +258,25 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public bool HasDrone(long who)
     {
         lock (database.Changing) return Load(who).Purse.HasDrone;
+    }
+
+    public bool HasDisguise(long who)
+    {
+        lock (database.Changing) return Load(who).Purse.HasDisguise;
+    }
+
+    /// <summary>Somebody's seen through it, so nobody's going to fall for it again.</summary>
+    public void LoseDisguise(long robber, string name)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(robber);
+            if (!w.Purse.HasDisguise) return;
+            w.Purse.HasDisguise = false;
+            w.Tell("Everybody's heard about you and that uniform. You'll need a new one.");
+            Save(robber, w);
+            Terminal.Say("CASH", $"{name}'s uniform is no good any more");
+        }
     }
 
     /// <summary>What they've packed for a job.</summary>

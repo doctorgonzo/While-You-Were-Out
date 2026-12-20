@@ -14,6 +14,10 @@ namespace WhileYouWereOut.Rules
         public const int OwnHospital = 25; // for getting caught in your own traps
         public const int DronePrice = 7500; // one is all anybody needs, and it never wears out
         public const string Drone = "drone";
+
+        /// <summary>Uniforms, a clipboard, and an afternoon of how to talk to people. It's no use to anybody once they've been caught in it.</summary>
+        public const int DisguisePrice = 1000;
+        public const string Disguise = "hard_hat"; // the picture of it
         public const int DebtInterestPercent = 10, MostDebt = 1000; // a day, and where it stops growing
         public const int BankFeePercent = 10; // for paying in. Taking out is free
         public const int BountyPercent = 20, MostBounty = 2000; // of what's stolen from real people, for whoever stops the burglar
@@ -136,7 +140,7 @@ namespace WhileYouWereOut.Rules
     public sealed class Purse
     {
         public int Vault, Bank, Debt;
-        public bool HasDrone;
+        public bool HasDrone, HasDisguise;
         public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
 
         /// <summary>How many of the valuables in the house were paid for. The rest are somebody else's, so they can't be handed back for the full price.</summary>

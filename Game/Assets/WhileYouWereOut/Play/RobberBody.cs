@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Play
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
-        bool _dead, _sitting, _burglar;
+        bool _dead, _sitting, _burglar, _uniform;
 
         public string Skin { get; private set; }
 
@@ -66,6 +66,7 @@ namespace WhileYouWereOut.Play
         {
             Skin = skin;
             _burglar = skin.Contains("burglar");
+            _uniform = skin.Contains("_worker");
             _police = skin.Contains("_police_") || skin.Contains("_detective_");
             Size = Skins.IsKid(skin) ? 0.64f : 1;
             var model = Skins.Body(skin);
@@ -453,7 +454,7 @@ namespace WhileYouWereOut.Play
                 tool.Value.SetActive(held);
                 other |= held;
             }
-            if (_crowbar) _crowbar.SetActive(free && !other);
+            if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? Toolbelt.All.First(t => (flags & t.Flag) != 0).Id : Toolbelt.Crowbar);
 
             if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time / Size, position.y), out var pose)) return;

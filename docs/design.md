@@ -157,7 +157,7 @@ tile of pit or electric floor is then a test of nerve, and two tiles in a row is
 needs a tool. Landing could make noise, so jumping has a cost.
 
 ### 7. What can you do when you come home mid-robbery?
-You walk in on them. Robberies can't start while you're home, but one that's going doesn't stop because you came back. Nothing tells you
+You walk in on them. Robberies can't start while you're home, unless you let the burglar in yourself because they're dressed as the gas company, but one that's going doesn't stop because you came back. Nothing tells you
 there's somebody in there. Calling the police yourself was considered, and the answer is no, at least for now.
 
 Decided and built:

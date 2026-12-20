@@ -106,6 +106,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Something nobody does in a shop. If it wasn't seen it might still be heard, this many meters off.</summary>
         void Crime(float heard)
         {
+            _crimeAt = Time;
             PatrolsHear(heard);
             DogHears(heard);
             if (!HasClerk || ClerkKnows || Over || IsOtherDown) return;

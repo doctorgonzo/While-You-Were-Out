@@ -22,6 +22,19 @@ namespace WhileYouWereOut.Rules
             "male_burglar", "female_burglar", "male_burglar_red", "female_burglar_purple", "male_burglar_camo", "female_burglar_grey",
         };
 
+        /// <summary>Who somebody can say they're from, for a burglar whose victim is home. These can't be picked. They're put on for the job.</summary>
+        public static readonly string[] Companies = { "gas", "electric", "cable" };
+
+        /// <summary>The company's uniform, on whichever body they have.</summary>
+        public static string Uniform(string? job, string company) => (OnJob(job).StartsWith("female_", StringComparison.Ordinal) ? "female_" : "male_") + company + "_worker";
+
+        static bool IsUniform(string? outfit)
+        {
+            foreach (string company in Companies)
+                if (outfit == "male_" + company + "_worker" || outfit == "female_" + company + "_worker") return true;
+            return false;
+        }
+
         /// <summary>The colors a mohawk comes in. Without one, it's whatever hair comes with the outfit.</summary>
         public static readonly string[] Mohawks = { "mohawk_green", "mohawk_pink", "mohawk_red", "mohawk_blue", "mohawk_yellow", "mohawk_black" };
 
@@ -60,6 +73,6 @@ namespace WhileYouWereOut.Rules
         /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
         public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) is { } shop ? shop.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
 
-        public static string OnJob(string? picked) => Has(Job, picked) ? picked! : Job[0];
+        public static string OnJob(string? picked) => Has(Job, picked) || IsUniform(picked) ? picked! : Job[0];
     }
 }

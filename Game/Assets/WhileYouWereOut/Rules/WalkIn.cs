@@ -130,7 +130,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>The owner gets hold of the burglar, and everything the burglar's carrying ends up on the floor.</summary>
         public bool OtherGrabs()
         {
-            if (Over || !OtherIn || IsOtherDown || Grabbed || !Spotted || !AreClose(GrabReach + 0.4f)) return false;
+            if (Over || !OtherIn || IsOtherDown || Grabbed || Undercover || !Spotted || !AreClose(GrabReach + 0.4f)) return false;
             _grabbedAt = Time;
             var (feet, yaw) = (States[0].Position, States[0].Yaw);
             if (Held >= 0) Spill(Held, HouseLayout.Facing(yaw) * 0.8f, feet);
@@ -160,6 +160,7 @@ namespace WhileYouWereOut.Rules
             (_shovedAt, _grabbedAt) = (Time, -1);
             _otherDownUntil = Time + DownSeconds;
             States[OtherId].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            BlowCover();
             Spotted = true; // it's a hard thing to miss
             if (HasClerk) ClerkCatchesOn("Somebody shoved the clerk");
             Did?.Invoke("shove");
@@ -323,7 +324,7 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool CanGrab => Visiting && !Over && !IsDown && !Grabbed && OtherIn && OtherSeen && (OtherFlags & RobberFlags.Dead) == 0 && AreClose(GrabReach);
+        public bool CanGrab => Visiting && !Undercover && !Over && !IsDown && !Grabbed && OtherIn && OtherSeen && (OtherFlags & RobberFlags.Dead) == 0 && AreClose(GrabReach);
 
         /// <summary>The server decides whether that worked.</summary>
         public bool TryGrab()

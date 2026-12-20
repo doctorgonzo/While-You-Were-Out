@@ -154,6 +154,7 @@ namespace WhileYouWereOut.Play
                     case "down": Job.HearDown(Number(1)); break;
                     case "bill": Bill = Whole(1); break;
                     case "over": Over = true; break;
+                    case "made": Job.HearMade(); break;
                     case "back":
                         var me = StateText.Read(words, 1);
                         Job.CorrectRobber(me, -1);

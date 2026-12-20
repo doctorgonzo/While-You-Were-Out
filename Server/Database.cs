@@ -68,8 +68,8 @@ public sealed class Database
         if (Run("SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = 'bought'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE money ADD COLUMN bought TEXT NOT NULL DEFAULT '?'", c => c.ExecuteNonQuery());
 
-        // Whether they own a drone, the price on a burglar's head, and how a house's last bad night is going: what it was worth before, what's gone, and since when.
-        foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone" })
+        // Whether they own a drone and a uniform, the price on a burglar's head, and how a house's last bad night is going: what it was worth before, what's gone, and since when.
+        foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone", "disguise" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE money ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
         // Who's on which card at whose house, and what each break-in gave away. A card of 0 is nobody knows, and -1 hasn't been worked out yet.
