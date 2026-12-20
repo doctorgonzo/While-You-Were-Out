@@ -146,6 +146,9 @@ namespace WhileYouWereOut.Rules
                     return Job.TrySaw(index);
                 case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= BreakIn.PickTime * 0.9f && Job.TryPick(index);
                 case "wedge": return CanTouch(EntityKind.Door, index) && Job.TryWedge(index);
+                case "steak":
+                    var plate = new Vector3(Number(1), Number(2), Number(3));
+                    return Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[0].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate);
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
                 case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
@@ -193,7 +196,7 @@ namespace WhileYouWereOut.Rules
             if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
 
             // Running speed, with a little saved up for bumps in the connection.
-            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
+            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown && !Job.JustBitten || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
             if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
             _stride -= far;

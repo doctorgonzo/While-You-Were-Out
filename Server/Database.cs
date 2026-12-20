@@ -40,7 +40,7 @@ public sealed class Database
                 UPDATE accounts SET unnamed = 1 WHERE provider = 'google' AND name GLOB 'Neighbor [0-9][0-9][0-9][0-9]';
                 """, c => c.ExecuteNonQuery());
         // What they wear, or empty until they pick.
-        foreach (string column in new[] { "home_outfit", "job_outfit" })
+        foreach (string column in new[] { "home_outfit", "job_outfit", "van" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE accounts ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // Whether the alarm panel was left on home.
@@ -108,6 +108,19 @@ public sealed class Database
                 lot INTEGER PRIMARY KEY, account INTEGER NOT NULL UNIQUE REFERENCES accounts (id) ON DELETE CASCADE, house TEXT NOT NULL, live TEXT NOT NULL,
                 takings REAL NOT NULL DEFAULT 0, counted INTEGER NOT NULL);
             """, c => c.ExecuteNonQuery());
+        // Then people could open their own as well as buying one. Kind is what sort it is, or nothing if it's the one the bank had on that lot.
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('shops') WHERE name = 'kind'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("""
+                BEGIN;
+                ALTER TABLE shops RENAME TO shops_before;
+                CREATE TABLE shops (
+                    lot INTEGER PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, house TEXT NOT NULL, live TEXT,
+                    takings REAL NOT NULL DEFAULT 0, counted INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT '', robbed INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO shops (lot, account, house, live, takings, counted) SELECT lot, account, house, live, takings, counted FROM shops_before;
+                DROP TABLE shops_before;
+                CREATE UNIQUE INDEX shops_each ON shops (account, kind = '');
+                COMMIT;
+                """, c => c.ExecuteNonQuery());
     }
 
     /// <summary>

@@ -16,9 +16,9 @@ namespace WhileYouWereOut.Rules
         const int ToShops = 85;
 
         /// <summary>Seconds from the alarm going off until they're there, on average.</summary>
-        public static int Average(int lot) => Business.On(lot) != null ? ToShops : Averages[lot / LotsPerPart % Averages.Length];
+        public static int Average(int lot, bool shop = false) => shop || Business.On(lot) != null ? ToShops : Averages[lot / LotsPerPart % Averages.Length];
 
         /// <summary>For one break-in. Chance is from 0 to 1.</summary>
-        public static float Response(int lot, double chance) => Average(lot) * (0.9f + 0.2f * (float)chance);
+        public static float Response(int lot, double chance, bool shop = false) => Average(lot, shop) * (0.9f + 0.2f * (float)chance);
     }
 }

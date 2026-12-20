@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -64,10 +65,13 @@ namespace WhileYouWereOut.Editor
             models.All = ModelImport.SetUp();
             models.Art = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => p.Contains("/art/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
-            models.Skins = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.SkinFolder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
+            models.Skins = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.SkinFolder.TrimEnd('/'), ModelImport.Folder + "props_outside/van_skins" }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => !p.Contains("template")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
-            models.BurglarClips = AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/burglar.fbx")
-                .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name).ToList();
+            static IEnumerable<AnimationClip> Clips(string model) => AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/" + model + ".fbx")
+                .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name);
+            models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).ToList();
+            models.KidClips = Clips("kid_boy").ToList();
+            models.DogClips = new[] { "dog_lab", "dog_terrier", "k9_shepherd" }.SelectMany(Clips).ToList();
             EditorUtility.SetDirty(models);
             AssetDatabase.SaveAssetIfDirty(models);
 

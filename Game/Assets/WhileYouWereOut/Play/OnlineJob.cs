@@ -203,6 +203,16 @@ namespace WhileYouWereOut.Play
                     case "their":
                         Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));
                         break;
+                    case "dog":
+                        float Part(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
+                        Job.HearDog((BreakIn.DogMind)Number(1), StateText.Read(words, 5), new System.Numerics.Vector3(Part(2), Part(3), Part(4)));
+                        break;
+                    case "bit":
+                        Job.HearBite();
+                        break;
+                    case "loose":
+                        Job.HearLooseDog(Number(1), StateText.Read(words, 2));
+                        break;
                     case "owner":
                         Job.HearOther(words.Length > 2 ? StateText.Read(words, 2) : (EntityState?)null, words[1] == "seen");
                         break;

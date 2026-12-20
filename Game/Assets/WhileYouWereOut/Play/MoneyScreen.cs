@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Play
         void OnDestroy() => Listen(false);
 
         /// <summary>Does something with the server, one thing at a time, and says what went wrong if anything did.</summary>
-        async void Ask(Func<System.Threading.Tasks.Task> what, string then = "", string sound = null)
+        async void Ask(Func<System.Threading.Tasks.Task> what, string then = "", string sound = null, Func<string> after = null)
         {
             if (_busy) return;
             _busy = true;
@@ -66,7 +66,7 @@ namespace WhileYouWereOut.Play
                 await what();
                 if (!this) return;
                 if (sound != null) Sounds.PlayFlat(sound);
-                _message = string.IsNullOrEmpty(_home.News) ? then : _home.News;
+                _message = string.IsNullOrEmpty(_home.News) ? after?.Invoke() ?? then : _home.News;
                 _bad = false;
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
@@ -215,7 +215,12 @@ namespace WhileYouWereOut.Play
             {
                 int lot = _home.ShopsForSale[i];
                 var shop = Business.On(lot);
-                Add(x + 1010, ShopRow + i * 30, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price);
+                Add(x + 1030, ShopRow + i * ShopApart, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price);
+            }
+            for (int i = 0; i < Business.ToOpen.Count && _home.Opened < 0; i++)
+            {
+                var kind = Business.ToOpen[i];
+                Add(x + 1030, OpenRow + i * ShopApart, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at number {Neighborhood.AddressOf(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
             }
         }
 
@@ -286,28 +291,27 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        const int ShopsShown = 3;
-        const float ShopRow = 572;
+        const int ShopsShown = 2;
+        const float ShopRow = 556, ShopApart = 27;
+        float OpenRow => ShopRow + ShopApart * (_home.MyShop >= 0 ? 1 : Mathf.Min(ShopsShown, _home.ShopsForSale.Length)) + 6;
 
-        /// <summary>The shop you own, or the ones you could.</summary>
+        /// <summary>The shop you bought and the one you opened, or the ones you could.</summary>
         void DrawShops(float x)
         {
-            if (_home.MyShop >= 0)
+            Gui.Text(new Rect(x, 518, 340, 34), "Shops", 24, Gui.Accent, bold: true);
+            void Row(float y, string what, Color color) => Gui.Text(new Rect(x, y, 340, 24), what, 15, color, TextAnchor.MiddleLeft);
+            void Mine(float y, Business shop, int takings) =>
+                Row(y, takings >= shop.MostTakings ? $"{shop.Name}: ${takings:n0} there, and it's full" : $"{shop.Name}: ${takings:n0} there, ${shop.PerDay:n0} a day", takings >= shop.MostTakings ? Gui.Bad : Gui.Ink);
+            if (_home.MyShop >= 0) Mine(ShopRow, Business.On(_home.MyShop), _home.Takings);
+            else for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
             {
-                var mine = Business.On(_home.MyShop);
-                Gui.Text(new Rect(x, 528, 340, 34), mine.Name, 24, Gui.Accent, bold: true);
-                Gui.Text(new Rect(x, ShopRow, 340, 26), $"${_home.Takings:n0} there now", 18, Gui.Ink, bold: true);
-                Gui.Text(new Rect(x, ShopRow + 28, 340, 22), _home.Takings >= mine.MostTakings ? "There's no room for any more. Go and get it" : $"${mine.PerDay:n0} a day, until you go and get it", 14, _home.Takings >= mine.MostTakings ? Gui.Bad : Gui.Dim);
-                return;
+                var shop = Business.On(_home.ShopsForSale[i]);
+                Row(ShopRow + i * ShopApart, $"Buy {shop.Name}, ${shop.PerDay:n0} a day", Gui.Ink);
             }
-            if (_home.ShopsForSale.Length == 0) return;
-            Gui.Text(new Rect(x, 528, 340, 34), "Buy a shop", 24, Gui.Accent, bold: true);
-            for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
-            {
-                int lot = _home.ShopsForSale[i];
-                var shop = Business.On(lot);
-                Gui.Text(new Rect(x, ShopRow + i * 30, 210, 26), $"{shop.Name}, ${shop.PerDay:n0} a day", 15, Gui.Ink, TextAnchor.MiddleLeft);
-            }
+            if (_home.Opened >= 0 && _home.OpenedIsOpen) Mine(OpenRow, _home.OpenedKind, _home.OpenedTakings);
+            else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at number {Neighborhood.AddressOf(_home.Opened)}", Gui.Ink);
+            else for (int i = 0; i < Business.ToOpen.Count; i++)
+                Row(OpenRow + i * ShopApart, $"Build a {Business.ToOpen[i].Name}, ${Business.ToOpen[i].PerDay:n0} a day", Gui.Ink);
         }
 
         void DrawWork(float w)

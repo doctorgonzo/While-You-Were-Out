@@ -21,6 +21,9 @@ namespace WhileYouWereOut.Rules
         (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
         float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
         bool _dropped, _ownerHeld, _ownerDown;
+        int _toldBites;
+        BreakIn.DogMind _toldMind;
+        bool _toldLooseSleeps;
 
         /// <summary>The owner comes in by the front door. Returns everything their game needs to know.</summary>
         public string WalkIn()
@@ -159,6 +162,24 @@ namespace WhileYouWereOut.Rules
         {
             if (_dropped) reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
             _dropped = false;
+            if (Job.TimesBitten != _toldBites)
+            {
+                _toldBites = Job.TimesBitten;
+                reply.Append("bit\n");
+                for (int i = 0; i < Job.House.Loot.Count; i++)
+                    if (!IsSecret(EntityKind.Loot, i)) reply.Append("is ").Append((int)EntityKind.Loot).Append(' ').Append(i).Append(' ').Append(StateText.Write(Job.States[Job.Id(EntityKind.Loot, i)])).Append('\n');
+            }
+            if (Job.HasDog && !Job.Proving && (Job.DogThinks != BreakIn.DogMind.Round || _toldMind != BreakIn.DogMind.Round))
+            {
+                _toldMind = Job.DogThinks;
+                var goal = Job.DogGoal;
+                reply.Append(FormattableString.Invariant($"dog {(int)Job.DogThinks} {goal.X:0.##} {goal.Y:0.##} {goal.Z:0.##} ")).Append(StateText.Write(Job.Dog)).Append('\n');
+            }
+            if (Job.LetGoBy is { } cop && !_toldLooseSleeps)
+            {
+                _toldLooseSleeps = Job.LooseDogSleeps;
+                reply.Append("loose ").Append(cop.Id).Append(' ').Append(StateText.Write(Job.LooseDog)).Append('\n');
+            }
             foreach (int id in _ownersDoing)
             {
                 var info = Job.Entities[id];

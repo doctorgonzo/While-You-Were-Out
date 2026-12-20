@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    public enum PatrolKind { OnFoot, Car, Unmarked }
+
+    /// <summary>One police officer on the street, as they are at some moment. X is from the west end, and Z is how far north of the middle of the road.</summary>
+    public struct Officer
+    {
+        /// <summary>The same for everyone who sees them.</summary>
+        public int Id;
+        public PatrolKind Kind;
+        public float X, Z, Yaw, Speed;
+        public string Doing, Skin;
+
+        /// <summary>There's a shepherd walking next to them.</summary>
+        public bool HasDog;
+
+        /// <summary>They've heard something, and they're looking at where it came from.</summary>
+        public bool Listening;
+    }
+
+    /// <summary>
+    /// The police on their rounds. Like the weather, it comes from the real time, so everybody sees the same ones in the same places,
+    /// and the server knows where they are without being told.
+    /// </summary>
+    public sealed class Patrols
+    {
+        const double WithDog = 0.45; // of the ones on foot
+        const int Slot = 300; // seconds. There's at most one that sets out in each
+        const double Chance = 0.6;
+        const float Walking = 1.4f, Cruising = 5, Creeping = 4, Sidewalk = 4.75f, Lane = 1, Beyond = 42; // meters, and meters a second
+
+        readonly int _perSide;
+        readonly Dictionary<long, (Officer officer, Route route, float starts)?> _rounds = new Dictionary<long, (Officer, Route, float)?>();
+
+        /// <summary>For trying one out: only this kind, setting out at this time.</summary>
+        public (PatrolKind kind, DateTime from)? Fixed;
+
+        public int PerSide => _perSide;
+
+        public Patrols(int perSide) => _perSide = perSide;
+
+        /// <summary>How many houses there are along each side, given the last lot that's taken.</summary>
+        public static int SideOf(int lastLot) => Math.Max(Business.Block / 2, lastLot / 2 + 1);
+
+        /// <summary>They put their flashlights on.</summary>
+        public static bool IsDark(float hour) => hour % 24 < 6 || hour % 24 > 18.5f;
+
+        /// <summary>Everybody who's out there. Late is how long each of them has been held up since.</summary>
+        public IEnumerable<Officer> At(DateTime utc, Func<int, float> late = null)
+        {
+            if (Fixed is { } one)
+            {
+                var (who, route, _) = Plan(1, one.kind);
+                float into = (float)(utc - one.from).TotalSeconds - (late?.Invoke(who.Id) ?? 0);
+                if (into >= 0 && into < route.Lasts) yield return As(who, route.At(into));
+                yield break;
+            }
+            double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
+            long slot = (long)Math.Floor(now / Slot);
+            int back = 2 + (int)((_perSide * Front.Plot + 2 * Beyond + StorageLot.Length) * 3 / Walking / Slot);
+            for (long s = slot - back; s <= slot; s++)
+            {
+                if (!_rounds.TryGetValue(s, out var round))
+                {
+                    if (_rounds.Count > 100) _rounds.Clear();
+                    _rounds[s] = round = Plan(s);
+                }
+                if (round is not { } going) continue;
+                float into = (float)(now - s * (double)Slot) - going.starts - (late?.Invoke(going.officer.Id) ?? 0);
+                if (into >= 0 && into < going.route.Lasts) yield return As(going.officer, going.route.At(into));
+            }
+        }
+
+        static Officer As(Officer who, Route.Moment now)
+        {
+            (who.X, who.Z, who.Yaw, who.Speed, who.Doing) = (now.At.X, now.At.Y, now.Yaw, now.Speed, now.Doing);
+            return who;
+        }
+
+        (Officer, Route, float)? Plan(long slot)
+        {
+            var luck = new Luck(slot, 1);
+            if (luck.Next() > Chance) return null;
+            double which = luck.Next();
+            return Plan(slot, which < 0.5 ? PatrolKind.OnFoot : which < 0.85 ? PatrolKind.Car : PatrolKind.Unmarked);
+        }
+
+        /// <summary>For trying one out: whoever it is has a dog.</summary>
+        public bool FixedDog;
+
+        (Officer, Route, float) Plan(long slot, PatrolKind kind)
+        {
+            var luck = new Luck(slot, 2);
+            bool female = luck.Next() < 0.5, fromEast = luck.Next() < 0.5;
+            string sex = female ? "female" : "male";
+            var officer = new Officer
+            {
+                Id = (int)(slot & 0x7FFFFFFF), Kind = kind,
+                Skin = kind == PatrolKind.Unmarked ? $"{sex}_detective_{1 + luck.Next(2)}" : $"{sex}_police_officer_{1 + luck.Next(3)}",
+                HasDog = kind == PatrolKind.OnFoot && new Luck(slot, 7).Next() < WithDog || FixedDog,
+            };
+            float starts = luck.Next(0, Slot), length = _perSide * Front.Plot, east = length + Beyond, west = -StorageLot.Length - Beyond;
+            float near = fromEast ? east : west, far = fromEast ? west : east;
+            float side = fromEast ? 1 : -1; // everyone keeps to the right, and west is right on the north side
+            if (kind != PatrolKind.OnFoot)
+                return (officer, new Route(new Vector2(near, side * Lane)).Go(new Vector2(far, side * Lane), kind == PatrolKind.Car ? Cruising : Creeping), starts);
+
+            // Up one side, over the road, and back down the other, with a look at some of the houses.
+            var route = new Route(new Vector2(near, side * Sidewalk));
+            void Along(bool eastward, float z)
+            {
+                for (int i = 0; i < _perSide; i++)
+                {
+                    int house = eastward ? i : _perSide - 1 - i;
+                    if (luck.Next() > 0.45) continue;
+                    route.Go(new Vector2((house + luck.Next(0.3f, 0.7f)) * Front.Plot, z), Walking);
+                    if (luck.Next() < 0.25) route.Stay(luck.Next(4, 7), eastward ? 90 : 270, "radio_talk");
+                    else route.Stay(luck.Next(4, 8), z > 0 ? 0 : 180, "flashlight_aim");
+                }
+            }
+            float turns = fromEast ? 0 : length;
+            Along(!fromEast, side * Sidewalk);
+            route.Go(new Vector2(turns, side * Sidewalk), Walking).Go(new Vector2(turns, -side * Sidewalk), Walking);
+            Along(fromEast, -side * Sidewalk);
+            route.Go(new Vector2(near, -side * Sidewalk), Walking);
+            return (officer, route, starts);
+        }
+    }
+}

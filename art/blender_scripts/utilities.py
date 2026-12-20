@@ -106,7 +106,7 @@ def emblem(c, co, x, y, s, col, col2):
         for k in range(-2, 3): c.rectangle(-26, 14 + k*7, 52, 3); c.fill()
     elif co == "gas":         # a kettle with a blue-tipped flame under it
         c.rectangle(-44, -14, 88, 46); c.fill(); c.arc(0, -14, 30, math.pi, 2*math.pi); c.fill(); c.rectangle(44, -6, 26, 10); c.fill()
-        c.set_source_rgb(.9, .75, .15); c.move_to(-14, 60); c.curve_to(-20, 46, -4, 42, 0, 34); c.curve_to(6, 44, 20, 46, 14, 60); c.close_path(); c.fill()
+        c.set_source_rgb(*col2); c.move_to(-14, 60); c.curve_to(-20, 46, -4, 42, 0, 34); c.curve_to(6, 44, 20, 46, 14, 60); c.close_path(); c.fill()
     elif co == "water":       # a tap with a drop
         c.rectangle(-50, -40, 70, 22); c.fill(); c.rectangle(10, -40, 22, 50); c.fill(); c.rectangle(-30, -60, 16, 24); c.fill(); c.rectangle(-46, -64, 48, 10); c.fill()
         c.move_to(21, 22); c.curve_to(36, 44, 36, 60, 21, 62); c.curve_to(6, 60, 6, 44, 21, 22); c.fill()
@@ -284,7 +284,7 @@ def gas_truck(bm):
         c0, c1 = sorted((s*W/2, s*(W/2 + .006)))
         B(bm, (c0, -.5, .85), (c1, 2.65, .95), "storage_orange")
         logo_side(bm, "gas", s, s*(W/2 + .006), 1.25 if s > 0 else .9, 1.3, .05, "black", "KETTLE", "GAS CO")
-        emblem3d(bm, "gas", s, s*(W/2 + .006), .1 if s > 0 else 2.05, 1.1, .25, "storage_orange", "hazard")
+        emblem3d(bm, "gas", s, s*(W/2 + .006), .1 if s > 0 else 2.05, 1.1, .25, "storage_orange", "blanket")
         a2, b2 = sorted((s*(W/2 + .006), s*(W/2 + .002)))
         B(bm, (a2, -2.0, .95), (b2, -1.2, 1.15), "storage_orange")                                   # door stripe
     B(bm, (-.45, -.5, .55), (.45, 2.65, .75), "metal")

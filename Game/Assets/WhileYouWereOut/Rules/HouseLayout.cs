@@ -192,6 +192,22 @@ namespace WhileYouWereOut.Rules
         public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
         public bool FrontOpen; // somebody's left the front door standing open
         public bool HasAlarmPanel;
+
+        /// <summary>What the dog looks like and what it's called. There's only a dog if it has somewhere to sleep.</summary>
+        public DogDef Dog;
+
+        /// <summary>As much of the dog's day as somebody outside could see, in a house that's only for looking at.</summary>
+        public DogRound DogSeen;
+
+        /// <summary>The same thing, in a house that's only for looking at.</summary>
+        public bool DoorsSeenOpen;
+
+        /// <summary>Whoever keeps a dog in the house leaves the doors inside it open, or it'd never get out of the one room. Locked ones stay locked.</summary>
+        public bool LeavesDoorsOpen => DoorsSeenOpen || Business == null && DogHome?.Id == Dogs.Bed;
+
+        public bool IsInnerDoor(Edge e) => e.Kind == EdgeKind.Door && Rooms.Contains(e.Front) && Rooms.Contains(e.Back);
+
+        public FurnitureDef DogHome => Furniture.Find(f => Dogs.IsHome(f.Id));
         public Vector3 AlarmPanel;
         public float AlarmPanelYaw;
 
@@ -364,6 +380,7 @@ namespace WhileYouWereOut.Rules
         public void Settle()
         {
             _rooms = null;
+            if (Dog == null && DogHome is { } home) Dog = new DogDef(Dogs.Coats[0].id, Dogs.NameFor((int)(home.Position.X * 7 + home.Position.Z * 13)));
             Cameras.RemoveAll(c => !c.Smashable);
             if (TryGetFrontDoor(out var door, out var outward))
             {

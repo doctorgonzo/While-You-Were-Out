@@ -16,10 +16,12 @@ namespace WhileYouWereOut.Rules
             readonly Dictionary<(int, int, int, bool), EdgeKind> _edges = new Dictionary<(int, int, int, bool), EdgeKind>();
             readonly HashSet<(int, int, int, bool)> _curtained = new HashSet<(int, int, int, bool)>();
             readonly bool _frontOpen;
+            readonly HashSet<(int, int, int, bool)> _open = new HashSet<(int, int, int, bool)>();
 
             public Sight(HouseLayout house)
             {
                 _frontOpen = house.FrontOpen;
+                if (house.LeavesDoorsOpen) _open.UnionWith(house.Edges.Where(house.IsInnerDoor).Select(Key));
                 foreach (var e in house.Edges) _edges[Key(e)] = e.Kind;
                 foreach (var f in house.Furniture.Where(f => Catalog.Find(f.Id).IsShut))
                     if (HouseRules.TryGetEdgeBehind(house, f.Position, f.Yaw, EdgeKind.Window, out var window)) _curtained.Add(Key(window));
@@ -28,7 +30,7 @@ namespace WhileYouWereOut.Rules
             public static (int, int, int, bool) Key(Edge e) => (e.X, e.Z, e.Y, e.AlongX);
 
             public bool SeesThrough((int, int, int, bool) edge) =>
-                !_edges.TryGetValue(edge, out var kind) || (kind == EdgeKind.Window || kind == EdgeKind.Doorway || kind == EdgeKind.SlamDoor || kind == EdgeKind.FrontDoor && _frontOpen) && !_curtained.Contains(edge);
+                !_edges.TryGetValue(edge, out var kind) || (kind == EdgeKind.Window || kind == EdgeKind.Doorway || kind == EdgeKind.SlamDoor || _open.Contains(edge) || kind == EdgeKind.FrontDoor && _frontOpen) && !_curtained.Contains(edge);
 
             /// <summary>Follows a line of sight from tile to tile until something is in the way.</summary>
             public void Follow(float x, float z, float dx, float dz, Tile tile, float reach, Action<(int, int, int, bool)> crossed, Action<Tile> entered)
@@ -127,6 +129,14 @@ namespace WhileYouWereOut.Rules
             shown.AlarmPanel = house.AlarmPanel;
             shown.AlarmPanelYaw = house.AlarmPanelYaw;
             shown.Settle();
+            // Neither does the dog's name, or where it goes when nobody can see it.
+            (shown.Dog, shown.DogSeen) = (null, null);
+            shown.DoorsSeenOpen = house.LeavesDoorsOpen && shown.Edges.Any(house.IsInnerDoor);
+            if (house.Dog != null && BreakIn.RoundOf(house)?.Seen(p => Seen(Tile.At(p))) is { } round)
+            {
+                shown.Dog = new DogDef(house.Dog.Coat, "Dog");
+                if (round.Legs.Any(l => !l.Hidden)) shown.DogSeen = round;
+            }
             return shown;
         }
 

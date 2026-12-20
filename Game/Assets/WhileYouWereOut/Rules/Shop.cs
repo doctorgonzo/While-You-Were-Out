@@ -35,7 +35,10 @@ namespace WhileYouWereOut.Rules
 
         static readonly Dictionary<string, int> Furniture = new Dictionary<string, int>
         {
-            [Catalog.Vault] = 500,
+            [Catalog.Vault] = 500, [Dogs.Bed] = 1000, [Dogs.House] = 1000, [Dogs.Sign] = 25, // the dog comes with the bed or the doghouse
+            [Catalog.OfficeSafe] = 400, ["checkout_counter"] = 250, ["store_counter"] = 250, ["fastfood_counter"] = 350, ["grocery_shelf_double"] = 150, ["grocery_shelf_wall"] = 90, ["grocery_endcap_sale"] = 60,
+            ["produce_bin"] = 80, ["freezer_chest"] = 250, ["cooler_wall"] = 400, ["cigarette_rack"] = 120, ["snack_rack"] = 60, ["coffee_station"] = 120,
+            ["flat_grill"] = 300, ["deep_fryer"] = 250, ["soda_fountain"] = 200, ["condiment_station"] = 60, ["booth_seat"] = 120, ["trash_station"] = 50, ["menu_board"] = 80,
             ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
             ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
             ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,

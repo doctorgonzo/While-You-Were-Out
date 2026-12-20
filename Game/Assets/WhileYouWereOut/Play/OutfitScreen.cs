@@ -5,14 +5,15 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>What you wear at home and on a job. Everybody sees it, and what you wore on a job stays on the tape. It goes over the pause screen, which waits until this is Done.</summary>
+    /// <summary>What you wear at home and on a job, and on the other tab, how your van's painted. Everybody sees it, and what you wore on a job stays on the tape. It goes over the pause screen, which waits until this is Done.</summary>
     public sealed class OutfitScreen : MonoBehaviour
     {
         const float Swatch = 28, Side = 112, Gap = 8, HomeTop = 122, JobTop = 520;
         const int Across = 10;
 
         OnlineHouse _online; // null when playing offline, and then it only lasts until the game's closed
-        string _home, _job, _trouble;
+        string _home, _job, _van, _trouble;
+        bool _vans; // which tab it's on
         int _opened;
         bool _asking;
 
@@ -21,7 +22,7 @@ namespace WhileYouWereOut.Play
         public static OutfitScreen Open(OnlineHouse online)
         {
             var screen = new GameObject("Outfits").AddComponent<OutfitScreen>();
-            (screen._online, screen._home, screen._job, screen._opened) = (online, Skins.AtHome, Skins.OnJob, Time.frameCount);
+            (screen._online, screen._home, screen._job, screen._van, screen._opened) = (online, Skins.AtHome, Skins.OnJob, Skins.Van, Time.frameCount);
             screen.TakePictures();
             return screen;
         }
@@ -37,6 +38,16 @@ namespace WhileYouWereOut.Play
         }
 
         static Rect BackAt => new Rect(Gui.Width / 2 - 80, 664, 160, 42);
+
+        static Rect TabAt(bool vans) => new Rect(Gui.Width / 2 + (vans ? 4 : -164), 18, 160, 40);
+
+        static IEnumerable<(string id, Rect area)> Vans()
+        {
+            const int across = 5;
+            const float wide = 216, tall = 200, gap = 14;
+            for (int i = 0; i < Outfits.Vans.Length; i++)
+                yield return (Outfits.Vans[i], new Rect(Gui.Width / 2 - (across * (wide + gap) - gap) / 2 + i % across * (wide + gap), 140 + i / across * (tall + gap), wide, tall));
+        }
 
         static IEnumerable<(string id, bool job, Rect area)> Choices()
         {
@@ -56,7 +67,21 @@ namespace WhileYouWereOut.Play
                 Done = true;
                 return;
             }
-            if (!Keys.Click || _asking) return;
+            if (!Keys.Click) return;
+            foreach (bool vans in new[] { false, true })
+                if (TabAt(vans).Contains(Gui.Pointer))
+                {
+                    _vans = vans;
+                    if (vans) ToolPictures.TakeVans();
+                    return;
+                }
+            if (_asking) return;
+            if (_vans)
+            {
+                foreach (var (id, area) in Vans())
+                    if (area.Contains(Gui.Pointer)) Pick(_home, _job, id);
+                return;
+            }
             foreach (var (id, job, area) in Choices())
                 if (area.Contains(Gui.Pointer)) Change(job, id, Outfits.Split(job ? _job : _home).hair);
             foreach (var (hair, job, area) in Hair())
@@ -66,23 +91,23 @@ namespace WhileYouWereOut.Play
         void Change(bool job, string skin, string hair)
         {
             string outfit = Outfits.Join(skin, hair);
-            Pick(job ? _home : outfit, job ? outfit : _job);
+            Pick(job ? _home : outfit, job ? outfit : _job, _van);
         }
 
-        async void Pick(string home, string job)
+        async void Pick(string home, string job, string van)
         {
-            if (home == _home && job == _job) return;
-            var (oldHome, oldJob) = (_home, _job);
-            (_home, _job, _trouble, _asking) = (home, job, null, true);
+            if (home == _home && job == _job && van == _van) return;
+            var (oldHome, oldJob, oldVan) = (_home, _job, _van);
+            (_home, _job, _van, _trouble, _asking) = (home, job, van, null, true);
             TakePictures();
             try
             {
-                if (_online != null) await _online.PickOutfits(home, job);
-                Skins.Wear(home, job); // even if this was closed while it was asking
+                if (_online != null) await _online.PickOutfits(home, job, van);
+                Skins.Wear(home, job, van); // even if this was closed while it was asking
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_home, _job) = (oldHome, oldJob);
+                (_home, _job, _van) = (oldHome, oldJob, oldVan);
                 _trouble = e is Online.Refused ? e.Message : "Can't reach the server.";
             }
             finally
@@ -97,7 +122,19 @@ namespace WhileYouWereOut.Play
             Gui.Begin();
             float w = Gui.Width;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.94f));
-            Gui.Text(new Rect(0, 24, w, 50), "Outfits", 34, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Button(TabAt(false), "You", 20, on: !_vans);
+            Gui.Button(TabAt(true), "Van", 20, on: _vans);
+            if (_trouble != null) Gui.Text(new Rect(0, 62, w, 24), _trouble, 15, Gui.Bad, TextAnchor.MiddleCenter, true);
+            Gui.Button(BackAt, "Back", 18);
+            if (_vans)
+            {
+                foreach (var (id, area) in Vans())
+                {
+                    Gui.Button(area, "", on: id == _van);
+                    ToolPictures.Draw(new Rect(area.x + 6, area.y + 2, area.width - 12, area.height - 4), id);
+                }
+                return;
+            }
             Gui.Text(new Rect(0, 86, w, 30), "At home", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, JobTop - 36, w, 30), "On the job", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             foreach (var (id, job, area) in Choices())
@@ -114,8 +151,6 @@ namespace WhileYouWereOut.Play
                 if (hair != "") Gui.Fill(new Rect(area.x + 2, area.y + 2, area.width - 4, area.height - 4), RobberBody.ColorOf(hair));
             }
             foreach (float top in new[] { HomeTop, JobTop }) Gui.Text(new Rect(w / 2 + 40, top - 36, 120, 30), "Mohawk", 16, Gui.Dim, TextAnchor.MiddleRight);
-            if (_trouble != null) Gui.Text(new Rect(0, 62, w, 24), _trouble, 15, Gui.Bad, TextAnchor.MiddleCenter, true);
-            Gui.Button(BackAt, "Back", 18);
         }
     }
 }

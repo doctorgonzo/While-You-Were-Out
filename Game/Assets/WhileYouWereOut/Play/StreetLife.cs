@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>The people on the street who aren't players: police on their rounds, and kids out playing. Where they are comes from the clock.</summary>
+    public sealed class StreetLife : MonoBehaviour
+    {
+        const float Ground = -0.03f, Stride = 1.5f;
+
+        sealed class Person
+        {
+            public RobberBody Body;
+            public Vector3 Last;
+            public float StrideLeft;
+            public bool Moving, Cuffed;
+        }
+
+        sealed class Car
+        {
+            public Transform Root;
+            public Light Red, Blue, Headlights;
+            public GameObject RoofLight;
+            public AudioSource Engine;
+            public Person Out; // the one who was driving, once they've seen something
+        }
+
+        readonly Dictionary<int, Person> _officers = new Dictionary<int, Person>(), _kids = new Dictionary<int, Person>();
+        readonly Dictionary<int, DogBody> _dogs = new Dictionary<int, DogBody>();
+        readonly Dictionary<int, Car> _cars = new Dictionary<int, Car>();
+        Neighborhood _street;
+
+        public Patrols Patrols { get; private set; }
+        public Kids Kids { get; private set; }
+
+        public static StreetLife Open(Neighborhood street, int perSide)
+        {
+            var life = new GameObject("Street life").AddComponent<StreetLife>();
+            life.transform.SetParent(street.transform, false);
+            life._street = street;
+            life.Patrols = new Patrols(perSide);
+            life.Kids = new Kids(perSide);
+            return life;
+        }
+
+        /// <summary>Moves everyone on to where they are now. During a break-in, the police are wherever it says they are.</summary>
+        public void Run(DateTime town, BreakIn job, bool dark, float dt)
+        {
+            var police = (job != null ? job.Officers : Patrols.At(town)).ToList();
+            Clear(_officers, police.Where(o => o.Kind == PatrolKind.OnFoot).Select(o => o.Id));
+            foreach (int gone in _cars.Keys.Except(police.Where(o => o.Kind != PatrolKind.OnFoot).Select(o => o.Id)).ToList())
+            {
+                Destroy(_cars[gone].Root.gameObject);
+                if (_cars[gone].Out != null) Destroy(_cars[gone].Out.Body.gameObject);
+                _cars.Remove(gone);
+            }
+            foreach (var officer in police)
+            {
+                bool caught = job?.CaughtBy is { } by && by.Id == officer.Id;
+                var them = job != null ? transform.InverseTransformPoint(job.States[0].Position.ToUnity()) : Vector3.zero; // whoever they've caught
+                if (officer.Kind == PatrolKind.OnFoot) ShowOfficer(_officers, officer, At(officer.X, officer.Z), caught ? them : (Vector3?)null, dark, dt);
+                else ShowCar(officer, caught ? them : (Vector3?)null, dark, dt);
+            }
+
+            foreach (int gone in _dogs.Keys.Except(police.Where(o => o.HasDog).Select(o => o.Id)).ToList())
+            {
+                Destroy(_dogs[gone].gameObject);
+                _dogs.Remove(gone);
+            }
+            foreach (var officer in police.Where(o => o.HasDog)) ShowDog(officer, job, dt);
+
+            var kids = Kids.At(town).ToList();
+            Clear(_kids, kids.Select(k => k.Id));
+            foreach (var kid in kids)
+            {
+                var person = Find(_kids, kid.Id, kid.Skin);
+                Show(person, At(kid.X, kid.Z), kid.Yaw, 0, dt);
+                // They've caught up with each other.
+                if (person.Moving && kid.Speed == 0 && kids.Count > 1 && kid.Id % 2 == 0) Sounds.Play("kid_laugh", person.Last + Vector3.up);
+                person.Moving = kid.Speed > 0;
+            }
+        }
+
+        /// <summary>Walking next to whoever it works with, until it's let go.</summary>
+        void ShowDog(Officer officer, BreakIn job, float dt)
+        {
+            if (!_dogs.TryGetValue(officer.Id, out var dog)) _dogs[officer.Id] = dog = DogBody.Make(officer.Id % 3 == 0 ? "k9_shepherd_police_black" : "k9_shepherd_police", transform);
+            if (job?.LetGoBy is { } by && by.Id == officer.Id)
+            {
+                dog.Show(transform.InverseTransformPoint(job.LooseDog.Position.ToUnity()), job.LooseDog.Yaw - _street.Turn, (DogMode)job.LooseDog.State, dt);
+                return;
+            }
+            var beside = At(officer.X, officer.Z) + Quaternion.Euler(0, officer.Yaw, 0) * new Vector3(-0.6f, 0, 0.25f);
+            // It takes a moment to come around with them when they turn.
+            var now = dog.transform.localPosition;
+            float away = Vector3.Distance(now, beside);
+            var at = away > 3 ? beside : Vector3.MoveTowards(now, beside, dt * (officer.Speed > 0 ? officer.Speed + 0.4f : 1.2f));
+            bool moving = officer.Speed > 0 || away > 0.05f;
+            var way = beside - now;
+            float yaw = officer.Speed > 0 || away < 0.05f ? officer.Yaw : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+            dog.Show(at, away > 3 ? yaw : Mathf.MoveTowardsAngle(dog.transform.localEulerAngles.y, yaw, 240 * dt), moving ? DogMode.Walking : DogMode.Sitting, dt);
+        }
+
+        Vector3 At(float x, float z) => new Vector3(x - _street.HalfLength, Ground, z);
+
+        void Clear(Dictionary<int, Person> people, IEnumerable<int> here)
+        {
+            foreach (int gone in people.Keys.Except(here).ToList())
+            {
+                Destroy(people[gone].Body.gameObject);
+                people.Remove(gone);
+            }
+        }
+
+        Person Find(Dictionary<int, Person> people, int id, string skin) => people.TryGetValue(id, out var person) ? person : people[id] = Make(skin);
+
+        Person Make(string skin)
+        {
+            var body = new GameObject(skin).AddComponent<RobberBody>();
+            body.transform.SetParent(transform, false);
+            body.Build(skin);
+            body.EmptyHanded = true;
+            body.gameObject.SetActive(true);
+            return new Person { Body = body };
+        }
+
+        void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt)
+        {
+            var world = transform.TransformPoint(at);
+            person.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = 16, State = (int)flags }, dt); // looking where they're going
+            float moved = Vector3.Distance(world, person.Last);
+            person.Last = world;
+            if (moved > 1) return;
+            person.StrideLeft -= moved;
+            if (person.StrideLeft > 0) return;
+            person.StrideLeft = Stride * person.Body.Size;
+            Sounds.Play(RobberPlayer.Underfoot(world), world, person.Body.Size < 1 ? 0.4f : 1);
+        }
+
+        void ShowOfficer(Dictionary<int, Person> people, Officer officer, Vector3 at, Vector3? caught, bool dark, float dt)
+        {
+            bool isNew = !people.ContainsKey(officer.Id);
+            var person = Find(people, officer.Id, officer.Skin);
+            ShowOfficer(person, officer, at, caught, dark, dt);
+            string was = person.Body.name;
+            string doing = officer.Doing ?? "";
+            person.Body.name = doing;
+            if (!isNew && was != doing && doing == "radio_talk") Sounds.Play("police_radio", person.Last + Vector3.up * 1.4f);
+        }
+
+        void ShowOfficer(Person person, Officer officer, Vector3 at, Vector3? caught, bool dark, float dt)
+        {
+            person.Body.Doing = caught != null ? "freeze_point" : officer.Doing == "flashlight_aim" && !dark ? null : officer.Doing;
+            if (caught != null && !person.Cuffed)
+            {
+                person.Cuffed = true;
+                Sounds.PlayFlat("handcuffs", 1.4f);
+            }
+            float yaw = caught is { } them ? Mathf.Atan2(them.x - at.x, them.z - at.z) * Mathf.Rad2Deg : officer.Yaw;
+            Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt);
+        }
+
+        void ShowCar(Officer officer, Vector3? caught, bool dark, float dt)
+        {
+            bool marked = officer.Kind == PatrolKind.Car;
+            if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(marked);
+            var at = At(officer.X, officer.Z);
+            // It's only whoever's driving who turns to look.
+            float yaw = officer.Listening || caught != null ? officer.Z > 0 ? 270 : 90 : officer.Yaw;
+            car.Root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            bool red = Time.time * 3 % 1 < 0.5f;
+            (car.Red.enabled, car.Blue.enabled) = (caught != null && red, caught != null && !red);
+            car.Headlights.enabled = dark;
+            if (car.RoofLight) car.RoofLight.SetActive(caught != null);
+            if (caught == null) return;
+            car.Out ??= Make(officer.Skin);
+            var beside = at + new Vector3(0, 0, Mathf.Sign(caught.Value.z - at.z) * 1.5f);
+            ShowOfficer(car.Out, officer, beside, caught, dark, dt);
+        }
+
+        Car MakeCar(bool marked)
+        {
+            var root = new GameObject(marked ? "Police car" : "Unmarked car").transform;
+            root.SetParent(transform, false);
+            var model = HouseView.Model(marked ? "police_car" : "unmarked_car");
+            if (!model) model = HouseView.Model("car_parked");
+            var car = new Car { Root = root };
+            if (model)
+            {
+                var copy = HouseView.AddModel(model, root, Vector3.zero, Color.white);
+                car.RoofLight = copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "unmarked_car_roof_light")?.gameObject;
+            }
+            Light Lamp(float x, Color color)
+            {
+                var lamp = new GameObject("Light").AddComponent<Light>();
+                lamp.transform.SetParent(root, false);
+                lamp.transform.localPosition = new Vector3(x, 2.2f, 0);
+                (lamp.type, lamp.range, lamp.intensity, lamp.color) = (LightType.Point, 26, 60, color);
+                return lamp;
+            }
+            car.Red = Lamp(-0.45f, new Color(1, 0.08f, 0.05f));
+            car.Blue = Lamp(0.45f, marked ? new Color(0.1f, 0.2f, 1) : new Color(1, 0.08f, 0.05f));
+            car.Headlights = new GameObject("Headlights").AddComponent<Light>();
+            car.Headlights.transform.SetParent(root, false);
+            car.Headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.75f, 2.3f), Quaternion.Euler(6, 0, 0));
+            (car.Headlights.type, car.Headlights.spotAngle, car.Headlights.range, car.Headlights.intensity, car.Headlights.color) = (LightType.Spot, 70, 22, 40, new Color(1, 0.95f, 0.8f));
+            car.Engine = Sounds.Loop("van_idle", root, Vector3.up * 0.6f);
+            (car.Engine.minDistance, car.Engine.maxDistance, car.Engine.pitch) = (3, 28, 1.25f);
+            car.Engine.Play();
+            return car; // nobody could see in to tell who's driving
+        }
+    }
+}

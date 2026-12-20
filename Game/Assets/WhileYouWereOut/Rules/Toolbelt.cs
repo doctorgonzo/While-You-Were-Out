@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Toolbelt
     {
-        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask";
+        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak";
         public const int Room = 6, MostOwned = 20; // of each, on the bench
 
         public static readonly Tool[] All =
@@ -36,6 +36,7 @@ namespace WhileYouWereOut.Rules
             new Tool(Picks, "Lock picks", "Opens a locked door, quietly", 100, 1, RobberFlags.Picks, "a set of lock picks", "sets of lock picks"),
             new Tool(Doorstop, "Doorstop", "Keeps a slamming door from slamming", 40, 1, RobberFlags.Doorstop, "a doorstop", "doorstops"),
             new Tool(Mask, "Gas mask", "Good for a minute in gas", 250, 2, RobberFlags.Mask, "a gas mask", "gas masks"),
+            new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
         };
 
         public static Tool Find(string id) => All.FirstOrDefault(t => t.Id == id);
@@ -45,19 +46,19 @@ namespace WhileYouWereOut.Rules
         public static int Count(Dictionary<string, int> tools, string id) => id != null && tools.TryGetValue(id, out int count) ? count : 0;
 
         // What's on a belt also fits in a burglar's state, after the flags, so that anyone who sees them sees it too.
-        const int WornShift = 15, MostWorn = 3; // two bits for each kind of tool
+        const int WornShift = 15, MostWorn = 3, Wearable = 7; // two bits for each kind of tool. Nobody hangs a steak on their belt, and there's no room left for it
 
-        public static readonly int WornMask = ((1 << All.Length * 2) - 1) << WornShift;
+        public static readonly int WornMask = ((1 << Wearable * 2) - 1) << WornShift;
 
         /// <summary>What anyone looking could see on them: up to three of each.</summary>
         public static int Worn(Dictionary<string, int> tools)
         {
             int worn = 0;
-            for (int i = 0; i < All.Length; i++) worn |= Math.Min(MostWorn, Count(tools, All[i].Id)) << WornShift + i * 2;
+            for (int i = 0; i < Wearable; i++) worn |= Math.Min(MostWorn, Count(tools, All[i].Id)) << WornShift + i * 2;
             return worn;
         }
 
-        public static int CountWorn(int state, int tool) => state >> WornShift + tool * 2 & MostWorn;
+        public static int CountWorn(int state, int tool) => tool >= Wearable ? 0 : state >> WornShift + tool * 2 & MostWorn;
 
         public static void Add(Dictionary<string, int> tools, string id, int more)
         {

@@ -78,14 +78,15 @@ namespace WhileYouWereOut.Play
             IsOperator = me.@operator;
             CanWatch = me.watch;
             Unnamed = me.unnamed;
-            (HomeOutfit, JobOutfit) = (me.home, me.job);
+            (HomeOutfit, JobOutfit, Van) = (me.home, me.job, me.van);
         }
 
         /// <summary>What they've picked to wear, or empty until they do.</summary>
         public string HomeOutfit { get; private set; }
         public string JobOutfit { get; private set; }
+        public string Van { get; private set; }
 
-        public Task PickOutfits(string home, string job) => Ask(HttpMethod.Post, "/me/outfits", JsonUtility.ToJson(new OutfitsIn { home = home, job = job }));
+        public Task PickOutfits(string home, string job, string van) => Ask(HttpMethod.Post, "/me/outfits", JsonUtility.ToJson(new OutfitsIn { home = home, job = job, van = van }));
 
         /// <summary>Takes a name for good, for somebody who hasn't got one of their own. Refused if it's no good.</summary>
         public async Task PickName(string name)
@@ -282,8 +283,8 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed; public string home, job; }
-        [Serializable] sealed class OutfitsIn { public string home, job; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed; public string home, job, van; }
+        [Serializable] sealed class OutfitsIn { public string home, job, van; }
         [Serializable] sealed class NameIn { public string name; }
         [Serializable] sealed class KeyIn { public string key, name; }
         [Serializable] sealed class Session { public string token; }

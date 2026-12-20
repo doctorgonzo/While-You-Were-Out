@@ -47,6 +47,7 @@ namespace WhileYouWereOut.Play
                 const int fallen = (int)(RobberFlags.Dead | RobberFlags.Down);
                 return (now.State & fallen) != 0 && (before.State & fallen) == 0 ? "body_fall" : null;
             }
+            if (info.Kind == EntityKind.Dog) return (now.State & (int)RobberFlags.Absent) != 0 ? null : (DogMode)now.State switch { DogMode.Barking => "dog_bark", DogMode.Biting => "dog_bite", DogMode.Eating => "dog_eat", _ => null };
             bool slams = info.Kind == EntityKind.Door && job.Doors[info.Index].Kind == EdgeKind.SlamDoor;
             return ByItself(job, info, before.State, now.State) ?? (slams ? null : ByHand(job, info, before.State, now.State));
         }
@@ -55,6 +56,8 @@ namespace WhileYouWereOut.Play
         public static int Worth(string sound) => sound switch
         {
             "body_fall" => 10,
+            "dog_bite" => 9,
+            "dog_bark" => 6,
             "piano_crash" => 9,
             "trapdoor_open" or "steel_door_slam" or "cans_swing" => 7,
             "smash_camera" or "gas_hiss" => 6,

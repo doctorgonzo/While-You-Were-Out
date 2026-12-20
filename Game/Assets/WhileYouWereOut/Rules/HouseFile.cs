@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar", Shop = "business";
+        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors";
 
         public static string Write(HouseLayout house)
         {
@@ -48,14 +48,22 @@ namespace WhileYouWereOut.Rules
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
             if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
-            if (house.Business != null) Line(Shop, house.Business.Id);
+            if (house.Business is { Opened: true } own) Line(Shop, own.Id, Own);
+            else if (house.Business != null) Line(Shop, house.Business.Id);
+            if (house.Dog != null && (house.DogHome != null || house.DogSeen != null)) Line(Dog, house.Dog.Coat, house.Dog.Name);
+            if (house.DogSeen != null)
+            {
+                Line("round", house.DogSeen.Around);
+                foreach (var l in house.DogSeen.Legs) Line("leg", l.Start, l.Hidden ? -1 : (int)l.Mode, l.Yaw, l.From, l.To);
+            }
+            if (house.DoorsSeenOpen) text.Append(OpenDoors).Append('\n');
             if (house.FrontOpen) text.Append(Ajar).Append('\n');
             if (house.Proved) Line("proved");
             return text.ToString();
         }
 
         /// <summary>The same text without what's only for looks or left on, so repainting doesn't mean proving the house again.</summary>
-        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(Left + " ") && l != Ajar));
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
 
         static string Show(object value) => value switch
         {
@@ -129,6 +137,20 @@ namespace WhileYouWereOut.Rules
                         if (last == null || Appliance.Of(last.Id)?.CanBe(left) != true) throw new FormatException("Can't be left like that: " + line);
                         last.Left = left;
                         break;
+                    case Dog:
+                        string coat = Word();
+                        if (!Dogs.IsCoat(coat)) throw new FormatException("No such dog: " + line);
+                        house.Dog = new DogDef(coat, Dogs.Clean(string.Join(" ", words.Skip(at))));
+                        break;
+                    case "round": house.DogSeen = new DogRound { Around = Number() }; break;
+                    case "leg":
+                        if (house.DogSeen == null) throw new FormatException("Not a dog's day: " + line);
+                        var leg = new DogRound.Leg { Start = Number() };
+                        int mode = (int)Number();
+                        (leg.Hidden, leg.Mode, leg.Yaw, leg.From, leg.To) = (mode < 0, (DogMode)Math.Max(0, mode), Number(), Point(), Point());
+                        house.DogSeen.Legs.Add(leg);
+                        break;
+                    case OpenDoors: house.DoorsSeenOpen = true; break;
                     case Ajar: house.FrontOpen = true; break;
                     case "stored":
                         var stored = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
@@ -151,13 +173,14 @@ namespace WhileYouWereOut.Rules
                         if (!Named(Word(), out house.Walls)) throw new FormatException("Unknown walls: " + line);
                         house.FlatRoof = Word() == "flat";
                         break;
-                    case Shop: house.Business = Business.Find(Word()) ?? throw new FormatException("Unknown business: " + line); break;
+                    case Shop: house.Business = Business.Find(Word(), at < words.Length && words[at] == Own) ?? throw new FormatException("Unknown business: " + line); break;
                     case "proved": house.Proved = true; break;
                     case "hiding": break; // only on recordings
                     default: throw new FormatException("Unknown piece: " + line);
                 }
             }
             house.Settle();
+            house.Business = house.Business?.After(house); // where everything is in it depends on what was built
             return house;
         }
     }

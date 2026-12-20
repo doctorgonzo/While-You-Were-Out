@@ -49,9 +49,9 @@ namespace WhileYouWereOut.Rules
 
         static string OnTheHour(int hour) => $"{(hour + 11) % 12 + 1} {(hour % 24 < 12 ? "AM" : "PM")}";
 
-        /// <summary>Who works on this lot.</summary>
-        public static string ClerkOn(int lot) =>
-            $"{((lot / Block + (On(lot) == Gas ? 1 : 0)) % 2 == 0 ? "female" : "male")}_{(On(lot) == Gas ? "gas" : "grocery")}_clerk_{lot / Block % 3 + 1}";
+        /// <summary>Who works here, if it's on this lot.</summary>
+        public string ClerkOn(int lot) =>
+            $"{((lot / Block + (Id == "grocery" ? 0 : 1)) % 2 == 0 ? "female" : "male")}_{(Id == "buzzys" ? "burger" : Id)}_clerk_{Math.Max(0, lot) / Block % 3 + 1}";
 
         Business(string id, string name, (int price, int perDay) money, int front, (int opens, int closes) hours, float faces, Shift shift, Func<Vector3, bool> forStaff, Func<Vector3, bool> back, Func<HouseLayout> layout, params (string, Vector3, float)[] outside) =>
             (Id, Name, Price, PerDay, _back, Front, Opens, Closes, Faces, Shift, _forStaff, _layout, Outside) = (id, name, money.price, money.perDay, back, front, hours.opens, hours.closes, faces, shift, forStaff, layout, outside);
@@ -73,9 +73,15 @@ namespace WhileYouWereOut.Rules
             ("gas_price_sign", new Vector3(0.6f, 0, -1.6f), 90), ("sign_starlite", new Vector3(6.2f, 3.05f, 8.88f), 180),
             ("ice_chest", new Vector3(12.2f, 0, 8.4f), 180), ("trash_can", new Vector3(3.4f, 0, 8.4f), 180));
 
+        /// <summary>The bank never has one of these, so there's only the ones people build.</summary>
+        public static readonly Business Buzzys = new Business("buzzys", "Buzzy's Burgers", (0, 350), -1, (10, 24), 0, null, at => false, at => false, () => new HouseLayout());
+
         static readonly Business[] All = { Grocery, Gas };
 
-        public static Business Find(string id) => All.FirstOrDefault(b => b.Id == id);
+        /// <summary>Every kind somebody can open, with nothing built yet.</summary>
+        public static readonly IReadOnlyList<Business> ToOpen = new[] { Grocery, Gas, Buzzys }.Select(b => b.BuiltAs(new HouseLayout())).ToArray();
+
+        public static Business Find(string id, bool opened = false) => (opened ? ToOpen : All).FirstOrDefault(b => b.Id == id);
 
         /// <summary>The one on this lot, or null if it's for a house.</summary>
         public static Business On(int lot) => (lot % Block) switch { 3 => Grocery, 6 => Gas, _ => null };

@@ -71,12 +71,12 @@ namespace WhileYouWereOut.Rules
         int _behind;
         bool _leftPost;
 
-        static float ShiftTime(float hour) => hour / 24 * TownClock.DaySeconds;
+        public static float ShiftTime(float hour) => hour / 24 * TownClock.DaySeconds;
 
         /// <summary>Puts somebody behind the counter, if this is a shop and it's open when the break-in starts.</summary>
         public void StartShift()
         {
-            if (House.Business is not { } shop || Proving || StartHour is not float hour || !shop.IsOpenAt(hour)) return;
+            if (House.Business is not { } shop || Proving || StartHour is not float hour || !shop.IsOpenAt(hour) || shop.Shift == null) return;
             HasClerk = true;
             _shiftAt = ShiftTime(hour);
             var (at, yaw, behind) = shop.Shift.At(_shiftAt);
@@ -87,7 +87,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where they'd be if nothing was the matter, for anyone looking in from the street. Null if it's shut.</summary>
         public static EntityState? ClerkAt(Business shop, float hour)
         {
-            if (!shop.IsOpenAt(hour)) return null;
+            if (!shop.IsOpenAt(hour) || shop.Shift == null) return null;
             var (at, yaw, _) = shop.Shift.At(ShiftTime(hour));
             return new EntityState { Position = at, Yaw = yaw };
         }
@@ -106,6 +106,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>Something nobody does in a shop. If it wasn't seen it might still be heard, this many meters off.</summary>
         void Crime(float heard)
         {
+            PatrolsHear(heard);
+            DogHears(heard);
             if (!HasClerk || ClerkKnows || Over || IsOtherDown) return;
             if (heard >= Uproar || ClerkSees) ClerkCatchesOn("The clerk saw somebody");
             else if (Apart < Heard(heard))
@@ -196,7 +198,7 @@ namespace WhileYouWereOut.Rules
         {
             _clerkCalled = true;
             Write("The clerk called the police");
-            if (PoliceTake is float take && AlarmAt < 0) (AlarmAt, PoliceAt) = (Time, Time + take);
+            if (PoliceTake is float take && AlarmAt < 0) (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take));
         }
     }
 }

@@ -14,7 +14,6 @@ namespace WhileYouWereOut.Play
     {
         public const string StreetName = "Larceny Lane";
         const int DevelopersNumber = 420; // on your own house, while playing in the editor
-        const int FewestPerSide = Business.Block / 2;
         public const float RoadHalf = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
         const float Beyond = 11; // how far you can go past the last house
         const float Front = RoadHalf + HouseView.SidewalkWidth + HouseLayout.Yard; // from the middle of the road to the lot
@@ -37,7 +36,16 @@ namespace WhileYouWereOut.Play
 
             /// <summary>With whose it is, for the wall of screens.</summary>
             public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, number {Number}";
-            public HouseLayout House;
+            public HouseLayout House
+            {
+                get => _house;
+                set => (_house, _round) = (value, null);
+            }
+            HouseLayout _house;
+            DogRound _round;
+
+            /// <summary>What the dog here gets up to, as far as anybody out here can tell. Null if there's none.</summary>
+            public DogRound DogsDay => House == null || House.DogSeen == null && House.DogHome == null ? null : _round ??= House.DogSeen ?? BreakIn.RoundOf(House);
             public HouseView View;
             public BreakIn Job;
             public Vector3 At; // of the lot's own corner, on the street
@@ -95,6 +103,9 @@ namespace WhileYouWereOut.Play
         public Lot Mine { get; private set; }
 
         /// <summary>What the server calls it.</summary>
+        /// <summary>The number on the house there, unless it's been given one.</summary>
+        public static int AddressOf(int lot) => 100 + lot / 2 * 4 + (lot % 2 == 0 ? 1 : 2);
+
         public int NumberOf(Lot lot) => _lots.IndexOf(lot);
 
         /// <summary>How far the street is turned at the moment.</summary>
@@ -106,14 +117,17 @@ namespace WhileYouWereOut.Play
         /// <summary>The people from the power company, and the rest of them.</summary>
         public CrewsAtWork Crews { get; private set; }
 
+        public StreetLife Life { get; private set; }
+
         /// <summary>Lots are numbered along the road, with even ones on the north side. Without a plan, you're offline.</summary>
         public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
             int myLot = plan?.MyLot ?? 2, last = plan == null ? myLot : plan.Neighbors.Select(n => n.Lot).Append(myLot).Max();
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
-            street._perSide = Mathf.Max(FewestPerSide, last / 2 + 1);
+            street._perSide = Patrols.SideOf(last);
             street.BuildGround();
             street.Crews = CrewsAtWork.Open(street);
+            street.Life = StreetLife.Open(street, street._perSide);
             Skins.MyLot = myLot;
             street.Storage = StorageYard.Build(street.transform, street.West + StorageLot.Length / 2, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
@@ -126,7 +140,7 @@ namespace WhileYouWereOut.Play
                     IsMine = isMine, HasSign = i == plan?.YardLot,
                     Neighbor = neighbor,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob), Taped = isMine ? plan?.MyTaped == true : neighbor?.Taped == true,
-                    Number = isMine && Application.isEditor ? DevelopersNumber : (isMine ? plan?.MyNumber : neighbor?.Number) is int given and > 0 ? given : 100 + along * 4 + (north ? 1 : 2),
+                    Number = isMine && Application.isEditor ? DevelopersNumber : (isMine ? plan?.MyNumber : neighbor?.Number) is int given and > 0 ? given : AddressOf(i),
                     House = isMine ? mine : neighbor != null ? neighbor.House : StandIns.For(i),
                     Yaw = north ? 0 : 180,
                     At = north ? new Vector3(-street.HalfLength + along * Plot + HouseLayout.Yard, 0, Front)
@@ -261,8 +275,14 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _lots.Count; i++)
             {
                 var lot = _lots[i];
+                if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
+                {
+                    bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
+                    var (dog, hidden) = day.At(BreakIn.ShiftTime(hour));
+                    lot.View.ShowDog(near && !hidden && lot.House.Business?.IsOpenAt(hour) != true ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt);
+                }
                 if (lot.House.Business is not { } shop || lot == _centered || lot.Watched != null) continue;
-                lot.View.OtherSkin = Business.ClerkOn(i);
+                lot.View.OtherSkin = shop.ClerkOn(i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach ? BreakIn.ClerkAt(shop, hour) : null;
                 lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }

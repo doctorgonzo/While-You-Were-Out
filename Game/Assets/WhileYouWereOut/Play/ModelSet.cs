@@ -11,8 +11,16 @@ namespace WhileYouWereOut.Play
     {
         public List<GameObject> All = new List<GameObject>();
         public List<Texture2D> Art = new List<Texture2D>();
+
+        /// <summary>For people and for vans.</summary>
         public List<Texture2D> Skins = new List<Texture2D>();
         public List<AnimationClip> BurglarClips = new List<AnimationClip>();
+
+        /// <summary>The same ones, for somebody two thirds the size.</summary>
+        public List<AnimationClip> KidClips = new List<AnimationClip>();
+
+        /// <summary>For every breed. The name of each one starts with whose it is.</summary>
+        public List<AnimationClip> DogClips = new List<AnimationClip>();
 
         [System.NonSerialized] Dictionary<string, GameObject> _found;
 

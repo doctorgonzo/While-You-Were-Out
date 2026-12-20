@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
                 var job = _jobs.Find(j => j.Id == visit.Id);
                 if (job == null)
                 {
-                    job = Start(visit);
+                    job = Arrive(visit);
                     if (job == null) continue; // somebody else is parked there
                     _jobs.Add(job);
                 }
@@ -107,7 +107,7 @@ namespace WhileYouWereOut.Play
             }).ToList();
         }
 
-        Job Start(CrewVisit visit)
+        Job Arrive(CrewVisit visit)
         {
             var (model, half, side, high) = visit.Company switch
             {

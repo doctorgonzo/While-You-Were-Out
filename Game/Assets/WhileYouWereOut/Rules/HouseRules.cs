@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Rules
         {
             var problems = new List<string>();
             var doors = house.Edges.Where(e => e.Kind == EdgeKind.FrontDoor).ToList();
-            if (house.Rooms.Count == 0) problems.Add("There's no house here yet. Pick Room under Building, and drag one out on the lot.");
+            if (house.Rooms.Count == 0) problems.Add($"There's no {(house.Business == null ? "house" : "shop")} here yet. Pick Room under Building, and drag one out on the lot.");
             else if (doors.Count == 0) problems.Add("There's no front door. Pick Front door under Building, then click an outside wall on story 1.");
             else if (!house.TryGetFrontDoor(out _, out _))
                 problems.Add($"The front door ({Place(doors[0].Center)}) doesn't lead outside. It needs a room on one side and the yard on the other.");
@@ -21,6 +21,8 @@ namespace WhileYouWereOut.Rules
             if (house.Business == null && house.Furniture.All(f => f.Id != Catalog.Vault)) problems.Add("There's no vault, and that's where your cash is kept. Pick one under Vault, and put it on any floor you can walk to.");
             if (house.UsesPower && house.Gears.All(g => g.Kind != GearKind.Breaker))
                 problems.Add($"There's no breaker box to run your {string.Join(", ", Powered(house))}. Pick Breaker box under Wiring, then click an inside wall.");
+            if (problems.Count == 0 && house.Business is { Opened: true } shop && shop.Trouble(house) is { } trouble) problems.Add(trouble);
+            if (problems.Count == 0 && house.Business is { } place && house.DogHome is { Id: Dogs.Bed } bed && !place.IsBack(bed.Position)) problems.Add($"The dog's bed is out front with the customers ({Place(bed.Position)}). Move it into the back.");
             var floating = Floating(house).OrderBy(t => t.Y).ToList();
             if (floating.Count > 0) problems.Add($"{Count(floating.Count, "floor tile")} on story {floating[0].Y + 1} {(floating.Count == 1 ? "has" : "have")} nothing underneath to hold it up ({Place(floating[0].Center)}). It's marked in red. Build walls below it on story {floating[0].Y}, or take it out.");
             return problems;
@@ -113,6 +115,7 @@ namespace WhileYouWereOut.Rules
             var steps = house.Stairs.SelectMany(s => s.Tiles).ToList();
             if (Repeat(steps) is int step && step >= 0) return Twice("sets of stairs", steps[step].Center);
 
+            if (house.Furniture.Count(f => Dogs.IsHome(f.Id)) > 1) return "This house has beds for two dogs, and it can only have one dog." + bug;
             foreach (var f in house.Furniture)
                 if (!Near(f.Position) || !(Math.Abs(f.Yaw) < 1000)) return Off(Catalog.Find(f.Id)?.Name ?? f.Id, f.Position);
             foreach (var l in house.Loot)
@@ -212,13 +215,14 @@ namespace WhileYouWereOut.Rules
             house.HasAlarmPanel &= OnAWall(house, house.AlarmPanel, house.AlarmPanelYaw);
             foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault && l.Inside == null)) Drop(house, loot);
             house.Settle();
+            house.Business = house.Business?.After(house);
         }
 
         static bool Stands(HouseLayout house, FurnitureDef f)
         {
             var kind = Catalog.Find(f.Id);
             return kind.OnWindow ? OnAWall(house, f.Position, f.Yaw, EdgeKind.Window) : kind.OnWall ? OnAWall(house, f.Position, f.Yaw) :
-                Fits(house, f.Box, f.Position, f.Yaw, f, kind.Flat);
+                Fits(house, f.Box, f.Position, f.Yaw, f, kind.Flat, kind.Outdoors);
         }
 
         /// <summary>True if there's ceiling over this spot, and nothing in the way of what would hang from it.</summary>
@@ -249,18 +253,24 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>True if a thing can stand here: all on floor, off the stairs, and clear of walls and furniture.</summary>
-        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false) => WhyNotFit(house, box, at, yaw, itself, flat) == null;
+        public static bool Fits(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false, bool outdoors = false) => WhyNotFit(house, box, at, yaw, itself, flat, outdoors) == null;
 
         /// <summary>What's in the way of a thing standing here, or null if nothing is.</summary>
-        public static string WhyNotFit(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false)
+        public static string WhyNotFit(HouseLayout house, Vector3 box, Vector3 at, float yaw, FurnitureDef itself = null, bool flat = false, bool outdoors = false)
         {
             const float slack = 0.02f, wall = 0.1f;
             var half = Footprint(box, yaw) - new Vector3(slack, 0, slack);
             int story = HouseLayout.StoryOf(at.Y);
+            if (outdoors && (story != 0 || !(at.X - half.X > -HouseLayout.Yard && at.Z - half.Z > -HouseLayout.Yard && at.X + half.X < HouseLayout.LotSize + HouseLayout.Yard && at.Z + half.Z < HouseLayout.LotSize + HouseLayout.Yard))) return "That's off your property";
             for (int x = (int)MathF.Floor(at.X - half.X); x <= (int)MathF.Floor(at.X + half.X); x++)
                 for (int z = (int)MathF.Floor(at.Z - half.Z); z <= (int)MathF.Floor(at.Z + half.Z); z++)
                 {
                     var tile = new Tile(x, z, story);
+                    if (outdoors)
+                    {
+                        if (house.Rooms.Contains(tile)) return "It goes outside, on the grass";
+                        continue;
+                    }
                     if (!house.Floors.Contains(tile)) return house.Pits.Contains(tile) ? "Part of it would be over a pit" : "It all has to be on floor";
                     if (house.Trapdoors.Contains(tile)) return "Part of it would be on a trapdoor";
                     if (house.Stairs.Any(s => s.Tiles.Contains(tile))) return "The stairs are in the way";
@@ -269,7 +279,15 @@ namespace WhileYouWereOut.Rules
             {
                 if (e.Y != story) continue;
                 var off = at - e.Center;
+                if (outdoors && e.IsDoor && Math.Abs(off.X) < half.X + (e.AlongX ? 0.4f : 0.8f) && Math.Abs(off.Z) < half.Z + (e.AlongX ? 0.8f : 0.4f)) return "It would block a door";
                 if (Math.Abs(off.X) < half.X + (e.AlongX ? 0.5f : wall) && Math.Abs(off.Z) < half.Z + (e.AlongX ? wall : 0.5f)) return e.IsWall ? "There's a wall in the way" : e.IsDoor ? "It would block a door" : "There's a window or doorway in the way";
+            }
+            foreach (var f in house.Fences)
+            {
+                if (!outdoors) break;
+                var off = at - f.Line.Center;
+                float room = f.IsGate ? 0.6f : wall;
+                if (Math.Abs(off.X) < half.X + (f.Line.AlongX ? 0.5f : room) && Math.Abs(off.Z) < half.Z + (f.Line.AlongX ? room : 0.5f)) return f.IsGate ? "It would block the gate" : "There's a fence in the way";
             }
             foreach (var f in house.Furniture)
             {

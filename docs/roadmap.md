@@ -154,7 +154,7 @@ My pick comes first. None of these is settled until you say so.
 
 **Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
-There are no guns. Robberies can't start while the owner's home, but the owner can walk in on one, and there's no calling the police yourself (0.6). A guard dog may come after 1.0. The traps and tools are in
+There are no guns. Robberies can't start while the owner's home, but the owner can walk in on one, and there's no calling the police yourself (0.6). Guard dogs are in (0.7.7). The traps and tools are in
 [the list](traps-draft.md) (0.5). The police clock starts when the alarm trips, and cutting the power in time stops it. Getting busted
 costs your belt, your loot and a fine. Photos taken from outside buy more time. Drones are a luxury: they cost a lot, and not everyone has one (0.6).
 
@@ -164,7 +164,7 @@ costs your belt, your loot and a fine. Photos taken from outside buy more time. 
 | 0.6 (decided: the first) | How do you hold a grudge against somebody the tapes don't name? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 0.6 | How does sign-in work on other people's servers? | **A small sign-in service of ours that vouches for players**, or each host sets up their own Discord and Google apps |
 | 0.7 | Is there an official server too, or only ones people run? | **Both**, or only people's own |
-| 0.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
+| 0.7 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
 | 1.0 | What's on lots nobody has taken? Until then, houses of ours that can be robbed | Undecided: probably empty lots with For Sale signs |
 | 0.8 | Go on sale early? | **No: beta free, sell at 1.0**, or Early Access from 0.8 |
 

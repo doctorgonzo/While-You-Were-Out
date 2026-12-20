@@ -177,6 +177,7 @@ def legs(t, amp, phase):   # phase per leg: walk = LB, LF, RB, RF quarter offset
         r[f"{leg[:-1]}Paw{leg[-1]}"] = ((lift*.6 if leg.startswith("Front") else -lift*.6), 0, 0)
     return r
 def make_takes(arm, P):
+    smooth_ = lambda x: x*x*(3 - 2*x)
     hz = P["s"]
     def idle(t):
         b = S(TAU*t*2)
@@ -217,9 +218,28 @@ def make_takes(arm, P):
         return r, (0, 0, -P["hip"]*.62*e)
     def sniff(t):
         k = S(TAU*t*6)
-        return {"Chest": (-12, 0, 0), "Neck": (-30, 0, 15*S(TAU*t)), "Head": (-10 + 4*k, 0, 0), "Tail1": (5, 0, 10*S(TAU*t*3)),
-                "FrontUpperL": (-8, 0, 0), "FrontUpperR": (-8, 0, 0)}, (0, 0, -.03*hz)
-    return [take(arm, "idle", 60, idle), take(arm, "walk", 30, walk), take(arm, "run", 18, run, 1), take(arm, "sit", 60, sit),
+        return {"Chest": (12, 0, 0), "Neck": (32, 0, 15*S(TAU*t)), "Head": (12 + 4*k, 0, 0), "Tail1": (5, 0, 10*S(TAU*t*3)),
+                "FrontUpperL": (8, 0, 0), "FrontUpperR": (8, 0, 0)}, (0, 0, -.03*hz)
+    LD = lie_down(1.0)[0]; LDroot = lie_down(1.0)[1]
+    def sleep(t):   # 3 s loop: from lie_down's last pose, head down onto the paws, slow breathing, one ear twitch, back up
+        e = smooth_(min(1, t/.18)) if t < .5 else smooth_(min(1, (1 - t)/.18))
+        r = dict(LD); br = S(TAU*t*3)
+        r["Neck"] = (30*e, 0, 0); r["Head"] = (LD["Head"][0] + 14*e + 1.5*br*e, 0, 0); r["Chest"] = (1.5*br*e, 0, 0); r["Jaw"] = (0, 0, 0)
+        tw = 14*max(0, S(TAU*(t - .55)*6)) if .55 < t < .63 else 0
+        r["Head"] = (r["Head"][0], 0, tw*.3); r["Tail1"] = (-20, 0, 0)
+        return r, LDroot
+    def eat(t):     # 1.2 s loop: head down at the floor, tearing
+        k = S(TAU*t*2); j = max(0, S(TAU*t*4))
+        r = {"Chest": (10, 0, 0), "Neck": (42 - 4*k, 0, 6*S(TAU*t)), "Head": (15 + 6*k, 0, 10*S(TAU*t*2)), "Jaw": (-25*j, 0, 0),
+             "FrontUpperL": (10, 0, 0), "FrontUpperR": (10, 0, 0), "Tail1": (8, 0, 10*S(TAU*t*2)), "Tail2": (0, 0, 10*S(TAU*t*2 - 1))}
+        return r, (0, 0, -.03*hz)
+    def happy(t):   # 1 s loop: looking up at someone, whole back end wagging
+        w = S(TAU*t*3)
+        r = {"Neck": (-22, 0, 0), "Head": (-18, 0, 4*S(TAU*t)), "Jaw": (-12 - 4*abs(w), 0, 0), "Hips": (0, 0, 9*w), "Spine": (0, 0, -4*w),
+             "Tail1": (25, 0, 40*w), "Tail2": (0, 0, 30*S(TAU*t*3 - 1)), "BackUpperL": (0, 0, -4*w), "BackUpperR": (0, 0, -4*w)}
+        return r, (0, 0, .015*hz*abs(S(TAU*t*2)))
+    extra = [take(arm, "sleep", 90, sleep), take(arm, "eat", 36, eat, 1), take(arm, "happy", 30, happy, 1)]
+    return extra + [take(arm, "idle", 60, idle), take(arm, "walk", 30, walk), take(arm, "run", 18, run, 1), take(arm, "sit", 60, sit),
             take(arm, "bark", 30, bark, 1), take(arm, "bite", 40, bite, 1), take(arm, "lie_down", 60, lie_down), take(arm, "sniff", 60, sniff)]
 
 if __name__ == "__main__":

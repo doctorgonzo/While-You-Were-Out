@@ -279,8 +279,8 @@ namespace WhileYouWereOut.Play
         /// <summary>True for the glass across the front of a shop, and the door in it.</summary>
         bool IsShopFront(Edge e) => _house.Business != null && e.AlongX && e.Y == 0 && e.Z == _house.Business.Front && (e.Kind == EdgeKind.Window || e.Kind == EdgeKind.FrontDoor) && Model("wall_storefront");
 
-        /// <summary>Parked with its back to the front path and the doors thrown open.</summary>
-        public void ParkVan()
+        /// <summary>Parked with its back to the front path and the doors thrown open. On a tape it's the plain one, so it never says whose it was.</summary>
+        public void ParkVan(string skin = null)
         {
             var van = Root("Van", _house.Van.ToUnity(), 270);
             van.gameObject.AddComponent<Usable>().Entity = Usable.Van;
@@ -293,6 +293,7 @@ namespace WhileYouWereOut.Play
             foreach (var (name, turn) in new[] { ("van_door_left", 165), ("van_door_right", -165) })
                 if (copy.Find(name) is Transform door && door) door.localRotation = Quaternion.Euler(0, turn, 0);
             _van = van;
+            if (skin != null) Skins.Paint(van, skin);
             Lamp("Cargo light", van.localPosition + van.localRotation * new Vector3(0, 2.02f, -0.7f), new Color(1f, 0.9f, 0.7f), 1.6f, 3.5f);
         }
 
@@ -988,7 +989,7 @@ namespace WhileYouWereOut.Play
             bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Gear;
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
-            if (info.Kind == EntityKind.Other || info.Kind == EntityKind.Appliance) return item; // not until there's somebody to show
+            if (info.Kind == EntityKind.Other || info.Kind == EntityKind.Appliance || info.Kind == EntityKind.Dog || info.Kind == EntityKind.Treat) return item; // not until there's somebody to show
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
 
             switch (info.Kind)
@@ -1561,6 +1562,28 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        DogBody _dog;
+        GameObject _steak;
+
+        /// <summary>It's a recording, and whoever's playing it makes the noise.</summary>
+        public bool DogIsMuted;
+
+        /// <summary>The dog that lives here, this long after the last time.</summary>
+        public void ShowDog(EntityState state, float time, bool happy = false)
+        {
+            bool here = (state.State & (int)RobberFlags.Absent) == 0 && _house.Dog != null;
+            if (here && !_dog)
+            {
+                _dog = DogBody.Make(_house.Dog.Coat, transform);
+                _dog.Muted = DogIsMuted;
+            }
+            if (!_dog) return;
+            if (_dog.gameObject.activeSelf != here) _dog.gameObject.SetActive(here);
+            if (!here) return;
+            _dog.Happy = happy;
+            _dog.Show(state.Position.ToUnity(), state.Yaw, (DogMode)(state.State & 15), time);
+        }
+
         public void Show(int id, EntityState state)
         {
             var item = _items[id];
@@ -1581,6 +1604,16 @@ namespace WhileYouWereOut.Play
                     if (!_other) break;
                     if (_other.gameObject.activeSelf != here) _other.gameObject.SetActive(here);
                     if (here) _other.Show(state, _otherTime);
+                    break;
+                case EntityKind.Dog:
+                    ShowDog(state, TapeDeck.Interval);
+                    break;
+                case EntityKind.Treat:
+                    bool lying = state.State == BreakIn.SteakThere;
+                    if (lying && !_steak) _steak = RobberBody.AddTool(Toolbelt.Steak, item.Body);
+                    if (!_steak) break;
+                    _steak.SetActive(lying);
+                    item.Body.SetLocalPositionAndRotation(state.Position.ToUnity() + Vector3.up * 0.02f, Quaternion.Euler(0, 40, 0));
                     break;
                 case EntityKind.SafeDoor:
                     ShowBox(_house.Loot[item.Info.Index]);

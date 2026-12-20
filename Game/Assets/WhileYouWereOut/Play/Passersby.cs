@@ -23,6 +23,7 @@ namespace WhileYouWereOut.Play
             public readonly List<Spot> Heard = new List<Spot>();
             public RobberBody Body;
             public Transform Van;
+            public string VanSkin;
             public Light Headlights;
             public Collider VanSolid;
             public Drone Drone;
@@ -126,7 +127,7 @@ namespace WhileYouWereOut.Play
             {
                 _people[spot.key] = person = new Person { Clock = spot.time - Behind };
                 person.Body = MakeBody(Outfits.OnJob(spot.outfit));
-                person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights);
+                person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights, person.VanSkin = Outfits.Van(spot.van));
                 person.VanSolid = person.Van.GetComponentInChildren<Collider>();
                 person.VanSolid.enabled = false;
                 person.Engine = Sounds.Loop("van_idle", person.Van, Vector3.up);
@@ -192,6 +193,7 @@ namespace WhileYouWereOut.Play
             var at = (to - from).magnitude > 8 ? to : Vector3.Lerp(from, to, t);
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
+            if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
             person.Headlights.enabled = Dark && b.how == Driving;
             StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.OnJob(b.outfit));
             if (person.Engine.isPlaying != (b.how == Driving))
@@ -271,7 +273,7 @@ namespace WhileYouWereOut.Play
         public sealed class Spot
         {
             public int key, flags;
-            public string how, name, outfit;
+            public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
             public bool drone;

@@ -17,30 +17,37 @@ namespace WhileYouWereOut.Play
         const float ShortestVideo = 1, CardTime = 2, Linger = 2; // a tape stops the moment somebody drops, and that's the good bit
         const float MostMegabytes = 9; // what people can post for free most places, with a bit to spare
 
-        struct Shot
+        /// <summary>A video on its way. It's passed from one tape to the next when it's made from more than one.</summary>
+        public sealed class Making
         {
-            public float At, Time;
-            public int Tape;
+            public Mp4 Video;
+            public TapeSound Mix;
+            public RenderTexture Page;
+            public Texture2D Grab;
+            public int Frame, All, Parts;
+            public string Path;
+            public int VsyncBefore, RateBefore;
         }
 
-        readonly List<Shot> _take = new List<Shot>();
+        readonly List<BestBits.Shot> _take = new List<BestBits.Shot>();
         bool _recording;
         float _recorded, _pastEnd;
 
-        Mp4 _video;
-        TapeSound _mix;
-        RenderTexture _page;
-        Texture2D _grab;
-        int _frame, _cut, _vsyncBefore, _rateBefore;
-        bool _posed;
-        string _path, _said;
+        Making _making;
+        int _from, _cut; // where this tape's part of the video starts, and how far through the take it is
+        bool _posed, _moreToCome;
+        string _said;
         float _saidAt;
 
-        public bool Saving => _video != null;
+        public bool Saving => _making != null;
+
+        /// <summary>This tape's part of a longer video is drawn, and it's the next one's turn.</summary>
+        public bool PartDone { get; private set; }
 
         /// <summary>The last one saved, until another's started.</summary>
         public string SavedTo { get; private set; }
 
+        int Frame => _making.Frame - _from;
         float VideoLength => _take.Count == 0 ? 0 : _take[_take.Count - 1].At;
         int PictureFrames => Mathf.Max(1, Mathf.FloorToInt(VideoLength * VideoRate));
 
@@ -59,7 +66,7 @@ namespace WhileYouWereOut.Play
             Note();
         }
 
-        void Note() => _take.Add(new Shot { At = _recorded, Time = _time, Tape = _tape });
+        void Note() => _take.Add(new BestBits.Shot { At = _recorded, Time = _time, Tape = _tape });
 
         void RunRecording(float dt)
         {
@@ -78,29 +85,84 @@ namespace WhileYouWereOut.Play
                 Say("That was too short to save.");
                 return;
             }
+            StartSaving(PictureFrames);
+        }
+
+        // Cut by the game
+
+        const int BestClips = 8;
+
+        /// <summary>The good parts of this one, as a video.</summary>
+        void SaveBest()
+        {
+            _take.Clear();
+            _take.AddRange(BestBits.Cut(BestBits.ForReel(_view.Plan, _before, _tapes, BestClips), _tapes));
+            (SavedTo, _said) = (null, null);
+            if (VideoLength < ShortestVideo) Say("There's nobody on this one.");
+            else StartSaving(PictureFrames);
+        }
+
+        /// <summary>One tape's part of a video made from several. All is how many pictures the whole thing comes to.</summary>
+        public void SavePart(List<BestBits.Shot> take, Making soFar, int all, bool last)
+        {
+            _take.Clear();
+            _take.AddRange(take);
+            _moreToCome = !last;
+            if (soFar == null)
+            {
+                StartSaving(all);
+                return;
+            }
             Playing = false;
+            _making = soFar;
+            BeginPart();
+        }
+
+        public static int PicturesIn(List<BestBits.Shot> take) => take.Count == 0 ? 0 : Mathf.Max(1, Mathf.FloorToInt(take[take.Count - 1].At * VideoRate));
+
+        /// <summary>Gives up the unfinished video, so another tape can go on with it.</summary>
+        public Making HandOver()
+        {
+            var making = _making;
+            _making = null;
+            return making;
+        }
+
+        void BeginPart()
+        {
+            (_from, _cut, _posed) = (_making.Frame, 0, false);
+            _making.Parts++;
+            _hiss.volume = _noise.volume = 0;
+        }
+
+        // Saving it
+
+        void StartSaving(int all)
+        {
+            Playing = false;
+            var making = new Making { All = all };
             try
             {
                 string folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
                 folder = Path.Combine(string.IsNullOrEmpty(folder) ? Application.persistentDataPath : folder, "While You Were Out");
                 Directory.CreateDirectory(folder);
-                _path = Path.Combine(folder, $"While You Were Out {DateTime.Now:yyyy-MM-dd HH-mm-ss}.mp4");
-                int bits = (int)Mathf.Clamp(MostMegabytes * 8_000_000 / (VideoLength + CardTime) - 130_000, 900_000, 5_000_000);
-                _mix = new TapeSound();
-                _video = new Mp4(_path, VideoWidth, VideoHeight, VideoRate, bits);
+                making.Path = Path.Combine(folder, $"While You Were Out {DateTime.Now:yyyy-MM-dd HH-mm-ss}.mp4");
+                int bits = (int)Mathf.Clamp(MostMegabytes * 8_000_000 / (all / (float)VideoRate + CardTime) - 130_000, 900_000, 5_000_000);
+                making.Mix = new TapeSound();
+                making.Video = new Mp4(making.Path, VideoWidth, VideoHeight, VideoRate, bits);
             }
             catch (Exception e) when (CantSave(e))
             {
                 GiveUp(e);
                 return;
             }
-            _page = new RenderTexture(VideoWidth, VideoHeight, 0);
-            _grab = new Texture2D(VideoWidth, VideoHeight, TextureFormat.RGBA32, false);
-            (_vsyncBefore, _rateBefore) = (QualitySettings.vSyncCount, Application.targetFrameRate);
+            _making = making;
+            making.Page = new RenderTexture(VideoWidth, VideoHeight, 0);
+            making.Grab = new Texture2D(VideoWidth, VideoHeight, TextureFormat.RGBA32, false);
+            (making.VsyncBefore, making.RateBefore) = (QualitySettings.vSyncCount, Application.targetFrameRate);
             (QualitySettings.vSyncCount, Application.targetFrameRate) = (0, -1);
             Time.captureFramerate = VideoRate; // every picture's worth the same, however long it takes to draw
-            (_frame, _cut, _posed) = (0, 0, false);
-            _hiss.volume = _noise.volume = 0;
+            BeginPart();
         }
 
         static bool CantSave(Exception e) =>
@@ -110,66 +172,72 @@ namespace WhileYouWereOut.Play
         {
             Debug.LogWarning("The video couldn't be saved: " + why.Message);
             CloseVideo();
-            Say(why is UnauthorizedAccessException ? "Windows won't let the game write to your Videos folder." : "That couldn't be saved. Windows may be missing its Media Feature Pack.");
+            if (Application.platform != RuntimePlatform.WindowsPlayer && Application.platform != RuntimePlatform.WindowsEditor) Say("Saving videos only works on Windows.");
+            else Say(why is UnauthorizedAccessException ? "Windows won't let the game write to your Videos folder." : "Couldn't save it. Windows may need its Media Feature Pack.");
         }
 
         /// <summary>Puts everything back. If the video wasn't finished, there's nothing left of it.</summary>
         void CloseVideo()
         {
-            if (_video != null)
-            {
-                Time.captureFramerate = 0;
-                (QualitySettings.vSyncCount, Application.targetFrameRate) = (_vsyncBefore, _rateBefore);
-                _video.Dispose();
-            }
-            (_video, _mix) = (null, null);
-            if (_page) _page.Release();
-            if (_page) Destroy(_page);
-            if (_grab) Destroy(_grab);
+            if (_making == null) return;
+            Time.captureFramerate = 0;
+            (QualitySettings.vSyncCount, Application.targetFrameRate) = (_making.VsyncBefore, _making.RateBefore);
+            _making.Video.Dispose();
+            _making.Page.Release();
+            Destroy(_making.Page);
+            Destroy(_making.Grab);
+            _making = null;
         }
 
         /// <summary>What was on the monitor this far into the video.</summary>
-        Shot ShotAt(float at)
+        BestBits.Shot ShotAt(float at)
         {
             while (_cut + 2 < _take.Count && _take[_cut + 1].At <= at) _cut++;
-            Shot a = _take[_cut], b = _take[Mathf.Min(_cut + 1, _take.Count - 1)];
+            BestBits.Shot a = _take[_cut], b = _take[Mathf.Min(_cut + 1, _take.Count - 1)];
             // Anything but playing on is a cut.
             bool jumps = a.Tape != b.Tape || b.Time < a.Time || b.Time - a.Time > (b.At - a.At) * 5 + 0.05f;
             float part = jumps || b.At <= a.At ? 0 : Mathf.Clamp01((at - a.At) / (b.At - a.At));
-            return new Shot { At = at, Tape = a.Tape, Time = Mathf.Lerp(a.Time, b.Time, part) };
+            return new BestBits.Shot { At = at, Tape = a.Tape, Time = Mathf.Lerp(a.Time, b.Time, part) };
         }
 
         /// <summary>One picture a frame. What was set up in the last one has been drawn by now.</summary>
         void RunSaving()
         {
-            if (Time.timeScale == 0) return;
+            if (Time.timeScale == 0 || PartDone) return;
             try
             {
                 if (_posed)
                 {
                     DrawPage(_tapes[_tape].Frames[_shown].Signal);
                     AddPage(true);
+                    _posed = false;
                 }
-                if (_frame < PictureFrames)
+                if (Frame < PictureFrames)
                 {
-                    var shot = ShotAt(_frame / (float)VideoRate);
+                    var shot = ShotAt(Frame / (float)VideoRate);
                     if (shot.Tape != _tape)
                     {
                         _time = shot.Time;
                         Select(shot.Tape);
                     }
                     float moved = shot.Time - _time;
+                    if (moved < 0 || moved > 0.5f) _shown = -1; // a cut, and not everything in between at once
                     _time = shot.Time;
                     Show(Mathf.Max(0, moved));
                     RainOnIt();
                     _posed = true;
                     return;
                 }
-                _mix.Add("tape_stop", 1, false);
+                if (_moreToCome)
+                {
+                    PartDone = true;
+                    return;
+                }
+                _making.Mix.Add("tape_stop", 1, false);
                 DrawCard();
                 for (int i = 0; i < CardTime * VideoRate; i++) AddPage(false);
-                _video.Finish();
-                SavedTo = _path;
+                _making.Video.Finish();
+                SavedTo = _making.Path;
                 CloseVideo();
                 Say("Saved to your Videos folder.");
             }
@@ -182,20 +250,24 @@ namespace WhileYouWereOut.Play
         void AddPage(bool playing)
         {
             var before = RenderTexture.active;
-            RenderTexture.active = _page;
-            _grab.ReadPixels(new Rect(0, 0, VideoWidth, VideoHeight), 0, 0, false);
+            RenderTexture.active = _making.Page;
+            _making.Grab.ReadPixels(new Rect(0, 0, VideoWidth, VideoHeight), 0, 0, false);
             RenderTexture.active = before;
-            _video.Add(_grab.GetPixels32());
-            _frame++;
-            var (sound, count) = _mix.Until(_frame / (double)VideoRate, playing, !_tapes[_tape].Frames[_shown].Signal);
-            _video.Add(sound, count);
+            _making.Video.Add(_making.Grab.GetPixels32());
+            _making.Frame++;
+            var (sound, count) = _making.Mix.Until(_making.Frame / (double)VideoRate, playing, NewTape || !_tapes[_tape].Frames[_shown].Signal);
+            _making.Video.Add(sound, count);
         }
+
+        /// <summary>A moment of snow where one tape's been swapped for another.</summary>
+        bool NewTape => _making.Parts > 1 && Frame < 6;
 
         void DrawPage(bool signal)
         {
-            SetLook(signal, _frame / (float)VideoRate);
-            Graphics.Blit(_raw, _page, _cctv);
+            SetLook(signal && !NewTape, _making.Frame / (float)VideoRate);
+            Graphics.Blit(_raw, _making.Page, _cctv);
             Graphics.Blit(_raw, _picture, _cctv); // so there's something to watch while it's saving
+            if (NewTape) return;
             Draw(() =>
             {
                 Letter(_tapes[_tape].Name.ToUpperInvariant(), new Vector2(40, 34), 36, TextAnchor.UpperLeft);
@@ -221,7 +293,7 @@ namespace WhileYouWereOut.Play
         void Draw(Action what)
         {
             var before = RenderTexture.active;
-            RenderTexture.active = _page;
+            RenderTexture.active = _making.Page;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, VideoWidth, VideoHeight, 0);
             what();
@@ -267,18 +339,20 @@ namespace WhileYouWereOut.Play
         // On the screen
 
         static Rect RecordAt => new Rect(Picture.x, 684, 130, 28);
-        static Rect ShowItAt => new Rect(RecordAt.xMax + 10, RecordAt.y, 110, 28);
+        static Rect BestAt => new Rect(RecordAt.xMax + 10, RecordAt.y, 110, 28);
+        static Rect ShowItAt => new Rect(BestAt.xMax + 10, RecordAt.y, 110, 28);
 
         /// <summary>The button under the monitor, and what's come of it.</summary>
         void DrawRecording()
         {
             if (Saving)
             {
-                Gui.Text(new Rect(RecordAt.x, RecordAt.y, 400, 28), $"Saving the video: {Mathf.Min(99, _frame * 100 / PictureFrames)}%", 17, Gui.Accent, TextAnchor.MiddleLeft, true);
+                Gui.Text(new Rect(RecordAt.x, RecordAt.y, 400, 28), $"Saving the video: {Mathf.Min(99, _making.Frame * 100 / Mathf.Max(1, _making.All))}%", 17, Gui.Accent, TextAnchor.MiddleLeft, true);
                 return;
             }
             Gui.Button(RecordAt, _recording ? "Stop" : "Record", 16, on: _recording);
-            var beside = new Rect(RecordAt.xMax + 14, RecordAt.y, 560, 28);
+            var beside = new Rect((_recording ? RecordAt : BestAt).xMax + 14, RecordAt.y, 400, 28);
+            if (!_recording) Gui.Button(BestAt, "Best bits", 16);
             if (_recording)
             {
                 if (Time.unscaledTime % 1 < 0.6f) Gui.Fill(new Rect(beside.x, beside.y + 8, 12, 12), Gui.Bad);
@@ -289,7 +363,7 @@ namespace WhileYouWereOut.Play
                 Gui.Button(ShowItAt, "Show me", 16);
                 Gui.Text(new Rect(ShowItAt.xMax + 14, beside.y, 400, 28), _said, 16, Gui.Ink, TextAnchor.MiddleLeft);
             }
-            else if (_said != null && Time.unscaledTime < _saidAt + 8) Gui.Text(beside, _said, 16, Gui.Bad, TextAnchor.MiddleLeft);
+            else if (_said != null && Time.unscaledTime < _saidAt + 8) Gui.Text(beside, _said, 14, Gui.Bad, TextAnchor.MiddleLeft);
         }
 
         void ShowInFolder()

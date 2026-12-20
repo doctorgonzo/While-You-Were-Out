@@ -5,10 +5,10 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Absent = 1 << 30 } // 15 to 28 are what's on the belt
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Absent = 1 << 30, Steak = 1 << 31 } // 15 to 28 are what's on the belt
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
@@ -116,7 +116,7 @@ namespace WhileYouWereOut.Rules
         public float PoliceAt { get; private set; } = float.MaxValue;
 
         /// <summary>The police are on their way, and nothing will stop them.</summary>
-        public bool HasCalled => AlarmAt >= 0 && (HasClerk || Time >= AlarmAt + Police.CallDelay);
+        public bool HasCalled => _radioed || AlarmAt >= 0 && (HasClerk || Time >= AlarmAt + Police.CallDelay);
 
         /// <summary>Index of the loot in hand, or -1.</summary>
         public int Held { get; private set; } = -1;
@@ -189,6 +189,11 @@ namespace WhileYouWereOut.Rules
             Add(EntityKind.Other, 0, Gone.Position);
             states[OtherId] = Gone;
             AddAppliances(Add); // after everything there was on the first tapes
+            DogId = infos.Count;
+            Add(EntityKind.Dog, 0, Gone.Position);
+            TreatId = infos.Count;
+            Add(EntityKind.Treat, 0, NoTreat.Position);
+            (states[DogId], states[TreatId]) = (Gone, NoTreat);
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -197,6 +202,7 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < Doors.Count; i++)
                 if (Doors[i].Kind == EdgeKind.LockedDoor) Set(EntityKind.Door, i, DoorState.Locked);
                 else if (Doors[i].Kind == EdgeKind.SlamDoor || Doors[i].Kind == EdgeKind.FrontDoor && house.FrontOpen && !proving) Set(EntityKind.Door, i, DoorState.Open);
+                else if (house.LeavesDoorsOpen && house.IsInnerDoor(Doors[i])) Set(EntityKind.Door, i, DoorState.Open);
             for (int i = 0; i < Appliances.Count; i++) Set(EntityKind.Appliance, i, Appliance.StateOf(Appliances[i]));
             for (int i = 0; i < house.Pits.Count; i++) _holes[house.Pits[i]] = (EntityKind.Pit, i);
             for (int i = 0; i < house.Trapdoors.Count; i++) _holes[house.Trapdoors[i]] = (EntityKind.Trapdoor, i);
@@ -493,7 +499,7 @@ namespace WhileYouWereOut.Rules
         void Trip()
         {
             if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed) return;
-            (AlarmAt, PoliceAt) = (Time, Time + take);
+            (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take));
         }
 
         /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>
@@ -576,6 +582,10 @@ namespace WhileYouWereOut.Rules
             RunAppliances();
             RunOther(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
             RunClerk(dt);
+            RunPatrols(dt);
+            if (!Over) RunDog(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
+            if (!Over) RunLooseDog(dt);
+            if (Over) return;
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
 
@@ -663,6 +673,7 @@ namespace WhileYouWereOut.Rules
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
             if (open && !_picked.Contains(door)) Trip();
+            DogHears(5);
             Did?.Invoke($"door {door}");
             return true;
         }
@@ -1069,6 +1080,7 @@ namespace WhileYouWereOut.Rules
             Outcome = outcome;
             CauseOfDeath = cause;
             if (outcome == Outcome.Died) States[0].State |= (int)RobberFlags.Dead;
+            CatchOn();
         }
 
         /// <summary>Fills in what's really in one of a safe's slots.</summary>

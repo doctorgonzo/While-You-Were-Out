@@ -18,7 +18,8 @@ Each numbered release is something to play. If one drags, its "goes first if we'
 | 0.7.4 | Open for business | Out |
 | 0.7.5 | Somebody at the counter | Out |
 | 0.7.6 | The tape room | Out |
-| 0.7.7 | The shop window | Decision 4, and good tapes |
+| 0.7.7 | Your name over the door | Out |
+| 0.7.8 | The shop window | Decision 4, and good tapes |
 
 ## 0.6
 
@@ -165,8 +166,6 @@ Two shops on every block of eight lots, a grocery and a gas station, robbed the 
 
 Shops keep the hours on their signs, and while they're open there's a clerk to get past in place of an alarm. The bank sells them too, one to a customer. The takings pile up in there until the owner comes by, and the back is theirs to trap.
 
-**Next:** opening a new one of your own, which counts toward the eight houses a street needs before it grows.
-
 ### 0.7.6: The tape room
 
 1. **A place for it.** The TV, a shelf of tapes with labels you write yourself, and the ones you like kept for good.
@@ -176,13 +175,21 @@ Shops keep the hours on their signs, and while they're open there's a clerk to g
    makes the test clips now only works inside Unity's editor, so a shipped game needs something else.
 4. **A best-of reel**, cut by the game: the trap going off, the face at the camera, the shove.
 
-**Where it stands:** 1 to 3 are built. You record by watching: press a key, switch cameras and slow it down as it plays, and
-the game draws that again into an MP4 using what's already in Windows. The best-of reel hasn't been started.
+**Where it stands:** all four are built, and the reel came out with 0.7.7. You record by watching: press a key, switch cameras and slow it down as it plays, and
+the game draws that again into an MP4 using what's already in Windows. The reel can come from one tape, or from every tape on the shelf.
 
 **Done when:** somebody sends us a tape we didn't ask for.
 **Goes first if we're short:** 4.
 
-### 0.7.7: The shop window
+### 0.7.7: Your name over the door
+
+Anybody can open a shop of their own on an empty lot, and build it from nothing: a grocery, a gas station or a Buzzy's. It counts toward
+the eight houses a street needs before it grows. One bought and one opened is the most anybody can have.
+
+Police patrol the street, and bust anyone they see at it. Kids play out on the sidewalk by day. Houses and shops can have a dog, and
+some of the cops do too.
+
+### 0.7.8: The shop window
 
 1. **The store page:** name, short pitch, six screenshots, and a capsule picture.
 2. **A trailer** of about a minute, made from real tapes.
@@ -203,6 +210,6 @@ My pick is in bold. None of it is settled until you say so.
 | 1 (decided: the first) | 0.6.3 | How do you hold a grudge against somebody you can't identify? | **A card for each burglar, which you name yourself**, or tapes that show who it was after a few robberies, or nothing |
 | 2 (decided: none of these) | 0.6.4 | How does sign-in work on other people's servers? | The game holds its own key and gives each server a different one. No service of ours, no passwords, nothing for the host to set up |
 | 3 (decided: the street) | 0.6.4 | How much does an operator get to see? | Only the street, and a window with no names in it. Watching has to be turned on, and players are told when it is |
-| 4 | 0.7.7 | Price, and where to sell it | **Paid once, on Steam**, or free |
+| 4 | 0.7.8 | What it costs. It's on itch.io, most likely | Undecided: paid once, pay what you want, or free |
 | 5 (decided: no) | 0.7.6 | Can a posted tape give away somebody's house? | A saved tape never says whose house it is: no name, no address, no house number, and nothing else that points to the owner |
-| 6 | 0.7.7 | Is there an official server too? | **Both ours and other people's**, or only people's own |
+| 6 | 0.7.8 | Is there an official server too? | **Both ours and other people's**, or only people's own |

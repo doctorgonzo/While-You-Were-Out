@@ -1,0 +1,454 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// The dogs in a break-in: the one that lives here, and one that a cop on the beat might let go. Both are run the same way by the server and by
+    /// the burglar's game. Only whoever's keeping the time says when somebody's been bitten. Nothing ever hurts a dog.
+    /// </summary>
+    public sealed partial class BreakIn
+    {
+        public const string CaughtByDog = "Caught by a police dog";
+
+        /// <summary>What it's thinking, which isn't always what it looks like it's doing.</summary>
+        public enum DogMind { Round, Return, Check, Look, Warn, Chase, Bite, Edge, Steak, Eat, Drugged, Greet, Pet }
+
+        const float WarnsFor = 0.8f, RunsAt = 4.7f, HerdsAt = 3.7f, TrotsAt = 2.4f, StrollsAt = 1.6f, BitesFor = 1.3f, BiteRest = 7, EatsFor = 2.5f, Bites = 0.95f;
+        const float SteakSmell = 9, SteakWakes = 5, NeverMind = 4, WaitsAtDoor = 7, AwakeFor = 60;
+
+        public int DogId { get; private set; }
+
+        /// <summary>The drugged steak somebody threw, if they did.</summary>
+        public int TreatId { get; private set; }
+
+        public const int SteakThere = 1, SteakEaten = 2;
+
+        public bool HasDog => House.DogHome != null;
+        public EntityState Dog => States[DogId];
+        public bool IsDogHere => (States[DogId].State & (int)RobberFlags.Absent) == 0;
+        public DogMode DogIs => (DogMode)(States[DogId].State & 15);
+        public DogMind DogThinks { get; private set; }
+
+        /// <summary>Where it's going, if it's going somewhere.</summary>
+        public Vector3 DogGoal { get; private set; }
+
+        /// <summary>It's after whoever's in here.</summary>
+        public bool DogIsAngry => DogThinks is DogMind.Warn or DogMind.Chase or DogMind.Bite or DogMind.Edge;
+
+        /// <summary>How many times it's bitten them.</summary>
+        public int TimesBitten { get; private set; }
+
+        /// <summary>This is the game that decides what it notices. Anyone else hears it from a server.</summary>
+        bool DogIsOurs => PoliceTake != null;
+
+        /// <summary>So lately that their own game might not have heard.</summary>
+        internal bool JustBitten => _everBit && Time < _biteAgain - BiteRest + 0.7f;
+
+        DogRound _round;
+        DogLegs _dogLegs;
+        bool _dogOut, _everBit;
+        float _mindAt, _dogSure, _dogNoise, _dogLooksAt, _biteAgain, _knewAt, _stuckSince = -1, _noNapsUntil = -1, _smellsAt;
+        bool _dogSees, _dogHears;
+
+        static readonly EntityState NoTreat = new EntityState { Position = new Vector3(0, -100, 0), State = (int)RobberFlags.Absent };
+
+        /// <summary>A day's round for the dog that lives here, or null if none does. Open is for a shop, when it's shut in the back.</summary>
+        public static DogRound RoundOf(HouseLayout house, bool open = false)
+        {
+            if (house.DogHome == null) return null;
+            var job = new BreakIn(house);
+            if (house.Business != null && !open) job.OpenInnerDoors();
+            return DogRound.Of(house, new DogMap(job, job.Solid, false) { Only = open ? ShutIn(house) : null });
+        }
+
+        /// <summary>Where a shop's dog is kept while there are customers: in the back, or out in the yard.</summary>
+        static Func<Vector3, bool> ShutIn(HouseLayout house) => house.DogHome?.Id == Dogs.Bed && house.Business is { } shop ? shop.IsBack : p => !house.IsInside(p);
+
+        /// <summary>After hours it has the run of the shop.</summary>
+        void OpenInnerDoors()
+        {
+            for (int i = 0; i < Doors.Count; i++)
+                if (House.IsInnerDoor(Doors[i])) Set(EntityKind.Door, i, DoorState.Open);
+        }
+
+        /// <summary>Puts it wherever it would be at this hour.</summary>
+        void LetDogOut()
+        {
+            _dogOut = true;
+            if (!HasDog) return;
+            bool open = House.Business is { } shop && !Proving && StartHour is float hour && shop.IsOpenAt(hour);
+            if (House.Business != null && !open && !Proving) OpenInnerDoors();
+            var map = new DogMap(this, Solid, false) { Only = open ? ShutIn(House) : null };
+            (_round, _dogLegs) = (DogRound.Of(House, map), new DogLegs(this, map));
+            States[DogId] = _round.At(DogTime).state;
+            Think(Living ? DogMind.Greet : DogMind.Round);
+        }
+
+        float DogTime => ShiftTime(StartHour ?? 2) + Time;
+
+        void Think(DogMind mind)
+        {
+            (DogThinks, _mindAt) = (mind, Time);
+            _stuckSince = -1;
+            _dogLegs?.Forget();
+        }
+
+        float Thought => Time - _mindAt;
+
+        /// <summary>Working on something with a crowbar is loud. Anything else in hand is as quiet as whoever's holding it.</summary>
+        const float Clank = 12;
+        bool IsSwingingCrowbar => (MyFlags & RobberFlags.Swinging) != 0 && Toolbelt.All.All(t => t.Id == Toolbelt.Mask || (MyFlags & t.Flag) == 0);
+
+        /// <summary>From the middle of it to the end of its nose.</summary>
+        float Snout => Dogs.BodyOf(House.Dog?.Coat) == "dog_terrier" ? 0.4f : 0.6f;
+
+        void DogHears(float loud) => _dogNoise = Math.Max(_dogNoise, loud);
+
+        /// <summary>Whether it can see or hear whoever's in here. It's only checked a few times a second.</summary>
+        void UseSenses(float speed, float dt)
+        {
+            _dogNoise = Math.Max(_dogNoise - 40 * dt, Loudness(speed, MyFlags));
+            if (IsSwingingCrowbar) DogHears(Clank);
+            if (Time < _dogLooksAt && _dogLooksAt < Time + 1) return;
+            _dogLooksAt = Time + 0.1f;
+            var dog = States[DogId];
+            var me = States[0].Position;
+            bool asleep = DogIs == DogMode.Asleep, low = (MyFlags & RobberFlags.Crouched) != 0;
+            var way = me - dog.Position;
+            float far = new Vector3(way.X, way.Y * 1.6f, way.Z).Length(), flat = Flat(way).Length();
+            _dogHears = far < _dogNoise * (asleep ? 0.5f : 0.75f) * (1 - Math.Max(CoverAt(me), CoverAt(dog.Position)));
+            _dogSees = false;
+            float reach = asleep ? 0.6f : low ? IsInShadow(me) ? 2.8f : 4.5f : 9;
+            if (far > reach) return;
+            if (!asleep && flat > 0.9f && Vector3.Dot(Flat(way) / flat, HouseLayout.Facing(dog.Yaw)) < (DogIsAngry ? -0.5f : 0.25f)) return;
+            _dogSees = !Solid.Hides(dog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * (low ? 0.6f : 1.1f));
+        }
+
+        bool SteakIsThere => States[TreatId].State == SteakThere;
+
+        void RunDog(float speed, float dt)
+        {
+            if (!_dogOut) LetDogOut();
+            if (!HasDog || _round.Legs.Count == 0) return;
+            ref var dog = ref States[DogId];
+            void Show(ref EntityState it, DogMode mode) => it.State = (int)mode;
+
+            bool calm = Proving;
+            if (!calm) UseSenses(speed, dt);
+            var me = States[0].Position;
+
+            // A steak's a steak, whatever else is going on.
+            if (!calm && DogIsOurs && SteakIsThere && Time >= _smellsAt && DogThinks is not (DogMind.Steak or DogMind.Eat or DogMind.Drugged or DogMind.Bite))
+            {
+                _smellsAt = Time + 0.3f;
+                var steak = States[TreatId].Position;
+                if ((steak - dog.Position).Length() < (DogIs == DogMode.Asleep ? SteakWakes : SteakSmell) && _dogLegs.Map.Reach(_dogLegs.Map.NodeAt(dog.Position)).ContainsKey(_dogLegs.Map.NodeAt(steak)))
+                {
+                    DogGoal = steak;
+                    Think(DogMind.Steak);
+                }
+            }
+
+            if (!calm && DogIsOurs && DogThinks is DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look)
+            {
+                _dogSure = _dogSees ? _dogSure + dt * (Flat(me - dog.Position).Length() < 3 ? 3 : 1.3f) : Math.Max(0, _dogSure - dt * 0.5f);
+                if (_dogSure > 0.5f && DogMap.IsOnProperty(me))
+                {
+                    Think(DogMind.Warn);
+                    (DogGoal, _knewAt) = (me, Time);
+                    Note("The dog started barking");
+                    PatrolsHear(12);
+                }
+                else if (_dogHears && DogMap.IsOnProperty(me) && (DogThinks != DogMind.Check || (me - DogGoal).Length() > 1))
+                {
+                    DogGoal = me;
+                    Think(DogMind.Check);
+                }
+            }
+
+            switch (DogThinks)
+            {
+                case DogMind.Round:
+                    var (now, _) = _round.At(DogTime);
+                    var step = now.Position - dog.Position;
+                    if (step.Length() > 0.5f || step.Length() > 0.001f && Solid.StopsWalking(dog.Position, now.Position, -1))
+                    {
+                        Think(DogMind.Return);
+                        break;
+                    }
+                    dog.Position = now.Position;
+                    DogLegs.Face(ref dog, now.Yaw, dt);
+                    Show(ref dog, (DogMode)now.State == DogMode.Asleep && Time < _noNapsUntil ? DogMode.Sitting : (DogMode)now.State);
+                    break;
+
+                case DogMind.Return:
+                    var back = _round.At(DogTime).state.Position;
+                    if ((back - dog.Position).Length() < 0.45f && !Solid.StopsWalking(dog.Position, back, -1))
+                    {
+                        Think(DogMind.Round);
+                        break;
+                    }
+                    // Somebody's shut a door on its way around. It waits there for as long as that takes.
+                    bool waits = _dogLegs.Go(ref dog, back, StrollsAt, dt);
+                    Show(ref dog, waits ? DogMode.Sitting : DogMode.Walking);
+                    break;
+
+                case DogMind.Check:
+                    bool there = _dogLegs.Go(ref dog, DogGoal, TrotsAt, dt);
+                    Show(ref dog, there ? DogMode.Sniffing : DogMode.Walking);
+                    if (there) Think(DogMind.Look);
+                    break;
+
+                case DogMind.Look:
+                    Show(ref dog, DogMode.Sniffing);
+                    if (Thought > NeverMind) Think(DogMind.Return);
+                    break;
+
+                case DogMind.Warn:
+                    DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    Show(ref dog, DogMode.Barking);
+                    if (Thought > WarnsFor) Think(DogMind.Chase);
+                    break;
+
+                case DogMind.Chase:
+                    Chase(ref dog, me, dt);
+                    break;
+
+                case DogMind.Bite:
+                    Show(ref dog, DogMode.Biting);
+                    if (Thought < BitesFor) break;
+                    DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    Show(ref dog, DogMode.Barking); // until they're on their feet again
+                    if (!IsDown && Thought > BitesFor + 0.3f) Think(DogMind.Chase);
+                    break;
+
+                case DogMind.Edge:
+                    bool atEdge = _dogLegs.Go(ref dog, DogGoal, RunsAt, dt);
+                    if (atEdge) DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    Show(ref dog, atEdge ? DogMode.Barking : DogMode.Running);
+                    if (DogMap.IsOnProperty(me) && _dogSees) Think(DogMind.Chase);
+                    else if (Thought > 5) GiveUp();
+                    break;
+
+                case DogMind.Steak:
+                    // It stops with its nose over it, not with its feet on it.
+                    bool atNose = Flat(DogGoal - dog.Position).Length() < Snout && Math.Abs(DogGoal.Y - dog.Position.Y) < 0.3f;
+                    bool atSteak = atNose || _dogLegs.Go(ref dog, DogGoal, RunsAt, dt);
+                    Show(ref dog, atSteak ? DogMode.Eating : DogMode.Running);
+                    if (atNose || atSteak && _dogLegs.Reaches) Think(DogMind.Eat);
+                    else if (Thought > 12) GiveUp();
+                    break;
+
+                case DogMind.Eat:
+                    var meal = Flat(DogGoal - dog.Position);
+                    if (meal.Length() > 0.1f) DogLegs.Face(ref dog, HouseLayout.YawOf(meal), dt);
+                    Show(ref dog, DogMode.Eating);
+                    if (Thought < EatsFor) break;
+                    States[TreatId].State = SteakEaten;
+                    Think(DogMind.Drugged);
+                    break;
+
+                case DogMind.Drugged:
+                    Show(ref dog, DogMode.Drugged);
+                    break;
+
+                case DogMind.Greet:
+                    bool near = Flat(me - dog.Position).Length() < 1.3f && Math.Abs(me.Y - dog.Position.Y) < 1;
+                    bool stuck = !near && _dogLegs.Go(ref dog, me, TrotsAt, dt);
+                    if (near) DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    Show(ref dog, near || stuck ? DogMode.Sitting : DogMode.Walking);
+                    if (near && _stuckSince < 0) _stuckSince = Time;
+                    if (Thought > 25 || _stuckSince >= 0 && Time > _stuckSince + 6 || stuck && !_dogLegs.Reaches && Thought > 3) Think(DogMind.Return);
+                    break;
+
+                case DogMind.Pet:
+                    DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    Show(ref dog, DogMode.Sitting);
+                    if (Thought > 3.5f) Think(DogMind.Return);
+                    break;
+            }
+        }
+
+        void GiveUp()
+        {
+            (_dogSure, _noNapsUntil) = (0, Time + AwakeFor);
+            Think(DogMind.Look);
+        }
+
+        void Chase(ref EntityState dog, Vector3 me, float dt)
+        {
+            if (!DogMap.IsOnProperty(me))
+            {
+                // Its job's done. It sees them off from the edge of the grass.
+                const float edge = HouseLayout.Yard - 0.5f, far = HouseLayout.LotSize + edge;
+                DogGoal = new Vector3(Math.Clamp(me.X, -edge, far), 0, Math.Clamp(me.Z, -edge, far));
+                Think(DogMind.Edge);
+                dog.State = (int)DogMode.Running;
+                return;
+            }
+            if (_dogSees || _dogHears || Flat(me - dog.Position).Length() < 2.5f) (DogGoal, _knewAt) = (me, Time);
+            bool close = Flat(me - dog.Position).Length() < Bites && Math.Abs(me.Y - dog.Position.Y) < 1.1f && !Solid.Hides(dog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
+            if (close)
+            {
+                DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                dog.State = (int)DogMode.Barking;
+                if (Time >= _biteAgain && PoliceTake != null && !IsDown) DogBites();
+                return;
+            }
+            bool arrived = _dogLegs.Go(ref dog, DogGoal, _everBit ? HerdsAt : RunsAt, dt);
+            dog.State = (int)(arrived ? DogMode.Barking : DogMode.Running);
+            if (arrived && !_dogLegs.Reaches)
+            {
+                // There's a shut door in the way, or somebody's up on something.
+                DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                if (_stuckSince < 0) _stuckSince = Time;
+                else if (Time > _stuckSince + WaitsAtDoor) GiveUp();
+            }
+            else if (arrived && Time > _knewAt + 1) GiveUp();
+            else _stuckSince = -1;
+        }
+
+        void DogBites()
+        {
+            Write("The dog bit somebody");
+            TakeBite();
+            SpillEverything(States[0].Position);
+        }
+
+        void TakeBite()
+        {
+            (_downUntil, _biteAgain, _everBit) = (Time + DownSeconds, Time + BiteRest, true);
+            TimesBitten++;
+            States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            Think(DogMind.Bite);
+        }
+
+        /// <summary>Everything they've got on them ends up on the floor around them.</summary>
+        void SpillEverything(Vector3 feet)
+        {
+            float yaw = States[0].Yaw;
+            if (Held >= 0) Spill(Held, HouseLayout.Facing(yaw) * 0.8f, feet);
+            Held = -1;
+            int n = 0;
+            for (int i = 0; i < House.Loot.Count; i++)
+            {
+                if (StateOf(EntityKind.Loot, i) != LootState.Pocketed) continue;
+                Spill(i, HouseLayout.Facing(yaw + 70 + 55 * n) * (0.45f + 0.12f * (n % 3)), feet);
+                n++;
+            }
+        }
+
+        /// <summary>Throws it, if there's one to throw.</summary>
+        public bool CanThrowSteak => !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Steak) > 0;
+
+        /// <summary>Throws it, and it lands here.</summary>
+        public bool TryThrowSteak(Vector3 landing)
+        {
+            if (!CanThrowSteak || (landing - States[0].Position).Length() > ThrowReach + 2 || !UseUp(Toolbelt.Steak)) return false;
+            States[TreatId] = new EntityState { Position = landing, State = SteakThere };
+            Did?.Invoke(FormattableString.Invariant($"steak {landing.X:0.###} {landing.Y:0.###} {landing.Z:0.###}"));
+            return true;
+        }
+
+        public bool CanPet => Living && HasDog && IsDogHere && (States[DogId].Position - States[0].Position).Length() < 2.2f;
+
+        public bool TryPet()
+        {
+            if (!CanPet) return false;
+            Think(DogMind.Pet);
+            return true;
+        }
+
+        // What a server says about it
+
+        public void HearDog(DogMind mind, EntityState dog, Vector3 goal)
+        {
+            if (!_dogOut) LetDogOut();
+            if (!HasDog || _dogLegs == null) return;
+            if (DogThinks != mind) Think(mind);
+            DogGoal = goal;
+            (_knewAt, _everBit) = (Time, _everBit || mind == DogMind.Bite);
+            // What's here has had longer to run than what was sent. It's only moved if it's gone somewhere else altogether.
+            if ((dog.Position - States[DogId].Position).Length() > (DogThinks is DogMind.Chase or DogMind.Edge ? 2.5f : 1.2f)) States[DogId] = dog;
+        }
+
+        public void HearBite()
+        {
+            Held = -1;
+            TakeBite();
+        }
+
+        // The police dog
+
+        /// <summary>The cop whose dog's been let go, or null.</summary>
+        public Officer? LetGoBy { get; private set; }
+
+        /// <summary>The dog they let go, in this house's terms.</summary>
+        public EntityState LooseDog;
+
+        DogLegs _looseLegs;
+        float _looseAt, _ateAt = -1;
+        bool _radioed;
+
+        /// <summary>It ate the steak, so now it's only the cop to worry about.</summary>
+        public bool LooseDogSleeps => LetGoBy != null && (DogMode)LooseDog.State == DogMode.Drugged;
+
+        void LetGo(Officer officer)
+        {
+            (LetGoBy, _looseAt) = (officer, Time);
+            _looseLegs = new DogLegs(this, new DogMap(this, Solid, true));
+            var at = FromStreet(officer.X, -0.03f, officer.Z);
+            LooseDog = new EntityState { Position = at, Yaw = HouseLayout.YawOf(States[0].Position - at), State = (int)DogMode.Barking };
+        }
+
+        void CopSetsDogOn(Officer officer)
+        {
+            LetGo(officer);
+            Write("A cop going by let a police dog go");
+            if (PoliceTake is float take && Time + take < PoliceAt) (PoliceAt, _radioed) = (Time + take, true);
+        }
+
+        void RunLooseDog(float dt)
+        {
+            if (LetGoBy == null || LooseDogSleeps) return;
+            var me = States[0].Position;
+            if (_ateAt >= 0)
+            {
+                LooseDog.State = (int)(Time > _ateAt + EatsFor ? DogMode.Drugged : DogMode.Eating);
+                if (LooseDogSleeps) States[TreatId].State = SteakEaten;
+                return;
+            }
+            if (Time < _looseAt + WarnsFor) return;
+            if (SteakIsThere && (States[TreatId].Position - LooseDog.Position).Length() < SteakSmell)
+            {
+                LooseDog.State = (int)DogMode.Running;
+                if (_looseLegs.Go(ref LooseDog, States[TreatId].Position, 5.2f, dt) && _looseLegs.Reaches) _ateAt = Time;
+                if (_looseLegs.Reaches) return;
+            }
+            bool arrived = _looseLegs.Go(ref LooseDog, me, 5.2f, dt);
+            bool close = Flat(me - LooseDog.Position).Length() < Bites && Math.Abs(me.Y - LooseDog.Position.Y) < 1.1f && !Solid.Hides(LooseDog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
+            if (arrived) DogLegs.Face(ref LooseDog, HouseLayout.YawOf(me - LooseDog.Position), dt);
+            LooseDog.State = (int)(close ? DogMode.Biting : arrived ? DogMode.Barking : DogMode.Running);
+            if (!close || PoliceTake == null) return;
+            CaughtBy = LetGoBy;
+            (Outcome, CauseOfDeath) = (Outcome.Busted, CaughtByDog);
+            Write("The police dog caught somebody");
+        }
+
+        /// <summary>The server says a cop let their dog go, and this is where it's got to.</summary>
+        public void HearLooseDog(int officer, EntityState dog)
+        {
+            if (LetGoBy == null)
+            {
+                int who = _officers.FindIndex(o => o.Id == officer);
+                if (who < 0) return;
+                LetGo(_officers[who]);
+                LooseDog = dog;
+            }
+            else if (dog.State == (int)DogMode.Drugged || (dog.Position - LooseDog.Position).Length() > 2.5f) LooseDog = dog;
+        }
+    }
+}

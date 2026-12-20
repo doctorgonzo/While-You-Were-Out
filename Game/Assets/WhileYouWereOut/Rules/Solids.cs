@@ -189,6 +189,23 @@ namespace WhileYouWereOut.Rules
             return !loose && _furniture.Any(f => Hits(f, from, to));
         }
 
+        Dictionary<int, bool> _curtained;
+
+        /// <summary>True if there are blinds or curtains shut across the way. From outside, that is: nobody inside is stopped by their own.</summary>
+        public bool IsCurtained(Vector3 from, Vector3 to)
+        {
+            foreach (var (t, x, z, alongX, _) in Crossings(from, to))
+            {
+                int story = Math.Max(0, (int)MathF.Floor((from.Y + (to.Y - from.Y) * t) / HouseLayout.StoryHeight));
+                if (!_edges.TryGetValue((x, z, story, alongX), out var edge) || edge.kind != EdgeKind.Window) continue;
+                _curtained ??= new Dictionary<int, bool>();
+                if (!_curtained.TryGetValue(edge.index, out bool shut))
+                    _curtained[edge.index] = shut = Front.CoveringOn(_job.House, Front.NameOf(_job.Windows[edge.index])) is { } hung && Catalog.Find(hung.Id).IsShut;
+                if (shut) return true;
+            }
+            return false;
+        }
+
         static bool Hits(FurnitureDef f, Vector3 from, Vector3 to)
         {
             var a = Turn(from - f.Position, f.Yaw);

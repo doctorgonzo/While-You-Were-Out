@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class FenceCall : MonoBehaviour
     {
         const int Rows = 12, GoodSale = 200;
-        const float Top = 200, ToolRow = 54, RowHeight = 30, DialTime = 1.6f, RingTime = 4;
+        const float Top = 200, ToolRow = 48, RowHeight = 30, DialTime = 1.6f, RingTime = 4;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
             Empty = { "You called me with nothing? Nothing?", "Call me when you've got something.", "I don't do small talk." },

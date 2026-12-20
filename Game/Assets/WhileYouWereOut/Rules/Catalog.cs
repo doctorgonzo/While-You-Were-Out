@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Rules
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
         const string Kitchen = "Kitchen and bath", Decor = "Decor";
 
-        /// <summary>What shops are furnished with. Not for sale.</summary>
+        /// <summary>What shops are furnished with. Only for somebody building one.</summary>
         public const string ShopFittings = "Shop fittings";
 
         public readonly string Id, Name;
@@ -45,6 +45,9 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Lies on the floor, and everything else can stand on it.</summary>
         public bool Flat { get; private set; }
+
+        /// <summary>Goes on the grass, anywhere on the property.</summary>
+        public bool Outdoors { get; private set; }
 
         /// <summary>Which list it's in while building.</summary>
         public string Group { get; private set; } = "Furniture";
@@ -110,6 +113,10 @@ namespace WhileYouWereOut.Rules
             new Catalog(Phone, "Phone", LootSize.Small, 20, 0.2f, 0.25f, 0.1f, onWall: true) { Group = Decor }, // everyone starts with one, and it can be stolen like anything else
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
 
+            new Catalog(Dogs.Bed, "Dog bed", 0.9f, 0.15f, 0.7f) { Group = Dogs.Group },
+            new Catalog(Dogs.House, "Doghouse", 0.9f, 0.9f, 1.1f) { Group = Dogs.Group, Outdoors = true },
+            new Catalog(Dogs.Sign, "Beware of Dog sign", 0.5f, 0.9f, 0.06f) { Group = Dogs.Group, Outdoors = true },
+
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
             new Catalog("painting_large", "Painting", LootSize.Big, 800, 1f, 0.7f, 0.05f, onWall: true),
@@ -158,6 +165,14 @@ namespace WhileYouWereOut.Rules
             new Catalog("cigarette_rack", "Cigarette rack", 2.4f, 2.4f, 0.3f) { Group = ShopFittings },
             new Catalog("snack_rack", "Snack rack", 0.8f, 1.6f, 0.5f) { Group = ShopFittings },
             new Catalog("coffee_station", "Coffee machine", 1.2f, 1.4f, 0.6f) { Group = ShopFittings },
+            new Catalog("fastfood_counter", "Burger counter", 4.1f, 1.04f, 0.8f, 1.04f) { Group = ShopFittings },
+            new Catalog("flat_grill", "Grill", 1.4f, 1.1f, 0.81f) { Group = ShopFittings },
+            new Catalog("deep_fryer", "Deep fryer", 0.9f, 1.4f, 0.77f) { Group = ShopFittings },
+            new Catalog("soda_fountain", "Soda fountain", 1.2f, 1.6f, 0.6f) { Group = ShopFittings },
+            new Catalog("condiment_station", "Condiments", 1.2f, 1.1f, 0.5f) { Group = ShopFittings },
+            new Catalog("booth_seat", "Booth", 1.2f, 1.12f, 1.56f) { Group = ShopFittings },
+            new Catalog("trash_station", "Trash and trays", 0.8f, 1.22f, 0.64f) { Group = ShopFittings },
+            new Catalog("menu_board", "Menu board", 3f, 0.9f, 0.1f) { Group = ShopFittings, OnWall = true },
         };
 
         public static Catalog Find(string id) => All.FirstOrDefault(c => c.Id == id);

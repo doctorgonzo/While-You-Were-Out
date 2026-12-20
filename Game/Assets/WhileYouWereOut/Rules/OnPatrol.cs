@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// Police who happen to be passing during a break-in. They know nothing about it until they see it, and then it's over on the
+    /// spot. Being out on the street isn't a crime. Being in somebody's house is, and so is carrying a TV over the lawn.
+    /// </summary>
+    public sealed partial class BreakIn
+    {
+        public const string CaughtInTheAct = "Caught in the act";
+
+        const float SeesFor = 0.3f, ListensFor = 6; // seconds it takes to be sure, and that a noise is worth
+        const float FarthestSeen = 24, SeenInBeam = 12, SeenInDark = 4, Indoors = 12, AtWork = 1.7f;
+
+        Patrols _patrols;
+        int _lot;
+        readonly Dictionary<int, float> _late = new Dictionary<int, float>();
+        readonly Dictionary<int, (float until, float toward)> _listens = new Dictionary<int, (float, float)>();
+        readonly List<Officer> _officers = new List<Officer>();
+        float _seenFor;
+
+        /// <summary>The police on the street right now. There are none unless it's been said which lot this is.</summary>
+        public IReadOnlyList<Officer> Officers => _officers;
+
+        /// <summary>The one who saw it, once it's over.</summary>
+        public Officer? CaughtBy { get; private set; }
+
+        /// <summary>Puts this house on a street with police on it. The time comes from StartedAt.</summary>
+        public void PutOnBeat(int lot, Patrols patrols) => (_lot, _patrols) = (lot, patrols);
+
+        /// <summary>A spot on the street, as it's measured in this house.</summary>
+        Vector3 FromStreet(float x, float y, float z)
+        {
+            float west = _lot / 2 * Front.Plot + HouseLayout.Yard;
+            return _lot % 2 == 0 ? new Vector3(x - west, y, z - ToLot) : new Vector3(west + HouseLayout.LotSize - x, y, -z - ToLot);
+        }
+
+        const float ToLot = Front.Road + 1.5f + HouseLayout.Yard; // from the middle of the road
+
+        float YawFromStreet(float yaw) => _lot % 2 == 0 ? yaw : yaw + 180;
+
+        float LateBy(int officer) => _late.TryGetValue(officer, out float late) ? late : 0;
+
+        void RunPatrols(float dt)
+        {
+            if (_patrols == null || StartedAt is not { } started || Proving) return;
+            _officers.Clear();
+            foreach (var one in _patrols.At(started.AddSeconds(Time), LateBy))
+            {
+                var officer = one;
+                if (_listens.TryGetValue(officer.Id, out var heard) && Time < heard.until)
+                {
+                    _late[officer.Id] = LateBy(officer.Id) + dt; // the rest of the round waits
+                    (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (heard.toward, 0, true, "flashlight_aim");
+                }
+                else if (LetGoBy?.Id == officer.Id)
+                {
+                    // They stand there and let the dog do the running.
+                    _late[officer.Id] = LateBy(officer.Id) + dt;
+                    float toward = HouseLayout.YawOf(States[0].Position - FromStreet(officer.X, 0, officer.Z));
+                    (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (YawFromStreet(toward), 0, true, "flashlight_aim");
+                }
+                _officers.Add(officer);
+            }
+            int by = IsCrime ? _officers.FindIndex(o => (LetGoBy?.Id != o.Id || LooseDogSleeps) && Sees(o)) : -1;
+            _seenFor = by < 0 ? 0 : _seenFor + dt;
+            // Only whoever's keeping the time can say so. Anyone else hears it from them.
+            if (by < 0 || _seenFor < SeesFor || PoliceTake == null) return;
+            if (_officers[by].HasDog && LetGoBy == null)
+            {
+                CopSetsDogOn(_officers[by]);
+                return;
+            }
+            CaughtBy = _officers[by];
+            (Outcome, CauseOfDeath) = (Outcome.Busted, CaughtInTheAct);
+            Write("A cop going by saw them");
+        }
+
+        /// <summary>The server says that one of them saw it. It'll have been the nearest.</summary>
+        void CatchOn()
+        {
+            if (Outcome == Outcome.Busted && CauseOfDeath == CaughtByDog) CaughtBy ??= LetGoBy;
+            if (Outcome != Outcome.Busted || CauseOfDeath != CaughtInTheAct || CaughtBy != null || _officers.Count == 0) return;
+            CaughtBy = _officers.OrderBy(o => Flat(FromStreet(o.X, 0, o.Z) - States[0].Position).Length()).First();
+        }
+
+        /// <summary>Anybody on the sidewalk would know what they were looking at.</summary>
+        public bool IsCrime
+        {
+            get
+            {
+                var feet = States[0].Position;
+                if (HasBothHandsFull || (MyFlags & RobberFlags.Swinging) != 0) return true;
+                if ((MyFlags & RobberFlags.Airborne) != 0 && (MyFlags & RobberFlags.Crouched) != 0) return true; // halfway in a window
+                if (House.IsInside(feet)) return !HasClerk || ClerkKnows || House.Business.IsForStaff(feet); // an open shop's just somebody shopping
+                if ((MyFlags & RobberFlags.Picks) != 0 && Doors.Any(d => Flat(d.Center - feet).Length() < AtWork)) return true;
+                return (MyFlags & RobberFlags.Saw) != 0 && Walls.Any(w => Flat(w.Center - feet).Length() < AtWork);
+            }
+        }
+
+        bool Sees(Officer officer)
+        {
+            var eye = FromStreet(officer.X, officer.Kind == PatrolKind.OnFoot ? EyeHeight : 1.25f, officer.Z);
+            var feet = States[0].Position;
+            var way = Flat(feet - eye);
+            float far = way.Length(), ahead = far < 0.5f ? 1 : Vector3.Dot(way / far, HouseLayout.Facing(YawFromStreet(officer.Yaw)));
+            if (ahead < 0.25f) return false;
+            bool low = (MyFlags & RobberFlags.Crouched) != 0, dark = Patrols.IsDark((StartHour ?? 2) + Time * 24 / TownClock.DaySeconds);
+            float reach = FarthestSeen;
+            if ((MyFlags & RobberFlags.Light) == 0 && IsInShadow(feet))
+                reach = (!dark ? Indoors : officer.Kind == PatrolKind.OnFoot && ahead > 0.86f ? SeenInBeam : SeenInDark) * (low ? 0.5f : 1);
+            if (far > reach * (1 - 0.35f * Rain)) return false;
+            // Over the fence, the house next door is in the way.
+            const float next = 2 * HouseLayout.Yard;
+            float edge = eye.X < -next ? -next : eye.X > HouseLayout.LotSize + next ? HouseLayout.LotSize + next : float.NaN;
+            if (!float.IsNaN(edge) && eye.Z + (feet.Z - eye.Z) * (edge - eye.X) / (feet.X - eye.X) > 0) return false;
+            foreach (float height in new[] { 1.6f, 1.1f, 0.5f })
+            {
+                var part = feet + Vector3.UnitY * height * (low ? 0.6f : 1);
+                if (!VanHides(eye, part) && !Solid.Hides(eye, part) && !Solid.IsCurtained(eye, part)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The burglar's own van is as good as a wall, from the other side of the road.</summary>
+        bool VanHides(Vector3 from, Vector3 to)
+        {
+            for (int i = 1; i < 40; i++)
+            {
+                var p = Vector3.Lerp(from, to, i / 40f) - House.Van;
+                if (Math.Abs(p.X) < 2.2f && Math.Abs(p.Z) < 0.95f && p.Y < 2.1f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A noise somebody on the street might turn around for.</summary>
+        void PatrolsHear(float loud)
+        {
+            foreach (var officer in _officers)
+            {
+                var way = States[0].Position - FromStreet(officer.X, 0, officer.Z);
+                if (Flat(way).Length() > Math.Min(loud * 1.5f, 32) * (1 - 0.5f * Rain)) continue;
+                _listens[officer.Id] = (Time + ListensFor, YawFromStreet(HouseLayout.YawOf(way)));
+            }
+        }
+    }
+}

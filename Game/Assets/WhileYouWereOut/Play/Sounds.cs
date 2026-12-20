@@ -54,6 +54,11 @@ namespace WhileYouWereOut.Play
             "music_job" => 0.22f,
             "music_radio" => 0.04f,
             "dog_far" => 0.3f,
+            "dog_snore" => 0.3f,
+            "dog_pant" or "dog_sniff" or "dog_collar" or "dog_pet" => 0.4f,
+            "dog_paws" => 0.35f,
+            "steak_land" => 0.5f,
+            "dog_bark" or "dog_bark_small" or "dog_bite" => 0.85f,
             "van_start" => 0.5f,
             "van_idle" => 0.28f,
             "van_drive" => 0.34f,
@@ -93,7 +98,7 @@ namespace WhileYouWereOut.Play
             "mask_breathing" => 0.22f, // in both ears, for up to a minute
             "mask_on" => 0.4f,
             "sprinkler" => 0.4f,
-            "alarm_beep" => 0.4f,
+            "alarm_beep" or "police_radio" or "kid_laugh" => 0.4f,
             "photo_flip" => 0.35f,
             "shower_running" => 0.4f,
             "tap_running" => 0.25f,
@@ -196,6 +201,7 @@ namespace WhileYouWereOut.Play
                 var set = Resources.Load<SoundSet>("Prototype/Sounds");
                 versions = set ? set.All.FindAll(c => c && (c.name == name || IsVersion(c.name, name))) : new List<AudioClip>();
                 if (versions.Count == 0 && set && name.StartsWith("rain_")) versions = set.All.FindAll(c => c && c.name == "shower_running"); // which is rain on a window, as it happens
+                if (versions.Count == 0 && set && name.StartsWith("dog_bark")) versions = set.All.FindAll(c => c && IsVersion(c.name, "dog_far")); // far away, for now
                 if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
                 Recorded[name] = versions;
             }
@@ -218,6 +224,10 @@ namespace WhileYouWereOut.Play
                 "grab" or "shove" => Make(name, 0.2f, noise: 0.5f, tone: 0, fade: 14, smooth: 0.8f),
                 "body_fall" or "spill" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
                 "siren" => Wail(name, 4),
+                "steak_land" => Make(name, 0.18f, noise: 0.6f, tone: 80, fade: 22, smooth: 0.88f),
+                "dog_paws" => Make(name, 0.05f, noise: 0.5f, tone: 420, fade: 60, smooth: 0.6f),
+                "dog_bite" => Make(name, 0.3f, noise: 0.7f, tone: 110, fade: 10, smooth: 0.8f),
+                _ when name.StartsWith("dog_") => null, // on their way
                 "arcade_game" => Bleeps(name, 8),
                 "van_start" => Make(name, 1, noise: 0.6f, tone: 55, fade: 2, smooth: 0.9f),
                 "van_idle" or "van_drive" => Make(name, 1, noise: 0.3f, tone: name == "van_idle" ? 45 : 70, fade: 0, smooth: 0.9f),
@@ -249,6 +259,7 @@ namespace WhileYouWereOut.Play
                 "drone_up" => Make(name, 0.5f, noise: 0.5f, tone: 240, fade: 4, smooth: 0.5f),
                 "alarm_beep" => Make(name, 0.16f, noise: 0, tone: 1850, fade: 6, smooth: 0.2f),
                 "alarm_called" => Make(name, 1.2f, noise: 0, tone: 1500, fade: 1.5f, smooth: 0.2f),
+                "police_radio" => Make(name, 0.7f, noise: 0.7f, tone: 1100, fade: 3, smooth: 0.35f),
                 "busted" => Make(name, 0.5f, noise: 0.5f, tone: 700, fade: 11, smooth: 0.3f),
                 "camera_shutter" or "photo_flip" => Make(name, 0.13f, noise: 0.8f, tone: 0, fade: 30, smooth: 0.4f),
                 "step_wood" or "step_grass" or "step_path" or "window_climb" => Make(name, 0.12f, noise: 0.5f, tone: 85, fade: 38, smooth: 0.92f),

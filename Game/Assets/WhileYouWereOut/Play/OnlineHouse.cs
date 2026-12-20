@@ -20,7 +20,7 @@ namespace WhileYouWereOut.Play
         {
             public int Lot, Number, Look; // number is 0 if it goes by where the lot is. Look goes up whenever it starts looking different
             public string Name; // whose it is, which only operators are told
-            public bool CanRob, Taped, IsMyShop;
+            public bool CanRob, Taped, IsMyShop, IsOpened; // opened is for a shop of yours that you built yourself
             public HouseLayout House;
         }
 
@@ -44,8 +44,8 @@ namespace WhileYouWereOut.Play
         /// <summary>You're looking, so houses come whole, and not as they show from the street.</summary>
         public bool SeesAll { get; set; }
 
-        public (string home, string job) Outfits => (_online.HomeOutfit, _online.JobOutfit);
-        public Task PickOutfits(string home, string job) => _online.PickOutfits(home, job);
+        public (string home, string job, string van) Outfits => (_online.HomeOutfit, _online.JobOutfit, _online.Van);
+        public Task PickOutfits(string home, string job, string van) => _online.PickOutfits(home, job, van);
 
         /// <summary>How long the police take here, next to the usual.</summary>
         public float Police => _online.Police;
@@ -91,29 +91,30 @@ namespace WhileYouWereOut.Play
         public OnlineHouse(Online online)
         {
             _online = online;
-            _unsentPath = PathOf(false);
+            _unsentPath = PathOf(false, false);
         }
 
-        string PathOf(bool shop) => Path.Combine(Application.persistentDataPath, $"unsent-{(shop ? "shop-" : "")}{_online.At.Prefix}{_online.Id}.txt");
+        string PathOf(bool shop, bool opened) => Path.Combine(Application.persistentDataPath, $"unsent-{(opened ? "opened-" : shop ? "shop-" : "")}{_online.At.Prefix}{_online.Id}.txt");
 
         /// <summary>You're at your shop, so everything here that's about your house is about that.</summary>
         public bool AtShop { get; private set; }
-        string ForShop => AtShop ? "?shop=true" : "";
+        bool _atOpened;
+        string ForShop => !AtShop ? "" : _atOpened ? "?shop=true&opened=true" : "?shop=true";
 
         /// <summary>Puts away the house and gets out the shop, or the other way around.</summary>
-        async Task GoTo(bool shop)
+        async Task GoTo(bool shop, bool opened = false)
         {
             await Flush();
             if (Saving) throw new HttpRequestException("Nothing's getting through"); // or these changes would go to the wrong one
-            (AtShop, _unsentPath, House, Trouble, Overtaken) = (shop, PathOf(shop), null, null, false);
+            (AtShop, _atOpened, _unsentPath, House, Trouble, Overtaken) = (shop, opened, PathOf(shop, opened), null, null, false);
             await Load();
         }
 
         /// <summary>Goes into your shop, and picks up whatever it's taken in. Returns how much that was.</summary>
-        public async Task<int> GoInShop()
+        public async Task<int> GoInShop(bool opened)
         {
-            int took = JsonUtility.FromJson<TookText>(await _online.Ask(HttpMethod.Post, "/shops/in")).took;
-            await GoTo(true);
+            int took = JsonUtility.FromJson<TookText>(await _online.Ask(HttpMethod.Post, opened ? "/shops/in?opened=true" : "/shops/in")).took;
+            await GoTo(true, opened);
             await RefreshPurse();
             return took;
         }
@@ -123,7 +124,25 @@ namespace WhileYouWereOut.Play
         public int Takings { get; private set; }
         public int[] ShopsForSale { get; private set; } = Array.Empty<int>();
 
-        void Read(ShopsText shops) => (MyShop, Takings, ShopsForSale) = (shops.mine, shops.takings, shops.sale ?? Array.Empty<int>());
+        /// <summary>The lot of the one you opened yourself, or -1, what kind it is, whether it's been proved yet, and what's in there.</summary>
+        public int Opened { get; private set; } = -1;
+        public Business OpenedKind { get; private set; }
+        public bool OpenedIsOpen { get; private set; }
+        public int OpenedTakings { get; private set; }
+
+        void Read(ShopsText shops)
+        {
+            (MyShop, Takings, ShopsForSale) = (shops.mine, shops.takings, shops.sale ?? Array.Empty<int>());
+            (Opened, OpenedKind, OpenedIsOpen, OpenedTakings) = (shops.opened, Business.Find(shops.kind, true), shops.built, shops.openedTakings);
+            if (OpenedKind == null) Opened = -1;
+        }
+
+        public async Task OpenShop(string kind)
+        {
+            await Flush();
+            Read(JsonUtility.FromJson<ShopsText>(await _online.Ask(HttpMethod.Post, "/shops/open", JsonUtility.ToJson(new PlanText { kind = kind }))));
+            await RefreshPurse();
+        }
 
         public async Task FindShops() => Read(JsonUtility.FromJson<ShopsText>(await _online.Ask(HttpMethod.Get, "/shops")));
 
@@ -289,7 +308,7 @@ namespace WhileYouWereOut.Play
                 else
                 {
                     bool built = !string.IsNullOrEmpty(lot.house);
-                    plan.Neighbors.Add(new Neighbor { Lot = lot.lot, Number = lot.number, Look = lot.look, Name = lot.name, CanRob = built && !lot.taped && !lot.shop, IsMyShop = lot.shop, Taped = lot.taped, House = built ? Claim(HouseFile.Read(lot.house), lot.yours) : new HouseLayout() });
+                    plan.Neighbors.Add(new Neighbor { Lot = lot.lot, Number = lot.number, Look = lot.look, Name = lot.name, CanRob = built && !lot.taped && !lot.shop, IsMyShop = lot.shop, IsOpened = lot.opened, Taped = lot.taped, House = built ? Claim(HouseFile.Read(lot.house), lot.yours) : new HouseLayout() });
                 }
             }
             return plan;
@@ -409,7 +428,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
-        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident)> Rob(int lot)
+        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide)> Rob(int lot)
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob"));
             var house = HouseFile.Read(job.house);
@@ -417,7 +436,7 @@ namespace WhileYouWereOut.Play
             house.Settle();
             house.FillSafes(Catalog.UnknownSlot);
             Claim(house, job.yours);
-            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident);
+            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide);
         }
 
         /// <summary>Walks in on whoever's robbing you.</summary>
@@ -543,7 +562,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HouseText { public string house; public long robbed; public bool disarmed; }
         [Serializable] sealed class TookText { public int took; }
         [Serializable] sealed class DealText { public int lot; }
-        [Serializable] sealed class ShopsText { public int mine = -1, takings; public int[] sale; }
+        [Serializable] sealed class ShopsText { public int mine = -1, takings, opened = -1, openedTakings; public string kind = ""; public bool built; public int[] sale; }
+        [Serializable] sealed class PlanText { public string kind; }
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
@@ -554,7 +574,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
         [Serializable] sealed class HomeText { public bool burglar; public long robbed; public int outside; }
-        [Serializable] sealed class JobText { public string id, house, tools, resident; public float hour; public int cased; public int[] yours; public bool disarmed; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident; public float hour; public int cased, perSide; public int[] yours; public bool disarmed; }
         [Serializable] sealed class WalkInText { public string house, state, outfit; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }
@@ -569,7 +589,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
         /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>
         [Serializable] public sealed class ClosedText { public int lot, left; public bool died; }
-        [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped, shop; public int[] yours; }
+        [Serializable] sealed class LotText { public int lot, number, look; public string name, house; public bool mine, yard, taped, shop, opened; public int[] yours; }
         [Serializable] sealed class StreetText { public long time; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
 #pragma warning restore 0649
     }

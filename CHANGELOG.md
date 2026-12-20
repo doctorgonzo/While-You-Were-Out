@@ -3,6 +3,41 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.7: Your name over the door
+
+- Police are on patrol, on foot and in cars, and some of the cars aren't marked. If one sees you swinging a crowbar, climbing in a window,
+  carrying a TV across the lawn or walking around in somebody's house, you're busted on the spot.
+- They only see what's in front of them. Walls, fences, shut curtains and your own van all hide you, and in the dark they hardly see
+  past their flashlights. Crouching helps. Your headlamp doesn't. If they hear glass break, they stop and look.
+- Standing around on a lawn isn't a crime, and neither is shopping in a shop that's open.
+- Kids play out on the sidewalk by day, when it isn't raining.
+- Get a dog. It's $1,000, a Labrador or a terrier, in three colors each. Put down its bed or its doghouse and it comes with it. Name it, and
+  pet it when you get home.
+- It has its own routine: naps, a walk around the house, a sit by the window. Doors inside a house with a dog in it stay open so it can get
+  around, and it never sets off your traps.
+- If it sees or hears a burglar, it barks, then it bites. They go down, drop everything, and get chased off your property. Nobody dies of it.
+- To get past one: learn when it naps and go quietly, shut a door on it, or throw it a drugged steak. That's a new tool, $75. Nothing in the
+  game can hurt a dog.
+- A shop can have one too. It stays in the back while the shop's open, and has the run of the place at night.
+- Beware of Dog signs are $25. Nobody checks whether there's a dog.
+- Some of the cops on foot have a German shepherd. If one of those sees you, they let it go. Make it to your van before it gets to you and
+  you're away.
+- Pick how your van's painted. There are ten, on the new Van tab where you pick your outfits, and everybody on the street sees it.
+- Open a shop of your own. The bank sells licenses by phone: $2,500 for a Thrifty Basket, $4,000 for a Starlite, and $3,000 for a Buzzy's
+  Burgers, which is new. You get the next empty lot on the street, and what goes on it is up to you.
+- Build it like a house: walls, doors, windows, traps and all. There's a new list of shop fittings, with counters, shelves, coolers, grills,
+  fryers and booths.
+- To open, a shop needs a front door facing the street, a counter with a register on it, room behind it for a clerk and in front of it for
+  customers, at least four things to buy, and a safe in the back. A gas station has to leave room for the pumps. Anything that's missing,
+  it tells you. Then prove it, the same as a house.
+- The clerk turns up by themselves, and works around whatever you built.
+- It takes in $300 to $400 a day, kept in the register and the safe until you come by. Traps stay in the back, away from customers.
+- What you put in a shop you built is yours, so if it's stolen, it's gone. The register gets replaced out of the takings.
+- You can have one shop you bought and one you opened.
+- A best-of reel, cut for you: the trap going off, the face at the camera, the shove. Best bits makes one from the tape you're watching, and
+  there's a button on your tape shelf to make one from every tape you've kept.
+- The bricks over doors and windows line up with the rest of the wall.
+
 ## 0.7.6: The tape room
 
 - Save a bit of a tape as a video. Press C to start and again to stop, and switch cameras, skip or slow it down as you go: the video is what

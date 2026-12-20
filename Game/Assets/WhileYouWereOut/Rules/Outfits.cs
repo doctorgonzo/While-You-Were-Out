@@ -25,6 +25,17 @@ namespace WhileYouWereOut.Rules
         /// <summary>The colors a mohawk comes in. Without one, it's whatever hair comes with the outfit.</summary>
         public static readonly string[] Mohawks = { "mohawk_green", "mohawk_pink", "mohawk_red", "mohawk_blue", "mohawk_yellow", "mohawk_black" };
 
+        /// <summary>What a van can be painted like. Everybody starts with the first one.</summary>
+        public static readonly string[] Vans =
+        {
+            "van_skin_dave_and_son", "van_skin_kettel", "van_skin_bug_b_gone", "van_skin_mr_fix_it", "van_skin_golden_fleece",
+            "van_skin_lanturn", "van_skin_midnight_rider", "van_skin_party_lion", "van_skin_statik", "van_skin_undertone",
+        };
+
+        public static bool CanDrive(string? van) => Array.IndexOf(Vans, van) >= 0;
+
+        public static string Van(string? picked) => CanDrive(picked) ? picked! : Vans[0];
+
         /// <summary>The skin, and the mohawk or an empty string.</summary>
         public static (string skin, string hair) Split(string outfit)
         {
@@ -47,7 +58,7 @@ namespace WhileYouWereOut.Rules
         public static bool CanWear(string home, string job) => Has(Home, home) && Has(Job, job);
 
         /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
-        public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) != null ? Business.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
+        public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) is { } shop ? shop.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
 
         public static string OnJob(string? picked) => Has(Job, picked) ? picked! : Job[0];
     }

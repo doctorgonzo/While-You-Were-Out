@@ -43,7 +43,7 @@ namespace WhileYouWereOut.Rules
                 while (box != null && takings >= kind.Value && house.Store(box, kind)) takings -= kind.Value;
             }
             Fill(house.Loot.Find(l => l.Id == "cash_register"), Till);
-            var safe = house.Loot.Find(l => l.IsSafe);
+            var safe = house.Loot.Find(l => l.Id == Catalog.OfficeSafe);
             Fill(safe, Bag);
             Fill(safe, Stack);
             house.Settle();
@@ -69,6 +69,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Why the owner can't have their shop like this, or null if they can.</summary>
         public string Refusal(HouseLayout house)
         {
+            if (Opened) return NotMine(house);
             const string building = "The building stays as it is. You can swap a door in the back for another kind, and that's all.", stock = "The shelves and the stock stay where they are. Only the safe can move, as long as it's in the back.";
             var shop = Empty();
             if (house.Business != this || house.Walls != shop.Walls || house.FlatRoof != shop.FlatRoof || house.Stairs.Count > 0) return building;
@@ -87,12 +88,12 @@ namespace WhileYouWereOut.Rules
 
             // Where things are, to the nearest couple of centimeters.
             static string Spot(Placed p) => FormattableString.Invariant($"{p.Id} {MathF.Round(p.Position.X * 50)} {MathF.Round(p.Position.Y * 50)} {MathF.Round(p.Position.Z * 50)}");
-            static IEnumerable<string> Fixed(HouseLayout h) => h.Furniture.Cast<Placed>().Concat(h.Loot.Where(l => !l.IsSafe)).Select(Spot).OrderBy(s => s, StringComparer.Ordinal);
+            static IEnumerable<string> Fixed(HouseLayout h) => h.Furniture.Where(f => Catalog.Find(f.Id).Group != Dogs.Group).Cast<Placed>().Concat(h.Loot.Where(l => !l.IsSafe)).Select(Spot).OrderBy(s => s, StringComparer.Ordinal);
             if (!Fixed(house).SequenceEqual(Fixed(shop))) return stock;
+            if (house.Furniture.Any(f => Catalog.Find(f.Id).Group == Dogs.Group && (f.Id != Dogs.Bed || !IsBack(f.Position)))) return "A dog bed can go in the back, and that's where the dog stays while you're open. The rest of the dog things are for home.";
             if (house.Loot.Count(l => l.IsSafe) != 1 || !IsBack(house.Loot.Find(l => l.IsSafe).Position)) return stock;
 
-            var traps = house.Pits.Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).Concat(house.Hangings.Select(h => h.Tile));
-            return traps.Any(t => !IsBack(t.Center)) ? "Traps and wiring go in the back. You can't go electrocuting customers." : null;
+            return Traps(house).Any(t => !IsBack(t.Center)) ? "Traps and wiring go in the back. You can't go electrocuting customers." : null;
         }
     }
 }

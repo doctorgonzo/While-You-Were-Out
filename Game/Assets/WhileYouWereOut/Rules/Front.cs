@@ -15,7 +15,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>How high the water gets. A drone below this comes down with it.</summary>
         public const float WaterHeight = 4;
 
-        const float Road = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard, Deep = 1.5f + HouseLayout.LotSize + 2 * HouseLayout.Yard;
+        public const float Road = 4, Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard;
+        const float Deep = 1.5f + HouseLayout.LotSize + 2 * HouseLayout.Yard;
 
         /// <summary>What a window is called when somebody pulls the blinds. It only depends on where the window is.</summary>
         public static string NameOf(Edge window) => FormattableString.Invariant($"{window.X},{window.Z},{window.Y},{(window.AlongX ? 1 : 0)}");

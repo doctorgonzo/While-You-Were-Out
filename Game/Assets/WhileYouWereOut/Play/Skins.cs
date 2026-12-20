@@ -14,17 +14,20 @@ namespace WhileYouWereOut.Play
     {
         public const string Burglar = "male_burglar";
 
-        static string _home = "", _job = "";
+        static string _home = "", _job = "", _van = "";
 
         /// <summary>What you wear at home. Until you pick, it's whatever the person on your lot is given.</summary>
         public static string AtHome => Outfits.AtHome(_home, MyLot);
 
         public static string OnJob => Outfits.OnJob(_job);
 
-        public static void Wear(string home, string job) => (_home, _job) = (home ?? "", job ?? "");
+        /// <summary>How your van's painted.</summary>
+        public static string Van => Outfits.Van(_van);
+
+        public static void Wear(string home, string job, string van) => (_home, _job, _van) = (home ?? "", job ?? "", van ?? "");
 
         /// <summary>The material the models' skins are on. Tools and everything else have their own.</summary>
-        const string Skin = "character";
+        const string Skin = "character", VanSkin = "van_skin";
 
         static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
 
@@ -36,13 +39,15 @@ namespace WhileYouWereOut.Play
         {
             Materials.Clear();
             MyLot = 0;
-            (_home, _job) = ("", "");
+            (_home, _job, _van) = ("", "", "");
         }
 
         /// <summary>Who lives on a lot. It's always the same person, whoever's looking.</summary>
         public static string Resident(int lot) => Outfits.AtHome(null, lot);
 
-        public static GameObject Body(string skin) =>
+        public static bool IsKid(string skin) => skin.StartsWith("kid_");
+
+        public static GameObject Body(string skin) => IsKid(skin) ? ModelSet.Current.Find(skin.StartsWith("kid_girl") ? "kid_girl" : "kid_boy") :
             skin.StartsWith("female_") && ModelSet.Current.Find("character_female") is GameObject female && female ? female : ModelSet.Current.Find("burglar");
 
         /// <summary>Puts a skin on a body, or a pair of hands.</summary>
@@ -52,13 +57,21 @@ namespace WhileYouWereOut.Play
             (skin, hair) = Outfits.Split(skin);
             // The men's hair is short enough to shave the sides. The women's hangs down past their shoulders, and a masked head's all mask.
             if (hair != "" && skin.StartsWith("male_") && !skin.Contains("burglar")) skin += Shaved;
+            Change(body, Skin, skin);
+        }
+
+        public static void Paint(Transform van, string skin) => Change(van.gameObject, VanSkin, skin);
+
+        /// <summary>Swaps the material that starts with this name for one with another picture on it.</summary>
+        static void Change(GameObject body, string named, string skin)
+        {
             foreach (var part in body.GetComponentsInChildren<Renderer>(true))
             {
                 var worn = part.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < worn.Length; i++)
                 {
-                    if (!worn[i] || !worn[i].name.StartsWith(Skin) || !(Wearing(skin, worn[i]) is Material other) || !other) continue;
+                    if (!worn[i] || !worn[i].name.StartsWith(named) || !(Wearing(named, skin, worn[i]) is Material other) || !other) continue;
                     worn[i] = other;
                     changed = true;
                 }
@@ -87,14 +100,14 @@ namespace WhileYouWereOut.Play
             return shaved;
         }
 
-        static Material Wearing(string skin, Material plain)
+        static Material Wearing(string named, string skin, Material plain)
         {
             if (Materials.TryGetValue(skin, out var known) && known) return known;
             bool shaved = skin.EndsWith(Shaved);
             string from = shaved ? skin.Substring(0, skin.Length - Shaved.Length) : skin;
             var picture = ModelSet.Current.Skins.Find(t => t && t.name == from);
             if (picture && shaved) picture = Shave(picture);
-            return picture ? Materials[skin] = new Material(plain) { name = Skin + " " + skin, mainTexture = picture } : null;
+            return picture ? Materials[skin] = new Material(plain) { name = named + " " + skin, mainTexture = picture } : null;
         }
     }
 }

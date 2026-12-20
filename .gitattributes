@@ -22,3 +22,6 @@
 *.mp3 filter=lfs diff=lfs merge=lfs -text
 *.ogg filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
+
+# Macs and Linux choke on Windows line endings in these
+*.sh text eol=lf

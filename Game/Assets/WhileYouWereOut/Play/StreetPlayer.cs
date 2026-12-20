@@ -280,12 +280,21 @@ namespace WhileYouWereOut.Play
 
         void BuildVan(Vector3 at)
         {
-            _van = MakeVan("Your van", transform, out _headlights);
+            _van = MakeVan(Yours, transform, out _headlights, Skins.Van);
             _van.SetPositionAndRotation(at, Quaternion.Euler(0, _vanYaw, 0));
         }
 
+        public const string Yours = "Your van";
+
+        /// <summary>Paints the one outside, after another one's been picked.</summary>
+        public static void Repaint()
+        {
+            foreach (var van in FindObjectsByType<VanWheels>())
+                if (van.name == Yours) Skins.Paint(van.transform, Skins.Van);
+        }
+
         /// <summary>A van, with its headlights off.</summary>
-        public static Transform MakeVan(string name, Transform parent, out Light headlights)
+        public static Transform MakeVan(string name, Transform parent, out Light headlights, string skin)
         {
             var van = new GameObject(name).transform;
             van.SetParent(parent, false);
@@ -296,6 +305,7 @@ namespace WhileYouWereOut.Play
                 HouseView.AddModel(HouseView.Model("van"), van, Vector3.zero, Color.white);
                 if (HouseView.Model("van_cab")) HouseView.AddModel(HouseView.Model("van_cab"), van, Vector3.zero, Color.white);
                 van.gameObject.AddComponent<VanWheels>();
+                Skins.Paint(van, skin);
             }
             headlights = new GameObject("Headlights").AddComponent<Light>();
             headlights.transform.SetParent(van, false);
@@ -619,9 +629,9 @@ namespace WhileYouWereOut.Play
                 Prompt = hasDoor ? "Go in" : "Build";
                 if (input.Use) Wants = Wish.Home;
             }
-            else if (Nearby.IsMyShop && atDoor)
+            else if (Nearby.IsMyShop && (atDoor || !hasDoor))
             {
-                Prompt = "Go in";
+                Prompt = hasDoor ? "Go in" : "Build your shop";
                 if (input.Use) Wants = Wish.Shop;
             }
         }

@@ -3,12 +3,13 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// Shops people own. The bank sells them, one to a customer. The takings pile up in there while it's open, and whoever gets to them
+/// Shops people own. The bank sells them, one to a customer, and for a fee anybody can put up one of their own besides. The takings pile up in there while it's open, and whoever gets to them
 /// first has them: the owner, by going in, or a burglar.
 /// </summary>
 public sealed class Shops(Database database, Accounts accounts, Houses houses, Money money, Walkers walkers)
 {
     public sealed record Deal(int Lot);
+    public sealed record Plan(string? Kind);
 
     // Filled in by Robberies, which knows.
     /// <summary>Puts somebody in their shop. False if there's a burglar in there, who'd have the same money in their hands.</summary>
@@ -18,6 +19,7 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
     {
         app.MapGet("/shops", List);
         app.MapPost("/shops/buy", Buy);
+        app.MapPost("/shops/open", Open);
         app.MapPost("/shops/in", GoIn);
     }
 
@@ -27,10 +29,11 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         return row.Read() ? (row.GetDouble(0), row.GetInt64(1)) : (0, Database.Now);
     }, ("$lot", lot));
 
-    double Takings(int lot)
+    double Takings(Houses.Row row)
     {
-        var (then, at) = Counted(lot);
-        return Business.On(lot)!.TakingsAt(then, at, Database.Now);
+        if (row.Live == null) return 0; // still being built
+        var (then, at) = Counted(row.Lot);
+        return row.Shop!.TakingsAt(then, at, Database.Now);
     }
 
     void Leave(int lot, double takings) => database.Run("UPDATE shops SET takings = $takings, counted = $now WHERE lot = $lot", c => c.ExecuteNonQuery(), ("$takings", Math.Max(0, takings)), ("$now", Database.Now), ("$lot", lot));
@@ -39,17 +42,23 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
     public string Stocked(Houses.Row row)
     {
         var house = HouseFile.Read(row.Live!);
-        Business.Stock(house, (int)Takings(row.Lot));
+        Business.Stock(house, (int)Takings(row));
         return HouseFile.Write(house);
     }
 
-    /// <summary>The cash that went is gone. The stock is back on the shelves by morning, and comes out of whatever's left.</summary>
+    /// <summary>
+    /// The cash that went is gone. The bank's shops have the stock back on the shelves by morning, and it comes out of whatever's left.
+    /// In one somebody built, that's only so for the register. They bought the rest themselves, so it's as gone as it would be from a house.
+    /// </summary>
     public void Lose(int lot, IReadOnlyList<LootDef> stolen)
     {
         lock (database.Changing)
         {
-            int cash = stolen.Where(l => Catalog.IsCash(l.Id)).Sum(l => l.Value), stock = stolen.Where(l => !Catalog.IsCash(l.Id)).Sum(l => Shop.WorthOf(l.Id));
-            double left = Math.Max(0, Takings(lot) - cash - stock);
+            if (houses.OnLot(lot) is not { Shop: { } shop } row) return;
+            bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && (!shop.Opened || l.Id == "cash_register");
+            int cash = stolen.Where(l => Catalog.IsCash(l.Id)).Sum(l => l.Value), stock = stolen.Where(Restocks).Sum(l => Shop.WorthOf(l.Id));
+            double left = Math.Max(0, Takings(row) - cash - stock);
+            houses.Lose(row.Account, [.. stolen.Where(l => !Catalog.IsCash(l.Id) && !Restocks(l))], row.Which);
             Leave(lot, left);
             Terminal.Say("CASH", $"lot {lot}  the shop lost ${cash} in cash, and restocking comes to ${stock}. ${left:0} left in there", Shade.Loud);
         }
@@ -59,13 +68,15 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
     object Show(Account who)
     {
         var home = houses.Find(who);
-        var mine = houses.Find(who, true);
+        var mine = houses.Find(who, Houses.Which.Bought);
+        var opened = houses.Find(who, Houses.Which.Opened);
         var taken = houses.Taken();
         // As far as the street goes, which is at least one block.
         int end = (taken.Max() / Business.Block + 1) * Business.Block;
         return new
         {
-            mine = mine?.Lot ?? -1, takings = mine == null ? 0 : (int)Takings(mine.Lot),
+            mine = mine?.Lot ?? -1, takings = mine == null ? 0 : (int)Takings(mine),
+            opened = opened?.Lot ?? -1, kind = opened?.Shop!.Id ?? "", built = opened?.Live != null, openedTakings = opened == null ? 0 : (int)Takings(opened),
             sale = mine != null ? [] : Enumerable.Range(0, end).Where(l => Business.On(l) != null && !taken.Contains(l)).OrderBy(l => Math.Abs(l / 2 - home.Lot / 2)).ThenBy(l => l).ToArray(),
         };
     }
@@ -78,7 +89,7 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         lock (database.Changing)
         {
             if (given.Lot is < 0 or > 10_000 || Business.On(given.Lot) is not { } shop) return Results.BadRequest("The bank isn't selling that.");
-            if (houses.Find(who, true) != null) return Results.BadRequest("You've already got a shop.");
+            if (houses.Find(who, Houses.Which.Bought) != null) return Results.BadRequest("You've already bought a shop.");
             if (houses.Taken().Contains(given.Lot)) return Results.BadRequest("Somebody beat you to it.");
             var wallet = money.Load(who.Id);
             if (wallet.Purse.Cash < shop.Price) return Results.BadRequest("You can't afford that.");
@@ -92,16 +103,38 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         }
     }
 
-    /// <summary>The owner comes by, and empties the register and the safe.</summary>
-    IResult GoIn(HttpRequest request)
+    /// <summary>An empty lot and a name to put over the door. The rest is up to them.</summary>
+    IResult Open(HttpRequest request, Plan given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (houses.Find(who, true) is not { } row) return Results.BadRequest("You don't own a shop.");
+        lock (database.Changing)
+        {
+            if (Business.Find(given.Kind ?? "", true) is not { } shop) return Results.BadRequest("The bank hasn't heard of that.");
+            houses.Find(who); // or their shop could get the lot their house was going to
+            if (houses.Find(who, Houses.Which.Opened) != null) return Results.BadRequest("You've already opened one.");
+            var wallet = money.Load(who.Id);
+            if (wallet.Purse.Cash < shop.License) return Results.BadRequest("You can't afford that.");
+            wallet.Purse.Pay(shop.License);
+            int lot = houses.NextLot();
+            database.Run("INSERT INTO shops (lot, account, house, counted, kind) VALUES ($lot, $account, $house, $now, $kind)", c => c.ExecuteNonQuery(),
+                ("$lot", lot), ("$account", who.Id), ("$house", HouseFile.Write(shop.Layout())), ("$now", Database.Now), ("$kind", shop.Id));
+            money.Save(who.Id, wallet);
+            houses.LooksDifferent(lot);
+            Terminal.Say("CASH", $"lot {lot}  {Terminal.Name(who)} is opening {shop.Name} for ${shop.License}. {Money.Sum(wallet)}", Shade.Loud);
+            return Results.Ok(Show(who));
+        }
+    }
+
+    /// <summary>The owner comes by, and empties the register and the safe.</summary>
+    IResult GoIn(HttpRequest request, bool opened = false)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (houses.Find(who, Houses.Asked(true, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
         if (!walkers.IsOnFootBy(who.Id, row.Lot)) return Results.BadRequest("You're not there.");
         if (!TryGoIn(who.Id, row.Lot)) return Results.BadRequest("It's locked from the inside, and somebody's moving around in there.");
         lock (database.Changing)
         {
-            double there = Takings(row.Lot);
+            double there = Takings(row);
             int took = (int)there;
             Leave(row.Lot, there - took);
             if (took > 0)

@@ -450,6 +450,21 @@ namespace WhileYouWereOut.Play
             });
             else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
 
+            if (IsFacingDog(3.2f))
+            {
+                string name = _breakIn.House.Dog.Name;
+                if (_breakIn.CanPet && _breakIn.Held < 0)
+                {
+                    if (use == null && IsFacingDog(2.4f)) (Prompt, hold, use) = ("Pet " + name, 0, () =>
+                    {
+                        if (!_breakIn.TryPet()) return;
+                        Sounds.Play("dog_pet", _breakIn.Dog.Position.ToUnity());
+                        Sounds.Play("dog_happy", _breakIn.Dog.Position.ToUnity());
+                    });
+                }
+                else if (!_breakIn.Living) ToolPrompt = name; // it's on the collar
+            }
+
             var floor = FloorLookedAt(seen);
             if (use == null && floor is Tile gap && _breakIn.TryGetHole(gap, out var hole, out int which) && _breakIn.CanLift(hole, which))
             {
@@ -508,10 +523,10 @@ namespace WhileYouWereOut.Play
             else StopPicking();
             if (Tool == Toolbelt.Cutters || Tool == Toolbelt.Plank || Tool == Toolbelt.Doorstop || Tool == Toolbelt.Mask) UseOnce(input, floor);
 
-            if ((Tool == Toolbelt.Crowbar || Tool == Toolbelt.Brick) && input.Swing && _swingLeft <= 0 && _breakIn.CanSwing)
+            if ((Tool == Toolbelt.Crowbar || Tool == Toolbelt.Brick || Tool == Toolbelt.Steak) && input.Swing && _swingLeft <= 0 && _breakIn.CanSwing)
             {
                 _swingLeft = SwingTime;
-                Sounds.Play(Tool == Toolbelt.Brick ? "brick_throw" : "swing", transform.position);
+                Sounds.Play(Tool != Toolbelt.Crowbar ? "brick_throw" : "swing", transform.position);
             }
             else if (_swingLeft > 0)
             {
@@ -520,6 +535,7 @@ namespace WhileYouWereOut.Play
                 if (before && _swingLeft <= SwingTime * 0.6f)
                 {
                     if (Tool == Toolbelt.Brick) Throw();
+                    else if (Tool == Toolbelt.Steak) ThrowSteak();
                     else Hit();
                 }
             }
@@ -685,6 +701,30 @@ namespace WhileYouWereOut.Play
             ThrownBrick.Throw(_tools[Toolbelt.Brick].position, end);
             Sounds.Play(kind == EntityKind.Window ? "smash_glass" : kind == EntityKind.Camera || kind == EntityKind.Gear ? "smash_camera" : "brick_hit", end);
             _reach = 1;
+        }
+
+        /// <summary>It lands where you're looking, or on the floor under that.</summary>
+        void ThrowSteak()
+        {
+            const float most = 8;
+            var from = Eyes.transform.position;
+            var end = Physics.Raycast(from, Eyes.transform.forward, out var hit, most, Layers.UseMask, QueryTriggerInteraction.Ignore) ? hit.point + hit.normal * 0.25f - Eyes.transform.forward * 0.1f : from + Eyes.transform.forward * most;
+            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable) || !_breakIn.TryThrowSteak(ground.point.ToRules()))
+            {
+                Sounds.PlayFlat("ui_denied");
+                return;
+            }
+            ThrownBrick.Throw(_tools[Toolbelt.Steak].position, ground.point, Toolbelt.Steak);
+            Sounds.Play("steak_land", ground.point);
+            _reach = 1;
+        }
+
+        /// <summary>The dog, if it's near and you're looking at it.</summary>
+        bool IsFacingDog(float reach)
+        {
+            if (!_breakIn.HasDog || !_breakIn.IsDogHere) return false;
+            var way = _breakIn.Dog.Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position;
+            return way.magnitude < reach && Vector3.Dot(Eyes.transform.forward, way.normalized) > 0.8f && !Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore);
         }
 
         void Hit()
@@ -855,6 +895,7 @@ namespace WhileYouWereOut.Play
             _tools[Toolbelt.Cutters].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.08f, 0.04f), Quaternion.Euler(40, -14, 0));
             _tools[Toolbelt.Picks].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.07f, 0.04f), Quaternion.Euler(55, -20, 0));
             _tools[Toolbelt.Doorstop].SetLocalPositionAndRotation(new Vector3(-0.02f, 0.08f, 0.05f), Quaternion.Euler(10, 20, 0));
+            _tools[Toolbelt.Steak].SetLocalPositionAndRotation(new Vector3(-0.05f, 0.1f, 0.05f), Quaternion.Euler(-50, 14, 0));
             _tools[Toolbelt.Mask].SetLocalPositionAndRotation(new Vector3(-0.04f, 0.12f, 0.04f), Quaternion.Euler(8, 205, 0));
             _tools[Toolbelt.Plank].SetLocalPositionAndRotation(new Vector3(0.06f, 0, 0.25f), Quaternion.Euler(78, -8, 0));
             _reach = Mathf.MoveTowards(_reach, 0, 5 * dt);
@@ -882,11 +923,13 @@ namespace WhileYouWereOut.Play
         const float Speed = 34;
         Vector3 _end;
         float _fall = -1;
+        bool _stays;
 
-        public static void Throw(Vector3 from, Vector3 to)
+        public static void Throw(Vector3 from, Vector3 to, string tool = Toolbelt.Brick)
         {
             var brick = new GameObject("Thrown brick").AddComponent<ThrownBrick>();
-            RobberBody.AddTool(Toolbelt.Brick, brick.transform);
+            RobberBody.AddTool(tool, brick.transform);
+            brick._stays = tool == Toolbelt.Brick;
             brick.transform.position = from;
             brick._end = to;
             Destroy(brick.gameObject, 60);
@@ -899,6 +942,7 @@ namespace WhileYouWereOut.Play
                 transform.position = Vector3.MoveTowards(transform.position, _end, Speed * Time.deltaTime);
                 transform.Rotate(900 * Time.deltaTime, 300 * Time.deltaTime, 0);
                 if (transform.position == _end) _fall = 0;
+                if (_fall == 0 && !_stays) Destroy(gameObject); // the house has one lying there now
                 return;
             }
             _fall += 14 * Time.deltaTime;

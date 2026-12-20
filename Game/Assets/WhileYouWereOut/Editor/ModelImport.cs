@@ -52,10 +52,31 @@ namespace WhileYouWereOut.Editor
         /// Blender's exporter lays glass flat when it's part of a door that's part of something else. The glass is meant to sit right on its
         /// door, so that's where it goes.
         /// </summary>
+        /// <summary>The bricks over an opening are laid from the top of it up. Everywhere else they go from the ground up, so these sit too high.</summary>
+        static void LineUpBricks(GameObject model)
+        {
+            const float course = 0.25f, opening = 2.1f, off = opening % course, half = 0.351f;
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                var points = mesh.vertices;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    var p = points[i];
+                    if (Mathf.Abs(p.x) > half || p.y < opening + 0.01f || p.y > 2.99f) continue;
+                    float up = p.y % course; // the mortar's at the top of each course, or here, that much past it
+                    if (up > off - 0.03f && up < off + 0.005f) points[i].y -= off;
+                }
+                mesh.vertices = points;
+                mesh.RecalculateBounds();
+            }
+        }
+
         void OnPostprocessModel(GameObject model)
         {
             if (!assetPath.StartsWith(Folder)) return;
             if (assetPath.StartsWith(Folder + "props_business/sign_")) RaiseLetters(model);
+            if (assetPath.EndsWith("/wall_brick_window.fbx") || assetPath.EndsWith("/wall_brick_doorway.fbx")) LineUpBricks(model);
             foreach (var part in model.GetComponentsInChildren<Transform>())
             {
                 if (part == model.transform || part.parent == model.transform || !part.name.EndsWith("_glass")) continue;

@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>What a dog's up to, for anyone looking at it.</summary>
+    public enum DogMode { Asleep, Walking, Sitting, Sniffing, Barking, Running, Biting, Eating, Drugged }
+
+    /// <summary>Somebody's dog: what it looks like, and what it answers to. Where it lives is the bed or the doghouse.</summary>
+    public sealed class DogDef
+    {
+        public readonly string Coat, Name;
+        public DogDef(string coat, string name) => (Coat, Name) = (coat, name);
+    }
+
+    public static class Dogs
+    {
+        public const string Bed = "dog_bed", House = "doghouse", Sign = "beware_sign", Group = "Dog";
+        public const int LongestName = 14;
+
+#pragma warning disable UAL0010, UAL0013 // these never change, so there's nothing to clean up
+        /// <summary>The ones anybody can have. Shepherds are the police's.</summary>
+        public static readonly (string id, string name)[] Coats =
+        {
+            ("dog_lab_yellow", "Yellow lab"), ("dog_lab_black", "Black lab"), ("dog_lab_chocolate", "Chocolate lab"),
+            ("dog_terrier_scruffy", "Scruffy terrier"), ("dog_terrier_white", "White terrier"), ("dog_terrier_black_tan", "Black and tan terrier"),
+        };
+
+        static readonly string[] Names = { "Biscuit", "Duke", "Peanut", "Max", "Lady", "Buster", "Pepper", "Waffles", "Rocky", "Ginger", "Gizmo", "Meatball" };
+#pragma warning restore UAL0010, UAL0013
+
+        public static readonly DogDef Plain = new DogDef(Coats[0].id, Names[0]);
+
+        /// <summary>Buying one of these is buying the dog.</summary>
+        public static bool IsHome(string id) => id == Bed || id == House;
+
+        public static bool IsCoat(string id) => Coats.Any(c => c.id == id);
+
+        /// <summary>The model a coat goes on.</summary>
+        public static string BodyOf(string coat) => coat.StartsWith("k9_") ? "k9_shepherd" : coat.StartsWith("dog_terrier") ? "dog_terrier" : "dog_lab";
+
+        /// <summary>What it's called until somebody thinks of something better.</summary>
+        public static string NameFor(int luck) => Names[(luck % Names.Length + Names.Length) % Names.Length];
+
+        /// <summary>Letters, numbers and not much else.</summary>
+        public static string Clean(string name)
+        {
+            var kept = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '\'' || c == '-' || c == '.').Take(LongestName).ToArray()).Trim();
+            return kept == "" ? Plain.Name : kept;
+        }
+    }
+
+    /// <summary>
+    /// Everywhere a dog could go right now. It keeps to its own property, it can't open doors or gates, and it knows where every plate,
+    /// wire and pit is. A police dog has the street too, and whoever let it go gets the gate for it.
+    /// </summary>
+    sealed class DogMap
+    {
+        const float Room = 0.13f, Squeeze = 0.06f; // from furniture: where it stops, and on its way past
+        const int Yard = HouseLayout.Yard, Lot = HouseLayout.LotSize;
+
+        readonly BreakIn _job;
+        readonly Solids _solids;
+        readonly bool _police;
+        readonly HashSet<Tile> _floors, _columns, _traps;
+        readonly HashSet<(int, int, bool)> _gates;
+        readonly Dictionary<Tile, (Stairs stairs, int step)> _steps = new Dictionary<Tile, (Stairs, int)>();
+        readonly List<FurnitureDef> _furniture;
+        readonly Dictionary<Tile, Vector3?> _known = new Dictionary<Tile, Vector3?>();
+        readonly Dictionary<(Tile, Tile), bool> _gaps = new Dictionary<(Tile, Tile), bool>();
+
+        /// <summary>Where it's been shut in, if it has.</summary>
+        public Func<Vector3, bool> Only;
+
+        public DogMap(BreakIn job, Solids solids, bool police)
+        {
+            (_job, _solids, _police) = (job, solids, police);
+            var house = job.House;
+            _floors = new HashSet<Tile>(house.Floors);
+            _columns = new HashSet<Tile>(house.Rooms.Select(t => new Tile(t.X, t.Z)));
+            _traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)));
+            _gates = new HashSet<(int, int, bool)>(house.Fences.Where(f => f.IsGate).Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)));
+            foreach (var s in house.Stairs)
+            {
+                int i = 0;
+                foreach (var t in s.Tiles) _steps[t] = (s, i++);
+            }
+            _furniture = house.Furniture.Where(f => Catalog.Find(f.Id) is { Flat: false, OnWall: false, OnWindow: false } && f.Id != Dogs.Bed).ToList();
+        }
+
+        public static bool IsOnProperty(Vector3 p) => p.X > -Yard && p.Z > -Yard && p.X < Lot + Yard && p.Z < Lot + Yard;
+
+        public bool CanStand(Tile t)
+        {
+            return SpotOn(t) != null && (Only == null || Only(t.Center));
+        }
+
+        Vector3? SpotOn(Tile t)
+        {
+            if (!_known.TryGetValue(t, out var spot)) _known[t] = spot = FindSpot(t);
+            return spot;
+        }
+
+        /// <summary>Somewhere on a tile that's clear of the furniture, as near the middle as there is.</summary>
+        Vector3? FindSpot(Tile t)
+        {
+            if (!IsFloor(t)) return null;
+            var at = t.Center;
+            if (_steps.ContainsKey(t) || !IsTaken(at, Room)) return at;
+            Vector3? best = null;
+            float nearest = 1;
+            for (int x = -3; x <= 3; x++)
+                for (int z = -3; z <= 3; z++)
+                {
+                    var off = new Vector3(x, 0, z) * 0.1f;
+                    if (off.Length() < nearest && !IsTaken(at + off, Room)) (best, nearest) = (at + off, off.Length());
+                }
+            return best;
+        }
+
+        /// <summary>True if there's furniture in the way of something this big.</summary>
+        bool IsTaken(Vector3 at, float room)
+        {
+            int story = HouseLayout.StoryOf(at.Y);
+            foreach (var f in _furniture)
+            {
+                if (HouseLayout.StoryOf(f.Position.Y) != story) continue;
+                var half = HouseRules.Footprint(f.Box, f.Yaw);
+                if (Math.Abs(at.X - f.Position.X) < half.X + room && Math.Abs(at.Z - f.Position.Z) < half.Z + room) return true;
+            }
+            return false;
+        }
+
+        bool SqueezesBy(Vector3 a, Vector3 b)
+        {
+            int steps = (int)MathF.Ceiling((b - a).Length() / 0.12f);
+            for (int i = 1; i < steps; i++)
+                if (IsTaken(Vector3.Lerp(a, b, i / (float)steps), Squeeze)) return false;
+            return true;
+        }
+
+        bool HasGap(Tile a, Tile b)
+        {
+            if (!_gaps.TryGetValue((a, b), out bool gap)) _gaps[(a, b)] = gap = _steps.ContainsKey(a) || _steps.ContainsKey(b) || SqueezesBy(PointOf(a), PointOf(b));
+            return gap;
+        }
+
+        bool IsFloor(Tile t)
+        {
+            if (_traps.Contains(t)) return false;
+            if (_steps.ContainsKey(t)) return true;
+            if (!_floors.Contains(t))
+            {
+                if (t.Y != 0 || _columns.Contains(t)) return false;
+                bool street = _police && t.Z >= -15 && t.Z < -Yard && t.X >= -40 && t.X < Lot + 40;
+                if (!street && !IsOnProperty(t.Center)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>True if it could stand on this very spot.</summary>
+        public bool IsFree(Vector3 at) => CanStand(Tile.At(at)) && !IsTaken(at, Squeeze);
+
+        static (int x, int z) Up(Stairs s) => ((int)MathF.Round(HouseLayout.Facing(s.Turn * 90).X), (int)MathF.Round(HouseLayout.Facing(s.Turn * 90).Z));
+
+        /// <summary>Where its feet go on a tile.</summary>
+        public Vector3 PointOf(Tile t)
+        {
+            var at = SpotOn(t) ?? t.Center;
+            if (_steps.TryGetValue(t, out var on)) at.Y += HouseLayout.StoryHeight * (on.step + 0.5f) / Stairs.Length;
+            else if (!_floors.Contains(t)) at.Y = -0.03f;
+            return at;
+        }
+
+        /// <summary>The tile somebody's on, or the nearest one to it that a dog could be on.</summary>
+        public Tile NodeAt(Vector3 p)
+        {
+            int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
+            for (int y = 0; y < HouseLayout.MaxStories; y++)
+                if (_steps.ContainsKey(new Tile(x, z, y)) && p.Y > y * HouseLayout.StoryHeight - 0.3f && p.Y < (y + 1) * HouseLayout.StoryHeight + 0.1f) return new Tile(x, z, y);
+            var here = Tile.At(p);
+            if (CanStand(here)) return here;
+            var (best, nearest) = (here, float.MaxValue);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var t = new Tile(x + dx, z + dz, here.Y);
+                    if (!CanStand(t)) continue;
+                    var off = t.Center - p;
+                    float far = off.X * off.X + off.Z * off.Z + (_solids.StopsWalking(new Vector3(p.X, t.Center.Y, p.Z), t.Center, -1) ? 4 : 0);
+                    if (far < nearest) (best, nearest) = (t, far);
+                }
+            return best;
+        }
+
+        bool IsGate(Tile a, Tile b) => !_police && a.Y == 0 && _gates.Contains((Math.Max(a.X, b.X), Math.Max(a.Z, b.Z), a.X == b.X));
+
+        IEnumerable<Tile> Next(Tile t)
+        {
+            if (_steps.TryGetValue(t, out var on))
+            {
+                var (ux, uz) = Up(on.stairs);
+                yield return on.step == 0 ? new Tile(t.X - ux, t.Z - uz, t.Y) : new Tile(t.X - ux, t.Z - uz, t.Y);
+                yield return on.step == Stairs.Length - 1 ? new Tile(t.X + ux, t.Z + uz, t.Y + 1) : new Tile(t.X + ux, t.Z + uz, t.Y);
+                yield break;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                int dx = i == 0 ? 1 : i == 1 ? -1 : 0, dz = i == 2 ? 1 : i == 3 ? -1 : 0;
+                var n = new Tile(t.X + dx, t.Z + dz, t.Y);
+                if (_steps.TryGetValue(n, out var foot))
+                {
+                    if (foot.step == 0 && Up(foot.stairs) == (dx, dz)) yield return n;
+                    continue;
+                }
+                if (t.Y > 0 && _steps.TryGetValue(new Tile(n.X, n.Z, t.Y - 1), out var top) && top.step == Stairs.Length - 1 && Up(top.stairs) == (-dx, -dz))
+                {
+                    yield return new Tile(n.X, n.Z, t.Y - 1);
+                    continue;
+                }
+                yield return n;
+            }
+        }
+
+        /// <summary>Everywhere it could get to, and how many steps it takes. Stops early once it's found what it's after.</summary>
+        public Dictionary<Tile, (int steps, Tile from)> Reach(Tile start, Tile? until = null)
+        {
+            var found = new Dictionary<Tile, (int, Tile)> { [start] = (0, start) };
+            var line = new Queue<Tile>();
+            line.Enqueue(start);
+            while (line.Count > 0)
+            {
+                var t = line.Dequeue();
+                if (until is { } goal && t.Equals(goal)) break;
+                foreach (var n in Next(t))
+                {
+                    if (found.ContainsKey(n) || !CanStand(n) || IsGate(t, n) || !HasGap(t, n) || _solids.StopsWalking(PointOf(t), PointOf(n), -1)) continue;
+                    found[n] = (found[t].Item1 + 1, t);
+                    line.Enqueue(n);
+                }
+            }
+            return found;
+        }
+
+        /// <summary>The tiles on the way there, or on the way to as near as it can get.</summary>
+        public List<Tile> Path(Tile from, Tile to, out bool reaches)
+        {
+            var found = Reach(from, to);
+            reaches = found.ContainsKey(to);
+            if (!reaches)
+            {
+                float best = float.MaxValue;
+                var nearest = from;
+                foreach (var t in found.Keys)
+                {
+                    var off = t.Center - to.Center;
+                    float far = off.X * off.X + off.Z * off.Z + off.Y * off.Y * 4;
+                    if (far < best) (nearest, best) = (t, far);
+                }
+                to = nearest;
+            }
+            var path = new List<Tile>();
+            for (var t = to; !t.Equals(from); t = found[t].from) path.Add(t);
+            path.Reverse();
+            return path;
+        }
+
+        /// <summary>True if it could run straight there.</summary>
+        public bool IsClear(Vector3 a, Vector3 b)
+        {
+            if (Math.Abs(a.Y - b.Y) > 0.1f) return false;
+            int steps = (int)MathF.Ceiling((b - a).Length() / 0.25f);
+            var last = NodeAt(a);
+            if (_steps.ContainsKey(last)) return false;
+            for (int i = 1; i <= steps; i++)
+            {
+                var t = Tile.At(Vector3.Lerp(a, b, i / (float)steps));
+                if (!CanStand(t) || _steps.ContainsKey(t) || IsGate(last, t)) return false;
+                last = t;
+            }
+            return SqueezesBy(a, b) && !_solids.StopsWalking(a, b, -1);
+        }
+    }
+
+    /// <summary>Gets a dog from one place to another.</summary>
+    sealed class DogLegs
+    {
+        const float Turns = 480, ThinksEvery = 0.35f;
+
+        readonly BreakIn _job;
+        public readonly DogMap Map;
+        readonly List<Vector3> _way = new List<Vector3>();
+        int _next;
+        float _thinksAt = -1;
+
+        /// <summary>False if there's something in the way that it can't get around.</summary>
+        public bool Reaches { get; private set; } = true;
+
+        public DogLegs(BreakIn job, DogMap map) => (_job, Map) = (job, map);
+
+        /// <summary>Somewhere new to go, so the way there has to be worked out again.</summary>
+        public void Forget() => _thinksAt = -1;
+
+        /// <summary>Goes toward a place. True once it's as near as it's going to get.</summary>
+        public bool Go(ref EntityState dog, Vector3 target, float speed, float dt)
+        {
+            if (_job.Time >= _thinksAt || _thinksAt > _job.Time + 1)
+            {
+                Think(dog.Position, target);
+                _thinksAt = _job.Time + ThinksEvery;
+            }
+            float left = speed * dt;
+            while (left > 0 && _next < _way.Count)
+            {
+                var way = _way[_next] - dog.Position;
+                float far = way.Length();
+                if (far > 0.01f) Face(ref dog, HouseLayout.YawOf(way), dt);
+                if (far <= left) dog.Position = _way[_next++];
+                else dog.Position += way / far * left;
+                left -= far;
+            }
+            return _next >= _way.Count;
+        }
+
+        public static void Face(ref EntityState dog, float yaw, float dt)
+        {
+            float turn = ((yaw - dog.Yaw) % 360 + 540) % 360 - 180;
+            dog.Yaw += Math.Clamp(turn, -Turns * dt, Turns * dt);
+        }
+
+        void Think(Vector3 from, Vector3 target)
+        {
+            _way.Clear();
+            (_next, Reaches) = (0, true);
+            var to = Map.NodeAt(target);
+            var end = Map.PointOf(to);
+            if (Map.IsFree(target) && Math.Abs(end.Y - target.Y) < 0.3f) end = new Vector3(target.X, end.Y, target.Z);
+            if (Map.IsClear(from, end))
+            {
+                _way.Add(end);
+                return;
+            }
+            var path = Map.Path(Map.NodeAt(from), to, out bool reaches).Select(Map.PointOf).ToList();
+            Reaches = reaches;
+            if (reaches) path.Add(end);
+            for (int i = 0; i < path.Count; i++)
+            {
+                // Cut whatever corners there are to cut.
+                int far = i;
+                for (int j = Math.Min(i + 5, path.Count - 1); j > i && far == i; j--)
+                    if (Map.IsClear(from, path[j])) far = j;
+                i = far;
+                _way.Add(from = path[i]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a dog does when there's nobody to bother it: a nap, a walk around with a stop here and there, and back to bed. It goes by the
+    /// town clock, so it can be watched from the street and learned. A whole number of them fit into a day.
+    /// </summary>
+    public sealed class DogRound
+    {
+        public struct Leg
+        {
+            public Vector3 From, To;
+            public float Start, Yaw;
+            public DogMode Mode;
+            public bool Hidden; // somewhere nobody outside can see
+        }
+
+        const float Walk = 1.1f, Nap = 40;
+        const int MostStops = 5;
+
+        public readonly List<Leg> Legs = new List<Leg>();
+        public float Around;
+
+        public (EntityState state, bool hidden) At(float time)
+        {
+            if (Legs.Count == 0) return (default, true);
+            time = (time % Around + Around) % Around;
+            int i = Legs.Count - 1;
+            while (i > 0 && Legs[i].Start > time) i--;
+            var leg = Legs[i];
+            float length = (i + 1 < Legs.Count ? Legs[i + 1].Start : Around) - leg.Start;
+            var at = Vector3.Lerp(leg.From, leg.To, length <= 0 ? 1 : Math.Clamp((time - leg.Start) / length, 0, 1));
+            return (new EntityState { Position = at, Yaw = leg.Yaw, State = (int)leg.Mode }, leg.Hidden);
+        }
+
+        internal static DogRound Of(HouseLayout house, DogMap map)
+        {
+            var round = new DogRound();
+            if (house.DogHome is not { } home) return round;
+            var bed = home.Position;
+            if (home.Id == Dogs.House) bed += HouseLayout.Facing(home.Yaw) * (home.Box.Z / 2 + 0.45f);
+            var start = map.NodeAt(bed);
+            if (home.Id == Dogs.House || !map.IsFree(bed)) bed = map.PointOf(start);
+            var reach = map.Reach(start);
+            var luck = new Luck(start.GetHashCode() * 131 + reach.Count, 6);
+
+            // As far from everywhere it's already been as it can get, so that between them they cover the place.
+            var order = reach.Keys.Where(map.CanStand).OrderBy(t => t.GetHashCode()).ToList();
+            var stops = new List<Tile> { start };
+            while (stops.Count <= MostStops)
+            {
+                float Away(Tile t) => stops.Min(s => (t.Center - s.Center).LengthSquared());
+                var next = order.Where(t => t.Center.Y == map.PointOf(t).Y || t.Y == 0).OrderByDescending(Away).FirstOrDefault();
+                if (order.Count == 0 || Away(next) < 4) break;
+                stops.Add(next);
+            }
+            var tour = new List<Tile>();
+            var left = stops.Skip(1).ToList();
+            for (var at = start; left.Count > 0;)
+            {
+                at = left.OrderBy(t => (t.Center - at.Center).LengthSquared()).First();
+                left.Remove(at);
+                tour.Add(at);
+            }
+
+            float time = 0;
+            void Stay(Vector3 at, float yaw, DogMode mode, float seconds)
+            {
+                round.Legs.Add(new Leg { From = at, To = at, Start = time, Yaw = yaw, Mode = mode });
+                time += seconds;
+            }
+            Stay(bed, home.Yaw, DogMode.Asleep, Nap);
+            var (here, from) = (bed, start);
+            void Go(Tile to, Vector3 end)
+            {
+                var points = map.Path(from, to, out _).Select(map.PointOf).ToList();
+                points.Add(end);
+                foreach (var p in points)
+                {
+                    float far = (p - here).Length();
+                    if (far < 0.05f) continue;
+                    round.Legs.Add(new Leg { From = here, To = p, Start = time, Yaw = HouseLayout.YawOf(p - here), Mode = DogMode.Walking });
+                    time += far / Walk;
+                    here = p;
+                }
+                from = to;
+            }
+            foreach (var stop in tour)
+            {
+                Go(stop, map.PointOf(stop));
+                float yaw = round.Legs[round.Legs.Count - 1].Yaw;
+                double what = luck.Next();
+                Stay(here, yaw, what < 0.5 ? DogMode.Sniffing : what < 0.85 ? DogMode.Sitting : DogMode.Asleep, what < 0.85 ? luck.Next(5, 9) : 18);
+            }
+            Go(start, bed);
+
+            // The nap takes up the slack.
+            float spare = TownClock.DaySeconds / (float)Math.Max(1, (int)(TownClock.DaySeconds / time)) - time;
+            for (int i = 1; i < round.Legs.Count; i++)
+            {
+                var leg = round.Legs[i];
+                leg.Start += spare;
+                round.Legs[i] = leg;
+            }
+            round.Around = time + spare;
+            return round;
+        }
+
+        /// <summary>The parts of it that can be seen from outside.</summary>
+        public DogRound Seen(Func<Vector3, bool> sees)
+        {
+            var seen = new DogRound { Around = Around };
+            foreach (var leg in Legs)
+            {
+                if (sees(leg.From) || sees(leg.To)) seen.Legs.Add(leg);
+                else if (seen.Legs.Count == 0 || !seen.Legs[seen.Legs.Count - 1].Hidden) seen.Legs.Add(new Leg { Start = leg.Start, Hidden = true });
+            }
+            return seen;
+        }
+    }
+}

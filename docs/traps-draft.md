@@ -19,7 +19,7 @@ In the game already: pits, electric floors, pressure plates, wires, cameras, the
 | 8 | **Gas** | Fills a closed room. You've got ten seconds | Break a window. A gas mask | Medium | Yes |
 | 9 | **Motion sensor** | Triggers when somebody walks in front of it, but not if they crouch and go slowly | Go slowly. A brick from outside its view | Medium | Yes |
 | 10 | **Blackout** | Cuts the lights when it's triggered | The headlamp, which cameras can see | Small | Yes |
-| 11 | **Guard dog** | Runs at whatever it hears or sees | Drugged steak. A closed door | Large: walking, animation, the server has to run it | Later |
+| 11 | **Guard dog** | Runs at whatever it hears or sees | Drugged steak. A closed door | Large: walking, animation, the server has to run it | Built |
 | 12 | **Shotgun on a string** | Aimed at a door. Opening it fires | Any other way in | Small | Your call: guns change the tone |
 
 ## The thinking parts
@@ -44,13 +44,13 @@ These are what turn traps into houses nobody else would have built.
 | **Lock picks** | Open a deadbolt quietly, in ten seconds | $100 | 1 | Yes |
 | **Doorstop** | Holds any door open | $40 | 1 | Yes |
 | **Gas mask** | A minute of air | $250 | 2 | Yes |
-| **Drugged steak** | For the dog | $75 | 1 | With the dog |
+| **Drugged steak** | For the dog | $75 | 1 | Built |
 
 ## Where it stands
 
-Decided: no guns, and the dog waits until after 1.0. Everything else on the list is built.
+Decided: no guns. Everything on the list is built.
 
-- **Built:** 1 to 10, all the thinking parts, and every tool except the steak. "Either" turned out not to need a
+- **Built:** 1 to 10, all the thinking parts, and every tool. "Either" turned out not to need a
   box, because anything with two wires going to it already goes off for either one.
 - **Added since:** a decoy breaker box, which uses the same model as the real one.
 - Wire cutters are $60, not $150, and the plank is $150, not $300. Most tools are used up in one go, so they can't cost that much.

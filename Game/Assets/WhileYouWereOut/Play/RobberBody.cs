@@ -53,6 +53,12 @@ namespace WhileYouWereOut.Play
         string _did;
         float _doingFor;
 
+        /// <summary>1 for a grown-up.</summary>
+        public float Size { get; private set; } = 1;
+
+        /// <summary>The police carry a flashlight, and don't wear one.</summary>
+        bool _police;
+        GameObject _torch;
         Transform _leftHand, _rightHand;
         GameObject _controller, _beltModel, _strapModel;
 
@@ -60,6 +66,8 @@ namespace WhileYouWereOut.Play
         {
             Skin = skin;
             _burglar = skin.Contains("burglar");
+            _police = skin.Contains("_police_") || skin.Contains("_detective_");
+            Size = Skins.IsKid(skin) ? 0.64f : 1;
             var model = Skins.Body(skin);
             if (model)
             {
@@ -72,6 +80,7 @@ namespace WhileYouWereOut.Play
                 {
                     _crowbar = AddTool("crowbar", tool);
                     foreach (var other in Toolbelt.All) (_tools[other.Flag] = AddTool(other.Id, tool)).SetActive(false);
+                    if (_police && ModelSet.Current.Find("police_flashlight")) _torch = AddTool("police_flashlight", tool);
                 }
                 var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
                 if (head)
@@ -79,6 +88,7 @@ namespace WhileYouWereOut.Play
                     _headlamp = AddHeadlamp(head);
                     if (skin.Contains("_worker")) AddWorkGear(body, head, skin, "hard_hat", "safety_vest");
                     if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, "clerk_cap", "clerk_apron");
+                    if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
                     AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
@@ -106,6 +116,7 @@ namespace WhileYouWereOut.Play
                     _crowbar.transform.rotation = transform.rotation * Quaternion.LookRotation(new Vector3(0, -0.94f, -0.34f), new Vector3(0, -0.34f, 0.94f));
                     // The saw's blade runs along its -X, with the teeth underneath.
                     foreach (var other in _tools.Values) other.transform.rotation = transform.rotation * Quaternion.LookRotation(Vector3.right, new Vector3(0, 0.87f, 0.5f));
+                    if (_torch) _torch.transform.rotation = transform.rotation;
                     AddBelt(body);
                 }
             }
@@ -140,6 +151,11 @@ namespace WhileYouWereOut.Play
                 var strap = AddTool(model, Spot(bone, Vector3.up * height, Quaternion.identity));
                 strap.SetActive(false);
                 return strap;
+            }
+            if (_police && Strap("duty_belt", hips, 0.96f) is { } duty)
+            {
+                Skins.Dress(duty, Skin);
+                duty.SetActive(true);
             }
             _beltModel = Strap("tool_belt", hips, BeltHeight);
             _strapModel = Strap("back_strap", chest, 0);
@@ -202,7 +218,7 @@ namespace WhileYouWereOut.Play
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             _graph = PlayableGraph.Create("Burglar");
             _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            var clips = ModelSet.Current.BurglarClips.Where(c => c).ToList();
+            var clips = (Size < 1 ? ModelSet.Current.KidClips : ModelSet.Current.BurglarClips).Where(c => c).ToList();
             _mixer = AnimationMixerPlayable.Create(_graph, clips.Count);
             for (int i = 0; i < clips.Count; i++)
             {
@@ -211,8 +227,8 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone",
-                    Stride = name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0,
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up",
+                    Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
@@ -261,6 +277,13 @@ namespace WhileYouWereOut.Play
                 case Toolbelt.Picks:
                     Part(new Vector3(0, -0.02f, 0), new Vector3(0.07f, 0.1f, 0.02f), new Color(0.2f, 0.14f, 0.1f));
                     for (int i = -1; i <= 1; i++) Part(new Vector3(i * 0.022f, 0.08f, 0), new Vector3(0.007f, 0.12f - i * 0.02f, 0.005f), steel, i * -8);
+                    break;
+                case Toolbelt.Steak:
+                    Part(Vector3.zero, new Vector3(0.2f, 0.025f, 0.14f), new Color(0.85f, 0.78f, 0.68f));
+                    Part(new Vector3(0, 0.004f, 0), new Vector3(0.17f, 0.026f, 0.11f), new Color(0.62f, 0.12f, 0.1f));
+                    Part(new Vector3(0, 0.008f, 0.02f), new Vector3(0.12f, 0.024f, 0.018f), new Color(0.93f, 0.9f, 0.82f));
+                    Part(new Vector3(0, 0.008f, -0.02f), new Vector3(0.018f, 0.024f, 0.07f), new Color(0.93f, 0.9f, 0.82f));
+                    foreach (int x in new[] { -1, 1 }) Part(new Vector3(x * 0.05f, 0.02f, -0.02f), new Vector3(0.022f, 0.012f, 0.012f), new Color(0.2f, 0.55f, 0.85f));
                     break;
                 case Toolbelt.Doorstop:
                     for (int i = 0; i < 4; i++) Part(new Vector3(0, i * 0.035f - 0.05f, 0), new Vector3(0.07f, 0.036f, 0.07f - i * 0.016f), new Color(0.75f, 0.35f, 0.12f));
@@ -374,7 +397,9 @@ namespace WhileYouWereOut.Play
                 case "grab_hold": return Had(_doingFor < 0.5f ? "grab" : "grab_hold", pose);
                 case "held": case "shove": return Had(Doing, pose);
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
+                case "freeze_point" or "radio_talk" or "flashlight_aim" when pose == "idle": return Had(Doing, pose);
             }
+            if (_police && (flags & RobberFlags.Light) != 0 && pose != "crouch_idle") return Had("flashlight_" + pose, pose);
             return pose == "idle" && (flags & RobberFlags.Filming) != 0 ? Had("take_photo", pose) : pose;
         }
 
@@ -413,10 +438,11 @@ namespace WhileYouWereOut.Play
             if (_headlamp)
             {
                 // Nobody sits around at home in a headlamp. It goes up over a mask, so it doesn't cover an eye.
-                bool worn = _burglar || _light.enabled;
+                bool worn = _burglar || _light.enabled && !_police;
                 if (_headlamp.gameObject.activeSelf != worn) _headlamp.gameObject.SetActive(worn);
                 _headlamp.localPosition = new Vector3(0, (flags & RobberFlags.Masked) != 0 ? 0.165f : LampHeight, (flags & RobberFlags.Masked) != 0 ? 0.02f : 0.01f);
             }
+            if (_torch) _torch.SetActive(_light.enabled);
             if (_camera) _camera.SetActive((flags & RobberFlags.Filming) != 0);
             _doingFor = Doing == _did ? _doingFor + time : 0;
             _did = Doing;
@@ -430,7 +456,7 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other);
             Wear(state.State, !free ? null : other ? Toolbelt.All.First(t => (flags & t.Flag) != 0).Id : Toolbelt.Crowbar);
 
-            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time, position.y), out var pose)) return;
+            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time / Size, position.y), out var pose)) return;
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
@@ -466,7 +492,8 @@ namespace WhileYouWereOut.Play
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));
-            if (_headlamp && _light) _light.transform.position = _headlamp.position + _light.transform.forward * 0.17f;
+            if (_torch && _light) _light.transform.position = _torch.transform.position + transform.forward * 0.45f;
+            else if (_headlamp && _light) _light.transform.position = _headlamp.position + _light.transform.forward * 0.17f;
         }
     }
 }

@@ -36,6 +36,7 @@ namespace WhileYouWereOut.Play
         HouseLayout _house;
         StartScreen _start;
         string _resident; // what the neighbor wears at home
+        int _perSide; // houses, when the job started. The street could have grown since it was put up here
         Neighborhood.Lot _robbing; // the neighbor being robbed, or null
         OnlineHouse _home; // your house on the server, or null offline
         Homebody _atHome; // while you're just in your own house
@@ -149,7 +150,7 @@ namespace WhileYouWereOut.Play
             BreakIn = lot.Job;
             BreakIn.StartHour = FirstNight.Hour;
             View = lot.View;
-            View.ParkVan();
+            View.ParkVan(Skins.Van);
             BeginPlaying();
             BreakIn.Tools.Clear(); // a crowbar's plenty
             _cased = false;
@@ -295,13 +296,14 @@ namespace WhileYouWereOut.Play
         async void GoToShop()
         {
             var walker = Walker;
+            bool opened = walker.Nearby?.Neighbor?.IsOpened == true;
             try
             {
-                int took = await _home.GoInShop();
+                int took = await _home.GoInShop(opened);
                 if (!this || !walker || Walker != walker) return;
                 GoBuild();
                 Sounds.PlayFlat(took > 0 ? "coins" : "door_open");
-                Notify(took > 0 ? $"You emptied the register and the safe. That's ${took:n0} for your vault." : "Nothing in the register yet.");
+                Notify(took > 0 ? $"You emptied the register and the safe. That's ${took:n0} for your vault." : opened && !_home.House.Proved ? "Build it, then prove it, and it opens." : "Nothing in the register yet.");
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {
@@ -357,7 +359,7 @@ namespace WhileYouWereOut.Play
             _atHome.IsTapeIn = _first?.HasTape == true;
             (_atHome.HasTapes, _atHome.Tell, Player.Home) = (_tapes.Count > 0 || _atHome.IsTapeIn, Notify, _atHome);
             _atHome.Arranging.Done = KeepArrangement;
-            StreetPlayer.MakeVan("Your van", _atHome.transform, out _).SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            StreetPlayer.MakeVan(StreetPlayer.Yours, _atHome.transform, out _, Skins.Van).SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
             if (Passersby) Passersby.Resident = _atHome;
             _help = 8;
             Physics.SyncTransforms();
@@ -580,7 +582,12 @@ namespace WhileYouWereOut.Play
         {
             if (OnPhone)
             {
-                if (_call ? _call.Done : _desk ? _desk.Done : _close.Done) HangUp();
+                if (_call ? _call.Done : _desk ? _desk.Done : _close.Done)
+                {
+                    var reel = (_close as TapeShelf)?.ForReel;
+                    HangUp();
+                    if (reel != null) MakeReel(reel);
+                }
                 return false;
             }
             if (_atHome.WantsBoard || _atHome.WantsShelf)
@@ -732,14 +739,7 @@ namespace WhileYouWereOut.Play
                 var found = await _home.Watch(next.id);
                 if (!this || !_waitingEyes) return;
                 StopWaiting();
-                SetDaylight(false);
-                var job = new BreakIn(found.House) { StartHour = found.Hour };
-                View = HouseView.Build(job, burglar: found.Outfit);
-                // Anybody else on it is you, or whoever was working in your shop.
-                View.OtherSkin = found.House.Business is Business shop ? Business.ClerkOn(_home.MyShop >= 0 ? _home.MyShop : shop == Business.Gas ? 6 : 3) : Skins.AtHome;
-                View.Show(job.States);
-                Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
-                (Tapes.Who, Tapes.FilmedAt) = (found.Who, found.At);
+                PutInTape(found);
                 SetPaused(false);
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -748,6 +748,74 @@ namespace WhileYouWereOut.Play
                 _waitingFor = Explain(e);
                 _retry = () => GoOutside(true);
             }
+        }
+
+        void PutInTape(OnlineHouse.Recorded found)
+        {
+            SetDaylight(false);
+            var job = new BreakIn(found.House) { StartHour = found.Hour };
+            View = HouseView.Build(job, burglar: found.Outfit);
+            // Anybody else on it is you, or whoever was working in your shop.
+            View.OtherSkin = found.House.Business is Business shop ? shop.ClerkOn(Mathf.Max(0, shop.Opened ? _home.Opened : _home.MyShop)) : Skins.AtHome;
+            View.Show(job.States);
+            Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
+            (Tapes.Who, Tapes.FilmedAt) = (found.Who, found.At);
+        }
+
+        // A best-of, from more than one tape
+
+        const int ReelClips = 10, ClipsFromOne = 3;
+        readonly Queue<(OnlineHouse.Recorded found, List<BestBits.Shot> take)> _reel = new Queue<(OnlineHouse.Recorded, List<BestBits.Shot>)>();
+        int _reelPictures;
+
+        /// <summary>Goes through the tapes they've kept, picks the best of all of it, and makes a video. The best one's saved for last.</summary>
+        async void MakeReel(List<OnlineHouse.Taped> tapes)
+        {
+            ClearAway();
+            Wait("Going through your tapes...");
+            try
+            {
+                var found = new List<(OnlineHouse.Recorded tape, BestBits.Moment moment)>();
+                foreach (var tape in tapes)
+                {
+                    var one = await _home.Watch(tape.id);
+                    if (!this || !_waitingEyes) return;
+                    var job = new BreakIn(one.House) { StartHour = one.Hour };
+                    found.AddRange(BestBits.ForReel(job, (EntityState[])job.States.Clone(), one.Tapes, ClipsFromOne).Select(m => (one, m)));
+                }
+                _reel.Clear();
+                foreach (var part in found.OrderByDescending(f => f.moment.Worth).Take(ReelClips).GroupBy(f => f.tape).OrderBy(g => g.Max(f => f.moment.Worth)))
+                    _reel.Enqueue((part.Key, BestBits.Cut(part.Select(f => f.moment).OrderBy(m => m.Time).ToList(), part.Key.Tapes)));
+                if (_reel.Count == 0)
+                {
+                    Notify("There's nobody on any of them.");
+                    GoOutside(true);
+                    return;
+                }
+                _reelPictures = _reel.Sum(p => TapeScreen.PicturesIn(p.take));
+                StopWaiting();
+                NextInReel(null);
+                SetPaused(false);
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                if (!this || !_waitingEyes) return;
+                _waitingFor = Explain(e);
+                _retry = () => GoOutside(true);
+            }
+        }
+
+        void NextInReel(TapeScreen.Making soFar)
+        {
+            foreach (var old in new[] { Tapes ? Tapes.gameObject : null, View ? View.gameObject : null })
+            {
+                if (!old) continue;
+                old.SetActive(false); // it's gone by the next picture, but this one's drawn before that
+                Destroy(old);
+            }
+            var (found, take) = _reel.Dequeue();
+            PutInTape(found);
+            Tapes.SavePart(take, soFar, _reelPictures, _reel.Count == 0);
         }
 
         /// <summary>Opens the street, after asking the server who lives on it. You can start off inside your house.</summary>
@@ -857,6 +925,7 @@ namespace WhileYouWereOut.Play
                     Toolbelt.Read(job.tools, lot.Job.Tools);
                     _cased = job.cased;
                     _resident = job.resident;
+                    _perSide = job.perSide;
                     lot.Job.Disarmed = job.disarmed;
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -871,7 +940,8 @@ namespace WhileYouWereOut.Play
                     _askingToRob = false;
                 }
             }
-            else lot.Job.PoliceTake = Police.Response(Street.NumberOf(lot), Random.value) + bought;
+            else _perSide = Street.Life.Patrols.PerSide;
+            if (id == null) lot.Job.PoliceTake = Police.Response(Street.NumberOf(lot), Random.value) + bought;
             BeginRobbery(lot, id);
         }
 
@@ -929,8 +999,9 @@ namespace WhileYouWereOut.Play
             BreakIn.StartHour ??= Hour;
             BreakIn.StartedAt = TownTime;
             BreakIn.StartShift();
+            if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed });
             View = lot.View;
-            View.ParkVan();
+            View.ParkVan(Skins.Van);
             Sounds.PlayFlat("van_door");
             BeginPlaying(id);
         }
@@ -964,6 +1035,7 @@ namespace WhileYouWereOut.Play
             if (!_rain) _rain = Rain.Make(transform);
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
+            Street.Life.Run(TownTime, _robbing != null ? BreakIn : null, dark, Time.deltaTime);
             Street.Look(eyes.transform.position, dark);
             Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
             if (Passersby) Passersby.Dark = dark;
@@ -1020,12 +1092,12 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts the burglar outside the house that's been set up. With an id, the server follows along.</summary>
         void BeginPlaying(string id = null)
         {
-            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1,gas_mask 1", BreakIn.Tools); // on the house, when nobody's counting
+            if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1,gas_mask 1,drugged_steak 1", BreakIn.Tools); // on the house, when nobody's counting
             _before = (EntityState[])BreakIn.States.Clone();
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
             Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
-            if (_robbing != null) View.OtherSkin = Outfits.AtHome(_resident, Street.NumberOf(_robbing));
+            if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             if (Controls != null) Player.Controls = Controls;
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
@@ -1114,7 +1186,7 @@ namespace WhileYouWereOut.Play
                 {
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
-                    Skins.Wear(_home.Outfits.home, _home.Outfits.job);
+                    Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van);
                     if (_home.IsOperator) _admin = new AdminOptions(this, _home.CanWatch);
                 }
                 Destroy(_start.gameObject);
@@ -1146,6 +1218,7 @@ namespace WhileYouWereOut.Play
                 if (!_outfits.Done) return;
                 Destroy(_outfits.gameObject);
                 _outfits = null;
+                StreetPlayer.Repaint();
                 if (Player && _robbing == null) Player.Wear(BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
                 return;
             }
@@ -1189,7 +1262,8 @@ namespace WhileYouWereOut.Play
 
             if (Tapes)
             {
-                if (Tapes.WantsOut)
+                if (Tapes.PartDone) NextInReel(Tapes.HandOver());
+                else if (Tapes.WantsOut)
                 {
                     _first?.Watched();
                     ClearAway();
@@ -1239,8 +1313,9 @@ namespace WhileYouWereOut.Play
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
 
             for (int id = 1; id < BreakIn.States.Length; id++)
-                if (id != BreakIn.OtherId) View.Show(id, BreakIn.States[id]);
+                if (id != BreakIn.OtherId && id != BreakIn.DogId) View.Show(id, BreakIn.States[id]);
             ShowOther();
+            ShowDog();
 
             View.ShowLog(BreakIn.Log, BreakIn.Time);
 
@@ -1255,7 +1330,7 @@ namespace WhileYouWereOut.Play
                 if (now == _heard[id]) continue;
                 spilled |= BreakIn.Entities[id].Kind == EntityKind.Loot && _heard[id] == LootState.Pocketed && now == LootState.Loose;
                 bool theirs = BreakIn.TheirDoing.Remove(id);
-                string sound = id == BreakIn.OtherId ? null : HouseSounds.ByItself(BreakIn, BreakIn.Entities[id], _heard[id], now) ?? (theirs ? HouseSounds.ByHand(BreakIn, BreakIn.Entities[id], _heard[id], now) : null);
+                string sound = id == BreakIn.OtherId || id == BreakIn.DogId ? null : HouseSounds.ByItself(BreakIn, BreakIn.Entities[id], _heard[id], now) ?? (theirs ? HouseSounds.ByHand(BreakIn, BreakIn.Entities[id], _heard[id], now) : null);
                 if (sound != null) Sounds.Play(sound, View.BodyOf(id).position);
                 _heard[id] = now;
             }
@@ -1289,7 +1364,8 @@ namespace WhileYouWereOut.Play
                 }
             }
             _ended += Time.deltaTime;
-            if (_ended < EndPause || _job != null && !_job.Settled) return;
+            if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
+            if (_ended < EndPause + (BreakIn.CaughtBy != null ? FreezeFor : 0) || _job != null && !_job.Settled) return;
             if (_atHome) WakeUpOutside();
             else if (_robbing != null && _first?.At == FirstNight.Stage.Job) EndFirstJob();
             else if (_robbing != null) EndRobbery();
@@ -1305,6 +1381,44 @@ namespace WhileYouWereOut.Play
                     Sounds.PlayFlat("proved");
                 }
             }
+        }
+
+        const float FreezeFor = 2.2f;
+
+        /// <summary>Whoever caught you gets a moment of your attention before it goes dark.</summary>
+        void LookAtThem(Officer cop)
+        {
+            var eyes = Player.Eyes;
+            var them = (BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X - Street.HalfLength, 1.35f, cop.Z))) - eyes.transform.position;
+            float part = 1 - Mathf.Exp(-5 * Time.deltaTime);
+            eyes.transform.rotation = Quaternion.Slerp(eyes.transform.rotation, Quaternion.LookRotation(them), part);
+            float wide = Mathf.Clamp(2 * Mathf.Atan2(2.2f, them.magnitude) * Mathf.Rad2Deg, 8, Settings.FieldOfView);
+            eyes.fieldOfView = Mathf.Lerp(eyes.fieldOfView, wide, part);
+        }
+
+        EntityState _seenDog;
+        BreakIn _dogOf;
+        BreakIn.DogMind _dogThought;
+        float _looseFor;
+
+        void ShowDog()
+        {
+            if (_dogOf != BreakIn) (_dogOf, _seenDog, _dogThought, _looseFor) = (BreakIn, BreakIn.Dog, BreakIn.DogThinks, 0);
+            if (BreakIn.LetGoBy != null) _looseFor += Time.deltaTime;
+            if (!BreakIn.HasDog) return;
+            var now = BreakIn.Dog;
+            float far = (now.Position - _seenDog.Position).Length();
+            // It moves by itself here, so there's only something to smooth over when somebody else has had a say.
+            float ease = far > 2.5f ? 1 : 1 - Mathf.Exp(-(BreakIn.Visiting ? 10 : 18) * Time.deltaTime);
+            _seenDog = new EntityState { Position = _seenDog.Position + (now.Position - _seenDog.Position) * ease, Yaw = Mathf.LerpAngle(_seenDog.Yaw, now.Yaw, ease), State = now.State };
+            var mind = BreakIn.DogThinks;
+            View.ShowDog(_seenDog, Time.deltaTime, mind == BreakIn.DogMind.Greet || mind == BreakIn.DogMind.Pet);
+            if (mind == _dogThought) return;
+            var at = now.Position.ToUnity() + Vector3.up * 0.4f;
+            if (mind == BreakIn.DogMind.Check && _dogThought != BreakIn.DogMind.Look) Sounds.Play("dog_growl", at);
+            else if (mind == BreakIn.DogMind.Look && (_dogThought == BreakIn.DogMind.Chase || _dogThought == BreakIn.DogMind.Edge)) Sounds.Play("dog_whine", at);
+            else if (mind == BreakIn.DogMind.Greet) Sounds.Play("dog_happy", at);
+            _dogThought = mind;
         }
 
         /// <summary>The other person in the house, if you can see them, and their footsteps if you can't.</summary>
@@ -1528,7 +1642,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Flying) return;
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
-            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business.Hours(Hour)}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby)) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
+            if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Purse.InVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{_home.Purse.InVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
@@ -1707,7 +1821,9 @@ namespace WhileYouWereOut.Play
             if (BreakIn.Over)
             {
                 bool busted = BreakIn.Outcome == Outcome.Busted, died = BreakIn.Outcome == Outcome.Died || busted;
-                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(_ended / (died ? 0.5f : 1.5f)) * 0.92f));
+                float dark = BreakIn.CaughtBy != null ? _ended - FreezeFor : _ended;
+                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(dark / (died ? 0.5f : 1.5f)) * 0.92f));
+                if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
                 string detail = cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${BreakIn.StolenValue:n0} in the van.";
@@ -1723,8 +1839,8 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Proving)
             {
                 bool hidden = BreakIn.IsHidden;
-                string how = BreakIn.Grabbed ? "They've got you" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
-                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, hidden ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
+                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.Grabbed ? "They've got you" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
+                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
             }
             if (_album && _album.Open)
             {

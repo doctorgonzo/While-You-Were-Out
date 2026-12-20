@@ -172,17 +172,18 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
     IResult Me(HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var (home, job) = accounts.OutfitsOf(who.Id);
-        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job });
+        var (home, job, van) = accounts.OutfitsOf(who.Id);
+        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van });
     }
 
-    public sealed record OutfitsIn(string? Home, string? Job);
+    public sealed record OutfitsIn(string? Home, string? Job, string? Van = null); // games from before 0.7.7 don't send a van
 
     IResult PickOutfits(OutfitsIn given, HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (given is not { Home: { } home, Job: { } job } || !Outfits.CanWear(home, job)) return Results.BadRequest("Nobody has those clothes.");
-        accounts.Wear(who.Id, home, job);
+        if (given.Van != null && !Outfits.CanDrive(given.Van)) return Results.BadRequest("Nobody has that van.");
+        accounts.Wear(who.Id, home, job, given.Van);
         return Results.NoContent();
     }
 

@@ -23,15 +23,16 @@ public sealed class Accounts(Database database, Operators operators)
     public bool SetName(long account, string name) => database.Run("UPDATE accounts SET name = $name, unnamed = 0 WHERE id = $id AND unnamed = 1",
         c => c.ExecuteNonQuery() > 0, ("$name", name), ("$id", account));
 
-    /// <summary>What they've picked to wear at home and on a job. Empty until they do.</summary>
-    public (string Home, string Job) OutfitsOf(long account) => database.Run("SELECT home_outfit, job_outfit FROM accounts WHERE id = $id", command =>
+    /// <summary>What they've picked to wear at home and on a job, and how their van's painted. Empty until they do.</summary>
+    public (string Home, string Job, string Van) OutfitsOf(long account) => database.Run("SELECT home_outfit, job_outfit, van FROM accounts WHERE id = $id", command =>
     {
         using var row = command.ExecuteReader();
-        return row.Read() ? (row.GetString(0), row.GetString(1)) : ("", "");
+        return row.Read() ? (row.GetString(0), row.GetString(1), row.GetString(2)) : ("", "", "");
     }, ("$id", account));
 
-    public void Wear(long account, string home, string job) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job WHERE id = $id",
-        c => c.ExecuteNonQuery(), ("$home", home), ("$job", job), ("$id", account));
+    /// <summary>The van stays how it is if there's no telling how they want it.</summary>
+    public void Wear(long account, string home, string job, string? van) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job, van = COALESCE($van, van) WHERE id = $id",
+        c => c.ExecuteNonQuery(), ("$home", home), ("$job", job), ("$van", (object?)van ?? DBNull.Value), ("$id", account));
 
     public bool Exists(string provider, string subject) => database.Run("SELECT COUNT(*) FROM accounts WHERE provider = $provider AND subject = $subject",
         c => (long)c.ExecuteScalar()! > 0, ("$provider", provider), ("$subject", subject));

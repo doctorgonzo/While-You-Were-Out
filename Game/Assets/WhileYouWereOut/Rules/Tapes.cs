@@ -125,8 +125,8 @@ namespace WhileYouWereOut.Rules
                 if (same && id != 0) continue;
                 if (!Sees(c, id))
                 {
-                    // An owner who's walked out of shot isn't standing where they were last seen.
-                    if (id != _job.OtherId || _last[c][id] is { } seen && (seen.State & (int)RobberFlags.Absent) != 0) continue;
+                    // An owner or a dog that's walked out of shot isn't standing where they were last seen.
+                    if (id != _job.OtherId && id != _job.DogId || _last[c][id] is { } seen && (seen.State & (int)RobberFlags.Absent) != 0) continue;
                     state = new EntityState { Position = state.Position, State = (int)RobberFlags.Absent };
                 }
                 frame.Seen.Add(new Tape.Sighting(id, state));
@@ -149,6 +149,10 @@ namespace WhileYouWereOut.Rules
                     foreach (float height in RobberHeights)
                         if (Sees(camera, state.Position + Vector3.UnitY * height * squash)) return true;
                     return false;
+                case EntityKind.Dog:
+                    return (state.State & (int)RobberFlags.Absent) == 0 && (Sees(camera, state.Position + Vector3.UnitY * 0.5f) || Sees(camera, state.Position + Vector3.UnitY * 0.2f));
+                case EntityKind.Treat:
+                    return (state.State & (int)RobberFlags.Absent) == 0 && Sees(camera, state.Position + Vector3.UnitY * 0.1f);
                 case EntityKind.Loot:
                     if (state.State == LootState.Held) return Sees(camera, 0);
                     // Loot that vanished is noticed by whoever was watching the spot.

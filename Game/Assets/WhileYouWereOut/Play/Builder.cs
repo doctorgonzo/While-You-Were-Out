@@ -91,8 +91,9 @@ namespace WhileYouWereOut.Play
             _eyes.clearFlags = CameraClearFlags.SolidColor;
             _eyes.backgroundColor = new Color(0.45f, 0.58f, 0.68f);
             _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            if (_home?.AtShop == true) MakeShopTools();
-            else MakeTools();
+            bool opened = _home?.AtShop == true && _home.House?.Business?.Opened == true; // one you build from nothing
+            if (_home?.AtShop == true && !opened) MakeShopTools();
+            else MakeTools(opened);
             _mover = MoveTool();
             _group = _home?.AtShop == true ? 0 : 1; // past the ready-made houses
             Pick(_groups[_group].tools[0]);
@@ -288,6 +289,11 @@ namespace WhileYouWereOut.Play
             _view.Show(breakIn.States);
             _view.Settle();
             _view.HideOtherStories();
+            if (House.DogHome is not { } home || HouseLayout.StoryOf(home.Position.Y) != _story) return;
+            // It sits by its bed, so there's something to pick a color by.
+            _view.DogIsMuted = true;
+            var beside = home.Position + HouseLayout.Facing(home.Yaw) * (home.Box.Z / 2 + 0.45f);
+            _view.ShowDog(new EntityState { Position = beside, Yaw = home.Yaw, State = (int)DogMode.Sitting }, 0);
         }
 
         void GoTo(int story)
@@ -322,9 +328,9 @@ namespace WhileYouWereOut.Play
         bool WallsUp => _tallWalls || _tool != null && _tool.OnWalls;
         bool _builtUp;
 
-        void MakeTools()
+        void MakeTools(bool shop)
         {
-            _groups.Add(("Ready-made", StandIns.Starters.Select(s => LookTool($"{s.name}  ${Shop.Count(s.house).Sum(p => p.Value * Shop.PriceOf(p.Key)):n0}", () => false, () =>
+            if (!shop) _groups.Add(("Ready-made", StandIns.Starters.Select(s => LookTool($"{s.name}  ${Shop.Count(s.house).Sum(p => p.Value * Shop.PriceOf(p.Key)):n0}", () => false, () =>
             {
                 House = HouseFile.Read(HouseFile.Write(s.house));
                 _story = 0;
@@ -357,14 +363,18 @@ namespace WhileYouWereOut.Play
                 LookTool("Pitched roof", () => !House.FlatRoof, () => House.FlatRoof = !House.FlatRoof),
                 EraseTool(),
             }));
+            // The register's a valuable like any other, but a shop can't do without one.
+            bool IsFitting(Catalog c) => c.Group == Catalog.ShopFittings || c.Id == "cash_register";
+            if (shop) _groups.Add((Catalog.ShopFittings, Catalog.All.Where(IsFitting).OrderBy(c => Business.IsCounter(c.Id) ? 0 : c.IsLoot ? 1 : 2).Select(ItemTool).Append(EraseTool()).ToArray()));
             MakeTrapTools();
-            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Append(EraseTool()).ToArray()));
+            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : new Tool[0]).Append(EraseTool()).ToArray()));
         }
 
         /// <summary>In a shop it's only the back that's yours to change.</summary>
         void MakeShopTools()
         {
             MakeTrapTools();
+            _groups.Add((Dogs.Group, DogTools().Prepend(ItemTool(Catalog.Find(Dogs.Bed))).Append(EraseTool()).ToArray()));
             _groups.Add(("Doors", new[]
             {
                 EdgeTool("Doorway", "Click one of the doors to the back", EdgeKind.Doorway),
@@ -496,6 +506,51 @@ namespace WhileYouWereOut.Play
             return _why == null;
         }
 
+        IEnumerable<Tool> DogTools()
+        {
+            foreach (var (id, name) in Dogs.Coats)
+                yield return LookTool(name, () => House.DogHome != null && House.Dog?.Coat == id, () => { if (HasDog()) House.Dog = new DogDef(id, House.Dog.Name); });
+            yield return LookTool("Name it", () => _naming != null, () => { if (HasDog()) StartNaming(); });
+        }
+
+        bool HasDog()
+        {
+            if (House.DogHome != null && House.Dog != null) return true;
+            (_sorry, _sorryUntil, _isGood) = ("Put down a bed or a doghouse first. The dog comes with it", Time.unscaledTime + 4, false);
+            return false;
+        }
+
+        string _naming;
+
+        void StartNaming()
+        {
+            if (_naming == null) Keys.Typed += TypeName;
+            _naming = House.Dog.Name;
+        }
+
+        void StopNaming()
+        {
+            if (_naming != null) Keys.Typed -= TypeName;
+            _naming = null;
+        }
+
+        void TypeName(char c)
+        {
+            if (_naming != null && !char.IsControl(c) && _naming.Length < Dogs.LongestName) _naming += c;
+        }
+
+        /// <summary>True while somebody's typing, so that nothing else hears the keys. Clicking anywhere is as good as Enter.</summary>
+        bool NameTheDog()
+        {
+            if (_naming == null) return false;
+            if (Keys.Backspace && _naming.Length > 0) _naming = _naming.Substring(0, _naming.Length - 1);
+            if (!Keys.Enter && !Keys.Click) return true;
+            string name = _naming;
+            StopNaming();
+            if (House.Dog != null && name.Trim() != "") Change(() => House.Dog = new DogDef(House.Dog.Coat, Dogs.Clean(name)));
+            return true;
+        }
+
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
         Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone" + (_home != null ? ". You get back what you paid" : ""), Drags = true, InYard = true, Preview = ShowTiles, Use = Erase };
@@ -523,7 +578,7 @@ namespace WhileYouWereOut.Play
         Tool ItemTool(Catalog item) => new Tool
         {
             Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
-            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe, fridge, oven, toilet or microwave to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : "Click to place    R turn",
+            Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe, fridge, oven, toilet or microwave to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : Dogs.IsHome(item.Id) ? (item.Outdoors ? "Click the grass" : "Click the floor") + "    R turn    The dog comes with it, and you can have one" : item.Outdoors ? "Click the grass    R turn    Nobody says there has to be a dog" : "Click to place    R turn",
             Preview = () =>
             {
                 if (BoxHere(item) is Placed safe)
@@ -549,11 +604,14 @@ namespace WhileYouWereOut.Play
                     return;
                 }
                 if (!PlaceFor(item, out var at, out float yaw)) return;
+                bool newDog = Dogs.IsHome(item.Id) && House.DogHome == null;
                 Change(() =>
                 {
+                    if (Dogs.IsHome(item.Id)) House.Furniture.RemoveAll(f => Dogs.IsHome(f.Id));
                     if (item.Id == Catalog.Vault) House.Furniture.RemoveAll(f => f.Id == Catalog.Vault);
                     item.Place(House, at.ToRules(), yaw);
                 });
+                if (newDog && House.DogHome != null && House.Dog != null) StartNaming();
             },
         };
 
@@ -570,7 +628,7 @@ namespace WhileYouWereOut.Play
             _ray = ray;
             if (!new Plane(Vector3.up, Vector3.up * FloorHeight).Raycast(ray, out float far)) return;
             _point = ray.GetPoint(far);
-            float min = _tool.InYard && _story == 0 ? -HouseLayout.Yard : 0, max = HouseLayout.LotSize - min;
+            float min = (_tool.InYard || _tool.Item?.Outdoors == true) && _story == 0 ? -HouseLayout.Yard : 0, max = HouseLayout.LotSize - min;
             _onLot = _point.x >= min - 0.3f && _point.z >= min - 0.3f && _point.x <= max + 0.3f && _point.z <= max + 0.3f;
             _point.x = Mathf.Clamp(_point.x, min, max - 0.001f);
             _point.z = Mathf.Clamp(_point.z, min, max - 0.001f);
@@ -684,7 +742,7 @@ namespace WhileYouWereOut.Play
             if (item.OnWindow) return OnWall(MountHeight, out at, out yaw, EdgeKind.Window);
             yaw = _turn * (item.IsLoot ? 45 : 90) % 360;
             float snap = item.IsLoot ? 0.05f : 0.25f;
-            at = new Vector3(Mathf.Round(_point.x / snap) * snap, FloorHeight, Mathf.Round(_point.z / snap) * snap);
+            at = new Vector3(Mathf.Round(_point.x / snap) * snap, item.Outdoors ? -0.03f : FloorHeight, Mathf.Round(_point.z / snap) * snap);
             if (!item.IsLoot)
             {
                 if (!item.Flat) at = AgainstWall(item, at, yaw);
@@ -703,14 +761,14 @@ namespace WhileYouWereOut.Play
 
         bool CanStand(Catalog item, Vector3 at, float yaw)
         {
-            _why = _onLot ? HouseRules.WhyNotFit(House, item.Box, at.ToRules(), yaw, null, item.Flat) : "That's off your property";
+            _why = _onLot ? HouseRules.WhyNotFit(House, item.Box, at.ToRules(), yaw, null, item.Flat, item.Outdoors) : "That's off your property";
             return _why == null;
         }
 
         /// <summary>Nudges furniture that's touching a wall until it stands flush against it.</summary>
         Vector3 AgainstWall(Catalog item, Vector3 at, float yaw)
         {
-            if (HouseRules.Fits(House, item.Box, at.ToRules(), yaw)) return at;
+            if (item.Outdoors || HouseRules.Fits(House, item.Box, at.ToRules(), yaw)) return at;
             for (float nudge = 0.02f; nudge < 0.6f; nudge += 0.02f)
                 foreach (var way in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
                     if (HouseRules.Fits(House, item.Box, (at + way * nudge).ToRules(), yaw)) return at + way * nudge;
@@ -1086,6 +1144,7 @@ namespace WhileYouWereOut.Play
             MoveCamera();
             LayOutButtons();
 
+            if (NameTheDog()) return;
             HearPutBack();
             if (_lift != null && Keys.Down(Act.Undo)) PutBack();
             else if (Keys.Down(Act.Undo)) Step(_undo, _redo);
@@ -1220,7 +1279,7 @@ namespace WhileYouWereOut.Play
             y += RowHeight;
             if (_home == null) Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
             else Add(x, y, PanelWidth, "Money and storage", () => _money = MoneyScreen.Open(_home));
-            if (!shop) Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout()));
+            if (!shop || House.Business.Opened) Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout { Business = House.Business?.After(new HouseLayout()) }));
             y += RowHeight * 2 + 10;
             Add(x, y, half, "Move  " + (Keys.OnPad ? "" : Keys.Name(Act.Move)), () => Pick(_mover), _tool == _mover || _lift != null);
             Add(x + half + 2, y, half, "Remove  " + (Keys.OnPad ? "" : Keys.Name(Act.Remove)), () => Pick(_groups[_group].tools.Last()), _tool.Name == "Remove");
@@ -1299,6 +1358,7 @@ namespace WhileYouWereOut.Play
             if (House.Rooms.Any(t => t.Y == _story && !_enclosed.Contains(t)))
                 Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
 
+            if (_naming != null) Gui.Text(new Rect(0, 590, w, 30), $"Its name is  {_naming}{(Time.unscaledTime % 1 < 0.5f ? "|" : " ")}     Enter", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             if (_why != null && Time.unscaledTime >= _sorryUntil) Gui.Text(new Rect(0, 632, w, 24), _why, 17, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, _isGood ? Gui.Accent : Gui.Bad, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? $"Now click what it should watch    {(Keys.OnPad ? Keys.PadName(GamepadButton.East) : "Right-click")} cancel"

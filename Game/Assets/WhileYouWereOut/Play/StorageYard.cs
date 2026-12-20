@@ -329,11 +329,11 @@ namespace WhileYouWereOut.Play
                 Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + PegsOut + 0.04f), Quaternion.identity);
 
             // The rest goes on the low shelf, in a row, with what's packed up on the bench.
-            string[] others = { Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Doorstop, Toolbelt.Mask };
+            string[] others = { Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Doorstop, Toolbelt.Mask, Toolbelt.Steak };
             for (int t = 0; t < others.Length; t++)
             {
                 for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, others[t]), 4); i++)
-                    Put(others[t], new Vector3(-0.72f + t * 0.43f + i * 0.1f, 0.3f, 0.2f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
+                    Put(others[t], new Vector3(-0.72f + t * 0.4f + i * 0.1f, 0.3f, 0.2f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
                 for (int i = 0; i < Toolbelt.Count(purse.Belt, others[t]); i++)
                     Put(others[t], new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + 0.02f + i * 0.02f, 0.02f), Quaternion.Euler(90, 0, 0));
             }

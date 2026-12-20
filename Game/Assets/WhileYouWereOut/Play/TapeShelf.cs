@@ -23,6 +23,11 @@ namespace WhileYouWereOut.Play
         /// <summary>The one you took off the shelf, once you're done.</summary>
         public OnlineHouse.Taped Taken { get; private set; }
 
+        /// <summary>The ones to cut a best-of from, if that's what they're after.</summary>
+        public List<OnlineHouse.Taped> ForReel { get; private set; }
+
+        const int MostInReel = 30;
+
         public static TapeShelf Open(OnlineHouse home, List<OnlineHouse.Taped> tapes, Action<List<OnlineHouse.Taped>> changed)
         {
             var screen = new GameObject("Tape shelf").AddComponent<TapeShelf>();
@@ -57,6 +62,9 @@ namespace WhileYouWereOut.Play
             Add(Left, 656, 120, "Step back", () => Done = true);
             if (_tapes.Count > 1) Add(Left + Wide - 130, 50, 130, _byLabel ? "By label" : "Newest first", () => (_byLabel, _scroll) = (!_byLabel, 0));
             if (Writing) return;
+            // Only what they've kept and already seen, so it gives nothing away.
+            var kept = _tapes.Where(t => t.kept && t.seen).Take(MostInReel).ToList();
+            if (kept.Count > 0) Add(Left + Wide - 310, 50, 170, "Best of what you've kept", () => (ForReel, Done) = (kept, true));
             foreach (var (tape, y) in Shown())
             {
                 Add(Left + 710, y + 4, 66, "Take it", () => (Taken, Done) = (tape, true));

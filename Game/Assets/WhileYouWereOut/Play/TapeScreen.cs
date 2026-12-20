@@ -57,6 +57,7 @@ namespace WhileYouWereOut.Play
         {
             var screen = new GameObject("Tape screen").AddComponent<TapeScreen>();
             screen._view = view;
+            view.DogIsMuted = true;
             screen._house = house;
             screen._before = before;
             screen._tapes = tapes;
@@ -143,7 +144,7 @@ namespace WhileYouWereOut.Play
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
             _states = (EntityState[])_before.Clone();
-            if (_live == null) _moments = FindMoments();
+            if (_live == null) _moments = BestBits.Find(_view.Plan, _before, _tapes);
             _activity = _tapes.Select(DrawActivity).ToArray();
             BuildMonitor();
             _hiss = Sounds.FlatLoop("tape_hiss", transform);
@@ -232,42 +233,8 @@ namespace WhileYouWereOut.Play
 
         // The parts worth watching
 
-        struct Moment
-        {
-            public float Time;
-            public int Tape, Worth;
-        }
-
         const float LeadIn = 1.5f;
-        List<Moment> _moments = new List<Moment>();
-
-        /// <summary>Goes through every tape for traps going off, things breaking, and people ending up on the floor. If it's all quiet, it's whenever they're seen.</summary>
-        List<Moment> FindMoments()
-        {
-            var found = new List<Moment>();
-            for (int t = 0; t < _tapes.Count; t++)
-            {
-                var states = (EntityState[])_before.Clone();
-                var frames = _tapes[t].Frames;
-                for (int f = 0; f < frames.Count; f++)
-                {
-                    if (f > 0 && frames[f].SawRobber && !frames[f - 1].SawRobber) found.Add(new Moment { Time = frames[f].Time, Tape = t, Worth = 1 });
-                    foreach (var seen in frames[f].Seen)
-                    {
-                        int worth = HouseSounds.Worth(HouseSounds.OnTape(_view.Plan, _view.Plan.Entities[seen.Entity], states[seen.Entity], seen.State));
-                        // It's better with somebody in the picture.
-                        if (worth > 0 && frames[f].Time > 0) found.Add(new Moment { Time = frames[f].Time, Tape = t, Worth = worth + (frames[f].SawRobber ? 2 : 0) });
-                        states[seen.Entity] = seen.State;
-                    }
-                }
-            }
-            if (found.Any(m => m.Worth > 3)) found.RemoveAll(m => m.Worth <= 3);
-            // The same thing from two cameras, or one trap after another, is one moment.
-            var kept = new List<Moment>();
-            foreach (var m in found.OrderByDescending(m => m.Worth).ThenBy(m => m.Time))
-                if (kept.All(k => Mathf.Abs(k.Time - m.Time) > 3)) kept.Add(m);
-            return kept.OrderBy(m => m.Time).ToList();
-        }
+        List<BestBits.Moment> _moments = new List<BestBits.Moment>();
 
         /// <summary>On to the next good part, on whichever camera saw it best. After the last one, it's the first again.</summary>
         void GoToGoodPart()
@@ -368,7 +335,7 @@ namespace WhileYouWereOut.Play
                 sound = _house.IsInside(now.Position) ? "step_wood" : "step_path";
             }
             if (sound == null) return;
-            var at = IsPerson(id) ? now.Position.ToUnity() : _view.BodyOf(id).position;
+            var at = IsPerson(id) || id == _view.Plan.DogId ? now.Position.ToUnity() : _view.BodyOf(id).position;
             float volume = 1 / (1 + Vector3.Distance(at, _camera.transform.position) / 5);
             if (sound.StartsWith("step_")) volume *= (now.State & (int)RobberFlags.Crouched) != 0 ? 0.25f : 0.7f;
             Make(sound, volume);
@@ -380,7 +347,7 @@ namespace WhileYouWereOut.Play
 
         void Make(string sound, float volume)
         {
-            if (Saving) _mix.Add(sound, volume);
+            if (Saving) _making.Mix.Add(sound, volume);
             else Sounds.PlayMuffled(sound, volume);
         }
 
@@ -466,6 +433,11 @@ namespace WhileYouWereOut.Play
             if (_live == null && (Keys.Down(Act.Record) || click && RecordAt.Contains(p)))
             {
                 ToggleRecording();
+                if (Saving) return;
+            }
+            else if (_live == null && click && !_recording && BestAt.Contains(p))
+            {
+                SaveBest();
                 if (Saving) return;
             }
             else if (click && !_recording && SavedTo != null && ShowItAt.Contains(p)) ShowInFolder();

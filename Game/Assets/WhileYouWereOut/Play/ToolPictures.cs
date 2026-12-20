@@ -24,6 +24,9 @@ namespace WhileYouWereOut.Play
         /// <summary>People, in what they can wear. Not from OnGUI.</summary>
         public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => Outfits.Join(s, jobHair))));
 
+        /// <summary>Every van there is to pick. Not from OnGUI.</summary>
+        public static void TakeVans() => Take(Outfits.Vans);
+
         static void Take(IEnumerable<string> ids)
         {
             ids = ids.Where(id => !Pictures.TryGetValue(id, out var taken) || !taken).ToList();
@@ -80,6 +83,12 @@ namespace WhileYouWereOut.Play
                 body.SendMessage("LateUpdate");
                 body.transform.localPosition = Vector3.zero;
             }
+            else if (Outfits.CanDrive(id))
+            {
+                foreach (string part in new[] { "van", "van_cab" })
+                    if (HouseView.Model(part)) HouseView.AddModel(HouseView.Model(part), stand, Vector3.zero, Color.white);
+                Skins.Paint(stand, id);
+            }
             else RobberBody.AddTool(id, stand);
             foreach (var part in stand.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layer;
             // Which side to show, then how far to lean it. Long things lean the most, to fill the frame.
@@ -91,8 +100,10 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Plank => (Quaternion.Euler(0, 150, 0), -45),
                 Toolbelt.Cutters => (Quaternion.Euler(0, 180, 0), -35),
                 Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
+                Toolbelt.Steak => (Quaternion.Euler(-65, 0, 0) * Quaternion.Euler(0, 200, 0), -20),
                 Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
+                _ when Outfits.CanDrive(id) => (Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 122, 0), 0),
                 _ => (Quaternion.Euler(0, person ? 232 : 165, 0), person ? 0 : -15),
             };
             stand.localRotation = Quaternion.AngleAxis(lean, Vector3.forward) * side;
