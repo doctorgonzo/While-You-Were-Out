@@ -4,8 +4,8 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** nothing open. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. Thank you, they look great.
-- **Sound:** two are open. [Brief 14](briefs/sound-14-2026-12-19.md) is a little music. [Brief 15](briefs/sound-15-2026-12-20.md) is a cash register's drawer. Briefs 1 to 13 have all been delivered and are in the game. Thank you, that was fast.
+- **Art (3D models and 2D art):** nothing open. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
+- **Sound:** nothing open. Briefs 1 to 15 have all been delivered, and the music and the cash register go out with the next version. Thank you, that was fast.
 
 ## Art
 
@@ -36,8 +36,8 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 15](briefs/sound-15-2026-12-20.md) | 2026-12-20 | Open | A cash register's drawer, opening and shutting |
-| [Sound 14](briefs/sound-14-2026-12-19.md) | 2026-12-19 | Open | Music for the start screen, getting away, and the van's radio |
+| [Sound 15](briefs/sound-15-2026-12-20.md) | 2026-12-20 | Finished | A cash register's drawer, opening and shutting |
+| [Sound 14](briefs/sound-14-2026-12-19.md) | 2026-12-19 | Finished | Music for the start screen, getting away, and the van's radio |
 | [Sound 13](briefs/sound-13-2026-12-19.md) | 2026-12-19 | Finished | Rain outside and on the roof, thunder, wet footsteps |
 | [Sound 12](briefs/sound-12-2026-12-19.md) | 2026-12-19 | Finished | Three to touch up: the gas mask and the lock picks |
 | [Sound 11](briefs/sound-11-2026-12-19.md) | 2026-12-19 | Finished | An arcade machine, and three to touch up |
