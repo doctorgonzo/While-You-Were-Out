@@ -336,6 +336,50 @@ public sealed class ServerTests
         Assert.That(Street(watcher).GetProperty("others").EnumerateArray().Count(o => o.GetProperty("how").GetString() == "home"), Is.EqualTo(2), "out here, both of them are seen in there");
     }
 
+    /// <summary>The test bot (Bots/), waiting outside your house until somebody walks up and asks.</summary>
+    [Test, Explicit("Needs Bots built: dotnet build Bots")]
+    public void ATestBotThinksAboutAnInviteAndThenFollowsWhoeverAsked()
+    {
+        string exe = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../Bots/bin/Debug/net10.0-windows/WhileYouWereOut.Bots.exe"));
+        Assume.That(File.Exists(exe), "build the bots first");
+        using var server = new TestServer();
+        var you = server.Join("You"); // running the server, so they see names
+        using var list = new HttpRequestMessage(HttpMethod.Get, server.Address + "/admin/accounts");
+        list.Headers.Add("X-WYWO-Admin", "1");
+        var lives = JsonDocument.Parse(server.Http.Send(list).Content.ReadAsStringAsync().Result).RootElement.GetProperty("people").EnumerateArray().Single(p => p.GetProperty("id").GetInt64() == you.Id);
+        Assert.That(lives.GetProperty("lot").GetInt32(), Is.EqualTo(you.Lot), "the bots are told where you live");
+        float x = Road.PlotStart(you.Lot / 2) + Road.Plot / 2, z = you.Lot % 2 == 0 ? 4.7f : -4.7f;
+        JsonElement Here() => you.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x, y = 0, z, yaw = 0, pitch = 0, flags = 0, vanX = x, vanZ = 3, vanYaw = 0 });
+        JsonElement? Bot() => Here().GetProperty("others").EnumerateArray().Where(o => o.GetProperty("name").GetString()?.StartsWith("[bot]") == true).Cast<JsonElement?>().FirstOrDefault();
+        var said = new System.Text.StringBuilder();
+        using var bot = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--headless", server.Address, you.Id.ToString(), "Somebody else", "invited", $"{you.Lot}" }, RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+        bot.OutputDataReceived += (_, e) => { lock (said) said.AppendLine(e.Data); };
+        bot.BeginOutputReadLine();
+        try
+        {
+            JsonElement? seen = null;
+            for (var waited = Stopwatch.StartNew(); (seen = Bot()) == null && waited.Elapsed.TotalSeconds < 20;) Thread.Sleep(200);
+            Assert.That(seen, Is.Not.Null, "it's standing about outside\n" + said);
+            Assert.That(seen!.Value.GetProperty("x").GetSingle(), Is.EqualTo(x).Within(1));
+            Assert.That(seen.Value.GetProperty("z").GetSingle(), Is.EqualTo(z).Within(0.1), "on your side of the road");
+
+            you.Need("POST", "/crew/invite", new { key = seen.Value.GetProperty("key").GetInt32() });
+            var asked = Stopwatch.StartNew();
+            while (Here().GetProperty("crew").GetArrayLength() == 0 && asked.Elapsed.TotalSeconds < 12) Thread.Sleep(100);
+            Assert.That(asked.Elapsed.TotalSeconds, Is.InRange(1.8, 7), "it thinks about it first\n" + said);
+
+            x += 10; // and off you go
+            for (var waited = Stopwatch.StartNew(); Bot() is { } now && now.GetProperty("x").GetSingle() < x - 5 && waited.Elapsed.TotalSeconds < 10;) Thread.Sleep(200);
+            Assert.That(Bot()!.Value.GetProperty("x").GetSingle(), Is.EqualTo(x - 3.5f).Within(1.5), "it's following whoever asked\n" + said);
+        }
+        finally
+        {
+            bot.StandardInput.Close();
+            if (!bot.WaitForExit(5000)) bot.Kill();
+            TestContext.Out.WriteLine(said);
+        }
+    }
+
     /// <summary>The test bot (Bots/), for real: it follows you in, finds its own way to the jewelry, and gets out with it after you.</summary>
     [Test, Explicit("Needs Bots built: dotnet build Bots")]
     public void ATestBotFollowsYouInGrabsSomethingAndGetsAwayWithIt()

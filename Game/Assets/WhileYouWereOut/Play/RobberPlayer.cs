@@ -384,6 +384,9 @@ namespace WhileYouWereOut.Play
         bool IsFacingOther => _breakIn.OtherIn && _breakIn.OtherSeen &&
             Vector3.Dot(Eyes.transform.forward, (_breakIn.Other.Position.ToUnity() + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
 
+        int _helping; // the crewmate the key's being held over
+        float _helpedUntil;
+
         Usable LookingAt(out RaycastHit hit)
         {
             if (!Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out hit, UseDistance, Layers.UseMask, QueryTriggerInteraction.Collide))
@@ -572,6 +575,25 @@ namespace WhileYouWereOut.Play
                 _breakIn.TryGrab();
             });
             else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
+
+            // A crewmate on the floor, when you're looking their way. (Crews)
+            int mate = _breakIn.MateDown();
+            if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, _breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;
+            if (mate != 0)
+            {
+                (Prompt, hold, use) = ("Hold to help them up", BreakIn.HelpTakes + 0.2f, () =>
+                {
+                    _breakIn.SayHelping(mate, true);
+                    _helpedUntil = Time.time + 1.5f; // until word gets back that they're up
+                });
+                if (!input.UseHeld) _helping = 0;
+                else if (_helping != mate)
+                {
+                    (_helping, _holdTime) = (mate, 0);
+                    _breakIn.SayHelping(mate, false);
+                }
+            }
+            else _helping = 0;
 
             if (IsFacingDog(3.2f))
             {

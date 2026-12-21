@@ -384,7 +384,7 @@ namespace WhileYouWereOut.Play
                 View.OtherSkin = Outfits.OnJob(going.outfit);
                 _visit = _home.Follow(BreakIn, going.state);
                 _visit.Ended += () => FinishVisit(mine);
-                _visit.Crowded += many => Notify($"There's {many} of them. Get out, or hide.", Tone.Bad); // you can't take on that many (Issue 34)
+                _visit.Crowded += many => Notify($"There's {many} of them. Get outside, and the police come faster.", Tone.Bad); // you can't take on that many (Issue 34)
             }
             BeginPlaying();
             if (_visit != null)
@@ -499,6 +499,13 @@ namespace WhileYouWereOut.Play
             }
             var home = _atHome;
             _close = board ? GrudgeBoard.Open(_home) : (DeskScreen)TapeShelf.Open(_home, _tapes, tapes => (_tapes, home.HasTapes) = (tapes, tapes.Count > 0));
+            Player.enabled = false;
+            SetPaused(false);
+        }
+
+        void OpenCrewAtHome()
+        {
+            _close = CrewScreen.Open(_home);
             Player.enabled = false;
             SetPaused(false);
         }
@@ -640,6 +647,11 @@ namespace WhileYouWereOut.Play
             if (_atHome.WantsCall || _atHome.WantsWork)
             {
                 PickUp();
+                return false;
+            }
+            if (_visit == null && _home != null && Keys.Down(Act.Crew) && Controls == null)
+            {
+                OpenCrewAtHome();
                 return false;
             }
             if (_visit == null && Keys.Down(Act.Build) && Controls == null)
@@ -1086,6 +1098,7 @@ namespace WhileYouWereOut.Play
         }
 
         bool _askingToRob, _onScreen;
+        readonly CrewHud _crew = new CrewHud();
         Tips _tips;
 
         /// <summary>Good news is green, trouble red, and anything else just said.</summary>
@@ -1570,6 +1583,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             _help -= Time.deltaTime;
+            bool about = Walker ? !Walker.HasScreen : _atHome && !OnPhone;
+            _crew.Run(Passersby, _home, about && Controls == null, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (Walker)
             {
                 _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
@@ -1906,6 +1921,12 @@ namespace WhileYouWereOut.Play
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
+            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !OnPhone)) Add("Crew", "outfits", () =>
+            {
+                SetPaused(false);
+                if (Walker) Walker.OpenCrew();
+                else OpenCrewAtHome();
+            });
             if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
             if (_admin != null) Add("Admin options", "admin", () => _admin.Open = true);
             // Walking out on a robbery is dying in there, so it asks twice.
@@ -1934,6 +1955,7 @@ namespace WhileYouWereOut.Play
             }
             else if (_tips != null && !_waitingEyes && !_paused) _tips.Draw(w);
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
+            if (!_paused && !_waitingEyes && !OnPhone && (Walker ? !Walker.HasScreen && !Walker.Aiming && !Walker.Flying : _atHome && !Lookout)) _crew.Draw(w, Passersby, _noticeLeft > 0);
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;
             if (_admin?.Open == true)

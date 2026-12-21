@@ -72,8 +72,17 @@ namespace WhileYouWereOut.Play
         /// <summary>The bank, or work, on the payphone.</summary>
         public MoneyScreen Desk { get; private set; }
 
+        /// <summary>Your crew, over the street.</summary>
+        public CrewScreen CrewUp { get; private set; }
+
+        public bool CanOpenCrew => Home != null && !Driving && !Flying && !Aiming && !HasScreen;
+        public void OpenCrew()
+        {
+            if (CanOpenCrew) CrewUp = CrewScreen.Open(Home);
+        }
+
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing || Desk || Watching;
+        public bool HasScreen => Call || Packing || Desk || CrewUp || Watching;
         public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
 
         /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
@@ -433,6 +442,17 @@ namespace WhileYouWereOut.Play
                 Destroy(Desk.gameObject);
                 Desk = null;
             }
+            if (CrewUp)
+            {
+                if (!CrewUp.Done) return;
+                Destroy(CrewUp.gameObject);
+                CrewUp = null;
+            }
+            else if (Controls == null && Cursor.lockState == CursorLockMode.Locked && Keys.Down(Act.Crew))
+            {
+                OpenCrew();
+                if (CrewUp) return;
+            }
             if (Packing)
             {
                 if (!Packing.Done) return;
@@ -612,13 +632,21 @@ namespace WhileYouWereOut.Play
             var storage = _street.Storage;
             if (storage.IsOpening || _drone || here.y > 2.5f) return; // everything's down there
 
+            // Whoever you're face to face with, unless the crew's full. The key does this before anything else it's for.
+            int them = Home != null && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;
+            if (them != 0)
+            {
+                OtherPrompt = "Ask them to crew up";
+                if (pressed && !_asking) AskToCrewUp(them);
+            }
+
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
             if (byVan)
             {
                 Prompt = "Get in the van";
                 int loaded = Home?.Purse.InVan ?? 0;
-                if (loaded > 0 && storage.Contains(_van.position))
+                if (them == 0 && loaded > 0 && storage.Contains(_van.position))
                 {
                     OtherPrompt = $"Unload the van ({loaded} {(loaded == 1 ? "thing" : "things")})";
                     if (pressed && !_unloading) Unload();
@@ -678,6 +706,26 @@ namespace WhileYouWereOut.Play
                 Prompt = "Go in";
                 if (!input.Use) return;
                 (Target, WalkingIn, Wants) = (Nearby, true, Wish.Rob);
+            }
+        }
+
+        bool _asking;
+
+        async void AskToCrewUp(int them)
+        {
+            _asking = true;
+            try
+            {
+                await Home.InviteToCrew(them);
+                if (this) Tell("You asked them. They've got a minute to say yes.");
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Tell(e is Online.Refused ? e.Message : "Can't reach the server.");
+            }
+            finally
+            {
+                _asking = false;
             }
         }
 

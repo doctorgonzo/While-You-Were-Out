@@ -390,8 +390,24 @@ namespace WhileYouWereOut.Play
             var heard = JsonUtility.FromJson<OthersText>(await _online.Ask(HttpMethod.Post, "/street/here", JsonUtility.ToJson(spot))) ?? new OthersText();
             heard.others ??= Array.Empty<Passersby.Spot>();
             heard.fronts ??= Array.Empty<FrontText>();
+            heard.crew ??= Array.Empty<MateText>();
             return heard;
         }
+
+        // Crews
+
+        public async Task<CrewsText> ReadCrew() => JsonUtility.FromJson<CrewsText>(await _online.Ask(HttpMethod.Get, "/crew")) ?? new CrewsText();
+
+        Task TellCrew(string what, object given) => _online.Ask(HttpMethod.Post, "/crew/" + what, given == null ? null : JsonUtility.ToJson(given));
+
+        /// <summary>Asks somebody on the street, by the number they're known by out there.</summary>
+        public Task InviteToCrew(int key) => TellCrew("invite", new KeyText { key = key });
+        public Task AnswerInvite(bool yes) => TellCrew("answer", new YesText { yes = yes });
+        public Task JoinCrew(string code) => TellCrew("join", new CodeText { code = code });
+        public Task LeaveCrew() => TellCrew("leave", null);
+        public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
+        public Task NameCrew(string name) => TellCrew("name", new CrewNameText { name = name });
+        public Task ColorCrew(int color) => TellCrew("color", new ColorText { color = color });
 
         /// <summary>What is blinds, with the name of the window, or sprinklers. Returns how many seconds until the sprinklers can go again.</summary>
         public async Task<float> ChangeFront(string what, bool on, string id = null, int value = 0)
@@ -723,7 +739,21 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; }
+        /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
+        [Serializable] public sealed class MateText { public int key; public string name, how; public float x, z, vanX, vanZ; public int home; }
+        /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it.</summary>
+        [Serializable] public sealed class InviteText { public string from, crew; public int seconds; }
+        [Serializable] public sealed class MemberText { public string name; public bool you, leader, on; }
+        [Serializable] public sealed class CrewText { public string name; public int color, most; public bool leading; public MemberText[] members; }
+        /// <summary>The crew you're in, or one with no members, and the code that gets a friend into it, or starts one.</summary>
+        [Serializable] public sealed class CrewsText { public CrewText crew; public string code; }
+        [Serializable] sealed class KeyText { public int key; }
+        [Serializable] sealed class YesText { public bool yes; }
+        [Serializable] sealed class CodeText { public string code; }
+        [Serializable] sealed class SlotText { public int slot; }
+        [Serializable] sealed class ColorText { public int color; }
+        [Serializable] sealed class CrewNameText { public string name; }
         [Serializable] public sealed class PoliceText { public int lot; public float time, sirens; public bool beeping; public CopText[] cops; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state; public string outfit; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }

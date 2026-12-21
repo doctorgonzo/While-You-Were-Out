@@ -14,6 +14,8 @@ namespace WhileYouWereOut.Play
             public Rect Area;
             public string Label;
             public Action Press;
+            public Color? Face; // instead of the usual one
+            public bool On;
         }
 
         readonly List<Button> _buttons = new List<Button>();
@@ -79,6 +81,8 @@ namespace WhileYouWereOut.Play
             }
             if (Writing)
             {
+                if (Keys.Pasted is string pasted)
+                    foreach (char c in pasted) Type(c);
                 if (Keys.Backspace && Typed.Length > 0) Typed = Typed.Substring(0, Typed.Length - 1);
                 if (Keys.Enter)
                 {
@@ -101,6 +105,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>A patch of a color to pick.</summary>
+        protected void AddColor(Rect area, Color color, bool on, Action press) => _buttons.Add(new Button { Area = area, Label = "", Press = press, Face = color, On = on });
+
         protected void Add(float x, float y, float w, string label, Action press) => _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press });
 
         /// <summary>Adds the buttons, every frame.</summary>
@@ -116,6 +123,12 @@ namespace WhileYouWereOut.Play
             foreach (var b in _buttons)
             {
                 bool over = Gui.Over(b.Area, b.Label, Busy);
+                if (b.Face is { } face)
+                {
+                    if (b.On || over) Gui.Fill(new Rect(b.Area.x - 3, b.Area.y - 3, b.Area.width + 6, b.Area.height + 6), b.On ? Gui.Ink : Gui.Dim);
+                    Gui.Fill(b.Area, face);
+                    continue;
+                }
                 Gui.Fill(b.Area, over ? Gui.Accent : new Color(0.16f, 0.14f, 0.12f, 0.92f));
                 Gui.Text(b.Area, b.Label, 14, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, over);
             }

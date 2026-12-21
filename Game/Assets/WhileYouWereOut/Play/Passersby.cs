@@ -32,7 +32,8 @@ namespace WhileYouWereOut.Play
             public float LastHeard, VanStill, StrideLeft;
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
-            public string Name; // only operators are told
+            public string Name; // only operators are told, and crewmates
+            public bool Mate;
         }
 
         readonly Dictionary<int, Person> _people = new Dictionary<int, Person>();
@@ -45,6 +46,33 @@ namespace WhileYouWereOut.Play
         public StreetPlayer You { get; set; }
         public bool Dark { get; set; }
         public int Count => _people.Count;
+
+        /// <summary>Everybody else in your crew, wherever they are, and what color it is. Null until the server's said.</summary>
+        public OnlineHouse.MateText[] Mates { get; private set; }
+        public int CrewColor { get; private set; }
+
+        /// <summary>Somebody's asking you into their crew, or null.</summary>
+        public OnlineHouse.InviteText Invite { get; private set; }
+
+        /// <summary>It's been answered, so it's gone before the server says so.</summary>
+        public void DropInvite() => (Invite, _dropped) = (null, Time.unscaledTime);
+        float _dropped = -9;
+
+        /// <summary>Whoever's right in front of you on foot that you could ask into your crew, by the number the server knows them by, or 0.</summary>
+        public int InFrontOf(Transform eyes)
+        {
+            int best = 0;
+            float nearest = 3;
+            foreach (var pair in _people)
+            {
+                var person = pair.Value;
+                if (person.Mate || person.Heard.Count == 0 || !person.Body.gameObject.activeSelf || person.Heard[person.Heard.Count - 1].how != OnFoot) continue;
+                var to = person.Feet + Vector3.up * 1.2f - eyes.position;
+                if (to.magnitude > nearest || Vector3.Angle(eyes.forward, to) > 28) continue;
+                (best, nearest) = (pair.Key, to.magnitude);
+            }
+            return best;
+        }
 
         /// <summary>You, while you're at home.</summary>
         public Homebody Resident { get; set; }
@@ -92,6 +120,8 @@ namespace WhileYouWereOut.Play
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
+                (Mates, CrewColor) = (heard.crew, heard.crewColor);
+                if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 if (_street.OutOfDate is { } lot)
@@ -137,7 +167,7 @@ namespace WhileYouWereOut.Play
                 (person.Engine.minDistance, person.Engine.maxDistance) = (4, 35);
             }
             person.LastHeard = Time.unscaledTime;
-            person.Name = spot.name;
+            (person.Name, person.Mate) = (spot.name, spot.mate);
             if (person.Heard.Count > 0)
             {
                 var last = person.Heard[person.Heard.Count - 1];
@@ -295,7 +325,7 @@ namespace WhileYouWereOut.Play
             public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
-            public bool drone;
+            public bool drone, mate;
             public float droneX, droneY, droneZ, droneYaw;
         }
     }

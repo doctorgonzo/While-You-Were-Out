@@ -80,6 +80,29 @@ namespace WhileYouWereOut.Rules
                 Vector3.Distance(States[Me.Id].Position, States[them.Id].Position) < HelpReach;
         }
 
+        /// <summary>Which of the others in here are with this burglar, by the number their game knows them by. Only a game online uses this.</summary>
+        public readonly HashSet<int> Mates = new HashSet<int>();
+
+        /// <summary>The nearest crewmate on the floor close enough to help, by that number, or 0.</summary>
+        public int MateDown()
+        {
+            int best = 0;
+            float nearest = HelpReach - 0.1f; // the server measures it too, a moment later
+            if (Over || IsDown) return 0;
+            foreach (int mate in Mates)
+            {
+                if (!Has(EntityKind.Robber, mate)) continue;
+                var them = States[Id(EntityKind.Robber, mate)];
+                float far = Vector3.Distance(States[Me.Id].Position, them.Position);
+                if ((them.State & (int)RobberFlags.Down) == 0 || (them.State & (int)RobberFlags.Absent) != 0 || far >= nearest) continue;
+                (best, nearest) = (mate, far);
+            }
+            return best;
+        }
+
+        /// <summary>Tells the server they're helping, or that they've held it long enough. It's the one that gets them up.</summary>
+        public void SayHelping(int mate, bool done) => Did?.Invoke((done ? "help " : "helping ") + mate);
+
         /// <summary>They've started holding the key over a crewmate.</summary>
         public bool StartHelping(int robber)
         {

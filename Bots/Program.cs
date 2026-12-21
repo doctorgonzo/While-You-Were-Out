@@ -15,12 +15,13 @@ static class Program
     {
         // For the server tests: one bot, no window, following the account named. Runs until its input closes.
         // WhileYouWereOut.Bots.exe --headless http://localhost:5180 <leader id> <leader name>
-        if (args.Length == 4 && args[0] == "--headless")
+        // With "invited" on the end, it waits to be asked into a crew, outside the lot after that, if there is one.
+        if (args.Length is >= 4 and <= 6 && args[0] == "--headless")
         {
             var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
             var bot = new Bot("[bot] Test", key, ["lock_picks"], 3.5f, args[1], line => { Console.WriteLine(line); Console.Out.Flush(); })
-                { Leader = long.Parse(args[2]), LeaderName = args[3] };
-            Task.Run(async () => { await bot.Start(); await bot.CrewUp(); await bot.ArmUp(); }).Wait();
+                { Leader = long.Parse(args[2]), LeaderName = args[3], Home = args.Length == 6 ? int.Parse(args[5]) : null };
+            Task.Run(async () => { await bot.Start(); if (args.Length == 4) await bot.CrewUp(); await bot.ArmUp(); }).Wait();
             Console.In.ReadToEnd();
             bot.Stop();
             return;
@@ -32,11 +33,11 @@ static class Program
 
 sealed class Window : Form
 {
-    static readonly (string name, string[] kit, float behind)[] Crew =
+    static readonly (string name, string[] kit, float behind, (string home, string job, string van) clothes)[] Crew =
     [
-        ("[bot] Ash", ["lock_picks", "wire_cutters", "brick"], 3.5f), // everybody has a crowbar anyway
-        ("[bot] Bea", ["saw", "doorstop", "gas_mask"], 5f),
-        ("[bot] Cy", ["sledgehammer", "welding_torch", "drugged_steak", "plank"], 6.5f),
+        ("[bot] Ash", ["lock_picks", "wire_cutters", "brick"], 3.5f, ("male_punk+mohawk_green", "male_burglar_red", "van_skin_statik")), // everybody has a crowbar anyway
+        ("[bot] Bea", ["saw", "doorstop", "gas_mask"], 5f, ("female_aerobics", "female_burglar_purple", "van_skin_party_lion")),
+        ("[bot] Cy", ["sledgehammer", "welding_torch", "drugged_steak", "plank"], 6.5f, ("male_pizza_guy", "male_burglar_camo", "van_skin_undertone")),
     ];
 
     readonly List<Bot> _bots = [];
@@ -45,7 +46,7 @@ sealed class Window : Form
     readonly ComboBox _leader = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9) };
     readonly string _server;
-    List<(long id, string name)> _people = [];
+    List<(long id, string name, int? lot)> _people = [];
 
     public Window()
     {
@@ -53,7 +54,7 @@ sealed class Window : Form
         (Width, Height) = (900, 640);
         _server = $"http://localhost:{Port()}";
         var keys = Keys();
-        foreach (var (name, kit, behind) in Crew) _bots.Add(new Bot(name, keys[name], kit, behind, _server, Log));
+        foreach (var (name, kit, behind, clothes) in Crew) _bots.Add(new Bot(name, keys[name], kit, behind, _server, Log) { Clothes = clothes });
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
         top.Controls.Add(new Label { Text = "Follow:", AutoSize = true, Padding = new Padding(0, 6, 0, 0) });
@@ -96,6 +97,7 @@ sealed class Window : Form
             Button("Plug back in", () => Tell(Order.Follow)),
             Button("Get out now", () => Each(b => { b.LeaveNow(); return Task.CompletedTask; })));
         Row("Habits:",
+            Toggle("Say yes to invites", true, on => ForEach(b => b.SayYes = on)),
             Toggle("Join your robberies", true, on => ForEach(b => b.JoinRobberies = on)),
             Toggle("Grab loot near them", true, on => ForEach(b => b.GrabLoot = on)));
 
@@ -149,8 +151,8 @@ sealed class Window : Form
     void Pick()
     {
         if (_leader.SelectedIndex < 0 || _leader.SelectedIndex >= _people.Count) return;
-        var (id, name) = _people[_leader.SelectedIndex];
-        foreach (var bot in _bots) (bot.Leader, bot.LeaderName) = (id, name);
+        var (id, name, lot) = _people[_leader.SelectedIndex];
+        foreach (var bot in _bots) (bot.Leader, bot.LeaderName, bot.Home) = (id, name, lot);
     }
 
     /// <summary>Everybody signed in now who isn't one of ours, from the admin window's list.</summary>
@@ -163,14 +165,17 @@ sealed class Window : Form
             ask.Headers.Add("X-WYWO-Admin", "1");
             var list = JsonDocument.Parse(await (await http.SendAsync(ask)).Content.ReadAsStringAsync()).RootElement.GetProperty("people");
             _people = list.EnumerateArray().Where(p => p.GetProperty("on").GetBoolean() && !p.GetProperty("name").GetString()!.StartsWith("[bot]"))
-                .Select(p => (p.GetProperty("id").GetInt64(), p.GetProperty("name").GetString()!)).ToList();
+                .Select(p => (p.GetProperty("id").GetInt64(), p.GetProperty("name").GetString()!, LotOf(p))).ToList();
             _leader.Items.Clear();
-            foreach (var (id, name) in _people) _leader.Items.Add($"{name} (#{id})");
+            foreach (var (id, name, _) in _people) _leader.Items.Add($"{name} (#{id})");
             if (_people.Count > 0) _leader.SelectedIndex = 0;
             Log(_people.Count == 0 ? "Nobody's signed in to follow. Get in the game, then Refresh players." : $"{_people.Count} signed in.");
         }
         catch (Exception e) { Log($"Can't reach the server at {_server}: {e.Message}"); }
     }
+
+    /// <summary>Where they live. Null if they've no house, or the server's from before it said.</summary>
+    static int? LotOf(JsonElement person) => person.TryGetProperty("lot", out var lot) && lot.ValueKind == JsonValueKind.Number ? lot.GetInt32() : null;
 
     void Log(string line)
     {
@@ -196,7 +201,7 @@ sealed class Window : Form
     {
         string file = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "bots.json");
         var keys = File.Exists(file) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file)) ?? [] : [];
-        foreach (var (name, _, _) in Crew)
+        foreach (var (name, _, _, _) in Crew)
             if (!keys.ContainsKey(name))
                 keys[name] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         File.WriteAllText(file, JsonSerializer.Serialize(keys, new JsonSerializerOptions { WriteIndented = true }));

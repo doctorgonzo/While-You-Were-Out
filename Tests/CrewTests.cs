@@ -28,9 +28,39 @@ public sealed class CrewTests
         var belt = bot.Need("POST", "/admin/bot/arm", new { tools = new[] { "saw", "lock_picks", "nonsense" } }).GetProperty("belt").GetString();
         Assert.That(belt, Does.Contain("saw").And.Contain("lock_picks").And.Not.Contain("nonsense"));
         Assert.That(you.Ask("POST", "/admin/bot/arm", new { tools = new[] { "crowbar" } }).status, Is.EqualTo(404), "never a real player's belt");
+        // Their own clothes, premium or not, and never on a real player.
+        bot.Need("POST", "/admin/bot/dress", new { home = "male_punk+mohawk_green", job = "male_burglar_red", van = "van_skin_statik" });
+        var me = bot.Need("GET", "/me");
+        Assert.That((me.GetProperty("home").GetString(), me.GetProperty("job").GetString()), Is.EqualTo(("male_punk+mohawk_green", "male_burglar_red")));
+        Assert.That(you.Ask("POST", "/admin/bot/dress", new { home = "male_punk", job = "male_burglar_red" }).status, Is.EqualTo(404));
         bot.Need("POST", "/admin/bot/leave");
         Assert.That(you.Need("GET", "/crew").GetProperty("crew").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
+
+    [Test]
+    public void SomebodyWithNoCrewHasACodeThatStartsOne()
+    {
+        using var server = new TestServer();
+        var (amy, ben) = (server.Join("Amy"), server.Join("Ben"));
+        Street(amy);
+        Street(ben);
+        string code = amy.Need("GET", "/crew").GetProperty("code").GetString();
+        Assert.That(amy.Need("GET", "/crew").GetProperty("code").GetString(), Is.EqualTo(code), "it doesn't change while they're sending it");
+        Assert.That(amy.Ask("POST", "/crew/join", new { code }).text, Does.Contain("your own"));
+        Assert.That(Crew(amy).ValueKind, Is.EqualTo(JsonValueKind.Null), "having a code isn't a crew");
+        ben.Need("POST", "/crew/join", new { code });
+        Assert.That(Crew(amy).GetProperty("leading").GetBoolean(), "whoever's code it was leads");
+        Assert.That(Crew(ben).GetProperty("code").GetString(), Is.EqualTo(code), "and it's the crew's now");
+        amy.Need("POST", "/crew/color", new { color = 3 });
+        Assert.That(Street(ben).GetProperty("crewColor").GetInt32(), Is.EqualTo(3));
+        ben.Need("POST", "/crew/leave");
+        Assert.That(amy.Need("GET", "/crew").GetProperty("code").GetString(), Is.Not.EqualTo(code), "a crew that's over can't be joined");
+        Assert.That(ben.Ask("POST", "/crew/join", new { code }).status, Is.EqualTo(400));
+    }
+
+    [TestCase("The Night Owls", false), TestCase("Scunthorpe Therapists", false), TestCase("Niger Delta", false), TestCase("Cockatoo Dickens", false), TestCase("No Step On Snek", false)]
+    [TestCase("shit kickers", true), TestCase("F.U.C.K the cops", true), TestCase("f u c k", true), TestCase("5h1t", true), TestCase("Fuuuuck", true), TestCase("The Nazis", true)]
+    public void CrewNamesAreFiltered(string name, bool bad) => Assert.That(WhileYouWereOut.Server.BadWords.In(name), Is.EqualTo(bad));
 
     [Test]
     public void OnThisPcTheGameCanCrewUpWithTheNearestPlayerForTesting()

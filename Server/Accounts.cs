@@ -109,11 +109,12 @@ public sealed class Accounts(Database database, Operators operators)
         return all;
     });
 
-    public sealed record Entry(long Id, string Name, string Provider, long Joined, bool Banned, bool Gifted, bool Bought, bool Operator, bool HasHouse);
+    public sealed record Entry(long Id, string Name, string Provider, long Joined, bool Banned, bool Gifted, bool Bought, bool Operator, bool HasHouse, int? Lot);
 
     /// <summary>Everybody with an account, newest first, with everything the admin window shows.</summary>
     public List<Entry> Ledger() => database.Run("""
-        SELECT a.id, a.name, a.provider, a.subject, a.created, a.banned, a.gifted, a.itch != '', EXISTS (SELECT 1 FROM houses h WHERE h.account = a.id)
+        SELECT a.id, a.name, a.provider, a.subject, a.created, a.banned, a.gifted, a.itch != '', EXISTS (SELECT 1 FROM houses h WHERE h.account = a.id),
+            (SELECT h.lot FROM houses h WHERE h.account = a.id)
         FROM accounts a ORDER BY a.id DESC
         """, command =>
     {
@@ -121,7 +122,7 @@ public sealed class Accounts(Database database, Operators operators)
         var all = new List<Entry>();
         while (row.Read())
             all.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetInt64(4), row.GetInt64(5) != 0, row.GetInt64(6) != 0, row.GetInt64(7) != 0,
-                operators.Has(row.GetString(2), row.GetString(3)), row.GetInt64(8) != 0));
+                operators.Has(row.GetString(2), row.GetString(3)), row.GetInt64(8) != 0, row.IsDBNull(9) ? null : row.GetInt32(9)));
         return all;
     });
 

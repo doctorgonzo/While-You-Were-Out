@@ -30,6 +30,7 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
     readonly Dictionary<long, long> _crewOf = [];
     readonly Dictionary<long, Invite> _invites = []; // by who it's to
     readonly Dictionary<long, DateTime> _lastOn = [];
+    readonly Dictionary<long, string> _ownCodes = []; // for somebody who isn't in a crew yet: whoever types it starts one with them
     readonly DateTime _started = DateTime.UtcNow;
     DateTime _tidied;
     bool _loaded;
@@ -93,7 +94,7 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
         {
             Tidy();
             var invite = Waiting(who.Id);
-            if (!_crewOf.TryGetValue(who.Id, out long id)) return Results.Ok(new { crew = (object?)null, invite = Said(invite) });
+            if (!_crewOf.TryGetValue(who.Id, out long id)) return Results.Ok(new { crew = (object?)null, code = CodeOf(who.Id), invite = Said(invite) });
             var crew = _crews[id];
             return Results.Ok(new
             {
@@ -102,6 +103,7 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
                     crew.Name, crew.Color, crew.Code, most = Most, leading = crew.Leader == who.Id,
                     members = crew.Members.Select(m => new { name = accounts.NameOf(m) ?? "?", you = m == who.Id, leader = m == crew.Leader, on = doors.IsOn(m), key = walkers.KeyOf(m) }),
                 },
+                code = crew.Code,
                 invite = Said(invite),
             });
         }
@@ -158,19 +160,24 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
 
     public sealed record CodeIn(string? Code);
 
-    /// <summary>The way in for a friend who isn't nearby: the leader sends them the crew's code.</summary>
+    /// <summary>The way in for a friend who isn't nearby: they're sent the crew's code, or the code of somebody who hasn't got a crew yet.</summary>
     IResult JoinByCode(HttpRequest request, CodeIn given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         string code = (given.Code ?? "").Trim().ToUpperInvariant();
         long leader;
+        bool fresh = false;
         lock (_gate)
         {
             Tidy();
-            if (_crews.Values.FirstOrDefault(c => c.Code == code) is not { } crew) return Results.BadRequest("There's no crew with that code.");
-            leader = crew.Leader;
+            if (_crews.Values.FirstOrDefault(c => c.Code == code) is { } crew) leader = crew.Leader;
+            else if (_ownCodes.FirstOrDefault(c => c.Value == code) is { Value: not null } own) (leader, fresh) = (own.Key, true);
+            else return Results.BadRequest("There's no crew with that code.");
         }
+        if (leader == who.Id) return Results.BadRequest("That's your own code.");
         if (Busy(who.Id) is { } busy) return Results.BadRequest(busy);
+        if (fresh && !doors.IsOn(leader)) return Results.BadRequest("They're not playing right now.");
+        if (fresh && Busy(leader) is not null) return Results.BadRequest("They're in the middle of something. Try again in a bit.");
         return Join(who.Id, leader, "code", out string? why) ? Results.NoContent() : Results.BadRequest(why);
     }
 
@@ -206,7 +213,7 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
     IResult Rename(HttpRequest request, NameIn given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (Town.Clean(given.Name, LongestName) is not { } name) return Results.BadRequest("That name won't work. Try another.");
+        if (Town.Clean(given.Name, LongestName) is not { } name || BadWords.In(name)) return Results.BadRequest("That name won't work. Try another.");
         lock (_gate)
         {
             if (!_crewOf.TryGetValue(who.Id, out long id) || _crews[id] is not { } crew || crew.Leader != who.Id) return Results.BadRequest("Only the leader can do that.");
@@ -266,7 +273,8 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
             if (!_crewOf.TryGetValue(leader, out long id))
             {
                 // Saying yes to somebody who isn't in a crew yet starts one, with them leading.
-                var fresh = new Crew { Id = NewId(), Name = $"{accounts.NameOf(leader) ?? "Somebody"}'s crew", Code = NewCode() };
+                var fresh = new Crew { Id = NewId(), Name = $"{accounts.NameOf(leader) ?? "Somebody"}'s crew", Code = CodeOf(leader) };
+                _ownCodes.Remove(leader);
                 fresh.Members.Add(leader);
                 _crews[fresh.Id] = fresh;
                 _crewOf[leader] = fresh.Id;
@@ -278,6 +286,7 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
             if (crew.Members.Count >= Most) return Fail("That crew's full.", out why);
             crew.Members.Add(account);
             _crewOf[account] = id;
+            _ownCodes.Remove(account);
             _invites.Remove(account);
             _lastOn[account] = DateTime.UtcNow;
             Save(crew);
@@ -341,9 +350,15 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
         while (true)
         {
             string code = string.Concat(Enumerable.Range(0, 6).Select(_ => CodeLetters[Random.Shared.Next(CodeLetters.Length)]));
-            if (_crews.Values.All(c => c.Code != code)) return code;
+            if (_crews.Values.All(c => c.Code != code) && !_ownCodes.ContainsValue(code)) return code;
         }
     }
+
+    /// <summary>The code of somebody with no crew. It becomes the crew's when somebody uses it. Called with the gate held.</summary>
+    string CodeOf(long account) => _ownCodes.TryGetValue(account, out var code) ? code : _ownCodes[account] = NewCode();
+
+    /// <summary>The color of the crew they're in, or 0.</summary>
+    public int ColorOf(long account) => Of(account)?.Color ?? 0;
 
     void Save(Crew crew) => database.Run("INSERT OR REPLACE INTO crews (id, name, color, code, members) VALUES ($id, $name, $color, $code, $members)", c => c.ExecuteNonQuery(),
         ("$id", crew.Id), ("$name", crew.Name), ("$color", crew.Color), ("$code", crew.Code), ("$members", string.Join(",", crew.Members)));

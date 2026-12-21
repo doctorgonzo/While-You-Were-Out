@@ -121,6 +121,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
     var cash = app.Services.GetRequiredService<Money>();
     var people = app.Services.GetRequiredService<Accounts>();
     street.MatesOf = crews.MatesOf;
+    street.ColorOf = crews.ColorOf;
     street.InviteFor = crews.InviteFor;
     street.NameOf = people.NameOf;
     crews.IsOnJob = members => members.Any(m => cash.IsOnJob(m));

@@ -39,6 +39,15 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
             crews.LeaveForTesting(bot.Id);
             return Results.NoContent();
         });
+        // Whatever they're told to wear, whether or not they'd have to pay for it.
+        app.MapPost("/admin/bot/dress", (HttpContext context, SignIn.OutfitsIn given) =>
+        {
+            if (!IsBot(context, out var bot)) return Results.NotFound();
+            if (given is not { Home: { } home, Job: { } job } || !Rules.Outfits.CanWear(home, job) || given.Van != null && !Rules.Outfits.CanDrive(given.Van)) return Results.BadRequest("Nobody has those clothes.");
+            lock (database.Changing) accounts.Gift(bot.Id, true);
+            accounts.Wear(bot.Id, home, job, given.Van);
+            return Results.NoContent();
+        });
         app.MapPost("/admin/bot/arm", (HttpContext context, BotArmIn given) =>
         {
             if (!IsBot(context, out var bot)) return Results.NotFound();
@@ -81,7 +90,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         if (!Allowed(context)) return Results.NotFound();
         var people = accounts.Ledger().Select(p => new
         {
-            p.Id, p.Name, p.Provider, p.Joined, p.Banned, p.Gifted, p.Bought, p.Operator, p.HasHouse, on = doors.IsOn(p.Id),
+            p.Id, p.Name, p.Provider, p.Joined, p.Banned, p.Gifted, p.Bought, p.Operator, p.HasHouse, p.Lot, on = doors.IsOn(p.Id),
         }).ToList();
         return Results.Ok(new
         {

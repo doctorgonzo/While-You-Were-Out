@@ -208,6 +208,12 @@ namespace WhileYouWereOut.Play
                     case "wears":
                         if (words.Length > 2 && Number(1) > 0) Job.Wearing[Number(1)] = words[2]; // a rival's outfit (Issue 34 gaps)
                         break;
+                    case "mate":
+                        Job.Mates.Add(Number(1)); // one of the rivals isn't one (Crews)
+                        break;
+                    case "up":
+                        Job.HearDown(0); // a crewmate got you up
+                        break;
                     case "their":
                         Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));
                         break;

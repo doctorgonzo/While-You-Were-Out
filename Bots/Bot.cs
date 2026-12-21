@@ -22,10 +22,14 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     public string Name { get; } = name;
     public string[] Kit { get; } = kit;
     public volatile Order Order = Order.Follow;
-    public volatile bool JoinRobberies = true, GrabLoot = true;
+    public volatile bool JoinRobberies = true, GrabLoot = true, SayYes = true;
     public long? Leader; // the account they follow; null follows nobody
     public string? LeaderName;
+    public int? Home; // the lot whoever they follow lives on, to wait outside
     public string Status { get; private set; } = "offline";
+
+    /// <summary>What they wear around the neighborhood and on a job, and their van. Without one they wear what they're given.</summary>
+    public (string home, string job, string van)? Clothes { get; init; }
 
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
     readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -79,6 +83,8 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         await Need(HttpMethod.Get, "/street");
         await Need(HttpMethod.Get, "/house");
         await Need(HttpMethod.Get, "/money");
+        if (Clothes is var (home, job, van)) await Need(HttpMethod.Post, "/admin/bot/dress", new { home, job, van }, admin: true);
+        Loiter();
         _running = new CancellationTokenSource();
         Status = "on the street";
         Say("signed in");
@@ -135,15 +141,62 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
 
     // On the street
 
+    int? _waitsAt;
+
+    /// <summary>
+    /// Until somebody asks them along, they hang around on the sidewalk outside your house, with their vans across the road. If you've
+    /// no house, it's at the storage place, under the flag.
+    /// </summary>
+    void Loiter()
+    {
+        float place = (behind - 3.5f) / 1.5f, middle = -StorageLot.Length / 2; // each of the three keeps back a different way, so none are in the same spot
+        _waitsAt = Home;
+        if (Home is { } lot)
+        {
+            float side = lot % 2 == 0 ? 1 : -1, front = Road.PlotStart(lot / 2) + Road.Plot / 2;
+            (_at, _yaw, _van, _vanYaw, _driving) = (new(front + place * 2, side * (Road.Half + 0.7f)), side > 0 ? 180 : 0, new(front + place * 7, -side * 2.8f), 90, false);
+        }
+        else (_at, _yaw, _van, _vanYaw, _driving) = (new(middle - 10 + place * 2, 7.5f), 180, new(middle + 3 + place * 3, 10), 180, false);
+        _trail.Clear();
+        _vanTrail.Clear();
+        (_trailAt, _vanTrailAt) = (0, 0);
+    }
+
+    string? _askedBy;
+    double _answerAt;
+
+    /// <summary>Somebody's asked them into a crew. They think it over for a few seconds, like anybody would, and then they're in and following.</summary>
+    async Task Consider(JsonElement reply)
+    {
+        string? from = reply.TryGetProperty("invite", out var invite) && invite.ValueKind == JsonValueKind.Object ? invite.GetProperty("from").GetString() : null;
+        if (from == null || !SayYes) { _askedBy = null; return; }
+        if (from != _askedBy)
+        {
+            (_askedBy, _answerAt) = (from, _clock.Elapsed.TotalSeconds + 2 + Random.Shared.NextDouble() * 3);
+            Say($"{from} asked me to crew up. Thinking about it");
+        }
+        if (_clock.Elapsed.TotalSeconds < _answerAt) return;
+        _askedBy = null;
+        var (status, text) = await Ask(HttpMethod.Post, "/crew/answer", new { yes = true });
+        if (status is < 200 or > 299) { Say($"couldn't join {from}: {text.Trim('"')}"); return; }
+        if (from != LeaderName) (Leader, LeaderName) = (null, from); // whoever asks is who they follow
+        _trail.Clear();
+        _vanTrail.Clear();
+        (_trailAt, _vanTrailAt) = (0, 0);
+        Say($"said yes to {from}");
+    }
+
     async Task Street(CancellationToken stop)
     {
         await Task.Delay(200, stop);
         var reply = await Need(HttpMethod.Post, "/street/here", Spot(_driving ? "van" : "foot"));
+        await Consider(reply);
         JsonElement? leader = null;
         if (reply.TryGetProperty("crew", out var crew))
             foreach (var mate in crew.EnumerateArray())
                 if (mate.GetProperty("name").GetString() == LeaderName) leader = mate;
-        if (leader is not { } him) { Status = Leader == null ? "on the street, following nobody" : $"on the street, not crewed with {LeaderName}"; return; }
+        if (leader == null && _waitsAt != Home) Loiter(); // somebody else was picked
+        if (leader is not { } him) { Status = _askedBy != null ? $"thinking about {_askedBy}'s invite" : LeaderName == null ? "on the street, following nobody" : $"on the street, not crewed with {LeaderName}"; return; }
 
         string? how = him.GetProperty("how").GetString();
         var feet = new Vector2(him.GetProperty("x").GetSingle(), him.GetProperty("z").GetSingle());
@@ -151,7 +204,10 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         if (_trail.Count == 0)
         {
             // First sight of them: turn up nearby, the way someone arriving on the street would, van and all.
-            (_at, _van, _trailAt, _vanTrailAt) = (feet - new Vector2(behind, 0), van - new Vector2(behind * 2.5f + 4, 0), 0, 0);
+            // Unless they're close enough to walk over.
+            if (Vector2.Distance(_at, feet) > 20) _at = feet - new Vector2(behind, 0);
+            if (Vector2.Distance(_van, van) > 60) _van = van - new Vector2(behind * 2.5f + 4, 0);
+            (_trailAt, _vanTrailAt) = (0, 0);
             Say($"found {LeaderName}");
         }
         Remember(_trail, feet, 0.3f);
