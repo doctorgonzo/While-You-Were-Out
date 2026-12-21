@@ -238,6 +238,7 @@ namespace WhileYouWereOut.Play
         public static string Explain(Exception e) =>
             e is Refused ? e.Message // the server's own words, written for players
             : e is ServerError error ? error.Explanation
+            : e is SavingNote.StillSaving ? "Still saving your house. Try again in a moment."
             : e is OutOfDate ? "Something changed on the server since you last looked. Try that again."
             : e is FormatException ? "This version of the game can't read that. Is it up to date?"
             : "Can't reach the server.";

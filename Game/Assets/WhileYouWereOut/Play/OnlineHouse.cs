@@ -254,13 +254,25 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Sends whatever's waiting, and gives up if the server can't be reached.</summary>
+        const double LongestFlush = 5; // seconds
+
+        /// <summary>
+        /// Sends whatever's waiting, and gives up if the server can't be reached. If it's only slow, this throws StillSaving, so that whatever
+        /// wanted the house saved first doesn't get to the server ahead of it. The save carries on, and trying again finds it done.
+        /// </summary>
         async Task Flush()
         {
+            if (!Saving || Trouble != null || Overtaken) return;
             _hurry = true;
+            using var note = SavingNote.Waiting();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                while (Saving && Trouble == null && !Overtaken) await Task.Delay(30, _closing.Token);
+                while (Saving && Trouble == null && !Overtaken)
+                {
+                    if (waited.Elapsed.TotalSeconds > LongestFlush) throw new SavingNote.StillSaving();
+                    await Task.Delay(30, _closing.Token);
+                }
             }
             finally
             {
