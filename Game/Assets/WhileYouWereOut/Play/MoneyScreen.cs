@@ -30,6 +30,19 @@ namespace WhileYouWereOut.Play
         int _scroll, _pausedOn = -9;
         int _kind; // which kind of shop to build is showing
 
+        /// <summary>The kinds you could build, leaving out any that's for sale up top already, so nothing's on here twice at two prices. (Issue 35)</summary>
+        List<Business> Buildable
+        {
+            get
+            {
+                var forSale = _home.ShopsForSale.Take(ShopsShown).Select(lot => Business.On(lot)?.Id).ToHashSet();
+                var kinds = Business.ToOpen.Where(k => !forSale.Contains(k.Id)).ToList();
+                if (kinds.Count == 0) kinds = Business.ToOpen.ToList();
+                _kind = Mathf.Clamp(_kind, 0, kinds.Count - 1);
+                return kinds;
+            }
+        }
+
         // A shift at work
         List<(string question, string answer)> _tasks;
         List<string> _answers;
@@ -195,15 +208,16 @@ namespace WhileYouWereOut.Play
 
             var purse = _home.Purse;
             Add(x, 640, 140, _back, () => Done = true);
-            void Amounts(float y, string what, int most)
+            // Every button says where the money goes, so nobody sends it the wrong way. (Issue 36)
+            void Amounts(float y, string what, string to, int most)
             {
                 int i = 0;
                 foreach (int amount in new[] { 100, 1000 })
-                    Add(x + 90 * i++, y, 84, "$" + amount.ToString("n0"), () => Move(what, amount), amount > most);
-                Add(x + 90 * i, y, 84, "All of it", () => Move(what, most), most <= 0);
+                    Add(x + 108 * i++, y, 104, $"To {to} ${amount:n0}", () => Move(what, amount), amount > most);
+                Add(x + 108 * i, y, 104, $"All to {to}", () => Move(what, most), most <= 0);
             }
-            Amounts(246, "deposit", purse.Vault);
-            Amounts(330, "withdraw", purse.Bank);
+            Amounts(246, "deposit", "bank", purse.Vault);
+            Amounts(330, "withdraw", "vault", purse.Bank);
             if (purse.Debt > 0) Add(x, 448, 174, "Pay what you can", () => Move("repay", purse.Debt), purse.Cash <= 0);
 
             float row = 182;
@@ -221,8 +235,9 @@ namespace WhileYouWereOut.Play
             if (_home.Opened < 0)
             {
                 // Twenty of them won't fit, so it's one at a time.
-                var kind = Business.ToOpen[_kind];
-                int kinds = Business.ToOpen.Count;
+                var buildable = Buildable;
+                var kind = buildable[_kind];
+                int kinds = buildable.Count;
                 // On the line under the name, so they never sit on it. (Issue 12)
                 Add(x + 950, OpenRow + PayBelow, 36, "<", () => _kind = (_kind + kinds - 1) % kinds);
                 Add(x + 990, OpenRow + PayBelow, 36, ">", () => _kind = (_kind + 1) % kinds);
@@ -258,10 +273,10 @@ namespace WhileYouWereOut.Play
 
             Title(x, "Money");
             Gui.Text(new Rect(x, 182, 300, 26), $"In your vault   ${purse.Vault:n0}", 18, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, 208, 320, 22), "Burglars can take it. Put some in the bank:", 14, Gui.Dim);
+            Gui.Text(new Rect(x, 208, 320, 22), "Burglars can take it", 14, Gui.Dim);
             Gui.Text(new Rect(x, 226, 320, 20), $"The bank keeps {Shop.BankFeePercent}%", 13, Gui.Dim);
             Gui.Text(new Rect(x, 292, 300, 26), $"In the bank   ${purse.Bank:n0}", 18, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, 314, 320, 20), "Nobody can touch it. Take some out:", 14, Gui.Dim);
+            Gui.Text(new Rect(x, 314, 320, 20), "Nobody can touch it", 14, Gui.Dim);
             if (purse.Debt > 0)
             {
                 Gui.Text(new Rect(x, 392, 300, 26), $"You owe   ${purse.Debt:n0}", 18, Gui.Bad, bold: true);
@@ -317,7 +332,11 @@ namespace WhileYouWereOut.Play
             }
             if (_home.Opened >= 0 && _home.OpenedIsOpen) Mine(OpenRow, _home.OpenedKind, _home.OpenedTakings);
             else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at {Neighborhood.AddressOfLot(_home.Opened)}", Gui.Ink);
-            else ForSale(OpenRow, "Build a " + Business.ToOpen[_kind].Name, Business.ToOpen[_kind].PerDay);
+            else
+            {
+                var kind = Buildable[_kind];
+                ForSale(OpenRow, "Build a " + kind.Name, kind.PerDay);
+            }
 
             void ForSale(float y, string what, int perDay)
             {

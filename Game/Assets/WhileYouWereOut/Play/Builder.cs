@@ -421,7 +421,7 @@ namespace WhileYouWereOut.Play
                     Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors); } },
                 HangTool("Falling piano", "Waits at the ceiling until something it's wired to goes off. Works once, and anyone who looks up can see it", HangingKind.Piano),
                 HangTool("Paint cans", "Swing through when something they're wired to goes off, and knock people flat. They can be ducked", HangingKind.Cans),
-                GearTool("Gas", "Fills a closed room when something it's wired to goes off. An open way outside lets it all out", GearKind.Gas),
+                GearTool("Gas", "Fills a closed room when something it's wired to goes off. An open way outside clears it in seconds", GearKind.Gas),
                 GearTool("Smoke machine", "Sits on the floor in front of it. Fills the room with smoke nobody can see through when something it's wired to goes off", GearKind.Smoke),
                 GearTool("Motion sensor", "Goes off when somebody moves in front of it, unless they crouch", GearKind.Sensor),
                 WireTool(),
@@ -676,7 +676,7 @@ namespace WhileYouWereOut.Play
 
         Tool ItemTool(Catalog item) => new Tool
         {
-            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Label = item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
+            Name = item.IsLoot ? $"{item.Shown}  ${Shop.PriceOf(item.Id):n0}" : item.Shown, Label = item.Shown, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
             Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe, fridge, oven, toilet or microwave to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : Dogs.IsHome(item.Id) ? (item.Outdoors ? "Click the grass" : "Click the floor") + "    R turn    The dog comes with it, and you can have one" : item.Outdoors ? "Click the grass    R turn    Nobody says there has to be a dog" : "Click to place    R turn",
             Preview = () =>
             {

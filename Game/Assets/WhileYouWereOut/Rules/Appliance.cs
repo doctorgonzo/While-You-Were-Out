@@ -60,6 +60,11 @@ namespace WhileYouWereOut.Rules
             new Appliance("floor_lamp") { Electric = true, IsLamp = true, TurnOn = "Turn on the lamp", TurnOff = "Turn off the lamp" },
             new Appliance("tv_crt") { Noise = 5, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             new Appliance("big_screen_tv") { Noise = 7, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
+            // Knocked flat, a cutout stays down. (Issue 38)
+            new Appliance("cutout_owner") { TurnOn = "Knock it over" },
+            new Appliance("cutout_cop") { TurnOn = "Knock it over" },
+            new Appliance("cutout_big_guy") { TurnOn = "Knock it over" },
+            new Appliance("cutout_dog") { TurnOn = "Knock it over" },
             new Appliance("arcade_cabinet") { Noise = 4, Electric = true, TurnOn = "Turn on the arcade machine", TurnOff = "Turn off the arcade machine" },
             // A boombox runs on batteries, so cutting the power doesn't stop it.
             new Appliance("boombox") { Noise = 5, IsRadio = true, TurnOn = "Turn on the radio", TurnOff = "Turn off the radio" },
@@ -67,6 +72,8 @@ namespace WhileYouWereOut.Rules
         }.ToDictionary(a => a.Id);
 
         /// <summary>What this kind of thing does, or null if it only sits there.</summary>
+        public static bool IsCutout(string id) => id != null && id.StartsWith("cutout_");
+
         public static Appliance Of(string id) => id != null && All.TryGetValue(id, out var found) ? found : null;
 
         public static int ChannelOf(int state) => state >> ChannelShift;

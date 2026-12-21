@@ -472,9 +472,17 @@ namespace WhileYouWereOut.Play
                         use = () =>
                         {
                             if (!_breakIn.TryTake(info.Index)) return;
+                            if (_breakIn.IsFoundOut(info.Index))
+                            {
+                                Sounds.Play("cardboard_box_lift", target.transform.position); // light and hollow (Issue 38)
+                                return;
+                            }
                             if (loot.InVault) Sounds.Play("vault_open", target.transform.position);
                             Sounds.PlayFlat("take", loot.InVault ? HouseView.CashTime - 0.1f : 0);
                         };
+                        break;
+                    case EntityKind.Loot when _breakIn.IsFoundOut(info.Index):
+                        Prompt = "It's cardboard";
                         break;
                     case EntityKind.Loot:
                         Prompt = "Hands full";

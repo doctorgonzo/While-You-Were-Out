@@ -1582,6 +1582,12 @@ namespace WhileYouWereOut.Play
                     Sounds.Play(sound, View.BodyOf(id).position);
                     Fog.Heard(sound, View.BodyOf(id).position);
                 }
+                // A fake safe's glove, and what's on its shelf. (Issue 38)
+                if (BreakIn.Entities[id].Kind == EntityKind.SafeDoor && now == 1 && BreakIn.House.Loot[BreakIn.Entities[id].Index] is { } safe && Catalog.IsFakeId(safe.Id))
+                {
+                    View.Punch(BreakIn.Entities[id].Index);
+                    Sounds.Play(safe.Id == Catalog.FakeSafeMousetrap ? "mousetrap_snap" : "glitter_bomb_pop", View.BodyOf(id).position);
+                }
                 _heard[id] = now;
             }
             if (spilled) Sounds.Play("spill", (BreakIn.Visiting ? _seenOther.Position.ToUnity() : Player.transform.position) + Vector3.up * 0.1f);

@@ -356,7 +356,7 @@ namespace WhileYouWereOut.Play
             var thing = new GameObject(id ?? "Building supplies").AddComponent<Stored>();
             thing.transform.SetParent(_things, false);
             thing.transform.SetLocalPositionAndRotation(at, turn);
-            thing.Label = id == null ? "Building supplies" : Shop.NameOf(id) + (count > 1 ? $", one of {count}" : "");
+            thing.Label = id == null ? "Building supplies" : Shop.NameOf(id) + (count > 1 ? $"  x{count}" : ""); // how many there are in here, not which one this is
             thing.Detail = id == null ? count + (count == 1 ? " piece" : " pieces") : $"The man on the phone pays ${Shop.WorthOf(id):n0}";
             return thing.transform;
         }

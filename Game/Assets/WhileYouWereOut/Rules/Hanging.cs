@@ -53,9 +53,16 @@ namespace WhileYouWereOut.Rules
         public const int MostTiles = 40;
         public const float TilesPerSecond = 6, Lasts = 40;
 
+        /// <summary>
+        /// How long it hangs about in a room with a way out left open, before it's all blown out. It used to be not at all, so a trap by the
+        /// front door was no use once a burglar had come in through it. (Issue 37)
+        /// </summary>
+        public const float LeakyGas = 8, LeakySmoke = 15;
+
         /// <summary>Where it has got to after this long. passes says whether a line on the grid lets it by.</summary>
-        public static List<Tile> Spread(HouseLayout house, Tile from, float time, Func<(int x, int z, int y, bool alongX), bool> passes)
+        public static List<Tile> Spread(HouseLayout house, Tile from, float time, Func<(int x, int z, int y, bool alongX), bool> passes, float leakyFor = LeakyGas)
         {
+            bool leaky = false;
             var filled = new List<Tile> { from };
             var seen = new HashSet<Tile> { from };
             for (int i = 0; i < filled.Count; i++)
@@ -65,10 +72,15 @@ namespace WhileYouWereOut.Rules
                 {
                     if (!passes(way switch { 0 => (t.X, t.Z, t.Y, false), 1 => (t.X + 1, t.Z, t.Y, false), 2 => (t.X, t.Z, t.Y, true), _ => (t.X, t.Z + 1, t.Y, true) })) continue;
                     var next = way switch { 0 => new Tile(t.X - 1, t.Z, t.Y), 1 => new Tile(t.X + 1, t.Z, t.Y), 2 => new Tile(t.X, t.Z - 1, t.Y), _ => new Tile(t.X, t.Z + 1, t.Y) };
-                    if (!house.Rooms.Contains(next)) return new List<Tile>();
+                    if (!house.Rooms.Contains(next))
+                    {
+                        leaky = true;
+                        continue;
+                    }
                     if (filled.Count < MostTiles && seen.Add(next)) filled.Add(next);
                 }
             }
+            if (leaky && time > leakyFor) return new List<Tile>();
             int reached = Math.Min(filled.Count, 1 + (int)(time * TilesPerSecond));
             filled.RemoveRange(reached, filled.Count - reached);
             return filled;

@@ -59,6 +59,9 @@ namespace WhileYouWereOut.Rules
         public float Yaw => Turn * 90;
         public Vector3 Mount => Kind == GearKind.Smoke ? Tile.Center - HouseLayout.Facing(Yaw) * 0.3f : Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height; // a smoke machine sits on the floor
 
+        /// <summary>Against the wall it's in front of, for checking there's still a wall there: a smoke machine sits out from it on the floor. (Issue 32)</summary>
+        public Vector3 OnWall => Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height;
+
         /// <summary>Fills the room with something once it's set off: gas, or smoke from a machine.</summary>
         public bool Fills => Kind == GearKind.Gas || Kind == GearKind.Smoke;
 

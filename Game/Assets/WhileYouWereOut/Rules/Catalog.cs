@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
-        const string Kitchen = "Kitchen and bath", Decor = "Decor";
+        const string Kitchen = "Kitchen and bath", Decor = "Decor", Decoys = "Decoys";
 
         /// <summary>What shops are furnished with. Only for somebody building one.</summary>
         public const string ShopFittings = "Shop fittings";
@@ -52,12 +52,23 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which list it's in while building.</summary>
         public string Group { get; private set; } = "Furniture";
 
+        /// <summary>What the owner calls it in build mode, when that isn't what a burglar would take it for. (Issue 38)</summary>
+        public string Shown => _shown ?? Name;
+        string _shown;
+
+        /// <summary>Cardboard, or a safe with a glove in it: it looks like the real thing, and isn't. (Issue 38)</summary>
+        public bool IsFake { get; private set; }
+
+        public static bool IsFakeId(string id) => Find(id) is { IsFake: true };
+
         public bool FitsInSafe => IsLoot && Size == LootSize.Small && Box.X <= 0.2f && Box.Y <= 0.2f;
 
         /// <summary>Worth exactly what it says on it, and nobody's idea of a nice thing.</summary>
         public static bool IsCash(string id) => id == "cash_stack" || id == "till_cash" || id == "deposit_bag";
 
-        public static bool IsSafe(string id) => id == Safe || id == OfficeSafe;
+        public const string FakeSafe = "fake_safe", FakeSafeMousetrap = "fake_safe_mousetrap";
+
+        public static bool IsSafe(string id) => id == Safe || id == OfficeSafe || id == FakeSafe || id == FakeSafeMousetrap;
 
         Catalog(string id, string name, float w, float h, float d, float surface = 0)
         {
@@ -115,6 +126,19 @@ namespace WhileYouWereOut.Rules
 
             new Catalog("lawn_gnome", "Garden gnome", 0.22f, 0.53f, 0.22f) { Group = Decor, Outdoors = true },
             new Catalog("lawn_flamingo", "Plastic flamingo", 0.2f, 1.05f, 0.46f) { Group = Decor, Outdoors = true },
+
+            // Bluffs and decoys (Issue 38). The cutouts look like somebody's there, till you're close or off to one side. The fakes look like the
+            // real thing, and are what a burglar sees them as, but they're cardboard, or a safe with a boxing glove in it.
+            new Catalog("cutout_owner", "Cutout", 0.62f, 1.8f, 0.35f) { Group = Decoys, _shown = "Cutout: you, with a bat" },
+            new Catalog("cutout_cop", "Cutout", 0.62f, 1.85f, 0.35f) { Group = Decoys, _shown = "Cutout: a cop" },
+            new Catalog("cutout_big_guy", "Cutout", 0.8f, 1.95f, 0.35f) { Group = Decoys, _shown = "Cutout: a big guy" },
+            new Catalog("cutout_dog", "Cutout", 0.8f, 0.7f, 0.3f) { Group = Decoys, _shown = "Cutout: a dog" },
+            new Catalog("cardboard_tv", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f) { Group = Decoys, _shown = "Cardboard TV", IsFake = true },
+            new Catalog("cardboard_vcr", "VCR", LootSize.Medium, 250, 0.43f, 0.09f, 0.3f) { Group = Decoys, _shown = "Cardboard VCR", IsFake = true },
+            new Catalog("cardboard_stereo", "Stereo", LootSize.Big, 500, 0.45f, 0.5f, 0.35f) { Group = Decoys, _shown = "Cardboard stereo", IsFake = true },
+            new Catalog("cardboard_painting", "Painting", LootSize.Big, 800, 0.8f, 1.3f, 0.45f) { Group = Decoys, _shown = "Cardboard painting", IsFake = true },
+            new Catalog(FakeSafe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f) { Group = Decoys, _shown = "Fake safe: glove and glitter", IsFake = true },
+            new Catalog(FakeSafeMousetrap, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f) { Group = Decoys, _shown = "Fake safe: glove and mousetrap", IsFake = true, Model = FakeSafe },
 
             new Catalog(Dogs.Bed, "Dog bed", 0.9f, 0.15f, 0.7f) { Group = Dogs.Group },
             new Catalog(Dogs.House, "Doghouse", 0.9f, 0.9f, 1.1f) { Group = Dogs.Group, Outdoors = true },

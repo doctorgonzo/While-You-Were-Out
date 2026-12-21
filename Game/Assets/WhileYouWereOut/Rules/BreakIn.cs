@@ -427,6 +427,16 @@ namespace WhileYouWereOut.Rules
         /// <summary>On the floor, after a paint can to the head.</summary>
         public bool IsDown => Time < _downUntil;
 
+        /// <summary>A boxing glove to the face, and then whatever's on the shelf. (Issue 38)</summary>
+        void Surprise(string safe)
+        {
+            _downUntil = Time + DownFor;
+            States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            Write("A boxing glove came out of the safe");
+            if (safe == Catalog.FakeSafeMousetrap) _mousetrapUntil = Time + SnappedFor;
+            else Glittered = true;
+        }
+
         void KnockDown(Vector3 somewhereSafe)
         {
             _downUntil = Time + DownFor;
@@ -464,7 +474,8 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Everywhere one of the gas boxes has filled this long after it opened, with everything else how it is in states.</summary>
-        public List<Tile> GasFrom(int gear, float time, EntityState[] states) => Gas.Spread(House, House.Gears[gear].Tile, time, line => LetsGasBy(line, states));
+        public List<Tile> GasFrom(int gear, float time, EntityState[] states) =>
+            Gas.Spread(House, House.Gears[gear].Tile, time, line => LetsGasBy(line, states), House.Gears[gear].Kind == GearKind.Smoke ? Gas.LeakySmoke : Gas.LeakyGas);
 
         /// <summary>Breathing it in right now, or would be without the mask.</summary>
         public bool InGas { get; private set; }
@@ -540,7 +551,7 @@ namespace WhileYouWereOut.Rules
 
         public bool HasBothHandsFull => Held >= 0 && House.Loot[Held].Size == LootSize.Big;
         public bool CanJump => !HasBothHandsFull;
-        public bool CanSwing => !HasBothHandsFull && !Proving && !IsStuck;
+        public bool CanSwing => !HasBothHandsFull && !Proving && !IsStuck && !IsSnapped;
 
         /// <summary>What's gone for good, or would be if the robber drove off now.</summary>
         public IEnumerable<LootDef> Stolen =>
@@ -977,9 +988,19 @@ namespace WhileYouWereOut.Rules
             else if (ApplianceOf(def) is var i && i >= 0) (States[Id(EntityKind.Appliance, i)].Position, States[Id(EntityKind.Appliance, i)].Yaw) = (now.Position, now.Yaw);
         }
 
+        /// <summary>Cardboard that somebody's picked up, and so knows is cardboard. (Issue 38)</summary>
+        public bool IsFoundOut(int loot) => _foundOut.Contains(loot);
+        readonly HashSet<int> _foundOut = new HashSet<int>();
+
+        /// <summary>From a fake safe: glitter all over them, so they're easier to spot for the rest of the job, or a mousetrap on the hand, so no tools for a bit.</summary>
+        public bool Glittered { get; private set; }
+        public bool IsSnapped => Time < _mousetrapUntil;
+        float _mousetrapUntil = -1;
+        public const float SnappedFor = 6, GlitterSeen = 1.5f;
+
         public bool CanTake(int loot)
         {
-            if (Over || Proving || IsStuck || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot || House.Loot[loot].StaysPut) return false;
+            if (Over || Proving || IsStuck || _foundOut.Contains(loot) || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot || House.Loot[loot].StaysPut) return false;
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe ? !IsOpened(House.Loot[loot].Inside) || House.Loot[loot].Inside is LootDef box && StateOf(EntityKind.Loot, House.Loot.IndexOf(box)) != LootState.Loose : state != LootState.Loose) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;
@@ -988,6 +1009,14 @@ namespace WhileYouWereOut.Rules
         public bool TryTake(int loot)
         {
             if (!CanTake(loot)) return false;
+            if (Catalog.IsFakeId(House.Loot[loot].Id))
+            {
+                // Light and hollow: it's cardboard, and stays where it was.
+                _foundOut.Add(loot);
+                Write($"Somebody picked up a cardboard {House.Loot[loot].Name}");
+                Did?.Invoke($"take {loot}");
+                return true;
+            }
             if (House.Loot[loot].Size == LootSize.Small)
             {
                 Set(EntityKind.Loot, loot, LootState.Pocketed);
@@ -1012,6 +1041,7 @@ namespace WhileYouWereOut.Rules
             if (!CanCrack(loot)) return false;
             Set(EntityKind.SafeDoor, loot, 1);
             Crime(4);
+            if (Catalog.IsFakeId(House.Loot[loot].Id)) Surprise(House.Loot[loot].Id);
             Did?.Invoke($"crack {loot}");
             return true;
         }

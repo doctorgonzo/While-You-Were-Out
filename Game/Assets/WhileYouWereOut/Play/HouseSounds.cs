@@ -11,7 +11,9 @@ namespace WhileYouWereOut.Play
             EntityKind.Door => now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
             EntityKind.Window => "smash_glass",
             EntityKind.Camera => "smash_camera",
+            EntityKind.SafeDoor when Catalog.IsFakeId(job.House.Loot[info.Index].Id) => "fake_safe_glove_punch", // Issue 38
             EntityKind.SafeDoor => "vault_open",
+            EntityKind.Appliance when Appliance.IsCutout(job.KindOf(info.Index).Id) => "cutout_fall",
             EntityKind.Wall => "saw_through",
             EntityKind.Gear when job.House.Gears[info.Index].LooksLikeBreaker => now == 1 ? "power_off" : "power_on",
             EntityKind.Gear when job.House.Gears[info.Index].ByHand => "switch_flip",

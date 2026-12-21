@@ -1224,7 +1224,7 @@ namespace WhileYouWereOut.Play
             board.SetParent(leaf, false);
             board.localPosition = new Vector3(-0.48f, 0, 0); // the middle of where they're written, from the hinge
             var lines = new[] { 1.302f, 1.264f, 1.226f, 1.188f, 1.150f, 1.112f, 1.074f };
-            StreetSign.Write(board, hours, 0.0095f, 0.2f, 0.022f, new Color(0.1f, 0.1f, 0.1f), lines.Select(l => (Vector3.back, l + 0.013f)).ToArray());
+            StreetSign.Write(board, hours, 0.0095f, 0.2f, 0.022f, new Color(0.1f, 0.1f, 0.1f), lines.Select(l => (Vector3.forward, l + 0.013f)).ToArray()); // the street side of the door model is +Z (Issue 33)
         }
 
         /// <summary>Turns the card on the door over, when the shop opens or shuts.</summary>
@@ -1715,8 +1715,50 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
+        // How far over each cutout's gone, from 0 to 1. (Issue 38)
+        readonly Dictionary<Item, (Quaternion upright, float over)> _cutouts = new Dictionary<Item, (Quaternion, float)>();
+
+        /// <summary>Knocked over, a cutout goes flat on its back and stays there.</summary>
+        void ShowCutout(Item item, bool down)
+        {
+            if (!_cutouts.TryGetValue(item, out var was)) was = (item.Body.localRotation, down ? 1 : 0); // already down when it's first seen
+            float over = Mathf.MoveTowards(was.over, down ? 1 : 0, Time.deltaTime * 2.5f);
+            _cutouts[item] = (was.upright, over);
+            item.Body.localRotation = was.upright * Quaternion.Euler(-86 * over * over, 0, 0); // it speeds up as it goes
+        }
+
+        /// <summary>The fake safe's boxing glove shoots out through the door. (Issue 38)</summary>
+        public void Punch(int safe)
+        {
+            var body = _items[_ids.Id(EntityKind.Loot, safe)].Body;
+            if (body.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "fake_safe_glove") is { } glove) glove.gameObject.AddComponent<GlovePunch>();
+        }
+
+        sealed class GlovePunch : MonoBehaviour
+        {
+            Vector3 _home;
+            float _t;
+
+            void Start() => _home = transform.localPosition;
+
+            void Update()
+            {
+                _t += Time.deltaTime;
+                // Out 0.45 m in a tenth of a second, a moment there, then back slowly on its spring.
+                float out_ = _t < 0.1f ? _t / 0.1f : _t < 0.6f ? 1 : Mathf.Max(0, 1 - (_t - 0.6f) / 0.8f);
+                transform.localPosition = _home + Vector3.forward * 0.45f * out_;
+                if (_t > 1.4f) Destroy(this);
+            }
+        }
+
         void ShowAppliance(Item item)
         {
+            var placed = _ids.Appliances[item.Info.Index];
+            if (Appliance.IsCutout(placed.Id))
+            {
+                ShowCutout(item, (_now[_ids.Id(EntityKind.Appliance, item.Info.Index)].State & Appliance.On) != 0);
+                return;
+            }
             if (!item.Works) return;
             var thing = _ids.Appliances[item.Info.Index];
             var kind = Appliance.Of(thing.Id);

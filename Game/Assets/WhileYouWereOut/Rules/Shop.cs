@@ -42,7 +42,9 @@ namespace WhileYouWereOut.Rules
         static readonly Dictionary<string, int> Furniture = new Dictionary<string, int>
         {
             [Catalog.Vault] = 500, [Dogs.Bed] = 1000, [Dogs.House] = 1000, [Dogs.Sign] = 25, // the dog comes with the bed or the doghouse
-            [Catalog.OfficeSafe] = 400, ["checkout_counter"] = 250, ["store_counter"] = 250, ["fastfood_counter"] = 350, ["grocery_shelf_double"] = 150, ["grocery_shelf_wall"] = 90, ["grocery_endcap_sale"] = 60,
+            [Catalog.OfficeSafe] = 400,
+            ["cutout_owner"] = 60, ["cutout_cop"] = 60, ["cutout_big_guy"] = 60, ["cutout_dog"] = 50, // Issue 38
+            ["cardboard_tv"] = 40, ["cardboard_vcr"] = 25, ["cardboard_stereo"] = 35, ["cardboard_painting"] = 40, [Catalog.FakeSafe] = 300, [Catalog.FakeSafeMousetrap] = 300, ["checkout_counter"] = 250, ["store_counter"] = 250, ["fastfood_counter"] = 350, ["grocery_shelf_double"] = 150, ["grocery_shelf_wall"] = 90, ["grocery_endcap_sale"] = 60,
             ["produce_bin"] = 80, ["freezer_chest"] = 250, ["cooler_wall"] = 400, ["cigarette_rack"] = 120, ["snack_rack"] = 60, ["coffee_station"] = 120,
             ["flat_grill"] = 300, ["deep_fryer"] = 250, ["soda_fountain"] = 200, ["condiment_station"] = 60, ["booth_seat"] = 120, ["trash_station"] = 50, ["menu_board"] = 80,
             ["bank_teller_counter"] = 600, ["bank_vault"] = 2000, ["deposit_box_wall"] = 500, ["atm_machine"] = 800, ["velvet_rope_post"] = 30, ["jewelry_case"] = 300, ["watch_case"] = 350,

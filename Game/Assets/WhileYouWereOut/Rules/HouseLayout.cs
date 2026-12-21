@@ -188,7 +188,7 @@ namespace WhileYouWereOut.Rules
         public bool IsSafe => Catalog.IsSafe(Id);
 
         /// <summary>Too heavy for anybody to walk off with.</summary>
-        public bool StaysPut => Id == Catalog.OfficeSafe;
+        public bool StaysPut => Id == Catalog.OfficeSafe || Id == Catalog.FakeSafe || Id == Catalog.FakeSafeMousetrap; // a fake one's bolted down, so it can't go out as a real one
 
         public void Become(Catalog item)
         {

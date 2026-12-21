@@ -478,6 +478,94 @@ public sealed class RulesTests
         Assert.That(job.Over, Is.False, "nobody chokes on it");
     }
 
+    // Issue 38: bluffs and decoys
+
+    static (BreakIn job, int index) WithLootBeside(string id)
+    {
+        var house = OneRoom(dog: false);
+        var at = house.Start + new Vector3(1, 0, 0);
+        Catalog.Find(id).Place(house, at, 0);
+        house.Settle();
+        var job = new BreakIn(house) { StartHour = 2 };
+        for (float t = 0; t < 0.5f; t += 0.05f) job.MoveRobber(house.Start, 90, 0, 0, 0.05f);
+        return (job, house.Loot.FindIndex(l => l.Id == id));
+    }
+
+    [Test]
+    public void CardboardLooksRealTillItsPickedUp()
+    {
+        var (job, tv) = WithLootBeside("cardboard_tv");
+        Assert.That(job.House.Loot[tv].Name, Is.EqualTo("TV"), "it's a TV, as far as anybody can tell");
+        Assert.That(job.CanTake(tv));
+        Assert.That(job.TryTake(tv), "it can be grabbed");
+        Assert.That(job.IsFoundOut(tv) && !job.CanTake(tv), "and then it's known for cardboard");
+        Assert.That(job.StateOf(EntityKind.Loot, tv), Is.EqualTo(LootState.Loose), "it stays where it was");
+        Assert.That(job.StolenValue, Is.EqualTo(0));
+        Assert.That(Catalog.Find("cardboard_tv").Shown, Does.Contain("Cardboard"), "the owner knows what it is");
+    }
+
+    [Test]
+    public void AFakeSafePunchesAndThenGlittersOrSnaps()
+    {
+        foreach (var (id, mousetrap) in new[] { (Catalog.FakeSafe, false), (Catalog.FakeSafeMousetrap, true) })
+        {
+            var (job, safe) = WithLootBeside(id);
+            Assert.That(job.House.Loot[safe].IsSafe && job.House.Loot[safe].StaysPut, "it's a safe, and it's not going anywhere");
+            Assert.That(job.TryCrack(safe), id);
+            Assert.That(job.IsDown, "the glove got them");
+            Assert.That(job.IsSnapped, Is.EqualTo(mousetrap));
+            Assert.That(job.Glittered, Is.EqualTo(!mousetrap));
+            for (float t = 0; t < 3.5f; t += 0.05f) job.MoveRobber(job.States[0].Position, 90, 0, 0, 0.05f); // back up again
+            Assert.That(job.IsDown, Is.False);
+            Assert.That(job.CanSwing, Is.EqualTo(!mousetrap), "no tools with a mousetrap on your hand, for a bit");
+        }
+    }
+
+    [Test]
+    public void ACutoutCanBeKnockedOverButNotPutBack()
+    {
+        var kind = Appliance.Of("cutout_cop");
+        Assert.That(kind, Is.Not.Null);
+        Assert.That(kind.TurnOn, Is.Not.Null);
+        Assert.That(kind.TurnOff, Is.Null, "it stays down");
+        Assert.That(kind.Electric, Is.False);
+        Assert.That(Shop.PriceOf("cutout_cop"), Is.GreaterThan(0));
+        Assert.That(Catalog.Find("cutout_cop").IsLoot, Is.False);
+    }
+
+    [Test]
+    public void GasWithAWayOutStillComesButClearsQuickly() // issue 37
+    {
+        var house = OneRoom(dog: false);
+        var from = house.Rooms.First();
+        Func<(int, int, int, bool), bool> everywhere = _ => true; // as if every wall were open
+        Assert.That(Gas.Spread(house, from, 2, everywhere), Is.Not.Empty, "it still goes off");
+        Assert.That(Gas.Spread(house, from, Gas.LeakyGas + 1, everywhere), Is.Empty, "and it's blown out soon after");
+        Assert.That(Gas.Spread(house, from, Gas.LeakyGas + 1, everywhere, Gas.LeakySmoke), Is.Not.Empty, "smoke hangs about longer");
+        Func<(int, int, int, bool), bool> nowhere = _ => false;
+        Assert.That(Gas.Spread(house, from, Gas.Lasts - 1, nowhere), Is.Not.Empty, "shut in, it lasts");
+    }
+
+    [Test]
+    public void ASmokeMachineStaysPutWhenTheHouseIsCleanedUp() // issue 32
+    {
+        var house = OneRoom(dog: false);
+        var wall = house.Edges.First(e => e.IsWall && e.AlongX && e.Y == 0);
+        // Facing into the room from a wall along X: whichever side has floor.
+        var tile = new Tile(wall.X, house.Floors.Contains(new Tile(wall.X, wall.Z)) ? wall.Z : wall.Z - 1);
+        foreach (int turn in new[] { 0, 1, 2, 3 })
+        {
+            var trial = new Gear(GearKind.Smoke, tile, turn);
+            if (!HouseRules.TryGetEdgeBehind(house, trial.OnWall, trial.Yaw, EdgeKind.Wall, out _)) continue;
+            house.Gears.Add(trial);
+            break;
+        }
+        Assert.That(house.Gears, NUnit.Framework.Has.Count.EqualTo(1), "it found the wall");
+        var again = HouseFile.Read(HouseFile.Write(house));
+        HouseRules.Tidy(again);
+        Assert.That(again.Gears.Select(g => g.Kind), Is.EqualTo(new[] { GearKind.Smoke }), "it's still there after tidying");
+    }
+
     // Issue 26: food and drink
 
     [Test]

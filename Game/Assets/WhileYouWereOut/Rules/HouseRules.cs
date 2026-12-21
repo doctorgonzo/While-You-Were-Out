@@ -207,7 +207,7 @@ namespace WhileYouWereOut.Rules
             house.ElectricFloors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Trapdoors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Tripwires.RemoveAll(t => !floors.Contains(t.Tile) || climb.Contains(t.Tile));
-            house.Gears.RemoveAll(g => !OnAWall(house, g.Mount, g.Yaw));
+            house.Gears.RemoveAll(g => !OnAWall(house, g.OnWall, g.Yaw));
             house.Hangings.RemoveAll(h => !CanHang(house, h));
             var nodes = house.Nodes();
             house.Wires.RemoveAll(w => !nodes.TryGetValue(w.From, out var from) || !from.sends || !nodes.TryGetValue(w.To, out var to) || !to.listens || w.From.Equals(w.To));
