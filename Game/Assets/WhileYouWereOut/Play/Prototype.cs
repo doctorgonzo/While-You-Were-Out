@@ -1475,7 +1475,12 @@ namespace WhileYouWereOut.Play
                 if (!_paused) _first.Talk(Time.unscaledDeltaTime);
                 if (_first.At == FirstNight.Stage.Done && !_first.IsTalking) _first = null;
             }
-            else if (_tips != null && !_waitingEyes && !_paused) _tips.Talk(Time.unscaledDeltaTime);
+            else if (_tips != null && !_waitingEyes && !_paused)
+            {
+                _tips.Talk(Time.unscaledDeltaTime);
+                if (_atHome && !Builder && _robbing == null && !Tapes) _tips.AtHome(_home, Time.unscaledDeltaTime);
+                else _tips.LeftHome();
+            }
             KeepHouse();
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);

@@ -74,6 +74,31 @@ namespace WhileYouWereOut.Play
             if (job.OtherIn) Once("owner", "Somebody's home. Keep your head down, or go.");
         }
 
+        // Nudges: at home, he points out what you've got and aren't using. One at a time, each once. (0.8)
+
+        float _home;
+
+        public void AtHome(OnlineHouse home, float dt)
+        {
+            if (home == null || (_home += dt) < 4 || IsTalking) return;
+            var (purse, house) = (home.Purse, home.House);
+            int nice = NiceThings.Value(house);
+            if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
+                Once("nudge.tools", "You're robbing houses with your bare hands. The hardware store's got picks and crowbars.");
+            else if (purse.Cash >= 3000 && nice < purse.Cash / 2)
+                Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every day nobody robs you.");
+            else if (!house.Cameras.Any(c => c.Smashable))
+                Once("nudge.camera", "No camera? Then you'll never know who it was.");
+            else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)
+                Once("nudge.traps", "Nothing in there to stop anybody. Put a trap between the door and the good stuff.");
+            else if (!purse.HasDisguise && purse.Cash >= 500)
+                Once("nudge.mask", "Get yourself a disguise. Cameras can't tell anybody who you are.");
+            else if (purse.Cash < 200 && home.ShiftsLeft > 0)
+                Once("nudge.work", "Broke? There's a day job. It's honest, and it's boring, and it pays.");
+        }
+
+        public void LeftHome() => _home = 0;
+
         public bool IsTalking => _line != null || _toSay.Count > 0;
     }
 }
