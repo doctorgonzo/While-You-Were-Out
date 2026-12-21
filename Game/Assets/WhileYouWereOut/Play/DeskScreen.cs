@@ -32,6 +32,13 @@ namespace WhileYouWereOut.Play
 
         public bool Done { get; protected set; }
 
+        /// <summary>Esc: puts the pen down, or steps back.</summary>
+        public void Back()
+        {
+            if (Writing) StopWriting();
+            else Done = true;
+        }
+
         void OnDestroy() => StopWriting();
 
         /// <summary>One thing at a time with the server.</summary>

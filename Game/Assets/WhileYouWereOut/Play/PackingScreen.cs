@@ -10,10 +10,11 @@ namespace WhileYouWereOut.Play
     /// <summary>At the workbench: what comes along on the next job, and what stays here where it's safe.</summary>
     public sealed class PackingScreen : MonoBehaviour
     {
-        const float RowHeight = 42;
+        const float RowHeight = 42, Top = 218;
+        const int Shown = 9; // rows at once. The rest are a scroll away
 
-        /// <summary>Under the last tool, however many there are.</summary>
-        static float Below => 218 + Toolbelt.All.Length * RowHeight + 6;
+        /// <summary>Under the last row there's room for.</summary>
+        const float Below = Top + Shown * RowHeight + 6;
 
         OnlineHouse _home;
         Action _moved;
@@ -22,10 +23,11 @@ namespace WhileYouWereOut.Play
         int _pausedOn = -9;
 
         public bool Done { get; private set; }
+        public void Back() => Done = true;
 
-        // Tools, or snacks: only the kinds there are any of, a page at a time, as many to a page as there are tools. (Issue 26)
-        bool _onSnacks;
-        int _page;
+        // Tools, or snacks: only the kinds there are any of. (Issue 26)
+        bool _onSnacks, _dragging;
+        int _first; // the row at the top
 
         List<Tool> Rows
         {
@@ -33,14 +35,33 @@ namespace WhileYouWereOut.Play
             {
                 if (!_onSnacks) return new List<Tool>(Toolbelt.All);
                 var purse = _home.Purse;
-                var owned = Toolbelt.Snacks.Where(t => Toolbelt.Count(purse.Bench, t.Id) + Toolbelt.Count(purse.Belt, t.Id) > 0).ToList();
-                int pages = Math.Max(1, (owned.Count + Toolbelt.All.Length - 1) / Toolbelt.All.Length);
-                _page %= pages;
-                return owned.Skip(_page * Toolbelt.All.Length).Take(Toolbelt.All.Length).ToList();
+                return Toolbelt.Snacks.Where(t => Toolbelt.Count(purse.Bench, t.Id) + Toolbelt.Count(purse.Belt, t.Id) > 0).ToList();
             }
         }
 
-        int OwnedSnacks => Toolbelt.Snacks.Count(t => Toolbelt.Count(_home.Purse.Bench, t.Id) + Toolbelt.Count(_home.Purse.Belt, t.Id) > 0);
+        void Show(bool snacks) => (_onSnacks, _first) = (snacks, 0);
+
+        static Rect Track => new Rect(Left + 610, Top, 10, Shown * RowHeight - 8);
+
+        /// <summary>The part of the bar that slides, for this many rows.</summary>
+        Rect Thumb(int rows)
+        {
+            float tall = Track.height * Shown / rows;
+            return new Rect(Track.x, Track.y + (Track.height - tall) * _first / (rows - Shown), Track.width, tall);
+        }
+
+        /// <summary>The wheel, or dragging the bar. True while the bar has the pointer.</summary>
+        bool Scroll()
+        {
+            int rows = Rows.Count, most = Math.Max(0, rows - Shown);
+            _first = Mathf.Clamp(_first - Keys.Scroll, 0, most);
+            if (most == 0 || !Keys.ClickHeld) _dragging = false;
+            else if (Keys.Click && new Rect(Track.x - 6, Track.y, Track.width + 12, Track.height).Contains(Gui.Pointer)) _dragging = true;
+            if (!_dragging) return false;
+            float tall = Thumb(rows).height;
+            _first = Mathf.Clamp(Mathf.RoundToInt((Gui.Pointer.y - Track.y - tall / 2) / (Track.height - tall) * most), 0, most);
+            return true;
+        }
 
         public static PackingScreen Open(OnlineHouse home, Action moved)
         {
@@ -54,14 +75,13 @@ namespace WhileYouWereOut.Play
         IEnumerable<(Rect area, string label, bool works, Action press)> Buttons()
         {
             var purse = _home.Purse;
-            yield return (new Rect(Left - 20, 172, 90, 30), "Tools", _onSnacks, () => _onSnacks = false);
-            yield return (new Rect(Left + 76, 172, 90, 30), "Snacks", !_onSnacks, () => (_onSnacks, _page) = (true, 0));
-            if (_onSnacks && OwnedSnacks > Toolbelt.All.Length) yield return (new Rect(Left + 520, Below + 12, 80, 28), "More", true, () => _page++);
+            yield return (new Rect(Left - 20, 172, 90, 30), "Tools", _onSnacks, () => Show(false));
+            yield return (new Rect(Left + 76, 172, 90, 30), "Snacks", !_onSnacks, () => Show(true));
             var rows = Rows;
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < Shown && _first + i < rows.Count; i++)
             {
-                var tool = rows[i];
-                float y = 218 + i * RowHeight;
+                var tool = rows[_first + i];
+                float y = Top + i * RowHeight;
                 bool fits = tool.IsSnack ? Toolbelt.SnacksIn(purse.Belt) < Toolbelt.Pocket : Toolbelt.RoomTaken(purse.Belt) + tool.Room <= Toolbelt.Room;
                 yield return (new Rect(Left + 392, y, 40, 34), "<", !_busy && Toolbelt.Count(purse.Belt, tool.Id) > 0, () => Move(tool, false));
                 yield return (new Rect(Left + 438, y, 40, 34), ">", !_busy && fits && Toolbelt.Count(purse.Bench, tool.Id) > 0, () => Move(tool, true));
@@ -98,6 +118,7 @@ namespace WhileYouWereOut.Play
                 _pausedOn = Time.frameCount;
                 return;
             }
+            if (Scroll()) return;
             if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in Buttons())
             {
@@ -117,19 +138,24 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(x - 30, 90, 660, Below + 100 - 90), new Color(0.05f, 0.055f, 0.08f, 0.9f));
             Gui.Text(new Rect(0, 106, w, 34), "Pack for a job", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, 140, w, 24), _trouble ?? "If you die, the homeowner keeps what's on your belt", 15, _trouble != null ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(x + 300, 176, 90, 24), "Bench", 15, Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(x + 323, 176, 90, 24), "Bench", 15, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(x + 480, 176, 120, 24), "Belt", 15, Gui.Dim, TextAnchor.MiddleCenter);
             var rows = Rows;
             if (_onSnacks && rows.Count == 0) Gui.Text(new Rect(x, 260, 600, 30), "Shops with food sell it over the counter", 17, Gui.Dim, TextAnchor.MiddleCenter);
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < Shown && _first + i < rows.Count; i++)
             {
-                var tool = rows[i];
-                float y = 218 + i * RowHeight;
+                var tool = rows[_first + i];
+                float y = Top + i * RowHeight;
                 ToolPictures.Draw(new Rect(x - 24, y - 2, 38, 38), tool.Id);
                 Gui.Text(new Rect(x + 22, y - 6, 290, 24), tool.Name, 20, Gui.Ink, TextAnchor.MiddleLeft, true);
-                Gui.Text(new Rect(x + 22, y + 17, 310, 24), tool.Blurb, 13, Gui.Dim);
-                Gui.Text(new Rect(x + 320, y, 50, 34), Toolbelt.Count(purse.Bench, tool.Id).ToString(), 22, Gui.Ink, TextAnchor.MiddleCenter);
+                Gui.Text(new Rect(x + 22, y + 17, 326, 24), tool.Blurb, 13, Gui.Dim);
+                Gui.Text(new Rect(x + 343, y, 50, 34), Toolbelt.Count(purse.Bench, tool.Id).ToString(), 22, Gui.Ink, TextAnchor.MiddleCenter);
                 Gui.Text(new Rect(x + 480, y, 120, 34), Toolbelt.Count(purse.Belt, tool.Id).ToString(), 22, Gui.Accent, TextAnchor.MiddleCenter, true);
+            }
+            if (rows.Count > Shown)
+            {
+                Gui.Fill(Track, new Color(1, 1, 1, 0.08f));
+                Gui.Fill(Thumb(rows.Count), _dragging || Track.Contains(Gui.Pointer) ? Gui.Accent : new Color(1, 1, 1, 0.35f));
             }
 
             // Room on the belt, with everything taking as many places as it's big. The snack pocket's four of anything.

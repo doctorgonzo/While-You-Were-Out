@@ -134,8 +134,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void HangUp()
+        public void HangUp()
         {
+            if (Done) return;
             if (_answered) Mumble(6, 6);
             Sounds.PlayFlat("phone_hangup", _answered ? 0.9f : 0);
             Done = true;

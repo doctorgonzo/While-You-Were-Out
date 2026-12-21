@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
         bool _busy, _bad;
 
         public bool Done { get; private set; }
+        public void Back() => Done = true;
 
         public static StoreCounter Open(OnlineHouse home, Business shop, int lot)
         {

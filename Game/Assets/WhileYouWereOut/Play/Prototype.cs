@@ -1384,6 +1384,22 @@ namespace WhileYouWereOut.Play
             if (!_police && BreakIn.PoliceAt - BreakIn.Time < Police.SirensFor) _police = PoliceCar.Send(BreakIn, View.transform);
         }
 
+        /// <summary>Esc puts away whatever's open before it pauses. False if there's nothing to.</summary>
+        bool CloseWhatsOpen()
+        {
+            if (_waitingEyes) return false;
+            if (Builder) return Builder.Back();
+            if (Tapes) return Tapes.Back();
+            if (Lookout) Lookout.Back();
+            else if (Walker) return Walker.Back();
+            else if (_call) _call.HangUp();
+            else if (_desk) return _desk.PutAway();
+            else if (_close) _close.Back();
+            else if (_counter) _counter.Back();
+            else return false;
+            return true;
+        }
+
         void SetPaused(bool paused)
         {
             (_paused, _sure) = (paused, false);
@@ -1525,6 +1541,7 @@ namespace WhileYouWereOut.Play
             {
                 if (_admin?.Open == true) _admin.Leave();
                 else if (_wall) _wall.Leave();
+                else if (!_paused && CloseWhatsOpen()) Sounds.PlayFlat("ui_back");
                 else
                 {
                     Sounds.PlayFlat(_paused ? "ui_back" : "ui_click");

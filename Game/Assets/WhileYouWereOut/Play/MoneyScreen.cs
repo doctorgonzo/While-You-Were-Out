@@ -54,6 +54,13 @@ namespace WhileYouWereOut.Play
 
         public bool Done { get; private set; }
 
+        /// <summary>Esc. False in the middle of a shift: walking out costs the pay, so that takes its own button.</summary>
+        public bool PutAway()
+        {
+            if (_tasks != null) return false;
+            return Done = true;
+        }
+
         string _back;
 
         public static MoneyScreen Open(OnlineHouse home, string back = "Back to building")

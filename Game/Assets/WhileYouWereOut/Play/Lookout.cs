@@ -30,6 +30,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Back to the room.</summary>
         public bool Done { get; private set; }
+        public void Back() => Done = true;
 
         /// <summary>For tests to press keys with.</summary>
         public Key? Pressed;

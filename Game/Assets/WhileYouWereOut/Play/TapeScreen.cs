@@ -51,6 +51,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Done watching what the server recorded. There's no going again on that one.</summary>
         public bool WantsOut { get; private set; }
+
+        /// <summary>Esc. False if it can't just be put away: while it's saving, or when what's next is up to you.</summary>
+        public bool Back() => _cameHome && !Saving && !_recording && (WantsOut = true);
         public int Selected => _tape;
         public IReadOnlyList<Tape> Tapes => _tapes;
 

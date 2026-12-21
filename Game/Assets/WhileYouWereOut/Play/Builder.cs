@@ -544,6 +544,16 @@ namespace WhileYouWereOut.Play
 
         string _naming;
 
+        /// <summary>Esc: closes whatever's open over the house. False if nothing is.</summary>
+        public bool Back()
+        {
+            if (_money) return _money.PutAway();
+            if (_naming != null) StopNaming();
+            else if (_menu) _menu = false;
+            else return false;
+            return true;
+        }
+
         void StartNaming()
         {
             if (_naming == null) Keys.Typed += TypeName;

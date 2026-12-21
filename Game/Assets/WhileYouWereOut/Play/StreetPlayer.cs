@@ -83,6 +83,18 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Something on screen needs the pointer.</summary>
         public bool HasScreen => Call || Packing || Desk || CrewUp || Watching;
+
+        /// <summary>Esc: closes whatever's open. False if nothing is, or it won't.</summary>
+        public bool Back()
+        {
+            if (Call) Call.HangUp();
+            else if (Desk) return Desk.PutAway();
+            else if (CrewUp) CrewUp.Back();
+            else if (Packing) Packing.Back();
+            else return false;
+            return true;
+        }
+
         public bool AtStorage => InUnit || _street.Storage.Contains(Feet);
 
         /// <summary>What you're looking at in storage, and what it's worth. Null if it's nothing.</summary>
