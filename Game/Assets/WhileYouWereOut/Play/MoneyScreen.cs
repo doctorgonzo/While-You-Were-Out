@@ -223,8 +223,9 @@ namespace WhileYouWereOut.Play
                 // Twenty of them won't fit, so it's one at a time.
                 var kind = Business.ToOpen[_kind];
                 int kinds = Business.ToOpen.Count;
-                Add(x + 950, OpenRow, 36, "<", () => _kind = (_kind + kinds - 1) % kinds);
-                Add(x + 990, OpenRow, 36, ">", () => _kind = (_kind + 1) % kinds);
+                // On the line under the name, so they never sit on it. (Issue 12)
+                Add(x + 950, OpenRow + PayBelow, 36, "<", () => _kind = (_kind + kinds - 1) % kinds);
+                Add(x + 990, OpenRow + PayBelow, 36, ">", () => _kind = (_kind + 1) % kinds);
                 Add(x + 1030, OpenRow, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
             }
         }
@@ -297,7 +298,8 @@ namespace WhileYouWereOut.Play
         }
 
         const int ShopsShown = 2;
-        const float ShopRow = 556, ShopApart = 27;
+        // Each one for sale is two lines, its name and then what it pays, with the price beside the name. (Issue 12)
+        const float ShopRow = 552, ShopApart = 44, PayBelow = 20, NameWidth = 225;
         float OpenRow => ShopRow + ShopApart * (_home.MyShop >= 0 ? 1 : Mathf.Min(ShopsShown, _home.ShopsForSale.Length)) + 6;
 
         /// <summary>The shop you bought and the one you opened, or the ones you could.</summary>
@@ -311,11 +313,17 @@ namespace WhileYouWereOut.Play
             else for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
             {
                 var shop = Business.On(_home.ShopsForSale[i]);
-                Row(ShopRow + i * ShopApart, $"Buy {shop.Name}, ${shop.PerDay:n0} a day", Gui.Ink);
+                ForSale(ShopRow + i * ShopApart, "Buy " + shop.Name, shop.PerDay);
             }
             if (_home.Opened >= 0 && _home.OpenedIsOpen) Mine(OpenRow, _home.OpenedKind, _home.OpenedTakings);
             else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at {Neighborhood.AddressOfLot(_home.Opened)}", Gui.Ink);
-            else Row(OpenRow, $"Build a {Business.ToOpen[_kind].Name}, ${Business.ToOpen[_kind].PerDay:n0} a day  ({_kind + 1} of {Business.ToOpen.Count})", Gui.Ink);
+            else ForSale(OpenRow, "Build a " + Business.ToOpen[_kind].Name, Business.ToOpen[_kind].PerDay);
+
+            void ForSale(float y, string what, int perDay)
+            {
+                Gui.Text(new Rect(x, y, NameWidth, 24), what, 15, Gui.Ink, TextAnchor.MiddleLeft);
+                Gui.Text(new Rect(x, y + PayBelow, 145, 26), $"${perDay:n0} a day", 13, Gui.Dim, TextAnchor.MiddleLeft);
+            }
         }
 
         void DrawWork(float w)
