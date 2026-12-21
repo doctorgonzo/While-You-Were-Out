@@ -67,6 +67,53 @@ namespace WhileYouWereOut.Rules
             (_otherDownUntil, _otherBreath, _otherLoud, _otherCrushed) = (0, 0, 0, false);
         }
 
+        // Crews: helping somebody up off the floor
+
+        public const float HelpTakes = 3, HelpReach = 1.6f;
+
+        /// <summary>Whether they could be helping this one up: a crewmate, down on the floor, and right there.</summary>
+        public bool CanHelp(int robber)
+        {
+            if (Over || IsDown || robber == Acting || robber < 0 || robber >= Robbers.Count || Me.Crew == 0) return false;
+            var them = Robbers[robber];
+            return !them.Left && them.Outcome == Outcome.InProgress && them.Crew == Me.Crew && them.DownUntil > Time &&
+                Vector3.Distance(States[Me.Id].Position, States[them.Id].Position) < HelpReach;
+        }
+
+        /// <summary>They've started holding the key over a crewmate.</summary>
+        public bool StartHelping(int robber)
+        {
+            if (!CanHelp(robber)) return false;
+            (Me.Helping, Me.HelpingSince) = (robber, Time);
+            return true;
+        }
+
+        /// <summary>They held it long enough, and the crewmate's up.</summary>
+        public bool TryHelpUp(int robber)
+        {
+            if (Me.Helping != robber || !CanHelp(robber) || Time - Me.HelpingSince < HelpTakes - 0.3f) return false;
+            Robbers[robber].DownUntil = Time;
+            States[Robbers[robber].Id].State &= ~(int)RobberFlags.Down;
+            Me.Helping = -1;
+            Write("A crewmate helped them up");
+            return true;
+        }
+
+        /// <summary>How much of the usual time the police take when the owner gets out of a house with a crew in it and calls them. (Crews)</summary>
+        public const float RanAndCalled = 0.5f;
+
+        /// <summary>
+        /// The owner came home to a crew, didn't take them on, and got out to call the police: they come a lot faster. Only a server
+        /// keeping the time does this; games are told. (Crews)
+        /// </summary>
+        public void OtherRan()
+        {
+            if (Over || !OtherIn || Crowd < 2 || PoliceTake is not float take) return;
+            float at = Time + take * RanAndCalled / Noise(Crowd);
+            if (at < PoliceAt) (PoliceAt, _radioed) = (at, true);
+            Write("The owner ran out and called the police");
+        }
+
         public void OtherLeaves()
         {
             States[OtherId] = Gone;
@@ -155,6 +202,9 @@ namespace WhileYouWereOut.Rules
         public float Struggle => Grabbed ? Math.Clamp((Time - _grabbedAt) / Math.Max(HoldLeast, _shovedAt + ShoveRest - _grabbedAt), 0, 1) : 0;
 
         /// <summary>How many burglars are in there. More than one, and the owner's not taking them on. (Step 3.3)</summary>
+        /// <summary>A dog bit somebody, or somebody got shoved over. The police dig harder after that. (Crews)</summary>
+        public bool SomebodyGotHurt => _shovedAt > -90 || Robbers.Any(r => r.TimesBitten > 0);
+
         public int Crowd => Robbers.Count(r => !r.Left && r.Outcome == Outcome.InProgress);
 
         public bool TryShove()

@@ -57,6 +57,11 @@ public sealed class Walkers(Accounts accounts)
     public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
 
+    // Filled in by Crews: everybody else in their crew, and an invite waiting for them.
+    public Func<long, IReadOnlyList<long>> MatesOf = _ => [];
+    public Func<long, (string from, string? crew, int seconds)?> InviteFor = _ => null;
+    public Func<long, string?> NameOf = _ => null;
+
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
@@ -68,6 +73,12 @@ public sealed class Walkers(Accounts accounts)
         Math.Min(Vector2.Distance(at.At, Road.Lot(lot).at), Vector2.Distance(at.VanAt, Road.Lot(lot).at)) < meters;
 
     public int CountOut => _people.Values.Count(p => p.Out);
+
+    /// <summary>The number other games know them by, or 0 if they aren't out there.</summary>
+    public int KeyOf(long account) => _people.TryGetValue(account, out var p) ? p.Key : 0;
+
+    /// <summary>Who a game means by a number /street/here gave it.</summary>
+    public long? WhoHasKey(int key) => key == 0 ? null : _people.FirstOrDefault(p => p.Value.Key == key) is { Value: not null } found ? found.Key : null;
 
     public void Map(WebApplication app) => app.MapPost("/street/here", Here);
 
@@ -112,6 +123,7 @@ public sealed class Walkers(Accounts accounts)
             if (isNew || now > me.NextLine) me.NextLine = now.AddSeconds(5);
         }
 
+        var mates = MatesOf(who.Id);
         var here = HomeLot(who.Id) is { } home ? Road.Lot(home).at : me.At!.How == OnFoot ? me.At.At : me.At.VanAt;
         var near = new List<(float away, long id, Person person, Spot at, bool quiet)>();
         foreach (var (id, person) in _people)
@@ -131,7 +143,7 @@ public sealed class Walkers(Accounts accounts)
         {
             others.Add(new
             {
-                key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+                key = person.Key, name = mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mate = mates.Contains(id), how = quiet ? Indoors : at.How, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
                 outfit = Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
                 van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
@@ -142,7 +154,12 @@ public sealed class Walkers(Accounts accounts)
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
             .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit }).ToArray() }).ToList();
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police });
+        // Crewmates wherever they are, near or not, for the compass and the map.
+        var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } at
+            ? new { key = p.Key, name = NameOf(id), how = now - p.Heard > GoneAfter ? Indoors : at.How, x = Cm(at.X), z = Cm(at.Z), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id) }
+            : new { key = 0, name = NameOf(id), how = (string?)null, x = 0f, z = 0f, vanX = 0f, vanZ = 0f, home = HomeLot(id) }).ToList();
+        object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds } : null;
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, invite });
     }
 
     /// <summary>

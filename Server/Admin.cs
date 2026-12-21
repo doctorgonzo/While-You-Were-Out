@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -17,6 +17,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
     {
         app.MapGet("/admin", Page);
         app.MapGet("/admin/accounts", List);
+        app.MapGet("/admin/metrics", (HttpContext context, int? days) => Allowed(context) ? Results.Ok(metrics.Summary(Math.Clamp(days ?? 7, 1, 365))) : Results.NotFound());
         app.MapPost("/admin/premium", Premium);
         app.MapPost("/admin/itch", TakeBackItch);
         app.MapPost("/admin/ban", Ban);

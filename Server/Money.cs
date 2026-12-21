@@ -135,7 +135,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public object Show(long who, Wallet w, string news = "") => new
     {
         nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
+        w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), crewVan = CrewHaulIn(who), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;
@@ -232,6 +232,9 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 case "unload":
                     if (!IsVanAtStorage(who.Id)) return Results.BadRequest("The van has to be at the storage lot.");
                     purse.Unload();
+                    Save(who.Id, w); // the cuts below load their own wallets, this one included
+                    SplitCrewHaul(who.Id);
+                    w = Load(who.Id);
                     break;
                 case "sell":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You sell things by phone: the one in your storage unit, or one on your own wall.");
@@ -410,6 +413,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
+    /// <summary>A caught crewmate talked, and the police traced the van to them: a bounty of their own, though they never got caught. (Crews)</summary>
+    public void Traced(long member, int bounty)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(member);
+            w.Bounty = Math.Min(Shop.MostBounty, w.Bounty + bounty);
+            w.Tell($"A crewmate got caught and talked. The police traced the van to you, and there's a ${w.Bounty:n0} bounty on you now.");
+            Save(member, w);
+        }
+    }
+
     /// <summary>
     /// The houses this account can't rob for now, because they died in there: ours for a while, somebody's own house until tomorrow.
     /// Cleaning a place out doesn't close it any more. It's empty till it's restocked, for everybody. (Issue 34)
@@ -457,6 +472,80 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 w.Tell($"They've only just moved in, so some of it was insured and it all went back: {string.Join(", ", insured.Select(l => l.InVault ? $"${l.Value:n0} in cash" : "the " + l.Name.ToLowerInvariant()))}.");
             Save(robber, w);
         }
+    }
+
+    // Crews: everything a crew gets away with rides in the leader's van, and gets fenced and split evenly when they unload it.
+    // Nobody keeps anything from a crew job. Only whoever was in the crew when the job started gets a cut. (docs/plan-crews.md)
+
+    bool _crewHaulReady;
+
+    void CrewHaulTable()
+    {
+        if (_crewHaulReady) return;
+        database.Run("CREATE TABLE IF NOT EXISTS crew_haul (id INTEGER PRIMARY KEY, leader INTEGER NOT NULL, what TEXT NOT NULL, worth INTEGER NOT NULL, shares TEXT NOT NULL)", c => c.ExecuteNonQuery());
+        _crewHaulReady = true;
+    }
+
+    public void GainForCrew(long robber, long leader, IReadOnlyList<long> shares, IReadOnlyList<LootDef> stolen, IReadOnlyList<LootDef> insured)
+    {
+        if (stolen.Count + insured.Count == 0) return;
+        lock (database.Changing)
+        {
+            CrewHaulTable();
+            foreach (var item in stolen)
+                database.Run("INSERT INTO crew_haul (leader, what, worth, shares) VALUES ($leader, $what, $worth, $shares)", c => c.ExecuteNonQuery(),
+                    ("$leader", leader), ("$what", item.Name), ("$worth", item.InVault ? item.Value : Shop.WorthOf(item.Id)), ("$shares", string.Join(",", shares)));
+            var w = Load(robber);
+            if (stolen.Count > 0) w.Tell(robber == leader ? "The crew's haul is in your van. Unload it at storage, and it gets fenced and split evenly."
+                : "What you took is in the crew van. It gets fenced and split evenly when it's unloaded at storage.");
+            if (insured.Count > 0) w.Tell($"They've only just moved in, so some of it was insured and went back: {string.Join(", ", insured.Select(l => l.InVault ? $"${l.Value:n0} in cash" : "the " + l.Name.ToLowerInvariant()))}.");
+            Save(robber, w);
+        }
+    }
+
+    /// <summary>How many things of the crew's are in their van.</summary>
+    public int CrewHaulIn(long leader)
+    {
+        lock (database.Changing)
+        {
+            CrewHaulTable();
+            return database.Run("SELECT COUNT(*) FROM crew_haul WHERE leader = $leader", c => (int)(long)c.ExecuteScalar()!, ("$leader", leader));
+        }
+    }
+
+    /// <summary>Fences everything of the crew's in their van and pays out the cuts. Called with the lock held. Returns what it came to.</summary>
+    int SplitCrewHaul(long leader)
+    {
+        CrewHaulTable();
+        var rows = database.Run("SELECT worth, shares FROM crew_haul WHERE leader = $leader", c =>
+        {
+            var list = new List<(int worth, long[] shares)>();
+            using var row = c.ExecuteReader();
+            while (row.Read()) list.Add(((int)row.GetInt64(0), row.GetString(1).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray()));
+            return list;
+        }, ("$leader", leader));
+        if (rows.Count == 0) return 0;
+        database.Run("DELETE FROM crew_haul WHERE leader = $leader", c => c.ExecuteNonQuery(), ("$leader", leader));
+        // Each job's take is split among whoever was in on that job. What doesn't divide goes to the leader, who drove it home.
+        var cuts = new Dictionary<long, int>();
+        foreach (var group in rows.GroupBy(r => string.Join(",", r.shares)))
+        {
+            long[] shares = group.First().shares;
+            int total = group.Sum(r => r.worth), each = total / shares.Length;
+            foreach (long m in shares) cuts[m] = cuts.GetValueOrDefault(m) + each;
+            cuts[leader] = cuts.GetValueOrDefault(leader) + total - each * shares.Length;
+        }
+        foreach (var (member, cut) in cuts)
+        {
+            if (cut <= 0) continue;
+            var w = Load(member);
+            w.Purse.Earn(cut);
+            w.Tell($"The crew's haul was fenced. Your cut: ${cut:n0}.");
+            Save(member, w);
+        }
+        int all = rows.Sum(r => r.worth);
+        Terminal.Say("CASH", $"{accounts.Logged(leader)} unloaded the crew van: ${all:n0} fenced and split {cuts.Count} ways");
+        return all;
     }
 
     /// <summary>They stole their own things back. The bonus is only for the first time they rob a house that day.</summary>

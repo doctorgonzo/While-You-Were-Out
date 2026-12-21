@@ -104,10 +104,18 @@ namespace WhileYouWereOut.Rules
         {
             int slot = Enumerable.Range(1, MostRobbers - 1).First(k => Robbers.All(r => r.Id != Id(EntityKind.Robber, k)));
             var robber = new Robber { Id = Id(EntityKind.Robber, slot), Time = Time };
+            int before = Crowd;
             Robbers.Add(robber);
             States[robber.Id] = new EntityState { Position = at, Yaw = yaw };
+            // The police are on their way already, and somebody else's racket gets them here sooner.
+            if (PoliceTake != null && AlarmAt >= 0 && PoliceAt < float.MaxValue && PoliceAt > Time) PoliceAt = Time + (PoliceAt - Time) * Noise(before) / Noise(Crowd);
             return Robbers.Count - 1;
         }
+
+        /// <summary>The police come 15% faster for each burglar inside past the first: more people, more noise. Four get about two-thirds of the time.</summary>
+        public const float NoisierEach = 0.15f;
+
+        public static float Noise(int crowd) => 1 + NoisierEach * Math.Max(0, crowd - 1);
 
         /// <summary>For a game that's come in partway through: the house's clock as it stands.</summary>
         public void SyncClock(float time) => Time = Me.Time = time;
@@ -571,7 +579,7 @@ namespace WhileYouWereOut.Rules
         void Trip()
         {
             if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed) return;
-            (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take + _policeLate));
+            (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take / Noise(Crowd) + _policeLate));
         }
 
         /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>
@@ -1196,6 +1204,20 @@ namespace WhileYouWereOut.Rules
         public void Abandon()
         {
             if (!Over) Die("Gave up", JustLeft);
+        }
+
+        /// <summary>
+        /// Their game went quiet in the middle of a crew job, and never came back: everything they had on them drops where they
+        /// stood, for the rest of the crew to pick up, and they're out. (Crews)
+        /// </summary>
+        public void Bail()
+        {
+            if (Over) return;
+            var there = States[Me.Id].Position;
+            if (Held >= 0) Spill(Held, Vector3.Zero, there);
+            Held = -1;
+            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) == LootState.Pocketed).ToList()) Spill(loot, new Vector3(0.3f, 0, 0.3f), there);
+            Abandon();
         }
 
         // What a server says happened, when that isn't what the game thought.

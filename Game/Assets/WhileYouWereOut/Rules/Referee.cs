@@ -126,11 +126,34 @@ namespace WhileYouWereOut.Rules
                     _toldWearing[slot] = wears;
                     reply.Append("wears ").Append(slot).Append(' ').Append(wears).Append('\n');
                 }
+                // Crewmates are told apart from rivals, once. (Crews)
+                int crew = Job.Robbers[r].Crew;
+                if (crew != 0 && crew == Job.Robbers[_robber].Crew && _toldMates.Add(slot)) reply.Append("mate ").Append(slot).Append('\n');
                 if (_toldRivals.TryGetValue(slot, out var was) && Same(was, now)) continue;
                 _toldRivals[slot] = now;
                 reply.Append("rival ").Append(slot).Append(' ').Append(StateText.Write(now)).Append('\n');
             }
         }
+
+        /// <summary>Somebody else in there, by the number TellRivals gave them, as a place in Robbers.</summary>
+        int? RivalAt(int slot)
+        {
+            int counted = 0;
+            for (int r = 0; r < Job.Robbers.Count; r++)
+                if (r != _robber && ++counted == slot) return r;
+            return null;
+        }
+
+        /// <summary>A crewmate got them up before their time. Their game hears it once. (Crews)</summary>
+        void TellUp(StringBuilder reply)
+        {
+            float until = Job.Robbers[_robber].DownUntil;
+            if (until < _downWas && !Job.IsDown) reply.Append("up\n");
+            _downWas = until;
+        }
+
+        float _downWas;
+        readonly HashSet<int> _toldMates = new HashSet<int>();
 
         /// <summary>The house as the burglar's game should get it: everything but what's in the safes.</summary>
         public string HouseForBurglar()
@@ -150,6 +173,7 @@ namespace WhileYouWereOut.Rules
             bool others = Job.Robbers.Count > 1;
             if (others)
             {
+                TellUp(reply);
                 TellRivals(reply, true);
                 _seen = (EntityState[])Job.States.Clone();
             }
@@ -227,6 +251,9 @@ namespace WhileYouWereOut.Rules
             int index = words.Length == 2 ? int.Parse(words[1]) : 0;
             switch (words[0])
             {
+                // A crewmate on the floor, by the number this game knows them by. (Crews)
+                case "helping": return RivalAt(index) is int down && Job.StartHelping(down);
+                case "help": return RivalAt(index) is int up && Job.TryHelpUp(up);
                 case "door": return CanTouch(EntityKind.Door, index) && Job.TryUseDoor(index);
                 case "window": return CanTouch(EntityKind.Window, index) && Job.TrySmashWindow(index);
                 case "camera": return CanTouch(EntityKind.Camera, index) && Job.TrySmashCamera(index);

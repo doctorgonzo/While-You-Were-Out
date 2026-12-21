@@ -1,5 +1,6 @@
 using WhileYouWereOut.Rules;
 using WhileYouWereOut.Server;
+using Crews = WhileYouWereOut.Server.Crews; // not the utility crews in Rules
 
 // The download has settings.json beside the program, and keeps everything in that folder. Run from its source, the
 // server keeps its secrets outside the repository, because the repository is public. See README.md in this folder.
@@ -73,6 +74,7 @@ builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Hideouts>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
+builder.Services.AddSingleton<Crews>().AddSingleton<Metrics>();
 builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Scenes>();
@@ -110,6 +112,24 @@ app.Services.GetRequiredService<Casings>().Map(app);
 app.Services.GetRequiredService<Cards>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
+app.Services.GetRequiredService<Crews>().Map(app);
+{
+    // Crews and the street know about each other through these, so neither needs the other to be made first.
+    var crews = app.Services.GetRequiredService<Crews>();
+    var street = app.Services.GetRequiredService<Walkers>();
+    var cash = app.Services.GetRequiredService<Money>();
+    var people = app.Services.GetRequiredService<Accounts>();
+    street.MatesOf = crews.MatesOf;
+    street.InviteFor = crews.InviteFor;
+    street.NameOf = people.NameOf;
+    crews.IsOnJob = members => members.Any(m => cash.IsOnJob(m));
+    app.Services.GetRequiredService<Robberies>().AreCrewmates = crews.Together;
+    app.Services.GetRequiredService<Robberies>().CrewOf = crews.MatesOf;
+    app.Services.GetRequiredService<Robberies>().LeaderOf = account => crews.Of(account)?.Leader;
+    crews.Metrics = app.Services.GetRequiredService<Robberies>().Metrics = app.Services.GetRequiredService<Metrics>();
+    app.Services.GetRequiredService<Robberies>().CrewName = account => crews.Of(account)?.Name;
+    app.Services.GetRequiredService<Robberies>().CrewNumber = account => (int)(crews.Of(account)?.Id ?? 0);
+}
 app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Shops>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);

@@ -79,6 +79,7 @@
 - **Server restart:** crews are saved and come back. A job in progress is voided: the loot goes back in the house, and nobody gains or loses anything.
 - **One big release:** everything in this plan ships together.
 - **Testing:** four clients in the editor (Multiplayer Play Mode) through a written checklist, server tests for every edge case (invites, kicks, bails, disconnects, the leader leash, the split), and a playtest with friends on Discord before it goes public.
+- **Casing is pooled across the crew:** every crewmate's photos of the house count together, each thing once, up to the usual 60 seconds. One can finish what another started, and the whole crew gets the bonus. Everyone whose photos counted has their casing of that house used up.
 - **Metrics:** crews formed and their sizes, crew vs. solo pay per person per hour, bails and leash kills, and where invites come from (walk-up, board, or Discord).
 
 ## Talking
@@ -114,6 +115,21 @@
   8. Taunt (a slow clap)
 
 The quick-chat lines need a voice set per character voice. The emotes need animations on the robber rig. Both go in the next art/sound brief.
+
+## Build order (started 2026-12-21)
+
+Everything ships together as one release, but it's built in this order, and each stage is tested before the next.
+
+1. **Done: the crew core on the server** (`Server/Crews.cs`, `Tests/CrewTests.cs`). Walk-up invites by street key, one out at a time, lasting 60 seconds. Saying yes starts the crew, with the inviter leading. Joining by a 6-letter code (the Discord invite, see below). Up to 4. Leave, kick (leader only, never mid-job), name, and color (0 to 7). The leader leaving hands it to whoever joined next, and a crew of one breaks up. Nobody joins while on a job or with a loaded van. Saved across restarts, and anyone who stops playing drops out after 2 minutes. `/street/here` now sends `crew` (every crewmate's position, near or not), `invite`, and `mate` plus a name on crewmates in `others`.
+2. **The two-player test.** Two real clients, one house. Still owed, and everything after this leans on it.
+3. **Robbing together.** Done so far: one side comes free (burglars never could shove each other; the owner already can't grab a crowd), the cop clock 15% faster per extra burglar (`BreakIn.Noise`, also when someone joins after the alarm), no robbing crewmates' houses, pooled casing, and the split: a crew job's haul, cash included, goes into a `crew_haul` table under the leader's van, and unloading the leader's van at storage fences it all and pays each job's take evenly to whoever was in the crew when that job started (the odd dollars to the leader). Because the split is the server's, a leader who drives off can't keep anyone's cut. Also done: a restart voids jobs (nothing gained or lost, the house as it was); the talk odds (`CrewRules.TalkOdds`: 5%, +20% each for the alarm, somebody hurt, and a chase over 30 seconds, capped at 60%; if they talk, every crewmate gets a bounty of 20% of what the caught one carried, at least $100); the owner running out on a crew calls the police at half the usual time, further cut by the crowd (`BreakIn.OtherRan`; the prompt itself is stage 4); helping up (`helping`/`help` lines, crewmates only, within 1.6 m, held 3 seconds; the helped one's game hears `up`; crewmates are told apart from rivals with `mate`); the disconnect freeze (a crewmate's job waits 60 seconds instead of 45, then `BreakIn.Bail` drops what they had for the crew); crew headlines (the `robberies.crew` column, never anybody's own name); and the metrics (`metrics` table, `GET /admin/metrics?days=7`). Left for stage 6: the leader leash, since it needs the crew riding in the leader's van.
+4. **The crew on screen:** the crew panel, the invite notice and walk-up invite key, entering a code, the name and color pickers, the looking-for-crew board at storage, and the hint after a third solo job.
+5. **Finding each other:** name tags, the compass strip and edge markers, the [M] map, and pings.
+6. **The crew van:** two in the cab, two in the back, only the leader drives, and handing over if they drop.
+7. **Talking:** the wheel (with stand-ins until art brief 23 and sound brief 20 arrive), then the crew radio, once a voice service is picked.
+8. **Four clients in the editor** through a written checklist, then the friends playtest, then release.
+
+**Discord invites are codes, for now.** Reading someone's Discord friends needs a Discord permission (`relationships.read`) that Discord only gives to apps it approves. So the Discord invite is the crew's 6-letter code: the leader pastes it to a friend in Discord, and the friend types it in the game. A clickable link that opens the game can come later.
 
 ## Technical steps (once the calls are made)
 

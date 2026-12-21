@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed partial class Robberies : BackgroundService
 {
-    static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), HomeLasts = TimeSpan.FromSeconds(50);
+    static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), CrewGoneQuiet = TimeSpan.FromSeconds(60), HomeLasts = TimeSpan.FromSeconds(50);
     const int LongestReport = 100_000;
     const float ShopDoor = 15; // meters from a shop you can still be, to buy at its counter: inside it, your spot stays at the door
     /// <summary>All that's kept of one break-in. A whole 20 minutes of it is about 5 million letters.</summary>
@@ -41,6 +41,9 @@ public sealed partial class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
+        public int Cased; // seconds of police time from casing
+        public List<long> Shares = []; // whoever was in their crew when the job started, who split what it gets (crews)
+        public List<long> CasedBy = []; // whose photos went into it: theirs, and their crewmates' (crews)
         public Dictionary<LootDef, Hideouts.Stolen> Hoard = []; // the same, if it's one of our own burglars who stole them
         public EntityState[] Start = []; // how everything was when the house was built, before what the last burglar left (Issue 34)
         public string LeftOver = "";
@@ -184,6 +187,14 @@ public sealed partial class Robberies : BackgroundService
         houses.WasJustIn = (account, lot) => IsIn(account, lot) || _wentOut.TryGetValue(account, out var left) && left.lot == lot && DateTime.UtcNow - left.at < TimeSpan.FromMinutes(1);
     }
 
+    /// <summary>Filled in by Crews. Nobody robs their own crew; leave it, and they're fair game again.</summary>
+    public Func<long, long, bool> AreCrewmates = (_, _) => false;
+    public Func<long, IReadOnlyList<long>> CrewOf = _ => [];
+    public Func<long, long?> LeaderOf = _ => null;
+    public Func<long, int> CrewNumber = _ => 0;
+    public Func<long, string?> CrewName = _ => null;
+    public Metrics? Metrics;
+
     public void Map(WebApplication app)
     {
         GoThroughOldTapes();
@@ -295,6 +306,7 @@ public sealed partial class Robberies : BackgroundService
             _home.TryRemove(who.Id, out _); // nobody's in two places at once
             var row = _houses.OnLot(lot);
             if (row?.Account == who.Id) return No(row.Shop == null ? "That's your own house." : "That's your own shop.");
+            if (row != null && AreCrewmates(who.Id, row.Account)) return No(row.Shop == null ? "That's a crewmate's house." : "That's a crewmate's shop.");
             if (row is { Live: null }) return No("There's nothing there to rob.");
             bool home = row != null && IsIn(row.Account, lot);
             if (undercover && !home) return No("Nobody's answering the door. You'd just be breaking in.");
@@ -338,9 +350,12 @@ public sealed partial class Robberies : BackgroundService
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
                 House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, house.Start, 0),
                 Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together,
+                // Into a crewmate's job: theirs is the crew's job, and whoever was in the crew then splits it. (Crews)
+                Shares = AreCrewmates(who.Id, lead.Robber) ? lead.Shares : CrewOf(who.Id) is { Count: > 0 } mates ? [.. mates.Prepend(who.Id)] : [],
             };
             var inside = job.Referee.Job;
             inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
+            inside.Robbers[job.Referee.Robber].Crew = CrewNumber(who.Id);
             lock (_starting)
             {
                 if (_jobs.Values.Any(j => j.Robber == who.Id && !j.Ended))
@@ -354,7 +369,7 @@ public sealed partial class Robberies : BackgroundService
             Terminal.Say("HEIST", $"lot {job.Lot} ► {job.RobberName} came in after {lead.RobberName}, {inside.Time:0}s in. That's {inside.Robbers.Count(r => !r.Left)} in there", Shade.Loud);
             return Results.Ok(new
             {
-                job.Id, hour = job.Hour, time = inside.Time, tools, cased = 0, disarmed = inside.Disarmed, resident = "", perSide = _houses.PerSide(), company = (string?)null,
+                job.Id, hour = job.Hour, time = inside.Time, tools, cased = AreCrewmates(who.Id, lead.Robber) ? lead.Cased : 0, disarmed = inside.Disarmed, resident = "", perSide = _houses.PerSide(), company = (string?)null,
                 insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(),
             });
         }
@@ -388,14 +403,18 @@ public sealed partial class Robberies : BackgroundService
         string? company = undercover ? Outfits.Companies[Random.Shared.Next(Outfits.Companies.Length)] : null;
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
         string tools = proving ? "" : _money.BeltOf(who.Id);
-        int cased = proving ? 0 : _casings.SecondsAt(who.Id, lot, owner);
+        // The whole crew's photos of the place count together, so one can finish what another started. (Crews)
+        var crew = proving ? [] : CrewOf(who.Id).Prepend(who.Id).ToList();
+        int cased = proving ? 0 : _casings.SecondsAt(crew, lot, owner);
+        var casedBy = proving ? [] : _casings.WhoCased(crew, lot);
         float? police = proving ? null : Police.Response(lot, Random.Shared.NextDouble(), shop != null) * _town.Police + cased;
         var job = new Job
         {
-            Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
+            Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Cased = cased, CasedBy = casedBy, Shares = crew.Count > 1 ? crew : [], Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
+        if (!proving) job.Referee.Job.Me.Crew = CrewNumber(who.Id); // the first one in, so crewmates who follow can help them up
         if (!proving)
         {
             // How the last burglar left it. (Issue 34)
@@ -529,7 +548,12 @@ public sealed partial class Robberies : BackgroundService
             lock (job.Gate)
             {
                 job.Referee.Use();
-                if (job.OwnerIn) Out(job, " went back out");
+                if (job.OwnerIn)
+                {
+                    job.Referee.Use();
+                    job.Referee.Job.OtherRan(); // a crew in there, and they got out to call the police (crews)
+                    Out(job, " went back out");
+                }
             }
         return Results.NoContent();
     }
@@ -688,15 +712,15 @@ public sealed partial class Robberies : BackgroundService
         // The first one out makes the owner's tape. Anybody after them goes on it too, and the last one out puts all the footage on it. (Step 3.5)
         long leader = job.Together.Tape;
         long id = _database.Run("""
-            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit, incident, face)
-            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit, $incident, $face)
+            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit, incident, face, crew)
+            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit, $incident, $face, $crew)
             RETURNING id
             """, c => (long)c.ExecuteScalar()!, ("$incident", leader),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
-            ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit), ("$face", noticed.Face));
+            ("$crew", job.Shares.Count > 1 ? CrewName(job.Robber) ?? "" : ""), ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit), ("$face", noticed.Face));
         if (leader == 0) job.Together.Tape = id;
         else if (last)
         {
@@ -755,13 +779,36 @@ public sealed partial class Robberies : BackgroundService
     void Settle(Job job, List<LootDef> stolen, List<LootDef> insured, bool theirDoing)
     {
         var result = job.Referee.Job;
-        if (theirDoing) _casings.UseUp(job.Robber, job.Lot);
+        if (theirDoing && job.Cased > 0)
+            foreach (long cased in job.CasedBy) _casings.UseUp(cased, job.Lot);
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
-        if (result.Outcome == Outcome.Busted) _money.Bust(job.Robber, job.RobberName, result.Tools);
+        if (result.Outcome == Outcome.Busted)
+        {
+            _money.Bust(job.Robber, job.RobberName, result.Tools);
+            MightTalk(job);
+        }
+        else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured);
         else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
         else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
+        if (result.Outcome == Outcome.Escaped && job.Shop == null)
+            Metrics?.Note("job", job.Shares.Count > 1 ? "crew" : "solo", stolen.Sum(l => l.Value), Math.Max(1, job.Shares.Count), (DateTime.UtcNow - job.Started).TotalSeconds);
         else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);
+    }
+
+    /// <summary>A crewmate got caught. They might talk, likelier the louder it got, and then the rest of the crew has a bounty too. (Crews)</summary>
+    void MightTalk(Job job)
+    {
+        var mates = CrewOf(job.Robber);
+        if (mates.Count == 0) return;
+        var result = job.Referee.Job;
+        float odds = CrewRules.TalkOdds(result);
+        bool talked = Random.Shared.NextDouble() < odds;
+        Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName} was in a crew. {odds:P0} they talk: {(talked ? "THEY TALKED" : "they kept quiet")}", talked ? Shade.Loud : Shade.Normal);
+        if (!talked) return;
+        int carried = job.Referee.Job.Robbers[job.Referee.Robber].Took.Sum(i => result.House.Loot[i].Value);
+        int bounty = Math.Max(CrewRules.TracedLeast, carried * Shop.BountyPercent / 100);
+        foreach (long mate in mates) _money.Traced(mate, bounty);
     }
 
     /// <summary>Puts the break-ins from before there were cards on cards of their own.</summary>
@@ -852,11 +899,11 @@ public sealed partial class Robberies : BackgroundService
     IResult News(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is null) return Results.Unauthorized();
-        var found = _database.Run("SELECT at, outcome, stolen FROM robberies WHERE at > $since ORDER BY id DESC LIMIT 5", command =>
+        var found = _database.Run("SELECT at, outcome, stolen, crew FROM robberies WHERE at > $since ORDER BY id DESC LIMIT 5", command =>
         {
             using var row = command.ExecuteReader();
             var lines = new List<string>();
-            while (row.Read()) lines.Add(Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2)));
+            while (row.Read()) lines.Add(Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2), row.GetString(3)));
             return lines;
         }, ("$since", Database.Now - Newsroom.OldNews));
         long tape = _database.Run("SELECT COALESCE(MAX(id), 0) FROM news_tapes WHERE at > $since", c => Convert.ToInt64(c.ExecuteScalar()), ("$since", Database.Now - Newsroom.OldNews));
@@ -986,7 +1033,16 @@ public sealed partial class Robberies : BackgroundService
             try
             {
                 if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);
-                if (DateTime.UtcNow - job.Heard > GoneQuiet || DateTime.UtcNow - job.Started > Longest) Abandon(job, !NeverStarted(job));
+                // A crewmate gets a minute to come back. After that it's a bail, and what they had drops for the crew. (Crews)
+                bool crewed = job.Shares.Count > 1;
+                if (crewed && DateTime.UtcNow - job.Heard > CrewGoneQuiet && !job.Ended)
+                    lock (job.Gate)
+                    {
+                        job.Referee.Use();
+                        job.Referee.Job.Bail();
+                        Metrics?.Note("bail");
+                    }
+                if (DateTime.UtcNow - job.Heard > (crewed ? CrewGoneQuiet : GoneQuiet) || DateTime.UtcNow - job.Started > Longest) Abandon(job, !NeverStarted(job));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

@@ -903,4 +903,95 @@ public sealed class RulesTests
         Assert.That(before.TryEat("food_donut"));
         Assert.That(before.PoliceAt, Is.EqualTo(71), "after the alarm, it pushes them back");
     }
+
+    [Test]
+    public void EveryExtraBurglarBringsThePoliceFifteenPercentSooner()
+    {
+        Assert.That(BreakIn.Noise(1), Is.EqualTo(1));
+        Assert.That(1 / BreakIn.Noise(4), Is.EqualTo(0.69f).Within(0.01f), "a crew of four gets about two-thirds of the time");
+
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 100 };
+        job.HearAlarm(0, 100);
+        job.Join(job.House.Start, 0);
+        Assert.That(job.PoliceAt, Is.EqualTo(100 / 1.15f).Within(0.01f), "somebody coming in after the alarm hurries them up");
+        job.Join(job.House.Start, 0);
+        Assert.That(job.PoliceAt, Is.EqualTo(100 / 1.3f).Within(0.01f));
+
+        var quiet = new BreakIn(OneRoom(dog: false)) { StartHour = 2 };
+        quiet.HearAlarm(0, 100);
+        quiet.Join(quiet.House.Start, 0);
+        Assert.That(quiet.PoliceAt, Is.EqualTo(100), "a game that's only told the time leaves it to the server");
+    }
+
+    [Test]
+    public void ACaughtCrewmateTalksMoreTheLouderItGot()
+    {
+        Assert.That(CrewRules.TalkOdds(false, false, false), Is.EqualTo(0.05f), "a quiet job almost never comes back on the crew");
+        Assert.That(CrewRules.TalkOdds(true, false, false), Is.EqualTo(0.25f).Within(1e-5f));
+        Assert.That(CrewRules.TalkOdds(true, true, false), Is.EqualTo(0.45f).Within(1e-5f));
+        Assert.That(CrewRules.TalkOdds(true, true, true), Is.EqualTo(0.60f).Within(1e-5f), "never a sure thing");
+
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 100 };
+        Assert.That(CrewRules.TalkOdds(job), Is.EqualTo(0.05f));
+        job.HearAlarm(0, 10);
+        for (float t = 0; t < 45; t += 0.5f) job.MoveRobber(new Vector3(7, 0, 7), 0, 0, 0, 0.5f);
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Busted));
+        Assert.That(CrewRules.TalkOdds(job), Is.EqualTo(0.25f).Within(1e-5f), "the alarm went off, but standing there, they were caught the moment the police came: no chase");
+    }
+
+    [Test]
+    public void AnOwnerWhoRunsFromACrewAndCallsGetsThePoliceThereFast()
+    {
+        var alone = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 100 };
+        alone.OtherArrives(new Vector3(7, 0, 5), 0);
+        alone.OtherRan();
+        Assert.That(alone.PoliceAt, Is.EqualTo(float.MaxValue), "one burglar, they could have taken them on");
+
+        var crewed = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 100 };
+        crewed.Join(crewed.House.Start, 0);
+        crewed.OtherArrives(new Vector3(7, 0, 5), 0);
+        crewed.OtherRan();
+        Assert.That(crewed.PoliceAt, Is.EqualTo(crewed.Time + 100 * BreakIn.RanAndCalled / BreakIn.Noise(2)).Within(0.01f));
+        Assert.That(crewed.HasCalled);
+    }
+
+
+    [Test]
+    public void ACrewmateCanHelpYouUpIfTheyHoldOnLongEnough()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2 };
+        var spot = new Vector3(7, 0, 7);
+        job.MoveRobber(spot, 0, 0, 0, 0.05f);
+        job.Me.Crew = 7;
+        job.HearDown(30);
+        Assert.That(job.IsDown);
+        int mate = job.Join(spot + new Vector3(1, 0, 0), 0), rival = job.Join(spot + new Vector3(0, 0, 1), 0);
+        job.Robbers[mate].Crew = 7;
+
+        job.Acting = rival;
+        Assert.That(job.StartHelping(0), Is.False, "only a crewmate");
+
+        job.Acting = mate;
+        Assert.That(job.StartHelping(0));
+        job.MoveRobber(spot + new Vector3(1, 0, 0), 0, 0, 0, 0.1f);
+        Assert.That(job.TryHelpUp(0), Is.False, "they have to hold on");
+        for (float t = 0; t < BreakIn.HelpTakes; t += 0.1f) job.MoveRobber(spot + new Vector3(1, 0, 0), 0, 0, 0, 0.1f);
+        Assert.That(job.TryHelpUp(0));
+
+        job.Acting = 0;
+        Assert.That(job.IsDown, Is.False, "up long before the 30 seconds were up");
+        Assert.That(job.CanHelp(mate), Is.False, "nobody to help now");
+    }
+
+    [Test]
+    public void ACrewmateWhoseGameNeverCameBackDropsWhatTheyHad()
+    {
+        var (job, jewelry) = WithLootBeside("jewelry_box");
+        Assert.That(job.TryTake(jewelry));
+        Assert.That(job.StateOf(EntityKind.Loot, jewelry), Is.Not.EqualTo(LootState.Loose));
+        job.Bail();
+        Assert.That(job.StateOf(EntityKind.Loot, jewelry), Is.EqualTo(LootState.Loose), "on the floor, for the crew to pick up");
+        Assert.That(job.Over, "and they're out");
+        Assert.That(job.Stolen, Is.Empty);
+    }
 }

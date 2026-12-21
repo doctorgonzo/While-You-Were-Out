@@ -40,6 +40,11 @@ namespace WhileYouWereOut.Rules
         /// <summary>Safes and the like they've felt inside, and cardboard they've picked up and so know about.</summary>
         public readonly HashSet<int> Checked = new HashSet<int>(), FoundOut = new HashSet<int>();
 
+        /// <summary>Which crew they're in, the same number for all of them, or 0. Crewmates help each other up. (Crews)</summary>
+        public int Crew;
+        public int Helping = -1; // who they're helping up, as a place in Robbers
+        public float HelpingSince;
+
         public bool NoticedInside, Spotted;
         public float DownUntil, Breath;
         public bool InGas, InSmoke;

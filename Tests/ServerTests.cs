@@ -311,6 +311,81 @@ public sealed class ServerTests
         Assert.That(Heard(), Is.Null, "gone when its time's up");
     }
 
+    [Test]
+    public void ARestartInTheMiddleOfARobberyVoidsIt()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(House);
+        int bank = robber.Need("GET", "/money").GetProperty("bank").GetInt32();
+        var burglar = robber.Rob(owner);
+        WalkIn(burglar);
+        StealJewelry(burglar);
+
+        using (var ask = new HttpRequestMessage(HttpMethod.Post, server.Address + "/admin/close"))
+        {
+            ask.Headers.Add("X-WYWO-Admin", "1");
+            ask.Content = new StringContent("{\"seconds\":0,\"restart\":true}", System.Text.Encoding.UTF8, "application/json");
+            server.Http.Send(ask);
+        }
+        for (var waited = Stopwatch.StartNew(); server.Running && waited.Elapsed.TotalSeconds < 15;) Thread.Sleep(100);
+        Assert.That(server.Running, Is.False);
+        server.Start();
+
+        var money = robber.Need("GET", "/money");
+        Assert.That(money.GetProperty("van").GetString(), Is.Empty, "nothing gained");
+        Assert.That(money.GetProperty("bank").GetInt32(), Is.EqualTo(bank), "and nothing lost: no hospital bill, no fine");
+        Assert.That(owner.Need("GET", "/house").GetProperty("house").GetString(), Does.Contain("jewelry_box"), "it's all still there");
+    }
+
+    [Test]
+    public void ACrewsHaulRidesInTheLeadersVanAndIsFencedAndSplitWhenItsUnloaded()
+    {
+        using var server = new TestServer();
+        var boss = server.Join("Boss");
+        var (owner, amy, ben, cal) = (server.Join("Owner"), server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
+        owner.MoveIn(House);
+        JsonElement Street(Player p, float vanX = 0) => p.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX, vanZ = 0, vanYaw = 0 });
+        int KeyOf(string name) => Street(boss).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("name").GetString()?.StartsWith(name + "#") == true).GetProperty("key").GetInt32();
+        foreach (var p in new[] { boss, owner, amy, ben, cal }) Street(p);
+        amy.Need("POST", "/crew/invite", new { key = KeyOf("Ben") });
+        ben.Need("POST", "/crew/answer", new { yes = true });
+        foreach (var p in new[] { owner, amy, ben, cal }) p.Need("GET", "/money"); // hears today's news, so only what follows is new
+
+        var burglar = ben.Rob(owner);
+        string code = amy.Need("GET", "/crew").GetProperty("crew").GetProperty("code").GetString();
+        cal.Need("POST", "/crew/join", new { code }); // too late for this job
+        WalkIn(burglar);
+        StealJewelry(burglar);
+        GetAway(burglar);
+
+        Assert.That(ben.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty, "nobody keeps anything from a crew job");
+        Assert.That(owner.Need("GET", "/news").GetProperty("news").GetString(), Does.Contain("AMY'S CREW STRIKE AGAIN"), "the news has the crew's name, nobody's own");
+        Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "it's in the leader's van, though Amy sat this one out");
+        ben.Need("POST", "/money", new { what = "unload", amount = 1 });
+        Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "only the leader's van unloads the crew's haul");
+
+        Street(amy, vanX: -10); // at the storage lot, as everybody's been all along
+        amy.Need("POST", "/money", new { what = "unload", amount = 1 });
+        int worth = Shop.WorthOf("jewelry_box"), each = worth / 2;
+        Assert.That(ben.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain($"Your cut: ${each:n0}"));
+        var amyNow = amy.Need("GET", "/money");
+        Assert.That(amyNow.GetProperty("news").GetString(), Does.Contain($"Your cut: ${worth - each:n0}"), "the leader gets what doesn't divide");
+        Assert.That(amyNow.GetProperty("crewVan").GetInt32(), Is.Zero);
+        Assert.That(amyNow.GetProperty("storage").GetString(), Does.Not.Contain("jewelry_box"), "fenced, not stored");
+        Assert.That(cal.Need("GET", "/money").GetProperty("news").GetString(), Does.Not.Contain("cut"), "Cal wasn't in the crew when the job started");
+
+        using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + "/admin/metrics");
+        ask.Headers.Add("X-WYWO-Admin", "1");
+        var metrics = JsonDocument.Parse(server.Http.Send(ask).Content.ReadAsStringAsync().Result).RootElement;
+        Assert.That(metrics.GetProperty("crewsFormed").GetInt32(), Is.EqualTo(1));
+        Assert.That(metrics.GetProperty("joinedBy").GetProperty("walk-up").GetInt32(), Is.EqualTo(1));
+        Assert.That(metrics.GetProperty("joinedBy").GetProperty("code").GetInt32(), Is.EqualTo(1));
+        Assert.That(metrics.GetProperty("jobs").GetProperty("crew").GetInt32(), Is.EqualTo(1));
+        Assert.That(metrics.GetProperty("payPerPersonPerHour").GetProperty("crew").GetDouble(), Is.GreaterThan(0));
+    }
+
     /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>
     static string Unlock(TestServer server, Player who, string code)
     {

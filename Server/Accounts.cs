@@ -76,6 +76,12 @@ public sealed class Accounts(Database database, Operators operators)
         SELECT a.id, a.name, a.provider, a.subject, a.unnamed FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now AND a.banned = 0
         """, Read, ("$token", Fingerprint(token)), ("$now", Database.Now));
 
+    /// <summary>Their name, as other players see it. Null if there's nobody with that number.</summary>
+    public string? NameOf(long account) => database.Run("SELECT name FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string, ("$id", account));
+
+    /// <summary>Them, for the window: their name and number, or "somebody" when it's anonymous.</summary>
+    public string Logged(long account) => Terminal.Full ? $"{NameOf(account)}#{account}" : "somebody";
+
     public bool IsBanned(long account) => database.Run("SELECT banned FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long banned && banned != 0, ("$id", account));
 
     public void Ban(long account, bool banned) => database.Run("UPDATE accounts SET banned = $banned WHERE id = $id; DELETE FROM sessions WHERE account = $id AND $banned = 1",

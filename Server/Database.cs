@@ -39,6 +39,9 @@ public sealed class Database
                 ALTER TABLE accounts ADD COLUMN unnamed INTEGER NOT NULL DEFAULT 0;
                 UPDATE accounts SET unnamed = 1 WHERE provider = 'google' AND name GLOB 'Neighbor [0-9][0-9][0-9][0-9]';
                 """, c => c.ExecuteNonQuery());
+        // The crew's name, when it was a crew's job, for the news. (Crews)
+        if (Run("SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = 'crew'", c => (long)c.ExecuteScalar()!) == 0)
+            Run("ALTER TABLE robberies ADD COLUMN crew TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // What they wear, or empty until they pick.
         foreach (string column in new[] { "home_outfit", "job_outfit", "van" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)

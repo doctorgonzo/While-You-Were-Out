@@ -89,5 +89,15 @@ public sealed class Casings
     public int SecondsAt(long account, int lot, Houses.Row? row) => Filmed(account, lot) is { Count: > 0 } things ? new Casing(HouseOn(lot, row)).Seconds(things) : 0;
 
     /// <summary>After a job, what they knew about the place is old news.</summary>
+    /// <summary>A crew's casing: everybody's photos of the house put together, each thing counted once, up to the usual most. (Crews)</summary>
+    public int SecondsAt(IEnumerable<long> crew, int lot, Houses.Row? row)
+    {
+        var things = crew.SelectMany(m => Filmed(m, lot)).ToHashSet();
+        return things.Count > 0 ? new Casing(HouseOn(lot, row)).Seconds(things) : 0;
+    }
+
+    /// <summary>Whoever in the crew has photos of the house.</summary>
+    public List<long> WhoCased(IEnumerable<long> crew, int lot) => crew.Where(m => Filmed(m, lot).Count > 0).ToList();
+
     public void UseUp(long account, int lot) => _database.Run("DELETE FROM cased WHERE account = $account AND lot = $lot", c => c.ExecuteNonQuery(), ("$account", account), ("$lot", lot));
 }
