@@ -177,7 +177,7 @@ namespace WhileYouWereOut.Play
                     break;
                 case Tab.Picture:
                     Choose("Screen", ("Full screen", !Settings.Windowed, () => Settings.Set("window", null)), ("Window", Settings.Windowed, () => Settings.Set("window", "yes")));
-                    Choose("Detail", Enumerable.Range(0, 3).Select(i => (((Settings.Detail)i).ToString(), (int)Settings.Quality == i, (Action)(() => Settings.Set("detail", i)))).ToArray());
+                    Choose("Detail", Enumerable.Range(0, 4).Select(i => (((Settings.Detail)i).ToString(), (int)Settings.Quality == i, (Action)(() => Settings.Set("detail", i)))).ToArray());
                     Slide("How wide you see", "view", 60, 100, 1, Settings.FieldOfView, Mathf.RoundToInt(Settings.FieldOfView) + "°");
                     Choose("Writing", new[] { ("Small", 0.9f), ("Usual", 1f), ("Large", 1.15f), ("Larger", 1.3f) }
                         .Select(size => (size.Item1, Mathf.Approximately(Settings.TextSize, size.Item2), (Action)(() => Settings.Set("text", size.Item2)))).ToArray());

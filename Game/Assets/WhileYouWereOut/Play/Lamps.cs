@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Play
             Near.Sort();
             // The first one that misses out says where shadows stop.
             float stop = most == 0 ? 0 : Near.Count > most ? Mathf.Min(Furthest, Near[most]) : Furthest;
-            var soft = Settings.Quality == Settings.Detail.High ? SoftShadowQuality.Medium : SoftShadowQuality.Low;
+            var soft = Settings.Quality == Settings.Detail.Ultra ? SoftShadowQuality.High : Settings.Quality == Settings.Detail.High ? SoftShadowQuality.Medium : SoftShadowQuality.Low;
             foreach (var lamp in All)
             {
                 if (!lamp.Light.isActiveAndEnabled) continue;

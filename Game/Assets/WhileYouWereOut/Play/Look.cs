@@ -11,6 +11,7 @@ namespace WhileYouWereOut.Play
         public const int Glass = 9;      // blocks movement only
         public const int Touchable = 10; // can be looked at and used
         public const int Robber = 11;
+        public const int Yours = 12;     // your own hands, which only you see
 
         public const int SightMask = 1 << Solid;
         public const int UseMask = 1 << Solid | 1 << Glass | 1 << Touchable;

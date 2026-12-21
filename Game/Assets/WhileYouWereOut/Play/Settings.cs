@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Play
     public static class Settings
     {
         /// <summary>How much there is to draw. Low is for an old laptop.</summary>
-        public enum Detail { Low, Medium, High }
+        public enum Detail { Low, Medium, High, Ultra }
 
         static readonly Dictionary<string, string> Kept = new Dictionary<string, string>();
         static readonly Dictionary<string, float> Numbers = new Dictionary<string, float>(); // read once, asked for every frame
@@ -123,16 +123,16 @@ namespace WhileYouWereOut.Play
 
         // Picture
         public static bool Windowed => Get("window") == "yes";
-        public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 2));
+        public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 3));
 
         /// <summary>Everything written on screen is this many times its usual size.</summary>
         public static float TextSize => Number("text", 1, 0.85f, 1.35f);
 
         /// <summary>How many lamps cast shadows at once. The rest still give light.</summary>
-        public static int ShadowLamps => Quality == Detail.High ? 8 : Quality == Detail.Medium ? 3 : 0;
+        public static int ShadowLamps => Quality == Detail.Ultra ? 14 : Quality == Detail.High ? 8 : Quality == Detail.Medium ? 3 : 0;
 
         /// <summary>How far off a house still has its things and its lamps in it, as a share of the usual.</summary>
-        public static float Reach => Quality == Detail.High ? 1 : Quality == Detail.Medium ? 0.75f : 0.55f;
+        public static float Reach => Quality == Detail.Ultra ? 1.4f : Quality == Detail.High ? 1 : Quality == Detail.Medium ? 0.75f : 0.55f;
 
         /// <summary>Does whatever can be done right away. The rest is asked for by whoever needs it.</summary>
         static void Apply()
@@ -144,6 +144,9 @@ namespace WhileYouWereOut.Play
             {
                 // On low, the world is drawn smaller and stretched. The writing isn't.
                 pipeline.renderScale = Quality == Detail.Low ? 0.75f : 1;
+                // Ultra smooths the edges of everything, and has finer shadows.
+                pipeline.msaaSampleCount = Quality == Detail.Ultra ? 4 : 1;
+                pipeline.mainLightShadowmapResolution = pipeline.additionalLightsShadowmapResolution = Quality == Detail.Ultra ? 4096 : 2048;
                 foreach (var data in pipeline.rendererDataList)
                     foreach (var feature in data.rendererFeatures)
                         if (feature.name == "ScreenSpaceAmbientOcclusion") feature.SetActive(Quality != Detail.Low);
