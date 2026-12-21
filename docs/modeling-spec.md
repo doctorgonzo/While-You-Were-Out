@@ -146,8 +146,9 @@ and only colors from `palette.png`. The importer sets them to point filtering wi
 
 - **Wallpaper:** `Game/Assets/Models/art/wallpaper/wallpaper_<number>_<pattern>_<n>.png`, with its era in
   `Resources/Prototype/wallpaper_eras.txt` (one line each: the file's name without `.png`, then the era, like `1970s-80s`).
-- **Floors:** `Game/Assets/Models/art/flooring/flooring_<what it is>_<n>.png`, like `flooring_oak_1.png` or
-  `flooring_shag_carpet_2.png`. The words in the middle are its name in build mode. The Floors tab appears once there's one.
+- **Floors:** `Game/Assets/Models/art/floors/floor_<number>_<what it is>_<n>.png`, like `floor_075_shag_carpet_1.png`,
+  with a line in `Resources/Prototype/floor_eras.txt`: the name, first and last year, and where it was laid (`home`,
+  `kitchen`, `bathroom`, `bank`, `arcade` and so on). Rooms nobody picked a floor for get one by that line.
 
 After adding either, run *While You Were Out > Set Up Prototype*.
 

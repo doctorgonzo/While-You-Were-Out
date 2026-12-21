@@ -607,11 +607,12 @@ namespace WhileYouWereOut.Play
         /// <summary>A tile for plain floor, and one for every kind of floor there's a picture of.</summary>
         IEnumerable<Tool> FloorTools()
         {
-            yield return PaperTool("Plain floor", null, null, true);
+            yield return PaperTool(ForMe, null, null, true);
+            yield return PaperTool("Plain floor", HouseLayout.Bare, null, true);
             foreach (var floor in HouseView.AllFloorings)
             {
-                var words = floor.name.Split('_').Skip(1).Where(w => !w.All(char.IsDigit)).ToList(); // flooring_oak_2: oak
-                string name = string.Join(" ", words);
+                var words = floor.name.Split('_').Skip(2).ToList(); // floor_075_shag_carpet_1: shag carpet
+                string name = string.Join(" ", words.Take(words.Count - 1)).Replace(" 9in ", " 9\" ").Replace("vct", "VCT");
                 yield return PaperTool(char.ToUpperInvariant(name[0]) + name.Substring(1), floor.name, floor, true);
             }
         }
@@ -620,7 +621,7 @@ namespace WhileYouWereOut.Play
         Tool PaperTool(string name, string id, Texture2D paper = null, bool floor = false) => new Tool
         {
             Name = name, Paper = paper,
-            Tip = floor ? "Click a room to lay it" : id == null ? "Click a room. It gets a paper to go with the house" : "Click a room to paper it",
+            Tip = id == null ? "Click a room. It gets one to go with the house" : floor ? "Click a room to lay it" : "Click a room to paper it",
             Preview = ShowRoom,
             Use = () =>
             {

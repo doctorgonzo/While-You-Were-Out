@@ -1,0 +1,1286 @@
+[
+ {
+  "file": "art/floors/floor_001_hardwood_strip_1.png",
+  "type": "hardwood_strip",
+  "years": "1900-1996",
+  "where": "home, shop",
+  "colours": [
+   "oak",
+   "fence_wood",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_002_hardwood_strip_2.png",
+  "type": "hardwood_strip",
+  "years": "1900-1996",
+  "where": "home, shop",
+  "colours": [
+   "terracotta",
+   "oak",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_003_hardwood_strip_3.png",
+  "type": "hardwood_strip",
+  "years": "1900-1996",
+  "where": "home, shop",
+  "colours": [
+   "bark",
+   "door_dark",
+   "black",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_004_hardwood_strip_4.png",
+  "type": "hardwood_strip",
+  "years": "1900-1996",
+  "where": "home, shop",
+  "colours": [
+   "plastic_beige",
+   "oak",
+   "fence_wood",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_005_wide_plank_pine_1.png",
+  "type": "wide_plank_pine",
+  "years": "1900-1940, 1975-1996 farmhouse",
+  "where": "home",
+  "colours": [
+   "oak",
+   "fence_wood",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_006_wide_plank_pine_2.png",
+  "type": "wide_plank_pine",
+  "years": "1900-1940, 1975-1996 farmhouse",
+  "where": "home",
+  "colours": [
+   "fence_wood",
+   "oak",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_007_painted_boards_1.png",
+  "type": "painted_boards",
+  "years": "1900-1950",
+  "where": "home, porch",
+  "colours": [
+   "paint",
+   "plastic_beige",
+   "metal_light",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_008_painted_boards_2.png",
+  "type": "painted_boards",
+  "years": "1900-1950",
+  "where": "home, porch",
+  "colours": [
+   "car_maroon",
+   "terracotta",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_009_painted_boards_3.png",
+  "type": "painted_boards",
+  "years": "1900-1950",
+  "where": "home, porch",
+  "colours": [
+   "siding_green",
+   "sign_green",
+   "leaf_dark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_010_parquet_herringbone_1.png",
+  "type": "parquet_herringbone",
+  "years": "1900-1996",
+  "where": "home, bank, shop",
+  "colours": [
+   "oak",
+   "fence_wood",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_011_parquet_herringbone_2.png",
+  "type": "parquet_herringbone",
+  "years": "1900-1996",
+  "where": "home, bank, shop",
+  "colours": [
+   "terracotta",
+   "bark",
+   "door_dark",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_012_parquet_block_1.png",
+  "type": "parquet_block",
+  "years": "1920-1980",
+  "where": "home, school",
+  "colours": [
+   "oak",
+   "fence_wood",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_013_parquet_block_2.png",
+  "type": "parquet_block",
+  "years": "1920-1980",
+  "where": "home, school",
+  "colours": [
+   "fence_wood",
+   "bark",
+   "door_dark",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_014_gym_maple_1.png",
+  "type": "gym_maple",
+  "years": "1920-1996",
+  "where": "school, arcade, rec room",
+  "colours": [
+   "plastic_beige",
+   "oak",
+   "fence_wood",
+   "red"
+  ]
+ },
+ {
+  "file": "art/floors/floor_015_gym_maple_2.png",
+  "type": "gym_maple",
+  "years": "1920-1996",
+  "where": "school, arcade, rec room",
+  "colours": [
+   "plastic_beige",
+   "oak",
+   "fence_wood",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/floors/floor_016_end_grain_block_1.png",
+  "type": "end_grain_block",
+  "years": "1900-1950",
+  "where": "factory, workshop, hardware store",
+  "colours": [
+   "bark",
+   "terracotta",
+   "door_dark",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_017_laminate_wood_look_1.png",
+  "type": "laminate_wood_look",
+  "years": "1990-1996",
+  "where": "home, shop",
+  "colours": [
+   "oak",
+   "plastic_beige",
+   "fence_wood",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_018_laminate_wood_look_2.png",
+  "type": "laminate_wood_look",
+  "years": "1990-1996",
+  "where": "home, shop",
+  "colours": [
+   "terracotta",
+   "oak",
+   "bark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_019_hex_mosaic_1.png",
+  "type": "hex_mosaic",
+  "years": "1900-1940",
+  "where": "bathroom, barber, pharmacy, diner",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "black",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_020_hex_mosaic_2.png",
+  "type": "hex_mosaic",
+  "years": "1900-1940",
+  "where": "bathroom, barber, pharmacy, diner",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "sign_green",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/floors/floor_021_penny_tile_1.png",
+  "type": "penny_tile",
+  "years": "1900-1960",
+  "where": "bathroom, diner, barber",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "metal_light",
+   "metal_light"
+  ]
+ },
+ {
+  "file": "art/floors/floor_022_penny_tile_2.png",
+  "type": "penny_tile",
+  "years": "1900-1960",
+  "where": "bathroom, diner, barber",
+  "colours": [
+   "siding_blue",
+   "porcelain",
+   "porcelain",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_023_penny_tile_3.png",
+  "type": "penny_tile",
+  "years": "1900-1960",
+  "where": "bathroom, diner, barber",
+  "colours": [
+   "black",
+   "metal",
+   "metal",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_024_checkerboard_tile_1.png",
+  "type": "checkerboard_tile",
+  "years": "1920-1996",
+  "where": "kitchen, diner, bathroom, shop",
+  "colours": [
+   "porcelain",
+   "black",
+   "black",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_025_checkerboard_tile_2.png",
+  "type": "checkerboard_tile",
+  "years": "1920-1996",
+  "where": "kitchen, diner, bathroom, shop",
+  "colours": [
+   "porcelain",
+   "red",
+   "red",
+   "red"
+  ]
+ },
+ {
+  "file": "art/floors/floor_026_checkerboard_tile_3.png",
+  "type": "checkerboard_tile",
+  "years": "1920-1996",
+  "where": "kitchen, diner, bathroom, shop",
+  "colours": [
+   "siding_yellow",
+   "black",
+   "black",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_027_checkerboard_tile_4.png",
+  "type": "checkerboard_tile",
+  "years": "1920-1996",
+  "where": "kitchen, diner, bathroom, shop",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "siding_blue",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/floors/floor_028_subway_floor_tile_1.png",
+  "type": "subway_floor_tile",
+  "years": "1910-1950",
+  "where": "bathroom, shop",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "metal_light",
+   "metal_light"
+  ]
+ },
+ {
+  "file": "art/floors/floor_029_quarry_tile_1.png",
+  "type": "quarry_tile",
+  "years": "1920-1996",
+  "where": "kitchen, restaurant, pizza place, florist",
+  "colours": [
+   "terracotta",
+   "brick",
+   "concrete",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_030_quarry_tile_2.png",
+  "type": "quarry_tile",
+  "years": "1920-1996",
+  "where": "kitchen, restaurant, pizza place, florist",
+  "colours": [
+   "car_maroon",
+   "brick",
+   "concrete",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_031_saltillo_tile_1.png",
+  "type": "saltillo_tile",
+  "years": "1970-1996",
+  "where": "home, patio, restaurant",
+  "colours": [
+   "storage_orange",
+   "terracotta",
+   "plastic_beige",
+   "brick"
+  ]
+ },
+ {
+  "file": "art/floors/floor_032_encaustic_cement_1.png",
+  "type": "encaustic_cement",
+  "years": "1900-1930",
+  "where": "hallway, shop entry, bank",
+  "colours": [
+   "porcelain",
+   "black",
+   "red",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_033_encaustic_cement_2.png",
+  "type": "encaustic_cement",
+  "years": "1900-1930",
+  "where": "hallway, shop entry, bank",
+  "colours": [
+   "plastic_beige",
+   "blanket",
+   "terracotta",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/floors/floor_034_marble_tile_1.png",
+  "type": "marble_tile",
+  "years": "1900-1996",
+  "where": "bank, jeweler, lobby, fancy bathroom",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "metal",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_035_marble_tile_2.png",
+  "type": "marble_tile",
+  "years": "1900-1996",
+  "where": "bank, jeweler, lobby, fancy bathroom",
+  "colours": [
+   "plastic_beige",
+   "lampshade",
+   "terracotta",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_036_marble_tile_3.png",
+  "type": "marble_tile",
+  "years": "1900-1996",
+  "where": "bank, jeweler, lobby, fancy bathroom",
+  "colours": [
+   "black",
+   "door_dark",
+   "metal_light",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_037_terrazzo_1.png",
+  "type": "terrazzo",
+  "years": "1920-1975",
+  "where": "bank, school, diner, pharmacy, lobby",
+  "colours": [
+   "metal_light",
+   "black",
+   "porcelain",
+   "terracotta"
+  ]
+ },
+ {
+  "file": "art/floors/floor_038_terrazzo_2.png",
+  "type": "terrazzo",
+  "years": "1920-1975",
+  "where": "bank, school, diner, pharmacy, lobby",
+  "colours": [
+   "plastic_beige",
+   "terracotta",
+   "bark",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_039_terrazzo_3.png",
+  "type": "terrazzo",
+  "years": "1920-1975",
+  "where": "bank, school, diner, pharmacy, lobby",
+  "colours": [
+   "siding_green",
+   "porcelain",
+   "black",
+   "leaf_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_040_terrazzo_4.png",
+  "type": "terrazzo",
+  "years": "1920-1975",
+  "where": "bank, school, diner, pharmacy, lobby",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "metal",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_041_slate_flagstone_1.png",
+  "type": "slate_flagstone",
+  "years": "1950-1996",
+  "where": "entry, patio, rec room",
+  "colours": [
+   "metal",
+   "black",
+   "door_dark",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_042_slate_flagstone_2.png",
+  "type": "slate_flagstone",
+  "years": "1950-1996",
+  "where": "entry, patio, rec room",
+  "colours": [
+   "plastic_grey",
+   "metal",
+   "terracotta",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_043_brick_pavers_1.png",
+  "type": "brick_pavers",
+  "years": "1900-1996",
+  "where": "patio, kitchen, shop entry",
+  "colours": [
+   "brick",
+   "terracotta",
+   "concrete",
+   "car_maroon"
+  ]
+ },
+ {
+  "file": "art/floors/floor_044_battleship_linoleum_1.png",
+  "type": "battleship_linoleum",
+  "years": "1910-1960",
+  "where": "office, school, shop, kitchen",
+  "colours": [
+   "bark",
+   "terracotta",
+   "terracotta",
+   "terracotta"
+  ]
+ },
+ {
+  "file": "art/floors/floor_045_battleship_linoleum_2.png",
+  "type": "battleship_linoleum",
+  "years": "1910-1960",
+  "where": "office, school, shop, kitchen",
+  "colours": [
+   "sign_green",
+   "leaf_dark",
+   "leaf_dark",
+   "leaf_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_046_battleship_linoleum_3.png",
+  "type": "battleship_linoleum",
+  "years": "1910-1960",
+  "where": "office, school, shop, kitchen",
+  "colours": [
+   "metal",
+   "plastic_grey",
+   "plastic_grey",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_047_marbled_linoleum_1.png",
+  "type": "marbled_linoleum",
+  "years": "1920-1965",
+  "where": "kitchen, hallway, shop",
+  "colours": [
+   "lampshade",
+   "plastic_beige",
+   "terracotta",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_048_marbled_linoleum_2.png",
+  "type": "marbled_linoleum",
+  "years": "1920-1965",
+  "where": "kitchen, hallway, shop",
+  "colours": [
+   "siding_green",
+   "porcelain",
+   "sign_green",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_049_marbled_linoleum_3.png",
+  "type": "marbled_linoleum",
+  "years": "1920-1965",
+  "where": "kitchen, hallway, shop",
+  "colours": [
+   "siding_blue",
+   "porcelain",
+   "blanket",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_050_inlaid_linoleum_pattern_1.png",
+  "type": "inlaid_linoleum_pattern",
+  "years": "1925-1955",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "porcelain",
+   "red",
+   "black",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_051_inlaid_linoleum_pattern_2.png",
+  "type": "inlaid_linoleum_pattern",
+  "years": "1925-1955",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "plastic_beige",
+   "sign_green",
+   "black",
+   "red"
+  ]
+ },
+ {
+  "file": "art/floors/floor_052_inlaid_linoleum_pattern_3.png",
+  "type": "inlaid_linoleum_pattern",
+  "years": "1925-1955",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "siding_yellow",
+   "blanket",
+   "black",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_053_asbestos_era_9in_tile_1.png",
+  "type": "asbestos_era_9in_tile",
+  "years": "1920-1980",
+  "where": "basement, school, kitchen",
+  "colours": [
+   "plastic_beige",
+   "terracotta",
+   "black",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_054_asbestos_era_9in_tile_2.png",
+  "type": "asbestos_era_9in_tile",
+  "years": "1920-1980",
+  "where": "basement, school, kitchen",
+  "colours": [
+   "metal_light",
+   "metal",
+   "black",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/floors/floor_055_asbestos_era_9in_tile_3.png",
+  "type": "asbestos_era_9in_tile",
+  "years": "1920-1980",
+  "where": "basement, school, kitchen",
+  "colours": [
+   "siding_green",
+   "sign_green",
+   "black",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_056_vct_commercial_1.png",
+  "type": "vct_commercial",
+  "years": "1950-1996",
+  "where": "grocery, gas station, pharmacy, school, hardware, video store",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "metal",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_057_vct_commercial_2.png",
+  "type": "vct_commercial",
+  "years": "1950-1996",
+  "where": "grocery, gas station, pharmacy, school, hardware, video store",
+  "colours": [
+   "plastic_beige",
+   "fence_wood",
+   "bark",
+   "terracotta"
+  ]
+ },
+ {
+  "file": "art/floors/floor_058_vct_commercial_3.png",
+  "type": "vct_commercial",
+  "years": "1950-1996",
+  "where": "grocery, gas station, pharmacy, school, hardware, video store",
+  "colours": [
+   "metal_light",
+   "metal",
+   "black",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/floors/floor_059_vct_commercial_4.png",
+  "type": "vct_commercial",
+  "years": "1950-1996",
+  "where": "grocery, gas station, pharmacy, school, hardware, video store",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "red",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/floors/floor_060_vct_accent_rows_1.png",
+  "type": "vct_accent_rows",
+  "years": "1960-1996",
+  "where": "grocery, gas station, diner, arcade",
+  "colours": [
+   "porcelain",
+   "red",
+   "metal_light",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_061_vct_accent_rows_2.png",
+  "type": "vct_accent_rows",
+  "years": "1960-1996",
+  "where": "grocery, gas station, diner, arcade",
+  "colours": [
+   "porcelain",
+   "blanket",
+   "metal_light",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_062_vct_accent_rows_3.png",
+  "type": "vct_accent_rows",
+  "years": "1960-1996",
+  "where": "grocery, gas station, diner, arcade",
+  "colours": [
+   "plastic_beige",
+   "sign_green",
+   "fence_wood",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_063_sheet_vinyl_brick_1.png",
+  "type": "sheet_vinyl_brick",
+  "years": "1965-1985",
+  "where": "kitchen, entry, laundromat",
+  "colours": [
+   "terracotta",
+   "brick",
+   "plastic_beige",
+   "car_maroon"
+  ]
+ },
+ {
+  "file": "art/floors/floor_064_sheet_vinyl_brick_2.png",
+  "type": "sheet_vinyl_brick",
+  "years": "1965-1985",
+  "where": "kitchen, entry, laundromat",
+  "colours": [
+   "plastic_beige",
+   "fence_wood",
+   "porcelain",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_065_sheet_vinyl_70s_geo_1.png",
+  "type": "sheet_vinyl_70s_geo",
+  "years": "1968-1982",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "siding_yellow",
+   "storage_orange",
+   "bark",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_066_sheet_vinyl_70s_geo_2.png",
+  "type": "sheet_vinyl_70s_geo",
+  "years": "1968-1982",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "siding_green",
+   "leaf",
+   "leaf_dark",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_067_sheet_vinyl_70s_geo_3.png",
+  "type": "sheet_vinyl_70s_geo",
+  "years": "1968-1982",
+  "where": "kitchen, bathroom",
+  "colours": [
+   "plastic_beige",
+   "terracotta",
+   "bark",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_068_sheet_vinyl_80s_tile_look_1.png",
+  "type": "sheet_vinyl_80s_tile_look",
+  "years": "1980-1996",
+  "where": "kitchen, bathroom, laundromat",
+  "colours": [
+   "porcelain",
+   "metal_light",
+   "plastic_grey",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/floors/floor_069_sheet_vinyl_80s_tile_look_2.png",
+  "type": "sheet_vinyl_80s_tile_look",
+  "years": "1980-1996",
+  "where": "kitchen, bathroom, laundromat",
+  "colours": [
+   "porcelain",
+   "lampshade",
+   "flamingo",
+   "metal_light"
+  ]
+ },
+ {
+  "file": "art/floors/floor_070_sheet_vinyl_80s_tile_look_3.png",
+  "type": "sheet_vinyl_80s_tile_look",
+  "years": "1980-1996",
+  "where": "kitchen, bathroom, laundromat",
+  "colours": [
+   "plastic_beige",
+   "lampshade",
+   "terracotta",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_071_rubber_stud_1.png",
+  "type": "rubber_stud",
+  "years": "1970-1996",
+  "where": "arcade, video store, hardware, stairs, gym",
+  "colours": [
+   "black",
+   "door_dark",
+   "door_dark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_072_rubber_stud_2.png",
+  "type": "rubber_stud",
+  "years": "1970-1996",
+  "where": "arcade, video store, hardware, stairs, gym",
+  "colours": [
+   "metal",
+   "plastic_grey",
+   "plastic_grey",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_073_rubber_stud_3.png",
+  "type": "rubber_stud",
+  "years": "1970-1996",
+  "where": "arcade, video store, hardware, stairs, gym",
+  "colours": [
+   "blanket",
+   "door_dark",
+   "door_dark",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_074_cork_tile_1.png",
+  "type": "cork_tile",
+  "years": "1920-1980",
+  "where": "den, office, library",
+  "colours": [
+   "fence_wood",
+   "oak",
+   "bark",
+   "terracotta"
+  ]
+ },
+ {
+  "file": "art/floors/floor_075_shag_carpet_1.png",
+  "type": "shag_carpet",
+  "years": "1965-1980",
+  "where": "home, rec room",
+  "colours": [
+   "leaf",
+   "leaf_dark",
+   "siding_green",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/floors/floor_076_shag_carpet_2.png",
+  "type": "shag_carpet",
+  "years": "1965-1980",
+  "where": "home, rec room",
+  "colours": [
+   "siding_yellow",
+   "sunburst",
+   "storage_orange",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_077_shag_carpet_3.png",
+  "type": "shag_carpet",
+  "years": "1965-1980",
+  "where": "home, rec room",
+  "colours": [
+   "storage_orange",
+   "terracotta",
+   "sunburst",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_078_shag_carpet_4.png",
+  "type": "shag_carpet",
+  "years": "1965-1980",
+  "where": "home, rec room",
+  "colours": [
+   "flamingo",
+   "lampshade",
+   "velvet",
+   "fabric_mauve"
+  ]
+ },
+ {
+  "file": "art/floors/floor_079_plush_carpet_1.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "carpet",
+   "plastic_beige",
+   "plastic_beige",
+   "plastic_beige"
+  ]
+ },
+ {
+  "file": "art/floors/floor_080_plush_carpet_2.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "siding_blue",
+   "blanket",
+   "blanket",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/floors/floor_081_plush_carpet_3.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "fabric_mauve",
+   "mauve_dark",
+   "mauve_dark",
+   "mauve_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_082_plush_carpet_4.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "sign_green",
+   "leaf_dark",
+   "leaf_dark",
+   "leaf_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_083_plush_carpet_5.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "car_maroon",
+   "velvet",
+   "velvet",
+   "velvet"
+  ]
+ },
+ {
+  "file": "art/floors/floor_084_plush_carpet_6.png",
+  "type": "plush_carpet",
+  "years": "1960-1996",
+  "where": "home, office, jeweler",
+  "colours": [
+   "metal",
+   "plastic_grey",
+   "plastic_grey",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_085_berber_loop_1.png",
+  "type": "berber_loop",
+  "years": "1975-1996",
+  "where": "home, office",
+  "colours": [
+   "plastic_beige",
+   "oak",
+   "porcelain",
+   "bark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_086_berber_loop_2.png",
+  "type": "berber_loop",
+  "years": "1975-1996",
+  "where": "home, office",
+  "colours": [
+   "metal_light",
+   "metal",
+   "porcelain",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_087_commercial_carpet_confetti_1.png",
+  "type": "commercial_carpet_confetti",
+  "years": "1985-1996",
+  "where": "office, arcade, video store, bank lobby, waiting room",
+  "colours": [
+   "door_dark",
+   "fabric_teal",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_088_commercial_carpet_confetti_2.png",
+  "type": "commercial_carpet_confetti",
+  "years": "1985-1996",
+  "where": "office, arcade, video store, bank lobby, waiting room",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "blanket",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_089_commercial_carpet_confetti_3.png",
+  "type": "commercial_carpet_confetti",
+  "years": "1985-1996",
+  "where": "office, arcade, video store, bank lobby, waiting room",
+  "colours": [
+   "blanket",
+   "red",
+   "siding_yellow",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_090_arcade_blacklight_carpet_1.png",
+  "type": "arcade_blacklight_carpet",
+  "years": "1980-1996",
+  "where": "arcade, bowling, skating rink",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_091_arcade_blacklight_carpet_2.png",
+  "type": "arcade_blacklight_carpet",
+  "years": "1980-1996",
+  "where": "arcade, bowling, skating rink",
+  "colours": [
+   "door_dark",
+   "fabric_teal",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/floors/floor_092_carpet_tile_office_1.png",
+  "type": "carpet_tile_office",
+  "years": "1980-1996",
+  "where": "office, bank, school, video store",
+  "colours": [
+   "metal",
+   "plastic_grey",
+   "door_dark",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/floors/floor_093_carpet_tile_office_2.png",
+  "type": "carpet_tile_office",
+  "years": "1980-1996",
+  "where": "office, bank, school, video store",
+  "colours": [
+   "bark",
+   "door_dark",
+   "terracotta",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_094_carpet_tile_office_3.png",
+  "type": "carpet_tile_office",
+  "years": "1980-1996",
+  "where": "office, bank, school, video store",
+  "colours": [
+   "blanket",
+   "door_dark",
+   "metal",
+   "black"
+  ]
+ },
+ {
+  "file": "art/floors/floor_095_hotel_pattern_carpet_1.png",
+  "type": "hotel_pattern_carpet",
+  "years": "1960-1996",
+  "where": "diner, jeweler, bank, lobby",
+  "colours": [
+   "car_maroon",
+   "gold",
+   "sign_green",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_096_hotel_pattern_carpet_2.png",
+  "type": "hotel_pattern_carpet",
+  "years": "1960-1996",
+  "where": "diner, jeweler, bank, lobby",
+  "colours": [
+   "blanket",
+   "gold",
+   "car_maroon",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_097_hotel_pattern_carpet_3.png",
+  "type": "hotel_pattern_carpet",
+  "years": "1960-1996",
+  "where": "diner, jeweler, bank, lobby",
+  "colours": [
+   "sign_green",
+   "gold",
+   "car_maroon",
+   "door_dark"
+  ]
+ },
+ {
+  "file": "art/floors/floor_098_outdoor_turf_1.png",
+  "type": "outdoor_turf",
+  "years": "1965-1996",
+  "where": "patio, porch, mini golf",
+  "colours": [
+   "leaf",
+   "sign_green",
+   "leaf_dark",
+   "siding_green"
+  ]
+ },
+ {
+  "file": "art/floors/floor_099_bare_concrete_1.png",
+  "type": "bare_concrete",
+  "years": "1900-1996",
+  "where": "garage, basement, warehouse, back room",
+  "colours": [
+   "concrete",
+   "metal_light",
+   "metal",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_100_bare_concrete_2.png",
+  "type": "bare_concrete",
+  "years": "1900-1996",
+  "where": "garage, basement, warehouse, back room",
+  "colours": [
+   "metal_light",
+   "concrete",
+   "metal",
+   "plastic_grey"
+  ]
+ },
+ {
+  "file": "art/floors/floor_101_painted_concrete_1.png",
+  "type": "painted_concrete",
+  "years": "1930-1996",
+  "where": "garage, basement, porch, back room",
+  "colours": [
+   "siding_green",
+   "sign_green",
+   "leaf_dark",
+   "metal"
+  ]
+ },
+ {
+  "file": "art/floors/floor_102_painted_concrete_2.png",
+  "type": "painted_concrete",
+  "years": "1930-1996",
+  "where": "garage, basement, porch, back room",
+  "colours": [
+   "metal_light",
+   "metal",
+   "plastic_grey",
+   "concrete"
+  ]
+ },
+ {
+  "file": "art/floors/floor_103_painted_concrete_3.png",
+  "type": "painted_concrete",
+  "years": "1930-1996",
+  "where": "garage, basement, porch, back room",
+  "colours": [
+   "terracotta",
+   "brick",
+   "car_maroon",
+   "concrete"
+  ]
+ },
+ {
+  "file": "art/floors/floor_104_epoxy_flake_1.png",
+  "type": "epoxy_flake",
+  "years": "1980-1996",
+  "where": "garage, shop back room, laundromat",
+  "colours": [
+   "metal",
+   "porcelain",
+   "black",
+   "metal_light"
+  ]
+ },
+ {
+  "file": "art/floors/floor_105_epoxy_flake_2.png",
+  "type": "epoxy_flake",
+  "years": "1980-1996",
+  "where": "garage, shop back room, laundromat",
+  "colours": [
+   "plastic_beige",
+   "terracotta",
+   "black",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_106_diamond_plate_1.png",
+  "type": "diamond_plate",
+  "years": "1940-1996",
+  "where": "garage, loading dock, hardware, arcade stage",
+  "colours": [
+   "metal_light",
+   "metal",
+   "porcelain",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/floors/floor_107_anti_fatigue_mat_1.png",
+  "type": "anti_fatigue_mat",
+  "years": "1960-1996",
+  "where": "behind counters: shops, kitchens, register",
+  "colours": [
+   "black",
+   "door_dark",
+   "door_dark",
+   "door_dark"
+  ]
+ }
+]

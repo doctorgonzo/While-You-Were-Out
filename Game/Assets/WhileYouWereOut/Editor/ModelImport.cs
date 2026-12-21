@@ -26,7 +26,7 @@ namespace WhileYouWereOut.Editor
 
         void OnPreprocessTexture()
         {
-            bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/flooring/");
+            bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/floors/");
             if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder) && !paper) return;
             // Flat color swatches: blending or compressing them makes neighbors bleed into each other.
             var importer = (TextureImporter)assetImporter;

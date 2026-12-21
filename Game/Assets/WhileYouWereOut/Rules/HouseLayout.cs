@@ -204,7 +204,7 @@ namespace WhileYouWereOut.Rules
 
         public const string Bare = "bare";
 
-        /// <summary>The floor picked for a room, by any tile in it: wood, carpet and the like, by name. A room nobody's picked for is plain.</summary>
+        /// <summary>The floor picked for a room, by any tile in it: wood, carpet and the like, by name, or Bare for the plain floor. A room nobody's picked for gets one to go with the house.</summary>
         public readonly List<(string floor, Tile room)> Floorings = new List<(string, Tile)>();
         public const int MostPapers = 200;
         public Business Business; // null for a house

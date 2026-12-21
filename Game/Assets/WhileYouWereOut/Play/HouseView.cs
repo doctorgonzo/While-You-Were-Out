@@ -872,10 +872,75 @@ namespace WhileYouWereOut.Play
 
         // Floors
 
-        /// <summary>Every floor there is to pick besides plain: the pictures in Models/art/flooring, named flooring_ and what it is.</summary>
-        public static IEnumerable<Texture2D> AllFloorings => ModelSet.Current.Art.Where(a => a && a.name.StartsWith("flooring_")).OrderBy(a => a.name);
+        static List<(Texture2D picture, int from, int to, string[] where)> _floorings;
 
-        public static Texture2D FlooringNamed(string name) => name == null ? null : AllFloorings.FirstOrDefault(a => a.name == name);
+        /// <summary>The floors in Models/art/floors, with the years they were laid in and the kinds of places they were laid.</summary>
+        static List<(Texture2D picture, int from, int to, string[] where)> Floors
+        {
+            get
+            {
+                if (_floorings != null && _floorings.All(f => f.picture)) return _floorings;
+                var eras = new Dictionary<string, (int, int, string[])>();
+                foreach (string line in (Resources.Load<TextAsset>("Prototype/floor_eras")?.text ?? "").Split('\n'))
+                {
+                    var parts = line.Trim().Split(' ');
+                    if (parts.Length < 4) continue;
+                    eras[parts[0]] = (int.Parse(parts[1]), int.Parse(parts[2]), parts[3].Split(','));
+                }
+                return _floorings = ModelSet.Current.Art.Where(a => a && eras.ContainsKey(a.name))
+                    .Select(a => (a, eras[a.name].Item1, eras[a.name].Item2, eras[a.name].Item3)).OrderBy(f => f.a.name).ToList();
+            }
+        }
+
+        /// <summary>Every floor there is to pick besides plain.</summary>
+        public static IEnumerable<Texture2D> AllFloorings => Floors.Select(f => f.picture);
+
+        public static Texture2D FlooringNamed(string name) => name == null ? null : Floors.FirstOrDefault(f => f.picture.name == name).picture;
+
+        /// <summary>Where each kind of shop's floors came from, for picking one: the words in the catalog's "where".</summary>
+        static readonly Dictionary<string, string[]> ShopFloors = new Dictionary<string, string[]>
+        {
+            ["grocery"] = new[] { "grocery" }, ["gas"] = new[] { "gas_station" }, ["bank"] = new[] { "bank", "bank_lobby" },
+            ["jeweler"] = new[] { "jeweler" }, ["pharmacy"] = new[] { "pharmacy" }, ["video"] = new[] { "video_store" },
+            ["arcade"] = new[] { "arcade" }, ["tvrepair"] = new[] { "workshop" }, ["pizza"] = new[] { "pizza_place", "restaurant" },
+            ["donut"] = new[] { "diner" }, ["diner"] = new[] { "diner" }, ["florist"] = new[] { "florist" }, ["laundry"] = new[] { "laundromat" },
+            ["barber"] = new[] { "barber" }, ["hardware"] = new[] { "hardware", "hardware_store" },
+        };
+
+        /// <summary>
+        /// The floor for a room nobody picked one for. A house's rooms get home floors from its decade; a shop gets one floor for
+        /// the room you walk into, from what that kind of shop had, and bare concrete in the back.
+        /// </summary>
+        Texture2D FloorFor(HashSet<Tile> room, Tile first, HashSet<Tile> front)
+        {
+            var all = Floors;
+            if (all.Count == 0) return null;
+            IEnumerable<(Texture2D picture, int from, int to, string[] where)> fits;
+            int seed;
+            if (_house.Business != null)
+            {
+                var job = _house.Business.Id;
+                bool shopFloor = room.Overlaps(front);
+                var words = shopFloor ? ShopFloors.TryGetValue(job, out var w) ? w : new[] { "shop" } : new[] { "back_room" };
+                fits = all.Where(f => f.to >= 1975 && f.where.Any(words.Contains));
+                seed = job.Aggregate(7, (h, c) => h * 31 + c) + (shopFloor ? 0 : 1);
+            }
+            else
+            {
+                var door = _house.Edges.FirstOrDefault(e => e.Kind == EdgeKind.FrontDoor);
+                int year = 1900 + new[] { 60, 70, 80, 90 }[Mix(door.X, door.Z, 1) % 4];
+                // What's in the room says what it is: a kitchen gets kitchen floors, a bathroom bathroom ones.
+                var has = new HashSet<string>(_house.Furniture.Where(f => room.Contains(Tile.At(f.Position))).Select(f => f.Id));
+                string kind = has.Overlaps(new[] { "toilet", "bathtub", "bathroom_sink" }) ? "bathroom"
+                    : has.Overlaps(new[] { "fridge", "stove", "counter", "counter_sink" }) ? "kitchen"
+                    : has.Contains("washing_machine") ? "laundromat" : "home";
+                fits = all.Where(f => f.from <= year + 9 && f.to >= year && f.where.Contains(kind));
+                seed = Mix(first.X, first.Z, first.Y + 5);
+            }
+            var list = fits.ToList();
+            if (list.Count == 0) list = all;
+            return list[(seed & int.MaxValue) % list.Count].picture;
+        }
 
         /// <summary>
         /// Wood, carpet or whatever was picked for each room, laid over its plain floor as one sheet a room, a meter of picture to a
@@ -883,18 +948,22 @@ namespace WhileYouWereOut.Play
         /// </summary>
         void LayFloorings()
         {
-            if (_house.Floorings.Count == 0) return;
+            if (Floors.Count == 0) return;
             var enclosed = _house.Enclosed();
             var shut = Shut(_house);
             var own = new HashSet<Tile>(_house.Trapdoors.Concat(_house.Pits).Concat(_house.ElectricFloors));
             var floors = new HashSet<Tile>(_house.Floors);
+            var entry = _house.Edges.FirstOrDefault(e => e.Kind == EdgeKind.FrontDoor);
+            var front = new HashSet<Tile> { entry.Front, entry.Back };
             var seen = new HashSet<Tile>();
-            foreach (var (name, at) in Enumerable.Reverse(_house.Floorings))
+            foreach (var start in enclosed.OrderBy(t => t.Y).ThenBy(t => t.X).ThenBy(t => t.Z))
             {
-                if (seen.Contains(at) || !Shown(at.Y)) continue;
-                var room = RoomOf(enclosed, shut, at);
+                if (seen.Contains(start) || !Shown(start.Y)) continue;
+                var room = RoomOf(enclosed, shut, start);
                 seen.UnionWith(room);
-                var picture = FlooringNamed(name);
+                var (name, _) = _house.Floorings.LastOrDefault(f => room.Contains(f.room));
+                if (name == HouseLayout.Bare) continue;
+                var picture = FlooringNamed(name) ?? FloorFor(room, start, front);
                 var tiles = room.Where(t => floors.Contains(t) && !own.Contains(t)).ToList();
                 if (!picture || tiles.Count == 0) continue;
                 var vertices = new List<Vector3>();
