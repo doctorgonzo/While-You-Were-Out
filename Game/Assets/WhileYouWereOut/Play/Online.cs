@@ -167,6 +167,13 @@ namespace WhileYouWereOut.Play
         /// <summary>Things have changed on the server since this game last looked.</summary>
         public sealed class OutOfDate : Exception { }
 
+        /// <summary>What to tell the player about something that went wrong talking to the server. Never the error's own words.</summary>
+        public static string Explain(Exception e) =>
+            e is Refused ? e.Message // the server's own words, written for players
+            : e is OutOfDate ? "Something changed on the server since you last looked. Try that again."
+            : e is FormatException ? "This version of the game can't read that. Is it up to date?"
+            : "Can't reach the server.";
+
         /// <summary>True for the errors that mean there's no server to talk to right now.</summary>
         public static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
 

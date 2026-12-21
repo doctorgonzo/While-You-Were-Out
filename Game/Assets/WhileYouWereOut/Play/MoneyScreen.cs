@@ -121,7 +121,7 @@ namespace WhileYouWereOut.Play
                 if (_busy || Time.unscaledTime - _began < DayJob.FastestShift + 0.5f) return;
                 var answers = _answers.ToArray();
                 EndShift();
-                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay}. Same time tomorrow.", "cash_register");
+                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay:n0}. Same time tomorrow.", "cash_register");
                 return;
             }
             if (!Keys.Enter || _typed.Trim() == "") return;
@@ -281,7 +281,7 @@ namespace WhileYouWereOut.Play
             else if (purse.Storage.Count > Rows) Gui.Text(new Rect(x + 350, row + 4, 330, 24), $"{purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim);
 
             Title(x + 800, "Day job");
-            Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
+            Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay:n0} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
             Gui.Text(new Rect(x + 800, 316, 340, 24), "Easy, dull, and always hiring", 14, Gui.Dim);
 
             DrawShops(x + 800);

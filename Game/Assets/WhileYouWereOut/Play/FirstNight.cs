@@ -168,7 +168,7 @@ namespace WhileYouWereOut.Play
             float y = paper.y + 32;
             Gui.Fill(new Rect(paper.x + 3, paper.y + 4, paper.width, paper.height), new Color(0, 0, 0, 0.3f));
             Gui.Fill(paper, new Color(0.97f, 0.9f, 0.55f));
-            Gui.Print(new Rect(paper.x + 14, paper.y + 7, 340, 22), done == wanted.Length ? "Now press Prove it: touch everything, get out alive" : "Five things, before you go anywhere:", 15, TextAnchor.MiddleLeft);
+            Gui.Print(new Rect(paper.x + 14, paper.y + 7, 340, 22), done == wanted.Length ? "Now press Prove it: rob your own house and get out" : "Five things, before you go anywhere:", 15, TextAnchor.MiddleLeft);
             for (int i = 0; i < wanted.Length; i++)
             {
                 var (what, why, isDone) = wanted[i];

@@ -117,6 +117,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What pressing G would do right now, or null. It's only for moving your own things.</summary>
         public string LiftPrompt { get; private set; }
+
+        /// <summary>Something to know about what you're looking at, with nothing to press.</summary>
+        public string Note { get; private set; }
         public float HoldProgress { get; private set; }
 
         public static RobberPlayer Create(BreakIn breakIn, string skin = Skins.Burglar)
@@ -267,7 +270,7 @@ namespace WhileYouWereOut.Play
             if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking) Act(input, dt);
             else
             {
-                Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
+                Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;
                 if (Home) Home.Arranging.Clear();
                 StopSawing();
                 StopPicking();
@@ -309,7 +312,7 @@ namespace WhileYouWereOut.Play
             WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
             bool other = input.CrackHeld && !_otherHeld; // once for each press
             _otherHeld = input.CrackHeld;
-            Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
+            Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;
             float hold = 0;
             int safe = -1, search = -1;
             bool turning = false;
@@ -455,6 +458,7 @@ namespace WhileYouWereOut.Play
                 if (input.Drop) lift?.Invoke();
                 var offer = Home.Offer(target);
                 if (offer.Use != null) (Prompt, use) = (offer.Prompt, offer.Use);
+                else Note = offer.Prompt;
                 OtherPrompt = offer.OtherPrompt;
                 if (other && offer.OtherPrompt != null) offer.Other();
             }

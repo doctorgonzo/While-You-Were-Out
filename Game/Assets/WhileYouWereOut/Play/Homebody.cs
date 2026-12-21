@@ -64,8 +64,8 @@ namespace WhileYouWereOut.Play
         Offered OfferVcr()
         {
             if (_job.Visiting || Carried == null) return default;
-            if (!_job.Powered) return new Offered { Prompt = "There's no power", Use = () => { } };
-            if (!_job.House.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })) return new Offered { Prompt = "You need a TV to watch it on", Use = () => { } };
+            if (!_job.Powered) return new Offered { Prompt = "There's no power. Is the breaker box off?" };
+            if (!_job.House.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })) return new Offered { Prompt = "You need a TV to watch it on" };
             return new Offered { Prompt = "Put the tape in", Use = PutIn };
         }
 
@@ -253,7 +253,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                if (this) Tell(e is Online.Refused ? e.Message : "Can't reach the server.");
+                if (this) Tell(Online.Explain(e));
             }
             finally
             {

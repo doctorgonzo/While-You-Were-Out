@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Rules
             ["fence_wood"] = ("Wood fence", 15), ["fence_chain"] = ("Chain link fence", 20), ["fence_picket"] = ("Picket fence", 10), ["fence_hedge"] = ("Hedge", 30), ["fence_gate"] = ("Gate", 50),
             ["pit"] = ("Pit", 150), ["plate"] = ("Pressure plate", 50), ["electric"] = ("Electric floor", 100),
             ["trapdoor"] = ("Trapdoor", 250), ["tripwire"] = ("Tripwire", 30), ["locked_door"] = ("Locked door", 120), ["slam_door"] = ("Slamming door", 300), ["steel_wall"] = ("Steel wall", 60),
-            ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Both", 40), ["gear_not"] = ("Not", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100), ["gear_decoy"] = ("Decoy breaker box", 50),
+            ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Only if all", 40), ["gear_not"] = ("Opposite", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100), ["gear_decoy"] = ("Decoy breaker box", 50),
             ["gear_gas"] = ("Gas", 350), ["gear_sensor"] = ("Motion sensor", 150), ["hang_piano"] = ("Falling piano", 500), ["hang_cans"] = ("Paint cans", 150),
             ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
         };
