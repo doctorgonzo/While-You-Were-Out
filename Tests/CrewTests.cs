@@ -16,6 +16,23 @@ public sealed class CrewTests
     static JsonElement Crew(Player p) => p.Need("GET", "/crew").GetProperty("crew");
 
     [Test]
+    public void TestBotsSignInFromThisPcJoinYourCrewAndCarryTheirKit()
+    {
+        using var server = new TestServer(null, "--keys", "false");
+        var you = new Player(server, "You");
+        var bot = new Player(server, "[bot] Ash");
+        Assert.That(bot.Need("GET", "/me").GetProperty("name").GetString(), Is.EqualTo("[bot] Ash"), "on this PC a key still signs in, brackets and all");
+
+        bot.Need("POST", "/admin/bot/crew", new { leader = you.Id });
+        Assert.That(Crew(you).GetProperty("leading").GetBoolean(), "you lead the bots");
+        var belt = bot.Need("POST", "/admin/bot/arm", new { tools = new[] { "saw", "lock_picks", "nonsense" } }).GetProperty("belt").GetString();
+        Assert.That(belt, Does.Contain("saw").And.Contain("lock_picks").And.Not.Contain("nonsense"));
+        Assert.That(you.Ask("POST", "/admin/bot/arm", new { tools = new[] { "crowbar" } }).status, Is.EqualTo(404), "never a real player's belt");
+        bot.Need("POST", "/admin/bot/leave");
+        Assert.That(you.Need("GET", "/crew").GetProperty("crew").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
     public void OnThisPcTheGameCanCrewUpWithTheNearestPlayerForTesting()
     {
         using var server = new TestServer();

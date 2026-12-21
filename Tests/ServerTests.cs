@@ -336,6 +336,48 @@ public sealed class ServerTests
         Assert.That(Street(watcher).GetProperty("others").EnumerateArray().Count(o => o.GetProperty("how").GetString() == "home"), Is.EqualTo(2), "out here, both of them are seen in there");
     }
 
+    /// <summary>The test bot (Bots/), for real: it follows you in, finds its own way to the jewelry, and gets out with it after you.</summary>
+    [Test, Explicit("Needs Bots built: dotnet build Bots")]
+    public void ATestBotFollowsYouInGrabsSomethingAndGetsAwayWithIt()
+    {
+        string exe = Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../Bots/bin/Debug/net10.0-windows/WhileYouWereOut.Bots.exe"));
+        Assume.That(File.Exists(exe), "build the bots first");
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, you) = (server.Join("Owner"), server.Join("You"));
+        owner.MoveIn(House);
+        you.IsAt("foot");
+        var said = new System.Text.StringBuilder();
+        using var bot = Process.Start(new ProcessStartInfo(exe) { ArgumentList = { "--headless", server.Address, you.Id.ToString(), "You" }, RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+        bot.OutputDataReceived += (_, e) => { lock (said) said.AppendLine(e.Data); };
+        bot.BeginOutputReadLine();
+        try
+        {
+            for (var waited = Stopwatch.StartNew(); !said.ToString().Contains("armed") && waited.Elapsed.TotalSeconds < 20;) Thread.Sleep(200);
+            for (int i = 0; i < 6; i++) { you.IsAt("foot"); Thread.Sleep(250); } // the bot sees where you are
+
+            var burglar = you.Rob(owner);
+            WalkIn(burglar);
+            for (var waited = Stopwatch.StartNew(); !said.ToString().Contains("grabbed the jewelry") && waited.Elapsed.TotalSeconds < 40;)
+            {
+                Thread.Sleep(300);
+                burglar.Stay(0.3f);
+            }
+            Assert.That(said.ToString(), Does.Contain("went in after You").And.Contain("grabbed the jewelry"), "it should've come in and found its own way to the jewelry\n" + said);
+            GetAway(burglar);
+            for (var waited = Stopwatch.StartNew(); !said.ToString().Contains("done:") && waited.Elapsed.TotalSeconds < 40;) { you.IsAt("foot"); Thread.Sleep(300); }
+            Assert.That(said.ToString(), Does.Contain("done: Escaped"), "and got away after you\n" + said);
+            Assert.That(server.Said, Does.Not.Contain("Pressure plate stepped on"), "it knows where the traps are, and keeps off them");
+            Assert.That(said.ToString(), Does.Not.Contain("couldn't take"), "it knows when its hands are full");
+        }
+        finally
+        {
+            bot.StandardInput.Close();
+            if (!bot.WaitForExit(5000)) bot.Kill();
+            TestContext.Out.WriteLine(said);
+        }
+    }
+
     [Test]
     public void ARestartInTheMiddleOfARobberyVoidsIt()
     {

@@ -178,8 +178,8 @@ public sealed class Walkers(Accounts accounts)
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit }).ToArray() }).ToList();
         // Crewmates wherever they are, near or not, for the compass and the map.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } at
-            ? new { key = p.Key, name = NameOf(id), how = now - p.Heard > GoneAfter ? Indoors : at.How, x = Cm(at.X), z = Cm(at.Z), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id) }
-            : new { key = 0, name = NameOf(id), how = (string?)null, x = 0f, z = 0f, vanX = 0f, vanZ = 0f, home = HomeLot(id) }).ToList();
+            ? new { key = p.Key, name = NameOf(id), how = now - p.Heard > GoneAfter ? Indoors : at.How, x = Cm(at.X), z = Cm(at.Z), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot }
+            : new { key = 0, name = NameOf(id), how = (string?)null, x = 0f, z = 0f, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null }).ToList();
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, invite });
     }

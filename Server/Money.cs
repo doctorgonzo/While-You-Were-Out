@@ -354,6 +354,19 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
+    /// <summary>For the test bots: their kit, straight onto the belt.</summary>
+    public void SetBelt(long who, IEnumerable<string> tools)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            w.Purse.Belt.Clear();
+            foreach (string id in tools)
+                if (Toolbelt.Find(id) is { IsSnack: false } tool) Toolbelt.Add(w.Purse.Belt, tool.Id, 1);
+            Save(who, w);
+        }
+    }
+
     /// <summary>What they've packed for a job.</summary>
     public string BeltOf(long who)
     {

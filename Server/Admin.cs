@@ -18,6 +18,33 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
     {
         app.MapGet("/admin", Page);
         app.MapGet("/admin/accounts", List);
+        // The test bots (Bots/): only from this PC, and only for accounts that signed in with a key and are named "[bot] ...", never a real player's.
+        bool IsBot(HttpContext context, out Account bot)
+        {
+            bot = accounts.WhoIs(context.Request)!;
+            if (!Allowed(context) || bot == null) return false;
+            long id = bot.Id;
+            return accounts.Ledger().Any(p => p.Id == id && p.Provider == "key" && p.Name.StartsWith("[bot] "));
+        }
+        app.MapPost("/admin/bot/crew", (HttpContext context, BotCrewIn given) =>
+        {
+            if (!IsBot(context, out var bot)) return Results.NotFound();
+            if (given.Leader is not { } leader || !accounts.Ledger().Any(p => p.Id == leader)) return Results.BadRequest("There's nobody like that here.");
+            if (crews.Of(bot.Id) is { } theirs && !theirs.Members.Contains(leader)) crews.LeaveForTesting(bot.Id);
+            return crews.PairForTesting(leader, bot.Id) is { } why ? Results.BadRequest(why) : Results.NoContent();
+        });
+        app.MapPost("/admin/bot/leave", (HttpContext context) =>
+        {
+            if (!IsBot(context, out var bot)) return Results.NotFound();
+            crews.LeaveForTesting(bot.Id);
+            return Results.NoContent();
+        });
+        app.MapPost("/admin/bot/arm", (HttpContext context, BotArmIn given) =>
+        {
+            if (!IsBot(context, out var bot)) return Results.NotFound();
+            money.SetBelt(bot.Id, given.Tools ?? []);
+            return Results.Ok(new { belt = money.BeltOf(bot.Id) });
+        });
         // Testing crews before they have a screen: the game on this PC pairs whoever's playing it with the nearest player.
         app.MapPost("/admin/crew/nearest", (HttpContext context) =>
         {
@@ -127,6 +154,9 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         Terminal.Say("AUTH", $"account #{given.Id} was kicked from the admin window", Shade.Loud);
         return Results.NoContent();
     }
+
+    public sealed record BotCrewIn(long? Leader);
+    public sealed record BotArmIn(string[]? Tools);
 
     /// <summary>Ten thousand into their bank, each press. For trying things out.</summary>
     IResult GiveMoney(HttpContext context, IdIn given)

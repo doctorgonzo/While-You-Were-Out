@@ -41,3 +41,6 @@ Game/Assets/WhileYouWereOut/Resources/Prototype/Sounds.asset*
 # Which server this copy of the game connects to
 /Game/Assets/StreamingAssets/server.txt*
 /Game/Assets/StreamingAssets.meta
+
+# The test bots keep their sign-in keys here
+Bots/bots.json

@@ -134,13 +134,17 @@ namespace WhileYouWereOut.Rules
 
         static Vector3 Spot((int x, int z) cell) => new Vector3((cell.x + 0.5f) * Step, 0, (cell.z + 0.5f) * Step);
 
-        /// <summary>The shortest way, through any door that opens, and over anything that's only a floor as far as he can tell.</summary>
-        static List<Vector3> Route(HouseLayout house, Vector3 start, Vector3 goal)
+        /// <summary>
+        /// The shortest way, through any door that opens, and over anything that's only a floor as far as he can tell. Ground floor
+        /// only. Locked says which doors are locked now, for someone who knows; otherwise it's as the house was left. The test bots
+        /// (Bots/) find their way with it too, and give it the tiles to keep off, which he never does.
+        /// </summary>
+        public static List<Vector3> Route(HouseLayout house, Vector3 start, Vector3 goal, Func<int, bool> locked = null, ICollection<Tile> avoid = null)
         {
             var plan = new BreakIn(house);
             for (int i = 0; i < plan.Doors.Count; i++)
             {
-                if (plan.IsLocked(i)) continue;
+                if (locked?.Invoke(i) ?? plan.IsLocked(i)) continue;
                 var state = plan.States[plan.Id(EntityKind.Door, i)];
                 state.State = DoorState.Open;
                 plan.Correct(EntityKind.Door, i, state);
@@ -153,6 +157,7 @@ namespace WhileYouWereOut.Rules
             float Price((int x, int z) cell)
             {
                 var p = Spot(cell);
+                if (avoid != null && avoid.Any(t => HouseLayout.StoryOf(t.Center.Y) == 0 && t.Contains(p, -0.1f))) return -1;
                 if (inTheWay.Any(f => MathF.Abs(p.X - f.at.X) < f.half.X + 0.2f && MathF.Abs(p.Z - f.at.Z) < f.half.Z + 0.2f)) return -1;
                 // Not along the walls, if there's room.
                 foreach (var side in new[] { new Vector3(0.3f, 0, 0), new Vector3(-0.3f, 0, 0), new Vector3(0, 0, 0.3f), new Vector3(0, 0, -0.3f) })
@@ -192,6 +197,8 @@ namespace WhileYouWereOut.Rules
                         if (price < 0 || solids.StopsWalking(p, Spot(next), -1)) continue;
                         if (dx != 0 && dz != 0 && (solids.StopsWalking(p, Spot((here.x + dx, here.z)), -1) || solids.StopsWalking(p, Spot((here.x, here.z + dz)), -1))) continue;
                         float total = nearest.far + price * (dx != 0 && dz != 0 ? 1.414f : 1);
+                        if (avoid != null && dx != 0 && dz != 0 && (PriceOf((here.x + dx, here.z)) < 0 || PriceOf((here.x, here.z + dz)) < 0 ||
+                            solids.StopsWalking(Spot((here.x + dx, here.z)), Spot(next), -1) || solids.StopsWalking(Spot((here.x, here.z + dz)), Spot(next), -1))) continue; // no clipping a trap's corner, or slipping through where walls meet
                         if (far.TryGetValue(next, out float was) && was <= total) continue;
                         if (far.ContainsKey(next)) open.Remove((was, next.x, next.z));
                         far[next] = total;

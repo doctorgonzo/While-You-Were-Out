@@ -244,6 +244,13 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
 
     public Metrics? Metrics;
 
+    /// <summary>Takes somebody out of their crew, as if they'd left. Only for testing.</summary>
+    public void LeaveForTesting(long account)
+    {
+        lock (_gate)
+            if (_crewOf.ContainsKey(account)) Drop(account, "left");
+    }
+
     /// <summary>Puts somebody straight into this one's crew, no invite. Only for testing, from the PC running the server.</summary>
     public string? PairForTesting(long leader, long other)
     {

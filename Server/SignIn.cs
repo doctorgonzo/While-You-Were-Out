@@ -210,7 +210,8 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
     /// </summary>
     IResult WithKey(KeyIn given, HttpContext context)
     {
-        if (!town.Keys) return Results.BadRequest("This server doesn't take that kind of sign-in.");
+        // The test bots (Bots/) sign in this way on any server, but only from the PC it runs on.
+        if (!town.Keys && !Town.IsThisPc(context)) return Results.BadRequest("This server doesn't take that kind of sign-in.");
         if (given.Key == null || !Code().IsMatch(given.Key)) return Results.BadRequest("That key isn't right.");
         string subject = Accounts.Fingerprint(given.Key);
         string? name = null;

@@ -167,6 +167,7 @@ public sealed class Player
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), _server.Address + path);
         if (_token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        if (path.StartsWith("/admin/bot/")) request.Headers.Add("X-WYWO-Admin", "1"); // the way the bot window asks
         if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         using var reply = _server.Http.Send(request);
         using var reader = new StreamReader(reply.Content.ReadAsStream());
