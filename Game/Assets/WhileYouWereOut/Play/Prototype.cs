@@ -1099,6 +1099,14 @@ namespace WhileYouWereOut.Play
 
         bool _askingToRob, _onScreen;
         readonly CrewHud _crew = new CrewHud();
+        readonly CrewFinder _finder = new CrewFinder();
+
+        /// <summary>Out and about, at home, or on a job, with nothing else on the screen.</summary>
+        bool SeesCrew => SeesInvites && !Tapes && !Builder && (Walker ? !Walker.Aiming && !Walker.Flying : Player && !BreakIn.Over && (_atHome || !BreakIn.Proving)) && !(_album && _album.Open);
+        Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
+
+        /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
+        float UnderCompass => CrewFinder.Shows(Passersby) && SeesCrew ? CrewFinder.Under : 0;
 
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
         bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !OnPhone && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
@@ -1391,6 +1399,7 @@ namespace WhileYouWereOut.Play
         bool CloseWhatsOpen()
         {
             if (_waitingEyes) return false;
+            if (_finder.Back()) return true;
             if (Builder) return Builder.Back();
             if (Tapes) return Tapes.Back();
             if (Lookout) Lookout.Back();
@@ -1523,6 +1532,7 @@ namespace WhileYouWereOut.Play
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Walker && !_atHome, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
             {
                 // It has the screen, and Esc is its own until it's done.
@@ -1974,7 +1984,8 @@ namespace WhileYouWereOut.Play
             }
             else if (_tips != null && !_waitingEyes && !_paused) _tips.Draw(w);
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
-            if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby);
+            if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
+            if (SeesCrew) _finder.Draw(w, Street, Passersby, CrewEyes);
             if (SeesInvites) _crew.Draw(Tapes ? 374 : w / 2, Tapes ? 376 : _noticeLeft > 0 ? 190 : 86, !Tapes); // at the tapes, low on the TV
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;
@@ -2120,7 +2131,7 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(0, 0, side, 720), rubber);
                 Gui.Fill(new Rect(w - side, 0, side, 720), rubber);
                 for (int i = 0; i < 6; i++) Gui.Fill(new Rect(w / 2 - bridge * (6 - i) / 4, 720 - edge / 2 - (i + 1) * 22, bridge * (6 - i) / 2, 22), rubber); // the nose
-                Gui.Text(new Rect(0, 14, w, 30), $"Mask  {Mathf.CeilToInt(BreakIn.MaskLeft)}", 20, BreakIn.MaskLeft < 10 ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(0, UnderCompass > 0 ? UnderCompass - 2 : 14, w, 30), $"Mask  {Mathf.CeilToInt(BreakIn.MaskLeft)}", 20, BreakIn.MaskLeft < 10 ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
             }
             else if (BreakIn.Breath < 1)
             {
@@ -2136,7 +2147,7 @@ namespace WhileYouWereOut.Play
         void DrawAlarm(float w)
         {
             if (BreakIn.AlarmAt < 0) return;
-            var line = new Rect(0, _help > 0 ? 96 : BreakIn.MaskLeft > 0 ? 58 : 18, w, 36);
+            var line = new Rect(0, Mathf.Max(UnderCompass > 0 && _help > 0 ? 110 : UnderCompass, _help > 0 ? 96 : BreakIn.MaskLeft > 0 ? 58 : 18), w, 36);
             float left = BreakIn.PoliceAt - BreakIn.Time;
             if (!BreakIn.HasCalled) Gui.Text(line, "Alarm  " + Mathf.CeilToInt(BreakIn.AlarmAt + Police.CallDelay - BreakIn.Time), 26, Gui.Accent, TextAnchor.MiddleCenter, true);
             else if (_cased && left < 3600) Gui.Text(line, "Police  " + Minutes(Mathf.Max(0, left)), 26, left < Police.SirensFor ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -2431,7 +2442,7 @@ namespace WhileYouWereOut.Play
             ink.a = Mathf.Clamp01(_help / 2);
             if (BreakIn.Proving) Gui.Text(new Rect(28, 72, 600, 34), "Touch everything, then get out", 22, ink, bold: true);
             string tools = Keys.OnPad ? KeyCaps.Of(Act.LastTool) + KeyCaps.Of(Act.NextTool) : KeyCaps.Of("1-8");
-            KeyCaps.Line(new Rect(28, 26, 1200, 44), $"{KeyCaps.Move}move    {KeyCaps.Of(Act.Run)}run    {KeyCaps.Of(Act.Jump)}jump    {KeyCaps.Of(Act.Crouch)}crouch    {KeyCaps.Of(Act.Use)}use    {KeyCaps.Of(Act.Swing)}swing    "
+            KeyCaps.Line(new Rect(28, 26 + UnderCompass, 1200, 44), $"{KeyCaps.Move}move    {KeyCaps.Of(Act.Run)}run    {KeyCaps.Of(Act.Jump)}jump    {KeyCaps.Of(Act.Crouch)}crouch    {KeyCaps.Of(Act.Use)}use    {KeyCaps.Of(Act.Swing)}swing    "
                 + $"{tools}tools    {KeyCaps.Of(Act.Light)}headlamp", 16, ink);
         }
     }

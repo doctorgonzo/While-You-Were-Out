@@ -96,7 +96,7 @@ namespace WhileYouWereOut.Play
         {
             if (!eyes) return;
             if (ShowsNames && _game.Passersby)
-                foreach (var (name, at) in _game.Passersby.Names())
+                foreach (var (name, at) in _game.Passersby.Names()) // crewmates have their own
                 {
                     var spot = eyes.WorldToViewportPoint(at);
                     if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24, 400, 24), name, spot.z < 25 ? 18 : 14, Gui.Accent, TextAnchor.LowerCenter, true);

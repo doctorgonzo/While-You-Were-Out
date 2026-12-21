@@ -49,6 +49,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         app.MapPost("/crew/name", Rename);
         app.MapPost("/crew/color", Recolor);
         MapBoard(app);
+        MapPings(app);
     }
 
     // What everything else asks

@@ -13,7 +13,8 @@ namespace WhileYouWereOut.Play
     public sealed class Passersby : MonoBehaviour
     {
         const float SendEvery = 0.1f, Behind = 0.25f, GoneAfter = 3;
-        const string OnFoot = "foot", Driving = "van", Indoors = "in";
+        const string OnFoot = "foot", Indoors = "in";
+        public const string Driving = "van";
 
         /// <summary>In their own house, where they can be seen if somebody's looking in.</summary>
         public const string AtHome = "home";
@@ -50,6 +51,35 @@ namespace WhileYouWereOut.Play
         /// <summary>Everybody else in your crew, wherever they are, and what color it is. Null until the server's said.</summary>
         public OnlineHouse.MateText[] Mates { get; private set; }
         public int CrewColor { get; private set; }
+
+        /// <summary>The houses your crew's pointed out.</summary>
+        public OnlineHouse.PingText[] Pings { get; private set; } = Array.Empty<OnlineHouse.PingText>();
+
+        // Where each crewmate is on the street, easing along between one piece of news and the next.
+        readonly Dictionary<string, Vector3> _matesAt = new Dictionary<string, Vector3>();
+
+        void FollowMates(float dt)
+        {
+            if (Mates == null) return;
+            foreach (var mate in Mates)
+            {
+                if (string.IsNullOrEmpty(mate.how)) continue;
+                var now = mate.how == Driving ? OnStreet(mate.vanX, 0, mate.vanZ) : OnStreet(mate.x, mate.y, mate.z);
+                _matesAt[mate.name] = _matesAt.TryGetValue(mate.name, out var was) && (now - was).sqrMagnitude < 64 ? Vector3.Lerp(was, now, 1 - Mathf.Exp(-9 * dt)) : now;
+            }
+        }
+
+        /// <summary>A crewmate's feet, or their van if they're driving it. Null while they're away.</summary>
+        public Vector3? WhereIs(OnlineHouse.MateText mate)
+        {
+            if (string.IsNullOrEmpty(mate.how)) return null;
+            if (_people.TryGetValue(mate.key, out var person) && person.Heard.Count > 0) // right where they're drawn
+            {
+                if (person.Body.gameObject.activeSelf) return person.Feet;
+                if (mate.how == Driving) return person.Van.position;
+            }
+            return _matesAt.TryGetValue(mate.name, out var at) ? transform.TransformPoint(at) : (Vector3?)null;
+        }
 
         /// <summary>Somebody's asking you into their crew, or null.</summary>
         public OnlineHouse.InviteText Invite { get; private set; }
@@ -99,6 +129,7 @@ namespace WhileYouWereOut.Play
             _wait -= Time.unscaledDeltaTime;
             if (_wait <= 0 && !_asking) Ask();
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            FollowMates(dt);
             foreach (int key in _people.Keys.ToList())
             {
                 var person = _people[key];
@@ -127,7 +158,7 @@ namespace WhileYouWereOut.Play
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
-                (Mates, CrewColor) = (heard.crew, heard.crewColor);
+                (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
                 (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
@@ -272,7 +303,7 @@ namespace WhileYouWereOut.Play
         {
             foreach (var person in _people.Values)
             {
-                if (string.IsNullOrEmpty(person.Name) || person.Heard.Count == 0) continue;
+                if (string.IsNullOrEmpty(person.Name) || person.Mate || person.Heard.Count == 0) continue;
                 if (person.Body.gameObject.activeSelf) yield return (person.Name, person.Feet + Vector3.up * 2);
                 else if (person.Heard[person.Heard.Count - 1].how == Driving) yield return (person.Name, person.Van.position + Vector3.up * 2.6f);
             }

@@ -428,6 +428,7 @@ namespace WhileYouWereOut.Play
         public Task PostOnBoard(bool up) => TellCrew("board", new UpText { up = up });
         public Task AskFromBoard(int card) => TellCrew("ask", new CardAsked { card = card });
         public Task JoinCrew(string code) => TellCrew("join", new CodeText { code = code });
+        public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
         public Task NameCrew(string name) => TellCrew("name", new CrewNameText { name = name });
@@ -763,9 +764,12 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
-        [Serializable] public sealed class MateText { public int key; public string name, how; public float x, z, vanX, vanZ; public int home; }
+        [Serializable] public sealed class MateText { public int key, job; public string name, how; public float x, y, z, vanX, vanZ; public int home; }
+        /// <summary>A house somebody in your crew has pointed out.</summary>
+        [Serializable] public sealed class PingText { public string name; public int lot; public bool mine; }
+        [Serializable] sealed class PingAsked { public int lot; }
         /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it. Joining is the other way around: they want into yours.</summary>
         [Serializable] public sealed class InviteText { public string from, crew; public int seconds; public bool joining; }
         [Serializable] public sealed class MemberText { public string name; public bool you, leader, on; }

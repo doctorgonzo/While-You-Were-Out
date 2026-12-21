@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Play
         FloorUp, FloorDown, Turn, Move, Remove, WallHeight, Undo, Redo,
         Play, SkipBack, SkipAhead, NextSighting, Fast, Slow, GoodPart, Record,
         Eat, NextSnack, // the snack pocket, after everything else so nobody's saved keys move (Issue 26)
-        Crew, Yes, No,
+        Crew, Yes, No, Map, Ping,
     }
 
     /// <summary>A key, a mouse button, or a turn of the wheel.</summary>
@@ -216,6 +216,8 @@ namespace WhileYouWereOut.Play
             Add(Act.Crew, Place.Playing, "Your crew", K(Key.O), null);
             Add(Act.Yes, Place.Playing, "Say yes to a crew", K(Key.Y), null);
             Add(Act.No, Place.Playing, "Say no to a crew", K(Key.N), null);
+            Add(Act.Map, Place.Playing, "Map", K(Key.M), null);
+            Add(Act.Ping, Place.Playing, "Point out a house to your crew", new Press(Press.MiddleButton), null);
 
             Add(Act.FloorUp, Place.Building, "Up a floor", K(Key.E), GamepadButton.RightShoulder);
             Add(Act.FloorDown, Place.Building, "Down a floor", K(Key.Q), GamepadButton.LeftShoulder);

@@ -10,6 +10,7 @@ namespace WhileYouWereOut.Play
     {
         List<string> _mates; // null until the server's said who there are
         string _asking;
+        readonly HashSet<string> _pinged = new HashSet<string>();
         bool _answering;
 
         // With no street there's nobody passing invites on, so while you're building or at your tapes the server's asked for them.
@@ -60,6 +61,15 @@ namespace WhileYouWereOut.Play
                 else if (went.Count > 0) tell($"{string.Join(", ", went)} left the crew.", false);
             }
             _mates = now;
+
+            // Somebody's pointed a house out.
+            foreach (var ping in street.Pings)
+                if (_pinged.Add(ping.name + ping.lot) && !ping.mine)
+                {
+                    Sounds.PlayFlat("ui_click");
+                    tell($"{ping.name} pointed out {Neighborhood.AddressOfLot(ping.lot)}", false);
+                }
+            _pinged.RemoveWhere(p => !street.Pings.Any(up => up.name + up.lot == p));
         }
 
         async void AskServer(OnlineHouse home)
@@ -106,7 +116,7 @@ namespace WhileYouWereOut.Play
             : string.IsNullOrEmpty(invite.crew) ? $"{invite.from} wants to crew up" : $"{invite.from} wants you in {invite.crew}";
 
         /// <summary>Who's in your crew, down the left.</summary>
-        public void DrawMates(Passersby street)
+        public void DrawMates(Passersby street, Vector3 you)
         {
             if (!street || street.Mates == null) return;
             var color = CrewScreen.ColorOf(street.CrewColor);
@@ -116,6 +126,7 @@ namespace WhileYouWereOut.Play
                 bool away = string.IsNullOrEmpty(mate.how);
                 Gui.Fill(new Rect(28, y + 7, 10, 10), away ? Gui.Palette.Faint : color);
                 Gui.Text(new Rect(46, y, 320, 24), mate.name, 17, away ? Gui.Dim : Gui.Ink, TextAnchor.MiddleLeft, true);
+                if (street.WhereIs(mate) is { } at) Gui.Text(new Rect(54 + Gui.Measure(mate.name, 17, true).x, y, 120, 24), CrewFinder.Far(Vector3.Distance(at, you)), 13, Gui.Dim, TextAnchor.MiddleLeft);
                 y += 26;
             }
         }

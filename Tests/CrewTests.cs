@@ -287,6 +287,32 @@ public sealed class CrewTests
     }
 
     [Test]
+    public void APingIsSeenByTheCrewAndNobodyElse()
+    {
+        using var server = new TestServer();
+        var (amy, ben, cal) = (server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
+        static (string?, int, bool)[] Pings(Player p) => [.. Street(p).GetProperty("pings").EnumerateArray().Select(g => (g.GetProperty("name").GetString(), g.GetProperty("lot").GetInt32(), g.GetProperty("mine").GetBoolean()))];
+        Assert.That(amy.Ask("POST", "/crew/ping", new { lot = 5 }).status, Is.EqualTo(400), "there's nobody to tell");
+        ben.Need("POST", "/crew/join", new { code = amy.Need("GET", "/crew").GetProperty("code").GetString() });
+
+        amy.Need("POST", "/crew/ping", new { lot = 5 });
+        Assert.That(Pings(amy), Is.EqualTo(new[] { ("Amy", 5, true) }));
+        Assert.That(Pings(ben), Is.EqualTo(new[] { ("Amy", 5, false) }));
+        Assert.That(Pings(cal), Is.Empty);
+        Assert.That(amy.Ask("POST", "/crew/ping", new { lot = -1 }).status, Is.EqualTo(400));
+
+        amy.Need("POST", "/crew/ping", new { lot = 7 });
+        ben.Need("POST", "/crew/ping", new { lot = 5 });
+        Assert.That(Pings(ben), Is.EquivalentTo(new[] { ("Amy", 7, false), ("Ben", 5, true) }), "one each, and the newest");
+        ben.Need("POST", "/crew/ping", new { lot = 5 });
+        Assert.That(Pings(amy), Is.EqualTo(new[] { ("Amy", 7, true) }), "pointing at it again takes it down");
+
+        amy.Need("POST", "/crew/leave");
+        Assert.That(Pings(ben), Is.Empty);
+        Assert.That(Pings(amy), Is.Empty);
+    }
+
+    [Test]
     public void CrewmatesHousesAreOffLimitsUntilSomebodyLeaves()
     {
         using var server = new TestServer();

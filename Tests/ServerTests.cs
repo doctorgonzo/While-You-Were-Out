@@ -76,6 +76,27 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void ACrewmateOnAJobIsWhereTheyAreInTheHouse()
+    {
+        using var server = new TestServer();
+        var (owner, robber, friend) = (server.Join("Owner"), server.Join("Robber"), server.Join("Friend"));
+        owner.MoveIn(HouseFile.Write(Dark(DemoHouse.Create())));
+        friend.Need("POST", "/crew/join", new { code = robber.Need("GET", "/crew").GetProperty("code").GetString() });
+        robber.IsAt("foot");
+        System.Text.Json.JsonElement Mate() => friend.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX = 0, vanZ = 0, vanYaw = 0 }).GetProperty("crew")[0];
+        Assert.That(Mate().GetProperty("job").GetInt32(), Is.EqualTo(0));
+        var burglar = robber.Rob(owner);
+        WalkIn(burglar);
+        var mate = Mate();
+        int lot = mate.GetProperty("robbing").GetInt32();
+        Assert.That(mate.GetProperty("job").GetInt32(), Is.EqualTo(lot + 1), "counted from one, so none is 0");
+        var at = Road.At(mate.GetProperty("x").GetSingle(), mate.GetProperty("z").GetSingle());
+        var inside = Road.InLot(lot, at.X, at.Y);
+        Assert.That(inside.X, Is.InRange(0, HouseLayout.LotSize));
+        Assert.That(inside.Y, Is.InRange(0, HouseLayout.LotSize), "in the house, and not out by the van");
+    }
+
+    [Test]
     public void SomebodyNewStartsWithCashAndAnEmptyLot()
     {
         using var server = new TestServer();
