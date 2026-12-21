@@ -20,6 +20,9 @@ namespace WhileYouWereOut.Play
         Light _flashlight, _headlights;
         AudioSource _hum, _idle, _engine;
         AudioSource _radio; // the van's
+        int _station; // what the van's radio is on
+        float _stationUntil; // how long the station's name stays up after the dial's turned
+        const float VanRadio = 0.2f; // of a radio's usual level, since this one's right beside you and not across a room
         Outdoors _outdoors;
         WetLens _lens;
         float _started = -9, _nextBump;
@@ -253,8 +256,8 @@ namespace WhileYouWereOut.Play
             _idle = Sounds.FlatLoop("van_idle", transform);
             _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
-            _radio = Sounds.FlatLoop("music_radio", transform);
-            _radio.time = Random.value * _radio.clip.length; // it was playing before you got in
+            _radio = Sounds.FlatLoop(Stations.Sound(_station), transform);
+            Stations.Catch(_radio); // it was playing before you got in
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
             _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
@@ -397,7 +400,7 @@ namespace WhileYouWereOut.Play
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
             Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
-            Sounds.Fade(_radio, "music_radio", running, dt, 0.8f);
+            Sounds.Fade(_radio, Stations.Sound(_station), running ? VanRadio : 0, dt, 0.8f);
             Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
             _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
@@ -598,6 +601,7 @@ namespace WhileYouWereOut.Play
                 if (!input.Use) return;
                 Sounds.PlayFlat("van_door");
                 Sounds.PlayFlat("van_start", 0.35f);
+                _stationUntil = Time.time + 4; // what's on, and how to change it
                 _started = Time.time + 0.35f;
                 Destroy(_motor.gameObject);
                 _motor = null;
@@ -760,6 +764,9 @@ namespace WhileYouWereOut.Play
             var look = Quaternion.Euler(14, _chaseYaw, 0);
             Eyes.transform.SetPositionAndRotation(_van.position + Vector3.up * 1.7f - look * Vector3.forward * 7, look);
 
+            if (input.Light) Retune();
+            if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), $"{Keys.Name(Act.Light)} for the next station");
+
             Nearby = _street.LotBeside(_van.position);
             if (Mathf.Abs(_speed) > 0.6f) return;
             Prompt = "Get out";
@@ -787,6 +794,19 @@ namespace WhileYouWereOut.Play
             if (!rob) return;
             Target = Nearby;
             Wants = Wish.Rob;
+        }
+
+        /// <summary>Turns the van's radio to the next station, which is partway through whatever's on.</summary>
+        void Retune()
+        {
+            float volume = _radio.volume;
+            Destroy(_radio.gameObject);
+            _station = (_station + 1) % Stations.Count;
+            _radio = Sounds.FlatLoop(Stations.Sound(_station), transform);
+            _radio.volume = volume;
+            Stations.Catch(_radio);
+            Sounds.PlayFlat("radio_tune");
+            _stationUntil = Time.time + 3;
         }
 
         void Move(Vector3 at, float yaw)

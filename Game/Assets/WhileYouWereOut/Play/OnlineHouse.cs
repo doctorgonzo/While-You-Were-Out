@@ -82,6 +82,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Why the latest changes aren't on the server, or null if all is well.</summary>
         public string Trouble { get; private set; }
+
+        /// <summary>Said once, after Load, if changes that weren't sent had to be given up.</summary>
+        public string Lost { get; set; }
         /// <summary>The house was robbed while changes were being made, so the changes had to go.</summary>
         public bool Overtaken { get; private set; }
 
@@ -170,13 +173,15 @@ namespace WhileYouWereOut.Play
                 {
                     // The first line is how often it had been robbed. Older versions didn't write it.
                     var lines = File.ReadAllText(_unsentPath).Split(new[] { '\n' }, 2);
-                    bool counted = long.TryParse(lines[0], out _robbed);
+                    bool counted = long.TryParse(lines[0], out _robbed) && lines.Length > 1;
                     Save(HouseFile.Read(counted ? lines[1] : string.Join("\n", lines)));
                     return;
                 }
-                catch (Exception e) when (e is FormatException || e is OverflowException || e is IOException)
+                catch (Exception e) when (!(e is OperationCanceledException))
                 {
+                    // Anything at all, or it's the same every time the game starts, and the house never opens.
                     Debug.LogWarning("Couldn't read the changes that weren't sent: " + e.Message);
+                    Lost = "Some changes to your house hadn't been sent, and couldn't be read back. This is how the server last had it.";
                     File.Copy(_unsentPath, _unsentPath + ".broken", true);
                     File.Delete(_unsentPath);
                 }
@@ -191,7 +196,7 @@ namespace WhileYouWereOut.Play
         {
             House = house;
             _unsent = HouseFile.Write(house);
-            File.WriteAllText(_unsentPath, _robbed + "\n" + _unsent);
+            AtomicFile.Write(_unsentPath, _robbed + "\n" + _unsent);
             if (_sending.IsCompleted) _sending = Send();
         }
 

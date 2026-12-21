@@ -1,0 +1,40 @@
+using UnityEngine;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// What's on the radio. Each station is one long loop that's always playing, so a radio turned on is partway through whatever's on,
+    /// and every radio on the same station, in every house and every van, plays the same moment of it.
+    /// </summary>
+    public static class Stations
+    {
+        static readonly (string sound, string name)[] All =
+        {
+            ("radio_lite", "WYWO 104.3, Lite Hits"),
+            ("radio_rock", "K-ROCK 98"),
+            ("radio_smooth", "Smooth 101"),
+            ("radio_power", "Power 92"),
+        };
+
+        /// <summary>As many as the rules allow a radio to be turned to.</summary>
+        public static int Count => Mathf.Min(All.Length, Rules.Appliance.Stations);
+
+        public static string Sound(int station) => All[Mathf.Clamp(station, 0, Count - 1)].sound;
+        public static string Name(int station) => All[Mathf.Clamp(station, 0, Count - 1)].name;
+
+        /// <summary>The music channel on the TV plays the same way.</summary>
+        public const string TvMusic = "tv_music";
+
+        /// <summary>How far into a loop it is right now, by the clock everybody shares.</summary>
+        public static float Into(AudioClip clip) =>
+            clip && clip.length > 0 ? (float)(System.DateTime.UtcNow.Ticks / (double)System.TimeSpan.TicksPerSecond % clip.length) : 0;
+
+        /// <summary>Starts a loop where it would have got to by now.</summary>
+        public static void Catch(AudioSource source)
+        {
+            if (!source || !source.clip) return;
+            if (!source.isPlaying) source.Play();
+            source.time = Mathf.Min(Into(source.clip), source.clip.length - 0.01f);
+        }
+    }
+}

@@ -337,7 +337,8 @@ namespace WhileYouWereOut.Rules
         public const int SafeRoom = 4;
 
         /// <summary>Everything in the house that does something, always in the same order.</summary>
-        public IEnumerable<Placed> Appliances => Furniture.Cast<Placed>().Concat(Loot.Where(l => l.Inside == null)).Where(p => Appliance.Of(p.Id) != null);
+        // Radios last, so everything else keeps the number it had before they played.
+        public IEnumerable<Placed> Appliances => Furniture.Cast<Placed>().Concat(Loot.Where(l => l.Inside == null)).Where(p => Appliance.Of(p.Id) != null).OrderBy(p => Appliance.Of(p.Id).IsRadio);
 
         public IEnumerable<LootDef> StoredIn(Placed box) => Loot.Where(l => l.Inside == box);
 

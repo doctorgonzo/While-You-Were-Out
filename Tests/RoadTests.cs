@@ -10,6 +10,26 @@ public class RoadTests
     static Vector2 Center(int lot) => Road.At(Road.PlotStart(lot / 2) + Road.Plot / 2, lot % 2 == 0 ? Road.Edge + Road.Plot / 2 : -Road.Edge - Road.Plot / 2);
 
     [Test]
+    public void EveryStorageDoorIsAtTheStorageLot()
+    {
+        // As the game builds it: the yard's middle is half the lot west of where the houses start, eight doors in two rows of four.
+        const float front = Road.Half + 1.5f + 11, rowWidth = 12, apart = 3;
+        for (int door = 0; door < StorageLot.Doors; door++)
+        {
+            float x = -StorageLot.Length / 2 + (door < 4 ? -1 : 1) * rowWidth / 2 + (door % 4 - 1.5f) * apart;
+            foreach (float z in new[] { front - 1.2f, front + 1.6f, 8f })
+            {
+                // What the game sends, and where the server puts it back.
+                var (along, left) = Road.From(x, z);
+                var back = Road.At(along, left);
+                Assert.That(StorageLot.Contains(back.X, back.Y), $"door {door + 1}, {z:0.0} in from the road");
+            }
+        }
+        Assert.That(StorageLot.Contains(-StorageLot.Length - 5, 10), Is.False, "past the west end");
+        Assert.That(StorageLot.Contains(5, 10), Is.False, "the first house's yard");
+    }
+
+    [Test]
     public void NoTwoPlotsAreInTheSamePlace([Values(Full, Two, 3 * Full)] int perSide)
     {
         for (int a = 0; a < perSide * 2; a++)

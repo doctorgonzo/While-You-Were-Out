@@ -17,10 +17,17 @@ namespace WhileYouWereOut.Play
         Vector3 _size;
         GameObject _open, _running;
         readonly List<Transform> _drops = new List<Transform>();
-        AudioSource _sound, _static;
+        AudioSource _sound, _static, _music;
+        string _playing; // what _sound is playing, since a radio's changes with the station
+        int _channel;
         TvScreen _screen;
         Light _light;
         bool _on, _isOpen, _shown, _near = true;
+        static readonly HashSet<ApplianceView> Sounding = new HashSet<ApplianceView>();
+
+        /// <summary>A radio or TV is on somewhere, so the score keeps out of its way.</summary>
+        public static bool AnyPlaying { get { Sounding.RemoveWhere(v => !v); return Sounding.Count > 0; } }
+
         Transform _drawer;
         Vector3 _pushedIn;
         Renderer[] _shut; // what there is to see of it while it's shut, if there's a whole other model for open
@@ -46,6 +53,23 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Which station a radio is on. A TV keeps its own, on its screen.</summary>
+        public int Channel
+        {
+            set
+            {
+                if (_channel == value) return;
+                _channel = value;
+                if (!_kind.IsRadio || _playing == Loop) return;
+                if (_shown && _on && _near) Sounds.Play("radio_tune", transform.position);
+                if (_sound) Destroy(_sound.gameObject);
+                (_sound, _playing) = (null, null);
+                Refresh();
+            }
+        }
+
+        string Loop => _kind.IsRadio ? Stations.Sound(_channel) : LoopOf(_kind.Id);
+
         public void Show(bool on, bool open)
         {
             if (_shown && on == _on && open == _isOpen) return;
@@ -56,6 +80,7 @@ namespace WhileYouWereOut.Play
                 if (on != _on && Switching(on) is string sound) Sounds.Play(sound, transform.position);
             }
             (_shown, _on, _isOpen) = (true, on, open);
+            if (on && (_kind.IsRadio || _kind.IsTv)) Sounding.Add(this); else Sounding.Remove(this);
             if (_drawer) _drawer.localPosition = _pushedIn + (open ? Vector3.back * 0.28f : Vector3.zero);
             if (open && !_open) _open = MakeOpen();
             if (_open) _open.SetActive(open);
@@ -71,6 +96,7 @@ namespace WhileYouWereOut.Play
             "toilet" => on ? "toilet_flush" : null,
             "microwave" => on ? "switch_flip" : "microwave_ding",
             "bathtub" or "bathroom_sink" or "counter_sink" => "tap_turn",
+            _ when _kind.IsRadio => "radio_click",
             _ => "switch_flip",
         };
 
@@ -82,14 +108,16 @@ namespace WhileYouWereOut.Play
 
         void Refresh()
         {
-            bool heard = _on && _near && LoopOf(_kind.Id) != null;
-            if (heard && !_sound) _sound = Sounds.Loop(LoopOf(_kind.Id), transform, Vector3.up * _size.y / 2);
+            bool heard = _on && _near && Loop != null;
+            if (heard && !_sound) (_sound, _playing) = (Sounds.Loop(Loop, transform, Vector3.up * _size.y / 2), Loop);
             if (_sound && _sound.isPlaying != heard)
             {
-                if (heard) _sound.Play();
-                else _sound.Stop();
+                if (!heard) _sound.Stop();
+                else if (_kind.IsRadio) Stations.Catch(_sound); // it's been on the air all along
+                else _sound.Play();
             }
             if (_static && !heard) _static.Stop();
+            if (_music && !heard) _music.Stop();
             if (_light) _light.enabled = _near;
         }
 
@@ -216,13 +244,19 @@ namespace WhileYouWereOut.Play
             if (!_on || !_near) return;
             if (_sound && LoopOf(_kind.Id) == "tv_murmur" && (_screen ? _screen : _screen = GetComponentInChildren<TvScreen>()))
             {
-                bool fuzz = _screen.IsStatic;
-                _sound.mute = fuzz;
+                bool fuzz = _screen.IsStatic, music = _screen.IsOnMusic;
+                _sound.mute = fuzz || music;
                 if (fuzz && !_static) _static = Sounds.Loop("tv_static", transform, Vector3.up * _size.y / 2);
                 if (_static && _static.isPlaying != fuzz)
                 {
                     if (fuzz) _static.Play();
                     else _static.Stop();
+                }
+                if (music && !_music) _music = Sounds.Loop(Stations.TvMusic, transform, Vector3.up * _size.y / 2);
+                if (_music && _music.isPlaying != music)
+                {
+                    if (music) Stations.Catch(_music);
+                    else _music.Stop();
                 }
             }
             foreach (var drop in _drops) drop.localRotation = Quaternion.Euler(Random.value * 1.4f - 0.7f, 0, Random.value * 1.4f - 0.7f);

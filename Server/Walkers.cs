@@ -167,9 +167,9 @@ public sealed class Walkers(Accounts accounts)
     public bool IsUpAndAbout(long account) => _people.TryGetValue(account, out var p) && p.At is { How: AtHome } && DateTime.UtcNow - p.Heard < GoneAfter;
 
     /// <summary>At the storage lot, or inside a unit there.</summary>
-    public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How != Driving && StorageLot.Contains(at.X);
+    public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How != Driving && StorageLot.Contains(at.At.X, at.At.Y);
 
-    public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanX);
+    public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanAt.X, at.VanAt.Y);
 
     /// <summary>Out of the van, with them or their drone somewhere a photo of this lot could be taken from.</summary>
     public bool IsOnFootBy(long account, int lot)

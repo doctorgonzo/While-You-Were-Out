@@ -170,6 +170,15 @@ namespace WhileYouWereOut.Play
                 else if (HasTapes && (IsTapeIn || !Has(Catalog.TapeShelf))) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
                 else if (on && next < TvScreen.ChannelCount) (offer.OtherPrompt, offer.Other) = (kind.TurnOff, Turn);
             }
+            if (kind.IsRadio && powered && on && !_job.Visiting)
+            {
+                // Round the dial and back to the first. Turning it off is the other button.
+                int next = (Appliance.ChannelOf(state) + 1) % Stations.Count;
+                (offer.OtherPrompt, offer.Other) = ("Change to " + Stations.Name(next), () =>
+                {
+                    if (_job.TryChangeChannel(index, next)) Remember(index);
+                });
+            }
             if (kind.Hides == null) return offer;
             string door = ((state & Appliance.Open) != 0 ? "Shut the " : "Open the ") + kind.Hides;
             void Open() => _job.TryOpen(index);

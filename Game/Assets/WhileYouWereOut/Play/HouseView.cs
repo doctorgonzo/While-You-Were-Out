@@ -1579,6 +1579,7 @@ namespace WhileYouWereOut.Play
             }
             bool on = (state & Appliance.On) != 0 && hookedUp && !(kind.Electric && _powerOut) && !(kind.IsLamp && _lightsOut);
             bool open = standing && (Building ? _house.StoredIn(thing).Any() : (state & Appliance.Open) != 0);
+            if (kind.IsRadio) item.Works.Channel = Appliance.ChannelOf(state);
             item.Works.Show(on && !Building, open);
             if (item.Tv)
             {

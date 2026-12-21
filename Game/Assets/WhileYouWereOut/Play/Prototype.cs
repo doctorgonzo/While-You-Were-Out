@@ -47,6 +47,11 @@ namespace WhileYouWereOut.Play
         float _noticeLeft;
         System.Action _retry;
         Visit _visit; // you walked in on somebody, or null
+        Score _score;
+        BreakIn _scored; // the job the stings below were about
+        bool _wasSpotted;
+        Outcome _wasOutcome;
+        Score.Mood _mood;
         EntityState _seenOther; // them, moving smoothly
         AudioSource _struggle;
         bool _wasHeld, _otherWasDown;
@@ -60,6 +65,7 @@ namespace WhileYouWereOut.Play
         Lived _living = new Lived();
         List<OnlineHouse.Taped> _tapes = new List<OnlineHouse.Taped>();
         GameObject _waitingEyes;
+        string _afterWaiting; // said once the waiting's over
         PhotoAlbum _album;
         PoliceCar _police;
         bool _cased, _wasCalled; // whether you know how long you've got, and whether the alarm's done counting
@@ -94,6 +100,7 @@ namespace WhileYouWereOut.Play
 
         void Start()
         {
+            _score = Score.Open(transform);
             SetMood();
             ToolPictures.Take();
             Controls ??= Autopilot.FromEditor(this);
@@ -119,6 +126,7 @@ namespace WhileYouWereOut.Play
                     await _home.RefreshPurse();
                     if (_home.House == null) await _home.Load();
                     if (!this || !_waitingEyes) return;
+                    (_afterWaiting, _home.Lost) = (_home.Lost, null);
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
@@ -897,6 +905,8 @@ namespace WhileYouWereOut.Play
 
         void StopWaiting()
         {
+            if (_afterWaiting != null) Notify(_afterWaiting);
+            _afterWaiting = null;
             DestroyImmediate(_waitingEyes);
             _waitingEyes = null;
             _retry = null;
@@ -1055,7 +1065,10 @@ namespace WhileYouWereOut.Play
             View = null;
             Street.Center(null);
             lot.House = _outside;
+            var job = BreakIn;
             Street.Rebuild(lot);
+            // The police were called, and they don't stop coming because you've gone. (Issue 7)
+            if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
             GoWalking(gotAway ? lot : null);
             CountMoney();
         }
@@ -1211,6 +1224,45 @@ namespace WhileYouWereOut.Play
             _wall = ScreenWall.Open(Street);
             (Street.ShowAll, Walker.Watching) = (true, true);
             SetPaused(false);
+        }
+
+        /// <summary>Picks the music for what's happening, and plays a sting when it turns.</summary>
+        void LateUpdate()
+        {
+            if (!_score) return;
+            var job = BreakIn;
+            if (job != _scored) (_scored, _wasSpotted, _wasOutcome) = (job, job?.Spotted == true, job?.Outcome ?? Outcome.InProgress);
+            else if (job != null)
+            {
+                if (job.Spotted && !_wasSpotted) Score.Sting("music_spotted");
+                if (job.Outcome != _wasOutcome)
+                    switch (job.Outcome)
+                    {
+                        case Outcome.Busted: Score.Sting("music_busted"); break;
+                        case Outcome.Died: Score.Sting("music_dead"); break;
+                        case Outcome.Proved: Score.Sting("music_proved"); break;
+                    }
+                (_wasSpotted, _wasOutcome) = (job.Spotted, job.Outcome);
+            }
+            if (_waitingEyes) return;
+            var mood = Mood(job);
+            if (mood == Score.Mood.Street && _mood is Score.Mood.Alarm or Score.Mood.Chase) Score.Sting("music_sirens_gone");
+            _score.Hear(_mood = mood);
+        }
+
+        Score.Mood Mood(BreakIn job)
+        {
+            if (_start || Tapes) return Score.Mood.Off;
+            if (_visit != null) return Score.Mood.Chase;
+            if (Builder) return Score.Mood.Home;
+            if (_atHome) return ApplianceView.AnyPlaying ? Score.Mood.Off : Score.Mood.Home;
+            if (Walker) return Walker.Driving ? Score.Mood.Off : Walker.Aiming || Walker.Flying ? Score.Mood.Casing : Score.Mood.Street;
+            if (job == null || job.Over) return _mood;
+            if (job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
+                || job.OtherIn && job.Spotted && !job.HasClerk || job.ClerkKnows) return Score.Mood.Chase;
+            if (job.AlarmAt >= 0 || job.HasCalled || job.PoliceAt < float.MaxValue || job.DogThinks == BreakIn.DogMind.Warn
+                || job.Officers.Any(o => o.Listening)) return Score.Mood.Alarm;
+            return Score.Mood.Inside;
         }
 
         void Update()

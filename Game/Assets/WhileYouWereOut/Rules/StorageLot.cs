@@ -9,7 +9,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which door is yours, from 1. Not in the order of the houses, so a door doesn't say whose it is.</summary>
         public static int DoorOf(int lot) => (lot * 5 + 3) % Doors + 1;
 
-        /// <summary>X is how far along the street, from where the houses start.</summary>
-        public static bool Contains(float x) => x > -Length - 1 && x < 1;
+        /// <summary>
+        /// On the map, where X is east and Z is north. Not by how far along the road: the road north out of the square passes close
+        /// by its west end, so the doors there are nearer that than the road in, and would count as being somewhere else.
+        /// </summary>
+        public static bool Contains(float x, float z) => x > -Length - 1 && x < 1 && z > -Road.Edge && z < Road.Back;
     }
 }

@@ -8,11 +8,11 @@ namespace WhileYouWereOut.Rules
 #pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
     /// <summary>
     /// What a thing in the house does when somebody uses it. Some of them also have room to hide one small thing in.
-    /// Its state is On and Open, and for a TV, which channel it's on.
+    /// Its state is On and Open, and for a TV or a radio, which channel or station it's on.
     /// </summary>
     public sealed class Appliance
     {
-        public const int On = 1, Open = 2, Channels = 16;
+        public const int On = 1, Open = 2, Channels = 16, Stations = 4;
         const int ChannelShift = 2;
 
         public readonly string Id;
@@ -27,6 +27,10 @@ namespace WhileYouWereOut.Rules
         public bool Electric { get; private set; }
         public bool IsLamp { get; private set; }
         public bool IsTv { get; private set; }
+        public bool IsRadio { get; private set; }
+
+        /// <summary>How many channels or stations it can be turned to. Anything that isn't a TV or a radio only has the one.</summary>
+        public int ChannelCount => IsTv ? Channels : IsRadio ? Stations : 1;
 
         /// <summary>What to call the part things can be hidden in, or null if it has nowhere for them.</summary>
         public string Hides { get; private set; }
@@ -57,6 +61,9 @@ namespace WhileYouWereOut.Rules
             new Appliance("tv_crt") { Noise = 5, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             new Appliance("big_screen_tv") { Noise = 7, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             new Appliance("arcade_cabinet") { Noise = 4, Electric = true, TurnOn = "Turn on the arcade machine", TurnOff = "Turn off the arcade machine" },
+            // A boombox runs on batteries, so cutting the power doesn't stop it.
+            new Appliance("boombox") { Noise = 5, IsRadio = true, TurnOn = "Turn on the radio", TurnOff = "Turn off the radio" },
+            new Appliance("stereo_system") { Noise = 7, Electric = true, IsRadio = true, TurnOn = "Turn on the stereo", TurnOff = "Turn off the stereo" },
         }.ToDictionary(a => a.Id);
 
         /// <summary>What this kind of thing does, or null if it only sits there.</summary>
@@ -69,7 +76,7 @@ namespace WhileYouWereOut.Rules
         public int AtFirst => IsLamp || IsTv ? On : 0;
 
         /// <summary>Whether something could have been left this way.</summary>
-        public bool CanBe(int state) => Stays && (state & Open) == 0 && state >= 0 && ChannelOf(state) < (IsTv ? Channels : 1);
+        public bool CanBe(int state) => Stays && (state & Open) == 0 && state >= 0 && ChannelOf(state) < ChannelCount;
 
         /// <summary>How somebody left it.</summary>
         public static int StateOf(Placed thing) => thing.Left ?? Of(thing.Id)?.AtFirst ?? 0;
@@ -180,10 +187,11 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        /// <summary>The owner picks a channel.</summary>
+        /// <summary>The owner picks a channel on a TV, or a station on a radio.</summary>
         public bool TryChangeChannel(int tv, int channel)
         {
-            if (!Living || Visiting || !CanUse(tv) || !KindOf(tv).IsTv || !IsHookedUp(tv)) return false;
+            var kind = KindOf(tv);
+            if (!Living || Visiting || !CanUse(tv) || !(kind.IsTv || kind.IsRadio) || channel < 0 || channel >= kind.ChannelCount || !IsHookedUp(tv)) return false;
             Set(EntityKind.Appliance, tv, Appliance.OnChannel(channel));
             return true;
         }
@@ -197,11 +205,19 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        void AddAppliances(Action<EntityKind, int, Vector3, float> add)
+        /// <summary>
+        /// Radios go in after everything else, since a boombox or a stereo on a tape from before they played was only something to steal.
+        /// Everything else on those tapes keeps its number.
+        /// </summary>
+        void AddAppliances(Action<EntityKind, int, Vector3, float> add, bool radios)
         {
-            Appliances = House.Appliances.ToList();
-            _runsUntil = new float[Appliances.Count];
-            for (int i = 0; i < Appliances.Count; i++) add(EntityKind.Appliance, i, Appliances[i].Position, Appliances[i].Yaw);
+            if (!radios)
+            {
+                Appliances = House.Appliances.ToList();
+                _runsUntil = new float[Appliances.Count];
+            }
+            for (int i = 0; i < Appliances.Count; i++)
+                if (KindOf(i).IsRadio == radios) add(EntityKind.Appliance, i, Appliances[i].Position, Appliances[i].Yaw);
         }
 
         /// <summary>Microwaves finish, and cisterns fill up.</summary>

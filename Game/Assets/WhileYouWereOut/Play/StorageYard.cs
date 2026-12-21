@@ -56,7 +56,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The paved part, where vans can go.</summary>
         public bool IsPaved(Vector3 p) => Mathf.Abs(p.x - transform.localPosition.x) < HalfWidth && p.z > 0 && p.z < FrontAt - 0.4f;
 
-        public bool Contains(Vector3 p) => StorageLot.Contains(Road.From(p.x, p.z).along);
+        public bool Contains(Vector3 p) => StorageLot.Contains(p.x, p.z);
 
         static void Box(string name, Transform parent, Vector3 center, Vector3 size, Color color, bool collides = true, string kind = "Solid") =>
             Look.Box(name, parent, center, size, color, kind: kind, collides: collides);
