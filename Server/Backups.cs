@@ -179,9 +179,11 @@ public sealed partial class Backups(Database database, string path, string? also
         // Not counting what was replaced last time, or asking twice would undo it.
         string? from = which == "newest" ? all.AsEnumerable().Reverse().FirstOrDefault(f => !f.Name.StartsWith("replaced-") && IsGood(f.FullName))?.FullName : all.FirstOrDefault(f => f.Name == which || f.Name == which + ".db")?.FullName;
         if (from == null) return ((which == "newest" ? "" : $"There's no backup called {which}. ") + list, false);
-        if (IsOpen(path)) return ("The server's still running. Stop it first, then try again. Nothing was changed.", false);
         try
         {
+            // Held until it's back, so a server can't start halfway through.
+            using var claim = Claim(path, TimeSpan.Zero);
+            if (claim == null || IsOpen(path)) return ("The server's still running. Stop it first, then try again. Nothing was changed.", false);
             string holds = Check(from), kept = "";
             if (File.Exists(path))
             {
@@ -227,6 +229,28 @@ public sealed partial class Backups(Database database, string path, string? also
         }
     }
 
+    /// <summary>
+    /// Takes the database for one program, until this is disposed or the program ends, however it ends. Null if another has it.
+    /// It's a file of its own because the database's can't answer that: SQLite lets go of it when nobody's playing, and on a Mac
+    /// or Linux it can be opened no matter who else has it. The file stays behind afterwards, and means nothing by itself.
+    /// </summary>
+    public static FileStream? Claim(string path, TimeSpan patience)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        for (var began = DateTime.UtcNow; ; Thread.Sleep(200))
+        {
+            try
+            {
+                return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                if (DateTime.UtcNow - began >= patience) return null;
+            }
+        }
+    }
+
+    /// <summary>For a server from before there was a claim. Only Windows can tell.</summary>
     static bool IsOpen(string path)
     {
         if (!File.Exists(path)) return false;

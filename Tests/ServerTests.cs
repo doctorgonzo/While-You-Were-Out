@@ -917,6 +917,68 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void OnlyOneProgramHasTheDatabaseAtATime()
+    {
+        using var server = new TestServer();
+        server.Join("Owner").MoveIn(House);
+        Assert.That(server.StartAnother(), Is.Not.Zero, "a second server on the same database");
+        Assert.That(server.Said, Does.Contain("another server is already using this database"));
+        Assert.That(server.Running);
+        server.Stop();
+        // With the database itself closed, the way SQLite leaves it when nobody's playing, and the way it always looks on a Mac or Linux.
+        using (new FileStream(server.Database + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.That(server.Restore("newest"), Is.False, "somebody still has it");
+        Assert.That(server.Restore("newest"), server.Said);
+        server.Start();
+    }
+
+    [Test]
+    public void APlayerIsntToldWhatBroke()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Owner");
+        var (status, said) = player.Ask("PUT", "/house", new { house = House + "\nsecretthing 1 2 3" });
+        Assert.That((status, said), Is.EqualTo((400, "\"The server can't read this house. If your game is up to date, that's a bug worth reporting.\"")));
+        Assert.That(server.Said, Does.Contain("secretthing"), "but the window says which line it was");
+
+        server.Sql("DROP TABLE money");
+        using var request = new HttpRequestMessage(HttpMethod.Get, server.Address + "/money");
+        request.Headers.Authorization = new("Bearer", player.Token);
+        using var reply = server.Http.Send(request);
+        string words = reply.Content.ReadAsStringAsync().Result;
+        Assert.That((int)reply.StatusCode, Is.EqualTo(500));
+        Assert.That(words, Does.StartWith("Something broke on the server").And.Not.Contain("money"));
+        Assert.That(reply.Headers.CacheControl?.NoStore, Is.True);
+        Assert.That(reply.Headers.Contains("X-Frame-Options") && reply.Headers.Contains("X-WYWO-Took"));
+        for (int i = 0; i < 50 && Reports().Length == 0; i++) Thread.Sleep(100);
+        player.Ask("GET", "/money");
+        Thread.Sleep(300);
+        Assert.That(Reports(), Has.Length.EqualTo(1), "written down once, however often it happens");
+        Assert.That(File.ReadAllText(Reports()[0]), Does.Contain("no such table"));
+
+        string[] Reports() => Directory.Exists(Path.Combine(server.Folder, "reports")) ? Directory.GetFiles(Path.Combine(server.Folder, "reports"), "*.json") : [];
+    }
+
+    [Test]
+    public void AMangledHouseIsRefusedAndNeverBreaksTheServer()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Owner");
+        var random = new Random(5);
+        var lines = House.Split('\n');
+        foreach (int i in Enumerable.Range(0, 150))
+        {
+            var bad = (string[])lines.Clone();
+            int line = random.Next(1, bad.Length);
+            var words = bad[line].Split(' ');
+            words[random.Next(words.Length)] = new[] { "", "-1", "99999999999", "1e30", "NaN", "x", "-2000000000" }[i % 7];
+            bad[line] = string.Join(' ', words);
+            var (status, said) = player.Ask("PUT", "/house", new { house = string.Join('\n', bad) });
+            Assert.That(status, Is.LessThan(500), $"{bad[line]}: {said}");
+        }
+    }
+
+    [Test]
     public void CrashReportsArriveAndAFloodDoesnt()
     {
         using var server = new TestServer();

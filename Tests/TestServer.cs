@@ -105,6 +105,15 @@ public sealed class TestServer : IDisposable
         return process.ExitCode == 0;
     }
 
+    /// <summary>Starts a second one on the same database, which should stop by itself. Returns what it ended with.</summary>
+    public int StartAnother()
+    {
+        using var process = Launch();
+        if (!process.WaitForExit(30_000)) process.Kill(true);
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
     public void Dispose()
     {
         Stop();
@@ -145,6 +154,7 @@ public sealed class Player
     readonly TestServer _server;
     readonly string _token;
 
+    public string Token => _token;
     public string Key { get; }
     static string NewKey() => Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     public long Id { get; }

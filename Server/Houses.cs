@@ -57,9 +57,11 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         {
             house = HouseFile.Read(given.House ?? "");
         }
-        catch (Exception e) when (e is FormatException or OverflowException)
+        catch (Exception e) when (e is FormatException or OverflowException or ArgumentException)
         {
-            return Results.BadRequest($"The server can't read this house. {e.Message}. If your game is up to date, that's a bug worth reporting.");
+            // Which line it was helps whoever runs the server, and nobody who's playing.
+            Terminal.Say("HOUSE", $"{Terminal.Name(who)}'s house couldn't be read: {Terminal.Short(e.Message, 140)}", Shade.Warn);
+            return Results.BadRequest("The server can't read this house. If your game is up to date, that's a bug worth reporting.");
         }
         if (HouseRules.Refusal(house, place.Shop) is { } why)
         {

@@ -39,6 +39,16 @@ if (builder.Configuration["restore"] is { } which)
     return worked ? 0 : 1;
 }
 
+// Held for as long as the server's up. It's how --restore knows, and what keeps a second server off the same houses.
+using var claim = Backups.Claim(databasePath, TimeSpan.FromSeconds(10)); // one that's just been stopped can take a moment to let go
+if (claim == null)
+{
+    Terminal.Say("ERROR", $"another server is already using this database: {databasePath}", Shade.Fail);
+    Terminal.Say("ERROR", "close that one first, or start this one with a --database of its own", Shade.Fail);
+    Terminal.Close();
+    return 1;
+}
+
 // The server the game comes from keeps everybody's crash reports. Anybody else's sends its own there, unless it's told not to.
 var web = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
 string? home = builder.Configuration["updatesFrom"] is { Length: > 0 } source ? source : null;
@@ -89,14 +99,9 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 512 * 1024);
 
 var app = builder.Build();
 app.Use(Terminal.Requests);
+app.UseExceptionHandler(Mishaps.Handler); // before the rest, so they still get to add to the reply
 app.Use(Timing.Watch); // how long it took goes out with every reply
-app.Use((context, next) =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["X-Frame-Options"] = "DENY";
-    return next();
-});
+app.Use(Mishaps.SafeHeaders);
 app.Use(app.Services.GetRequiredService<Closing>().Watch); // the countdown goes out with every reply
 app.Use(app.Services.GetRequiredService<Shout>().Watch); // and so does anything said to everybody
 app.UseResponseCompression();

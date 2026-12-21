@@ -164,7 +164,9 @@ it tries again in an hour. `backupTo` keeps a second copy somewhere else, which 
 
 To put one back, `Server/run.ps1 -Restore newest` stops the server, does it, and starts it again. Any name from the folder works in place of
 `newest`, and `list` only shows them. `newest` skips a damaged one. The download does the same with `--restore newest`, once it's closed. What
-was there before is kept as `replaced-` and the time, and nothing is changed while a server is running.
+was there before is kept as `replaced-` and the time, and nothing is changed while a server is running. A running server holds `game.db.lock`,
+beside the database, which is how that's known. It also keeps a second server from starting on the same database. It stays there afterwards,
+and there's no need to delete it.
 
 ## Crash reports
 
