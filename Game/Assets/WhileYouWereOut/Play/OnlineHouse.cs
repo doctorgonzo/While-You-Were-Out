@@ -311,6 +311,23 @@ namespace WhileYouWereOut.Play
             var found = JsonUtility.FromJson<StreetText>(await _online.Ask(HttpMethod.Get, SeesAll ? "/street?full=true" : "/street"));
             if (found.policePercent > 0) _online.Police = found.policePercent / 100f;
             Ahead = DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow;
+            return ReadPlan(found);
+        }
+
+        /// <summary>
+        /// Your house and the street as the server has them, for the start screen. Changes nothing, here or there. Unreachable for somebody
+        /// who hasn't got a lot yet: asking about the street would move them in, so the house is asked about first.
+        /// </summary>
+        public static async Task<(HouseLayout mine, StreetPlan plan, TimeSpan ahead)> Peek(Online online)
+        {
+            var house = JsonUtility.FromJson<HouseText>(await online.Ask(HttpMethod.Get, "/house"));
+            var found = JsonUtility.FromJson<StreetText>(await online.Ask(HttpMethod.Get, "/street"));
+            return (string.IsNullOrEmpty(house.house) ? new HouseLayout() : HouseFile.Read(house.house), ReadPlan(found),
+                DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow);
+        }
+
+        static StreetPlan ReadPlan(StreetText found)
+        {
             var plan = new StreetPlan { Closed = found.closed ?? Array.Empty<ClosedText>() };
             foreach (var lot in found.lots)
             {

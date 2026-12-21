@@ -21,7 +21,9 @@ namespace WhileYouWereOut.Play
         string _message = "";
         Updater _updater;
         bool _updating, _busy;
-        Texture2D _street;
+        Texture2D _street, _shade;
+        MenuStreet _live; // the real street, over the picture of one
+        string _looking; // whose street it is, or was asked for
         TitleNote _note;
 
         // Something being typed: an address or a name.
@@ -36,13 +38,15 @@ namespace WhileYouWereOut.Play
         /// <summary>The line to the server for whoever signed in, or null when offline. Whoever takes it has to close it.</summary>
         public Online SignedIn { get; private set; }
 
-        public static StartScreen Open()
+        public static StartScreen Open(Light moon)
         {
             var screen = new GameObject("Start screen").AddComponent<StartScreen>();
             var eyes = screen.gameObject.AddComponent<Camera>();
             eyes.clearFlags = CameraClearFlags.SolidColor;
             eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
             eyes.cullingMask = 0;
+            screen._live = MenuStreet.Behind(eyes, moon);
+            screen._shade = MakeShade();
             screen.gameObject.AddComponent<AudioListener>();
             screen._music = Sounds.FlatLoop("music_start", screen.transform);
             screen._note = new TitleNote();
@@ -56,9 +60,56 @@ namespace WhileYouWereOut.Play
             _online?.Dispose();
             _updater?.Dispose();
             (_at, _hello, _updater) = (at, null, null);
+            _looking = null;
+            _live.Hide();
             _online = new Online(at);
             if (Updater.Possible) LookForUpdate();
             else Greet();
+        }
+
+        /// <summary>
+        /// Puts the street behind the menu: the real one for whoever's signed in, and otherwise the one for playing offline. Whatever goes wrong,
+        /// the offline one will do.
+        /// </summary>
+        async void ShowStreet()
+        {
+            var online = _online;
+            // A full street has no room for anybody to look at it either.
+            bool real = online.Name != null && !online.Full;
+            string looking = real ? $"{_at.KnownAs} {online.Id}" : "offline";
+            if (_looking == looking) return;
+            _looking = looking;
+            if (real)
+            {
+                try
+                {
+                    var (mine, plan, ahead) = await OnlineHouse.Peek(online);
+                    if (this && _looking == looking) _live.Show(mine, plan, ahead, online.Van);
+                    return;
+                }
+                catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is FormatException || e is ArgumentException)
+                {
+                    if (!this || _looking != looking) return;
+                }
+            }
+            _live.Show(Builder.Current(), null, TimeSpan.Zero, null);
+        }
+
+        /// <summary>Darker toward the left, so the menu can be read whatever's behind it.</summary>
+        static Texture2D MakeShade()
+        {
+            const int wide = 64;
+            var shade = new Texture2D(wide, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < wide; x++) shade.SetPixel(x, 0, new Color(0.02f, 0.03f, 0.05f, 0.72f * Mathf.SmoothStep(1, 0, x / (wide - 1f))));
+            shade.Apply(false);
+            return shade;
+        }
+
+        /// <summary>Shuts it now, street and all, since the next street goes up in the same place.</summary>
+        public void Close()
+        {
+            _live.TakeDown();
+            Destroy(gameObject);
         }
 
         async void LookForUpdate()
@@ -148,6 +199,7 @@ namespace WhileYouWereOut.Play
             if (!_at.BuiltIn) buttons.Add(("It has a new address", AskNewAddress));
             buttons.Add(("Play offline", () => Done = true));
             Show("Can't reach the server.", buttons.ToArray());
+            ShowStreet();
         }
 
         void Offer(string message = "")
@@ -159,6 +211,7 @@ namespace WhileYouWereOut.Play
             if (ways.Contains("key")) buttons.Add((buttons.Count == 0 ? "Sign in" : "No account", () => SignInWithKey()));
             buttons.Add(("Play offline", () => Done = true));
             Show(message, buttons.ToArray());
+            if (this) ShowStreet();
         }
 
         /// <summary>Google doesn't say what to call anybody, so whoever comes that way gets asked, once.</summary>
@@ -224,6 +277,7 @@ namespace WhileYouWereOut.Play
             if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add(("Back up my key", () => Application.OpenURL("file:///" + Servers.Folder.Replace('\\', '/'))));
             if (_online.Full) buttons.Insert(1, ("Play offline", () => Done = true));
             Show(_online.Full ? "The street's full right now." : "Signed in as " + _online.Name, buttons.ToArray());
+            if (this) ShowStreet();
         }
 
         async void Recall()
@@ -309,6 +363,7 @@ namespace WhileYouWereOut.Play
             {
                 // Forgotten on this computer, which is what was asked for.
             }
+            if (this) ShowStreet(); // not your house any more
         }
 
         // Servers
@@ -384,8 +439,11 @@ namespace WhileYouWereOut.Play
         Rect ButtonAt(int i)
         {
             bool many = _buttons.Count > 5;
-            return new Rect(Gui.Width / 2 - 130, 350 + (Typing ? 58 : 0) + i * (many ? 46 : 58), 260, many ? 38 : 46);
+            return new Rect(Middle - 130, 350 + (Typing ? 58 : 0) + i * (many ? 46 : 58), 260, many ? 38 : 46);
         }
+
+        /// <summary>The middle of the menu. It moves over to the left as the street comes up, so your house isn't behind it.</summary>
+        float Middle => Mathf.Lerp(Gui.Width / 2, 320, _live.Shown);
 
         static Rect QuitAt => new Rect(20, 672, 80, 32);
         static Rect SettingsAt => new Rect(104, 672, 110, 32);
@@ -441,19 +499,27 @@ namespace WhileYouWereOut.Play
         {
             if (Event.current.type != EventType.Repaint || _settings) return;
             Gui.Begin();
-            float w = Gui.Width;
-            if (_street)
+            float w = Gui.Width, middle = Middle, live = _live.Shown;
+            if (_street && live < 1)
             {
+                GUI.color = new Color(1, 1, 1, 1 - live);
                 GUI.DrawTexture(new Rect(0, 0, w, 720), _street, ScaleMode.ScaleAndCrop);
-                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.12f));
+                GUI.color = Color.white;
+                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.12f * (1 - live)));
             }
-            if (_note.Picture(_online?.Name) is { } note) GUI.DrawTexture(new Rect(w / 2 - 290, 10, 580, 290), note, ScaleMode.ScaleToFit);
-            else Gui.Text(new Rect(0, 180, w, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (live > 0)
+            {
+                GUI.color = new Color(1, 1, 1, live);
+                GUI.DrawTexture(new Rect(0, 0, 760, 720), _shade);
+                GUI.color = Color.white;
+            }
+            if (_note.Picture(_online?.Name) is { } note) GUI.DrawTexture(new Rect(middle - 290, 10, 580, 290), note, ScaleMode.ScaleToFit);
+            else Gui.Text(new Rect(middle - 320, 180, 640, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
             string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
-            Gui.Text(new Rect(0, 304, w, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(middle - 320, 304, 640, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
             if (Typing)
             {
-                var box = new Rect(w / 2 - 260, 350, 520, 46);
+                var box = new Rect(middle - 260, 350, 520, 46);
                 Gui.Fill(box, new Color(0.05f, 0.05f, 0.07f, 0.92f));
                 string shown = _typed.Length > 44 ? "…" + _typed.Substring(_typed.Length - 43) : _typed;
                 Gui.Text(box, shown + (Time.unscaledTime % 1 < 0.5f ? "|" : " "), 20, Gui.Accent, TextAnchor.MiddleCenter, true);
@@ -495,6 +561,7 @@ namespace WhileYouWereOut.Play
             _online?.Dispose();
             _updater?.Dispose();
             _note.Throw();
+            Destroy(_shade);
         }
     }
 }

@@ -154,12 +154,18 @@ namespace WhileYouWereOut.Play
         /// <summary>The other players out on the street, once there's a connection to hear them.</summary>
         public Passersby Passersby { get; set; }
 
-        /// <summary>Lots are numbered along the road, with even ones on the outside of the square. Without a plan, you're offline.</summary>
-        public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
+        bool _gently; // being opened with only your own house up. KeepNear puts up the rest, a step a frame
+
+        /// <summary>
+        /// Lots are numbered along the road, with even ones on the outside of the square. Without a plan, you're offline. Gently is for when
+        /// nobody's out there yet, and it mustn't stop the picture.
+        /// </summary>
+        public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null, bool gently = false)
         {
             int myLot = plan?.MyLot ?? 2, last = plan == null ? myLot : plan.Neighbors.Select(n => n.Lot).Append(myLot).Max();
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Patrols.SideOf(last);
+            street._gently = gently;
             street.BuildGround();
             street.Crews = CrewsAtWork.Open(street);
             street.Life = StreetLife.Open(street, street._perSide);
@@ -188,6 +194,7 @@ namespace WhileYouWereOut.Play
                 street._lots.Add(lot);
                 street.Rebuild(lot);
             }
+            street._gently = false;
             return street;
         }
 
@@ -287,7 +294,7 @@ namespace WhileYouWereOut.Play
             lot.Job = showing ?? new BreakIn(lot.House, living: living, shopping: shopping);
             if (showing == null && !living) LeaveMarks(lot);
             (lot.Living, lot.Burglar) = (living, burglar);
-            if (showing != null || MustStayUp(lot) || Away(lot, _eyes) < PutUpWithin) PutUp(lot);
+            if (showing != null || MustStayUp(lot) || !_gently && Away(lot, _eyes) < PutUpWithin) PutUp(lot);
         }
 
         /// <summary>Puts up a house that's been left out because it was too far off. Does nothing if it's up.</summary>
@@ -333,6 +340,9 @@ namespace WhileYouWereOut.Play
         }
 
         bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _centered || lot.Watched != null;
+
+        /// <summary>Every house this near to whoever's looking has been put up.</summary>
+        public bool IsUpWithin(float meters) => _lots.All(l => l.View || Away(l, _eyes) > meters);
 
         /// <summary>How far a spot on the street is from the lot, or 0 inside it.</summary>
         static float Away(Lot lot, Vector3 here)

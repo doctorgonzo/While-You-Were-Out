@@ -133,7 +133,7 @@ namespace WhileYouWereOut.Play
             }
             if (Controls == null)
             {
-                _start = StartScreen.Open();
+                _start = StartScreen.Open(_moon);
                 return;
             }
             _house = DemoHouse.Create();
@@ -1468,7 +1468,7 @@ namespace WhileYouWereOut.Play
                     Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van);
                     if (_home.IsOperator) _admin = new AdminOptions(this, _home);
                 }
-                Destroy(_start.gameObject);
+                _start.Close();
                 _start = null;
                 Begin();
                 return;
