@@ -81,6 +81,7 @@ namespace WhileYouWereOut.Play
             if (Time.frameCount <= _opened) return;
             if (Keys.Pause || Keys.Click && BackAt.Contains(Gui.Pointer))
             {
+                Sounds.PlayFlat("ui_back");
                 Done = true;
                 return;
             }
@@ -95,6 +96,7 @@ namespace WhileYouWereOut.Play
                 if (TabAt(vans).Contains(Gui.Pointer))
                 {
                     _vans = vans;
+                    Sounds.PlayFlat("ui_click");
                     if (vans) ToolPictures.TakeVans();
                     return;
                 }
@@ -102,13 +104,25 @@ namespace WhileYouWereOut.Play
             if (_vans)
             {
                 foreach (var (id, area) in Vans())
-                    if (area.Contains(Gui.Pointer) && !IsShutVan(id)) Pick(_home, _job, id);
+                    if (area.Contains(Gui.Pointer) && !IsShutVan(id))
+                    {
+                        Sounds.PlayFlat("ui_click");
+                        Pick(_home, _job, id);
+                    }
                 return;
             }
             foreach (var (id, job, area) in Choices())
-                if (area.Contains(Gui.Pointer) && !IsShut(id, job)) Change(job, id, Outfits.Split(job ? _job : _home).hair);
+                if (area.Contains(Gui.Pointer) && !IsShut(id, job))
+                {
+                    Sounds.PlayFlat("ui_click");
+                    Change(job, id, Outfits.Split(job ? _job : _home).hair);
+                }
             foreach (var (hair, job, area) in Hair())
-                if (area.Contains(Gui.Pointer) && !IsShut(hair)) Change(job, Outfits.Split(job ? _job : _home).skin, hair);
+                if (area.Contains(Gui.Pointer) && !IsShut(hair))
+                {
+                    Sounds.PlayFlat("ui_click");
+                    Change(job, Outfits.Split(job ? _job : _home).skin, hair);
+                }
         }
 
         async void Unlock()

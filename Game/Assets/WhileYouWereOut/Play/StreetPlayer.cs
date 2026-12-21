@@ -722,8 +722,8 @@ namespace WhileYouWereOut.Play
             if (!_motor.Grounded || _motor.Speed < 0.5f) return;
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;
-            _strideLeft = 1.5f;
-            Sounds.Play(RobberPlayer.Underfoot(_motor.transform.position), _motor.transform.position, _motor.Crouched ? 0.3f : 1);
+            _strideLeft = RobberPlayer.Stride(_motor.Speed, _motor.Crouched);
+            Sounds.PlayVaried(RobberPlayer.Underfoot(_motor.transform.position), _motor.transform.position, _motor.Crouched ? 0.3f : 1);
         }
 
         // Driving

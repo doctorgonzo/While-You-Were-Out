@@ -143,6 +143,23 @@ namespace WhileYouWereOut.Play
             if (Clip(name) is AudioClip clip) AudioSource.PlayClipAtPoint(clip, at, volume * Level(name));
         }
 
+        /// <summary>
+        /// The same, a little higher or lower and louder or softer each time, so that something heard over and over, like footsteps,
+        /// doesn't sound like a machine.
+        /// </summary>
+        public static void PlayVaried(string name, Vector3 at, float volume = 1, float pitch = 0.06f, float loud = 0.1f)
+        {
+            if (!(Clip(name) is AudioClip clip)) return;
+            var source = new GameObject("Sound " + name).AddComponent<AudioSource>();
+            source.transform.position = at;
+            source.clip = clip;
+            source.spatialBlend = 1;
+            source.pitch = 1 + Random.Range(-pitch, pitch);
+            source.volume = volume * Level(name) * (1 + Random.Range(-loud, loud));
+            source.Play();
+            Object.Destroy(source.gameObject, clip.length / source.pitch + 0.1f);
+        }
+
         /// <summary>Plays a sound that isn't anywhere in particular.</summary>
         public static void PlayFlat(string name, float delay = 0)
         {
@@ -254,7 +271,14 @@ namespace WhileYouWereOut.Play
                 "steak_land" => Make(name, 0.18f, noise: 0.6f, tone: 80, fade: 22, smooth: 0.88f),
                 "dog_paws" => Make(name, 0.05f, noise: 0.5f, tone: 420, fade: 60, smooth: 0.6f),
                 "dog_bite" => Make(name, 0.3f, noise: 0.7f, tone: 110, fade: 10, smooth: 0.8f),
-                _ when name.StartsWith("dog_") => null, // on their way
+                // Recorded, but not in git (the licence), so a fresh copy of the project still needs something to hear.
+                "dog_growl" => Make(name, 1, noise: 0.45f, tone: 85, fade: 0, smooth: 0.92f),
+                "dog_whine" or "dog_happy" => Make(name, 0.6f, noise: 0.05f, tone: 950, fade: 4, smooth: 0.3f),
+                "dog_pant" or "dog_sniff" => Make(name, 0.5f, noise: 0.6f, tone: 0, fade: 2, smooth: 0.5f),
+                "dog_snore" => Make(name, 2, noise: 0.35f, tone: 60, fade: 0, smooth: 0.95f),
+                "dog_eat" or "dog_pet" => Make(name, 0.4f, noise: 0.5f, tone: 0, fade: 6, smooth: 0.7f),
+                "dog_collar" => Make(name, 0.2f, noise: 0.3f, tone: 2600, fade: 20, smooth: 0.2f),
+                _ when name.StartsWith("dog_") => Make(name, 0.25f, noise: 0.6f, tone: name.Contains("small") || name.Contains("terrier") ? 620 : 340, fade: 14, smooth: 0.6f), // a bark
                 "arcade_game" => Bleeps(name, 8),
                 "van_start" => Make(name, 1, noise: 0.6f, tone: 55, fade: 2, smooth: 0.9f),
                 "van_idle" or "van_drive" => Make(name, 1, noise: 0.3f, tone: name == "van_idle" ? 45 : 70, fade: 0, smooth: 0.9f),
@@ -309,6 +333,34 @@ namespace WhileYouWereOut.Play
                 "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
                 "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
+
+                // The rest that are recorded but not in git, so nothing's silent in a fresh copy. Loops have no fade.
+                "day_outside" => Make(name, 4, noise: 0.12f, tone: 0, fade: 0, smooth: 0.97f),
+                "night_outside" => Make(name, 4, noise: 0.08f, tone: 0, fade: 0, smooth: 0.85f),
+                "house_inside" or "storage_inside" => Make(name, 4, noise: 0.06f, tone: 50, fade: 0, smooth: 0.97f),
+                "rain_outside" or "rain_roof" => Make(name, 4, noise: 0.6f, tone: 0, fade: 0, smooth: name == "rain_roof" ? 0.6f : 0.3f),
+                "thunder_far" => Make(name, 3, noise: 1, tone: 40, fade: 1.2f, smooth: 0.97f),
+                "breath_hurry" => Make(name, 1.5f, noise: 0.4f, tone: 0, fade: 0, smooth: 0.85f),
+                "tape_hiss" => Make(name, 3, noise: 0.25f, tone: 0, fade: 0, smooth: 0.1f),
+                "tape_static" or "tv_static" => Make(name, 2, noise: 0.7f, tone: 0, fade: 0, smooth: 0.05f),
+                "gate_open" or "gate_close" => Make(name, 0.5f, noise: 0.35f, tone: 160, fade: 8, smooth: 0.8f),
+                "tape_start" or "tape_stop" => Make(name, 0.4f, noise: 0.5f, tone: 90, fade: 8, smooth: 0.8f),
+                "vault_wheel" => Make(name, 0.8f, noise: 0.4f, tone: 180, fade: 3, smooth: 0.7f),
+                "van_brake" => Make(name, 0.6f, noise: 0.5f, tone: 0, fade: 5, smooth: 0.2f),
+                "van_drive_off" => Make(name, 1.5f, noise: 0.5f, tone: 60, fade: 1.5f, smooth: 0.9f),
+                "step_wet" => Make(name, 0.12f, noise: 0.5f, tone: 0, fade: 34, smooth: 0.7f),
+                "handcuffs" => Make(name, 0.3f, noise: 0.3f, tone: 1800, fade: 18, smooth: 0.2f),
+                "coins" => Make(name, 0.4f, noise: 0.5f, tone: 3000, fade: 10, smooth: 0.1f),
+                "cash_register" => Make(name, 0.6f, noise: 0.25f, tone: 1500, fade: 5, smooth: 0.3f),
+                "panel_beep" => Make(name, 0.08f, noise: 0, tone: 2400, fade: 30, smooth: 0.2f),
+                "ui_hover" => Make(name, 0.03f, noise: 0.3f, tone: 1200, fade: 90, smooth: 0.3f),
+                "gasp" => Make(name, 0.4f, noise: 0.6f, tone: 0, fade: 8, smooth: 0.5f),
+                "proved" => Make(name, 1.2f, noise: 0, tone: 1320, fade: 3, smooth: 0.2f),
+                "phone_dial" => Make(name, 0.6f, noise: 0, tone: 425, fade: 2, smooth: 0.2f),
+                "phone_ringing" => Make(name, 2, noise: 0.05f, tone: 480, fade: 0.8f, smooth: 0.2f),
+                "kid_laugh" => Mumble(name, 1),
+                "boss_grumble" => Mumble(name, 2),
+                _ when name.StartsWith("fence_mumble") => Mumble(name, 2),
                 _ => null,
             };
         }
@@ -332,7 +384,7 @@ namespace WhileYouWereOut.Play
             return clip;
         }
 
-        /// <summary>An arcade machine trying to get somebody to put a coin in. Nobody's recorded one yet.</summary>
+        /// <summary>An arcade machine trying to get somebody to put a coin in, for when the recording isn't there.</summary>
         static AudioClip Bleeps(string name, float seconds)
         {
             var random = new System.Random(3);
