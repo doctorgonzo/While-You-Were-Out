@@ -131,6 +131,9 @@ namespace WhileYouWereOut.Play
 
         public int NumberOf(Lot lot) => _lots.IndexOf(lot);
 
+        /// <summary>What a photo of this lot is called on the roll. Anything that isn't a lot is the street.</summary>
+        public string NameOfLot(int n) => n >= 0 && n < _lots.Count ? _lots[n].Label : "The street";
+
         /// <summary>The street a lot is on.</summary>
         public static string StreetOf(int lot) => Road.NameOf(Road.StreetOfHouse(lot / 2));
 

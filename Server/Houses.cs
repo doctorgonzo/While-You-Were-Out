@@ -204,6 +204,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>Leaves a lamp, a TV or a tap on or off, the way blinds get pulled. False if there's nothing there.</summary>
     public bool LeaveOn(long account, int lot, string thing, int state) => Alter(account, lot, house => Appliance.Leave(house, thing, state));
 
+    /// <summary>Puts one of their photos in a frame on their wall. False if there's no frame there.</summary>
+    public bool HangPhoto(long account, int lot, string frame, int photo) => Alter(account, lot, house => PhotoFrame.Hang(house, frame, photo));
+
     /// <summary>Whether the front door's been left standing open.</summary>
     public void LeaveDoor(long account, int lot, bool open) => Alter(account, lot, house =>
     {

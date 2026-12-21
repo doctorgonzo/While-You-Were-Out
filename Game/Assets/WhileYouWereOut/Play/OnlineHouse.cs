@@ -551,6 +551,15 @@ namespace WhileYouWereOut.Play
         /// <summary>Asks the server again whether they've got premium.</summary>
         public System.Threading.Tasks.Task CheckPremium() => _online.Check();
 
+        [Serializable] sealed class HungText { public int photo; }
+
+        /// <summary>Puts a photo up in a frame in your house, while you're home. Says its number.</summary>
+        public async Task<int> HangPhoto(string frame, byte[] jpeg) =>
+            JsonUtility.FromJson<HungText>(System.Text.Encoding.UTF8.GetString(await _online.AskBytes(HttpMethod.Post, "/frame?frame=" + Uri.EscapeDataString(frame), jpeg))).photo;
+
+        /// <summary>A photo hung up in somebody's frame, or null if it's gone.</summary>
+        public Task<byte[]> FramedPhoto(int photo) => _online.AskBytes(HttpMethod.Get, "/frame/" + photo);
+
         public async Task<string[]> Photograph(int lot, System.Numerics.Vector3 from, float yaw, float pitch) =>
             JsonUtility.FromJson<CasedText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/photo", JsonUtility.ToJson(new PhotoText { x = from.X, y = from.Y, z = from.Z, yaw = yaw, pitch = pitch }))).things;
 

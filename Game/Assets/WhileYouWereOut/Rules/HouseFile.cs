@@ -42,6 +42,7 @@ namespace WhileYouWereOut.Rules
             {
                 Line("item", item.Id, item.Position, item.Yaw);
                 if (item.Left is int left && Appliance.Of(item.Id) is { } kind && left != kind.AtFirst) Line(Left, left);
+                else if (item.Left is int photo && item.Id == Catalog.Frame && PhotoFrame.IsPhoto(photo)) Line(Left, photo); // which photo is in it
                 foreach (var thing in house.StoredIn(item)) Line("stored", thing.Id); // in whatever's just above
             }
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
@@ -139,8 +140,9 @@ namespace WhileYouWereOut.Rules
                         break;
                     case Left:
                         int left = (int)Number();
-                        if (last == null || Appliance.Of(last.Id)?.CanBe(left) != true) throw new FormatException("Can't be left like that: " + line);
-                        last.Left = left;
+                        if (last?.Id == Catalog.Frame && PhotoFrame.IsPhoto(left)) last.Left = left;
+                        else if (last == null || Appliance.Of(last.Id)?.CanBe(left) != true) throw new FormatException("Can't be left like that: " + line);
+                        else last.Left = left;
                         break;
                     case Dog:
                         string coat = Word();

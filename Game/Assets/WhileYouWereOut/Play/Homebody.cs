@@ -86,6 +86,9 @@ namespace WhileYouWereOut.Play
         /// <summary>You need a front door, with a room behind it.</summary>
         public static bool CanLive(HouseLayout house) => house.TryGetFrontDoor(out _, out _);
 
+        /// <summary>Your camera roll on the TV.</summary>
+        public PhotoChannel Photos { get; private set; }
+
         public static Homebody Open(Neighborhood street, OnlineHouse home, RobberPlayer player, StreetPlayer.Pose van)
         {
             var homebody = new GameObject("Home").AddComponent<Homebody>();
@@ -96,6 +99,7 @@ namespace WhileYouWereOut.Play
             homebody.Arranging = new Arranging(homebody._job, street.Mine.View, homebody.transform);
             homebody._enclosed = homebody._job.House.Enclosed();
             LiveCameras.Open(homebody._job.House, street.Mine.View, homebody.transform);
+            homebody.Photos = PhotoChannel.Open(street.Mine.View, homebody.transform, player, home?.Id ?? "offline", street.NameOfLot);
             return homebody;
         }
 
@@ -168,6 +172,7 @@ namespace WhileYouWereOut.Play
         public Offered Offer(Usable target)
         {
             if (target.Entity == Usable.Panel) return OfferPanel();
+            if (target.Entity == Usable.Frame) return OfferFrame(target.GetComponent<PictureFrame>());
             if (target.Entity == Usable.Board) return _job.Visiting ? default : new Offered { Prompt = "Look at the board", Use = () => WantsBoard = true };
             if (target.Entity == Usable.Shelf)
                 return _job.Visiting ? default : Carried != null ? new Offered { Prompt = "Put the tape back", Use = () => { Carry(null); Sounds.PlayFlat("tape_put_back"); } }
@@ -193,6 +198,41 @@ namespace WhileYouWereOut.Play
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);
                     return new Offered { Prompt = prompt, Use = turn };
                 default: return default;
+            }
+        }
+
+        bool _hanging;
+
+        /// <summary>A frame on your wall takes whichever photo is up on your TV.</summary>
+        Offered OfferFrame(PictureFrame frame)
+        {
+            if (!frame || _job.Visiting || _home == null || _hanging) return default;
+            string file = Photos ? Photos.ShownFile : null;
+            if (file == null) return new Offered { Prompt = "Put a photo up on the TV to hang it here" };
+            return new Offered { Prompt = "Hang the photo that's on the TV", Use = () => Hang(frame, file) };
+        }
+
+        async void Hang(PictureFrame frame, string file)
+        {
+            _hanging = true;
+            try
+            {
+                var bytes = System.IO.File.ReadAllBytes(file);
+                int photo = await _home.HangPhoto(frame.Name, bytes);
+                if (!this || !frame) return;
+                frame.Placed.Left = photo;
+                var picture = new Texture2D(2, 2);
+                picture.LoadImage(bytes);
+                frame.ShowNow(photo, picture);
+                Sounds.Play("photo_flip", frame.transform.position);
+            }
+            catch (Exception e) when (e is System.IO.IOException || Online.Unreachable(e) || e is Online.Refused)
+            {
+                Debug.LogWarning("Couldn't hang the photo: " + e.Message);
+            }
+            finally
+            {
+                _hanging = false;
             }
         }
 

@@ -957,6 +957,7 @@ namespace WhileYouWereOut.Play
         {
             _home.Dispose();
             _home = null;
+            PictureFrame.Source = null;
             _who = null;
             StopWaiting();
             GoOutside();
@@ -1463,6 +1464,7 @@ namespace WhileYouWereOut.Play
                 {
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
+                    PictureFrame.Source = _home.FramedPhoto;
                     Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van);
                     if (_home.IsOperator) _admin = new AdminOptions(this, _home);
                 }
@@ -1960,12 +1962,14 @@ namespace WhileYouWereOut.Play
             if (_album && _album.Open)
             {
                 _album.Draw(w);
+                if (_album.Count > 1) Hints.Row(w, 1, Act.LastTool, "back", Act.NextTool, "next");
                 return;
             }
             if (Walker.Flying) DrawDrone(w);
             if (Walker.Aiming)
             {
                 DrawViewfinder(w);
+                if (!Walker.Flying) Hints.Row(w, 1, Act.Swing, "snap", Act.Light, Walker.Dark ? Walker.FlashOn ? "flash off" : "flash on" : null, Act.Photos, "roll");
                 return;
             }
             if (Walker.Flying) return;
@@ -2000,12 +2004,14 @@ namespace WhileYouWereOut.Play
             float y = Walker.Driving ? 600 : 400;
             if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), Keys.Name(Act.Use) + "   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (Walker.OtherPrompt != null) Gui.Text(new Rect(0, y + 28, w, 30), Keys.Name(Act.Other) + "   " + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            bool casable = Walker.Nearby != null && !Walker.Nearby.IsMine && !Walker.Nearby.IsMyShop && !Walker.Driving;
+            if (casable) Hints.Row(w, 1, Act.Camera, "case it", Act.Photos, "photos");
+            else if (_help > 0 && !Walker.Driving) Hints.Row(w, Mathf.Clamp01(_help / 2), Act.Camera, "camera", Act.Photos, "photos", Act.Light, "headlamp", Act.Drone, Walker.HasDrone ? "drone" : null);
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
             Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move or drive    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Crouch)} crouch    {Keys.Name(Act.Use)} use    {Keys.PauseName} pause", 16, ink);
-            Gui.Text(new Rect(28, 84, 700, 26), $"{Keys.Name(Act.Light)} headlamp    {Keys.Name(Act.Camera)} camera    " + (Walker.HasDrone ? Keys.Name(Act.Drone) + " drone    " : "") + Keys.Name(Act.Photos) + " photos", 16, ink);
+            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Use)} use", 16, ink);
         }
 
         /// <summary>What's on the belt, with the one in hand lit up. Just a crowbar isn't worth mentioning.</summary>
@@ -2111,7 +2117,7 @@ namespace WhileYouWereOut.Play
             }
             if (Walker.Aiming) return;
             Gui.Text(new Rect(40, 24, 400, 28), Walker.Nearby != null && !Walker.Nearby.IsMine ? Walker.Nearby.Label : "", 20, Gui.Ink, TextAnchor.UpperLeft, true);
-            Gui.Text(new Rect(0, 672, w, 26), $"{Keys.Name(Act.Jump)} up    {Keys.Name(Act.Crouch)} down    {Keys.Name(Act.Camera)} camera    {Keys.Name(Act.Light)} light    {Keys.Name(Act.Drone)} bring it home", 16, Gui.Ink, TextAnchor.MiddleCenter);
+            Hints.Row(w, 1, Act.Jump, "up", Act.Crouch, "down", Act.Camera, "camera", Act.Drone, "home");
         }
 
         /// <summary>Through the camera: what's worth having is marked, until you have it.</summary>
@@ -2162,6 +2168,13 @@ namespace WhileYouWereOut.Play
             if (Player.Warning != null) Gui.Text(new Rect(0, 372, w, 30), Player.Warning, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Keys.Name(Act.Other) + "   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), Keys.Name(Act.Lift) + "   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.WatchingPhotos && _atHome && _atHome.Photos && _atHome.Photos.Caption != null)
+            {
+                // On the photos channel: where and when, small, and how to flip.
+                var dim = Gui.Dim;
+                Gui.Text(new Rect(0, 640, w, 24), _atHome.Photos.Caption + (_atHome.Photos.Counter is string n ? "     " + n : ""), 15, dim, TextAnchor.MiddleCenter, true);
+                Hints.Row(w, 1, Act.LastTool, "back", Act.NextTool, "next");
+            }
             if (Player.Note != null && Player.Prompt == null)
             {
                 var dim = Gui.Dim;
@@ -2315,6 +2328,7 @@ namespace WhileYouWereOut.Play
             if (_album && _album.Open)
             {
                 _album.Draw(w);
+                if (_album.Count > 1) Hints.Row(w, 1, Act.LastTool, "back", Act.NextTool, "next");
                 return;
             }
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));

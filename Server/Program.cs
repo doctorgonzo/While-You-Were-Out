@@ -81,6 +81,7 @@ builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Updates>();
+builder.Services.AddSingleton<Frames>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
 // Games from 0.7.11 on take their answers zipped, which makes them about a fifth of the size.
 builder.Services.AddResponseCompression(o => o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>());
@@ -134,6 +135,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
 app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Shops>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);
+app.Services.GetRequiredService<Frames>().Map(app);
 if (home == null) reports?.Map(app);
 
 var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM houses WHERE house IS NOT NULL), (SELECT COUNT(*) FROM houses WHERE live IS NOT NULL), (SELECT COUNT(*) FROM robberies)", command =>

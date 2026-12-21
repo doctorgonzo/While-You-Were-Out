@@ -570,6 +570,29 @@ namespace WhileYouWereOut.Play
                 pose.Weight = atOnce ? pose == _pose ? 1 : 0 : Mathf.MoveTowards(pose.Weight, pose == _pose ? 1 : 0, time / FadeTime);
         }
 
+        Light _flashBulb;
+        float _flashLeft;
+
+        /// <summary>Their camera flash going off: a burst of light from where they're looking, and the shutter.</summary>
+        public void Flash()
+        {
+            if (!_flashBulb)
+            {
+                _flashBulb = new GameObject("Camera flash").AddComponent<Light>();
+                _flashBulb.transform.SetParent(transform, false);
+                (_flashBulb.type, _flashBulb.spotAngle, _flashBulb.range, _flashBulb.shadows) = (LightType.Spot, 70, 18, LightShadows.None);
+            }
+            _flashBulb.transform.SetLocalPositionAndRotation(_light.transform.localPosition, _light.transform.localRotation);
+            (_flashBulb.intensity, _flashBulb.enabled, _flashLeft) = (45, true, 0.08f);
+            Sounds.Play("camera_shutter", transform.position + Vector3.up * 1.5f, 0.6f);
+        }
+
+        void Update()
+        {
+            if (!_flashBulb || !_flashBulb.enabled) return;
+            _flashBulb.enabled = (_flashLeft -= Time.deltaTime) > 0;
+        }
+
         void LateUpdate()
         {
             if (_pose == null) return;

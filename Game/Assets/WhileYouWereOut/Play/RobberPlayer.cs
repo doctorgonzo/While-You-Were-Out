@@ -393,11 +393,16 @@ namespace WhileYouWereOut.Play
 
         void Act(RobberInput input, float dt)
         {
+            var target = LookingAt(out var seen);
+            var tv = target ? target.GetComponentInChildren<TvScreen>() : null;
+            bool watching = tv && tv.On;
+            // Next and last flip the photos while you're watching them, and don't change tools.
+            WatchingPhotos = watching && tv.IsOnPhotos && tv.Photo;
+            PhotoTurn = WatchingPhotos ? input.Next : 0;
+            if (PhotoTurn != 0) input.Next = 0;
             SwitchTools(input);
             Snacking(input);
             SeeInTheDark();
-            var target = LookingAt(out var seen);
-            bool watching = target && target.GetComponentInChildren<TvScreen>() is TvScreen tv && tv && tv.On;
             WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
             bool other = input.CrackHeld && !_otherHeld; // once for each press
             _otherHeld = input.CrackHeld;
@@ -673,6 +678,12 @@ namespace WhileYouWereOut.Play
         }
 
         int _searching = -1;
+
+        /// <summary>One photo along on the photos channel, or one back, this frame.</summary>
+        public int PhotoTurn { get; private set; }
+
+        /// <summary>Looking at a TV with your photos up on it.</summary>
+        public bool WatchingPhotos { get; private set; }
 
         /// <summary>Seconds you've been looking at a TV without touching it.</summary>
         public float WatchingFor { get; private set; }

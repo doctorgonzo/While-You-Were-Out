@@ -30,6 +30,7 @@ namespace WhileYouWereOut.Play
             public AudioSource Engine;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
+            public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
             public string Name; // only operators are told
         }
@@ -257,6 +258,10 @@ namespace WhileYouWereOut.Play
                 person.Body = MakeBody(skin);
                 person.Body.gameObject.SetActive(true);
             }
+            // Filming and swinging together is their camera flash going off.
+            bool flashing = ((RobberFlags)b.flags & (RobberFlags.Filming | RobberFlags.Swinging)) == (RobberFlags.Filming | RobberFlags.Swinging);
+            if (flashing && !person.Flashing) person.Body.Flash();
+            person.Flashing = flashing;
             var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | (RobberFlags)Toolbelt.WornMask);
             person.Body.Doing = b.drone ? "fly_drone" : null;
             person.Body.Show(new EntityState

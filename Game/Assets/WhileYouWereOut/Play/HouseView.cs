@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1, Panel = -2, Board = -4, Shelf = -5;
+        public const int Van = -1, Panel = -2, Board = -4, Shelf = -5, Frame = -6;
         public int Entity;
     }
 
@@ -1603,6 +1603,11 @@ namespace WhileYouWereOut.Play
                 if (f.Id == Catalog.Mirror)
                 {
                     MirrorGlass.Hang(root, f.Box.ToUnity());
+                    continue;
+                }
+                if (f.Id == Catalog.Frame)
+                {
+                    PictureFrame.Build(root, f);
                     continue;
                 }
                 if (kind.Flat || kind.OnWall)

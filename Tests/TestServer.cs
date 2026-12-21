@@ -173,6 +173,18 @@ public sealed class Player
         return ((int)reply.StatusCode, reader.ReadToEnd());
     }
 
+    /// <summary>Sends bytes as they are, the way a photo goes up, and gets bytes back.</summary>
+    public (int status, byte[] bytes) AskBytes(string method, string path, byte[] body = null)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), _server.Address + path);
+        if (_token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        if (body != null) request.Content = new ByteArrayContent(body);
+        using var reply = _server.Http.Send(request);
+        using var bytes = new MemoryStream();
+        reply.Content.ReadAsStream().CopyTo(bytes);
+        return ((int)reply.StatusCode, bytes.ToArray());
+    }
+
     /// <summary>The same, for something that has to work.</summary>
     public JsonElement Need(string method, string path, object body = null)
     {

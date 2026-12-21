@@ -193,6 +193,21 @@ namespace WhileYouWereOut.Play
             return answer;
         }
 
+        /// <summary>Sends bytes as they are, like a photo, and gets bytes back. Null for something that isn't there.</summary>
+        public async Task<byte[]> AskBytes(HttpMethod method, string path, byte[] body = null)
+        {
+            var request = new HttpRequestMessage(method, _server + path);
+            if (Remembered) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", File.ReadAllText(_tokenPath).Trim());
+            if (body != null) request.Content = new ByteArrayContent(body);
+            using var reply = await _http.SendAsync(request);
+            ClosingBanner.Heard(reply);
+            if (reply.StatusCode == HttpStatusCode.NotFound) return null;
+            if (reply.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
+            reply.EnsureSuccessStatusCode();
+            return await reply.Content.ReadAsByteArrayAsync();
+        }
+
         /// <summary>
         /// Opens the browser to sign in, then waits for it to come back to a port only this game is listening on.
         /// The code it brings is no use without the verifier, which never leaves the game until the server asks.

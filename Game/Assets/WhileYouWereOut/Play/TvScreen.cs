@@ -61,12 +61,13 @@ namespace WhileYouWereOut.Play
         }
         static int ShowCount => Sheets.Count is int n and > 0 ? n : HomeMade;
 
-        /// <summary>The shows, the news, your cameras and the music channel. Music came last, so a TV left on the news or the cameras still is.</summary>
-        public static int ChannelCount => Mathf.Min(ShowCount + 3, Rules.Appliance.Channels);
+        /// <summary>The shows, the news, your cameras, the music channel, and your photos. Each new one goes last, so a TV left on an older one still is.</summary>
+        public static int ChannelCount => Mathf.Min(ShowCount + 4, Rules.Appliance.Channels);
 
-        static int NewsChannel => ChannelCount - 3;
-        static int CamerasChannel => ChannelCount - 2;
-        static int MusicChannel => ChannelCount - 1;
+        static int NewsChannel => ChannelCount - 4;
+        static int CamerasChannel => ChannelCount - 3;
+        static int MusicChannel => ChannelCount - 2;
+        static int PhotosChannel => ChannelCount - 1;
 
         /// <summary>What it's turned to. The server only knows the number.</summary>
         public int Channel
@@ -83,8 +84,14 @@ namespace WhileYouWereOut.Play
         /// <summary>On the channel that only plays music.</summary>
         public bool IsOnMusic => !IsGame && _show == MusicChannel;
 
-        /// <summary>Turned to the cameras, and there aren't any.</summary>
-        public bool IsStatic => On && IsOnCameras && !Feed;
+        /// <summary>On your camera roll.</summary>
+        public bool IsOnPhotos => !IsGame && _show == PhotosChannel;
+
+        /// <summary>The photo up on the photos channel, if this one's yours and you're there.</summary>
+        public Texture Photo { get; set; }
+
+        /// <summary>Turned to the cameras or the photos, and there aren't any.</summary>
+        public bool IsStatic => On && (IsOnCameras && !Feed || IsOnPhotos && !Photo);
 
         /// <summary>What your cameras see, if this one's yours and you're there.</summary>
         public Texture Feed { get; set; }
@@ -109,9 +116,10 @@ namespace WhileYouWereOut.Play
 
         Material Play()
         {
-            if (IsOnCameras && Feed) return Live();
+            if (IsOnCameras && Feed) return Live(Feed);
+            if (IsOnPhotos && Photo) return Live(Photo);
             var sheets = Sheets;
-            int show = IsGame ? Game : IsOnCameras ? Nothing : IsOnMusic ? Music : _show == NewsChannel ? News : _show, frame = (int)(Time.time * PerSecond);
+            int show = IsGame ? Game : IsOnCameras || IsOnPhotos ? Nothing : IsOnMusic ? Music : _show == NewsChannel ? News : _show, frame = (int)(Time.time * PerSecond);
             if (show == News && NewsReel.Length > 0)
             {
                 float at = Time.time % (AnchorTime + NewsReel.Length + Pause) - AnchorTime;
@@ -136,7 +144,7 @@ namespace WhileYouWereOut.Play
             return material;
         }
 
-        Material Live()
+        Material Live(Texture picture)
         {
             if (!_live)
             {
@@ -144,7 +152,7 @@ namespace WhileYouWereOut.Play
                 _live.SetColor("_EmissionColor", Color.white * Brightness);
                 _live.SetFloat("_Smoothness", 0);
             }
-            if (_live.GetTexture("_EmissionMap") != Feed) _live.SetTexture("_EmissionMap", Feed);
+            if (_live.GetTexture("_EmissionMap") != picture) _live.SetTexture("_EmissionMap", picture);
             return _live;
         }
 

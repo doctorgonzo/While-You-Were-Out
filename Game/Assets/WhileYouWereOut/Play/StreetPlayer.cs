@@ -223,6 +223,15 @@ namespace WhileYouWereOut.Play
 
         /// <summary>How the last photo came out, and how long ago it was taken.</summary>
         public string PhotoNote { get; private set; }
+
+        /// <summary>Whether the camera flashes in the dark. Without it a night photo is dark, but nobody sees you take it.</summary>
+        public bool FlashOn { get; private set; } = true;
+
+        /// <summary>The last photo went off with a flash.</summary>
+        public bool Flashed { get; private set; }
+
+        /// <summary>Long enough to be sent to everyone else at least once.</summary>
+        const float FlashSeenFor = 0.4f;
         public float PhotoAge { get; private set; } = 99;
 
         public PhotoAlbum Album { get; set; }
@@ -383,6 +392,8 @@ namespace WhileYouWereOut.Play
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
             if (_flashlight.enabled) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
+            // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
+            if (Aiming && !Flying && Flashed && PhotoAge < FlashSeenFor) flags |= RobberFlags.Swinging;
             spot.flags = (int)flags;
             spot.drone = _drone;
             if (!_drone) return;
@@ -441,20 +452,22 @@ namespace WhileYouWereOut.Play
             if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt, rain);
         }
 
-        /// <summary>Photos of whichever house you're outside.</summary>
+        /// <summary>Photos of whichever house you're outside, or the whole roll with the camera up or nowhere near one.</summary>
         void LookAtPhotos(RobberInput input)
         {
             if (!Album) return;
+            bool open = input.Album && !InUnit;
             var lot = Framed ?? Nearby ?? _street.LotBeside(Eyes.transform.position);
-            bool open = input.Album && lot != null && !lot.IsMine && !InUnit;
-            Album.Hold(open, AlbumOwner, open ? _street.NumberOf(lot) : 0, open ? lot.Label : null, input.Next);
+            if (!open || input.Aim || lot == null || lot.IsMine) Album.HoldRoll(open, AlbumOwner, _street.NameOfLot, input.Next);
+            else Album.Hold(true, AlbumOwner, _street.NumberOf(lot), lot.Label, input.Next);
         }
+
 
         /// <summary>The camera, for as long as it's held up.</summary>
         bool Photograph(RobberInput input, float dt)
         {
             PhotoAge += dt;
-            if (_flash) _flash.enabled = Dark && PhotoAge < 0.07f;
+            if (_flash) _flash.enabled = Flashed && PhotoAge < 0.07f;
             Aiming = input.Aim && !InUnit && !(Album && Album.Open);
             Eyes.fieldOfView = Mathf.MoveTowards(Eyes.fieldOfView, Aiming ? Casing.ZoomedView : Unzoomed, 260 * dt);
             if (!Aiming)
@@ -500,10 +513,9 @@ namespace WhileYouWereOut.Play
             if (lot == null && Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, 30, 1 << Layers.Solid | 1 << Layers.Touchable)) lot = _street.LotBeside(hit.point);
             if (lot != null && lot.IsMine) lot = null;
             var picture = Shoot();
-            if (lot != null && Album) Album.Add(AlbumOwner, _street.NumberOf(lot), picture);
+            if (Album) Album.Add(AlbumOwner, lot != null ? _street.NumberOf(lot) : PhotoRoll.Street, picture);
             Destroy(picture);
             if (Framed != null) Report(Framed, InFrame);
-            else PhotoNote = lot != null ? "Kept, but there's nothing in it that buys time" : "There's nothing in that one";
         }
 
         Texture2D Shoot()
@@ -514,7 +526,8 @@ namespace WhileYouWereOut.Play
                 _flash.transform.SetParent(Eyes.transform, false);
                 (_flash.type, _flash.spotAngle, _flash.range, _flash.intensity) = (LightType.Spot, 70, 18, 45);
             }
-            _flash.enabled = Dark;
+            Flashed = Dark && FlashOn;
+            _flash.enabled = Flashed;
             var paper = RenderTexture.GetTemporary(PhotoAlbum.Width, PhotoAlbum.Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var old = RenderTexture.active;
             float zoom = Eyes.fieldOfView;
@@ -562,7 +575,13 @@ namespace WhileYouWereOut.Play
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
-            if (input.Light)
+            if (input.Light && Aiming)
+            {
+                // With the camera up, the light key is the flash.
+                FlashOn = !FlashOn;
+                Sounds.PlayFlat("flashlight");
+            }
+            else if (input.Light)
             {
                 _flashlight.enabled = !_flashlight.enabled;
                 Sounds.PlayFlat("flashlight");
