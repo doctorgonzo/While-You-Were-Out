@@ -158,6 +158,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("flower_bouquet", "Bouquet", LootSize.Small, 30, 0.16f, 0.29f, 0.18f),
             new Catalog("cash_stack", "Cash", LootSize.Small, 100, 0.16f, 0.04f, 0.07f),
             new Catalog("till_cash", "Till money", LootSize.Small, 250, 0.16f, 0.04f, 0.07f) { Model = "cash_stack" },
+            new Catalog("food_whole_pizza", "Whole pizza", LootSize.Small, 15, 0.42f, 0.06f, 0.42f), // the pizza place's, to take (Issue 26)
             new Catalog("deposit_bag", "Deposit bag", LootSize.Small, 600, 0.2f, 0.2f, 0.14f),
             new Catalog("cash_register", "Cash register", LootSize.Big, 200, 0.44f, 0.38f, 0.42f),
             new Catalog("cigarette_carton", "Carton of cigarettes", LootSize.Small, 60, 0.26f, 0.06f, 0.1f),

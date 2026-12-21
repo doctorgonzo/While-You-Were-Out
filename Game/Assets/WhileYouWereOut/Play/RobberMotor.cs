@@ -51,6 +51,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Both hands full: slow, and no jumping.</summary>
         public bool IsBurdened;
 
+        /// <summary>From food: how much faster they run, and go with their hands full. (Issue 26)</summary>
+        public float Boost = 1, LoadedBoost = 1;
+
         public static RobberMotor Create(Vector3 at)
         {
             var robber = new GameObject("Robber") { layer = Layers.Robber };
@@ -103,7 +106,7 @@ namespace WhileYouWereOut.Play
         void StepOnce(MoveInput input, float yaw, float dt)
         {
             SetCrouched(input.Crouch);
-            float top = IsBurdened ? Burdened : Crouched ? Crouch : input.Sprint ? Sprint : Walk;
+            float top = IsBurdened ? Burdened * LoadedBoost : Crouched ? Crouch : (input.Sprint ? Sprint : Walk) * Boost;
             var wish = Quaternion.Euler(0, yaw, 0) * new Vector3(input.Direction.x, 0, input.Direction.y);
             wish = Vector3.ClampMagnitude(wish, 1);
 

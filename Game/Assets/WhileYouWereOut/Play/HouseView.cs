@@ -2151,6 +2151,7 @@ namespace WhileYouWereOut.Play
 
         DogBody _dog;
         GameObject _steak;
+        string _steakIs; // which treat _steak is
 
         /// <summary>It's a recording, and whoever's playing it makes the noise.</summary>
         public bool DogIsMuted;
@@ -2197,8 +2198,11 @@ namespace WhileYouWereOut.Play
                     ShowDog(state, TapeDeck.Interval);
                     break;
                 case EntityKind.Treat:
-                    bool lying = state.State == BreakIn.SteakThere;
-                    if (lying && !_steak) _steak = RobberBody.AddTool(Toolbelt.Steak, item.Body);
+                    // The steak, or chips or a hot dog. (Issue 26)
+                    string treat = BreakIn.TreatOf(state.State);
+                    bool lying = treat != null;
+                    if (lying && treat != _steakIs && _steak) Destroy(_steak);
+                    if (lying && !_steak) (_steak, _steakIs) = (RobberBody.AddTool(treat, item.Body), treat);
                     if (!_steak) break;
                     _steak.SetActive(lying);
                     item.Body.SetLocalPositionAndRotation(state.Position.ToUnity() + Vector3.up * 0.02f, Quaternion.Euler(0, 40, 0));

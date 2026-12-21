@@ -354,7 +354,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Standing still, or crouched and taking it slowly.</summary>
-        static bool IsQuiet(float speed, RobberFlags flags) => speed < 0.3f || (flags & RobberFlags.Crouched) != 0 && speed < CreepSpeed;
+        bool IsQuiet(float speed, RobberFlags flags) => speed < 0.3f || (flags & RobberFlags.Crouched) != 0 && speed < CreepSpeed || Fed(Buff.Quiet) && speed < 3.2f; // walking, after a milkshake
 
         bool SeesMoving(Gear sensor, Vector3 from, Vector3 me, RobberFlags flags, float dt)
         {
@@ -429,7 +429,7 @@ namespace WhileYouWereOut.Rules
 
         void KnockDown(Vector3 somewhereSafe)
         {
-            _downUntil = Time + DownSeconds;
+            _downUntil = Time + DownFor;
             States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Write("Somebody took a paint can to the head");
             if (Held < 0) return;
@@ -470,7 +470,7 @@ namespace WhileYouWereOut.Rules
         public bool InGas { get; private set; }
 
         /// <summary>From 1 down to 0, when it's too late.</summary>
-        public float Breath => Math.Max(0, 1 - _breath / BreathSeconds);
+        public float Breath => Math.Max(0, 1 - _breath / BreathLimit);
 
         /// <summary>Seconds of air left in the mask they have on, or 0 for no mask.</summary>
         public float MaskLeft { get; private set; }
@@ -493,8 +493,8 @@ namespace WhileYouWereOut.Rules
             InSmoke = IsIn(GearKind.Smoke, States[0].Position + Vector3.UnitY * 0.5f);
             if (InGas && MaskLeft > 0) MaskLeft = Math.Max(0, MaskLeft - dt);
             else if (InGas) _breath += dt;
-            if (!InGas || MaskLeft > 0) _breath = Math.Max(0, _breath - dt * 2);
-            if (_breath >= BreathSeconds - Early && !Visiting) Die("Gassed", "The gas got someone");
+            if (!InGas || MaskLeft > 0) _breath = Math.Max(0, _breath - dt * 2 * Strength(Buff.BreathBack, 1));
+            if (_breath >= BreathLimit - Early && !Visiting) Die("Gassed", "The gas got someone");
         }
 
         public bool CanWear => !Over && CanSwing && MaskLeft <= 0 && Toolbelt.Count(Tools, Toolbelt.Mask) > 0;
@@ -511,7 +511,7 @@ namespace WhileYouWereOut.Rules
         void Trip()
         {
             if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed) return;
-            (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take));
+            (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take + _policeLate));
         }
 
         /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>

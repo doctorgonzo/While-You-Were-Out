@@ -229,7 +229,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     break;
                 case "buy":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy tools by phone: the one in your storage unit, or one on your own wall.");
-                    if (Toolbelt.Find(given.Id) is not { } tool) return Results.BadRequest("He doesn't sell those.");
+                    if (Toolbelt.Find(given.Id) is not { IsSnack: false } tool) return Results.BadRequest("He doesn't sell those.");
                     if (Toolbelt.Count(purse.Bench, tool.Id) + (long)given.Amount > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
                     if (tool.Price * given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
                     purse.Pay(tool.Price * given.Amount);

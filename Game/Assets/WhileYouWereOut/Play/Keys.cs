@@ -15,6 +15,7 @@ namespace WhileYouWereOut.Play
         Run, Crouch, Jump, Use, Other, Lift, Swing, Camera, Light, Drone, Photos, NextTool, LastTool, Build,
         FloorUp, FloorDown, Turn, Move, Remove, WallHeight, Undo, Redo,
         Play, SkipBack, SkipAhead, NextSighting, Fast, Slow, GoodPart, Record,
+        Eat, NextSnack, // the snack pocket, after everything else so nobody's saved keys move (Issue 26)
     }
 
     /// <summary>A key, a mouse button, or a turn of the wheel.</summary>
@@ -209,6 +210,8 @@ namespace WhileYouWereOut.Play
             Add(Act.NextTool, Place.Playing, "Next tool", new Press(Press.WheelDown), GamepadButton.RightShoulder);
             Add(Act.LastTool, Place.Playing, "Tool before", new Press(Press.WheelUp), GamepadButton.LeftShoulder);
             Add(Act.Build, Place.Playing, "Build, at home", K(Key.B), GamepadButton.DpadRight);
+            Add(Act.Eat, Place.Playing, "Eat or drink, or throw it", K(Key.V), GamepadButton.RightStick);
+            Add(Act.NextSnack, Place.Playing, "Next snack", K(Key.X), null);
 
             Add(Act.FloorUp, Place.Building, "Up a floor", K(Key.E), GamepadButton.RightShoulder);
             Add(Act.FloorDown, Place.Building, "Down a floor", K(Key.Q), GamepadButton.LeftShoulder);

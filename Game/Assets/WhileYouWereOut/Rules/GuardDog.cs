@@ -24,7 +24,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>The drugged steak somebody threw, if they did.</summary>
         public int TreatId { get; private set; }
 
-        public const int SteakThere = 1, SteakEaten = 2;
+        public const int SteakThere = 1, SteakEaten = 2, ChipsThere = 3, HotDogThere = 4;
+
+        /// <summary>How long what was thrown keeps a dog busy once it's eaten, or 0 for the steak, which puts it to sleep. (Issue 26)</summary>
+        float _busyFor;
+
+        /// <summary>What's lying there to be eaten, for drawing it: the steak, chips or a hot dog.</summary>
+        public static string TreatOf(int state) => state switch { SteakThere => Toolbelt.Steak, ChipsThere => "food_chips_bag", HotDogThere => "food_hotdog", _ => null };
 
         public bool HasDog => House.DogHome != null;
         public EntityState Dog => States[DogId];
@@ -121,7 +127,7 @@ namespace WhileYouWereOut.Rules
             _dogLooksAt = Time + 0.1f;
             var dog = States[DogId];
             var me = States[0].Position;
-            bool asleep = DogIs == DogMode.Asleep, low = (MyFlags & RobberFlags.Crouched) != 0;
+            bool asleep = DogIs == DogMode.Asleep, low = (MyFlags & RobberFlags.Crouched) != 0 || Fed(Buff.Quiet);
             var way = me - dog.Position;
             float far = new Vector3(way.X, way.Y * 1.6f, way.Z).Length(), flat = Flat(way).Length();
             _dogHears = far < _dogNoise * (asleep ? 0.5f : 0.75f) * (1 - Math.Max(CoverAt(me), CoverAt(dog.Position)));
@@ -132,7 +138,7 @@ namespace WhileYouWereOut.Rules
             _dogSees = !Solid.Hides(dog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * (low ? 0.6f : 1.1f));
         }
 
-        bool SteakIsThere => States[TreatId].State == SteakThere;
+        bool SteakIsThere => States[TreatId].State is SteakThere or ChipsThere or HotDogThere;
 
         void RunDog(float speed, float dt)
         {
@@ -251,9 +257,9 @@ namespace WhileYouWereOut.Rules
                     var meal = Flat(DogGoal - dog.Position);
                     if (meal.Length() > 0.1f) DogLegs.Face(ref dog, HouseLayout.YawOf(meal), dt);
                     Show(ref dog, DogMode.Eating);
-                    if (Thought < EatsFor) break;
+                    if (Thought < EatsFor + _busyFor) break;
                     States[TreatId].State = SteakEaten;
-                    Think(DogMind.Drugged);
+                    Think(_busyFor > 0 ? DogMind.Return : DogMind.Drugged); // only the steak's drugged
                     break;
 
                 case DogMind.Drugged:
@@ -325,7 +331,7 @@ namespace WhileYouWereOut.Rules
 
         void TakeBite()
         {
-            (_downUntil, _biteAgain, _everBit) = (Time + DownSeconds, Time + BiteRest, true);
+            (_downUntil, _biteAgain, _everBit) = (Time + DownFor, Time + BiteRest, true);
             TimesBitten++;
             States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Think(DogMind.Bite);
@@ -347,14 +353,19 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Throws it, if there's one to throw.</summary>
-        public bool CanThrowSteak => !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Steak) > 0;
+        public bool CanThrowSteak => CanThrowTreat(Toolbelt.Steak);
+
+        /// <summary>The steak, or chips or a hot dog to keep a dog busy for a bit.</summary>
+        public bool CanThrowTreat(string id) => !Over && CanSwing && Toolbelt.Count(Tools, id) > 0 && (id == Toolbelt.Steak || Food.Effects.TryGetValue(id, out var e) && e.IsThrown);
 
         /// <summary>Throws it, and it lands here.</summary>
-        public bool TryThrowSteak(Vector3 landing)
+        public bool TryThrowSteak(Vector3 landing, string treat = Toolbelt.Steak)
         {
-            if (!CanThrowSteak || (landing - States[0].Position).Length() > ThrowReach + 2 || !UseUp(Toolbelt.Steak)) return false;
-            States[TreatId] = new EntityState { Position = landing, State = SteakThere };
-            Did?.Invoke(FormattableString.Invariant($"steak {landing.X:0.###} {landing.Y:0.###} {landing.Z:0.###}"));
+            if (!CanThrowTreat(treat) || (landing - States[0].Position).Length() > ThrowReach + 2 || !UseUp(treat)) return false;
+            bool steak = treat == Toolbelt.Steak;
+            States[TreatId] = new EntityState { Position = landing, State = steak ? SteakThere : treat == "food_chips_bag" ? ChipsThere : HotDogThere };
+            _busyFor = steak ? 0 : Food.Effects[treat].DogBusy;
+            Did?.Invoke(FormattableString.Invariant($"steak {landing.X:0.###} {landing.Y:0.###} {landing.Z:0.###}") + (steak ? "" : $" {Food.IndexOf(treat)}"));
             return true;
         }
 
@@ -413,16 +424,21 @@ namespace WhileYouWereOut.Rules
         {
             LetGo(officer);
             Write("A cop going by let a police dog go");
-            if (PoliceTake is float take && Time + take < PoliceAt) (PoliceAt, _radioed) = (Time + take, true);
+            if (PoliceTake is float take && Time + take + _policeLate < PoliceAt) (PoliceAt, _radioed) = (Time + take + _policeLate, true);
         }
 
         void RunLooseDog(float dt)
         {
             if (LetGoBy == null || LooseDogSleeps) return;
             var me = States[0].Position;
-            if (_ateAt >= 0)
+            if (_ateAt >= 0 && _busyFor > 0 && Time > _ateAt + EatsFor + _busyFor)
             {
-                LooseDog.State = (int)(Time > _ateAt + EatsFor ? DogMode.Drugged : DogMode.Eating);
+                // Chips or a hot dog: it's done, and it's after them again.
+                (_ateAt, States[TreatId].State) = (-1, SteakEaten);
+            }
+            else if (_ateAt >= 0)
+            {
+                LooseDog.State = (int)(Time > _ateAt + EatsFor && _busyFor <= 0 ? DogMode.Drugged : DogMode.Eating);
                 if (LooseDogSleeps) States[TreatId].State = SteakEaten;
                 return;
             }

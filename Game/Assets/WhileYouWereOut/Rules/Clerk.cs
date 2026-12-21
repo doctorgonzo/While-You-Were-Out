@@ -199,7 +199,7 @@ namespace WhileYouWereOut.Rules
         {
             _clerkCalled = true;
             Write("The clerk called the police");
-            if (PoliceTake is float take && AlarmAt < 0) (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take));
+            if (PoliceTake is float take && AlarmAt < 0) (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take + _policeLate));
         }
     }
 }

@@ -142,13 +142,15 @@ namespace WhileYouWereOut.Rules
                     var kind = (EntityKind)Whole(1);
                     return (kind == EntityKind.Robber || CanTouch(kind, Whole(2), true)) && Job.TryThrow(kind, Whole(2));
                 case "saw":
-                    if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < BreakIn.SawTime * 0.9f) return false;
+                    if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < Job.SawTakes * 0.9f) return false;
                     return Job.TrySaw(index);
-                case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= BreakIn.PickTime * 0.9f && Job.TryPick(index);
+                case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= Job.PickTakes * 0.9f && Job.TryPick(index);
                 case "wedge": return CanTouch(EntityKind.Door, index) && Job.TryWedge(index);
                 case "steak":
                     var plate = new Vector3(Number(1), Number(2), Number(3));
-                    return Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[0].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate);
+                    string treat = words.Length > 4 ? SnackAt(Whole(4)) : Toolbelt.Steak; // chips or a hot dog, after a fourth number
+                    return treat != null && Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[0].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate, treat);
+                case "eat": return SnackAt(index) is { } snack && Job.TryEat(snack);
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
                 case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
@@ -190,13 +192,16 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>A snack by its place in the list, as the game sends it, or null.</summary>
+        static string SnackAt(int i) => i >= 0 && i < Toolbelt.Snacks.Length ? Toolbelt.Snacks[i].Id : null;
+
         bool Move(float dt, Vector3 to, float yaw, float pitch, RobberFlags flags)
         {
             var from = Job.States[0].Position;
             if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
 
             // Running speed, with a little saved up for bumps in the connection.
-            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown && !Job.JustBitten || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded : Fastest);
+            _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown && !Job.JustBitten || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded * Job.CarryBoost : Fastest * Job.RunBoost);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
             if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
             _stride -= far;

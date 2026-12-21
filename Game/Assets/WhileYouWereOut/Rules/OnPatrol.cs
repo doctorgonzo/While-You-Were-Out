@@ -118,6 +118,7 @@ namespace WhileYouWereOut.Rules
             if ((MyFlags & RobberFlags.Light) == 0 && IsInShadow(feet))
                 reach = (!dark ? Indoors : officer.Kind == PatrolKind.OnFoot && ahead > 0.86f ? SeenInBeam : SeenInDark) * (low ? 0.5f : 1);
             if (House.IsInside(feet)) reach = Math.Min(reach, SeenInside);
+            reach *= Strength(Buff.Unseen, 1); // after a slice of pizza
             if (far > reach * (1 - 0.35f * Rain)) return false;
             // Over the fence, the house next door is in the way.
             const float next = 2 * HouseLayout.Yard;

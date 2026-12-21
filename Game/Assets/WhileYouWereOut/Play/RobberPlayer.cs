@@ -11,6 +11,7 @@ namespace WhileYouWereOut.Play
         public MoveInput Move;
         public Vector2 Turn; // degrees this frame: x is yaw, y is pitch
         public bool Use, UseHeld, CrackHeld, Swing, SwingHeld, Drop, Light;
+        public bool Eat, NextSnack; // from the snack pocket (Issue 26)
         public bool Aim, Album, Drone; // holding up the camera, looking at photos, and sending the drone up or home
         public float Climb; // up or down, in the air
         public int Slot; // the tool asked for by number, from 1, or 0
@@ -50,6 +51,8 @@ namespace WhileYouWereOut.Play
             input.Next = Keys.Down(Act.NextTool) ? 1 : Keys.Down(Act.LastTool) ? -1 : 0;
             input.Drop = Keys.Down(Act.Lift);
             input.Light = Keys.Down(Act.Light);
+            input.Eat = Keys.Down(Act.Eat);
+            input.NextSnack = Keys.Down(Act.NextSnack);
             return input;
         }
     }
@@ -105,6 +108,55 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What clicking would do, if it isn't obvious.</summary>
         public string ToolPrompt { get; private set; }
+
+        /// <summary>What's in the snack pocket, one of each kind, in the list's order. (Issue 26)</summary>
+        public List<string> Pocket => Toolbelt.Snacks.Where(t => Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).ToList();
+
+        /// <summary>The one the eat key goes to, or null for an empty pocket.</summary>
+        public string Snack { get; private set; }
+
+        Light _nightEyes;
+
+        void Snacking(RobberInput input)
+        {
+            var pocket = Pocket;
+            if (pocket.Count == 0)
+            {
+                Snack = null;
+                return;
+            }
+            if (Snack == null || !pocket.Contains(Snack)) Snack = pocket[0];
+            if (input.NextSnack && pocket.Count > 1)
+            {
+                Snack = pocket[(pocket.IndexOf(Snack) + 1) % pocket.Count];
+                Sounds.PlayFlat("tool_switch");
+            }
+            if (!input.Eat) return;
+            if (Food.Effects[Snack].IsThrown)
+            {
+                if (_breakIn.CanThrowTreat(Snack)) ThrowSteak(Snack);
+                else Sounds.PlayFlat("ui_denied");
+            }
+            else if (_breakIn.TryEat(Snack)) Sounds.PlayFlat("grab");
+            else Sounds.PlayFlat("ui_denied");
+        }
+
+        /// <summary>After an apple: a soft light all round, that nobody else can see, for getting about in the dark without the headlamp.</summary>
+        void SeeInTheDark()
+        {
+            bool on = _breakIn.Fed(Buff.NightEyes);
+            if (!on && !_nightEyes) return;
+            if (!_nightEyes)
+            {
+                _nightEyes = new GameObject("Night eyes").AddComponent<Light>();
+                _nightEyes.transform.SetParent(Eyes.transform, false);
+                (_nightEyes.type, _nightEyes.range, _nightEyes.color, _nightEyes.shadows) = (LightType.Point, 9, new Color(0.75f, 0.9f, 0.8f), LightShadows.None);
+            }
+            // It comes up over a second, and fades for the last few.
+            float left = _breakIn.FedFor(Buff.NightEyes);
+            _nightEyes.intensity = Mathf.MoveTowards(_nightEyes.intensity, on ? 0.9f * Mathf.Clamp01(left / 4) : 0, Time.deltaTime);
+            _nightEyes.enabled = _nightEyes.intensity > 0.01f;
+        }
 
         /// <summary>Looking at photos of the place, and which way they're being turned.</summary>
         public bool WantsAlbum { get; private set; }
@@ -256,6 +308,7 @@ namespace WhileYouWereOut.Play
             else
             {
                 _motor.IsBurdened = _breakIn.HasBothHandsFull;
+                (_motor.Boost, _motor.LoadedBoost) = (_breakIn.RunBoost, _breakIn.CarryBoost);
                 _motor.Step(input.Move, Yaw, dt);
                 Footsteps(dt);
             }
@@ -321,6 +374,8 @@ namespace WhileYouWereOut.Play
         void Act(RobberInput input, float dt)
         {
             SwitchTools(input);
+            Snacking(input);
+            SeeInTheDark();
             var target = LookingAt(out var seen);
             bool watching = target && target.GetComponentInChildren<TvScreen>() is TvScreen tv && tv && tv.On;
             WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
@@ -631,7 +686,7 @@ namespace WhileYouWereOut.Play
             if (_sawing != wall) (_sawing, _sawed) = (wall, 0);
             if (!_saw.isPlaying) _saw.Play();
             _sawed += dt;
-            HoldProgress = Mathf.Clamp01(_sawed / BreakIn.SawTime);
+            HoldProgress = Mathf.Clamp01(_sawed / _breakIn.SawTakes);
             if (_sawed > 1 && _breakIn.Walls[wall].Kind == EdgeKind.SteelWall)
             {
                 _steel.Add(wall);
@@ -639,7 +694,7 @@ namespace WhileYouWereOut.Play
                 StopSawing();
                 return;
             }
-            if (_sawed < BreakIn.SawTime) return;
+            if (_sawed < _breakIn.SawTakes) return;
             if (_breakIn.TrySaw(wall)) Sounds.Play("saw_through", seen.point);
             StopSawing();
         }
@@ -664,8 +719,8 @@ namespace WhileYouWereOut.Play
             if (_picking != door) (_picking, _picked) = (door, 0);
             if (!_picks.isPlaying) _picks.Play();
             _picked += dt;
-            HoldProgress = Mathf.Clamp01(_picked / BreakIn.PickTime);
-            if (_picked < BreakIn.PickTime) return;
+            HoldProgress = Mathf.Clamp01(_picked / _breakIn.PickTakes);
+            if (_picked < _breakIn.PickTakes) return;
             if (_breakIn.TryPick(door)) Sounds.Play("lock_open", target.transform.position);
             StopPicking();
         }
@@ -749,17 +804,17 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>It lands where you're looking, or on the floor under that.</summary>
-        void ThrowSteak()
+        void ThrowSteak(string treat = Toolbelt.Steak)
         {
             const float most = 8;
             var from = Eyes.transform.position;
             var end = Physics.Raycast(from, Eyes.transform.forward, out var hit, most, Layers.UseMask, QueryTriggerInteraction.Ignore) ? hit.point + hit.normal * 0.25f - Eyes.transform.forward * 0.1f : from + Eyes.transform.forward * most;
-            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable) || !_breakIn.TryThrowSteak(ground.point.ToRules()))
+            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable) || !_breakIn.TryThrowSteak(ground.point.ToRules(), treat))
             {
                 Sounds.PlayFlat("ui_denied");
                 return;
             }
-            ThrownBrick.Throw(_tools[Toolbelt.Steak].position, ground.point, Toolbelt.Steak);
+            ThrownBrick.Throw(treat == Toolbelt.Steak ? _tools[Toolbelt.Steak].position : Eyes.transform.position + Eyes.transform.forward * 0.4f - Vector3.up * 0.3f, ground.point, treat);
             Sounds.Play("steak_land", ground.point);
             _reach = 1;
         }

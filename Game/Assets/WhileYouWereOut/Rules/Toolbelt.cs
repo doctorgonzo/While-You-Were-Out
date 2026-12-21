@@ -13,8 +13,11 @@ namespace WhileYouWereOut.Rules
         /// <summary>How the cameras can tell it's in hand.</summary>
         public readonly RobberFlags Flag;
 
-        public Tool(string id, string name, string blurb, int price, int room, RobberFlags flag, string one, string many) =>
-            (Id, Name, Blurb, Price, Room, Flag, One, Many) = (id, name, blurb, price, room, flag, one, many);
+        /// <summary>Food or a drink, for the snack pocket rather than the belt. (Issue 26)</summary>
+        public readonly bool IsSnack;
+
+        public Tool(string id, string name, string blurb, int price, int room, RobberFlags flag, string one, string many, bool snack = false) =>
+            (Id, Name, Blurb, Price, Room, Flag, One, Many, IsSnack) = (id, name, blurb, price, room, flag, one, many, snack);
     }
 
 #pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
@@ -39,18 +42,69 @@ namespace WhileYouWereOut.Rules
             new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
         };
 
-        public static Tool Find(string id) => All.FirstOrDefault(t => t.Id == id);
-
-        /// <summary>What a shop sells over the counter, onto your bench: the hardware store has the tools, and a steak's in any grocery or gas station. (Issues 27 and 28)</summary>
-        public static IEnumerable<Tool> SoldAt(Business shop) => shop?.Id switch
+        /// <summary>
+        /// Food and drink, which go in the snack pocket and give a short buff when eaten or drunk, or keep a dog busy when thrown. Only shops
+        /// sell them, and they take none of the belt's room: the pocket holds four, whatever they are. (Issue 26)
+        /// </summary>
+        public static readonly Tool[] Snacks =
         {
-            "hardware" => All.Where(t => t.Id != Steak),
-            "grocery" or "gas" => All.Where(t => t.Id == Steak),
-            _ => Enumerable.Empty<Tool>(),
+            Snack("drink_coffee_cup", "Coffee", "Run faster for 30 seconds", 3, "a coffee", "coffees"),
+            Snack("drink_soda_can", "Soda", "Run a little faster for 20 seconds", 1, "a can of soda", "cans of soda"),
+            Snack("drink_soda_cup", "Fountain soda", "Run a little faster for 25 seconds", 2, "a fountain soda", "fountain sodas"),
+            Snack("drink_water_bottle", "Water", "Hold your breath in gas 5 seconds longer, for a minute", 1, "a bottle of water", "bottles of water"),
+            Snack("drink_milkshake", "Milkshake", "Walk without a sound for 40 seconds", 4, "a milkshake", "milkshakes"),
+            Snack("food_apple", "Apple", "See in the dark for a minute", 1, "an apple", "apples"),
+            Snack("food_candy_bar", "Candy bar", "Pick locks and saw quicker for 45 seconds", 1, "a candy bar", "candy bars"),
+            Snack("food_chips_bag", "Chips", "Throw them to keep a dog busy for a few seconds", 2, "a bag of chips", "bags of chips"),
+            Snack("food_hotdog", "Hot dog", "Throw it to keep a dog busy for a while", 3, "a hot dog", "hot dogs"),
+            Snack("food_donut", "Donut", "The police take 10 seconds longer to come, this job", 2, "a donut", "donuts"),
+            Snack("food_burger", "Burger", "Carry things faster for 45 seconds", 5, "a burger", "burgers"),
+            Snack("food_burger_wrapped", "Wrapped burger", "Carry things faster for 45 seconds", 4, "a wrapped burger", "wrapped burgers"),
+            Snack("food_fries", "Fries", "Get your breath back quicker after gas, for a minute", 3, "some fries", "fries"),
+            Snack("food_pizza_slice", "Pizza slice", "Patrols have to be closer to spot you, for a minute", 3, "a slice of pizza", "slices of pizza"),
+            Snack("food_pie_slice", "Pie", "Get up quicker when you're knocked down, for a minute", 3, "a slice of pie", "slices of pie"),
+            Snack("food_tray_meal", "Tray meal", "A little faster on your feet and with tools, for 20 seconds", 6, "a tray meal", "tray meals"),
         };
 
-        /// <summary>A fifth off what he wants on the phone, for walking in and paying at the counter.</summary>
-        public static int StorePrice(Tool tool) => tool.Price * 4 / 5;
+        static Tool Snack(string id, string name, string blurb, int price, string one, string many) => new Tool(id, name, blurb, price, 0, RobberFlags.None, one, many, true);
+
+        /// <summary>Snacks in the pocket at once, of whatever kinds.</summary>
+        public const int Pocket = 4;
+
+        /// <summary>Tools, then snacks.</summary>
+        public static readonly Tool[] Every = All.Concat(Snacks).ToArray();
+
+        public static Tool Find(string id) => Every.FirstOrDefault(t => t.Id == id);
+
+        public static int SnacksIn(Dictionary<string, int> belt) => Snacks.Sum(s => Count(belt, s.Id));
+
+        /// <summary>
+        /// What a shop sells over the counter, onto your bench: the hardware store has the tools, and a steak's in any grocery or gas station
+        /// (Issues 27 and 28). Anywhere with food has its own. (Issue 26)
+        /// </summary>
+        public static IEnumerable<Tool> SoldAt(Business shop)
+        {
+            var tools = shop?.Id switch
+            {
+                "hardware" => All.Where(t => t.Id != Steak),
+                "grocery" or "gas" => All.Where(t => t.Id == Steak),
+                _ => Enumerable.Empty<Tool>(),
+            };
+            string[] food = shop?.Id switch
+            {
+                "grocery" => new[] { "drink_soda_can", "drink_water_bottle", "food_apple", "food_candy_bar", "food_chips_bag" },
+                "gas" => new[] { "drink_coffee_cup", "drink_soda_can", "drink_water_bottle", "food_candy_bar", "food_chips_bag", "food_hotdog", "food_burger_wrapped" },
+                "pizza" => new[] { "food_pizza_slice", "drink_soda_cup", "drink_soda_can" },
+                "donut" => new[] { "food_donut", "drink_coffee_cup" },
+                "diner" => new[] { "food_burger", "food_fries", "food_pie_slice", "drink_milkshake", "food_tray_meal", "drink_coffee_cup", "drink_soda_cup" },
+                "buzzys" => new[] { "food_burger", "food_burger_wrapped", "food_fries", "drink_milkshake", "drink_soda_cup" },
+                _ => new string[0],
+            };
+            return tools.Concat(food.Select(Find));
+        }
+
+        /// <summary>A fifth off what he wants on the phone, for walking in and paying at the counter. Food's only ever sold over one.</summary>
+        public static int StorePrice(Tool tool) => tool.IsSnack ? tool.Price : tool.Price * 4 / 5;
 
         public static int RoomTaken(Dictionary<string, int> belt) => belt.Sum(t => Find(t.Key).Room * t.Value);
 
@@ -79,7 +133,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>As "brick 3,saw 1".</summary>
-        public static string Write(Dictionary<string, int> tools) => string.Join(",", All.Where(t => Count(tools, t.Id) > 0).Select(t => t.Id + " " + tools[t.Id]));
+        public static string Write(Dictionary<string, int> tools) => string.Join(",", Every.Where(t => Count(tools, t.Id) > 0).Select(t => t.Id + " " + tools[t.Id]));
 
         public static void Read(string text, Dictionary<string, int> tools)
         {
@@ -94,7 +148,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>As "2 bricks and a saw", or null for nothing.</summary>
         public static string Describe(Dictionary<string, int> tools)
         {
-            var parts = All.Where(t => Count(tools, t.Id) > 0).Select(t => tools[t.Id] == 1 ? t.One : $"{tools[t.Id]} {t.Many}").ToList();
+            var parts = Every.Where(t => Count(tools, t.Id) > 0).Select(t => tools[t.Id] == 1 ? t.One : $"{tools[t.Id]} {t.Many}").ToList();
             return parts.Count == 0 ? null : parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
         }
     }

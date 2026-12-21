@@ -449,7 +449,7 @@ public sealed class RulesTests
         Assert.That(hardware.Select(t => t.Id), Does.Not.Contain(Toolbelt.Steak).And.Contain(Toolbelt.Picks).And.Contain(Toolbelt.Brick));
         Assert.That(hardware, NUnit.Framework.Has.Count.EqualTo(Toolbelt.All.Length - 1));
         foreach (var food in new[] { Business.Grocery, Business.Gas })
-            Assert.That(Toolbelt.SoldAt(food).Select(t => t.Id), Is.EqualTo(new[] { Toolbelt.Steak }), food.Name);
+            Assert.That(Toolbelt.SoldAt(food).Where(t => !t.IsSnack).Select(t => t.Id), Is.EqualTo(new[] { Toolbelt.Steak }), food.Name); // and their food (Issue 26)
         Assert.That(Toolbelt.SoldAt(Business.Find("barber", true)), Is.Empty);
         Assert.That(Toolbelt.SoldAt(null), Is.Empty);
         Assert.That(Toolbelt.All.All(t => Toolbelt.StorePrice(t) < t.Price && Toolbelt.StorePrice(t) > 0));
@@ -476,5 +476,79 @@ public sealed class RulesTests
         Assert.That(job.InSmoke, "it got as far as the middle of the room");
         Assert.That(job.InGas, Is.False);
         Assert.That(job.Over, Is.False, "nobody chokes on it");
+    }
+
+    // Issue 26: food and drink
+
+    [Test]
+    public void EverySnackDoesSomethingAndOnlyShopsWithFoodSellIt()
+    {
+        foreach (var snack in Toolbelt.Snacks)
+        {
+            Assert.That(Food.Effects.ContainsKey(snack.Id), snack.Id);
+            Assert.That(snack.IsSnack && snack.Room == 0 && snack.Price > 0, snack.Id);
+            Assert.That(Toolbelt.Find(snack.Id), Is.SameAs(snack));
+        }
+        var sold = new[] { "grocery", "gas", "pizza", "donut", "diner" }.SelectMany(id => Toolbelt.SoldAt(Business.Find(id, true))).Concat(Toolbelt.SoldAt(Business.Buzzys)).Where(t => t.IsSnack).Select(t => t.Id).ToHashSet();
+        Assert.That(sold, Is.EquivalentTo(Toolbelt.Snacks.Select(s => s.Id)), "everything's for sale somewhere");
+        Assert.That(Toolbelt.SoldAt(Business.Find("hardware", true)).Any(t => t.IsSnack), Is.False);
+        Assert.That(Toolbelt.SoldAt(Business.Find("jeweler", true)), Is.Empty);
+    }
+
+    [Test]
+    public void ThePocketHoldsFourSnacksWithoutTakingBeltRoom()
+    {
+        var purse = new Purse();
+        Toolbelt.Add(purse.Bench, "food_apple", 6);
+        Toolbelt.Add(purse.Bench, Toolbelt.Saw, 3);
+        for (int i = 0; i < 4; i++) Assert.That(purse.TryPack("food_apple", true));
+        Assert.That(purse.TryPack("food_apple", true), Is.False, "the pocket's full");
+        Assert.That(Toolbelt.RoomTaken(purse.Belt), Is.EqualTo(0));
+        for (int i = 0; i < 3; i++) Assert.That(purse.TryPack(Toolbelt.Saw, true), "the belt's still empty");
+        Assert.That(Toolbelt.Write(purse.Belt), Does.Contain("food_apple 4"));
+        var back = new Dictionary<string, int>();
+        Toolbelt.Read(Toolbelt.Write(purse.Belt), back);
+        Assert.That(Toolbelt.Count(back, "food_apple"), Is.EqualTo(4), "it's saved and read back");
+    }
+
+    [Test]
+    public void CoffeeMakesYouFasterForHalfAMinuteAndThenWearsOff()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2 };
+        Toolbelt.Read("drink_coffee_cup 1,food_chips_bag 1", job.Tools);
+        var said = new List<string>();
+        job.Did += said.Add;
+        Assert.That(job.RunBoost, Is.EqualTo(1));
+        Assert.That(job.CanEat("food_chips_bag"), Is.False, "chips are for throwing");
+        Assert.That(job.TryEat("drink_coffee_cup"));
+        Assert.That(job.RunBoost, Is.EqualTo(1.3f).Within(0.001f));
+        Assert.That(Toolbelt.Count(job.Tools, "drink_coffee_cup"), Is.EqualTo(0), "it's drunk");
+        Assert.That(said, Does.Contain($"eat {Food.IndexOf("drink_coffee_cup")}"), "the server's told");
+        Assert.That(job.TryEat("drink_coffee_cup"), Is.False, "there's no more");
+        var at = job.States[0].Position;
+        for (float t = 0; t < 31; t += 0.1f) job.MoveRobber(at, 0, 0, 0, 0.1f);
+        Assert.That(job.RunBoost, Is.EqualTo(1), "it wore off");
+    }
+
+    [Test]
+    public void ACandyBarMakesPickingQuickerAndWaterHoldsYourBreath()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2 };
+        Toolbelt.Read("food_candy_bar 1,drink_water_bottle 1,food_pie_slice 1", job.Tools);
+        Assert.That(job.TryEat("food_candy_bar") && job.TryEat("drink_water_bottle") && job.TryEat("food_pie_slice"));
+        Assert.That(job.PickTakes, Is.LessThan(BreakIn.PickTime));
+        Assert.That(job.SawTakes, Is.LessThan(BreakIn.SawTime));
+        Assert.That(job.BreathLimit, Is.EqualTo(BreakIn.BreathSeconds + 5));
+        Assert.That(job.Fed(Buff.QuickUp));
+    }
+
+    [Test]
+    public void ADonutHoldsThePoliceUp()
+    {
+        var before = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 60 };
+        Toolbelt.Read("food_donut 1", before.Tools);
+        before.HearAlarm(1, 61);
+        Assert.That(before.TryEat("food_donut"));
+        Assert.That(before.PoliceAt, Is.EqualTo(71), "after the alarm, it pushes them back");
     }
 }

@@ -46,6 +46,9 @@ namespace WhileYouWereOut.Rules
             foreach (var (x, z) in new[] { (4.6f, 4.2f), (4.6f, 6.4f), (10.4f, 4.2f), (10.4f, 6.4f) }) Add(h, "pizza_table", x, 0, z, 0);
             Add(h, "soda_fountain", 12.5f, 0, 8.6f, 180);
             Add(h, "condiment_station", 2.6f, 0, 8.7f, 180);
+            // Pies waiting to go, on the counter.
+            Add(h, "food_whole_pizza", 8.3f, 1.05f, 8.4f, 0);
+            Add(h, "food_whole_pizza", 8.75f, 1.11f, 8.4f, 20);
         }, ("pizza_oven", 3.2f, 13.2f), ("pizza_box_stack", 5f, 13.4f), ("pizza_box_stack", 5.6f, 13.4f), ("pizza_box_stack", 5.3f, 12.8f));
 
         /// <summary>The case and the coffee at the counter, a counter with stools down one wall and little tables.</summary>

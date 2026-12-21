@@ -168,7 +168,7 @@ namespace WhileYouWereOut.Rules
         public bool TryPack(string id, bool onBelt)
         {
             var (from, to) = onBelt ? (Bench, Belt) : (Belt, Bench);
-            if (Toolbelt.Find(id) is not { } tool || Toolbelt.Count(from, id) == 0 || onBelt && Toolbelt.RoomTaken(Belt) + tool.Room > Toolbelt.Room) return false;
+            if (Toolbelt.Find(id) is not { } tool || Toolbelt.Count(from, id) == 0 || onBelt && (tool.IsSnack ? Toolbelt.SnacksIn(Belt) >= Toolbelt.Pocket : Toolbelt.RoomTaken(Belt) + tool.Room > Toolbelt.Room)) return false;
             Toolbelt.Add(from, id, -1);
             Toolbelt.Add(to, id, 1);
             return true;

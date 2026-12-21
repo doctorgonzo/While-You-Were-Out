@@ -1917,7 +1917,7 @@ namespace WhileYouWereOut.Play
             {
                 // What's on their belt, smaller.
                 float left = w - 28, top = _home.Purse.InVan > 0 ? 130 : 104;
-                foreach (var tool in Toolbelt.All.Reverse())
+                foreach (var tool in Toolbelt.Every.Reverse())
                 {
                     int count = Toolbelt.Count(_home.Purse.Belt, tool.Id);
                     if (count == 0) continue;
@@ -1965,6 +1965,36 @@ namespace WhileYouWereOut.Play
                 int count = Toolbelt.Count(BreakIn.Tools, belt[i]);
                 if (count > 1) Gui.Text(new Rect(x, top + size - 22, size - 6, 18), "x" + count, 14, Gui.Ink, TextAnchor.LowerRight, true);
                 if (held) Gui.Text(new Rect(x - 60, top - 24, size + 120, 20), Toolbelt.Find(belt[i])?.Name ?? "Crowbar", 15, Gui.Ink, TextAnchor.MiddleCenter, true);
+            }
+        }
+
+        static readonly (Buff buff, string name)[] BuffNames =
+        {
+            (Buff.Fast, "Fast"), (Buff.Loaded, "Strong"), (Buff.Handy, "Handy"), (Buff.Quiet, "Quiet"), (Buff.NightEyes, "Night eyes"),
+            (Buff.Lungs, "Lungs"), (Buff.BreathBack, "Breath"), (Buff.Unseen, "Low profile"), (Buff.QuickUp, "Tough"),
+        };
+
+        /// <summary>The snack the eat key's on, to the right of the belt, and what's working on you now and for how long. (Issue 26)</summary>
+        void DrawSnack(float w)
+        {
+            const float size = 66, top = 636;
+            float x = w - 28 - size;
+            if (Player.Snack is { } snack && !BreakIn.HasBothHandsFull)
+            {
+                Gui.Fill(new Rect(x, top, size, size), new Color(0, 0, 0, 0.45f));
+                Gui.Fill(new Rect(x + 2, top + 2, size - 4, size - 4), new Color(0.3f, 0.29f, 0.27f, 0.8f));
+                ToolPictures.Draw(new Rect(x + 6, top + 6, size - 12, size - 12), snack);
+                Gui.Text(new Rect(x + 6, top + 3, 30, 18), Keys.Name(Act.Eat), 13, Gui.Accent, TextAnchor.UpperLeft, true);
+                int count = Toolbelt.Count(BreakIn.Tools, snack);
+                if (count > 1) Gui.Text(new Rect(x, top + size - 22, size - 6, 18), "x" + count, 14, Gui.Ink, TextAnchor.LowerRight, true);
+                if (Player.Pocket.Count > 1) Gui.Text(new Rect(x - 70, top + size - 20, 64, 18), Keys.Name(Act.NextSnack) + " next", 12, Gui.Dim, TextAnchor.LowerRight);
+            }
+            float y = top - 24;
+            foreach (var (buff, name) in BuffNames)
+            {
+                if (!BreakIn.Fed(buff)) continue;
+                Gui.Text(new Rect(w - 228, y, 200, 20), $"{name}  {Mathf.CeilToInt(BreakIn.FedFor(buff))}", 15, Gui.Accent, TextAnchor.MiddleRight, true);
+                y -= 22;
             }
         }
 
@@ -2236,7 +2266,11 @@ namespace WhileYouWereOut.Play
             if (BreakIn.Proving && !BreakIn.Shopping)
                 Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);
 
-            if (!BreakIn.Proving) DrawBelt(w);
+            if (!BreakIn.Proving)
+            {
+                DrawBelt(w);
+                DrawSnack(w);
+            }
 
             float y = 676;
             var pocketed = BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).ToList();
