@@ -63,6 +63,149 @@ namespace WhileYouWereOut.Play
             return data;
         }
 
+        /// <summary>A burst of noise, for drums. Smooth takes the top off it.</summary>
+        static void Hit(float[] data, float at, float seconds, float loud, float smooth, System.Random random)
+        {
+            int first = (int)(at * Rate), count = (int)(seconds * Rate);
+            float last = 0;
+            for (int i = 0; i < count; i++)
+            {
+                last += ((float)random.NextDouble() * 2 - 1 - last) * (1 - smooth);
+                data[(first + i) % data.Length] += last * loud * Mathf.Exp(-6f * i / count);
+            }
+        }
+
+        /// <summary>Takes off everything above about this many hertz, so a sound sits under the footsteps.</summary>
+        static void Dull(float[] data, float hertz)
+        {
+            float k = 1 - Mathf.Exp(-2 * Mathf.PI * hertz / Rate), low = 0;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < data.Length; i++) data[i] = low += (data[i] - low) * k;
+        }
+
+        /// <summary>
+        /// Stand-ins for the score: every mood is the same song, 16 bars of A minor, F, C and G at 96 beats a minute, so the game can
+        /// fade from any one to any other at a bar line. The short ones don't have to keep time.
+        /// </summary>
+        public static AudioClip Mood(string name)
+        {
+            const float beat = Score.Beat, bar = Score.Bar;
+            const int bars = 16;
+            int[] roots = name == "music_home" ? new[] { 48, 45, 41, 43 } : new[] { 45, 41, 48, 43 };
+            int Third(int root) => root % 12 is 2 or 4 or 9 ? 3 : 4;
+            var random = new System.Random(name.Length * 31 + name[6]);
+            bool loop = name is "music_street" or "music_casing" or "music_inside" or "music_alarm" or "music_chase" or "music_home";
+            float[] data = new float[(int)((loop ? bars * bar : 5) * Rate)];
+            switch (name)
+            {
+                case "music_street":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        Add(data, at, beat * 1.8f, root - 12, 0.3f, 0.01f, 2, Reed, true);
+                        Add(data, at + beat * 2, beat * 1.8f, root - 12 + 7, 0.24f, 0.01f, 2, Reed, true);
+                        foreach (int up in new[] { 12, 12 + Third(root), 19 })
+                        {
+                            Add(data, at + beat, beat * 0.8f, root + up, 0.07f, 0.02f, 3, Soft, true);
+                            Add(data, at + beat * 3, beat * 0.8f, root + up, 0.07f, 0.02f, 3, Soft, true);
+                        }
+                        for (int e = 0; e < 8; e++) Hit(data, at + e * beat / 2, 0.05f, 0.05f, 0.1f, random);
+                        Hit(data, at + beat, 0.12f, 0.12f, 0.5f, random);
+                        Hit(data, at + beat * 3, 0.12f, 0.12f, 0.5f, random);
+                        if (b % 4 == 3) Add(data, at + beat * 2.5f, beat * 2, root + 24 + Third(root), 0.08f, 0.01f, 2, Bell, true);
+                    }
+                    break;
+                case "music_casing":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        Add(data, at, bar + 0.5f, root - 12, 0.22f, 0.3f, 0.5f, Soft, true);
+                        foreach (int up in new[] { 12 + Third(root), 19 }) Add(data, at, bar + 0.5f, root + up, 0.05f, 0.6f, 0.4f, Soft, true);
+                        for (int e = 0; e < 8; e++) Hit(data, at + e * beat / 2, 0.02f, e % 2 == 0 ? 0.08f : 0.04f, 0, random); // a clock
+                    }
+                    break;
+                case "music_inside":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        for (int q = 0; q < 4; q++) Add(data, at + q * beat, beat * 0.7f, root - 12, 0.3f, 0.02f, 5, Sine, true);
+                        Add(data, at, bar + 0.5f, root, 0.06f, 0.8f, 0.3f, Sine, true);
+                    }
+                    Dull(data, 700);
+                    break;
+                case "music_alarm":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        for (int e = 0; e < 8; e++) Add(data, at + e * beat / 2, beat * 0.4f, root - 12, 0.26f, 0.01f, 6, Reed, true);
+                        Add(data, at, bar + 0.5f, root + Third(root), 0.06f, 0.4f, 0.3f, Soft, true);
+                        Add(data, at, bar, b % 2 == 0 ? 76 : 77, 0.03f, 0.5f, 0.2f, Sine, true);
+                        Hit(data, at, 0.1f, 0.12f, 0.7f, random);
+                        Hit(data, at + beat * 2, 0.1f, 0.12f, 0.7f, random);
+                    }
+                    Dull(data, 1100);
+                    break;
+                case "music_chase":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        for (int q = 0; q < 4; q++) Add(data, at + q * beat, 0.18f, 33, 0.5f, 0.002f, 16, Sine, true); // the kick
+                        Hit(data, at + beat, 0.18f, 0.3f, 0.3f, random);
+                        Hit(data, at + beat * 3, 0.18f, 0.3f, 0.3f, random);
+                        for (int e = 0; e < 8; e++)
+                        {
+                            Add(data, at + e * beat / 2, beat * 0.45f, root - 12 + (e % 4 == 3 ? 7 : 0), 0.3f, 0.005f, 5, Buzz, true);
+                            Hit(data, at + e * beat / 2, 0.04f, 0.06f, 0, random);
+                        }
+                        foreach (int up in new[] { 12, 12 + Third(root), 19 }) Add(data, at, beat * 0.5f, root + up, 0.1f, 0.003f, 6, Buzz, true);
+                    }
+                    break;
+                case "music_home":
+                    for (int b = 0; b < bars; b++)
+                    {
+                        int root = roots[b % 4];
+                        float at = b * bar;
+                        Add(data, at, bar, root - 12, 0.22f, 0.05f, 0.8f, Soft, true);
+                        foreach (int up in new[] { 12, 12 + Third(root), 19 }) Add(data, at, bar + 0.3f, root + up, 0.06f, 0.2f, 0.6f, Soft, true);
+                        int[] tune = { 0, 4, 7, 12, 7, 4 };
+                        if (b % 2 == 0) for (int n = 0; n < 3; n++) Add(data, at + (1 + n) * beat, beat * 2, root + 24 + tune[(b + n) % tune.Length], 0.07f, 0.01f, 2, Bell, true);
+                    }
+                    break;
+                case "music_spotted":
+                    Array.Resize(ref data, (int)(1.6f * Rate));
+                    Add(data, 0, 1.4f, 69, 0.3f, 0.003f, 2, Buzz, false);
+                    Add(data, 0.2f, 1.3f, 70, 0.3f, 0.003f, 2, Buzz, false);
+                    break;
+                case "music_sirens_gone":
+                    foreach (var (at, chord) in new[] { (0f, new[] { 53, 57, 60 }), (1.2f, new[] { 48, 52, 55 }), (2.4f, new[] { 45, 48, 52, 57 }) })
+                        foreach (int note in chord) Add(data, at, at > 2 ? 2.6f : 1.3f, note, 0.12f, 0.08f, at > 2 ? 1 : 0.5f, Soft, false);
+                    break;
+                case "music_busted":
+                    foreach (var (at, note) in new[] { (0f, 64), (0.45f, 63), (0.9f, 62), (1.35f, 61) }) Add(data, at, 0.5f, note - 12, 0.3f, 0.02f, 2, Reed, false);
+                    Add(data, 1.8f, 2.2f, 40, 0.35f, 0.02f, 1.2f, Reed, false);
+                    break;
+                case "music_dead":
+                    foreach (int note in new[] { 33, 45, 46, 52 }) Add(data, 0, 4.5f, note, 0.18f, 0.01f, 0.8f, Soft, false);
+                    break;
+                case "music_proved":
+                    foreach (var (at, note) in new[] { (0f, 60), (0.18f, 64), (0.36f, 67), (0.54f, 72) }) Add(data, at, 3.5f, note, 0.15f, 0.005f, 1.2f, Bell, false);
+                    break;
+                default:
+                    return null;
+            }
+            float most = 0.01f;
+            foreach (float v in data) most = Mathf.Max(most, Mathf.Abs(v));
+            for (int i = 0; i < data.Length; i++) data[i] *= 0.7f / most;
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         public static AudioClip Make(string name)
         {
             float[] data;

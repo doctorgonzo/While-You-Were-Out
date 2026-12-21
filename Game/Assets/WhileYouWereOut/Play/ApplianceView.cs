@@ -23,6 +23,11 @@ namespace WhileYouWereOut.Play
         TvScreen _screen;
         Light _light;
         bool _on, _isOpen, _shown, _near = true;
+        static readonly HashSet<ApplianceView> Sounding = new HashSet<ApplianceView>();
+
+        /// <summary>A radio or TV is on somewhere, so the score keeps out of its way.</summary>
+        public static bool AnyPlaying { get { Sounding.RemoveWhere(v => !v); return Sounding.Count > 0; } }
+
         Transform _drawer;
         Vector3 _pushedIn;
         Renderer[] _shut; // what there is to see of it while it's shut, if there's a whole other model for open
@@ -75,6 +80,7 @@ namespace WhileYouWereOut.Play
                 if (on != _on && Switching(on) is string sound) Sounds.Play(sound, transform.position);
             }
             (_shown, _on, _isOpen) = (true, on, open);
+            if (on && (_kind.IsRadio || _kind.IsTv)) Sounding.Add(this); else Sounding.Remove(this);
             if (_drawer) _drawer.localPosition = _pushedIn + (open ? Vector3.back * 0.28f : Vector3.zero);
             if (open && !_open) _open = MakeOpen();
             if (_open) _open.SetActive(open);
