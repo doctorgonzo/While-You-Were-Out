@@ -370,7 +370,8 @@ namespace WhileYouWereOut.Play
                 EraseTool(),
             }));
             // The register's a valuable like any other, but a shop can't do without one.
-            bool IsFitting(Catalog c) => c.Group == Catalog.ShopFittings || c.Id == "cash_register";
+            var kind = House.Business;
+            bool IsFitting(Catalog c) => c.Id == "cash_register" || c.Group == Catalog.ShopFittings && (kind == null || kind.Fits(c.Id));
             if (shop) _groups.Add((Catalog.ShopFittings, Catalog.All.Where(IsFitting).OrderBy(c => Business.IsCounter(c.Id) ? 0 : c.IsLoot ? 1 : 2).Select(ItemTool).Append(EraseTool()).ToArray()));
             MakeTrapTools();
             foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : new Tool[0]).Append(EraseTool()).ToArray()));

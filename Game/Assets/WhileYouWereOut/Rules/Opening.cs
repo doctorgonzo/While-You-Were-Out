@@ -24,21 +24,22 @@ namespace WhileYouWereOut.Rules
         public int License => Id switch { "grocery" => 2500, "gas" => 4000, _ => 3000 };
 
         /// <summary>What counts as something to buy here.</summary>
-        IReadOnlyList<string> Goods => Id switch
+        IReadOnlyList<string> Goods => _goods ?? Id switch
         {
             "grocery" => new[] { "grocery_shelf_double", "grocery_shelf_wall", "grocery_endcap_sale", "produce_bin", "freezer_chest", "cooler_wall" },
             "gas" => new[] { "snack_rack", "cooler_wall", "coffee_station", "cigarette_rack", "freezer_chest", "grocery_shelf_wall", "grocery_shelf_double" },
             _ => new[] { "flat_grill", "deep_fryer", "soda_fountain", "condiment_station", "booth_seat" },
         };
 
-        string GoodsAre => Id switch
+        string GoodsAre => _goodsAre ?? Id switch
         {
             "grocery" => "shelves, coolers, freezers, bins or sale displays",
             "gas" => "shelves, snack racks, coolers, or a coffee machine",
             _ => "grills, fryers, soda fountains, condiments or booths",
         };
 
-        public static bool IsCounter(string id) => id is "checkout_counter" or "store_counter" or "fastfood_counter";
+        public static bool IsCounter(string id) => id is "checkout_counter" or "store_counter" or "fastfood_counter" or "bank_teller_counter" or "plexi_counter" or "pharmacy_counter"
+            or "arcade_prize_counter" or "counter_with_stools";
 
         readonly HashSet<Tile> _indoors = new HashSet<Tile>(), _floor = new HashSet<Tile>(); // the second is where customers go
         readonly FurnitureDef _counter;
@@ -47,13 +48,23 @@ namespace WhileYouWereOut.Rules
         /// <summary>This one, the way somebody's built it. With nothing built yet, it's just the kind of shop it's going to be.</summary>
         public Business BuiltAs(HouseLayout house) => new Business(this, house);
 
+        /// <summary>One of the bank's, built by hand, with everything else worked out from the building the way it is for anybody's.</summary>
+        static Business Bank(Business kind) => new Business(kind, kind._build(), false);
+
         /// <summary>The same shop again after its building has changed, or itself if that can't happen.</summary>
         public Business After(HouseLayout house) => Opened ? BuiltAs(house) : this;
 
-        Business(Business kind, HouseLayout house)
+        Business(Business kind, HouseLayout house, bool opened = true)
         {
-            (Id, Name, PerDay, Opens, Closes, Opened, Front) = (kind.Id, kind.Name, kind.PerDay, kind.Opens, kind.Closes, true, -1);
-            _layout = () => new HouseLayout { Business = new Business(kind, new HouseLayout()) };
+            (Id, Name, PerDay, Opens, Closes, Opened, Front) = (kind.Id, kind.Name, kind.PerDay, kind.Opens, kind.Closes, opened, -1);
+            (Price, _sign, _awning, _goods, _goodsAre, _build, _dress) = (kind.Price, kind._sign, kind._awning, kind._goods, kind._goodsAre, kind._build, kind._dress);
+            if (opened) _layout = () => new HouseLayout { Business = new Business(kind, new HouseLayout()) };
+            else _layout = () =>
+            {
+                var built = kind._build();
+                built.Business = this;
+                return built;
+            };
             _back = at => _indoors.Contains(Tile.At(at)) && !_floor.Contains(Tile.At(at));
             _forStaff = at => IsBack(at) || _counter != null && IsBehind(_counter, at);
             var outside = new List<(string, Vector3, float)>();
@@ -68,7 +79,7 @@ namespace WhileYouWereOut.Rules
             Front = door.Z;
             bool IsClear(float x, float z) => !house.Rooms.Contains(Tile.At(new Vector3(x, 0, z)));
             float middle = door.X + 0.5f;
-            outside.Add((Id switch { "grocery" => "sign_thrifty_basket", "gas" => "sign_starlite", _ => "sign_buzzys" }, new Vector3(middle, 3.05f, Front - 0.12f), 180));
+            outside.Add((_sign, new Vector3(middle, 3.05f, Front - 0.12f), 180));
             void Put(string model, float x, float z, float yaw)
             {
                 if (x > 0.4f && x < HouseLayout.LotSize - 0.4f && IsClear(x, z)) outside.Add((model, new Vector3(x, 0, z), yaw));
@@ -85,7 +96,8 @@ namespace WhileYouWereOut.Rules
                 outside.Add(("gas_price_sign", new Vector3(0.6f, 0, -1.6f), 90));
                 Put("ice_chest", middle + 3.2f, Front - 0.6f, 180);
             }
-            else outside.Add(("buzzys_pole_sign", new Vector3(1.6f, 0, -1.7f), 180));
+            else if (Id == "buzzys") outside.Add(("buzzys_pole_sign", new Vector3(1.6f, 0, -1.7f), 180));
+            else Dress(house, middle, outside, Put);
 
             // Customers go wherever they can get to without a door in the way.
             _indoors.UnionWith(house.Enclosed());

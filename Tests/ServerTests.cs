@@ -576,6 +576,41 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void AShopRobberyIsOnTheNews()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var robber = server.Join("Robber");
+        robber.Need("GET", "/street");
+        const int lot = 3;
+        Assert.That(Business.On(lot), Is.Not.Null, "it's a shop");
+        Assert.That(robber.Need("GET", "/news").GetProperty("tape").GetInt64(), Is.Zero);
+
+        var house = StandIns.For(lot);
+        house.VaultCash = Shop.StandInCash;
+        house.Settle();
+        var practice = new Referee(house, false, 23, "", 150);
+        string[] moves = Burglar.Rob(Crook.All[0], practice, 1).Reports.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(practice.Tapes.Any(t => t.Frames.Any(f => f.SawRobber)), "the cameras saw him");
+
+        var job = robber.Need("POST", $"/street/{lot}/rob");
+        string path = "/robbery/" + job.GetProperty("id").GetString();
+        int number = 0;
+        foreach (var part in moves.Chunk(20))
+        {
+            Thread.Sleep(part.Count(m => m.StartsWith("move")) * 50);
+            robber.Need("POST", path, new { number = ++number, text = string.Join("\n", part) });
+        }
+        long tape = 0;
+        for (int i = 0; i < 40 && tape == 0; i++, Thread.Sleep(250)) tape = robber.Need("GET", "/news").GetProperty("tape").GetInt64();
+        Assert.That(tape, Is.Positive);
+        // Anybody can watch it, and it doesn't say who it was.
+        var other = server.Join("Watcher");
+        string news = other.Ask("GET", "/news/" + tape).text;
+        Assert.That(news, Does.Contain(Business.On(lot)!.Name).And.Contain("\"tapes\"").And.Not.Contain("Robber"));
+        Assert.That(other.Ask("GET", "/news/" + (tape + 1)).status, Is.EqualTo(400));
+    }
+
+    [Test]
     public void TheHouseguestLeavesAMess()
     {
         using var server = new TestServer(null, "--testBurglars", "true", "--testBurglar", "5");

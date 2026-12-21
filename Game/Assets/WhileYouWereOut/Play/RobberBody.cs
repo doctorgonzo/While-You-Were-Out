@@ -88,17 +88,16 @@ namespace WhileYouWereOut.Play
                 {
                     _headlamp = AddHeadlamp(head);
                     if (skin.Contains("_worker")) AddWorkGear(body, head, skin, "hard_hat", "safety_vest");
-                    if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, "clerk_cap", "clerk_apron");
+                    if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, ClerkHat(skin), "clerk_apron");
                     if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
                     AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
-                    // Somebody in a uniform holds up a clipboard where anybody else would hold up a camera.
-                    _camera = skin.Contains("_worker") ? AddTool(RobberPlayer.Clipboard, head) : AddTool("photo_camera", head);
-                    _camera.transform.SetLocalPositionAndRotation(skin.Contains("_worker") ? new Vector3(0, -0.45f, 0.3f) : new Vector3(0, -0.04f, 0.17f),
-                        skin.Contains("_worker") ? Quaternion.Euler(50, 0, 0) : Quaternion.identity);
-                    _camera.SetActive(false);
+                    // Somebody in a uniform holds up a clipboard where anybody else would hold up a camera. It's held in the hand, like a tool.
+                    _camera = _uniform ? tool ? AddTool(RobberPlayer.Clipboard, tool) : null : AddTool("photo_camera", head);
+                    if (!_uniform) _camera.transform.localPosition = new Vector3(0, -0.04f, 0.17f);
+                    if (_camera) _camera.SetActive(false);
                 }
                 _leftHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "LeftHand");
                 _rightHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "RightHand");
@@ -230,7 +229,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -333,6 +332,15 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A hat, and a vest or an apron, in the colors of whoever they work for.</summary>
+        /// <summary>What a clerk wears on their head, which decides the apron too. Tellers, jewelers and pharmacists go without either.</summary>
+        static string ClerkHat(string skin) => skin.Split('_')[1] switch
+        {
+            "bank" or "jeweler" or "pharmacy" => "",
+            "pizza" or "diner" => "paper_hat",
+            "donut" or "arcade" or "video" or "records" => "clerk_visor",
+            _ => "clerk_cap",
+        };
+
         void AddWorkGear(GameObject body, Transform head, string skin, string hatModel, string worn)
         {
             if (!ModelSet.Current.Find(hatModel)) return;
@@ -408,7 +416,9 @@ namespace WhileYouWereOut.Play
                 case "freeze_point" or "radio_talk" or "flashlight_aim" when pose == "idle": return Had(Doing, pose);
             }
             if (_police && (flags & RobberFlags.Light) != 0 && pose != "crouch_idle") return Had("flashlight_" + pose, pose);
-            return pose == "idle" && (flags & RobberFlags.Filming) != 0 ? Had("take_photo", pose) : pose;
+            if ((flags & RobberFlags.Filming) == 0) return pose;
+            if (_uniform) return pose == "walk" ? Had("clipboard_walk", pose) : pose == "idle" ? Had("clipboard_hold", pose) : pose;
+            return pose == "idle" ? Had("take_photo", pose) : pose;
         }
 
         string Had(string pose, string otherwise) => _poses.ContainsKey(pose) ? pose : otherwise;
@@ -427,6 +437,9 @@ namespace WhileYouWereOut.Play
 
         public void Show(EntityState state) => Show(state, TapeDeck.Interval);
 
+        /// <summary>In a house, where they are is where they are in that house, wherever the house is.</summary>
+        public bool InHouse { get; set; }
+
         /// <summary>Shows them as they are now, this long after the last time.</summary>
         public void Show(EntityState state, float time)
         {
@@ -438,7 +451,8 @@ namespace WhileYouWereOut.Play
             _last = position;
             _dead = (flags & RobberFlags.Dead) != 0;
 
-            transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
+            if (InHouse) transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
+            else transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
@@ -454,7 +468,8 @@ namespace WhileYouWereOut.Play
             if (_camera) _camera.SetActive((flags & RobberFlags.Filming) != 0);
             _doingFor = Doing == _did ? _doingFor + time : 0;
             _did = Doing;
-            bool free = !EmptyHanded && Doing == null && (flags & RobberFlags.Carrying) == 0, other = false;
+            bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
+            bool free = !EmptyHanded && Doing == null && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             foreach (var tool in _tools)
             {
                 bool held = free && (flags & tool.Key) != 0;
@@ -486,7 +501,8 @@ namespace WhileYouWereOut.Play
             {
                 // The recording stops at the moment of death, so the rest plays out by itself.
                 Advance(Time.deltaTime, 0, false);
-                if (_last.y < -1) transform.position = Vector3.MoveTowards(transform.position, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
+                if (_last.y < -1 && InHouse) transform.localPosition = Vector3.MoveTowards(transform.localPosition, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
+                else if (_last.y < -1) transform.position = Vector3.MoveTowards(transform.position, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
             }
             if (_sitting) Advance(Time.deltaTime, 0, false);
             float total = _poses.Values.Sum(p => p.Weight);

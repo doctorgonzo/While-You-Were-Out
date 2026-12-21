@@ -381,8 +381,25 @@ namespace WhileYouWereOut.Play
         public Task LeaveDoor(bool open) => ChangeFront("door", open);
 
         /// <summary>The last few break-ins in the neighborhood, all on one line.</summary>
-        public async Task<string> ReadNeighborhoodNews() =>
-            (JsonUtility.FromJson<NewsText>(await _online.Ask(HttpMethod.Get, "/news")).news ?? "").Replace("\n", "   ---   ");
+        /// <summary>The headlines, and which shop robbery's tape is on.</summary>
+        public async Task<(string headlines, long tape)> ReadNeighborhoodNews()
+        {
+            var news = JsonUtility.FromJson<NewsText>(await _online.Ask(HttpMethod.Get, "/news"));
+            return ((news.news ?? "").Replace("\n", "   ---   "), news.tape);
+        }
+
+        /// <summary>The tape on the news. It's only ever a shop's, and never says who it was.</summary>
+        public async Task<Recorded> WatchNews(long id)
+        {
+            var found = JsonUtility.FromJson<NewsTapeText>(await _online.Ask(HttpMethod.Get, "/news/" + id));
+            var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Outfit = found.outfit, At = DateTimeOffset.FromUnixTimeSeconds(found.at).UtcDateTime, Tapes = Tape.Read(found.tapes) };
+            recorded.House.FillSafes(Catalog.EmptySlot, found.house.Contains(HouseLayout.Hiding));
+            string shop = found.shop.ToUpperInvariant();
+            recorded.Headline = found.outcome == nameof(Outcome.Busted) ? $"CAUGHT ON TAPE AT {shop}. POLICE MAKE AN ARREST"
+                : found.outcome == nameof(Outcome.Died) ? $"CAUGHT ON TAPE AT {shop}. IT DID NOT END WELL"
+                : $"CAUGHT ON TAPE AT {shop}. POLICE ARE STILL LOOKING";
+            return recorded;
+        }
 
         /// <summary>A neighbor's house as it looks from outside now, or null if there's nothing to see. Look is which version it is.</summary>
         public async Task<(int look, HouseLayout house, bool taped, bool insured)> LookAgain(int lot)
@@ -647,7 +664,8 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
-        [Serializable] sealed class NewsText { public string news; }
+        [Serializable] sealed class NewsText { public string news; public long tape; }
+        [Serializable] sealed class NewsTapeText { public string house, tapes, outfit, shop, outcome; public long at; public float hour; }
         [Serializable] sealed class FrontAnswer { public float rest; }
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }
         /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>

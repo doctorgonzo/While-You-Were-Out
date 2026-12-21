@@ -89,6 +89,22 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What the other person looks like.</summary>
         public string OtherSkin { get; set; } = Skins.Burglar;
+
+        /// <summary>
+        /// Whether the people in it are put where they are in this house, wherever it is, rather than where they are in the world.
+        /// Only a house that's off on its own needs it: on the street, whoever shows them works out where that is in the world.
+        /// </summary>
+        public bool PeopleAreLocal
+        {
+            get => _peopleAreLocal;
+            set
+            {
+                _peopleAreLocal = value;
+                if (Robber) Robber.InHouse = value;
+                if (_other) _other.InHouse = value;
+            }
+        }
+        bool _peopleAreLocal;
         RobberBody _other;
         string _burglarSkin = Skins.Burglar;
         float _otherTime = TapeDeck.Interval;
@@ -1640,6 +1656,7 @@ namespace WhileYouWereOut.Play
                     if (here && !_other)
                     {
                         _other = item.Body.gameObject.AddComponent<RobberBody>();
+                        _other.InHouse = PeopleAreLocal;
                         _other.EmptyHanded = !OtherIsBurglar;
                         _other.Build(OtherSkin);
                     }

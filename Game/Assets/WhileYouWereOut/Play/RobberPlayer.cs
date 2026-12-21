@@ -168,8 +168,7 @@ namespace WhileYouWereOut.Play
                 _tools[tool].gameObject.SetActive(tool == Tool);
             }
             _carryHands = Hand("hands_carry", transform);
-            _clipboard = RobberBody.AddTool(Clipboard, _leftHand).transform;
-            _clipboard.SetLocalPositionAndRotation(new Vector3(0.08f, 0.05f, 0.12f), Quaternion.Euler(-55, 10, 0));
+            _clipboard = RobberBody.AddTool(Clipboard, _rightHand).transform; // its pivot is where the right hand grips it
             _clipboard.gameObject.SetActive(false);
             AnimateHands(0);
             foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -848,6 +847,12 @@ namespace WhileYouWereOut.Play
                 var pull = new Vector3(Mathf.Sin(Time.time * 11) * 0.012f, Mathf.Sin(Time.time * 17) * 0.01f, 0);
                 (right, left) = (new Vector3(0.17f, -0.17f, 0.56f) + pull, new Vector3(-0.17f, -0.17f, 0.56f) + pull);
                 (rightTurn, leftTurn) = (new Vector3(-25, -18, 0), new Vector3(-25, 18, 0));
+            }
+            else if (_clipboard && _clipboard.gameObject.activeSelf)
+            {
+                // Held up to read, the left hand steadying the far edge.
+                (right, left) = (new Vector3(0.13f, -0.19f, 0.36f), new Vector3(-0.1f, -0.21f, 0.38f));
+                (rightTurn, leftTurn) = (new Vector3(-30, 0, 0), new Vector3(-30, 0, 0));
             }
             else if (_sawing >= 0)
             {

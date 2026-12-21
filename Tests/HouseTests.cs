@@ -16,6 +16,43 @@ public sealed class HouseTests
         yield return new TestCaseData(StandIns.Biggest()).SetArgDisplayNames("biggest");
         yield return new TestCaseData(Business.Grocery.Layout()).SetArgDisplayNames("grocery");
         yield return new TestCaseData(Business.Gas.Layout()).SetArgDisplayNames("gas station");
+        foreach (var shop in Business.TheBanks.Skip(2)) yield return new TestCaseData(shop.Layout()).SetArgDisplayNames(shop.Id);
+    }
+
+    /// <summary>The bank's shops after the first two are checked the way somebody's own is, and that's where the clerk's rounds come from.</summary>
+    [Test, NonParallelizable]
+    public void TheBanksShopsWouldPassAsAnybodys()
+    {
+        var gone = new List<string>();
+        StandIns.Dropped = what => gone.Add(what);
+        try
+        {
+            foreach (var shop in Business.TheBanks.Skip(2))
+            {
+                var house = shop.Layout();
+                Assert.That(shop.Trouble(house), Is.Null, shop.Id);
+                Assert.That(shop.Shift?.Path, Is.Not.Null.And.Not.Empty, shop.Id);
+                Assert.That(house.Cameras.Count(c => c.Smashable), Is.GreaterThanOrEqualTo(3), shop.Id);
+                Assert.That(house.Loot.Any(l => l.Id == Catalog.OfficeSafe && shop.IsBack(l.Position)), shop.Id);
+                Assert.That(shop.Outside.Any(o => o.model.StartsWith("sign_")), shop.Id);
+            }
+        }
+        finally
+        {
+            StandIns.Dropped = null;
+        }
+        Assert.That(gone, Is.Empty);
+    }
+
+    /// <summary>No block has two of the same, and the ones that aren't built yet are groceries and gas stations till they are.</summary>
+    [Test]
+    public void EveryBlockHasADifferentPair()
+    {
+        var pairs = Enumerable.Range(0, 8).Select(b => (Business.On(b * Business.Block + 3)!, Business.On(b * Business.Block + 6)!)).ToList();
+        Assert.That(pairs[0], Is.EqualTo((Business.Grocery, Business.Gas)));
+        Assert.That(pairs.All(p => p.Item1.Id != p.Item2.Id));
+        Assert.That(pairs.SelectMany(p => new[] { p.Item1.Id, p.Item2.Id }), Does.Contain("pawn").And.Contain("liquor").And.Contain("pharmacy").And.Contain("jeweler").And.Contain(Business.BankId));
+        Assert.That(Business.ToOpen.Select(b => b.Id).ToList(), Has.Count.EqualTo(20).And.Unique);
     }
 
     [TestCaseSource(nameof(OurHouses))]

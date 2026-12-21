@@ -105,6 +105,11 @@ namespace WhileYouWereOut.Play
             if (IsOnCameras && Feed) return Live();
             var sheets = Sheets;
             int show = IsGame ? Game : IsOnCameras ? Nothing : _show == ChannelCount - 2 ? News : _show, frame = (int)(Time.time * PerSecond);
+            if (show == News && NewsReel.Length > 0)
+            {
+                float at = Time.time % (AnchorTime + NewsReel.Length + Pause) - AnchorTime;
+                if (at >= 0 && Footage(at) is Material tape) return tape;
+            }
             bool drawn = sheets.Count == 0 || show >= News;
             if (!Shows.TryGetValue(show, out var material) || !material || !material.GetTexture("_EmissionMap"))
             {
@@ -249,6 +254,44 @@ namespace WhileYouWereOut.Play
             SayMiddle("CALL THE MAN", 3, Paper);
         }
 
+        const float AnchorTime = 5, Pause = 1.5f, FootageRate = 15;
+        static Material _footage;
+        static Texture2D _lettering;
+        static int _filmed = -1;
+
+        static string NewsWords => (NewsReel.Length > 0 ? NewsReel.Headline + "   ---   " : "") + (string.IsNullOrEmpty(Headlines) ? NoNews : Headlines);
+
+        /// <summary>
+        /// The latest shop robbery caught on tape, between bits of the anchor. It's the real tape, at a real size, with the station's
+        /// lettering over it in the same fat pixels as everything else on the news.
+        /// </summary>
+        static Material Footage(float at)
+        {
+            if (!_footage)
+            {
+                _footage = new Material(Look.Material(Color.black, "Glow")) { name = "TV" };
+                _footage.SetColor("_EmissionColor", Color.white * Brightness);
+                _footage.SetFloat("_Smoothness", 0);
+            }
+            if (!_lettering) _lettering = new Texture2D(Wide, High, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            int frame = (int)(Time.time * FootageRate), tick = (int)(Time.time * PerSecond);
+            if (frame == _filmed && _footage.GetTexture("_EmissionMap")) return _footage; // every TV on the news shows the same moment
+            System.Array.Clear(Pixels, 0, Pixels.Length);
+            if (tick % 6 < 4)
+            {
+                Fill(2, High - 7, 3, 3, new Color32(220, 30, 30, 255));
+                Say("TAPE", 7, High - 8, Paper);
+            }
+            Ticker(NewsWords, tick, 7); // thinner, so there's more of the tape
+            _lettering.SetPixels32(Pixels);
+            _lettering.Apply();
+            if (!NewsReel.Film(at, _lettering)) return null;
+            _filmed = frame;
+            _footage.SetTexture("_EmissionMap", NewsReel.Screen);
+            return _footage;
+        }
+
+        /// <summary>The anchor, between tapes.</summary>
         static void ReadNews(int frame)
         {
             Fill(0, 0, Wide, High, new Color32(22, 40, 95, 255));
@@ -261,11 +304,15 @@ namespace WhileYouWereOut.Play
             Fill(18, 27, 2, 1, Ink);
             Fill(14, 24, 5, frame * 5 % 7 < 3 ? 2 : 1, new Color32(120, 30, 30, 255));
             Say("NEWS", 34, 32, Paper);
-            Say("AT 2:14", 32, 24, new Color32(255, 220, 80, 255));
-            Fill(0, 0, Wide, 10, new Color32(170, 25, 30, 255));
-            string words = string.IsNullOrEmpty(Headlines) ? NoNews : Headlines;
+            Say(NewsReel.Length > 0 ? "TAPE!" : "AT 2:14", 32, 24, new Color32(255, 220, 80, 255));
+            Ticker(NewsWords, frame);
+        }
+
+        static void Ticker(string words, int frame, int tall = 10)
+        {
+            Fill(0, 0, Wide, tall, new Color32(170, 25, 30, 255));
             int length = WidthOf(words) + Wide;
-            Say(words, Wide - frame * 4 % length, 2, Paper);
+            Say(words, Wide - frame * 4 % length, (tall - 5) / 2, Paper);
         }
 
         /// <summary>A burglar with a sack, and a policeman who never catches up.</summary>

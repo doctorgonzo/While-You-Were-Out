@@ -117,6 +117,9 @@ public sealed class Database
                 id INTEGER PRIMARY KEY AUTOINCREMENT, crook INTEGER NOT NULL, item TEXT NOT NULL, victim INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, at INTEGER NOT NULL);
             """, c => c.ExecuteNonQuery());
         Run("CREATE TABLE IF NOT EXISTS hideouts (crook INTEGER PRIMARY KEY, lot INTEGER NOT NULL UNIQUE)", c => c.ExecuteNonQuery());
+        // The last few shop robberies, for the news. Nothing on them says who it was.
+        Run("CREATE TABLE IF NOT EXISTS news_tapes (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, hour REAL NOT NULL, shop TEXT NOT NULL, outcome TEXT NOT NULL, house TEXT NOT NULL, tapes BLOB NOT NULL, outfit TEXT NOT NULL)",
+            c => c.ExecuteNonQuery());
         // Which traps each of them knows about, in each house.
         Run("CREATE TABLE IF NOT EXISTS lessons (account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, crook INTEGER NOT NULL, x INTEGER NOT NULL, z INTEGER NOT NULL, y INTEGER NOT NULL, PRIMARY KEY (account, crook, x, z, y))",
             c => c.ExecuteNonQuery());

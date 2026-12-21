@@ -69,7 +69,7 @@ namespace WhileYouWereOut.Editor
                 .Where(p => !p.Contains("template")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             static IEnumerable<AnimationClip> Clips(string model) => AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/" + model + ".fbx")
                 .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name);
-            models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).ToList();
+            models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).Concat(Clips("clipboard_anims")).ToList();
             models.KidClips = Clips("kid_boy").ToList();
             models.DogClips = new[] { "dog_lab", "dog_terrier", "k9_shepherd" }.SelectMany(Clips).ToList();
             EditorUtility.SetDirty(models);

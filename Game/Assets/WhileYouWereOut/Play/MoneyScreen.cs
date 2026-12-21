@@ -28,6 +28,7 @@ namespace WhileYouWereOut.Play
         string _message = "";
         bool _bad, _busy;
         int _scroll, _pausedOn = -9;
+        int _kind; // which kind of shop to build is showing
 
         // A shift at work
         List<(string question, string answer)> _tasks;
@@ -217,10 +218,14 @@ namespace WhileYouWereOut.Play
                 var shop = Business.On(lot);
                 Add(x + 1030, ShopRow + i * ShopApart, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price);
             }
-            for (int i = 0; i < Business.ToOpen.Count && _home.Opened < 0; i++)
+            if (_home.Opened < 0)
             {
-                var kind = Business.ToOpen[i];
-                Add(x + 1030, OpenRow + i * ShopApart, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
+                // Twenty of them won't fit, so it's one at a time.
+                var kind = Business.ToOpen[_kind];
+                int kinds = Business.ToOpen.Count;
+                Add(x + 950, OpenRow, 36, "<", () => _kind = (_kind + kinds - 1) % kinds);
+                Add(x + 990, OpenRow, 36, ">", () => _kind = (_kind + 1) % kinds);
+                Add(x + 1030, OpenRow, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
             }
         }
 
@@ -310,8 +315,7 @@ namespace WhileYouWereOut.Play
             }
             if (_home.Opened >= 0 && _home.OpenedIsOpen) Mine(OpenRow, _home.OpenedKind, _home.OpenedTakings);
             else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at {Neighborhood.AddressOfLot(_home.Opened)}", Gui.Ink);
-            else for (int i = 0; i < Business.ToOpen.Count; i++)
-                Row(OpenRow + i * ShopApart, $"Build a {Business.ToOpen[i].Name}, ${Business.ToOpen[i].PerDay:n0} a day", Gui.Ink);
+            else Row(OpenRow, $"Build a {Business.ToOpen[_kind].Name}, ${Business.ToOpen[_kind].PerDay:n0} a day  ({_kind + 1} of {Business.ToOpen.Count})", Gui.Ink);
         }
 
         void DrawWork(float w)

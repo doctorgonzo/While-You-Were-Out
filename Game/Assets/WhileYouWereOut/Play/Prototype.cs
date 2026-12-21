@@ -391,7 +391,9 @@ namespace WhileYouWereOut.Play
         {
             try
             {
-                TvScreen.Headlines = await _home.ReadNeighborhoodNews();
+                var (headlines, tape) = await _home.ReadNeighborhoodNews();
+                TvScreen.Headlines = headlines;
+                if (tape != NewsReel.Showing) NewsReel.Put(tape, tape == 0 ? null : await _home.WatchNews(tape));
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {

@@ -27,6 +27,7 @@ public sealed partial class Robberies : BackgroundService
         public required string RobberName;
         public long? Owner;
         public Business? Shop; // if it's a shop of theirs, and not their house
+        public string? OnNews; // the shop's name, if its cameras catching somebody is news
         public string? OwnerName;
         public int Shown, Refused; // how much of it the window has been told
         public required int Lot;
@@ -120,6 +121,7 @@ public sealed partial class Robberies : BackgroundService
         app.MapDelete("/walkin", WalkOut);
         app.MapGet("/tapes", List);
         app.MapGet("/news", News);
+        app.MapGet("/news/{id:long}", NewsTape);
         app.MapGet("/tapes/{id:long}", Tapes);
         app.MapPut("/tapes/{id:long}", Label);
         app.MapGet("/tapes/{id:long}/log", AlarmLog);
@@ -236,7 +238,7 @@ public sealed partial class Robberies : BackgroundService
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, Outfit = company == null ? outfit : Outfits.Uniform(outfit, company), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
+            Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company == null ? outfit : Outfits.Uniform(outfit, company), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
         if (company != null) job.Referee.Job.GoUndercover(company);
@@ -446,6 +448,7 @@ public sealed partial class Robberies : BackgroundService
             : result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. Everything goes back ({took})"
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
+        if (job.OnNews != null && job.Referee.Tapes.Any(t => t.Frames.Any(f => f.SawRobber))) Air(job, result.Outcome);
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing);
         if (job.Owner is not { } owner)
         {
@@ -488,6 +491,30 @@ public sealed partial class Robberies : BackgroundService
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
+    }
+
+    /// <summary>A shop's cameras caught somebody, so it's on the news. Only the last few are kept.</summary>
+    void Air(Job job, Outcome outcome)
+    {
+        _database.Run("""
+            INSERT INTO news_tapes (at, hour, shop, outcome, house, tapes, outfit) VALUES ($at, $hour, $shop, $outcome, $house, $tapes, $outfit);
+            DELETE FROM news_tapes WHERE id NOT IN (SELECT id FROM news_tapes ORDER BY id DESC LIMIT 10);
+            """, c => c.ExecuteNonQuery(),
+            ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour), ("$shop", job.OnNews!), ("$outcome", outcome.ToString()),
+            ("$house", job.House + Hiding), ("$tapes", Squeeze(Tape.Write(job.Referee.Tapes))), ("$outfit", job.Outfit));
+        Terminal.Say("TAPE", $"lot {job.Lot}  the {job.OnNews} tape is on the news");
+    }
+
+    /// <summary>The shop robbery on the news. It's anybody's to watch, and it doesn't say who did it.</summary>
+    IResult NewsTape(HttpRequest request, long id)
+    {
+        if (_accounts.WhoIs(request) is null) return Results.Unauthorized();
+        var found = _database.Run("SELECT at, hour, shop, outcome, house, tapes, outfit FROM news_tapes WHERE id = $id", command =>
+        {
+            using var row = command.ExecuteReader();
+            return !row.Read() ? null : new { at = row.GetInt64(0), hour = row.GetFloat(1), shop = row.GetString(2), outcome = row.GetString(3), house = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), outfit = row.GetString(6) };
+        }, ("$id", id));
+        return found == null ? Results.BadRequest("That's old news.") : Results.Ok(found);
     }
 
     /// <summary>They've robbed a house of ours. If one of our burglars lives there, what he stole is gone from it for good.</summary>
@@ -615,7 +642,8 @@ public sealed partial class Robberies : BackgroundService
             while (row.Read()) lines.Add(Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2)));
             return lines;
         }, ("$since", Database.Now - Newsroom.OldNews));
-        return Results.Ok(new { news = string.Join("\n", found) });
+        long tape = _database.Run("SELECT COALESCE(MAX(id), 0) FROM news_tapes WHERE at > $since", c => Convert.ToInt64(c.ExecuteScalar()), ("$since", Database.Now - Newsroom.OldNews));
+        return Results.Ok(new { news = string.Join("\n", found), tape });
     }
 
     IResult List(HttpRequest request)

@@ -49,12 +49,12 @@ namespace WhileYouWereOut.Rules
 
         static string OnTheHour(int hour) => $"{(hour + 11) % 12 + 1} {(hour % 24 < 12 ? "AM" : "PM")}";
 
-        /// <summary>Who works here, if it's on this lot.</summary>
+        /// <summary>Who works here, if it's on this lot. The first three have three of each to choose from, and the rest have one.</summary>
         public string ClerkOn(int lot) =>
-            $"{((lot / Block + (Id == "grocery" ? 0 : 1)) % 2 == 0 ? "female" : "male")}_{(Id == "buzzys" ? "burger" : Id)}_clerk_{Math.Max(0, lot) / Block % 3 + 1}";
+            $"{((lot / Block + (Id == "grocery" ? 0 : 1)) % 2 == 0 ? "female" : "male")}_{(Id == "buzzys" ? "burger" : Id)}_clerk_{Math.Max(0, lot) / Block % (Id is "grocery" or "gas" or "buzzys" ? 3 : 1) + 1}";
 
         Business(string id, string name, (int price, int perDay) money, int front, (int opens, int closes) hours, float faces, Shift shift, Func<Vector3, bool> forStaff, Func<Vector3, bool> back, Func<HouseLayout> layout, params (string, Vector3, float)[] outside) =>
-            (Id, Name, Price, PerDay, _back, Front, Opens, Closes, Faces, Shift, _forStaff, _layout, Outside) = (id, name, money.price, money.perDay, back, front, hours.opens, hours.closes, faces, shift, forStaff, layout, outside);
+            (Id, Name, Price, PerDay, _back, Front, Opens, Closes, Faces, Shift, _forStaff, _layout, Outside, _sign) = (id, name, money.price, money.perDay, back, front, hours.opens, hours.closes, faces, shift, forStaff, layout, outside, id switch { "grocery" => "sign_thrifty_basket", "gas" => "sign_starlite", _ => "sign_buzzys" });
 
         public static readonly Business Grocery = new Business("grocery", "Thrifty Basket", (6000, 300), 2, (7, 23), 290,
             new Shift(new[] { new Vector3(11.2f, 0, 5.85f), new Vector3(9.7f, 0, 6.2f), new Vector3(9.7f, 0, 9.45f), new Vector3(7.38f, 0, 9.45f), new Vector3(7.38f, 0, 6.8f) },
@@ -76,10 +76,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>The bank never has one of these, so there's only the ones people build.</summary>
         public static readonly Business Buzzys = new Business("buzzys", "Buzzy's Burgers", (0, 350), -1, (10, 24), 0, null, at => false, at => false, () => new HouseLayout());
 
-        static readonly Business[] All = { Grocery, Gas };
+        // Worked out the first time they're asked for, so it doesn't matter which file's statics are set up first.
+        static Business[] _all, _toOpen;
+        static Business[] All => _all ??= new[] { Grocery, Gas }.Concat(Built).ToArray();
 
         /// <summary>Every kind somebody can open, with nothing built yet.</summary>
-        public static readonly IReadOnlyList<Business> ToOpen = new[] { Grocery, Gas, Buzzys }.Select(b => b.BuiltAs(new HouseLayout())).ToArray();
+        public static IReadOnlyList<Business> ToOpen => _toOpen ??= new[] { Grocery, Gas, Buzzys }.Concat(Kinds).Select(b => b.BuiltAs(new HouseLayout())).ToArray();
 
         public static Business Find(string id, bool opened = false) => (opened ? ToOpen : All).FirstOrDefault(b => b.Id == id);
 
@@ -87,7 +89,17 @@ namespace WhileYouWereOut.Rules
         /// <summary>How many blocks there are before anybody has moved in. Lots nobody has taken get houses of ours, so there's somebody to rob.</summary>
         public const int Blocks = 4;
 
-        public static Business On(int lot) => (lot % Block) switch { 3 => Grocery, 6 => Gas, _ => null };
+        /// <summary>
+        /// Two lots on a block are shops, and they take turns in one order that never changes. A kind that hasn't been built yet gives its
+        /// turn to a grocery or a gas station.
+        /// </summary>
+        public static Business On(int lot)
+        {
+            int slot = (lot % Block) switch { 3 => 0, 6 => 1, _ => -1 };
+            if (slot < 0) return null;
+            string id = Turns[(lot / Block * 2 + slot) % Turns.Length];
+            return All.FirstOrDefault(b => b.Id == id) ?? (slot == 0 ? Grocery : Gas);
+        }
 
         public HouseLayout Layout() => _layout();
     }
