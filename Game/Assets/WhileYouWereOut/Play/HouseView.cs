@@ -1190,6 +1190,55 @@ namespace WhileYouWereOut.Play
         internal static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);
 
         /// <summary>Hides a box and shows the real model in its place. The box stays as the collision shape.</summary>
+        // The card on a shop's glass door says OPEN or CLOSED, and the sticker under it has the hours.
+        readonly List<(GameObject open, GameObject closed)> _openSigns = new List<(GameObject, GameObject)>();
+        bool? _shownOpen;
+
+        void DressShopDoor(Transform hinge)
+        {
+            GameObject open = null, closed = null;
+            Transform hours = null;
+            foreach (var t in hinge.GetComponentsInChildren<Transform>(true))
+            {
+                if (!t.name.StartsWith("wall_storefront_door_sign") && t.name != "wall_storefront_door_hours") continue;
+                t.localRotation = Quaternion.identity; // the file has them lying flat, poking out of the door
+                if (t.name.EndsWith("_open")) open = t.gameObject;
+                else if (t.name.EndsWith("_closed")) closed = t.gameObject;
+                else hours = t;
+            }
+            if (open && closed)
+            {
+                _openSigns.Add((open, closed));
+                open.SetActive(_shownOpen == true);
+                closed.SetActive(_shownOpen != true);
+            }
+            if (hours && _house.Business is { } shop) WriteHours(hours.parent, shop);
+        }
+
+        /// <summary>The same every day, on each of the sticker's seven lines.</summary>
+        static void WriteHours(Transform leaf, Business shop)
+        {
+            static string Clock(int h) => $"{(h + 11) % 12 + 1}{(h % 24 < 12 ? "AM" : "PM")}";
+            string hours = shop.Opens == 0 && shop.Closes >= 24 ? "24 HOURS" : $"{Clock(shop.Opens)}-{Clock(shop.Closes)}";
+            var board = new GameObject("Hours").transform;
+            board.SetParent(leaf, false);
+            board.localPosition = new Vector3(-0.48f, 0, 0); // the middle of where they're written, from the hinge
+            var lines = new[] { 1.302f, 1.264f, 1.226f, 1.188f, 1.150f, 1.112f, 1.074f };
+            StreetSign.Write(board, hours, 0.0095f, 0.2f, 0.022f, new Color(0.1f, 0.1f, 0.1f), lines.Select(l => (Vector3.back, l + 0.013f)).ToArray());
+        }
+
+        /// <summary>Turns the card on the door over, when the shop opens or shuts.</summary>
+        public void ShowOpen(bool open)
+        {
+            if (_shownOpen == open) return;
+            _shownOpen = open;
+            foreach (var (o, c) in _openSigns)
+            {
+                if (o) o.SetActive(open);
+                if (c) c.SetActive(!open);
+            }
+        }
+
         static void Dress(GameObject box, GameObject model, Transform parent, Vector3 at, Color color)
         {
             if (!model) return;
@@ -1538,7 +1587,10 @@ namespace WhileYouWereOut.Play
                     var doorway = Model("doorway_plain");
                     var doorModel = doorway ? doorway.transform.Find("door_plain") : null;
                     if (IsShopFront(doorEdge) && Model("wall_storefront_door").transform.Find("wall_storefront_door_leaf") is { } glassDoor)
+                    {
                         Dress(leaf, glassDoor.gameObject, hinge, Vector3.right * 0.1f, doorColor);
+                        DressShopDoor(hinge);
+                    }
                     else if (doorModel) Dress(leaf, doorModel.gameObject, hinge, Vector3.zero, doorColor);
                     if (doorEdge.Kind == EdgeKind.LockedDoor)
                         foreach (int z in new[] { -1, 1 })
@@ -1796,6 +1848,14 @@ namespace WhileYouWereOut.Play
         void BuildGear(Item item, Gear gear)
         {
             item.Body.SetLocalPositionAndRotation(gear.Mount.ToUnity(), Quaternion.Euler(0, gear.Yaw, 0));
+            if (gear.Kind == GearKind.Smoke)
+            {
+                // On the floor in front of the wall, with its nozzle to the room. (Issue 25)
+                if (!AddProp("smoke_machine", item.Body, Layers.Touchable))
+                    Look.Box("Smoke machine", item.Body, new Vector3(0, 0.12f, 0.05f), new Vector3(0.36f, 0.24f, 0.5f), new Color(0.12f, 0.12f, 0.13f), Layers.Touchable);
+                item.Glowing = new[] { Look.Box("Lamp", item.Body, new Vector3(0.12f, 0.2f, 0.26f), new Vector3(0.03f, 0.03f, 0.02f), Color.black, collides: false).GetComponent<Renderer>() };
+                return;
+            }
             bool big = gear.LooksLikeBreaker;
             var size = big ? new Vector3(0.4f, 0.55f, 0.12f) : new Vector3(0.24f, 0.3f, 0.07f);
             string name = big ? "gear_breaker" : "gear_" + gear.Kind.ToString().ToLowerInvariant();
@@ -1915,63 +1975,96 @@ namespace WhileYouWereOut.Play
             PoseHanging(item);
         }
 
-        // Gas is a pile of thin sheets of haze, which don't show where one tile stops and the next one starts.
-        Mesh _haze;
-        float _nextHaze;
-        const int HazeLayers = 9;
+        // Gas and smoke are something you stand in. Fog.cs draws them both. (Issue 25)
+        Fog _fog;
+        readonly List<Tile> _gasTiles = new List<Tile>(), _smokeTiles = new List<Tile>();
+        readonly Dictionary<Item, AudioSource> _pumping = new Dictionary<Item, AudioSource>();
 
         void ShowGas()
         {
             bool any = false;
-            foreach (var item in _items)
-                if (item.Info.Kind == EntityKind.Gear && _house.Gears[item.Info.Index].Kind == GearKind.Gas)
-                {
-                    var state = _now[_ids.Id(EntityKind.Gear, item.Info.Index)];
-                    item.Since = state.State != 1 ? -1 : Mathf.Max(item.Since + Time.deltaTime, state.Pitch);
-                    any |= state.State == 1;
-                }
-            if (!any && !_haze || Time.time < _nextHaze) return;
-            _nextHaze = Time.time + 0.08f;
-            if (!_haze)
-            {
-                _haze = new Mesh { name = "Gas" };
-                var cloud = new GameObject("Gas");
-                cloud.transform.SetParent(_inside, false);
-                cloud.AddComponent<MeshFilter>().sharedMesh = _haze;
-                var skin = cloud.AddComponent<MeshRenderer>();
-                skin.sharedMaterial = Look.Material(new Color(0.62f, 0.78f, 0.25f, 0.13f), "Glass");
-                skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                skin.sharedMaterial.SetFloat("_Smoothness", 0); // or lamps shine in it like it's wet
-                skin.sharedMaterial.SetFloat("_SpecularHighlights", 0);
-                skin.sharedMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-            }
-            var points = new List<Vector3>();
-            var corners = new List<int>();
+            _gasTiles.Clear();
+            _smokeTiles.Clear();
             foreach (var item in _items)
             {
-                if (item.Since < 0 || item.Info.Kind != EntityKind.Gear) continue;
-                foreach (var t in _ids.GasFrom(item.Info.Index, item.Since, _now))
-                    for (int layer = 0; layer < HazeLayers; layer++)
-                    {
-                        int first = points.Count;
-                        for (int c = 0; c < 4; c++)
-                        {
-                            float x = t.X + c % 2, z = t.Z + c / 2;
-                            points.Add(new Vector3(x, t.Center.Y + 0.2f + layer * 0.28f + Mathf.Sin(x * 2.1f + z * 1.3f + layer * 1.7f + Time.time * 0.9f) * 0.11f, z));
-                        }
-                        corners.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3, first, first + 1, first + 2, first + 1, first + 3, first + 2 });
-                    }
+                if (item.Info.Kind != EntityKind.Gear || !_house.Gears[item.Info.Index].Fills) continue;
+                var state = _now[_ids.Id(EntityKind.Gear, item.Info.Index)];
+                item.Since = state.State != 1 ? -1 : Mathf.Max(item.Since + Time.deltaTime, state.Pitch);
+                bool smoke = _house.Gears[item.Info.Index].Kind == GearKind.Smoke;
+                if (smoke) Pump(item, state.State == 1);
+                if (item.Since < 0) continue;
+                any = true;
+                (smoke ? _smokeTiles : _gasTiles).AddRange(_ids.GasFrom(item.Info.Index, item.Since, _now));
             }
-            _haze.Clear();
-            _haze.SetVertices(points);
-            _haze.SetTriangles(corners, 0);
-            _haze.SetNormals(Enumerable.Repeat(Vector3.up, points.Count).ToList()); // it has two sides, so working them out would cancel out
+            if (!any && !_fog) return;
+            if (!_fog) _fog = Fog.Make(_inside, _house);
+            if (!_fog) return;
+            _fog.Show(_gasTiles, _smokeTiles, Time.deltaTime);
+            if (_fog.Any) Stir();
         }
 
-        void OnDestroy()
+        // Anyone moving through it leaves a wake, and a swing shoves it aside.
+        readonly Dictionary<int, Vector3> _wakes = new Dictionary<int, Vector3>();
+        readonly HashSet<int> _swinging = new HashSet<int>();
+
+        void Stir()
         {
-            if (_haze) Destroy(_haze);
+            for (int id = 0; id < _now.Length; id++)
+            {
+                var kind = _ids.Entities[id].Kind;
+                if (kind is EntityKind.Robber or EntityKind.Other) Wake(id, _now[id], 0.9f, 0.55f, true);
+                else if (kind == EntityKind.Dog) Wake(id, _now[id], 0.4f, 0.4f, false);
+            }
+            for (int c = 0; c < _ids.Cops.Length; c++) Wake(1000 + c, _ids.Cops[c], 0.9f, 0.55f, true);
         }
+
+        void Wake(int key, EntityState state, float height, float radius, bool swings)
+        {
+            if ((state.State & (int)RobberFlags.Absent) != 0)
+            {
+                _wakes.Remove(key);
+                _swinging.Remove(key);
+                return;
+            }
+            var feet = state.Position.ToUnity();
+            var at = _inside.TransformPoint(feet + Vector3.up * height);
+            if (!_wakes.TryGetValue(key, out var from)) _wakes[key] = at;
+            else if ((at - from).sqrMagnitude > 0.36f)
+            {
+                Fog.Push(from, at, radius, 0.9f, 2.5f);
+                _wakes[key] = at;
+            }
+            bool swinging = swings && (state.State & (int)RobberFlags.Swinging) != 0;
+            if (!swinging)
+            {
+                _swinging.Remove(key);
+                return;
+            }
+            if (!_swinging.Add(key)) return;
+            // Across in front of them, at about chest height.
+            var ahead = Quaternion.Euler(0, state.Yaw, 0) * Vector3.forward;
+            var side = Vector3.Cross(Vector3.up, ahead) * 0.6f;
+            var middle = feet + Vector3.up * 1.2f + ahead * 0.75f;
+            Fog.Push(_inside.TransformPoint(middle - side), _inside.TransformPoint(middle + side), 0.6f, 1.6f, 1.8f);
+        }
+
+        /// <summary>The smoke machine's motor, for as long as it runs.</summary>
+        void Pump(Item item, bool running)
+        {
+            _pumping.TryGetValue(item, out var loop);
+            if (running && !loop)
+            {
+                _pumping[item] = loop = Sounds.Loop("smoke_machine_loop", item.Body, Vector3.up * 0.15f);
+                loop.Play();
+            }
+            else if (!running && loop)
+            {
+                loop.Stop();
+                Destroy(loop.gameObject);
+                _pumping.Remove(item);
+            }
+        }
+
 
         static readonly Color LampOn = new Color(0.3f, 1f, 0.35f), LampOff = new Color(0.16f, 0.05f, 0.04f);
 

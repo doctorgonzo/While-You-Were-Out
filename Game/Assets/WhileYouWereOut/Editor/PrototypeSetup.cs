@@ -24,6 +24,14 @@ namespace WhileYouWereOut.Editor
         [MenuItem("While You Were Out/Watch a Test Robbery", priority = 1)]
         public static void Watch() => Play("full");
 
+        /// <summary>Straight into a big room with a smoke machine, to see what smoke looks like.</summary>
+        [MenuItem("While You Were Out/Smoke Test", priority = 2)]
+        public static void Smoke()
+        {
+            SessionState.SetBool(WhileYouWereOut.Play.SmokeTest.Key, true);
+            Play("");
+        }
+
         public static void Play(string autopilot, string shots = "")
         {
             SetUp();
@@ -40,6 +48,7 @@ namespace WhileYouWereOut.Editor
             EditorSceneManager.playModeStartScene = null;
             SessionState.EraseString(Autopilot.RouteKey);
             SessionState.EraseString(Autopilot.ShotsKey);
+            SessionState.EraseBool(WhileYouWereOut.Play.SmokeTest.Key);
         };
 
         [MenuItem("While You Were Out/Set Up Prototype")]

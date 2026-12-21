@@ -441,4 +441,25 @@ public sealed class RulesTests
         var visit = new BreakIn(OneRoom(dog: false), shopping: true);
         Assert.That(visit.Shopping && visit.Living && visit.Proving && visit.HandsOff, "in to buy something, hands off");
     }
+
+    [Test]
+    public void ASmokeMachineFillsTheRoomAndBlindsWithoutHurting()
+    {
+        var house = OneRoom(dog: false);
+        var plate = new Tile(5, 5);
+        var smoke = new Gear(GearKind.Smoke, new Tile(10, 10), 0);
+        house.Plates.Add(plate);
+        house.Gears.Add(smoke);
+        house.Wires.Add(new Wire(new Node(plate, Node.OnFloor), smoke.Node));
+        house.Settle();
+        Assert.That(smoke.Fills && !smoke.Sends && smoke.Listens);
+        Assert.That(HouseFile.Read(HouseFile.Write(house)).Gears.Single().Kind, Is.EqualTo(GearKind.Smoke), "it's still a smoke machine once it's saved");
+
+        var job = new BreakIn(house) { StartHour = 2 };
+        for (float t = 0; t < 1; t += 0.05f) job.MoveRobber(plate.Center, 0, 0, 0, 0.05f);
+        for (float t = 0; t < 25; t += 0.05f) job.MoveRobber(new Vector3(8.5f, 0, 8.5f), 0, 0, 0, 0.05f);
+        Assert.That(job.InSmoke, "it got as far as the middle of the room");
+        Assert.That(job.InGas, Is.False);
+        Assert.That(job.Over, Is.False, "nobody chokes on it");
+    }
 }

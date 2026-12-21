@@ -42,7 +42,7 @@ namespace WhileYouWereOut.Rules
     /// Decoy: looks like a breaker box, and isn't one.
     /// Gas: lets it out, once. Sensor: goes off when somebody walks in front of it.
     /// </summary>
-    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker, Decoy, Gas, Sensor }
+    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker, Decoy, Gas, Sensor, Smoke }
 
     /// <summary>A box on a wall. A tile has room for one, on the wall behind it when it faces this way.</summary>
     public readonly struct Gear
@@ -57,10 +57,13 @@ namespace WhileYouWereOut.Rules
 
         public Node Node => new Node(Tile, Node.OnWall);
         public float Yaw => Turn * 90;
-        public Vector3 Mount => Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height;
+        public Vector3 Mount => Kind == GearKind.Smoke ? Tile.Center - HouseLayout.Facing(Yaw) * 0.3f : Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height; // a smoke machine sits on the floor
+
+        /// <summary>Fills the room with something once it's set off: gas, or smoke from a machine.</summary>
+        public bool Fills => Kind == GearKind.Gas || Kind == GearKind.Smoke;
 
         /// <summary>The breaker box isn't wired to anything, because it's wired to everything.</summary>
-        public bool Sends => Kind != GearKind.Blackout && Kind != GearKind.Gas && !LooksLikeBreaker;
+        public bool Sends => Kind != GearKind.Blackout && !Fills && !LooksLikeBreaker;
         public bool Listens => Kind != GearKind.Switch && Kind != GearKind.Sensor && !LooksLikeBreaker;
         public bool ByHand => Kind == GearKind.Switch || LooksLikeBreaker;
         public bool LooksLikeBreaker => Kind == GearKind.Breaker || Kind == GearKind.Decoy;

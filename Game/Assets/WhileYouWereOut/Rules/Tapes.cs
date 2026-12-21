@@ -157,8 +157,8 @@ namespace WhileYouWereOut.Rules
                     if (state.State == LootState.Held) return Sees(camera, 0);
                     // Loot that vanished is noticed by whoever was watching the spot.
                     return Sees(camera, state.Position + Vector3.UnitY * 0.1f);
-                case EntityKind.Gear when _job.House.Gears[_job.Entities[id].Index].Kind is GearKind.Blackout or GearKind.Gas:
-                    return true; // nobody misses the lights going out, or a room full of gas
+                case EntityKind.Gear when _job.House.Gears[_job.Entities[id].Index].Kind is GearKind.Blackout or GearKind.Gas or GearKind.Smoke:
+                    return true; // nobody misses the lights going out, or a room full of gas or smoke
                 case EntityKind.Appliance:
                     return Sees(camera, state.Position + Vector3.UnitY * _job.Appliances[_job.Entities[id].Index].Box.Y * 0.8f);
                 case EntityKind.Hanging:

@@ -429,6 +429,7 @@ namespace WhileYouWereOut.Play
             {
                 var lot = _lots[i];
                 if (!lot.View) continue;
+                if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null);
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;

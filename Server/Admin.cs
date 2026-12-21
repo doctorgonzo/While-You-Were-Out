@@ -8,9 +8,10 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money)
 {
     const string Header = "X-WYWO-Admin";
+    public const int Handout = 10_000;
 
     public void Map(WebApplication app)
     {
@@ -21,6 +22,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         app.MapPost("/admin/ban", Ban);
         app.MapPost("/admin/kick", Kick);
         app.MapPost("/admin/name", Rename);
+        app.MapPost("/admin/money", GiveMoney);
     }
 
     static bool Allowed(HttpContext context, bool asking = true) => Town.IsThisPc(context) && (!asking || context.Request.Headers[Header] == "1");
@@ -88,6 +90,16 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         accounts.SignOutEverywhere(given.Id);
         doors.GetUp(given.Id);
         Terminal.Say("AUTH", $"account #{given.Id} was kicked from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+
+    /// <summary>Ten thousand into their bank, each press. For trying things out.</summary>
+    IResult GiveMoney(HttpContext context, IdIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (!accounts.Ledger().Any(p => p.Id == given.Id)) return Results.BadRequest("There's nobody like that here.");
+        string now = money.GiveToBank(given.Id, Handout);
+        Terminal.Say("CASH", $"account #{given.Id} was given ${Handout:n0} in the bank from the admin window. {now}", Shade.Loud);
         return Results.NoContent();
     }
 

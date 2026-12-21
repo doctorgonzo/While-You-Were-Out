@@ -152,7 +152,7 @@ namespace WhileYouWereOut.Play
             ("A TV", "No TV, no tapes. It's under Valuables", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
             ("A camera", "So you see who it was. Security, on a wall, pointed at the good stuff", h.Cameras.Any(c => c.Smashable)),
             ("Something worth stealing", "They'll go straight for it, so you pick where they walk. Valuables", h.Loot.Any(l => l.Id != Catalog.Phone && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
-            ("A pit", "Between the door and the good stuff. Leave yourself a way past. Traps", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Kind == GearKind.Gas) > 0),
+            ("A pit", "Between the door and the good stuff. Leave yourself a way past. Traps", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Fills) > 0),
             ("An alarm panel", "It calls the police, and writes down what it hears. Security", h.HasAlarmPanel),
         };
 

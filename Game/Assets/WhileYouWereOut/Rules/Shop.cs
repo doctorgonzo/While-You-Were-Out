@@ -35,7 +35,7 @@ namespace WhileYouWereOut.Rules
             ["pit"] = ("Pit", 150), ["plate"] = ("Pressure plate", 50), ["electric"] = ("Electric floor", 100),
             ["trapdoor"] = ("Trapdoor", 250), ["tripwire"] = ("Tripwire", 30), ["locked_door"] = ("Locked door", 120), ["slam_door"] = ("Slamming door", 300), ["steel_wall"] = ("Steel wall", 60),
             ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Only if all", 40), ["gear_not"] = ("Opposite", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100), ["gear_decoy"] = ("Decoy breaker box", 50),
-            ["gear_gas"] = ("Gas", 350), ["gear_sensor"] = ("Motion sensor", 150), ["hang_piano"] = ("Falling piano", 500), ["hang_cans"] = ("Paint cans", 150),
+            ["gear_gas"] = ("Gas", 350), ["gear_smoke"] = ("Smoke machine", 250), ["gear_sensor"] = ("Motion sensor", 150), ["hang_piano"] = ("Falling piano", 500), ["hang_cans"] = ("Paint cans", 150),
             ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
         };
 

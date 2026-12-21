@@ -125,6 +125,12 @@ namespace WhileYouWereOut.Play
             SetMood();
             ToolPictures.Take();
             Controls ??= Autopilot.FromEditor(this);
+            if (SmokeTest.Wanted)
+            {
+                _house = SmokeTest.House();
+                BeginBreakIn(false);
+                return;
+            }
             if (Controls == null)
             {
                 _start = StartScreen.Open();
@@ -1571,7 +1577,11 @@ namespace WhileYouWereOut.Play
                 spilled |= BreakIn.Entities[id].Kind == EntityKind.Loot && _heard[id] == LootState.Pocketed && now == LootState.Loose;
                 bool theirs = BreakIn.TheirDoing.Remove(id);
                 string sound = id == BreakIn.OtherId || id == BreakIn.DogId ? null : HouseSounds.ByItself(BreakIn, BreakIn.Entities[id], _heard[id], now) ?? (theirs ? HouseSounds.ByHand(BreakIn, BreakIn.Entities[id], _heard[id], now) : null);
-                if (sound != null) Sounds.Play(sound, View.BodyOf(id).position);
+                if (sound != null)
+                {
+                    Sounds.Play(sound, View.BodyOf(id).position);
+                    Fog.Heard(sound, View.BodyOf(id).position);
+                }
                 _heard[id] = now;
             }
             if (spilled) Sounds.Play("spill", (BreakIn.Visiting ? _seenOther.Position.ToUnity() : Player.transform.position) + Vector3.up * 0.1f);

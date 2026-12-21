@@ -422,6 +422,7 @@ namespace WhileYouWereOut.Play
                 HangTool("Falling piano", "Waits at the ceiling until something it's wired to goes off. Works once, and anyone who looks up can see it", HangingKind.Piano),
                 HangTool("Paint cans", "Swing through when something they're wired to goes off, and knock people flat. They can be ducked", HangingKind.Cans),
                 GearTool("Gas", "Fills a closed room when something it's wired to goes off. An open way outside lets it all out", GearKind.Gas),
+                GearTool("Smoke machine", "Sits on the floor in front of it. Fills the room with smoke nobody can see through when something it's wired to goes off", GearKind.Smoke),
                 GearTool("Motion sensor", "Goes off when somebody moves in front of it, unless they crouch", GearKind.Sensor),
                 WireTool(),
                 EraseTool(),
@@ -1409,6 +1410,7 @@ namespace WhileYouWereOut.Play
             "Slamming door" => "slam_door_panel",
             "Stairs" => "stairs_straight",
             "Spiral stairs" => "stairs_spiral",
+            "Smoke machine" => "smoke_machine",
             "Wood fence" => "fence_panel",
             "Chain link" => "fence_chain_panel",
             "White picket" => "fence_picket_panel",
@@ -1662,6 +1664,7 @@ namespace WhileYouWereOut.Play
                 return gear < 0 ? "that" : House.Gears[gear].Kind switch
                 {
                     GearKind.Gas => "the gas",
+                    GearKind.Smoke => "the smoke machine",
                     GearKind.Sensor => "the motion sensor",
                     GearKind.Switch => "the switch",
                     GearKind.Timer => "the timer",

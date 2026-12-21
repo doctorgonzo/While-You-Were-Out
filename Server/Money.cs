@@ -152,6 +152,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
     }
 
+    /// <summary>From the admin window, for trying things out: money straight into their bank. Says what they've got now.</summary>
+    public string GiveToBank(long who, int amount)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            w.Purse.Bank = (int)Math.Min(int.MaxValue, (long)w.Purse.Bank + amount);
+            Save(who, w);
+            return Sum(w);
+        }
+    }
+
     public static string Sum(Wallet w) => $"Vault ${w.Purse.Vault}, bank ${w.Purse.Bank}{(w.Purse.Debt > 0 ? $", owes ${w.Purse.Debt}" : "")}";
 
     /// <summary>Looking also collects the day's paycheck, and hears the news once.</summary>

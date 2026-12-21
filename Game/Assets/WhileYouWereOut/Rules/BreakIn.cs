@@ -279,13 +279,13 @@ namespace WhileYouWereOut.Rules
                 if (!gear.Listens) continue;
                 ref var state = ref States[Id(EntityKind.Gear, i)];
                 bool on = state.State == 1, fed = IsFed(gear.Node);
-                if (gear.Kind == GearKind.Gas)
+                if (gear.Fills)
                 {
                     // Once it's open there's no closing it. Pitch is how long it's been coming out.
                     if (state.State == 0 && power && fed)
                     {
                         (state.State, state.Pitch) = (1, 0);
-                        Note("Gas let loose");
+                        Note(gear.Kind == GearKind.Smoke ? "The smoke machine went off" : "Gas let loose");
                     }
                     else if (on && (state.Pitch += dt) >= Gas.Lasts) state.State = 2;
                 }
@@ -475,16 +475,22 @@ namespace WhileYouWereOut.Rules
         /// <summary>Seconds of air left in the mask they have on, or 0 for no mask.</summary>
         public float MaskLeft { get; private set; }
 
-        bool IsGasAt(Vector3 at)
+        /// <summary>In smoke from a smoke machine, and can't see more than a meter or two. It does nothing else. (Issue 25)</summary>
+        public bool InSmoke { get; private set; }
+
+        bool IsGasAt(Vector3 at) => IsIn(GearKind.Gas, at);
+
+        bool IsIn(GearKind kind, Vector3 at)
         {
             for (int i = 0; i < House.Gears.Count; i++)
-                if (House.Gears[i].Kind == GearKind.Gas && StateOf(EntityKind.Gear, i) == 1 && GasFrom(i, States[Id(EntityKind.Gear, i)].Pitch, States).Contains(Tile.At(at))) return true;
+                if (House.Gears[i].Kind == kind && StateOf(EntityKind.Gear, i) == 1 && GasFrom(i, States[Id(EntityKind.Gear, i)].Pitch, States).Contains(Tile.At(at))) return true;
             return false;
         }
 
         void Breathe(float dt)
         {
             InGas = IsGasAt(States[0].Position);
+            InSmoke = IsIn(GearKind.Smoke, States[0].Position + Vector3.UnitY * 0.5f);
             if (InGas && MaskLeft > 0) MaskLeft = Math.Max(0, MaskLeft - dt);
             else if (InGas) _breath += dt;
             if (!InGas || MaskLeft > 0) _breath = Math.Max(0, _breath - dt * 2);

@@ -32,6 +32,7 @@ namespace WhileYouWereOut.Play
                 EntityKind.Hanging when job.House.Hangings[info.Index].Kind == HangingKind.Piano => now == 1 ? "piano_creak" : now == 2 ? "piano_crash" : null,
                 EntityKind.Hanging when now == 1 => "cans_swing",
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Gas => now == 1 ? "gas_hiss" : null,
+                EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Smoke => now == 1 ? "smoke_machine_start" : now == 2 ? "smoke_machine_stop" : null,
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Sensor => now == 1 ? "sensor_beep" : null,
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Blackout => now == 1 ? "power_off" : "power_on",
                 _ => null,

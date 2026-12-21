@@ -160,6 +160,7 @@ namespace WhileYouWereOut.Play
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(Eyes.transform, false);
+            Fog.Flashlights.Add(_light); // it cuts a beam through smoke
             _light.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
             RobberBody.Flashlight(_light);
             _bright = _light.intensity;
@@ -983,7 +984,7 @@ namespace WhileYouWereOut.Play
     sealed class ThrownBrick : MonoBehaviour
     {
         const float Speed = 34;
-        Vector3 _end;
+        Vector3 _end, _from;
         float _fall = -1;
         bool _stays;
 
@@ -992,7 +993,7 @@ namespace WhileYouWereOut.Play
             var brick = new GameObject("Thrown brick").AddComponent<ThrownBrick>();
             RobberBody.AddTool(tool, brick.transform);
             brick._stays = tool == Toolbelt.Brick;
-            brick.transform.position = from;
+            brick.transform.position = brick._from = from;
             brick._end = to;
             Destroy(brick.gameObject, 60);
         }
@@ -1004,6 +1005,12 @@ namespace WhileYouWereOut.Play
                 transform.position = Vector3.MoveTowards(transform.position, _end, Speed * Time.deltaTime);
                 transform.Rotate(900 * Time.deltaTime, 300 * Time.deltaTime, 0);
                 if (transform.position == _end) _fall = 0;
+                // A tunnel through any smoke it went through, a stretch at a time.
+                if (_fall == 0 || (transform.position - _from).sqrMagnitude > 6.25f)
+                {
+                    Fog.Push(_from, transform.position, 0.3f, 1.8f, 3.5f);
+                    _from = transform.position;
+                }
                 if (_fall == 0 && !_stays) Destroy(gameObject); // the house has one lying there now
                 return;
             }

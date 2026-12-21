@@ -126,6 +126,7 @@ namespace WhileYouWereOut.Play
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(transform, false);
+            Fog.Flashlights.Add(_light); // it cuts a beam through smoke
             Flashlight(_light);
             gameObject.SetActive(false);
         }

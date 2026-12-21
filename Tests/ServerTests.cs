@@ -206,6 +206,10 @@ public sealed class ServerTests
         Assert.That(people.Select(p => p.GetProperty("name").GetString()), Is.EquivalentTo(new[] { "Runs it", "Someone" }));
         Assert.That(people.Single(p => p.GetProperty("name").GetString() == "Runs it").GetProperty("operator").GetBoolean(), Is.True);
 
+        int bank = who.Need("GET", "/money").GetProperty("bank").GetInt32();
+        Assert.That((int)Admin("/admin/money", new { id = who.Id }).StatusCode, Is.EqualTo(204));
+        Assert.That((int)Admin("/admin/money", new { id = who.Id }, header: false).StatusCode, Is.EqualTo(404));
+        Assert.That(who.Need("GET", "/money").GetProperty("bank").GetInt32(), Is.EqualTo(bank + 10_000), "ten thousand a press, in the bank");
         Assert.That((int)Admin("/admin/premium", new { id = who.Id, on = true }).StatusCode, Is.EqualTo(204));
         Assert.That(who.Need("GET", "/me").GetProperty("premium").GetBoolean(), Is.True);
         Assert.That((int)Admin("/admin/name", new { id = who.Id, name = "Renamed" }).StatusCode, Is.EqualTo(204));
