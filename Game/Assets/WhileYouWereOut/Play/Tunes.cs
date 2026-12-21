@@ -47,7 +47,8 @@ namespace WhileYouWereOut.Play
             {
                 int root = roots[i / 4 % roots.Length];
                 Add(data, i * beat, beat * 0.9f, root, 0.3f, 0.01f, 4, keys, true);
-                if (i % 2 == 1) foreach (int up in new[] { 12, root % 12 is 2 or 4 or 9 ? 15 : 16, 19 }) // minor on D, E and A Add(data, i * beat, beat * 0.55f, root + up, 0.1f, 0.01f, 8, keys, true);
+                if (i % 2 == 1) foreach (int up in new[] { 12, root % 12 is 2 or 4 or 9 ? 15 : 16, 19 }) // minor on D, E and A
+                    Add(data, i * beat, beat * 0.55f, root + up, 0.1f, 0.01f, 8, keys, true);
                 int note = tune[i % tune.Length];
                 if (note > 0 && (i / 16 % 2 == 1 || i % 4 < 3)) Add(data, (i + (i % 4 == 2 ? 0.5f : 0)) * beat, beat * 0.9f, note, 0.17f, 0.02f, 3, lead, true);
                 int hit = (int)((i + 0.5f) * beat * Rate);

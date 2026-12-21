@@ -49,7 +49,7 @@ namespace WhileYouWereOut.Play
         Visit _visit; // you walked in on somebody, or null
         Score _score;
         BreakIn _scored; // the job the stings below were about
-        bool _wasSpotted;
+        bool _scoreSpotted;
         Outcome _wasOutcome;
         Score.Mood _mood;
         EntityState _seenOther; // them, moving smoothly
@@ -1231,10 +1231,10 @@ namespace WhileYouWereOut.Play
         {
             if (!_score) return;
             var job = BreakIn;
-            if (job != _scored) (_scored, _wasSpotted, _wasOutcome) = (job, job?.Spotted == true, job?.Outcome ?? Outcome.InProgress);
+            if (job != _scored) (_scored, _scoreSpotted, _wasOutcome) = (job, job?.Spotted == true, job?.Outcome ?? Outcome.InProgress);
             else if (job != null)
             {
-                if (job.Spotted && !_wasSpotted) Score.Sting("music_spotted");
+                if (job.Spotted && !_scoreSpotted) Score.Sting("music_spotted");
                 if (job.Outcome != _wasOutcome)
                     switch (job.Outcome)
                     {
@@ -1242,7 +1242,7 @@ namespace WhileYouWereOut.Play
                         case Outcome.Died: Score.Sting("music_dead"); break;
                         case Outcome.Proved: Score.Sting("music_proved"); break;
                     }
-                (_wasSpotted, _wasOutcome) = (job.Spotted, job.Outcome);
+                (_scoreSpotted, _wasOutcome) = (job.Spotted, job.Outcome);
             }
             if (_waitingEyes) return;
             var mood = Mood(job);
