@@ -50,11 +50,36 @@
 - **Disconnecting mid-job:** your character freezes for 60 seconds so you can reconnect. After that it counts as a bail, and what you carried drops on the floor for the crew.
 - **Leader powers:** kick, but never during a job. Picking the house is a ping that people can ignore, not a lock. There's no van lock.
 - **The van-sitter** gets an even share. To get a cut, you have to be in the crew when the job starts.
-- **Color:** the leader picks one team color for the whole crew (name tags, compass markers, and the map). No crew names until permanent crews arrive.
+- **Color and name:** the leader picks one team color for the whole crew (name tags, compass markers, and the map), and names the crew, even though it only lasts a session (changed in round 4). The name is typed by players, so it goes through a filter.
 - **Getting knocked down:** a crewmate can help you up with a hold (the same Offered.Hold the repair hammer uses). Solo, you wait out the full timer.
 - **Rival crews in one house** are separate sides, like rival solo burglars today: shoving allowed, separate hauls, and every extra body still speeds up the cop clock.
 - **The street map** shows only crewmates. Strangers stay passersby you have to actually see.
 - **Voice: crew radio now, proximity later** (decided). See "Talking" below.
+
+## Crew rules (decided 2026-12-21, round 3)
+
+- **The leader can't run off with the van.** During a job, if the leader drives too far from the rest of the crew, everyone gets a big warning. If they don't come back, the job is killed and **nobody gets anything**, the leader included. The distance and the warning time get tuned in testing.
+- **Crew loot can only be fenced.** Nobody keeps an item from a crew job. It all goes to the fence, and the cash is split evenly. This is for now, until a better idea comes along.
+- **Discord invites.** Players already sign in with Discord, so you can invite a Discord friend to your crew from anywhere, not just by walking up or at the board.
+- **The owner comes home to a crew** (2 or more burglars inside): a prompt says there's a crew in there and to get out. If the owner runs back to the street, the cop clock drops sharply. They can still ignore it and fight.
+
+## Crew rules (decided 2026-12-21, round 4)
+
+- **Van seats:** the leader drives, one rides in the passenger seat, and two sit in the back with the loot. Climb in with E at the doors.
+- **The leader disconnects while driving:** the van pulls over, and the next member leads and can drive it. The old leader still gets the 60-second reconnect.
+- **Joining with loot:** you can't join a crew or accept an invite while you're carrying loot or your van is loaded. Unload at storage first. Leaving mid-job drops what you carry.
+- **No cap on burglars in a house.** The cop clock (15% faster for each extra burglar) sorts it out.
+- **"They might talk" odds:** 5% after a quiet job. The alarm going off, someone getting hurt, and a long chase each add about 20%, capped at 60%.
+- **Blame stays per person:** traps hit whoever trips them, and each face on a tape is its own grudge. The tape screen groups faces that were seen together.
+- **Economy:** no special cut for crews. Ship it, and watch the numbers.
+- **Solo stays worth it** because solo keeps 100% of the pay, gets the full cop clock, and is the only way to keep loot at home.
+- **The looking-for-crew card** shows your name and outfit, whether you have a mic, and your record (jobs done, times busted).
+- **Finding out about crews:** after your third solo job, a short note points you to the board at the storage lot. Nothing added to the tutorial.
+- **The newspaper** runs crew headlines with the crew's name ("The Night Owls hit Elm Street"). A bust names the member who was caught, and the rest stay "unknown accomplices."
+- **Server restart:** crews are saved and come back. A job in progress is voided: the loot goes back in the house, and nobody gains or loses anything.
+- **One big release:** everything in this plan ships together.
+- **Testing:** four clients in the editor (Multiplayer Play Mode) through a written checklist, server tests for every edge case (invites, kicks, bails, disconnects, the leader leash, the split), and a playtest with friends on Discord before it goes public.
+- **Metrics:** crews formed and their sizes, crew vs. solo pay per person per hour, bails and leash kills, and where invites come from (walk-up, board, or Discord).
 
 ## Talking
 
