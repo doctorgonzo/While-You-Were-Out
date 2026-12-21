@@ -71,7 +71,8 @@ public sealed class Walkers(Accounts accounts)
     // Filled in by Crews: everybody else in their crew, and an invite waiting for them.
     public Func<long, IReadOnlyList<long>> MatesOf = _ => [];
     public Func<long, int> ColorOf = _ => 0;
-    public Func<long, (string from, string? crew, int seconds)?> InviteFor = _ => null;
+    public Func<long, (string from, string? crew, int seconds, bool joining)?> InviteFor = _ => null;
+    public Func<long, (string? yes, string? soon)> PromisesOf = _ => default;
     public Func<long, string?> NameOf = _ => null;
 
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
@@ -181,8 +182,9 @@ public sealed class Walkers(Accounts accounts)
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } at
             ? new { key = p.Key, name = NameOf(id), how = now - p.Heard > GoneAfter ? Indoors : at.How, x = Cm(at.X), z = Cm(at.Z), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot }
             : new { key = 0, name = NameOf(id), how = (string?)null, x = 0f, z = 0f, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null }).ToList();
-        object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds } : null;
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite });
+        var (yes, soon) = PromisesOf(who.Id);
+        object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon });
     }
 
     /// <summary>

@@ -544,6 +544,9 @@ namespace WhileYouWereOut.Play
 
         string _naming;
 
+        /// <summary>Your keys are going somewhere else.</summary>
+        public bool HasScreen => _money || _naming != null;
+
         /// <summary>Esc: closes whatever's open over the house. False if nothing is.</summary>
         public bool Back()
         {

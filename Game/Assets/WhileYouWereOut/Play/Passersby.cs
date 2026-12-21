@@ -54,6 +54,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Somebody's asking you into their crew, or null.</summary>
         public OnlineHouse.InviteText Invite { get; private set; }
 
+        /// <summary>Who you said yes to, and who's said yes to you, while that waits for a job to be over.</summary>
+        public string YesTo { get; private set; }
+        public string Soon { get; private set; }
+
         /// <summary>It's been answered, so it's gone before the server says so.</summary>
         public void DropInvite() => (Invite, _dropped) = (null, Time.unscaledTime);
         float _dropped = -9;
@@ -121,6 +125,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
                 (Mates, CrewColor) = (heard.crew, heard.crewColor);
+                (YesTo, Soon) = (heard.yes, heard.soon);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)

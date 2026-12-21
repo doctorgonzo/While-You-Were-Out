@@ -208,6 +208,7 @@ public sealed partial class Robberies : BackgroundService
         return (job.Lot, at.Position.X, at.Position.Y, at.Position.Z, at.Yaw, at.State, job.Outfit);
     }
     public Metrics? Metrics;
+    public Records? Records;
 
     public void Map(WebApplication app)
     {
@@ -800,12 +801,14 @@ public sealed partial class Robberies : BackgroundService
         if (result.Outcome == Outcome.Busted)
         {
             _money.Bust(job.Robber, job.RobberName, result.Tools);
+            Records?.WasBusted(job.Robber);
             MightTalk(job);
         }
         else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured);
         else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
         else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
+        if (result.Outcome == Outcome.Escaped && stolen.Count + insured.Count > 0) Records?.GotAway(job.Robber, job.Shares.Count <= 1);
         if (result.Outcome == Outcome.Escaped && job.Shop == null)
             Metrics?.Note("job", job.Shares.Count > 1 ? "crew" : "solo", stolen.Sum(l => l.Value), Math.Max(1, job.Shares.Count), (DateTime.UtcNow - job.Started).TotalSeconds);
         else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, result.Tools);

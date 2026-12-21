@@ -49,6 +49,24 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void GettingAwayWithSomethingGoesOnTheirRecordForTheCrewBoard()
+    {
+        using var server = new TestServer();
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(HouseFile.Write(Dark(DemoHouse.Create())));
+        robber.IsAt("foot");
+        robber.Need("POST", "/crew/board", new { up = true });
+        int Jobs() => robber.Need("GET", "/crew/board").GetProperty("cards")[0].GetProperty("jobs").GetInt32();
+        Assert.That(Jobs(), Is.EqualTo(0));
+        var burglar = robber.Rob(owner);
+        WalkIn(burglar);
+        StealJewelry(burglar);
+        GetAway(burglar);
+        Assert.That(Jobs(), Is.EqualTo(1));
+        Assert.That(server.Sql("SELECT solo, busted FROM records WHERE account = $0", robber.Id)[0], Is.EqualTo(new object[] { 1L, 0L }));
+    }
+
+    [Test]
     public void SomebodyNewStartsWithCashAndAnEmptyLot()
     {
         using var server = new TestServer();
@@ -884,11 +902,11 @@ public sealed class ServerTests
     [Test]
     public void OneOfOursComesRoundWhileYoureOut()
     {
-        using var server = new TestServer(null, "--testBurglars", "true");
+        using var server = new TestServer(null, "--testBurglars", "true", "--testBurglar", "1"); // the amateur, since the houseguest sometimes dies in this house
         var owner = server.Join("Owner");
         long Tapes() => (long)server.Sql("SELECT COUNT(*) FROM robberies WHERE owner = $0 AND robber < 0", owner.Id)[0][0];
         owner.Need("POST", "/home", new { home = true });
-        string house = HouseFile.Write(StandIns.For(1)); // any of them gets away with something from here
+        string house = HouseFile.Write(StandIns.For(1)); // he always gets away with something from here
         owner.MoveIn(house);
         server.Sql("UPDATE money SET insured_until = 1 WHERE account = $0", owner.Id);
         Thread.Sleep(13000);

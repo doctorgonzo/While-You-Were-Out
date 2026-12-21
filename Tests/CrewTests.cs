@@ -165,6 +165,105 @@ public sealed class CrewTests
         Assert.That(Crew(ben).ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
+    static JsonElement[] Cards(Player p) => p.Need("GET", "/crew/board").GetProperty("cards").EnumerateArray().ToArray();
+    static int CardOf(Player looking, string name) => Cards(looking).Single(c => c.GetProperty("name").GetString() == name).GetProperty("card").GetInt32();
+
+    [Test]
+    public void SomebodyOnTheBoardGetsInvitedAndComesOffItWhenTheyCrewUp()
+    {
+        using var server = new TestServer();
+        var (amy, ben, cal) = (server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
+        foreach (var p in new[] { amy, ben, cal }) Street(p);
+        Assert.That(Cards(amy), Is.Empty);
+        ben.Need("POST", "/crew/board", new { up = true });
+        ben.Need("POST", "/crew/board", new { up = true }); // twice is still one card
+        Assert.That(Cards(amy).Single().GetProperty("jobs").GetInt32(), Is.EqualTo(0));
+        server.Sql("INSERT INTO records VALUES ($0, 7, 5, 2)", ben.Id);
+
+        var card = Cards(amy).Single();
+        Assert.That((card.GetProperty("name").GetString(), card.GetProperty("jobs").GetInt32(), card.GetProperty("busted").GetInt32()), Is.EqualTo(("Ben", 7, 2)));
+        Assert.That(card.GetProperty("outfit").GetString(), Is.Not.Empty);
+        Assert.That(card.GetProperty("crew").ValueKind, Is.EqualTo(JsonValueKind.Null), "nobody's crew, only them");
+        Assert.That(Cards(ben).Single().GetProperty("mine").GetBoolean());
+        Assert.That(ben.Ask("POST", "/crew/ask", new { card = CardOf(ben, "Ben") }).text, Does.Contain("your own"));
+        Assert.That(amy.Ask("POST", "/crew/ask", new { card = 99 }).text, Does.Contain("gone"));
+
+        amy.Need("POST", "/crew/ask", new { card = CardOf(amy, "Ben") });
+        Assert.That(Cards(amy).Single().GetProperty("asked").GetBoolean());
+        Assert.That(cal.Ask("POST", "/crew/ask", new { card = CardOf(cal, "Ben") }).text, Does.Contain("Somebody else"));
+        var invite = Street(ben).GetProperty("invite");
+        Assert.That((invite.GetProperty("from").GetString(), invite.GetProperty("joining").GetBoolean()), Is.EqualTo(("Amy", false)));
+        ben.Need("POST", "/crew/answer", new { yes = true });
+        Assert.That(Crew(amy).GetProperty("leading").GetBoolean(), "whoever asked leads");
+        Assert.That(Cards(cal), Is.Empty, "Ben has a crew now");
+
+        cal.Need("POST", "/crew/board", new { up = true });
+        cal.Need("POST", "/crew/board", new { up = false });
+        Assert.That(Cards(amy), Is.Empty, "you can take your own down");
+    }
+
+    [Test]
+    public void ACrewOnTheBoardIsAskedAndTheLeaderDecidesWhoGetsIn()
+    {
+        using var server = new TestServer();
+        var (amy, ben, cal, dee) = (server.Join("Amy"), server.Join("Ben"), server.Join("Cal"), server.Join("Dee"));
+        foreach (var p in new[] { amy, ben, cal, dee }) Street(p);
+        amy.Need("POST", "/crew/board", new { up = true });
+        ben.Need("POST", "/crew/join", new { code = amy.Need("GET", "/crew").GetProperty("code").GetString() });
+        Assert.That(Cards(cal), Is.Empty, "Amy was posted as somebody alone, and isn't now");
+        Assert.That(ben.Ask("POST", "/crew/board", new { up = true }).text, Does.Contain("leader"));
+        amy.Need("POST", "/crew/board", new { up = true });
+        Assert.That(Cards(ben), Is.Empty, "it's his own crew");
+
+        var card = Cards(cal).Single();
+        Assert.That((card.GetProperty("crew").GetString(), card.GetProperty("members").GetInt32(), card.GetProperty("most").GetInt32()), Is.EqualTo(("Amy's crew", 2, 4)));
+        cal.Need("POST", "/crew/ask", new { card = CardOf(cal, "Amy") });
+        Assert.That(Crew(cal).ValueKind, Is.EqualTo(JsonValueKind.Null), "asking isn't joining");
+        var asks = Street(amy).GetProperty("invite");
+        Assert.That((asks.GetProperty("from").GetString(), asks.GetProperty("joining").GetBoolean()), Is.EqualTo(("Cal", true)));
+        amy.Need("POST", "/crew/answer", new { yes = false });
+        Assert.That(Crew(cal).ValueKind, Is.EqualTo(JsonValueKind.Null), "no means no");
+
+        cal.Need("POST", "/crew/ask", new { card = CardOf(cal, "Amy") });
+        amy.Need("POST", "/crew/answer", new { yes = true });
+        Assert.That(Crew(cal).GetProperty("members").EnumerateArray().Select(m => m.GetProperty("name").GetString()), Is.EqualTo(new[] { "Amy", "Ben", "Cal" }));
+        Assert.That(Crew(amy).GetProperty("leading").GetBoolean(), "still hers");
+        Assert.That(Cards(dee).Single().GetProperty("members").GetInt32(), Is.EqualTo(3), "still looking");
+        dee.Need("POST", "/crew/ask", new { card = CardOf(dee, "Amy") });
+        amy.Need("POST", "/crew/answer", new { yes = true });
+        Assert.That(server.Join("Eli").Need("GET", "/crew/board").GetProperty("cards").GetArrayLength(), Is.EqualTo(0), "full, so it's down");
+        Assert.That(amy.Ask("POST", "/crew/board", new { up = true }).text, Does.Contain("full"));
+    }
+
+    [Test]
+    public void AYesFromAJobWaitsUntilTheyreOutAndCanBeTakenBack()
+    {
+        using var server = new TestServer();
+        var (amy, ben, owner) = (server.Join("Amy"), server.Join("Ben"), server.Join("Owner"));
+        foreach (var p in new[] { amy, ben, owner }) Street(p);
+        owner.MoveIn(HouseFile.Write(DemoHouse.Create()));
+        ben.Need("POST", "/crew/board", new { up = true });
+        var body = ben.Rob(owner);
+        amy.Need("POST", "/crew/ask", new { card = CardOf(amy, "Ben") });
+        Assert.That(ben.Need("GET", "/crew").GetProperty("invite").GetProperty("from").GetString(), Is.EqualTo("Amy"), "it reaches him in there");
+
+        ben.Need("POST", "/crew/answer", new { yes = true });
+        Assert.That(Crew(ben).ValueKind, Is.EqualTo(JsonValueKind.Null), "not while he's on a job of his own");
+        Assert.That(ben.Need("GET", "/crew").GetProperty("yes").GetString(), Is.EqualTo("Amy"));
+        Assert.That(amy.Need("GET", "/crew").GetProperty("soon").GetString(), Is.EqualTo("Ben"), "she's told he said yes");
+
+        ben.Need("POST", "/crew/answer", new { yes = false });
+        Assert.That(ben.Need("GET", "/crew").GetProperty("yes").ValueKind, Is.EqualTo(JsonValueKind.Null), "he can take it back");
+        amy.Need("POST", "/crew/ask", new { card = CardOf(amy, "Ben") });
+        ben.Need("POST", "/crew/answer", new { yes = true });
+
+        body.Send("move 0.1 7 0 -4.5 0 0 0");
+        Assert.That(body.Send("drive"), Has.Some.StartsWith("over"));
+        for (int i = 0; i < 20 && Crew(amy).ValueKind == JsonValueKind.Null; i++) Thread.Sleep(300);
+        Assert.That(Crew(amy).GetProperty("members").EnumerateArray().Select(m => m.GetProperty("name").GetString()), Is.EqualTo(new[] { "Amy", "Ben" }));
+        Assert.That(ben.Need("GET", "/crew").GetProperty("yes").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
     [Test]
     public void CrewmatesHousesAreOffLimitsUntilSomebodyLeaves()
     {

@@ -122,12 +122,45 @@ namespace WhileYouWereOut.Play
             SnekFlag.Raise(transform, flag);
             foreach (int side in new[] { -1, 1 }) AddLamp(transform, flag + new Vector3(SnekFlag.Wide / 2, SnekFlag.Middle - 1, side * 3), 9, 8, new Color(1, 0.95f, 0.85f));
 
+            BuildBoard();
+
             // Somebody never came back for these.
             float end = RowWidth + 1;
             if (Put("storage_pallet", transform, new Vector3(end, 0, FrontAt + 0.8f), 6))
                 Hull(false, "Pallet", transform, new Vector3(end, 0.3f, FrontAt + 0.8f), new Vector3(1.2f, 0.6f, 1), Cardboard);
             Put("cardboard_box", transform, new Vector3(end - 0.25f, 0.15f, FrontAt + 0.9f), 14);
             Put("cardboard_box_open", transform, new Vector3(end + 0.3f, 0.15f, FrontAt + 0.7f), -20);
+        }
+
+        /// <summary>Where the crew board is, about as high as you'd look at it.</summary>
+        public Vector3 CrewBoard => transform.TransformPoint(BoardAt + Vector3.up * 1.5f);
+
+        static readonly Vector3 BoardAt = new Vector3(HalfWidth + 1, 0, FrontAt - 5); // on the grass past the paving, clear of the vans
+
+        /// <summary>Two posts and a cork board, facing the paving, until there's a model of its own.</summary>
+        void BuildBoard()
+        {
+            var board = new GameObject("Crew board").transform;
+            board.SetParent(transform, false);
+            board.SetLocalPositionAndRotation(BoardAt, Quaternion.Euler(0, 270, 0));
+            bool made = Put("crew_board", board, Vector3.zero);
+            var wood = new Color(0.36f, 0.25f, 0.16f);
+            Hull(false, "Solid", board, new Vector3(0, 1.1f, 0), new Vector3(1.6f, 2.2f, 0.2f), wood);
+            if (!made)
+            {
+                foreach (int side in new[] { -1, 1 }) Box("Post", board, new Vector3(side * 0.76f, 1.05f, 0), new Vector3(0.1f, 2.1f, 0.1f), wood, false);
+                Box("Frame", board, new Vector3(0, 1.5f, 0), new Vector3(1.44f, 1.02f, 0.05f), wood * 0.8f, false);
+                Box("Cork", board, new Vector3(0, 1.5f, 0.03f), new Vector3(1.34f, 0.92f, 0.02f), new Color(0.68f, 0.48f, 0.28f), false);
+                Box("Roof", board, new Vector3(0, 2.15f, 0.08f), new Vector3(1.8f, 0.06f, 0.5f), wood * 0.7f, false);
+                var paper = new[] { new Color(0.93f, 0.9f, 0.8f), new Color(0.95f, 0.88f, 0.55f), new Color(0.75f, 0.86f, 0.9f) };
+                for (int i = 0; i < 9; i++)
+                {
+                    var card = new Vector3(-0.5f + i % 5 * 0.25f + i * 13 % 7 * 0.008f, 1.68f - i / 5 * 0.36f + i * 5 % 3 * 0.02f, 0.044f);
+                    Look.Box("Card", board, card, new Vector3(0.15f, 0.19f, 0.004f), paper[i * 2 % 3], collides: false).transform.localRotation = Quaternion.Euler(0, 0, i * 37 % 13 - 6);
+                    Box("Pin", board, card + new Vector3(0, 0.075f, 0.006f), Vector3.one * 0.016f, new Color(0.75f, 0.12f, 0.1f), false);
+                }
+            }
+            AddLamp(board, new Vector3(0, 2.6f, 1.1f), 4, 5, new Color(1, 0.85f, 0.6f));
         }
 
         /// <summary>Yours is the one that's half open with the light on. Everyone sees their own like that, and nobody else's.</summary>

@@ -418,6 +418,15 @@ namespace WhileYouWereOut.Play
         /// <summary>Asks somebody on the street, by the number they're known by out there.</summary>
         public Task InviteToCrew(int key) => TellCrew("invite", new KeyText { key = key });
         public Task AnswerInvite(bool yes) => TellCrew("answer", new YesText { yes = yes });
+        /// <summary>The crew board at storage: who's looking.</summary>
+        public async Task<BoardText> ReadCrewBoard()
+        {
+            var board = JsonUtility.FromJson<BoardText>(await _online.Ask(HttpMethod.Get, "/crew/board")) ?? new BoardText();
+            board.cards ??= Array.Empty<CardText>();
+            return board;
+        }
+        public Task PostOnBoard(bool up) => TellCrew("board", new UpText { up = up });
+        public Task AskFromBoard(int card) => TellCrew("ask", new CardAsked { card = card });
         public Task JoinCrew(string code) => TellCrew("join", new CodeText { code = code });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
@@ -754,15 +763,20 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
         [Serializable] public sealed class MateText { public int key; public string name, how; public float x, z, vanX, vanZ; public int home; }
-        /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it.</summary>
-        [Serializable] public sealed class InviteText { public string from, crew; public int seconds; }
+        /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it. Joining is the other way around: they want into yours.</summary>
+        [Serializable] public sealed class InviteText { public string from, crew; public int seconds; public bool joining; }
         [Serializable] public sealed class MemberText { public string name; public bool you, leader, on; }
         [Serializable] public sealed class CrewText { public string name; public int color, most; public bool leading; public MemberText[] members; }
         /// <summary>The crew you're in, or one with no members, and the code that gets a friend into it, or starts one.</summary>
-        [Serializable] public sealed class CrewsText { public CrewText crew; public string code; }
+        [Serializable] public sealed class CrewsText { public CrewText crew; public string code; public InviteText invite; public string yes, soon; }
+        /// <summary>Somebody's card on the crew board. Crew is empty if they're alone.</summary>
+        [Serializable] public sealed class CardText { public int card, jobs, busted, color, members, most; public string name, outfit, crew; public bool mine, asked; }
+        [Serializable] public sealed class BoardText { public CardText[] cards; public bool posted, inCrew, leading; }
+        [Serializable] sealed class UpText { public bool up; }
+        [Serializable] sealed class CardAsked { public int card; }
         [Serializable] sealed class KeyText { public int key; }
         [Serializable] sealed class YesText { public bool yes; }
         [Serializable] sealed class CodeText { public string code; }

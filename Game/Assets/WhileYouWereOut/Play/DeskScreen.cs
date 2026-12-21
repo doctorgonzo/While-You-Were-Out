@@ -16,6 +16,8 @@ namespace WhileYouWereOut.Play
             public Action Press;
             public Color? Face; // instead of the usual one
             public bool On;
+            public string Icon; // these two are for the build menu's kind of button
+            public bool Styled, Main;
         }
 
         readonly List<Button> _buttons = new List<Button>();
@@ -117,6 +119,10 @@ namespace WhileYouWereOut.Play
 
         protected void Add(float x, float y, float w, string label, Action press) => _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press });
 
+        /// <summary>A button like the build menu's, with a picture from Resources/Menu beside the words. Main is for the one thing the screen's for.</summary>
+        protected void AddStyled(Rect area, string label, string icon, Action press, bool main = false) =>
+            _buttons.Add(new Button { Area = area, Label = label, Press = press, Icon = icon, Styled = true, Main = main });
+
         /// <summary>Adds the buttons, every frame.</summary>
         protected abstract void LayOut();
         protected abstract void Draw(float w);
@@ -134,6 +140,12 @@ namespace WhileYouWereOut.Play
                 {
                     if (b.On || over) Gui.Fill(new Rect(b.Area.x - 3, b.Area.y - 3, b.Area.width + 6, b.Area.height + 6), b.On ? Gui.Ink : Gui.Dim);
                     Gui.Fill(b.Area, face);
+                    continue;
+                }
+                if (b.Styled)
+                {
+                    var look = Busy ? Gui.Look.Disabled : over && Keys.ClickHeld ? Gui.Look.Pressed : b.Main ? over ? Gui.Look.MainHover : Gui.Look.Main : over ? Gui.Look.Hover : Gui.Look.Normal;
+                    Gui.Face(b.Area, b.Label, look, 15, Gui.Icon(b.Icon), both: true);
                     continue;
                 }
                 Gui.Fill(b.Area, over ? Gui.Accent : new Color(0.16f, 0.14f, 0.12f, 0.92f));

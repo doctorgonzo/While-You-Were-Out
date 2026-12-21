@@ -73,6 +73,8 @@
 - **Blame stays per person:** traps hit whoever trips them, and each face on a tape is its own grudge. The tape screen groups faces that were seen together.
 - **Economy:** no special cut for crews. Ship it, and watch the numbers.
 - **Solo stays worth it** because solo keeps 100% of the pay, gets the full cop clock, and is the only way to keep loot at home.
+- **The board** (decided 2026-12-21): picking somebody alone invites them. Picking a posted crew asks its leader, who says yes or no. A card stays up until they crew up, the crew's full, they take it down, or they stop playing. The mic goes on the card in stage 7, with the radio.
+- **Invites reach you anywhere** (decided 2026-12-21): out, at home, on a job, building, or at your tapes. A yes from somebody on a job or with a loaded van waits until both people are free.
 - **The looking-for-crew card** shows your name and outfit, whether you have a mic, and your record (jobs done, times busted).
 - **Finding out about crews:** after your third solo job, a short note points you to the board at the storage lot. Nothing added to the tutorial.
 - **The newspaper** runs crew headlines with the crew's name ("The Night Owls hit Elm Street"). A bust names the member who was caught, and the rest stay "unknown accomplices."

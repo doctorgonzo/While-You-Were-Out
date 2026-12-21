@@ -1099,6 +1099,9 @@ namespace WhileYouWereOut.Play
 
         bool _askingToRob, _onScreen;
         readonly CrewHud _crew = new CrewHud();
+
+        /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
+        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !OnPhone && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
         Tips _tips;
 
         /// <summary>Good news is green, trouble red, and anything else just said.</summary>
@@ -1519,6 +1522,7 @@ namespace WhileYouWereOut.Play
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
+            _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Walker && !_atHome, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
             {
                 // It has the screen, and Esc is its own until it's done.
@@ -1600,8 +1604,6 @@ namespace WhileYouWereOut.Play
                 return;
             }
             _help -= Time.deltaTime;
-            bool about = Walker ? !Walker.HasScreen : _atHome && !OnPhone;
-            _crew.Run(Passersby, _home, about && Controls == null, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (Walker)
             {
                 _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
@@ -1972,7 +1974,8 @@ namespace WhileYouWereOut.Play
             }
             else if (_tips != null && !_waitingEyes && !_paused) _tips.Draw(w);
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
-            if (!_paused && !_waitingEyes && !OnPhone && (Walker ? !Walker.HasScreen && !Walker.Aiming && !Walker.Flying : _atHome && !Lookout)) _crew.Draw(w, Passersby, _noticeLeft > 0);
+            if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby);
+            if (SeesInvites) _crew.Draw(Tapes ? 374 : w / 2, Tapes ? 376 : _noticeLeft > 0 ? 190 : 86, !Tapes); // at the tapes, low on the TV
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;
             if (_admin?.Open == true)
@@ -2011,7 +2014,7 @@ namespace WhileYouWereOut.Play
                 if (!Walker.Flying) Hints.Row(w, 1, Act.Swing, "snap", Act.Light, Walker.Dark ? Walker.FlashOn ? "flash off" : "flash on" : null, Act.Photos, "roll");
                 return;
             }
-            if (Walker.Flying) return;
+            if (Walker.Flying || Walker.Board) return; // the board has the whole screen
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
             if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}{(Walker.Nearby.Insured ? ", just moved in, mostly insured" : "")}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);

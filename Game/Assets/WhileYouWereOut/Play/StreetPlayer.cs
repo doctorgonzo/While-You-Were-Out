@@ -81,8 +81,11 @@ namespace WhileYouWereOut.Play
             if (CanOpenCrew) CrewUp = CrewScreen.Open(Home);
         }
 
+        /// <summary>The crew board at storage.</summary>
+        public BoardScreen Board { get; private set; }
+
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing || Desk || CrewUp || Watching;
+        public bool HasScreen => Call || Packing || Desk || CrewUp || Board || Watching;
 
         /// <summary>Esc: closes whatever's open. False if nothing is, or it won't.</summary>
         public bool Back()
@@ -90,6 +93,7 @@ namespace WhileYouWereOut.Play
             if (Call) Call.HangUp();
             else if (Desk) return Desk.PutAway();
             else if (CrewUp) CrewUp.Back();
+            else if (Board) Board.Back();
             else if (Packing) Packing.Back();
             else return false;
             return true;
@@ -454,6 +458,12 @@ namespace WhileYouWereOut.Play
                 Destroy(Desk.gameObject);
                 Desk = null;
             }
+            if (Board)
+            {
+                if (!Board.Done) return;
+                Destroy(Board.gameObject);
+                Board = null;
+            }
             if (CrewUp)
             {
                 if (!CrewUp.Done) return;
@@ -686,6 +696,12 @@ namespace WhileYouWereOut.Play
                 Sounds.PlayFlat("phone_pickup");
                 if (Home == null) Tell("There's no dial tone. You're offline.");
                 else Desk = MoneyScreen.Open(Home, "Hang up");
+                return;
+            }
+            if (Home != null && Vector3.ProjectOnPlane(here - storage.CrewBoard, Vector3.up).magnitude < 2.4f && Vector3.Angle(Eyes.transform.forward, storage.CrewBoard - Eyes.transform.position) < 40)
+            {
+                Prompt = "Find a crew";
+                if (input.Use) Board = BoardScreen.Open(Home, _street.Passersby);
                 return;
             }
             if (Home != null && Vector3.ProjectOnPlane(here - storage.Outside, Vector3.up).magnitude < 1.7f)

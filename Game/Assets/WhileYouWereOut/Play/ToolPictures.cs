@@ -24,6 +24,9 @@ namespace WhileYouWereOut.Play
         /// <summary>People, in what they can wear. Not from OnGUI.</summary>
         public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => Outfits.Join(s, jobHair))));
 
+        /// <summary>People, by exactly what they've got on. Not from OnGUI.</summary>
+        public static void TakePeople(IEnumerable<string> outfits) => Take(outfits.Where(o => !string.IsNullOrEmpty(o)).Distinct());
+
         /// <summary>Every van there is to pick. Not from OnGUI.</summary>
         public static void TakeVans() => Take(Outfits.Vans);
 

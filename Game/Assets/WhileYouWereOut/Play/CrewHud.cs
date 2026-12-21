@@ -12,10 +12,44 @@ namespace WhileYouWereOut.Play
         string _asking;
         bool _answering;
 
-        /// <summary>Every frame. Tell shows a line, and whether it's bad news.</summary>
-        public void Run(Passersby street, OnlineHouse home, bool canAnswer, Action<string, bool> tell)
+        // With no street there's nobody passing invites on, so while you're building or at your tapes the server's asked for them.
+        const float AskEvery = 3;
+        OnlineHouse.InviteText _invite;
+        string _yesTo, _soon;
+        float _nextAsk, _dropped = -9;
+        bool _asks;
+
+        /// <summary>An invite's up, so the key for no is its own. It's still true for the frame after, so one press never does two things.</summary>
+        public static bool TakesNo => !Keys.OnPad && Time.frameCount - _askedOn <= 1;
+        static int _askedOn = -9;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() => _askedOn = -9;
+
+        /// <summary>Every frame. Quiet is for when a knock would be the wrong thing to hear, and canCancel is false where that key's for something else. Tell shows a line, and whether it's bad news.</summary>
+        public void Run(Passersby street, OnlineHouse home, bool canAnswer, bool quiet, bool canCancel, Action<string, bool> tell)
         {
-            if (!street || home == null || street.Mates == null) return;
+            if (home == null)
+            {
+                (_invite, _yesTo, _soon) = (null, null, null);
+                return;
+            }
+            if (street) Hear(street, tell);
+            else if (Time.unscaledTime >= _nextAsk) AskServer(home);
+
+            string from = _invite?.from;
+            if (from != null && from != _asking) Sounds.PlayFlat(quiet ? "ui_click" : "someone_outside");
+            _asking = from;
+            if (!canAnswer || _answering || from == null && string.IsNullOrEmpty(_yesTo)) return;
+            if (from != null) _askedOn = Time.frameCount;
+            bool yes = from != null && Keys.Down(Act.Yes) && !Keys.Down(Act.Redo);
+            if (yes || (from != null || canCancel) && Keys.Down(Act.No)) Answer(street, home, yes, tell);
+        }
+
+        void Hear(Passersby street, Action<string, bool> tell)
+        {
+            if (street.Mates == null) return;
+            (_invite, _yesTo, _soon) = (street.Invite, street.YesTo, street.Soon);
             var now = street.Mates.Select(m => m.name).ToList();
             if (_mates != null && !now.SequenceEqual(_mates))
             {
@@ -26,19 +60,32 @@ namespace WhileYouWereOut.Play
                 else if (went.Count > 0) tell($"{string.Join(", ", went)} left the crew.", false);
             }
             _mates = now;
+        }
 
-            string from = street.Invite?.from;
-            if (from != null && from != _asking) Sounds.PlayFlat("someone_outside");
-            _asking = from;
-            if (from == null || !canAnswer || _answering) return;
-            bool yes = Keys.Down(Act.Yes);
-            if (yes || Keys.Down(Act.No)) Answer(street, home, yes, tell);
+        async void AskServer(OnlineHouse home)
+        {
+            if (_asks) return;
+            _asks = true;
+            try
+            {
+                var heard = await home.ReadCrew();
+                if (Time.unscaledTime - _dropped > 1) _invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
+                (_yesTo, _soon) = (heard.yes, heard.soon);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                _invite = null; // it says so elsewhere
+            }
+            finally
+            {
+                (_asks, _nextAsk) = (false, Time.unscaledTime + AskEvery);
+            }
         }
 
         async void Answer(Passersby street, OnlineHouse home, bool yes, Action<string, bool> tell)
         {
-            _answering = true;
-            street.DropInvite();
+            (_answering, _invite, _yesTo, _dropped) = (true, null, null, Time.unscaledTime);
+            if (street) street.DropInvite();
             Sounds.PlayFlat(yes ? "ui_click" : "ui_back");
             try
             {
@@ -54,7 +101,12 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        public void Draw(float w, Passersby street, bool noticeUp)
+        /// <summary>What an invite's asking.</summary>
+        public static string Asks(OnlineHouse.InviteText invite) => invite.joining ? $"{invite.from} wants to join your crew"
+            : string.IsNullOrEmpty(invite.crew) ? $"{invite.from} wants to crew up" : $"{invite.from} wants you in {invite.crew}";
+
+        /// <summary>Who's in your crew, down the left.</summary>
+        public void DrawMates(Passersby street)
         {
             if (!street || street.Mates == null) return;
             var color = CrewScreen.ColorOf(street.CrewColor);
@@ -66,15 +118,55 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(46, y, 320, 24), mate.name, 17, away ? Gui.Dim : Gui.Ink, TextAnchor.MiddleLeft, true);
                 y += 26;
             }
-            if (!(street.Invite is { } invite)) return;
-            string asks = string.IsNullOrEmpty(invite.crew) ? $"{invite.from} wants to crew up" : $"{invite.from} wants you in {invite.crew}";
-            string keys = Keys.OnPad ? $"{Keys.PauseName}, then Crew" : $"{Keys.Name(Act.Yes)}  join      {Keys.Name(Act.No)}  no thanks";
-            float wide = Mathf.Max(Gui.Measure(asks, 20, true).x, Gui.Measure(keys, 17).x + 60) + 48;
-            var box = new Rect((w - wide) / 2, noticeUp ? 190 : 86, wide, 70);
-            Gui.Panel(box);
-            Gui.Text(new Rect(box.x, box.y + 8, wide, 28), asks, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(box.x, box.y + 37, wide, 24), keys, 17, Gui.Accent, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(box.xMax - 50, box.y + 37, 40, 24), invite.seconds.ToString(), 14, Gui.Dim, TextAnchor.MiddleRight);
+        }
+
+        /// <summary>Somebody asking, wherever you are, or a yes that's waiting for a job to be over. Middle is where it goes, across, and top is how far down.</summary>
+        public void Draw(float middle, float top, bool canCancel)
+        {
+            const float pad = 18, gap = 22;
+            if (!(_invite is { } invite))
+            {
+                bool mine = !string.IsNullOrEmpty(_yesTo);
+                if (!mine && string.IsNullOrEmpty(_soon)) return;
+                string waits = mine ? $"Crewing up with {_yesTo} after the job" : $"{_soon} said yes, after the job";
+                bool canStop = mine && canCancel && !Keys.OnPad;
+                float words = Gui.Measure(waits, 14, true).x, across = words + pad * 2 + (canStop ? gap + KeyWide(Act.No, "cancel") : 0);
+                var strip = new Rect(middle - across / 2, top, across, 38);
+                Gui.Shadow(strip);
+                Gui.Bevel(strip, Gui.Palette.Panel);
+                Gui.Plain(new Rect(strip.x + pad, strip.y, words + 4, strip.height), waits, 14, Gui.Ink, TextAnchor.MiddleLeft, true);
+                if (canStop) DrawKey(new Vector2(strip.x + pad + words + gap, strip.center.y), Act.No, "cancel", false);
+                return;
+            }
+            string asks = Asks(invite), join = invite.joining ? "let them in" : "join", onPad = $"{Keys.PauseName}, then Crew";
+            float yes = KeyWide(Act.Yes, join), no = gap + KeyWide(Act.No, "no thanks"), keys = Keys.OnPad ? Gui.Measure(onPad, 14, true).x : yes + no;
+            float wide = Mathf.Max(Gui.Measure(asks, 19, true).x, keys) + pad * 2;
+            var box = new Rect(middle - wide / 2, top, wide, 80);
+            Gui.Shadow(box, Gui.Drop + 2);
+            Gui.Bevel(box, Gui.Palette.Panel);
+            Gui.Plain(new Rect(box.x, box.y + 8, wide, 28), asks, 19, Gui.Ink, TextAnchor.MiddleCenter, true);
+            var row = new Vector2(box.center.x - keys / 2, box.y + 53);
+            if (Keys.OnPad) Gui.Plain(new Rect(box.x, row.y - 13, wide, 26), onPad, 14, Gui.Palette.Pink, TextAnchor.MiddleCenter, true);
+            else
+            {
+                DrawKey(row, Act.Yes, join, true);
+                DrawKey(row + Vector2.right * (yes + gap), Act.No, "no thanks", false);
+            }
+            // How long they'll wait.
+            Gui.Fill(new Rect(box.x + Gui.Edge, box.yMax - Gui.Edge - 4, box.width - Gui.Edge * 2, 4), Gui.Palette.Bg);
+            Gui.Fill(new Rect(box.x + Gui.Edge, box.yMax - Gui.Edge - 4, (box.width - Gui.Edge * 2) * Mathf.Clamp01(invite.seconds / 60f), 4), Gui.Palette.Pink);
+        }
+
+        static float CapWide(Act act) => Mathf.Max(26, Gui.Measure(Keys.Name(act), 14, true).x + 14);
+        static float KeyWide(Act act, string does) => CapWide(act) + 8 + Gui.Measure(does, 14, true).x;
+
+        /// <summary>A key, and what it does. Main is the one in pink.</summary>
+        static void DrawKey(Vector2 left, Act act, string does, bool main)
+        {
+            var cap = new Rect(left.x, left.y - 13, CapWide(act), 26);
+            Gui.Bevel(cap, main ? Gui.Palette.Pink : Gui.Palette.Panel2);
+            Gui.Plain(cap, Keys.Name(act), 14, main ? Gui.Palette.Bg : Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Plain(new Rect(cap.xMax + 8, cap.y, 300, cap.height), does, 14, main ? Gui.Palette.Pink : Gui.Dim, TextAnchor.MiddleLeft, true);
         }
     }
 }

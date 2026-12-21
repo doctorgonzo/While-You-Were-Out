@@ -435,7 +435,7 @@ namespace WhileYouWereOut.Play
             }
             if (_live == null && Keys.Down(Act.SkipBack)) Seek(_time - 3);
             if (_live == null && Keys.Down(Act.SkipAhead)) Seek(_time + 3);
-            if (_live == null && Keys.Down(Act.NextSighting))
+            if (_live == null && Keys.Down(Act.NextSighting) && !CrewHud.TakesNo)
             {
                 Seek(FirstSighting(_time + 0.6f) - 0.5f);
                 Playing = true;
