@@ -689,6 +689,11 @@ namespace WhileYouWereOut.Play
         {
             foreach (var stairs in _house.Stairs.Where(s => Shown(s.Foot.Y)))
             {
+                if (stairs.Spiral)
+                {
+                    BuildSpiral(stairs);
+                    continue;
+                }
                 var root = Root("Stairs", stairs.Center.ToUnity(), stairs.Turn * 90);
                 // What you walk on is a plain ramp from the floor to the next story.
                 const float thick = 0.2f;
@@ -702,6 +707,27 @@ namespace WhileYouWereOut.Play
                 // The model climbs toward its back.
                 AddModel(model, root, Vector3.zero, TrimColor).transform.localRotation = Quaternion.Euler(0, 180, 0);
             }
+        }
+
+        /// <summary>
+        /// Round a post, a full turn to the story: fifteen treads, each a fifth of a meter up and 24 degrees on, the way the model has them.
+        /// The treads are what you walk on, so they're there even without the model. (Issue 24)
+        /// </summary>
+        void BuildSpiral(Stairs stairs)
+        {
+            var root = Root("Spiral stairs", stairs.Center.ToUnity(), stairs.Turn * 90);
+            const int treads = 15;
+            const float rise = 0.2f, thick = 0.2f;
+            var model = Model("stairs_spiral");
+            for (int i = 0; i < treads; i++)
+            {
+                float turn = -24 * i, top = rise * (i + 1);
+                var tread = Look.Box("Tread", root, Vector3.zero, new Vector3(0.44f, thick, 0.9f), TrimColor);
+                var facing = Quaternion.Euler(0, turn, 0);
+                tread.transform.SetLocalPositionAndRotation(facing * new Vector3(0, 0, 0.5f) + Vector3.up * (top - thick / 2), facing);
+                if (model) tread.GetComponent<Renderer>().enabled = false;
+            }
+            if (model) AddModel(model, root, Vector3.zero, TrimColor);
         }
 
         void BuildWalls()

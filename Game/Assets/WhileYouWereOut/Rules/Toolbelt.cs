@@ -41,6 +41,17 @@ namespace WhileYouWereOut.Rules
 
         public static Tool Find(string id) => All.FirstOrDefault(t => t.Id == id);
 
+        /// <summary>What a shop sells over the counter, onto your bench: the hardware store has the tools, and a steak's in any grocery or gas station. (Issues 27 and 28)</summary>
+        public static IEnumerable<Tool> SoldAt(Business shop) => shop?.Id switch
+        {
+            "hardware" => All.Where(t => t.Id != Steak),
+            "grocery" or "gas" => All.Where(t => t.Id == Steak),
+            _ => Enumerable.Empty<Tool>(),
+        };
+
+        /// <summary>A fifth off what he wants on the phone, for walking in and paying at the counter.</summary>
+        public static int StorePrice(Tool tool) => tool.Price * 4 / 5;
+
         public static int RoomTaken(Dictionary<string, int> belt) => belt.Sum(t => Find(t.Key).Room * t.Value);
 
         public static int Count(Dictionary<string, int> tools, string id) => id != null && tools.TryGetValue(id, out int count) ? count : 0;

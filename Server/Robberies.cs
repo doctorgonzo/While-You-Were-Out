@@ -15,6 +15,7 @@ public sealed partial class Robberies : BackgroundService
 {
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(20), GoneQuiet = TimeSpan.FromSeconds(45), HomeLasts = TimeSpan.FromSeconds(50);
     const int LongestReport = 100_000;
+    const float ShopDoor = 15; // meters from a shop you can still be, to buy at its counter: inside it, your spot stays at the door
     /// <summary>All that's kept of one break-in. A whole 20 minutes of it is about 5 million letters.</summary>
     const int MostReports = 8_000_000;
     const float ConnectionSlack = 1.5f, OwnerGoneQuiet = 6;
@@ -100,6 +101,7 @@ public sealed partial class Robberies : BackgroundService
         money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && !j.Ended);
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
         money.HasPhone = account => IsHome(account) && _lots.TryGetValue(account, out int lot) && _houses.OnLot(lot) is { Shop: null } && _houses.HasPhone(account);
+        money.ShopNear = (account, lot) => lot < 0 || lot >= _houses.PerSide() * 2 || !walkers.IsNear(account, lot, ShopDoor) ? null : _houses.OnLot(lot)?.Shop ?? Business.On(lot);
         money.IsOnJob = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         houses.IsIn = IsIn;
         houses.WasJustIn = (account, lot) => IsIn(account, lot) || _wentOut.TryGetValue(account, out var left) && left.lot == lot && DateTime.UtcNow - left.at < TimeSpan.FromMinutes(1);

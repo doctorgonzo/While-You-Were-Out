@@ -367,4 +367,78 @@ public sealed class RulesTests
         }
         Assert.That(Sees(18), Is.False, "from most of a lot away (issue 23)");
     }
+
+    /// <summary>A room on the ground with one over it, and a spiral up from the foot at (5, 5).</summary>
+    static HouseLayout Spiral(int turn)
+    {
+        var house = OneRoom(dog: false);
+        for (int x = 3; x < 11; x++)
+            for (int z = 3; z < 11; z++) house.Floors.Add(new Tile(x, z, 1));
+        house.Stairs.Add(new Stairs(new Tile(5, 5), turn, spiral: true));
+        HouseRules.Tidy(house);
+        return house;
+    }
+
+    [Test]
+    public void SpiralStairsGoRoundASquareAndComeOutOverTheirFoot()
+    {
+        var stairs = new Stairs(new Tile(5, 5), 0, spiral: true);
+        Assert.That(stairs.Tiles, Is.EqualTo(new[] { new Tile(5, 5), new Tile(5, 4), new Tile(6, 4), new Tile(6, 5) }));
+        Assert.That(stairs.Entry, Is.EqualTo(new Tile(5, 6)));
+        Assert.That(stairs.Exit, Is.EqualTo(new Tile(5, 5, 1)));
+        var house = Spiral(0);
+        Assert.That(house.Floors, Does.Contain(new Tile(5, 5, 1)), "the landing at the top stays");
+        Assert.That(house.Floors, Does.Not.Contain(new Tile(6, 5, 1)), "the rest of it's open above");
+        Assert.That(HouseFile.Read(HouseFile.Write(house)).Stairs.Single().Spiral, "it's still a spiral once it's saved");
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void SpiralStairsClimbAllTheWayRound(int turn)
+    {
+        var house = Spiral(turn);
+        var stairs = house.Stairs.Single();
+        var job = new BreakIn(house);
+        var solids = (Solids)typeof(BreakIn).GetProperty("Solid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(job);
+        // On round, a little in from the rim, never higher than a step at a time.
+        float was = 0;
+        for (int degrees = 6; degrees < 360; degrees += 12)
+        {
+            var (x, z) = (MathF.Sin(-degrees * MathF.PI / 180) * 0.7f, MathF.Cos(-degrees * MathF.PI / 180) * 0.7f);
+            var way = new Vector3(x, 0, z);
+            for (int i = 0; i < turn; i++) way = new Vector3(way.Z, 0, -way.X);
+            float height = solids.Support(stairs.Center + way + Vector3.UnitY * (was + 0.05f));
+            Assert.That(height - was, Is.InRange(-0.01f, 0.25f), $"turn {turn}, {degrees} degrees round");
+            was = height;
+        }
+        Assert.That(was, Is.GreaterThan(2.7f), "most of the way up a story");
+
+        var mapType = typeof(BreakIn).Assembly.GetTypes().Single(t => t.Name == "DogMap");
+        var map = Activator.CreateInstance(mapType, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new object[] { job, solids, false }, null);
+        var next = mapType.GetMethod("Next", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        IEnumerable<Tile> From(Tile t) => (IEnumerable<Tile>)next.Invoke(map, new object[] { t });
+        var way2 = new List<Tile> { stairs.Entry }.Concat(stairs.Tiles).Append(stairs.Exit).ToList();
+        for (int i = 0; i + 1 < way2.Count; i++)
+        {
+            Assert.That(From(way2[i]), Does.Contain(way2[i + 1]), $"turn {turn}: up from {way2[i]}");
+            Assert.That(From(way2[i + 1]), Does.Contain(way2[i]), $"turn {turn}: down from {way2[i + 1]}");
+        }
+    }
+
+    [Test]
+    public void ShopsSellTheirOwnToolsForLessThanThePhone()
+    {
+        var hardware = Toolbelt.SoldAt(Business.Find("hardware", true)).ToList();
+        Assert.That(hardware.Select(t => t.Id), Does.Not.Contain(Toolbelt.Steak).And.Contain(Toolbelt.Picks).And.Contain(Toolbelt.Brick));
+        Assert.That(hardware, NUnit.Framework.Has.Count.EqualTo(Toolbelt.All.Length - 1));
+        foreach (var food in new[] { Business.Grocery, Business.Gas })
+            Assert.That(Toolbelt.SoldAt(food).Select(t => t.Id), Is.EqualTo(new[] { Toolbelt.Steak }), food.Name);
+        Assert.That(Toolbelt.SoldAt(Business.Find("barber", true)), Is.Empty);
+        Assert.That(Toolbelt.SoldAt(null), Is.Empty);
+        Assert.That(Toolbelt.All.All(t => Toolbelt.StorePrice(t) < t.Price && Toolbelt.StorePrice(t) > 0));
+        var visit = new BreakIn(OneRoom(dog: false), shopping: true);
+        Assert.That(visit.Shopping && visit.Living && visit.Proving && visit.HandsOff, "in to buy something, hands off");
+    }
 }

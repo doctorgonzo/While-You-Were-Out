@@ -124,6 +124,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The owner's in here, with no tools and nothing to steal. They're testing it, unless they're only living in it.</summary>
         public readonly bool Proving, Living;
 
+        /// <summary>Just in to buy something, at a shop that's open: no job, nothing to steal, and the clerk's only there to take your money.</summary>
+        public readonly bool Shopping;
+
         /// <summary>The alarm panel's set to home, so nothing that runs on electricity goes off. A pit's still a pit.</summary>
         public bool Disarmed;
         bool Armed => Powered && !Disarmed;
@@ -147,11 +150,13 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<string, float> _quietUntil = new Dictionary<string, float>();
         readonly Dictionary<Tile, (EntityKind kind, int index)> _holes = new Dictionary<Tile, (EntityKind, int)>(); // pits and trapdoors
 
-        public BreakIn(HouseLayout house, bool proving = false, bool living = false)
+        public BreakIn(HouseLayout house, bool proving = false, bool living = false, bool shopping = false)
         {
             House = house;
-            Living = living;
-            Proving = proving || living;
+            Shopping = shopping;
+            Living = living || shopping;
+            Proving = proving || Living;
+            HandsOff = shopping;
             _liveUntil = new float[house.Plates.Count];
             _snappedUntil = new float[house.Tripwires.Count];
             _sawUntil = new float[house.Gears.Count];
@@ -659,7 +664,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>The owner has a key.</summary>
-        public bool IsLocked(int door) => !Proving && StateOf(EntityKind.Door, door) == DoorState.Locked;
+        public bool IsLocked(int door) => (!Proving || Shopping) && StateOf(EntityKind.Door, door) == DoorState.Locked;
 
         public bool TryUseDoor(int door)
         {

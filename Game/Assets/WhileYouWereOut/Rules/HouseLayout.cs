@@ -67,31 +67,97 @@ namespace WhileYouWereOut.Rules
         public override int GetHashCode() => (Y * 64 + Z) * 64 + X;
     }
 
-    /// <summary>A straight flight, four tiles long. Turn 0 climbs toward +Z, and each turn is 90 degrees clockwise.</summary>
+    /// <summary>
+    /// A flight up one story, four tiles of it. A straight one is four in a row: turn 0 climbs toward +Z, and each turn is 90 degrees
+    /// clockwise. A spiral one goes round a post on a square of four, a quarter of the way up on each: at turn 0 it starts going toward
+    /// -Z from the foot, comes round counterclockwise, and steps off at the top over the foot. (Issue 24)
+    /// </summary>
     public readonly struct Stairs
     {
         public const int Length = 4;
         public readonly Tile Foot;
         public readonly int Turn;
+        public readonly bool Spiral;
 
-        public Stairs(Tile foot, int turn)
+        public Stairs(Tile foot, int turn, bool spiral = false)
         {
             Foot = foot;
             Turn = turn & 3;
+            Spiral = spiral;
         }
 
-        int StepX => Turn == 1 ? 1 : Turn == 3 ? -1 : 0;
-        int StepZ => Turn == 0 ? 1 : Turn == 2 ? -1 : 0;
+        /// <summary>A step on the grid, as it is at turn 0, turned the way these stairs are.</summary>
+        public (int x, int z) Turned(int x, int z)
+        {
+            for (int i = 0; i < Turn; i++) (x, z) = (z, -x);
+            return (x, z);
+        }
+
+        static readonly (int x, int z)[] Round = { (0, 0), (0, -1), (1, -1), (1, 0) }, RoundUp = { (0, -1), (1, 0), (0, 1), (-1, 0) };
 
         public IEnumerable<Tile> Tiles
         {
             get
             {
-                for (int i = 0; i < Length; i++) yield return new Tile(Foot.X + StepX * i, Foot.Z + StepZ * i, Foot.Y);
+                for (int i = 0; i < Length; i++)
+                {
+                    var (x, z) = Turned(Spiral ? Round[i].x : 0, Spiral ? Round[i].z : i);
+                    yield return new Tile(Foot.X + x, Foot.Z + z, Foot.Y);
+                }
             }
         }
 
-        public Vector3 Center => Foot.Center + new Vector3(StepX, 0, StepZ) * ((Length - 1) / 2f);
+        /// <summary>Which way up is, going on from this step to the next one, or off the top of the last.</summary>
+        public (int x, int z) Up(int step) => Spiral ? Turned(RoundUp[step].x, RoundUp[step].z) : Turned(0, 1);
+
+        /// <summary>Where you step on from, at the bottom, and off onto at the top.</summary>
+        public Tile Entry
+        {
+            get
+            {
+                var (x, z) = Up(Spiral ? 0 : 0);
+                return new Tile(Foot.X - x, Foot.Z - z, Foot.Y);
+            }
+        }
+
+        public Tile Exit
+        {
+            get
+            {
+                var top = Tiles.Last();
+                var (x, z) = Up(Length - 1);
+                return new Tile(top.X + x, top.Z + z, Foot.Y + 1);
+            }
+        }
+
+        /// <summary>The steps with open space above them. A spiral's last one comes back round over its foot, which keeps its floor to land on.</summary>
+        public IEnumerable<Tile> Open => Spiral ? Tiles.Skip(1) : Tiles;
+
+        /// <summary>The middle of a straight flight, or the post a spiral goes round.</summary>
+        public Vector3 Center
+        {
+            get
+            {
+                if (!Spiral)
+                {
+                    var (x, z) = Turned(0, 1);
+                    return Foot.Center + new Vector3(x, 0, z) * ((Length - 1) / 2f);
+                }
+                // At turn 0 the post's at the foot's +X, -Z corner.
+                var corner = new Vector3(0.5f, 0, -0.5f);
+                for (int i = 0; i < Turn; i++) corner = new Vector3(corner.Z, 0, -corner.X);
+                return Foot.Center + corner;
+            }
+        }
+
+        /// <summary>How far up a spiral someone is, from 0 at the foot to 1 at the top, by how far round the post they are.</summary>
+        public float RoundAt(Vector3 p)
+        {
+            var off = p - Center;
+            for (int i = 0; i < Turn; i++) off = new Vector3(-off.Z, 0, off.X); // back to how it is at turn 0
+            float degrees = MathF.Atan2(off.X, off.Z) * 180 / MathF.PI; // 0 toward +Z, -90 toward -X
+            return Math.Clamp(((-degrees + 12) % 360 + 360) % 360 / 360, 0, 1);
+        }
     }
 
     /// <summary>Small fits a pocket, Medium takes the off hand, Big takes both hands.</summary>

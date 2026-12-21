@@ -437,7 +437,7 @@ namespace WhileYouWereOut.Rules
             Each(h.Hangings, o => new Hanging(o.Kind, On(o.Tile), Turn(o.Turn)));
             Each(h.Wires, w => new Wire(To(w.From), To(w.To)));
             Each(h.Edges, Along);
-            Each(h.Stairs, s => new Stairs(On(s.Foot), Turn(s.Turn)));
+            Each(h.Stairs, s => new Stairs(On(s.Foot), Turn(s.Turn), s.Spiral));
             Each(h.Lights, At);
             foreach (var thing in h.Furniture.Cast<Placed>().Concat(h.Loot)) (thing.Position, thing.Yaw) = (At(thing.Position), Yaw(thing.Yaw));
             for (int i = 0; i < h.Cameras.Count; i++)

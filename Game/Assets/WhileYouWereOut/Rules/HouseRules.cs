@@ -194,7 +194,7 @@ namespace WhileYouWereOut.Rules
         public static void Tidy(HouseLayout house)
         {
             var climb = new HashSet<Tile>(house.Stairs.SelectMany(s => s.Tiles));
-            var open = new HashSet<Tile>(climb.Select(t => t.Above));
+            var open = new HashSet<Tile>(house.Stairs.SelectMany(s => s.Open).Select(t => t.Above));
             house.Floors.RemoveAll(open.Contains);
             house.Pits.RemoveAll(t => open.Contains(t) || climb.Contains(t));
 

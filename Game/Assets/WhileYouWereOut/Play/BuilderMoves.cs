@@ -87,8 +87,9 @@ namespace WhileYouWereOut.Play
             foreach (var stairs in House.Stairs.Where(s => s.Foot.Y == _story && s.Tiles.Contains(Under)))
             {
                 var tiles = stairs.Tiles.Select(t => t.Center.ToUnity()).ToList();
-                var (a, b) = (tiles[0], tiles[tiles.Count - 1]);
-                Try(stairs, "stairs", (a + b) / 2 + Vector3.up * 0.75f, new Vector3(Mathf.Abs(a.x - b.x) + 1, 1.5f, Mathf.Abs(a.z - b.z) + 1), 0);
+                // Round all of it, for a spiral that isn't in a line. (Issue 24)
+                var (a, b) = (new Vector3(tiles.Min(t => t.x), 0, tiles.Min(t => t.z)), new Vector3(tiles.Max(t => t.x), 0, tiles.Max(t => t.z)));
+                Try(stairs, "stairs", (a + b) / 2 + Vector3.up * 0.75f, new Vector3(b.x - a.x + 1, 1.5f, b.z - a.z + 1), 0);
             }
             if (best != null) return best;
 

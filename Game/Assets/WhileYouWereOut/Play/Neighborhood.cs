@@ -192,7 +192,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _lots.Count; i++)
             {
                 var lot = _lots[i];
-                bool living = lot == _centered && lot.Job.Living;
+                bool living = lot == _centered && lot.Job.Living && !lot.Job.Shopping;
                 if (lot == _centered && !living) continue;
                 var front = System.Array.Find(fronts, f => f.lot == i);
                 if (front != null) lot.NewestLook = front.look;
@@ -268,13 +268,13 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null)
+        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null, bool shopping = false)
         {
             if (lot.View) Destroy(lot.View.gameObject);
             lot.View = null;
             if (_going == lot) StopGoing();
             lot.Watched = null;
-            lot.Job = showing ?? new BreakIn(lot.House, living: living);
+            lot.Job = showing ?? new BreakIn(lot.House, living: living, shopping: shopping);
             if (showing == null && !living) LeaveMarks(lot);
             (lot.Living, lot.Burglar) = (living, burglar);
             if (showing != null || MustStayUp(lot) || Away(lot, _eyes) < PutUpWithin) PutUp(lot);

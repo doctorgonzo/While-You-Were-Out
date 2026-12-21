@@ -76,7 +76,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Puts somebody behind the counter, if this is a shop and it's open when the break-in starts.</summary>
         public void StartShift()
         {
-            if (House.Business is not { } shop || Proving || StartHour is not float hour || !shop.IsOpenAt(hour) || shop.Shift == null) return;
+            if (House.Business is not { } shop || Proving && !Shopping || StartHour is not float hour || !shop.IsOpenAt(hour) || shop.Shift == null) return;
             HasClerk = true;
             _shiftAt = ShiftTime(hour);
             var (at, yaw, behind) = shop.Shift.At(_shiftAt);

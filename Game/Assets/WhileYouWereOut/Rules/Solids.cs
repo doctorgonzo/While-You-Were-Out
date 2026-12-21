@@ -134,6 +134,11 @@ namespace WhileYouWereOut.Rules
                 }
                 foreach (var s in _stairs[(x, z)])
                 {
+                    if (s.Spiral)
+                    {
+                        Hold(s.Foot.Y * HouseLayout.StoryHeight + HouseLayout.StoryHeight * s.RoundAt(p));
+                        continue;
+                    }
                     var off = p - s.Center;
                     var up = HouseLayout.Facing(s.Turn * 90);
                     Hold(s.Foot.Y * HouseLayout.StoryHeight + HouseLayout.StoryHeight * (0.5f + (off.X * up.X + off.Z * up.Z) / Stairs.Length));

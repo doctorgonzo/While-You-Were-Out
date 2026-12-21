@@ -359,7 +359,8 @@ namespace WhileYouWereOut.Play
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Locked door", "Click a grid line. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
                 EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
-                new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = ShowStairs, Use = AddStairs },
+                new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = () => ShowStairs(false), Use = () => AddStairs(false) },
+                new Tool { Name = "Spiral stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs a square of four floor tiles", Preview = () => ShowStairs(true), Use = () => AddStairs(true) },
                 EraseTool(),
             }));
             _groups.Add(("Outside", new[]
@@ -927,15 +928,15 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        bool StairsHere(out Stairs stairs)
+        bool StairsHere(bool spiral, out Stairs stairs)
         {
-            var here = stairs = new Stairs(Under, _turn);
+            var here = stairs = new Stairs(Under, _turn, spiral);
             return _onLot && _story < HouseLayout.MaxStories - 1 && stairs.Tiles.All(t => House.Floors.Contains(t) && !House.Stairs.Any(s => s.Tiles.Contains(t)));
         }
 
-        void AddStairs()
+        void AddStairs(bool spiral)
         {
-            if (StairsHere(out var stairs)) Change(() => House.Stairs.Add(stairs));
+            if (StairsHere(spiral, out var stairs)) Change(() => House.Stairs.Add(stairs));
         }
 
         /// <summary>A tile has room for one thing that does something.</summary>
@@ -1184,10 +1185,10 @@ namespace WhileYouWereOut.Play
             foreach (var e in DraggedFence()) Block(e.Center.ToUnity() + Vector3.up * tall / 2, e.AlongX ? new Vector3(1, tall, thick) : new Vector3(thick, tall, 1), Good);
         }
 
-        void ShowStairs()
+        void ShowStairs(bool spiral)
         {
             if (!_onLot) return;
-            bool good = StairsHere(out var stairs);
+            bool good = StairsHere(spiral, out var stairs);
             int step = 0;
             foreach (var t in stairs.Tiles)
             {
@@ -1407,6 +1408,7 @@ namespace WhileYouWereOut.Play
             "Front door" => "door_mat",
             "Slamming door" => "slam_door_panel",
             "Stairs" => "stairs_straight",
+            "Spiral stairs" => "stairs_spiral",
             "Wood fence" => "fence_panel",
             "Chain link" => "fence_chain_panel",
             "White picket" => "fence_picket_panel",

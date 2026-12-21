@@ -46,7 +46,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     sealed record Shift(DayJobKind Kind, int Seed, DateTime Started);
 
-    public sealed record Move(string? What, string? Id, int Amount);
+    public sealed record Move(string? What, string? Id, int Amount, int Lot = -1);
     public sealed record Start(int Kind);
     /// <summary>A house someone can't rob for now, and how many seconds that lasts. 0 is until tomorrow.</summary>
     public sealed record Shut(int Lot, bool Died, int Left);
@@ -58,6 +58,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Func<long, string?> LiveHouse = _ => null;
 
     // Filled in by Robberies, from what Walkers knows.
+    public Func<long, int, Business?> ShopNear = (_, _) => null; // the shop on that lot, if they're at its door
     public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false;
 
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
@@ -221,6 +222,15 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     if (tool.Price * given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
                     purse.Pay(tool.Price * given.Amount);
                     Toolbelt.Add(purse.Bench, tool.Id, given.Amount);
+                    break;
+                case "store":
+                    // Over the counter, at a shop that's open. It goes on the bench, same as from him. (Issues 27 and 28)
+                    if (ShopNear(who.Id, given.Lot) is not { } store || !store.IsOpenAt(TownClock.HourAt(DateTime.UtcNow))) return Results.BadRequest("You buy those at the counter, while the shop's open.");
+                    if (Toolbelt.Find(given.Id) is not { } sold || !Toolbelt.SoldAt(store).Contains(sold)) return Results.BadRequest("They don't sell those here.");
+                    if (Toolbelt.Count(purse.Bench, sold.Id) + (long)given.Amount > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
+                    if (Toolbelt.StorePrice(sold) * (long)given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
+                    purse.Pay(Toolbelt.StorePrice(sold) * given.Amount);
+                    Toolbelt.Add(purse.Bench, sold.Id, given.Amount);
                     break;
                 case "drone":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy things by phone: the one in your storage unit, or one on your own wall.");

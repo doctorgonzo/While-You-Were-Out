@@ -67,6 +67,7 @@ namespace WhileYouWereOut.Rules
         readonly HashSet<Tile> _floors, _columns, _traps, _holes;
         readonly HashSet<(int, int, bool)> _gates;
         readonly Dictionary<Tile, (Stairs stairs, int step)> _steps = new Dictionary<Tile, (Stairs, int)>();
+        readonly Dictionary<Tile, Tile> _landings = new Dictionary<Tile, Tile>(); // the top of each flight, by where you step off it
         readonly List<FurnitureDef> _furniture;
         readonly Dictionary<Tile, Vector3?> _known = new Dictionary<Tile, Vector3?>();
         readonly Dictionary<(Tile, Tile), bool> _gaps = new Dictionary<(Tile, Tile), bool>();
@@ -90,6 +91,7 @@ namespace WhileYouWereOut.Rules
             {
                 int i = 0;
                 foreach (var t in s.Tiles) _steps[t] = (s, i++);
+                _landings[s.Exit] = s.Tiles.Last();
             }
             _furniture = house.Furniture.Where(f => Catalog.Find(f.Id) is { Flat: false, OnWall: false, OnWindow: false } && f.Id != Dogs.Bed).ToList();
         }
@@ -168,7 +170,6 @@ namespace WhileYouWereOut.Rules
         /// <summary>True if it could stand on this very spot.</summary>
         public bool IsFree(Vector3 at) => CanStand(Tile.At(at)) && !IsTaken(at, Squeeze);
 
-        static (int x, int z) Up(Stairs s) => ((int)MathF.Round(HouseLayout.Facing(s.Turn * 90).X), (int)MathF.Round(HouseLayout.Facing(s.Turn * 90).Z));
 
         /// <summary>Where its feet go on a tile.</summary>
         public Vector3 PointOf(Tile t)
@@ -208,25 +209,24 @@ namespace WhileYouWereOut.Rules
         {
             if (_steps.TryGetValue(t, out var on))
             {
-                var (ux, uz) = Up(on.stairs);
-                yield return on.step == 0 ? new Tile(t.X - ux, t.Z - uz, t.Y) : new Tile(t.X - ux, t.Z - uz, t.Y);
-                yield return on.step == Stairs.Length - 1 ? new Tile(t.X + ux, t.Z + uz, t.Y + 1) : new Tile(t.X + ux, t.Z + uz, t.Y);
+                var flight = on.stairs.Tiles.ToList();
+                yield return on.step == 0 ? on.stairs.Entry : flight[on.step - 1];
+                yield return on.step == Stairs.Length - 1 ? on.stairs.Exit : flight[on.step + 1];
                 yield break;
             }
+            // Off the top of a flight, back down onto its last step.
+            if (_landings.TryGetValue(t, out var last)) yield return last;
             for (int i = 0; i < 4; i++)
             {
                 int dx = i == 0 ? 1 : i == 1 ? -1 : 0, dz = i == 2 ? 1 : i == 3 ? -1 : 0;
                 var n = new Tile(t.X + dx, t.Z + dz, t.Y);
                 if (_steps.TryGetValue(n, out var foot))
                 {
-                    if (foot.step == 0 && Up(foot.stairs) == (dx, dz)) yield return n;
+                    if (foot.step == 0 && foot.stairs.Entry.Equals(t)) yield return n;
                     continue;
                 }
-                if (t.Y > 0 && _steps.TryGetValue(new Tile(n.X, n.Z, t.Y - 1), out var top) && top.step == Stairs.Length - 1 && Up(top.stairs) == (-dx, -dz))
-                {
-                    yield return new Tile(n.X, n.Z, t.Y - 1);
-                    continue;
-                }
+                // The open space over a flight is only a way down by its top step, which is above.
+                if (t.Y > 0 && !_floors.Contains(n) && _steps.ContainsKey(new Tile(n.X, n.Z, t.Y - 1))) continue;
                 yield return n;
             }
         }

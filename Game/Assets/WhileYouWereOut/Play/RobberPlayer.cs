@@ -113,6 +113,9 @@ namespace WhileYouWereOut.Play
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
 
+        /// <summary>Wants to buy something at the counter of the shop they're in.</summary>
+        public bool WantsCounter;
+
         /// <summary>What holding R would do right now, or null.</summary>
         public string OtherPrompt { get; private set; }
 
@@ -499,6 +502,17 @@ namespace WhileYouWereOut.Play
             {
                 Prompt = "Pick up the plank";
                 use = () => { if (_breakIn.TryLift(hole, which)) Sounds.Play("plank_up", transform.position); };
+            }
+
+            // Whoever's behind the counter of a shop that's open will sell you what it sells. (Issues 27 and 28)
+            if (_breakIn.Shopping && use == null && Prompt == null && _breakIn.HasClerk && !_breakIn.IsOtherDown && Toolbelt.SoldAt(_breakIn.House.Business).Any())
+            {
+                var across = _breakIn.Other.Position - _breakIn.States[0].Position;
+                if (new Vector2(across.X, across.Z).magnitude < 3)
+                {
+                    Prompt = "Buy";
+                    use = () => WantsCounter = true;
+                }
             }
 
             bool cracking = safe >= 0 && input.CrackHeld && !input.UseHeld;

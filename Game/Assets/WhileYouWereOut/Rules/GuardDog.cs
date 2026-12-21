@@ -79,7 +79,7 @@ namespace WhileYouWereOut.Rules
         {
             _dogOut = true;
             if (!HasDog) return;
-            bool open = House.Business is { } shop && !Proving && StartHour is float hour && shop.IsOpenAt(hour);
+            bool open = House.Business is { } shop && (!Proving || Shopping) && StartHour is float hour && shop.IsOpenAt(hour);
             if (House.Business != null && !open && !Proving) OpenInnerDoors();
             var map = new DogMap(this, Solid, false) { Only = open ? ShutIn(House) : null };
             (_round, _dogLegs) = (DogRound.Of(House, map), new DogLegs(this, map));

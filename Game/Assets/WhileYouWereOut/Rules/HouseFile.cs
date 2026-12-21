@@ -37,7 +37,7 @@ namespace WhileYouWereOut.Rules
                 if (f.Style == FenceStyle.Wood) Line("fence", f.Line.Front, way); // as it was when there was only one kind
                 else Line("fence", f.Line.Front, way, f.Style.ToString());
             }
-            foreach (var s in house.Stairs) Line("stairs", s.Foot, s.Turn);
+            foreach (var s in house.Stairs) Line(s.Spiral ? "spiral" : "stairs", s.Foot, s.Turn);
             foreach (var item in house.Furniture.Cast<Placed>().Concat(house.Loot.Where(l => !l.InVault && l.Inside == null)))
             {
                 Line("item", item.Id, item.Position, item.Yaw);
@@ -130,6 +130,7 @@ namespace WhileYouWereOut.Rules
                         house.Fences.Add(new Fence(panel, style));
                         break;
                     case "stairs": house.Stairs.Add(new Stairs(Spot(), (int)Number())); break;
+                    case "spiral": house.Stairs.Add(new Stairs(Spot(), (int)Number(), spiral: true)); break;
                     case "item":
                         var item = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);
                         item.Place(house, Point(), Number());

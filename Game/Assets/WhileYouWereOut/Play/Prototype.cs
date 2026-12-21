@@ -477,7 +477,7 @@ namespace WhileYouWereOut.Play
         FenceCall _call;
         MoneyScreen _desk;
         DeskScreen _close; // the cork board or the tape shelf
-        bool OnPhone => _call || _desk || _close;
+        bool OnPhone => _call || _desk || _close || _counter;
 
         /// <summary>Steps up to the cork board or the tape shelf.</summary>
         void StepUp()
@@ -972,6 +972,11 @@ namespace WhileYouWereOut.Play
         async void BeginRobbing(Neighborhood.Lot lot)
         {
             var walker = Walker;
+            if (walker.WalkingIn && lot.House.Business?.IsOpenAt(Hour) == true)
+            {
+                BeginShopping(lot);
+                return;
+            }
             _outside = lot.House;
             string id = _resident = null;
             int bought = _home == null ? lot.Casing.Seconds(lot.Filmed) : 0;
@@ -1083,11 +1088,84 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(box.x + 14, box.y, box.width - 20, box.height), _notice, 19, color, TextAnchor.MiddleCenter, true);
         }
 
+        // Walking into a shop that's open, to buy something
+
+        bool _shopping, _shopIn;
+        StoreCounter _counter;
+
+        /// <summary>In the front door like anybody else. Nothing's a job until you come back to rob it. (Issue 17, and 27 and 28)</summary>
+        void BeginShopping(Neighborhood.Lot lot)
+        {
+            var van = Walker.Parked;
+            _outside = lot.House;
+            (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
+            lot.House.WalkIn();
+            Street.Rebuild(lot, shopping: true);
+            BeginRobbery(lot, null);
+            (_parked, _help) = (van, 0);
+            _lastAt = Player.transform.position;
+        }
+
+        /// <summary>At the counter, or walking around. True once they're back out of the door.</summary>
+        bool RunShopping()
+        {
+            if (_counter)
+            {
+                if (!_counter.Done) return false;
+                Destroy(_counter.gameObject);
+                _counter = null;
+                Player.enabled = true;
+                SetPaused(false);
+                return false;
+            }
+            if (Player.WantsCounter)
+            {
+                Player.WantsCounter = false;
+                if (_home == null) Notify("You're offline. Nobody here will take your money.");
+                else
+                {
+                    _counter = StoreCounter.Open(_home, _house.Business, Street.NumberOf(_robbing));
+                    Player.enabled = false;
+                    SetPaused(false);
+                }
+                return false;
+            }
+            var at = Player.transform.position;
+            bool inside = _house.IsInside(at.ToRules());
+            _shopIn |= inside;
+            bool running = Vector3.ProjectOnPlane(at - _lastAt, Vector3.up).magnitude > 3.2f * Time.deltaTime;
+            _lastAt = at;
+            if (!_house.TryGetFrontDoor(out var door, out _)) return false;
+            MindTheDoor(door, running, false);
+            if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
+            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_shopIn ? 0.9f : 2.2f)) return false;
+            MindTheDoor(door, running, true);
+            Sounds.Play("door_close", door.Center.ToUnity());
+            EndShopping();
+            return true;
+        }
+
+        void EndShopping()
+        {
+            var lot = _robbing;
+            var here = new StreetPlayer.Pose { At = Street.transform.InverseTransformPoint(Player.transform.position), Yaw = Player.Yaw - Street.Turn, Pitch = Player.Pitch };
+            (_shopping, _robbing) = (false, null);
+            StopFollowing();
+            Destroy(Player.gameObject);
+            if (Surveillance) Destroy(Surveillance.gameObject);
+            View = null;
+            Street.Center(null);
+            lot.House = _outside;
+            _outside.Start = HouseLayout.Curb;
+            Street.Rebuild(lot);
+            GoWalking(null, here);
+        }
+
         void BeginRobbery(Neighborhood.Lot lot, string id)
         {
             Destroy(Walker.gameObject);
             Walker = null;
-            Street.Mark(lot, null); // what happened last time is the house they're getting now
+            if (!_shopping) Street.Mark(lot, null); // what happened last time is the house they're getting now
             _robbing = lot;
             _parked = null;
             _house = lot.House;
@@ -1099,14 +1177,19 @@ namespace WhileYouWereOut.Play
             BreakIn.StartShift();
             if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed });
             View = lot.View;
-            View.ParkVan(Skins.Van);
-            Sounds.PlayFlat("van_door");
+            if (!_shopping)
+            {
+                View.ParkVan(Skins.Van);
+                Sounds.PlayFlat("van_door");
+            }
             BeginPlaying(id);
         }
 
         void EndRobbery()
         {
             var lot = _robbing;
+            _shopping = false;
+            if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
             bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
@@ -1204,10 +1287,11 @@ namespace WhileYouWereOut.Play
             Jolt.Clear();
             if (id == null && !BreakIn.Proving) Toolbelt.Read("brick 3,saw 1,wire_cutters 2,plank 1,lock_picks 1,doorstop 1,gas_mask 1,drugged_steak 1", BreakIn.Tools); // on the house, when nobody's counting
             _before = (EntityState[])BreakIn.States.Clone();
+            // Dressed before they're first shown: a body is built once, in whatever it was given then. Clerks were coming out as burglars.
+            if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
             Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
-            if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             if (Controls != null) Player.Controls = Controls;
             View.PocketsTo = Player.Eyes.transform;
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
@@ -1463,6 +1547,7 @@ namespace WhileYouWereOut.Play
             }
 
             if (_atHome && !BreakIn.Over && RunHome()) return;
+            if (_shopping && !BreakIn.Over && RunShopping()) return;
             if (_first?.At == FirstNight.Stage.Job) _first.OnJob(BreakIn);
             RunAlarm();
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
@@ -2104,6 +2189,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            if (_counter) return;
             DrawBreath(w);
             DrawAlarm(w);
             if (!BreakIn.Proving)
@@ -2137,7 +2223,7 @@ namespace WhileYouWereOut.Play
             float below = Prompt.Stack(w, 400, _usePrompt, _otherPrompt, _toolPrompt);
             DrawHold(w, below + 6, dt);
 
-            if (BreakIn.Proving)
+            if (BreakIn.Proving && !BreakIn.Shopping)
                 Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);
 
             if (!BreakIn.Proving) DrawBelt(w);

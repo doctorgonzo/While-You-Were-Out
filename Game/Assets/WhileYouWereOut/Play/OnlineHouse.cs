@@ -286,10 +286,10 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>What is deposit, withdraw, repay, unload or sell. Only selling needs an id.</summary>
-        public async Task MoveMoney(string what, string id, int amount)
+        public async Task MoveMoney(string what, string id, int amount, int lot = -1)
         {
             await Flush();
-            Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Post, "/money", JsonUtility.ToJson(new MoveText { what = what, id = id, amount = amount }))));
+            Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Post, "/money", JsonUtility.ToJson(new MoveText { what = what, id = id, amount = amount, lot = lot }))));
         }
 
         /// <summary>Clocks in, and returns the number the shift's questions come from.</summary>
@@ -654,7 +654,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
         [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
-        [Serializable] sealed class MoveText { public string what, id; public int amount; }
+        [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
         [Serializable] sealed class FinishText { public string[] answers; }
