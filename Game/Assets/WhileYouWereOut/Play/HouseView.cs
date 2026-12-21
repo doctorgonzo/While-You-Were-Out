@@ -1610,6 +1610,11 @@ namespace WhileYouWereOut.Play
                     PictureFrame.Build(root, f);
                     continue;
                 }
+                if (f.Id == Catalog.Snek)
+                {
+                    SnekFlag.Hang(root, f.Box.ToUnity());
+                    continue;
+                }
                 if (kind.Flat || kind.OnWall)
                 {
                     if (Model(f.Model)) AddModel(Model(f.Model), root, Vector3.zero, FurnitureColor);

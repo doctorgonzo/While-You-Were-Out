@@ -20,6 +20,17 @@ public sealed class FrameTests
     }
 
     [Test]
+    public void TheSnekPosterHangsOnAWallAndIsStillThereAfterSaving()
+    {
+        var house = DemoHouse.Create();
+        Catalog.Find(Catalog.Snek).Place(house, new Vector3(4, 1.5f, 3.1f), 0);
+        var saved = HouseFile.Read(HouseFile.Write(house));
+        Assert.That(saved.Furniture.Count(f => f.Id == Catalog.Snek), Is.EqualTo(1));
+        Assert.That(Shop.PriceOf(Catalog.Snek), Is.EqualTo(20));
+        Assert.That(HouseRules.Problems(saved), Is.Empty);
+    }
+
+    [Test]
     public void AHungPhotoIsThereForAnybodyAndStaysInTheHouseFile()
     {
         using var server = new TestServer();

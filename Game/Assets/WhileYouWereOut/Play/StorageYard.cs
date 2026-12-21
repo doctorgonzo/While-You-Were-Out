@@ -117,6 +117,11 @@ namespace WhileYouWereOut.Play
                 StreetSign.Write(sign, words, 0.16f, 2.6f, tall, new Color(1, 0.95f, 0.85f), (Vector3.back, height), (Vector3.forward, height));
             foreach (int side in new[] { -1, 1 }) AddLamp(sign, new Vector3(0, 3.4f, side * 2.2f), 5, 6, Color.white);
 
+            // At the other end, and flying in over the forecourt. You can see it from most of the street.
+            var flag = new Vector3(-HalfWidth - 1, 0, Neighborhood.RoadHalf + HouseView.SidewalkWidth + 1.8f);
+            SnekFlag.Raise(transform, flag);
+            foreach (int side in new[] { -1, 1 }) AddLamp(transform, flag + new Vector3(SnekFlag.Wide / 2, SnekFlag.Middle - 1, side * 3), 9, 8, new Color(1, 0.95f, 0.85f));
+
             // Somebody never came back for these.
             float end = RowWidth + 1;
             if (Put("storage_pallet", transform, new Vector3(end, 0, FrontAt + 0.8f), 6))

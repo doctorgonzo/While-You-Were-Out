@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Any phone you can call somebody on.</summary>
         public static bool IsPhone(string id) => id == Phone || id != null && id.StartsWith("phone_rotary_");
 
-        public const string Mirror = "mirror_wall", Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", Frame = "photo_frame", OfficeSafe = "office_safe", TapeShelf = "tape_shelf";
+        public const string Mirror = "mirror_wall", Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", Frame = "photo_frame", Snek = "snek_poster", OfficeSafe = "office_safe", TapeShelf = "tape_shelf";
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
@@ -134,6 +134,7 @@ namespace WhileYouWereOut.Rules
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
             new Catalog(Mirror, "Mirror", 0.6f, 1f, 0.04f) { Group = Decor, OnWall = true }, // cameras see what it sees
             new Catalog(Frame, "Photo frame", 0.5f, 0.32f, 0.04f) { Group = Decor, OnWall = true }, // one of your photos, for anybody who comes in to see
+            new Catalog(Snek, "Snek poster", 1f, 0.8f, 0.02f) { Group = Decor, OnWall = true }, // no step
 
             new Catalog("lawn_gnome", "Garden gnome", 0.22f, 0.53f, 0.22f) { Group = Decor, Outdoors = true },
             // Models that were sitting unused (docs/plan-unused-models.md)

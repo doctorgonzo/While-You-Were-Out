@@ -58,7 +58,7 @@ namespace WhileYouWereOut.Rules
             ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
             ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
             ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,
-            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["blinds_open"] = 25, ["blinds_closed"] = 25, ["houseplant"] = 15, ["clock_wall"] = 15, [Catalog.Mirror] = 45, ["lawn_gnome"] = 15, ["lawn_flamingo"] = 10, ["garden_hose"] = 15, ["satellite_dish"] = 60, ["newspaper"] = 2, ["drive_thru_speaker"] = 80, ["mop_bucket"] = 20, ["wet_floor_sign"] = 10, ["shopping_basket"] = 8, [Catalog.Board] = 20, [Catalog.Frame] = 15, [Catalog.TapeShelf] = 40,
+            ["rug_large"] = 40, ["rug_small"] = 20, ["curtain_open"] = 15, ["curtain_closed"] = 15, ["blinds_open"] = 25, ["blinds_closed"] = 25, ["houseplant"] = 15, ["clock_wall"] = 15, [Catalog.Mirror] = 45, ["lawn_gnome"] = 15, ["lawn_flamingo"] = 10, ["garden_hose"] = 15, ["satellite_dish"] = 60, ["newspaper"] = 2, ["drive_thru_speaker"] = 80, ["mop_bucket"] = 20, ["wet_floor_sign"] = 10, ["shopping_basket"] = 8, [Catalog.Board] = 20, [Catalog.Frame] = 15, [Catalog.Snek] = 20, [Catalog.TapeShelf] = 40,
         };
 
         public static string PieceOf(EdgeKind kind) => kind switch
