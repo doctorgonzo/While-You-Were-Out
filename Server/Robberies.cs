@@ -189,6 +189,7 @@ public sealed partial class Robberies : BackgroundService
         GoThroughOldTapes();
         app.MapPost("/home", Home);
         app.MapPost("/hospital", Hospital);
+        app.MapPost("/repair", Repair);
         app.MapPost("/street/{lot:int}/rob", Rob);
         app.MapPost("/prove", Prove);
         app.MapPost("/robbery/{id}", Hear);
@@ -248,8 +249,26 @@ public sealed partial class Robberies : BackgroundService
             // Home when it started: they're in it already, from wherever they are. (Step 4)
             bool inside = burglar && was && !shop && _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn) is { } broke && (broke.OwnerWasHome = true);
             string? company = burglar && was ? _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn)?.Referee.Job is { Undercover: true } job ? job.Company : null : null;
-            return Results.Ok(new { burglar, company, inside, robbed = row.Robbed, outside = given.Home ? _walkers.CountOutside(row.Lot, who.Id) : 0 });
+            // What's broken, so their own house looks it, and they can fix it.
+            string damage = given.Home && IsIn(who.Id, row.Lot) ? Leftovers.Write(_scenes.DamageAt(row.Lot)) : "";
+            return Results.Ok(new { burglar, company, inside, robbed = row.Robbed, outside = given.Home ? _walkers.CountOutside(row.Lot, who.Id) : 0, damage });
         }
+    }
+
+    public sealed record RepairText(string Key);
+
+    /// <summary>The owner fixed something a burglar broke, at home, with nobody breaking in. Materials cost money.</summary>
+    IResult Repair(HttpRequest request, RepairText given, bool shop = false, bool opened = false)
+    {
+        if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (_houses.Find(who, Houses.Asked(shop, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
+        if (!IsIn(who.Id, row.Lot)) return Results.BadRequest("You have to be there for that.");
+        if (IsBeingRobbed(row.Lot)) return Results.BadRequest("Not with somebody in here.");
+        if (!_scenes.DamageAt(row.Lot).ContainsKey(given.Key ?? "")) return Results.BadRequest("That's not broken.");
+        int cost = Leftovers.RepairCost(Leftovers.KindOf(given.Key!));
+        if (!_money.PayForRepair(who.Id, Terminal.Name(who), cost, given.Key!)) return Results.BadRequest($"You need ${cost} for the materials.");
+        _scenes.Repair(row.Lot, given.Key!);
+        return Results.Ok(new { cost });
     }
 
     /// <summary>Their own house got them. It's only their word for it, but nobody would lie to pay a bill.</summary>

@@ -474,6 +474,20 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>For walking into their own traps. Returns what it came to.</summary>
+    /// <summary>Materials for fixing something at home. False, and nothing taken, if there isn't the cash.</summary>
+    public bool PayForRepair(long who, string name, int cost, string what)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            if (w.Purse.Cash < cost) return false;
+            w.Purse.Pay(cost);
+            Save(who, w);
+            Terminal.Say("CASH", $"{name} paid ${cost} to fix {what}. {Sum(w)}");
+            return true;
+        }
+    }
+
     public int PayOwnHospital(long who, string name)
     {
         lock (database.Changing)

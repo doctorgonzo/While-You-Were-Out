@@ -555,11 +555,12 @@ namespace WhileYouWereOut.Play
                 (LiftPrompt, lift) = Home.Arranging.OfferLift(target);
                 if (input.Drop) lift?.Invoke();
                 var offer = Home.Offer(target);
-                if (offer.Use != null) (Prompt, use) = (offer.Prompt, offer.Use);
+                if (offer.Use != null) (Prompt, hold, use) = (offer.Prompt, offer.Hold, offer.Use);
                 else Note = offer.Prompt;
                 OtherPrompt = offer.OtherPrompt;
                 if (other && offer.OtherPrompt != null) offer.Other();
             }
+            if (Home && Home.Said != null) Note = Home.Said; // how fixing something went
 
             if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
             {

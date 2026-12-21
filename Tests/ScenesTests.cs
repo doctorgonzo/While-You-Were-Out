@@ -103,10 +103,29 @@ public class ScenesTests
         Leftovers.Read(game, told);
         Assert.That(game.StateOf(EntityKind.Window, 0), Is.EqualTo(1), "in the burglar's game too");
 
+        string windowKey = left.Keys.Single(k => Leftovers.KindOf(k) == EntityKind.Window);
         again.Tidy(lot);
-        Assert.That(again.LeftIn(lot), Is.Empty, "the owner put it right");
+        Assert.That(again.LeftIn(lot).Keys, Is.EqualTo(new[] { windowKey }), "the owner put things back, but the window's still broken");
         again.Leave(lot, left);
         again.Of(lot).LeftAt = Database.Now - Scenes.BackLatest - 1;
-        Assert.That(again.LeftIn(lot), Is.Empty, "and it's fixed after a few hours anyway");
+        Assert.That(again.LeftIn(lot).Keys, Is.EqualTo(new[] { windowKey }), "and a few hours on, it still is");
+
+        Assert.That(again.Repair(lot, "Loot:1,2,3"), Is.False, "nothing to fix there");
+        Assert.That(again.Repair(lot, windowKey), "until the owner takes a hammer to it");
+        Assert.That(new Scenes(new Database(_path)).LeftIn(lot), Is.Empty, "and it stays fixed");
+    }
+
+    [Test]
+    public void OnlyWhatsBrokenNeedsAHammer()
+    {
+        var smashed = new EntityState { State = DoorState.Smashed };
+        Assert.That(Leftovers.IsDamage("Door:1.0,0.0,2.0", smashed), "a smashed door");
+        Assert.That(Leftovers.IsDamage("Door:1.0,0.0,2.0", new EntityState { State = DoorState.Open }), Is.False, "not one left open");
+        Assert.That(Leftovers.IsDamage("Window:1.0,0.0,2.0", new EntityState { State = 1 }), "a broken window");
+        Assert.That(Leftovers.IsDamage("Appliance:1.0,0.0,2.0", new EntityState { State = 1 }), Is.False, "not a lamp left on");
+        Assert.That(Leftovers.RepairCost(Leftovers.KindOf("Wall:1.0,0.0,2.0")), Is.GreaterThan(0), "and fixing costs something");
+
+        var damage = new Dictionary<string, EntityState> { ["Door:1.0,0.0,2.0"] = smashed };
+        Assert.That(Leftovers.ReadLines(Leftovers.Write(damage))["Door:1.0,0.0,2.0"].State, Is.EqualTo(DoorState.Smashed), "and it gets to the owner's game");
     }
 }

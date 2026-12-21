@@ -41,6 +41,86 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        /// <summary>The kind of thing a leftover is about, from its key, or Other if the key makes no sense.</summary>
+        public static EntityKind KindOf(string key) =>
+            key.IndexOf(':') is int colon and > 0 && Enum.TryParse(key.Substring(0, colon), out EntityKind kind) ? kind : EntityKind.Other;
+
+        /// <summary>
+        /// Broken, rather than just left wrong. A door left open or a lamp left on puts itself right when the owner's home; this
+        /// stays until the owner takes a hammer to it, and it's a way in for the next burglar until then.
+        /// </summary>
+        public static bool IsDamage(string key, EntityState state) => KindOf(key) switch
+        {
+            EntityKind.Door => state.State == DoorState.Smashed,
+            EntityKind.Window or EntityKind.Wall or EntityKind.Camera or EntityKind.SafeDoor or EntityKind.Hanging or EntityKind.Trapdoor => true,
+            _ => false,
+        };
+
+        /// <summary>What it costs in materials to put right.</summary>
+        public static int RepairCost(EntityKind kind) => kind switch
+        {
+            EntityKind.Window => 20,
+            EntityKind.Door => 40,
+            EntityKind.Wall => 60,
+            EntityKind.Camera => 30,
+            EntityKind.SafeDoor => 50,
+            EntityKind.Hanging => 25,
+            EntityKind.Trapdoor => 15,
+            _ => 0,
+        };
+
+        /// <summary>What you'd be doing, for the prompt: "Fix the window".</summary>
+        public static string RepairPrompt(EntityKind kind) => kind switch
+        {
+            EntityKind.Window => "Fix the window",
+            EntityKind.Door => "Fix the door",
+            EntityKind.Wall => "Patch the wall",
+            EntityKind.Camera => "Put up a new camera",
+            EntityKind.SafeDoor => "Fix the safe's lock",
+            EntityKind.Hanging => "Hang it back up",
+            EntityKind.Trapdoor => "Reset the trapdoor",
+            _ => "Fix it",
+        };
+
+        /// <summary>Only the damage, out of everything left.</summary>
+        public static Dictionary<string, EntityState> DamageIn(IReadOnlyDictionary<string, EntityState> left) =>
+            left.Where(l => IsDamage(l.Key, l.Value)).ToDictionary(l => l.Key, l => l.Value);
+
+        /// <summary>For the owner's own game: "key|state" a line, the way the server keeps them.</summary>
+        public static string Write(IReadOnlyDictionary<string, EntityState> left) => string.Join("\n", left.Select(l => l.Key + "|" + StateText.Write(l.Value)));
+
+        public static Dictionary<string, EntityState> ReadLines(string text)
+        {
+            var left = new Dictionary<string, EntityState>();
+            foreach (var line in (text ?? "").Split('\n'))
+            {
+                var parts = line.Split('|');
+                if (parts.Length == 2) try { left[parts[0]] = StateText.Read(parts[1].Split(' '), 0); } catch (Exception e) when (e is FormatException || e is IndexOutOfRangeException) { }
+            }
+            return left;
+        }
+
+        /// <summary>
+        /// Shows the owner's own house broken the way it's been left, from how each thing was built. Anything that isn't in the list
+        /// any more goes back to how it was built: that's been fixed. Returns each broken thing's entity and key.
+        /// </summary>
+        public static Dictionary<int, string> Show(BreakIn job, EntityState[] built, IReadOnlyDictionary<string, EntityState> damage)
+        {
+            var broken = new Dictionary<int, string>();
+            foreach (var (kind, index, id) in job.Everything())
+            {
+                if (id >= built.Length) continue;
+                string key = KeyOf(kind, built[id]);
+                if (damage.TryGetValue(key, out var was))
+                {
+                    job.States[id] = was;
+                    broken[id] = key;
+                }
+                else if (IsDamage(key, job.States[id]) && job.States[id].State != built[id].State) job.States[id] = built[id];
+            }
+            return broken;
+        }
+
         /// <summary>What's different now from how the job started.</summary>
         public static Dictionary<string, EntityState> Take(BreakIn job, EntityState[] start)
         {

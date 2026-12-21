@@ -75,10 +75,10 @@ public sealed class Scenes
             long now = Database.Now;
             bool changed = false;
             foreach (var back in scene.Gone.Where(g => g.Value <= now).Select(g => g.Key).ToList()) changed |= scene.Gone.Remove(back);
-            if (scene.Left.Count > 0 && scene.LeftAt + BackLatest <= now)
+            if (scene.Left.Count > 0 && scene.LeftAt + BackLatest <= now && scene.Left.Any(l => !Leftovers.IsDamage(l.Key, l.Value)))
             {
-                // Somebody's been round and fixed it all.
-                scene.Left = [];
+                // Somebody's been round and put it straight. Anything broken stays broken until the owner fixes it.
+                scene.Left = Leftovers.DamageIn(scene.Left);
                 changed = true;
             }
             if (scene.Police != 0 && scene.Police <= now)
@@ -166,15 +166,32 @@ public sealed class Scenes
         }
     }
 
-    /// <summary>The owner's home, and has put the place right.</summary>
+    /// <summary>The owner's home, and has shut the doors and put things back. What's broken needs a hammer.</summary>
     public void Tidy(int lot)
     {
         if (!_lots.TryGetValue(lot, out var scene)) return;
         lock (scene)
         {
-            if (scene.Left.Count == 0) return;
-            scene.Left = [];
+            var damage = Leftovers.DamageIn(scene.Left);
+            if (damage.Count == scene.Left.Count) return;
+            scene.Left = damage;
             Save(lot, scene);
+        }
+    }
+
+    /// <summary>What's broken here, waiting for its owner.</summary>
+    public Dictionary<string, EntityState> DamageAt(int lot) => Leftovers.DamageIn(Of(lot).Left);
+
+    /// <summary>The owner fixed one broken thing. False if it wasn't broken, or wasn't there.</summary>
+    public bool Repair(int lot, string key)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            if (!scene.Left.TryGetValue(key, out var state) || !Leftovers.IsDamage(key, state)) return false;
+            scene.Left.Remove(key);
+            Save(lot, scene);
+            return true;
         }
     }
 

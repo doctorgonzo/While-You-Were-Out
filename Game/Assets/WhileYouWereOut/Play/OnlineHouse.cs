@@ -363,6 +363,7 @@ namespace WhileYouWereOut.Play
             Outside = answer.outside;
             Caller = string.IsNullOrEmpty(answer.company) ? null : answer.company;
             BrokeIn = answer.inside; // somebody broke in while you were home (Issue 34, step 4)
+            if ((answer.damage ?? "") != _damageText) (_damageText, Damage) = (answer.damage ?? "", Leftovers.ReadLines(answer.damage));
             return (answer.burglar, answer.robbed != _robbed);
         }
 
@@ -421,6 +422,21 @@ namespace WhileYouWereOut.Play
         {
             await ChangeFront("panel", home);
             Disarmed = home;
+        }
+
+        string _damageText = "";
+
+        /// <summary>What a burglar broke here and nobody's fixed, by where it was. Up to date as of the last time you said you were home.</summary>
+        public IReadOnlyDictionary<string, EntityState> Damage { get; private set; } = new Dictionary<string, EntityState>();
+
+        /// <summary>Fixes one broken thing, and pays for the materials. Throws Refused if there isn't the cash, or it isn't broken.</summary>
+        public async Task Repair(string key)
+        {
+            await _online.Ask(HttpMethod.Post, "/repair" + ForShop, JsonUtility.ToJson(new RepairText { key = key }));
+            var left = new Dictionary<string, EntityState>(Damage);
+            left.Remove(key);
+            (Damage, _damageText) = (left, Leftovers.Write(left));
+            await RefreshPurse();
         }
 
         /// <summary>Your own house got you. Returns the bill.</summary>
@@ -672,7 +688,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class ShiftText { public int seed; }
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
-        [Serializable] sealed class HomeText { public string company; public bool burglar, inside; public long robbed; public int outside; }
+        [Serializable] sealed class HomeText { public string company, damage; public bool burglar, inside; public long robbed; public int outside; }
+        [Serializable] sealed class RepairText { public string key; }
         [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }

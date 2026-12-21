@@ -386,6 +386,7 @@ namespace WhileYouWereOut.Play
             if (!detective && (skin.StartsWith("female_") ? "armor_vest_female" : "armor_vest") is var vest && ModelSet.Current.Find(vest))
             {
                 var worn = AddTool(vest, transform); // made to be put on somebody standing here, like the safety vest
+                Skins.Dress(worn, skin); // undressed, it's painted from the burglar's picture, which is bright pink under the vest
                 worn.transform.SetParent(chest, true);
                 front = 0.24f;
             }

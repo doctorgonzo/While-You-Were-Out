@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Play
         {
             public string Prompt, OtherPrompt;
             public Action Use, Other;
+            public float Hold; // seconds E has to be held, or 0 for a press
         }
 
         HashSet<Tile> _enclosed;
@@ -91,6 +92,7 @@ namespace WhileYouWereOut.Play
             homebody.transform.SetParent(street.transform, false);
             (homebody._street, homebody._home, homebody._player, homebody._van) = (street, home, player, van);
             homebody._job = street.Mine.Job;
+            homebody._built = (EntityState[])homebody._job.States.Clone();
             homebody.Arranging = new Arranging(homebody._job, street.Mine.View, homebody.transform);
             homebody._enclosed = homebody._job.House.Enclosed();
             LiveCameras.Open(homebody._job.House, street.Mine.View, homebody.transform);
@@ -109,6 +111,59 @@ namespace WhileYouWereOut.Play
 
         public bool IsCovered(Edge window) => Covering(window) is { } hung && Catalog.Find(hung.Id).IsShut;
 
+        // Fixing what a burglar broke
+
+        const float HammerFor = 2.5f;
+        bool _fixing;
+        EntityState[] _built; // how everything was before anybody broke anything
+        Dictionary<int, string> _broken = new Dictionary<int, string>(); // entity to its leftover key
+        IReadOnlyDictionary<string, EntityState> _shown;
+
+        /// <summary>Something to say while hammering, or after, like "Not enough cash for the glass". Null for nothing.</summary>
+        public string Said { get; private set; }
+        float _saidUntil;
+
+        Offered OfferRepair(int entity, string key)
+        {
+            if (_fixing) return new Offered { Prompt = "Hammering..." };
+            var kind = Leftovers.KindOf(key);
+            int cost = Leftovers.RepairCost(kind);
+            if (_home.Purse.Cash < cost) return new Offered { Prompt = $"{Leftovers.RepairPrompt(kind)}: you need ${cost} for materials" };
+            return new Offered { Prompt = $"{Leftovers.RepairPrompt(kind)}, ${cost}", Use = () => Finish(key), Hold = HammerFor };
+        }
+
+        void Update()
+        {
+            if (Time.time > _saidUntil) Said = null;
+            if (_home != null && !ReferenceEquals(_shown, _home.Damage))
+            {
+                _shown = _home.Damage;
+                _broken = Leftovers.Show(_job, _built, _shown);
+            }
+        }
+
+        async void Finish(string key)
+        {
+            _fixing = true;
+            Sounds.Play("thud", _player ? _player.transform.position : transform.position);
+            try
+            {
+                await _home.Repair(key);
+                if (!this) return;
+                (Said, _saidUntil) = ("Good as new", Time.time + 2);
+                Sounds.PlayFlat("coins");
+            }
+            catch (Exception e)
+            {
+                if (!this) return;
+                (Said, _saidUntil) = (e is Online.Refused ? e.Message : "Couldn't reach the server. Try again", Time.time + 3);
+            }
+            finally
+            {
+                _fixing = false;
+            }
+        }
+
         /// <summary>What you could do with what you're looking at.</summary>
         public Offered Offer(Usable target)
         {
@@ -118,6 +173,7 @@ namespace WhileYouWereOut.Play
                 return _job.Visiting ? default : Carried != null ? new Offered { Prompt = "Put the tape back", Use = () => { Carry(null); Sounds.PlayFlat("tape_put_back"); } }
                     : new Offered { Prompt = "Go through your tapes", Use = () => WantsShelf = true };
             if (target.Entity <= 0) return default;
+            if (!_job.Visiting && _broken.TryGetValue(target.Entity, out string key)) return OfferRepair(target.Entity, key);
             if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);
             var info = _job.Entities[target.Entity];
             if (_job.Visiting || _job.HandsOff && info.Kind == EntityKind.Loot && _job.House.Loot[info.Index].IsSafe) return default;
