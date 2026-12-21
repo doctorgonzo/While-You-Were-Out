@@ -68,6 +68,8 @@ namespace WhileYouWereOut.Play
         float _cashLeft; // seconds until the burglar has grabbed it
         Text _logText;
         readonly Dictionary<Transform, Quaternion> _hinges = new Dictionary<Transform, Quaternion>();
+        readonly HashSet<Transform> _drops = new HashSet<Transform>(), _heavy = new HashSet<Transform>(); // trapdoors, and the vault and safes
+        readonly Dictionary<Transform, float> _plates = new Dictionary<Transform, float>(); // how tall each pressure plate is going to be
 
         readonly Dictionary<Transform, float> _panels = new Dictionary<Transform, float>();
         bool _lightsOut, _powerOut;
@@ -1389,6 +1391,7 @@ namespace WhileYouWereOut.Play
                 if (root.InverseTransformPoint(door.position).z < 0) prop.transform.localRotation = Quaternion.Euler(0, 180, 0);
                 _vaultDoor = door;
                 _vaultShut = _hinges[door] = door.localRotation;
+                _heavy.Add(door);
                 _vaultOpen = Quaternion.AngleAxis(105, door.parent.InverseTransformDirection(Vector3.up)) * _vaultShut;
                 var box = prop.GetComponent<BoxCollider>();
                 box.center = new Vector3(0, 0.65f, 0.04f);
@@ -1475,6 +1478,7 @@ namespace WhileYouWereOut.Play
                         {
                             item.Hinge = safeDoor;
                             item.Shut = _hinges[safeDoor] = safeDoor.localRotation;
+                            _heavy.Add(safeDoor);
                             item.Open = Quaternion.AngleAxis(105, safeDoor.parent.InverseTransformDirection(root.transform.up)) * item.Shut;
                         }
                         if (loot.Yours) MakeGlow(root.transform);
@@ -1746,6 +1750,7 @@ namespace WhileYouWereOut.Play
                 }
                 else Look.Box("Flap", leaf, new Vector3(x * -0.249f, -0.03f, 0), new Vector3(0.49f, 0.06f, 0.988f), color, collides: false);
                 _hinges[leaf] = Quaternion.identity;
+                _drops.Add(leaf);
                 return leaf;
             }).ToArray();
             if (!Building && Model("floor_plain"))
@@ -2164,6 +2169,12 @@ namespace WhileYouWereOut.Play
                     break;
                 case EntityKind.Window:
                 case EntityKind.Camera:
+                    if (_shown && item.Info.Kind == EntityKind.Window && state.State == 1 && item.Whole.activeSelf)
+                    {
+                        // Just now, not one that was already broken when the house went up.
+                        float mid = (Sill + WindowTop) / 2;
+                        Shards.Burst(item.Whole.transform.parent, Vector3.up * mid, Vector3.forward, OpeningWidth, mid, new Color(0.7f, 0.85f, 0.95f, 0.55f));
+                    }
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
                     if (item.Broken.activeSelf != (state.State == 1)) item.Broken.SetActive(state.State == 1);
                     break;
@@ -2171,7 +2182,7 @@ namespace WhileYouWereOut.Play
                     ShowSawn(item, state.State == 1);
                     break;
                 case EntityKind.Plate:
-                    item.Body.localScale = new Vector3(1, (state.State & FloorState.On) != 0 ? 0.3f : 1, 1);
+                    _plates[item.Body] = (state.State & FloorState.On) != 0 ? 0.3f : 1; // it goes down under a foot, quickly but not in no time
                     break;
                 case EntityKind.ElectricFloor:
                     foreach (var strip in item.Glowing)
@@ -2246,7 +2257,10 @@ namespace WhileYouWereOut.Play
         public void Show(EntityState[] states)
         {
             for (int id = 0; id < states.Length; id++) Show(id, states[id]);
+            _shown = true;
         }
+
+        bool _shown; // once, so what was already so when it went up isn't shown happening
 
         /// <summary>How long the cash can be seen once the vault starts to open.</summary>
         public const float CashTime = 1.1f;
@@ -2311,10 +2325,24 @@ namespace WhileYouWereOut.Play
         public Transform BodyOf(int id) => _items[id].Body;
 
         /// <summary>Finishes any swinging door at once, for jumping around in a tape.</summary>
+        /// <summary>
+        /// A trapdoor drops all at once. A door swings fast and slows as it gets there, done in about a third of a second. A vault door
+        /// or a safe's is heavy: never fast, and slower still as it comes to a stop.
+        /// </summary>
+        void Swing(Transform hinge, Quaternion to, float dt)
+        {
+            var now = hinge.localRotation;
+            float left = Quaternion.Angle(now, to);
+            if (left < 0.01f) return;
+            float speed = _drops.Contains(hinge) ? 900 : _heavy.Contains(hinge) ? Mathf.Clamp(left * 2.2f, 12, 110) : Mathf.Max(left * 10, 40);
+            hinge.localRotation = Quaternion.RotateTowards(now, to, speed * dt);
+        }
+
         public void Settle()
         {
             foreach (var hinge in _hinges) hinge.Key.localRotation = hinge.Value;
             foreach (var panel in _panels) panel.Key.localScale = new Vector3(1, panel.Value, 1);
+            foreach (var plate in _plates) if (plate.Key) plate.Key.localScale = new Vector3(1, plate.Value, 1);
             if (VaultIsOpen) TakeCash(float.MaxValue);
         }
 
@@ -2369,8 +2397,9 @@ namespace WhileYouWereOut.Play
                     PoseHanging(item);
                 }
             if (!Building) ShowGas();
-            foreach (var hinge in _hinges)
-                hinge.Key.localRotation = Quaternion.RotateTowards(hinge.Key.localRotation, hinge.Value, 260 * Time.deltaTime);
+            foreach (var hinge in _hinges) Swing(hinge.Key, hinge.Value, Time.deltaTime);
+            foreach (var plate in _plates)
+                if (plate.Key) plate.Key.localScale = new Vector3(1, Mathf.MoveTowards(plate.Key.localScale.y, plate.Value, 0.7f / 0.08f * Time.deltaTime), 1);
             foreach (var panel in _panels)
                 panel.Key.localScale = new Vector3(1, Mathf.MoveTowards(panel.Key.localScale.y, panel.Value, (panel.Value == 1 ? 7 : 1.5f) * Time.deltaTime), 1);
         }
