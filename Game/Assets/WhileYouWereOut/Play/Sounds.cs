@@ -118,7 +118,7 @@ namespace WhileYouWereOut.Play
             "stove_on" => 0.12f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" => 0.2f,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" => 0.35f, // over the score, from across the room (Issue 20)
             "radio_tune" => 0.3f,
             "radio_click" => 0.5f,
             "toilet_flush" => 0.5f,

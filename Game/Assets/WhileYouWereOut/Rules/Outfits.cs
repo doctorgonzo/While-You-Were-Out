@@ -75,6 +75,9 @@ namespace WhileYouWereOut.Rules
 
         public static string OnJob(string? picked) => Has(Job, picked) || IsUniform(picked) ? picked! : Job[0];
 
+        /// <summary>Whatever the server says somebody has on, if it's something there is: their own clothes, a job outfit or a uniform.</summary>
+        public static string Worn(string? outfit) => Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) ? outfit! : Home[0];
+
         // Without premium: one outfit for at home and one for a job, in either body, no mohawks, and the first van.
         // Which ones are placeholders until they're picked.
         public static readonly string[] FreeHome = { "male_dad", "female_mom" }, FreeJob = { "male_burglar", "female_burglar" };

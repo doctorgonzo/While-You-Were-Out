@@ -340,4 +340,31 @@ public sealed class RulesTests
             Assert.That(job.TryUseDoor(job.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor)), shop.Id + ": the door opens from there");
         }
     }
+
+    [Test]
+    public void APatrolOnlySeesIntoAHouseFromCloseBy()
+    {
+        bool Sees(float back)
+        {
+            var house = OneRoom(dog: false);
+            foreach (var edge in house.Edges.Where(e => e.AlongX && e.Z == 3 && e.X == 9).ToList())
+            {
+                house.Edges.Remove(edge);
+                house.Edges.Add(new Edge(edge.X, 3, true, EdgeKind.Window));
+            }
+            house.Settle();
+            var job = new BreakIn(house) { StartHour = 2, PoliceTake = 300 };
+            job.PutOnBeat(0, new Patrols(4));
+            job.MoveRobber(new Vector3(9.5f, 0, 6), 0, 0, RobberFlags.Light, 0.05f);
+            // Straight out from the window, looking in, clear of their van.
+            var (corner, lotYaw) = Road.Lot(0);
+            float turn = -lotYaw * MathF.PI / 180;
+            var spot = new Vector2(9.5f, 3 - back);
+            var street = corner + new Vector2(spot.X * MathF.Cos(turn) - spot.Y * MathF.Sin(turn), spot.X * MathF.Sin(turn) + spot.Y * MathF.Cos(turn));
+            var officer = new Officer { Kind = PatrolKind.OnFoot, X = street.X, Z = street.Y, Yaw = HouseLayout.YawOf(Vector3.UnitZ) + lotYaw };
+            var sees = typeof(BreakIn).GetMethod("Sees", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            return (bool)sees.Invoke(job, new object[] { officer });
+        }
+        Assert.That(Sees(18), Is.False, "from most of a lot away (issue 23)");
+    }
 }

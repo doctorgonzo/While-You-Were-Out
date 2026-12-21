@@ -22,7 +22,7 @@ namespace WhileYouWereOut.Play
         AudioSource _radio; // the van's
         int _station; // what the van's radio is on
         float _stationUntil; // how long the station's name stays up after the dial's turned
-        const float VanRadio = 0.2f; // of a radio's usual level, since this one's right beside you and not across a room
+        const float VanRadio = 0.9f; // of a radio's usual level: right beside you, but over the engine and the score (Issue 19)
         Outdoors _outdoors;
         WetLens _lens;
         float _started = -9, _nextBump;
@@ -331,7 +331,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Shows or hides somebody at the wheel.</summary>
         public static void SetDriver(Transform van, bool driving, string skin = null)
         {
-            skin ??= Skins.OnJob;
+            skin ??= Skins.AtHome; // you, in your own clothes, until you're on a job (Issue 11)
             var driver = van.Find("Driver");
             if (driver && driving && driver.GetComponent<RobberBody>() is { } was && was.Skin != skin)
             {
@@ -878,10 +878,14 @@ namespace WhileYouWereOut.Play
         bool OnRoad(Vector3 at, float yaw)
         {
             var turn = Quaternion.Euler(0, yaw, 0);
+            var was = Quaternion.Euler(0, _vanYaw, 0);
             for (int i = 0; i < 6; i++)
             {
-                var corner = at + turn * new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
+                var spot = new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
+                var corner = at + turn * spot;
                 if (_street.HitsCar(corner)) return false;
+                // Something that drove into you doesn't hold you there: you can always back out of it.
+                if (_street.HitsMoving(corner) && !_street.HitsMoving(_van.position + was * spot)) return false;
                 if (_street.Storage.IsPaved(corner)) continue;
                 if (!_street.IsRoad(corner, KerbOverlap)) return false;
             }

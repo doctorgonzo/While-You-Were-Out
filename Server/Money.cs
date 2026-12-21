@@ -352,7 +352,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             var theirs = Load(home);
             foreach (var tool in left) Toolbelt.Add(theirs.Purse.Bench, tool.Key, tool.Value);
             theirs.Purse.Vault += bounty;
-            // Nobody tells the homeowner. They'll see it on the tapes, or notice what's on their bench and in their vault.
+            // What they lost is for the tapes and the bench. The bounty they're told about, or nobody'd know there was one to collect. (Issue 16)
+            if (bounty > 0) theirs.Tell($"A burglar died in your house. The ${bounty:n0} on their head is in your vault.");
             Save(home, theirs);
             if (bounty > 0) Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }

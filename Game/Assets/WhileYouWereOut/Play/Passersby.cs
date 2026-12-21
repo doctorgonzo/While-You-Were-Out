@@ -54,6 +54,7 @@ namespace WhileYouWereOut.Play
             passersby.transform.SetParent(street.transform, false);
             passersby._street = street;
             passersby._home = home;
+            street.Passersby = passersby;
             return passersby;
         }
 
@@ -126,7 +127,7 @@ namespace WhileYouWereOut.Play
             if (!_people.TryGetValue(spot.key, out var person))
             {
                 _people[spot.key] = person = new Person { Clock = spot.time - Behind };
-                person.Body = MakeBody(Outfits.OnJob(spot.outfit));
+                person.Body = MakeBody(Outfits.Worn(spot.outfit));
                 person.Van = StreetPlayer.MakeVan("Their van", transform, out person.Headlights, person.VanSkin = Outfits.Van(spot.van));
                 person.VanSolid = person.Van.GetComponentInChildren<Collider>();
                 person.VanSolid.enabled = false;
@@ -187,6 +188,18 @@ namespace WhileYouWereOut.Play
             person.Drone.transform.SetLocalPositionAndRotation(a.drone ? Vector3.Lerp(from, to, t) : to, Quaternion.Euler(0, Mathf.LerpAngle(a.droneYaw, b.droneYaw, t), 0));
         }
 
+        /// <summary>Somewhere somebody else's van is, parked or not, for yours to run into. (Issue 15)</summary>
+        public bool VanIsAt(Vector3 p)
+        {
+            foreach (var person in _people.Values)
+            {
+                if (!person.Van || !person.Van.gameObject.activeInHierarchy) continue;
+                var near = person.Van.InverseTransformPoint(p);
+                if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.2f) return true;
+            }
+            return false;
+        }
+
         void ShowVan(Person person, Spot a, Spot b, float t, float dt)
         {
             Vector3 from = OnStreet(a.vanX, 0, a.vanZ), to = OnStreet(b.vanX, 0, b.vanZ);
@@ -195,7 +208,7 @@ namespace WhileYouWereOut.Play
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
             person.Headlights.enabled = Dark && b.how == Driving;
-            StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.OnJob(b.outfit));
+            StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.Worn(b.outfit));
             if (person.Engine.isPlaying != (b.how == Driving))
             {
                 if (b.how == Driving) person.Engine.Play();
@@ -236,7 +249,7 @@ namespace WhileYouWereOut.Play
             var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
             // They change when they get home.
-            string skin = string.IsNullOrEmpty(b.outfit) ? person.Body.Skin : b.outfit;
+            string skin = string.IsNullOrEmpty(b.outfit) ? person.Body.Skin : Outfits.Worn(b.outfit);
             if (skin != person.Body.Skin)
             {
                 Destroy(person.Body.gameObject);

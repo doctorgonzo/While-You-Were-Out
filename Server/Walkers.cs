@@ -129,7 +129,8 @@ public sealed class Walkers(Accounts accounts)
             others.Add(new
             {
                 key = person.Key, name = who.Operator ? person.Name : null, how = quiet ? Indoors : at.How, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
-                outfit = at.How == AtHome && HomeLot(id) is { } theirs ? Outfits.AtHome(person.Outfits.Home, theirs) : Outfits.OnJob(person.Outfits.Job),
+                // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
+                outfit = Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
                 van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             });

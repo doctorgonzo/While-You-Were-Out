@@ -1087,6 +1087,7 @@ namespace WhileYouWereOut.Play
         {
             Destroy(Walker.gameObject);
             Walker = null;
+            Street.Mark(lot, null); // what happened last time is the house they're getting now
             _robbing = lot;
             _parked = null;
             _house = lot.House;
@@ -1119,6 +1120,9 @@ namespace WhileYouWereOut.Play
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb; // in case they walked in
             var job = BreakIn;
+            // The street carries on from the break-in: the windows and doors as they left them, and the police wherever they'd got to. (Issue 13)
+            if (!job.Proving) Street.Mark(lot, job);
+            Street.Life.HeldUp(job.Lateness);
             Street.Rebuild(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
@@ -1829,7 +1833,7 @@ namespace WhileYouWereOut.Play
                     left -= 4;
                 }
             }
-            if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"Wanted: ${_home.Bounty:n0} for whoever stops you", 16, Gui.Bad);
+            if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"${_home.Bounty:n0} on your head, for whoever's house stops you", 16, Gui.Bad);
             if (Walker.HasScreen) return;
             if (Walker.Looking != null)
             {

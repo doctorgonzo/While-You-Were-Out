@@ -78,6 +78,32 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void OnlyOneBurglarAtATimeInAHouseNobodyOwns()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two) = (server.Join("One"), server.Join("Two"));
+        const int lot = 3;
+        one.Need("POST", $"/street/{lot}/rob");
+        var second = two.Ask("POST", $"/street/{lot}/rob");
+        Assert.That(second.status, Is.EqualTo(400), "issue 18");
+        Assert.That(second.text, Does.Contain("already in there"));
+    }
+
+    [Test]
+    public void OnTheStreetPeopleWearTheirOwnClothes()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two) = (server.Join("One"), server.Join("Two"));
+        one.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar" });
+        two.IsAt("foot");
+        one.IsAt("foot");
+        var seen = two.Ask("POST", "/street/here", new { how = "foot", time = 1.0 }).text;
+        Assert.That(seen, Does.Contain("female_mom").And.Not.Contain("burglar"), "the job outfit's for a job (issue 11)");
+    }
+
+    [Test]
     public void OnlyWhoeverRunsItSeesNames()
     {
         using var server = new TestServer();

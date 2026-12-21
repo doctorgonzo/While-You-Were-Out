@@ -200,7 +200,8 @@ public sealed partial class Robberies : BackgroundService
             if (undercover && Town.Hour is < BreakIn.CallsFrom or >= BreakIn.CallsUntil) return No("Nobody reads a meter at this hour. Try between 8 AM and 6 PM.");
             // There's only one of anything that was stolen, so one at a time there too.
             var hideout = row == null ? _hideouts.On(lot) : null;
-            if (row != null && IsBeingRobbed(lot) || hideout != null && _jobs.Values.Any(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving)) return No("Someone else is already in there.");
+            // Nobody's house, a hideout or a shop on a lot nobody owns: still one burglar at a time. (Issue 18)
+            if (row != null && IsBeingRobbed(lot) || _jobs.Values.Any(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_noShows.TryGetValue((who.Id, lot), out var noShow) && DateTime.UtcNow - noShow < NoShowWait) return No("You were just here. Give it a couple of minutes.");
             if (undercover && !_walkers.IsUpAndAbout(row!.Account)) return No("Nobody's coming to the door.");

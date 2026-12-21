@@ -46,10 +46,24 @@ namespace WhileYouWereOut.Play
             return life;
         }
 
+        // Officers a break-in held up: they carry on from where they were, and walk a little quicker until they're back on time. (Issue 13)
+        readonly Dictionary<int, float> _late = new Dictionary<int, float>();
+        const float CatchUp = 0.35f; // seconds of their round made up each second
+
+        /// <summary>The break-in's over, and whoever it held up is still that far behind.</summary>
+        public void HeldUp(IReadOnlyDictionary<int, float> late)
+        {
+            _late.Clear();
+            foreach (var (id, seconds) in late) if (seconds > 0) _late[id] = seconds;
+        }
+
         /// <summary>Moves everyone on to where they are now. During a break-in, the police are wherever it says they are.</summary>
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
-            var police = (job != null ? job.Officers : Patrols.At(town)).ToList();
+            if (job == null)
+                foreach (int id in _late.Keys.ToList())
+                    if ((_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+            var police = (job != null ? job.Officers : Patrols.At(town, id => _late.TryGetValue(id, out float late) ? late : 0)).ToList();
             Clear(_officers, police.Where(o => o.Kind == PatrolKind.OnFoot).Select(o => o.Id));
             foreach (int gone in _cars.Keys.Except(police.Where(o => o.Kind != PatrolKind.OnFoot).Select(o => o.Id)).ToList())
             {
@@ -180,6 +194,18 @@ namespace WhileYouWereOut.Play
             var right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
             var beside = at + right * (Mathf.Sign(Vector3.Dot(caught.Value - at, right)) * 1.5f);
             ShowOfficer(car.Out, officer, beside, caught, dark, dt);
+        }
+
+        /// <summary>Somewhere a patrol car is, for your van to run into. (Issue 22)</summary>
+        public bool CarIsAt(Vector3 p)
+        {
+            foreach (var car in _cars.Values)
+            {
+                if (!car.Root || !car.Root.gameObject.activeInHierarchy) continue;
+                var near = car.Root.InverseTransformPoint(p);
+                if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.4f) return true;
+            }
+            return false;
         }
 
         Car MakeCar(bool marked)

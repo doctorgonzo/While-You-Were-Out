@@ -15,6 +15,7 @@ namespace WhileYouWereOut.Rules
 
         const float SeesFor = 0.3f, ListensFor = 6; // seconds it takes to be sure, and that a noise is worth
         const float FarthestSeen = 24, SeenInBeam = 12, SeenInDark = 4, Indoors = 12, AtWork = 1.7f;
+        const float SeenInside = 10; // through a window, however bright it is in there (Issue 23)
 
         Patrols _patrols;
         int _lot;
@@ -43,6 +44,9 @@ namespace WhileYouWereOut.Rules
         float YawToStreet(float yaw) => yaw + Road.Lot(_lot).yaw;
 
         float LateBy(int officer) => _late.TryGetValue(officer, out float late) ? late : 0;
+
+        /// <summary>How long each officer was held up here, for the street to carry on from once it's over. (Issue 13)</summary>
+        public IReadOnlyDictionary<int, float> Lateness => _late;
 
         void RunPatrols(float dt)
         {
@@ -113,6 +117,7 @@ namespace WhileYouWereOut.Rules
             float reach = FarthestSeen;
             if ((MyFlags & RobberFlags.Light) == 0 && IsInShadow(feet))
                 reach = (!dark ? Indoors : officer.Kind == PatrolKind.OnFoot && ahead > 0.86f ? SeenInBeam : SeenInDark) * (low ? 0.5f : 1);
+            if (House.IsInside(feet)) reach = Math.Min(reach, SeenInside);
             if (far > reach * (1 - 0.35f * Rain)) return false;
             // Over the fence, the house next door is in the way.
             const float next = 2 * HouseLayout.Yard;

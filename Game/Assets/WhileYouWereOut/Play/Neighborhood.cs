@@ -146,6 +146,9 @@ namespace WhileYouWereOut.Play
 
         public StreetLife Life { get; private set; }
 
+        /// <summary>The other players out on the street, once there's a connection to hear them.</summary>
+        public Passersby Passersby { get; set; }
+
         /// <summary>Lots are numbered along the road, with even ones on the outside of the square. Without a plan, you're offline.</summary>
         public static Neighborhood Open(HouseLayout mine, OnlineHouse.StreetPlan plan = null)
         {
@@ -232,6 +235,39 @@ namespace WhileYouWereOut.Play
         /// Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.
         /// One too far off to see is only made ready, and goes up when somebody comes near.
         /// </summary>
+        // What a burglar left broken or standing open, still that way from the street once they've gone. (Issue 13)
+        readonly Dictionary<Lot, List<(Edge edge, EntityKind kind, EntityState state)>> _marks = new Dictionary<Lot, List<(Edge, EntityKind, EntityState)>>();
+
+        /// <summary>Remembers the windows and doors a break-in left changed. Null forgets them, when it's robbed again.</summary>
+        public void Mark(Lot lot, BreakIn job)
+        {
+            if (job == null)
+            {
+                _marks.Remove(lot);
+                return;
+            }
+            var marks = new List<(Edge, EntityKind, EntityState)>();
+            for (int i = 0; i < job.Windows.Count; i++)
+                if (job.StateOf(EntityKind.Window, i) != 0) marks.Add((job.Windows[i], EntityKind.Window, job.States[job.Id(EntityKind.Window, i)]));
+            for (int i = 0; i < job.Doors.Count; i++)
+                if (job.StateOf(EntityKind.Door, i) != 0) marks.Add((job.Doors[i], EntityKind.Door, job.States[job.Id(EntityKind.Door, i)]));
+            _marks[lot] = marks;
+        }
+
+        static bool Same(Edge a, Edge b) => a.X == b.X && a.Z == b.Z && a.Y == b.Y && a.AlongX == b.AlongX;
+
+        void LeaveMarks(Lot lot)
+        {
+            if (!_marks.TryGetValue(lot, out var marks)) return;
+            var job = lot.Job;
+            foreach (var (edge, kind, state) in marks)
+            {
+                var edges = kind == EntityKind.Window ? job.Windows : job.Doors;
+                int index = edges.FindIndex(e => Same(e, edge));
+                if (index >= 0) job.States[job.Id(kind, index)] = state;
+            }
+        }
+
         public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null)
         {
             if (lot.View) Destroy(lot.View.gameObject);
@@ -239,6 +275,7 @@ namespace WhileYouWereOut.Play
             if (_going == lot) StopGoing();
             lot.Watched = null;
             lot.Job = showing ?? new BreakIn(lot.House, living: living);
+            if (showing == null && !living) LeaveMarks(lot);
             (lot.Living, lot.Burglar) = (living, burglar);
             if (showing != null || MustStayUp(lot) || Away(lot, _eyes) < PutUpWithin) PutUp(lot);
         }
@@ -421,6 +458,9 @@ namespace WhileYouWereOut.Play
             var (along, left) = Road.From(p.x, p.z);
             return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.along) < 2.3f && Mathf.Abs(left - c.left) < 1);
         }
+
+        /// <summary>A patrol car or somebody else's van, which can drive into you as well as you into them. (Issues 15 and 22)</summary>
+        public bool HitsMoving(Vector3 p) => Life && Life.CarIsAt(p) || Passersby && Passersby.VanIsAt(p);
 
         /// <summary>True on the road, or this much over the curb, and not past either end.</summary>
         public bool IsRoad(Vector3 p, float over)

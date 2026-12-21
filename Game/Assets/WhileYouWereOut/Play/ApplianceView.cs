@@ -109,7 +109,12 @@ namespace WhileYouWereOut.Play
         void Refresh()
         {
             bool heard = _on && _near && Loop != null;
-            if (heard && !_sound) (_sound, _playing) = (Sounds.Loop(Loop, transform, Vector3.up * _size.y / 2), Loop);
+            if (heard && !_sound)
+            {
+                (_sound, _playing) = (Sounds.Loop(Loop, transform, Vector3.up * _size.y / 2), Loop);
+                // Music fills the room, and the stereo carries further than a boombox. (Issue 20)
+                if (_kind.IsRadio) (_sound.minDistance, _sound.maxDistance) = (2.5f, _kind.Noise >= 7 ? 16 : 12);
+            }
             if (_sound && _sound.isPlaying != heard)
             {
                 if (!heard) _sound.Stop();
