@@ -65,6 +65,7 @@ namespace WhileYouWereOut.Play
         Lived _living = new Lived();
         List<OnlineHouse.Taped> _tapes = new List<OnlineHouse.Taped>();
         GameObject _waitingEyes;
+        string _afterWaiting; // said once the waiting's over
         PhotoAlbum _album;
         PoliceCar _police;
         bool _cased, _wasCalled; // whether you know how long you've got, and whether the alarm's done counting
@@ -125,6 +126,7 @@ namespace WhileYouWereOut.Play
                     await _home.RefreshPurse();
                     if (_home.House == null) await _home.Load();
                     if (!this || !_waitingEyes) return;
+                    (_afterWaiting, _home.Lost) = (_home.Lost, null);
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
@@ -903,6 +905,8 @@ namespace WhileYouWereOut.Play
 
         void StopWaiting()
         {
+            if (_afterWaiting != null) Notify(_afterWaiting);
+            _afterWaiting = null;
             DestroyImmediate(_waitingEyes);
             _waitingEyes = null;
             _retry = null;
@@ -1061,7 +1065,10 @@ namespace WhileYouWereOut.Play
             View = null;
             Street.Center(null);
             lot.House = _outside;
+            var job = BreakIn;
             Street.Rebuild(lot);
+            // The police were called, and they don't stop coming because you've gone. (Issue 7)
+            if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
             GoWalking(gotAway ? lot : null);
             CountMoney();
         }

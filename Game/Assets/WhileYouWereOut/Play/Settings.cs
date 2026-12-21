@@ -88,7 +88,7 @@ namespace WhileYouWereOut.Play
         {
             try
             {
-                System.IO.File.WriteAllLines(File, Kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key} {k.Value}"));
+                AtomicFile.Write(File, string.Join("\n", Kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key} {k.Value}")) + "\n");
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
