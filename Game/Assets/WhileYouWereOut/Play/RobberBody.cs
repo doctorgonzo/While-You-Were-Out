@@ -516,7 +516,12 @@ namespace WhileYouWereOut.Play
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));
-            if (_torch && _light) _light.transform.position = _torch.transform.position + transform.forward * 0.45f;
+            if (_torch && _light)
+            {
+                // It's in the hand, which turns with the arm, so it's pointed where the light goes after the pose has moved it.
+                _torch.transform.rotation = _light.transform.rotation;
+                _light.transform.position = _torch.transform.position + transform.forward * 0.45f;
+            }
             else if (_headlamp && _light) _light.transform.position = _headlamp.position + _light.transform.forward * 0.17f;
         }
     }

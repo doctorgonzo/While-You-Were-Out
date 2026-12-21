@@ -33,8 +33,8 @@ def with_(P, **dirs_over):
 # arm poses (character faces -Y, its left is +X)
 HANDS_UP = {**arm_dirs("Left", norm(.55, 0, .85), norm(.1, -.1, 1)), **arm_dirs("Right", norm(-.55, 0, .85), norm(-.1, -.1, 1))}
 CUFFED = {**arm_dirs("Left", norm(.22, .3, -1), norm(-.75, .55, -.3)), **arm_dirs("Right", norm(-.22, .3, -1), norm(.75, .55, -.3))}
-FLASH = {**arm_dirs("Right", norm(-.25, -1, .05), norm(.05, -1, .08)), **arm_dirs("Left", norm(.15, -.5, -.85), norm(.1, -.3, -.9))}
-FLASH2 = {**arm_dirs("Right", norm(-.25, -1, .05), norm(.05, -1, .08)), **arm_dirs("Left", norm(.05, -1, -.1), norm(-.55, -.8, .05))}   # two-handed
+FLASH = {**arm_dirs("Right", norm(-.15, -.3, -.94), norm(-.05, -1, -.12)), **arm_dirs("Left", norm(.15, -.5, -.85), norm(.1, -.3, -.9))}   # elbow bent, light at the hip, pointed ahead
+FLASH2 = {**arm_dirs("Right", norm(-.2, -.6, -.75), norm(.2, -1, .5)), **arm_dirs("Left", norm(.2, -.6, -.75), norm(-.45, -1, .45))}   # two-handed, held up at the chest
 POINT = {**arm_dirs("Right", norm(-.1, -1, .1), norm(0, -1, .1)), **arm_dirs("Left", norm(.3, -.2, -1), norm(.15, -.1, -1))}
 RADIO = {**arm_dirs("Left", norm(.15, -.6, -.75), norm(-.55, -.4, .75)), **arm_dirs("Right", norm(-.25, .05, -1), norm(-.15, -.05, -1))}
 REACH = {**arm_dirs("Left", norm(.2, -1, -.6), norm(-.25, -1, -.15)), **arm_dirs("Right", norm(-.2, -1, -.6), norm(.25, -1, -.15))}
