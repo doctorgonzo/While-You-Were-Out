@@ -51,11 +51,16 @@ namespace WhileYouWereOut.Play
         static Font Heading => _heading ? _heading : _heading = Resources.Load<Font>("Fonts/" + _headingName);
 
         /// <summary>Sets up the style for some writing: bold is in the heading face.</summary>
+        const int SmallestText = 13;
+
         static void Dress(int size, bool bold)
         {
             _style ??= new GUIStyle { wordWrap = false, richText = false };
             var face = bold ? Heading : null;
-            (_style.font, _style.fontSize, _style.fontStyle) = (face, Mathf.RoundToInt(size * _text * (face ? 0.92f : 1)), bold && !face ? FontStyle.Bold : FontStyle.Normal);
+            // Smaller text in the settings shrinks the big words, but never takes anything below what can still be read.
+            float scaled = size * _text;
+            if (_text < 1) scaled = Mathf.Max(scaled, Mathf.Min(size, SmallestText));
+            (_style.font, _style.fontSize, _style.fontStyle) = (face, Mathf.RoundToInt(scaled * (face ? 0.92f : 1)), bold && !face ? FontStyle.Bold : FontStyle.Normal);
         }
 
         static readonly Dictionary<string, Texture2D> Icons = new Dictionary<string, Texture2D>();

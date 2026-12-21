@@ -498,7 +498,7 @@ namespace WhileYouWereOut.Play
             foreach (var m in _moments) Gui.Fill(new Rect(_bar.x + m.Time / length * _bar.width - 1, _bar.y - 8, 3, 6), Gui.Bad);
             Gui.Fill(new Rect(_bar.x + _time / length * _bar.width - 1.5f, _bar.y - 4, 3, 28), Color.white);
             Gui.Text(new Rect(_bar.x, 654, 700, 24),
-                Keys.OnPad ? $"LB RB camera   {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.GoodPart)} good part    {Keys.Name(Act.Fast)} fast    {Keys.Name(Act.Slow)} slow"
+                Keys.OnPad ? $"{CameraKeys} camera    {Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.GoodPart)} good part    {Keys.Name(Act.Fast)} fast    {Keys.Name(Act.Slow)} slow"
                 : $"{Keys.Name(Act.Play)} play    {Keys.Name(Act.SkipBack)} and {Keys.Name(Act.SkipAhead)} skip    {Keys.Name(Act.GoodPart)} good part    {Keys.Name(Act.Fast)} fast    {Keys.Name(Act.Slow)} slow", 15, Gui.Dim);
             DrawRecording();
 
@@ -543,12 +543,15 @@ namespace WhileYouWereOut.Play
             if (!_cameHome && !Saving) Gui.Button(NextAt(1), "Build", 18);
         }
 
+        /// <summary>The keys that switch from one camera to another: the shoulders, or the number keys for as many as there are.</summary>
+        string CameraKeys => Keys.OnPad ? "LB RB" : _tapes.Count <= 1 ? "1" : $"1-{Mathf.Min(_tapes.Count, 9)}";
+
         /// <summary>The right-hand side, and the light that says it's really happening.</summary>
         void DrawLive(Tape tape)
         {
             if (!_over && Time.unscaledTime % 1 < 0.6f) Gui.Fill(new Rect(Picture.x + 16, 586, 12, 12), Gui.Bad);
             Gui.Text(new Rect(Picture.x + 36, 578, 300, 28), _over ? "It's over" : "LIVE", 18, _over ? Gui.Dim : Gui.Bad, TextAnchor.MiddleLeft, true);
-            Gui.Text(new Rect(Picture.x, 654, 700, 24), Keys.OnPad ? "LB RB camera" : "Number keys camera", 15, Gui.Dim);
+            Gui.Text(new Rect(Picture.x, 654, 700, 24), CameraKeys + "  Switch camera", 15, Gui.Dim);
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "Your cameras", 26, Gui.Ink, bold: true);

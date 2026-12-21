@@ -109,7 +109,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_sorry, _sorryUntil) = (e is Online.Refused ? e.Message : "Can't reach the server.", Time.unscaledTime + 3);
+                (_sorry, _sorryUntil) = (Online.Explain(e), Time.unscaledTime + 3);
             }
             finally
             {
@@ -155,7 +155,7 @@ namespace WhileYouWereOut.Play
             }
             if (_sorry != null && Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 610, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             int rest = Mathf.CeilToInt(_dryUntil - Time.unscaledTime);
-            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : Keys.Name(Act.Drone) + "  Sprinklers";
+            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : Keys.Name(Act.Drone) + "  Turn on the sprinklers";
             Gui.Text(new Rect(0, 672, w, 26), (IsPeephole || _who.CoveringName(_opening) is not string hung ? "" : $"{Keys.Name(Act.Other)}  {(_who.IsCovered(_opening) ? "Open" : "Shut")} the {hung}      ") + (_home == null ? "" : water + "      ") + Keys.Name(Act.Use) + "  Step back", 17, Gui.Ink, TextAnchor.MiddleCenter, true);
         }
     }

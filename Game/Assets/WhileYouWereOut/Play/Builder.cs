@@ -430,8 +430,8 @@ namespace WhileYouWereOut.Play
                 WireTool(),
                 GearTool("Switch", "Passes it on for as long as it's on. Anybody can flip it", GearKind.Switch),
                 GearTool("Timer", "Waits, then passes it on    R how long", GearKind.Timer),
-                GearTool("Both", "Passes it on only while everything wired to it is going off", GearKind.Both),
-                GearTool("Not", "On until something wired to it goes off", GearKind.Not),
+                GearTool("Only if all", "Passes it on only while everything wired to it is going off", GearKind.Both),
+                GearTool("Opposite", "On until something wired to it goes off, then off", GearKind.Not),
                 GearTool("Blackout", "Puts out every light in the house", GearKind.Blackout),
                 GearTool("Breaker box", "Anything electric needs one, and stops if somebody finds it. A house has one", GearKind.Breaker),
                 GearTool("Decoy breaker box", "Looks and sounds like the real one. Does nothing at all", GearKind.Decoy),
@@ -1663,8 +1663,8 @@ namespace WhileYouWereOut.Play
                     GearKind.Sensor => "the motion sensor",
                     GearKind.Switch => "the switch",
                     GearKind.Timer => "the timer",
-                    GearKind.Both => "a Both box",
-                    GearKind.Not => "a Not box",
+                    GearKind.Both => "an Only-if-all box",
+                    GearKind.Not => "an Opposite box",
                     GearKind.Blackout => "the blackout",
                     _ => "the breaker box",
                 };
@@ -1976,6 +1976,7 @@ namespace WhileYouWereOut.Play
 
             string name = _aiming != null ? "Camera" : _tool.Label ?? _tool.Name;
             string says = _aiming != null ? "Now click what it should watch" : string.Join(". ", tip.Split(new[] { "    " }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s != "R turn" && s != "R how long"));
+            if (Keys.OnPad) says = says.Replace("Click", Keys.PadName(GamepadButton.South)).Replace("click", Keys.PadName(GamepadButton.South)); // the button that does it
             var words = new Rect(frame.xMax + 12, bar.y + 8, right - frame.xMax - 16, bar.height - 14);
             Gui.Plain(new Rect(words.x, words.y, words.width, 22), name, 16, Gui.Palette.Ink, TextAnchor.MiddleLeft, true);
             Gui.Plain(new Rect(words.x, words.y + 24, words.width, words.height - 24), says, 13, Gui.Palette.Dim, TextAnchor.UpperLeft, false, true);

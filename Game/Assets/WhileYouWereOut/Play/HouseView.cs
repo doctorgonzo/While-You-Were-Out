@@ -2108,7 +2108,10 @@ namespace WhileYouWereOut.Play
                     bool loaded = state.State == LootState.InVan;
                     if (loaded) visible = Load(id, item.Body);
                     else _load.Remove(id);
-                    if (item.Body.gameObject.activeSelf != visible) item.Body.gameObject.SetActive(visible);
+                    if (visible && _pocketing.Remove(item.Body, out var was)) item.Body.localScale = was.scale; // dropped again on the way
+                    if (!visible && state.State == LootState.Pocketed && PocketsTo && item.Body.gameObject.activeSelf && !_pocketing.ContainsKey(item.Body))
+                        _pocketing[item.Body] = (0, item.Body.position, item.Body.localScale); // it goes to the hand first, then out of sight
+                    else if (item.Body.gameObject.activeSelf != visible && !_pocketing.ContainsKey(item.Body)) item.Body.gameObject.SetActive(visible);
                     foreach (var c in item.Colliders) c.enabled = state.State == LootState.Loose;
                     if (item.Appliance > 0) ShowAppliance(_items[item.Appliance]);
                     if (!visible || loaded) break;
@@ -2323,8 +2326,41 @@ namespace WhileYouWereOut.Play
             if (_cashLeft <= 0 && _vaultCash) _vaultCash.SetActive(false);
         }
 
+        /// <summary>Whose hand something goes to when it's pocketed. Without one, it's just gone.</summary>
+        public Transform PocketsTo;
+
+        const float PocketTime = 0.15f;
+        readonly Dictionary<Transform, (float t, Vector3 from, Vector3 scale)> _pocketing = new Dictionary<Transform, (float, Vector3, Vector3)>();
+        readonly List<Transform> _pocketed = new List<Transform>();
+
+        void Pocket(float dt)
+        {
+            _pocketed.Clear();
+            foreach (var body in _pocketing.Keys) _pocketed.Add(body);
+            foreach (var body in _pocketed)
+            {
+                var (t, from, scale) = _pocketing[body];
+                t += dt / PocketTime;
+                if (!body || !PocketsTo || t >= 1)
+                {
+                    _pocketing.Remove(body);
+                    if (!body) continue;
+                    body.localScale = scale;
+                    body.gameObject.SetActive(false);
+                    continue;
+                }
+                _pocketing[body] = (t, from, scale);
+                // Low and in front of the eyes, where a hand would take it.
+                var hand = PocketsTo.position + PocketsTo.forward * 0.35f - PocketsTo.up * 0.25f;
+                float k = t * t;
+                body.position = Vector3.Lerp(from, hand, k);
+                body.localScale = scale * Mathf.Lerp(1, 0.6f, k);
+            }
+        }
+
         void Update()
         {
+            if (_pocketing.Count > 0) Pocket(Time.deltaTime);
             if (VaultIsOpen) TakeCash(Time.deltaTime);
             foreach (var item in _items)
                 if (item.Info.Kind == EntityKind.Hanging && item.Since >= 0)

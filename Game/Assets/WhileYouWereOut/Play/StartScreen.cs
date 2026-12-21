@@ -461,7 +461,7 @@ namespace WhileYouWereOut.Play
             float y = 628;
             if (_hello.watched)
             {
-                Gui.Text(new Rect(0, y, w, 22), "Whoever runs this server can see into every house on it.", 15, Gui.Bad, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(0, y, w, 22), "Whoever runs this server can see into every house on it.", 15, Gui.Palette.Gold, TextAnchor.MiddleCenter, true);
                 y += 20;
             }
             if (_hello.HasOwnRules)
