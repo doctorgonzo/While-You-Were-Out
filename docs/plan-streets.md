@@ -35,8 +35,10 @@ up a step a frame, nearest first. In the editor:
 - 500 lots open in 3.5 seconds with 31 houses up, where putting up all of them would have taken about 40.
 - Driving the whole length of 500 lots, there was never a house missing within 60 m, and never more than 37 up at once.
 - Putting a house up takes about 66 ms, mostly its floor tiles, which are each a piece of their own. Spread over frames, about one frame in
-  80 still takes over 33 ms while new houses are going up, and the worst took 109 ms. Building floors and walls as whole pieces would fix
-  that, and is worth doing before the second square.
+  80 still takes over 33 ms while new houses are going up, and the worst took 109 ms.
+- Floors and ceilings on finished houses are now laid as whole pieces (`Slabs.cs`): one mesh for each material, one box for each rectangle.
+  Walls stay a piece each, so a saw still cuts just one. All 48 of the ready-made houses draw the same triangles and stand the same at
+  every point, compared both ways. A house goes up in 55 ms where it took 89, and driving all 500 lots, one frame in 245 goes over 33 ms.
 
 Not built: `/street` still sends every house. It's gzipped, and at 500 players it's about 2.5 MB before that, so it can wait until there
 are people to measure.

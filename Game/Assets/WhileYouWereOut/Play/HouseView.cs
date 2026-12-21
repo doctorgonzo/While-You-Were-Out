@@ -578,9 +578,21 @@ namespace WhileYouWereOut.Play
             box.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        /// <summary>Puts up houses a piece and a box for every floor tile, the way a house being built is. Only for comparing the two.</summary>
+        public static bool TileByTile;
+
         void BuildFloors()
         {
-            foreach (var tile in _house.Floors.Where(t => Shown(t.Y) && !_house.Trapdoors.Contains(t)))
+            if (!Building && !TileByTile && Model("floor_plain") is { } plain)
+            {
+                // The same as below, laid all at once.
+                var tiles = _house.Floors.Where(t => !_house.Trapdoors.Contains(t)).ToList();
+                Slabs.Solid(transform, "Floor", tiles, Slab);
+                bool electric = Model("floor_electric");
+                Slabs.Lay(transform, "Floor", plain, tiles.Where(t => !electric || !_house.ElectricFloors.Contains(t))
+                    .Select(t => (t.Center.ToUnity(), (t.X + t.Z) % 2 == 0 ? FloorColor : FloorColor * 1.12f)));
+            }
+            else foreach (var tile in _house.Floors.Where(t => Shown(t.Y) && !_house.Trapdoors.Contains(t)))
             {
                 var c = tile.Center.ToUnity();
                 bool dark = (tile.X + tile.Z) % 2 == 0; // makes the grid visible
@@ -619,10 +631,17 @@ namespace WhileYouWereOut.Play
                 {
                     if (floors.Contains(tile.Above) || _house.Rooms.Contains(tile.Above)) continue;
                     open.Add(tile);
+                    if (!TileByTile && Model("roof_flat")) continue; // laid all at once, below
                     var top = tile.Above.Center.ToUnity();
                     var box = Look.Box("Ceiling", transform, top + Vector3.down * Slab / 2, new Vector3(1, Slab, 1), CeilingColor);
                     // A hair above the wall tops, or the two flicker.
                     Dress(box, Model("roof_flat"), transform, top + Vector3.up * 0.003f, CeilingColor);
+                }
+                if (!TileByTile && Model("roof_flat") is { } flat)
+                {
+                    Slabs.Solid(transform, "Ceiling", open.Select(t => t.Above), Slab);
+                    // A hair above the wall tops, or the two flicker.
+                    Slabs.Lay(transform, "Ceiling", flat, open.Select(t => (t.Above.Center.ToUnity() + Vector3.up * 0.003f, CeilingColor)));
                 }
                 if (!_house.FlatRoof) Roofs.Build(transform, open, _house.Rooms);
             }
