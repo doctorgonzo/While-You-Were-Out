@@ -3,6 +3,14 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.17: The clipboard
+
+- In a uniform, you've got a work order: the stove for the gas company, the fridge for the electric, the TV for the cable. The owner gets told
+  what it says.
+- If they watch you hang around anywhere else, they start to wonder, and quicker in a bedroom. Let them wonder too long and your cover's blown.
+  Get back to the job, or out of their sight, and they forget about it.
+- Hold up your clipboard and they think you're working. You can't pick anything up or run while you've got it up.
+
 ## 0.7.16: More streets
 
 - Once every lot in the neighborhood is taken, the road carries on out of it, past the woods, and around a new square just like it. You can
