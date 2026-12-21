@@ -401,6 +401,14 @@ namespace WhileYouWereOut.Play
                 if (lot.House.Business is not { } shop || lot == _centered || lot.Watched != null) continue;
                 lot.View.OtherSkin = shop.ClerkOn(i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach ? BreakIn.ClerkAt(shop, hour) : null;
+                if (clerk is { } at)
+                {
+                    // The shift is on the shop's own lot, but people are put where they are in the world, and the shop is somewhere down the street.
+                    var view = lot.View.transform;
+                    at.Position = view.TransformPoint(at.Position.ToUnity()).ToRules();
+                    at.Yaw += view.eulerAngles.y;
+                    clerk = at;
+                }
                 lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }
         }
