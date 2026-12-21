@@ -118,6 +118,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How wide the view is on foot, in degrees up and down.</summary>
         public static float FieldOfView => Number("view", 70, 60, 100);
 
+        /// <summary>How much the view shakes when you're hit. 0 turns it off.</summary>
+        public static float Shake => Number("shake", 1, 0, 1);
+
         // Picture
         public static bool Windowed => Get("window") == "yes";
         public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 2));

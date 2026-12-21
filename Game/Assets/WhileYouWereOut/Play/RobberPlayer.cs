@@ -221,12 +221,15 @@ namespace WhileYouWereOut.Play
                     bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, _breakIn.Other.Position.ToUnity()) < 2.2f;
                     Sounds.Play(shoved ? "shove" : "can_hit", Eyes.transform.position);
                     Sounds.Play("body_fall", transform.position);
+                    Jolt.Shake(0.12f);
+                    Jolt.Flash(new Color(0.75f, 0.05f, 0.03f, 0.35f));
                 }
             }
             _down = _breakIn.IsDown;
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
             if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
-            _roll = Mathf.MoveTowards(_roll, _down ? 70 : 0, (_down ? 420 : 110) * dt);
+            // Over quickly and slowing as it lands; back up slowly and steadily.
+            _roll = _down ? Mathf.Lerp(_roll, 70, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_roll, 0, 110 * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
             {
                 _nextCough = Time.time + Mathf.Lerp(0.9f, 2.4f, _breakIn.Breath);
@@ -249,7 +252,7 @@ namespace WhileYouWereOut.Play
             float eye = _down ? 0.3f : _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
             float room = _climb >= 0 ? eye : _motor.EyeRoom;
             _eye = room < _eye ? Mathf.MoveTowards(_eye, room, 9 * dt) : Mathf.MoveTowards(_eye, Mathf.Min(eye, room), 5 * dt);
-            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * _eye, Quaternion.Euler(Pitch, 0, _roll));
+            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * _eye + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll));
             transform.rotation = Quaternion.Euler(0, Yaw, 0);
 
             var flags = RobberFlags.None;
