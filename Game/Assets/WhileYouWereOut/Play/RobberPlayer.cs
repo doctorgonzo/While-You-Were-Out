@@ -410,7 +410,8 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
-                        Prompt = $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
+                        Prompt = loot.InVault && _breakIn.House.VaultEmpty ? "Hold to open the vault"
+                            : $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
                         hold = loot.HoldSeconds;
                         turning = loot.InVault;
                         use = () =>

@@ -428,6 +428,21 @@ public sealed class RulesTests
     }
 
     [Test]
+    public void AVaultShowsAStackForEveryThousandUpToTwenty() // issue 31
+    {
+        Assert.That(HouseLayout.StacksFor(0), Is.EqualTo(0));
+        Assert.That(HouseLayout.StacksFor(-50), Is.EqualTo(0));
+        Assert.That(HouseLayout.StacksFor(1), Is.EqualTo(1));
+        Assert.That(HouseLayout.StacksFor(1000), Is.EqualTo(1));
+        Assert.That(HouseLayout.StacksFor(1001), Is.EqualTo(2));
+        Assert.That(HouseLayout.StacksFor(5_000_000), Is.EqualTo(20));
+        var broke = new HouseLayout { VaultCash = 0 };
+        Assert.That(broke.VaultEmpty, Is.True);
+        broke.VaultShown = 3; // online, what the server says wins
+        Assert.That(broke.VaultStacks, Is.EqualTo(3));
+    }
+
+    [Test]
     public void ShopsSellTheirOwnToolsForLessThanThePhone()
     {
         var hardware = Toolbelt.SoldAt(Business.Find("hardware", true)).ToList();

@@ -471,7 +471,8 @@ namespace WhileYouWereOut.Play
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob" + (undercover ? "?undercover=true" : walkIn ? "?walkin=true" : "")));
             var house = HouseFile.Read(job.house);
-            house.VaultCash = 0; // the server says once it's been opened
+            house.VaultCash = 0; // how much there is isn't known till it's taken
+            house.VaultShown = job.vaultStacks; // from a server that doesn't say, a full one as before
             house.Settle();
             house.FillSafes(Catalog.UnknownSlot);
             if (walkIn && house.Business?.IsOpenAt(job.hour) == true) house.WalkIn(); // as the server did
@@ -660,7 +661,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
         [Serializable] sealed class HomeText { public string company; public bool burglar; public long robbed; public int outside; }
-        [Serializable] sealed class JobText { public string id, house, tools, resident, company; public float hour; public int cased, perSide; public int[] yours; public bool disarmed, insured; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident, company; public float hour; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }

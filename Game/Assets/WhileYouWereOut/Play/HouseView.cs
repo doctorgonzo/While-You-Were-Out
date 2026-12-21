@@ -2384,14 +2384,15 @@ namespace WhileYouWereOut.Play
         /// <summary>How long the cash can be seen once the vault starts to open.</summary>
         public const float CashTime = 1.1f;
 
-        /// <summary>Twenty stacks, which is what's in there: some on the floor of the vault and some on its shelf.</summary>
+        /// <summary>As many stacks as there's money for, up to twenty: the floor of the vault first, then its shelf.</summary>
         void FillVault(Transform vault)
         {
             var stack = Model("cash_stack");
-            if (!stack) return;
+            int stacks = _house.VaultStacks;
+            if (!stack || stacks == 0) return;
             _vaultCash = new GameObject("Cash");
             _vaultCash.transform.SetParent(vault, false);
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < stacks; i++)
             {
                 bool onShelf = i >= 12;
                 int n = onShelf ? i - 12 : i, across = onShelf ? 4 : 3, row = n / across;

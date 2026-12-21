@@ -275,6 +275,18 @@ namespace WhileYouWereOut.Rules
         public const int MostPapers = 200;
         public Business Business; // null for a house
         public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
+
+        /// <summary>Online, where the burglar doesn't know how much is in there, how many stacks the server says to draw. Otherwise it goes by VaultCash. (Issue 31)</summary>
+        public int? VaultShown;
+
+        public const int MostStacks = 20, PerStack = 1000;
+
+        /// <summary>A stack for every thousand or part of one, up to a vault full of them.</summary>
+        public static int StacksFor(int cash) => cash <= 0 ? 0 : Math.Min(MostStacks, (cash + PerStack - 1) / PerStack);
+
+        public int VaultStacks => VaultShown ?? StacksFor(VaultCash);
+
+        public bool VaultEmpty => VaultStacks == 0;
         public bool FrontOpen; // somebody's left the front door standing open
         public bool HasAlarmPanel;
 
