@@ -981,7 +981,7 @@ namespace WhileYouWereOut.Play
                 _askingToRob = true;
                 try
                 {
-                    var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot);
+                    var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot, walker.WalkingIn);
                     if (!this || !walker || Walker != walker) return;
                     id = job.id;
                     lot.House = job.house;
@@ -1008,7 +1008,15 @@ namespace WhileYouWereOut.Play
                     _askingToRob = false;
                 }
             }
-            else _perSide = Street.Life.Patrols.PerSide;
+            else
+            {
+                _perSide = Street.Life.Patrols.PerSide;
+                if (walker.WalkingIn && lot.House.Business?.IsOpenAt(Hour) == true)
+                {
+                    lot.House.WalkIn();
+                    Street.Rebuild(lot);
+                }
+            }
             if (id == null) lot.Job.PoliceTake = Police.Response(Street.NumberOf(lot), Random.value) + bought;
             BeginRobbery(lot, id);
         }
@@ -1109,6 +1117,7 @@ namespace WhileYouWereOut.Play
             View = null;
             Street.Center(null);
             lot.House = _outside;
+            _outside.Start = HouseLayout.Curb; // in case they walked in
             var job = BreakIn;
             Street.Rebuild(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
@@ -1132,7 +1141,7 @@ namespace WhileYouWereOut.Play
             Street.Look(eyes.transform.position, dark);
             Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
             if (Passersby) Passersby.Dark = dark;
-            if (Walker) Walker.Dark = dark;
+            if (Walker) (Walker.Dark, Walker.Hour) = (dark, hour);
             else if (Player) Player.Dark = dark;
         }
 

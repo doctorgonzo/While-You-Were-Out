@@ -467,13 +467,14 @@ namespace WhileYouWereOut.Play
         public bool RobbedNewcomer { get; private set; }
 
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
-        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company)> Rob(int lot, bool undercover = false)
+        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company)> Rob(int lot, bool undercover = false, bool walkIn = false)
         {
-            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob" + (undercover ? "?undercover=true" : "")));
+            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob" + (undercover ? "?undercover=true" : walkIn ? "?walkin=true" : "")));
             var house = HouseFile.Read(job.house);
             house.VaultCash = 0; // the server says once it's been opened
             house.Settle();
             house.FillSafes(Catalog.UnknownSlot);
+            if (walkIn && house.Business?.IsOpenAt(job.hour) == true) house.WalkIn(); // as the server did
             Claim(house, job.yours);
             RobbedNewcomer = job.insured;
             return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company);

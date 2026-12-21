@@ -177,7 +177,7 @@ public sealed partial class Robberies : BackgroundService
         return Results.Ok(new { paid = _money.PayOwnHospital(who.Id, Terminal.Name(who)) });
     }
 
-    IResult Rob(HttpRequest request, int lot, bool undercover = false)
+    IResult Rob(HttpRequest request, int lot, bool undercover = false, bool walkin = false)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         // Only along the street. Past its end there are only houses nobody would ever drive to.
@@ -209,7 +209,7 @@ public sealed partial class Robberies : BackgroundService
                 string until = shut.Left == 0 ? "until tomorrow" : $"{(shut.Left + 59) / 60} min";
                 return No(shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.");
             }
-            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout);
+            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout, walkIn: walkin);
         }
     }
 
@@ -222,13 +222,15 @@ public sealed partial class Robberies : BackgroundService
         return Begin(who, null, row.Lot, text, true, shop: row.Shop);
     }
 
-    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null, bool walkIn = false)
     {
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
         var layout = HouseFile.Read(house);
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
+        // In the front door of a shop that's open, like anybody else. (Issue 17)
+        if (walkIn && !proving && !undercover && layout.Business?.IsOpenAt(hour) == true) layout.WalkIn();
         disarmed = undercover || disarmed && layout.HasAlarmPanel;
         string? company = undercover ? Outfits.Companies[Random.Shared.Next(Outfits.Companies.Length)] : null;
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);

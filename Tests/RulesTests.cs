@@ -323,4 +323,21 @@ public sealed class RulesTests
         Assert.That(job.Over, Is.False);
         Assert.That(job.Cops.Any(c => c.State == (int)CopMode.Cuffing), "they've got their hands on them, though");
     }
+
+    [Test]
+    public void YouCanWalkInTheFrontOfAnyShopThatsOpen()
+    {
+        foreach (var shop in Business.TheBanks)
+        {
+            var house = shop.Layout();
+            house.WalkIn();
+            Assert.That(house.TryGetFrontDoor(out var door, out _), shop.Id);
+            Assert.That(house.IsInside(house.Start), Is.False, shop.Id + ": on the doorstep, not in the shop");
+            Assert.That(new Vector3(house.Start.X - door.Center.X, 0, house.Start.Z - door.Center.Z).Length(), Is.LessThan(1.2f), shop.Id);
+            var job = new BreakIn(house) { StartHour = shop.Opens + 1, PoliceTake = 300 };
+            job.StartShift();
+            job.MoveRobber(house.Start, 0, 0, 0, 0.05f);
+            Assert.That(job.TryUseDoor(job.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor)), shop.Id + ": the door opens from there");
+        }
+    }
 }

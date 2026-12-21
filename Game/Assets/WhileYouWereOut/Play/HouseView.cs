@@ -2388,6 +2388,8 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            // Steps builds the things in the house a few a frame, and until the last one's there, there's nothing here to run.
+            if (_items.Length > 0 && _items[^1] == null) return;
             if (_pocketing.Count > 0) Pocket(Time.deltaTime);
             if (VaultIsOpen) TakeCash(Time.deltaTime);
             foreach (var item in _items)

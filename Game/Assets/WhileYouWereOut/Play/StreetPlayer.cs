@@ -44,6 +44,12 @@ namespace WhileYouWereOut.Play
         public string OtherPrompt { get; private set; }
         public bool Dark { get; set; } = true;
 
+        /// <summary>The hour on the town clock, for whether a shop's open.</summary>
+        public float Hour { get; set; } = 12;
+
+        /// <summary>They went in a shop's front door on foot, rather than pulling up to rob it.</summary>
+        public bool WalkingIn { get; private set; }
+
         /// <summary>Your money and storage, or null offline, where there's no storage unit.</summary>
         public OnlineHouse Home { get; set; }
 
@@ -642,6 +648,18 @@ namespace WhileYouWereOut.Play
                 Prompt = hasDoor ? "Go in" : "Build your shop";
                 if (input.Use) Wants = Wish.Shop;
             }
+            else if (Nearby.House.Business is { } shop && hasDoor && atDoor && !Nearby.IsMine && Nearby.CanRob)
+            {
+                // Anybody can walk into a shop that's open. (Issue 17)
+                if (!shop.IsOpenAt(Hour))
+                {
+                    (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
+                    return;
+                }
+                Prompt = "Go in";
+                if (!input.Use) return;
+                (Target, WalkingIn, Wants) = (Nearby, true, Wish.Rob);
+            }
         }
 
         // Your storage unit
@@ -797,8 +815,7 @@ namespace WhileYouWereOut.Play
             OtherPrompt = Knocking != null ? "Knock, in uniform" : "Rob " + (Nearby.House.Business?.Name ?? Nearby.Address);
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
-            Target = Nearby;
-            Wants = Wish.Rob;
+            (Target, WalkingIn, Wants) = (Nearby, false, Wish.Rob);
         }
 
         const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f;

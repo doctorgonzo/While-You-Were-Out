@@ -230,7 +230,21 @@ namespace WhileYouWereOut.Rules
         public Vector3 AlarmPanel;
         public float AlarmPanelYaw;
 
-        public Vector3 Van = new Vector3(4f, 0, -5.5f), Start = new Vector3(7f, 0, -4.5f);
+        public Vector3 Van = new Vector3(4f, 0, -5.5f), Start = Curb;
+
+        /// <summary>Where a job usually starts: out of the van.</summary>
+        public static readonly Vector3 Curb = new Vector3(7f, 0, -4.5f);
+
+        /// <summary>
+        /// Somebody who walks into a shop that's open starts on its doorstep, the way a customer would, not by the van. The server
+        /// and the burglar's game both do this, so they agree on where the job starts.
+        /// </summary>
+        public void WalkIn()
+        {
+            if (Business == null || !TryGetFrontDoor(out var door, out var outward)) return;
+            var at = door.Center + outward * 0.9f;
+            Start = new Vector3(at.X, 0, at.Z);
+        }
 
         /// <summary>The owner has made it to everything and back out, and nothing has changed since.</summary>
         public bool Proved;
