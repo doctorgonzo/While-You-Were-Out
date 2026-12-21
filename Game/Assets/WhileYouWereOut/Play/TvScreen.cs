@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Play
     [NoAutoStaticsCleanup] // every picture is made again if it's gone
     public sealed class TvScreen : MonoBehaviour
     {
-        const int Across = 4, Frames = Across * Across, Wide = 64, High = 48, HomeMade = 4, News = 100, Nothing = 101, Game = 102;
+        const int Across = 4, Frames = Across * Across, Wide = 64, High = 48, HomeMade = 4, News = 100, Nothing = 101, Game = 102, Music = 103;
         const float PerSecond = 6, Brightness = 1.4f;
 
         static readonly Dictionary<int, Material> Shows = new Dictionary<int, Material>();
@@ -61,8 +61,12 @@ namespace WhileYouWereOut.Play
         }
         static int ShowCount => Sheets.Count is int n and > 0 ? n : HomeMade;
 
-        /// <summary>The shows, the news, and your cameras.</summary>
-        public static int ChannelCount => Mathf.Min(ShowCount + 2, Rules.Appliance.Channels);
+        /// <summary>The shows, the news, your cameras and the music channel. Music came last, so a TV left on the news or the cameras still is.</summary>
+        public static int ChannelCount => Mathf.Min(ShowCount + 3, Rules.Appliance.Channels);
+
+        static int NewsChannel => ChannelCount - 3;
+        static int CamerasChannel => ChannelCount - 2;
+        static int MusicChannel => ChannelCount - 1;
 
         /// <summary>What it's turned to. The server only knows the number.</summary>
         public int Channel
@@ -74,7 +78,10 @@ namespace WhileYouWereOut.Play
         /// <summary>It's an arcade machine, so it only ever plays the one thing, by itself.</summary>
         public bool IsGame { get; set; }
 
-        public bool IsOnCameras => !IsGame && _show == ChannelCount - 1;
+        public bool IsOnCameras => !IsGame && _show == CamerasChannel;
+
+        /// <summary>On the channel that only plays music.</summary>
+        public bool IsOnMusic => !IsGame && _show == MusicChannel;
 
         /// <summary>Turned to the cameras, and there aren't any.</summary>
         public bool IsStatic => On && IsOnCameras && !Feed;
@@ -104,7 +111,7 @@ namespace WhileYouWereOut.Play
         {
             if (IsOnCameras && Feed) return Live();
             var sheets = Sheets;
-            int show = IsGame ? Game : IsOnCameras ? Nothing : _show == ChannelCount - 2 ? News : _show, frame = (int)(Time.time * PerSecond);
+            int show = IsGame ? Game : IsOnCameras ? Nothing : IsOnMusic ? Music : _show == NewsChannel ? News : _show, frame = (int)(Time.time * PerSecond);
             if (show == News && NewsReel.Length > 0)
             {
                 float at = Time.time % (AnchorTime + NewsReel.Length + Pause) - AnchorTime;
@@ -162,6 +169,7 @@ namespace WhileYouWereOut.Play
             else if (show == 1) CookOff(frame);
             else if (show == 2) Shopping(frame);
             else if (show == News) ReadNews(frame);
+            else if (show == Music) PlayMusic(frame);
             else if (show == 3)
             {
                 // Two paddles and a ball, which nobody is playing.
@@ -181,6 +189,20 @@ namespace WhileYouWereOut.Play
             _fat = 1;
             picture.SetPixels32(Pixels);
             picture.Apply();
+        }
+
+        /// <summary>The music channel: bars that jump to the beat, and its name. The videos come later.</summary>
+        static void PlayMusic(int frame)
+        {
+            var random = new System.Random(frame / 2);
+            for (int y = 0; y < High; y++)
+                Fill(0, y, Wide, 1, Color32.Lerp(new Color32(40, 10, 70, 255), new Color32(10, 60, 90, 255), y / (float)High));
+            for (int bar = 0; bar < 8; bar++)
+            {
+                int tall = 3 + random.Next(High / 2);
+                Fill(bar * 8 + 1, 0, 6, tall, Color32.Lerp(new Color32(247, 179, 198, 255), new Color32(127, 214, 164, 255), tall / (float)(High / 2)));
+            }
+            SayMiddle("MUSIC", High - 13, new Color32(242, 196, 109, 255), 2);
         }
 
         static int WidthOf(char c) => StreetSign.Letters.TryGetValue(c, out var shape) ? shape[0].Length : 2;

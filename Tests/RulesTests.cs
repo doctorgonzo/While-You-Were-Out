@@ -244,4 +244,27 @@ public sealed class RulesTests
         string stack = "WhileYouWereOut.Play.Builder.Update () (at <0f3a2b>:0)\n0x00007FFB5C2D1234 (UnityPlayer) UnityMain";
         Assert.That(Scrub.Clean(stack), Is.EqualTo(stack), "and leaves the useful part alone");
     }
+
+    [Test]
+    public void ARadioPlaysOneOfItsStationsAndOldTapesKeepTheirNumbers()
+    {
+        var house = OneRoom();
+        var at = house.Start + new Vector3(0, 0, 1);
+        Catalog.Find("boombox").Place(house, at, 0);
+        house.Settle();
+        var job = new BreakIn(house, living: true);
+        job.States[0].Position = at;
+        int radio = job.Appliances.FindIndex(a => a.Id == "boombox");
+        Assert.That(radio, Is.EqualTo(job.Appliances.Count - 1), "radios come last");
+        Assert.That(job.TryUse(radio), Is.True, "turns on");
+        for (int station = 0; station < Appliance.Stations; station++) Assert.That(job.TryChangeChannel(radio, station), Is.True, $"station {station}");
+        Assert.That(job.TryChangeChannel(radio, Appliance.Stations), Is.False, "there's no fifth station");
+        Assert.That(Appliance.Of("boombox").CanBe(Appliance.OnChannel(Appliance.Stations - 1)), Is.True);
+        Assert.That(Appliance.Of("boombox").CanBe(Appliance.OnChannel(Appliance.Stations)), Is.False);
+        Assert.That(Appliance.Of("stereo_system").IsRadio && Appliance.Of("stereo_system").Electric, Is.True);
+        // On a tape from before, the boombox was only loot. Everything up to the dog's treat has the number it had then.
+        int radios = job.Entities.Count(e => e.Kind == EntityKind.Appliance && job.KindOf(e.Index).IsRadio);
+        Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - 1), "the radios come after everything that was on the old tapes");
+        Assert.That(job.Id(EntityKind.Appliance, radio), Is.GreaterThan(job.TreatId));
+    }
 }

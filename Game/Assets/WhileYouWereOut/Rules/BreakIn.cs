@@ -188,12 +188,13 @@ namespace WhileYouWereOut.Rules
             OtherId = infos.Count;
             Add(EntityKind.Other, 0, Gone.Position);
             states[OtherId] = Gone;
-            AddAppliances(Add); // after everything there was on the first tapes
+            AddAppliances(Add, false); // after everything there was on the first tapes
             DogId = infos.Count;
             Add(EntityKind.Dog, 0, Gone.Position);
             TreatId = infos.Count;
             Add(EntityKind.Treat, 0, NoTreat.Position);
             (states[DogId], states[TreatId]) = (Gone, NoTreat);
+            AddAppliances(Add, true);
 
             Entities = infos.ToArray();
             States = states.ToArray();

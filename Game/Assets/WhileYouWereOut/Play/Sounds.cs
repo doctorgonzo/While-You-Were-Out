@@ -26,7 +26,15 @@ namespace WhileYouWereOut.Play
         {
             "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
+            _ when IsStation(name) => _shows,
             _ => _noises,
+        };
+
+        /// <summary>A radio station, or the music channel on the TV.</summary>
+        static bool IsStation(string name) => name switch
+        {
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or Stations.TvMusic => true,
+            _ => false,
         };
 
         /// <summary>The sliders moved. Whatever's looping goes up or down with them.</summary>
@@ -105,6 +113,10 @@ namespace WhileYouWereOut.Play
             "microwave_hum" => 0.18f,
             "stove_on" => 0.12f,
             "tv_murmur" => 0.1f,
+            Stations.TvMusic => 0.14f,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" => 0.2f,
+            "radio_tune" => 0.3f,
+            "radio_click" => 0.5f,
             "toilet_flush" => 0.5f,
             "microwave_ding" => 0.4f,
             _ => 0.7f,
@@ -277,6 +289,9 @@ namespace WhileYouWereOut.Play
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
                 "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
+                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or Stations.TvMusic => Tunes.Make(name),
+                "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
+                "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
                 _ => null,
             };
