@@ -238,6 +238,9 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>One of the recorded versions, never the same one twice running. Null if there's nothing to play.</summary>
+        /// <summary>How long a sound runs, in seconds, or 0 if there isn't one.</summary>
+        public static float Length(string name) => Clip(name) is AudioClip clip ? clip.length : 0;
+
         static AudioClip Clip(string name)
         {
             if (!Recorded.TryGetValue(name, out var versions))

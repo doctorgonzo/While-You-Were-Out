@@ -86,6 +86,7 @@ namespace WhileYouWereOut.Play
             if (_open) _open.SetActive(open);
             if (_shut != null)
                 foreach (var part in _shut) part.enabled = !open;
+            if (_kind.Id == "stove") (TryGetComponent(out HotCoils coils) ? coils : gameObject.AddComponent<HotCoils>()).On = on; // the coils themselves glow
             if (on && !_running) _running = MakeRunning();
             if (_running) _running.SetActive(on);
             Refresh();
@@ -197,15 +198,6 @@ namespace WhileYouWereOut.Play
                     Water(root, new Vector3(0, 1.1f, -0.02f), 0.26f, 1, 0);
                     break;
                 case "stove":
-                    foreach (var (x, z) in new[] { (-0.18f, -0.14f), (0.18f, 0.12f) })
-                    {
-                        var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                        Destroy(ring.GetComponent<Collider>());
-                        ring.transform.SetParent(root, false);
-                        ring.transform.localPosition = new Vector3(x, _size.y + 0.004f, z);
-                        ring.transform.localScale = new Vector3(0.2f, 0.004f, 0.2f);
-                        ring.GetComponent<Renderer>().sharedMaterial = Look.Material(new Color(0.5f, 0.05f, 0.01f), "Glow");
-                    }
                     _light = Glow(root, new Vector3(0, _size.y + 0.25f, 0), new Color(1f, 0.4f, 0.15f), 0.25f, 1.8f);
                     break;
                 case "microwave":

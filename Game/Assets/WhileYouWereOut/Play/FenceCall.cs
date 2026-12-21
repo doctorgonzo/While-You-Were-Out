@@ -11,6 +11,7 @@ namespace WhileYouWereOut.Play
     public sealed class FenceCall : MonoBehaviour
     {
         const int Rows = 12, GoodSale = 200;
+        const int ToolRows = 9; // as many as fit above Hang up, with the scroll hint under them
         const float Top = 200, ToolRow = 43, RowHeight = 30, DialTime = 1.6f, RingTime = 4;
 
         static readonly string[] Hello = { "Yeah?", "Who gave you this number? Never mind. What've you got?", "Talk.", "Make it quick. I'm eating.", "It's you again. Good. Go on." },
@@ -32,7 +33,7 @@ namespace WhileYouWereOut.Play
         Action _sold;
         string _line = "";
         float _began;
-        int _scroll, _pausedOn = -9, _made;
+        int _scroll, _toolScroll, _pausedOn = -9, _made;
         bool _busy, _answered, _bad, _rang, _buying;
 
         public bool Done { get; private set; }
@@ -162,7 +163,8 @@ namespace WhileYouWereOut.Play
             }
             LayOut();
             int wheel = Keys.Scroll;
-            if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
+            if (wheel != 0 && _buying) _toolScroll = Mathf.Clamp(_toolScroll - wheel, 0, Mathf.Max(0, ForSale().Count - ToolRows));
+            else if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
             if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
             foreach (var b in _buttons)
             {
@@ -173,6 +175,33 @@ namespace WhileYouWereOut.Play
         }
 
         static float Left => Gui.Width / 2 - 260;
+
+        sealed class ForSaleRow
+        {
+            public string Picture, Name, Blurb;
+            public int Price;
+            public bool CantBuy;
+            public Action Buy; // null if it's yours for good already
+        }
+
+        /// <summary>Everything on the Buy tools list, top to bottom.</summary>
+        List<ForSaleRow> ForSale()
+        {
+            var rows = Toolbelt.All.Select(tool =>
+            {
+                int have = Toolbelt.Count(_home.Purse.Bench, tool.Id) + Toolbelt.Count(_home.Purse.Belt, tool.Id);
+                return new ForSaleRow
+                {
+                    Picture = tool.Id, Name = tool.Name + (have > 0 ? $"   (you have {have})" : ""), Blurb = tool.Blurb, Price = tool.Price, Buy = () => Buy(tool),
+                    CantBuy = tool.Price > _home.Purse.Cash || Toolbelt.Count(_home.Purse.Bench, tool.Id) >= Toolbelt.MostOwned,
+                };
+            }).ToList();
+            rows.Add(new ForSaleRow { Picture = Shop.Drone, Name = "Drone", Blurb = "Looks in upstairs windows. Yours for good", Price = Shop.DronePrice,
+                Buy = _home.Purse.HasDrone ? null : BuyDrone, CantBuy = Shop.DronePrice > _home.Purse.Cash });
+            rows.Add(new ForSaleRow { Picture = Shop.Disguise, Name = "Utility uniform", Blurb = "Get let in while they're home. Good until you're caught in it", Price = Shop.DisguisePrice,
+                Buy = _home.Purse.HasDisguise ? null : BuyDisguise, CantBuy = Shop.DisguisePrice > _home.Purse.Cash });
+            return rows;
+        }
 
         IEnumerable<(string id, int count)> Offers() =>
             _home.Purse.Storage.OrderByDescending(s => Shop.WorthOf(s.Key)).ThenBy(s => s.Key).Skip(_scroll).Take(Rows).Select(s => (s.Key, s.Value));
@@ -187,14 +216,11 @@ namespace WhileYouWereOut.Play
             float row = Top;
             if (_buying)
             {
-                foreach (var tool in Toolbelt.All)
+                foreach (var item in ForSale().Skip(_toolScroll).Take(ToolRows))
                 {
-                    _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = () => Buy(tool), Faded = _busy || tool.Price > _home.Purse.Cash || Toolbelt.Count(_home.Purse.Bench, tool.Id) >= Toolbelt.MostOwned });
+                    if (item.Buy != null) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = item.Buy, Faded = _busy || item.CantBuy });
                     row += ToolRow;
                 }
-                if (!_home.Purse.HasDrone) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = BuyDrone, Faded = _busy || Shop.DronePrice > _home.Purse.Cash });
-                row += ToolRow;
-                if (!_home.Purse.HasDisguise) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = BuyDisguise, Faded = _busy || Shop.DisguisePrice > _home.Purse.Cash });
                 return;
             }
             foreach (var (id, count) in Offers())
@@ -219,25 +245,18 @@ namespace WhileYouWereOut.Play
                 float row = Top;
                 if (_buying)
                 {
-                    foreach (var tool in Toolbelt.All)
+                    var all = ForSale();
+                    foreach (var item in all.Skip(_toolScroll).Take(ToolRows))
                     {
-                        int have = Toolbelt.Count(_home.Purse.Bench, tool.Id) + Toolbelt.Count(_home.Purse.Belt, tool.Id);
-                        ToolPictures.Draw(new Rect(x - 30, row, 42, 42), tool.Id);
-                        Gui.Text(new Rect(x + 26, row, 300, 26), tool.Name + (have > 0 ? $"   (you have {have})" : ""), 17, Gui.Ink, TextAnchor.MiddleLeft);
-                        Gui.Text(new Rect(x + 26, row + 22, 380, 20), tool.Blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
-                        Gui.Text(new Rect(x + 340, row + 6, 92, 28), $"${tool.Price:n0}", 17, Gui.Accent, TextAnchor.MiddleRight);
+                        ToolPictures.Draw(new Rect(x - 30, row, 42, 42), item.Picture);
+                        Gui.Text(new Rect(x + 26, row, 300, 26), item.Name, 17, Gui.Ink, TextAnchor.MiddleLeft);
+                        Gui.Text(new Rect(x + 26, row + 22, 380, 20), item.Blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
+                        bool owned = item.Buy == null;
+                        Gui.Text(new Rect(x + (owned ? 400 : 340), row + 6, owned ? 120 : 92, 28), owned ? "You have one" : $"${item.Price:n0}", 17, owned ? Gui.Dim : Gui.Accent, TextAnchor.MiddleRight);
                         row += ToolRow;
                     }
-                    void One(string picture, string name, string blurb, bool has, int price)
-                    {
-                        ToolPictures.Draw(new Rect(x - 30, row, 42, 42), picture);
-                        Gui.Text(new Rect(x + 26, row, 300, 26), name, 17, Gui.Ink, TextAnchor.MiddleLeft);
-                        Gui.Text(new Rect(x + 26, row + 22, 380, 20), blurb, 13, Gui.Dim, TextAnchor.MiddleLeft);
-                        Gui.Text(new Rect(x + (has ? 400 : 340), row + 6, has ? 120 : 92, 28), has ? "You have one" : $"${price:n0}", 17, has ? Gui.Dim : Gui.Accent, TextAnchor.MiddleRight);
-                        row += ToolRow;
-                    }
-                    One(Shop.Drone, "Drone", "Looks in upstairs windows. Yours for good", _home.Purse.HasDrone, Shop.DronePrice);
-                    One(Shop.Disguise, "Utility uniform", "Get let in while they're home. Good until you're caught in it", _home.Purse.HasDisguise, Shop.DisguisePrice);
+                    if (all.Count > ToolRows)
+                        Gui.Text(new Rect(0, row + 2, w, 22), _toolScroll + ToolRows < all.Count ? "Scroll for more" : "Scroll back up for the rest", 14, Gui.Dim, TextAnchor.MiddleCenter);
                 }
                 else foreach (var (id, count) in Offers())
                 {

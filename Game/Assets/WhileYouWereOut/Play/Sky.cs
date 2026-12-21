@@ -18,6 +18,39 @@ namespace WhileYouWereOut.Play
 
         public static bool IsDark(float hour) => Brightness(hour) < 0.5f;
 
+        static Material _look;
+        static readonly int Horizon = Shader.PropertyToID("_Horizon"), Zenith = Shader.PropertyToID("_Zenith"), CloudLit = Shader.PropertyToID("_CloudLit"),
+            CloudShade = Shader.PropertyToID("_CloudShade"), SunDir = Shader.PropertyToID("_SunDir"), SunColor = Shader.PropertyToID("_SunColor"),
+            Cover = Shader.PropertyToID("_Cover"), Stars = Shader.PropertyToID("_Stars");
+
+        /// <summary>The sky behind everything, with its clouds, colored for the hour. The horizon is the fog's color, so the two meet.</summary>
+        static void Paint(Color horizon, float day, float glow, float rain, Vector3 toSun)
+        {
+            if (!_look)
+            {
+                if (Resources.Load<Shader>("Prototype/Sky") is not { } shader) return;
+                _look = new Material(shader) { name = "Sky" };
+            }
+            float dusk = glow * (1 - 0.8f * rain);
+            var zenith = Color.Lerp(new Color(0.008f, 0.012f, 0.035f), new Color(0.27f, 0.44f, 0.72f), day);
+            zenith = Color.Lerp(zenith, new Color(0.24f, 0.2f, 0.42f), dusk); // purple overhead while the horizon burns
+            var lit = Color.Lerp(Color.Lerp(new Color(0.17f, 0.18f, 0.23f), new Color(0.97f, 0.97f, 0.98f), day), new Color(1f, 0.66f, 0.45f), dusk);
+            var shade = Color.Lerp(Color.Lerp(new Color(0.04f, 0.045f, 0.07f), new Color(0.6f, 0.64f, 0.71f), day), new Color(0.5f, 0.36f, 0.42f), dusk);
+            // Rain: overcast, and every cloud the same gray.
+            float gray = Mathf.Lerp(0.05f, 0.5f, day);
+            var overcast = new Color(gray * 0.94f, gray, gray * 1.06f);
+            (zenith, lit, shade) = (Color.Lerp(zenith, overcast * 0.85f, rain), Color.Lerp(lit, overcast * 1.1f, rain * 0.8f), Color.Lerp(shade, overcast * 0.7f, rain * 0.8f));
+            _look.SetColor(Horizon, horizon);
+            _look.SetColor(Zenith, zenith);
+            _look.SetColor(CloudLit, lit);
+            _look.SetColor(CloudShade, shade);
+            _look.SetVector(SunDir, toSun);
+            _look.SetColor(SunColor, Color.Lerp(new Color(1f, 0.55f, 0.3f), new Color(1f, 0.95f, 0.85f), day) * day);
+            _look.SetFloat(Cover, Mathf.Lerp(0.6f, 0.98f, rain));
+            _look.SetFloat(Stars, (1 - day) * (1 - Mathf.Clamp01(glow * 2.5f)) * (1 - rain)); // not until the glow's gone
+            RenderSettings.skybox = _look;
+        }
+
         /// <summary>turn is how far the street has been turned, so the sun stays put over it.</summary>
         public static void Set(float hour, Light light, Camera eyes, float turn = 0, float rain = 0)
         {
@@ -51,8 +84,11 @@ namespace WhileYouWereOut.Play
 
             light.intensity *= 1 - 0.65f * rain;
 
+            Paint(sky, day, glow, rain, -light.transform.forward);
+
             if (!eyes) return;
             eyes.backgroundColor = sky;
+            if (_look) eyes.clearFlags = CameraClearFlags.Skybox;
             eyes.farClipPlane = RenderSettings.fogEndDistance + 5;
         }
     }

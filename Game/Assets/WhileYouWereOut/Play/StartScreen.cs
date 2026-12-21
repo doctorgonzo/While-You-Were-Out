@@ -80,20 +80,28 @@ namespace WhileYouWereOut.Play
         {
             Show("");
             _updating = true;
+            if (!_heist) _heist = Score.Open(transform);
             try
             {
                 await _updater.Install();
                 if (!this) return;
                 _updating = false;
-                Show("Restarting...");
+                // Away clean: the music stops dead and the getaway piece plays out before the restart.
+                Destroy(_heist.gameObject);
+                Show("Got it. Restarting...");
+                Sounds.PlayFlat("music_job");
+                await Task.Delay(TimeSpan.FromSeconds(Sounds.Length("music_job")));
+                if (!this) return;
                 Prototype.Quit();
             }
             catch (Updater.Failed e)
             {
+                if (_heist) Destroy(_heist.gameObject);
                 OfferUpdate(e.Message);
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
+                if (_heist) Destroy(_heist.gameObject);
                 OfferUpdate("Lost the server partway. Try again.");
             }
             finally
@@ -385,10 +393,22 @@ namespace WhileYouWereOut.Play
         bool CanChange => !_updating && !Typing;
 
         AudioSource _music;
+        Score _heist; // the game's own music, building with the download
+
+        /// <summary>An update is a job: it starts on the street and ends in a chase, a step further every fifth of the way.</summary>
+        static Score.Mood HeistFor(float done) => done switch
+        {
+            < 0.2f => Score.Mood.Street,
+            < 0.4f => Score.Mood.Casing,
+            < 0.6f => Score.Mood.Inside,
+            < 0.8f => Score.Mood.Alarm,
+            _ => Score.Mood.Chase,
+        };
 
         void Update()
         {
-            Sounds.Fade(_music, "music_start", true, Time.unscaledDeltaTime, 4);
+            Sounds.Fade(_music, "music_start", _heist == null, Time.unscaledDeltaTime, _heist == null ? 4 : 1);
+            if (_heist && _updating) _heist.Hear(HeistFor(_updater.Progress));
             if (_settings)
             {
                 if (_settings.Done) Destroy(_settings.gameObject);

@@ -1059,7 +1059,9 @@ namespace WhileYouWereOut.Play
                 return;
             }
             _told = _home.News;
-            Notify(_noticeLeft > 0 ? _notice + "\n" + _told : _told);
+            // The server runs its news together, a few spaces apart. One to a line, so it never runs off the screen.
+            string news = string.Join("\n", _told.Split(new[] { "    " }, System.StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()));
+            Notify(_noticeLeft > 0 ? _notice + "\n" + news : news);
             _noticeLeft = 9;
         }
 
