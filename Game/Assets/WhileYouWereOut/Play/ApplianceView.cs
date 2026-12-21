@@ -84,12 +84,41 @@ namespace WhileYouWereOut.Play
             if (_drawer) _drawer.localPosition = _pushedIn + (open ? Vector3.back * 0.28f : Vector3.zero);
             if (open && !_open) _open = MakeOpen();
             if (_open) _open.SetActive(open);
+            LetIn(open);
             if (_shut != null)
                 foreach (var part in _shut) part.enabled = !open;
             if (_kind.Id == "stove") (TryGetComponent(out HotCoils coils) ? coils : gameObject.AddComponent<HotCoils>()).On = on; // the coils themselves glow
             if (on && !_running) _running = MakeRunning();
             if (_running) _running.SetActive(on);
             Refresh();
+        }
+
+        List<Collider> _ways; // the drawer or door that's come open, and what's in there
+
+        /// <summary>
+        /// The box around it is from when it was shut, so an open drawer or door has its own, and so does the place where things are
+        /// hidden. They're only to point at, and nobody bumps into them.
+        /// </summary>
+        void LetIn(bool open)
+        {
+            if (_kind.Hides == null || !open && _ways == null) return;
+            if (_ways == null)
+            {
+                _ways = new List<Collider>();
+                foreach (var part in (_drawer ? _drawer : _open ? _open.transform : transform).GetComponentsInChildren<MeshFilter>(true))
+                    if (_drawer || _open) AddWay(part.gameObject, part.sharedMesh.bounds.center, part.sharedMesh.bounds.size);
+                AddWay(Part("Nook"), new Vector3(0, _kind.Nook.X, _kind.Nook.Y), Vector3.one * 0.24f);
+            }
+            foreach (var way in _ways)
+                if (way) way.enabled = open;
+        }
+
+        void AddWay(GameObject part, Vector3 center, Vector3 size)
+        {
+            part.layer = Layers.Touchable;
+            var way = part.AddComponent<BoxCollider>();
+            (way.isTrigger, way.center, way.size) = (true, center, size);
+            _ways.Add(way);
         }
 
         string Switching(bool on) => _kind.Id switch

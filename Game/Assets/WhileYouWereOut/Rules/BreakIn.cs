@@ -1337,8 +1337,28 @@ namespace WhileYouWereOut.Rules
 
         bool InReach(EntityKind kind, int index, float reach = Reach)
         {
+            // What's put away is as near as what it's in.
+            if (kind == EntityKind.Loot && House.Loot[index].Inside is { } box && StateOf(kind, index) == LootState.InSafe) return InReachOf(box);
             var eye = States[Me.Id].Position + Vector3.UnitY * EyeHeight;
-            return (States[Id(kind, index)].Position - eye).Length() <= reach;
+            return (Nearest(kind, index, eye) - eye).Length() <= reach;
+        }
+
+        const float DoorHeight = 2.1f;
+
+        /// <summary>The nearest part of something, not the floor under the middle of it. A fridge can be used from as far off as it can be pointed at.</summary>
+        Vector3 Nearest(EntityKind kind, int index, Vector3 eye)
+        {
+            var at = States[Id(kind, index)];
+            var way = eye - at.Position;
+            if (kind == EntityKind.Door) return at.Position + Vector3.UnitY * Math.Clamp(way.Y, 0, DoorHeight);
+            if (kind != EntityKind.Loot && kind != EntityKind.Appliance) return at.Position;
+            if (kind == EntityKind.Loot && House.Loot[index].OnWall && at.Position != House.Loot[index].Position) return at.Position; // a painting on its back
+            var size = kind == EntityKind.Loot ? House.Loot[index].Box : Appliances[index].Box;
+            var ahead = HouseLayout.Facing(at.Yaw);
+            var side = new Vector3(ahead.Z, 0, -ahead.X);
+            return at.Position + Vector3.UnitY * Math.Clamp(way.Y, 0, size.Y)
+                + side * Math.Clamp(Vector3.Dot(way, side), -size.X / 2, size.X / 2)
+                + ahead * Math.Clamp(Vector3.Dot(way, ahead), -size.Z / 2, size.Z / 2);
         }
 
         void Set(EntityKind kind, int index, int state)

@@ -994,4 +994,35 @@ public sealed class RulesTests
         Assert.That(job.Over, "and they're out");
         Assert.That(job.Stolen, Is.Empty);
     }
+
+    /// <summary>It's measured to the nearest part of something, not to the floor under it.</summary>
+    [TestCase("fridge"), TestCase("arcade_cabinet"), TestCase("stove")]
+    public void ABigThingIsInReachFromInFrontOfIt(string id)
+    {
+        var kind = Catalog.Find(id);
+        var house = OneRoom(dog: false);
+        kind.Place(house, new Vector3(7, 0, 9.5f), 180);
+        house.Settle();
+        var job = new BreakIn(house) { StartHour = 2 };
+        bool From(float front)
+        {
+            job.MoveRobber(new Vector3(7, 0, 9.5f - kind.Box.Z / 2 - front), 0, 0, 0, 0.05f);
+            return Enumerable.Range(0, job.Appliances.Count).Any(i => job.Appliances[i].Id == id && job.IsInReach(EntityKind.Appliance, i));
+        }
+        Assert.That(From(2.3f), "as far off as it can be pointed at");
+        Assert.That(From(3f), Is.False, "but no further");
+    }
+
+    [Test]
+    public void WhatsInADrawerIsAsNearAsTheDrawer()
+    {
+        var house = Business.Grocery.Layout();
+        var job = new BreakIn(house) { StartHour = 2 };
+        int till = house.Loot.FindIndex(l => l.Id == "till_cash");
+        var register = house.Loot[till].Inside;
+        job.MoveRobber(register.Position with { Y = 0 } + new Vector3(0, 0, -1.6f), 0, 0, 0, 0.05f);
+        Assert.That(job.CanTake(till), Is.False, "it's shut");
+        Assert.That(job.TryOpen(job.ApplianceOf(register)));
+        Assert.That(job.TryTake(till));
+    }
 }

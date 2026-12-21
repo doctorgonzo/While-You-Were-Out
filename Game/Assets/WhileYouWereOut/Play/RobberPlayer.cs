@@ -414,9 +414,62 @@ namespace WhileYouWereOut.Play
             return hit.collider.GetComponentInParent<Usable>();
         }
 
+        const float Slack = 0.12f; // how far off something can be aimed at, in meters
+        static readonly Collider[] Around = new Collider[64];
+
+        /// <summary>
+        /// What you're looking at, or if that's nothing, whatever's nearest to where you're looking. Never through a wall, or through
+        /// glass that's still in one piece. hit is what's really straight ahead.
+        /// </summary>
+        Usable Aimed(out RaycastHit hit)
+        {
+            var exact = LookingAt(out hit);
+            if (Home && _breakIn.Held >= 0) return exact; // it's being put down exactly there
+            if (!exact) return Nearly();
+            if (!IsEmptyFrame(hit.collider, exact)) return exact;
+            // Something to take on the other side of a broken window comes before climbing through it.
+            Transform eyes = Eyes.transform;
+            float gone = hit.distance + 0.12f;
+            var beyond = Physics.Raycast(eyes.position + eyes.forward * gone, eyes.forward, out var past, UseDistance - gone, Layers.UseMask, QueryTriggerInteraction.Collide)
+                ? past.collider.GetComponentInParent<Usable>() : null;
+            if (!beyond) beyond = Nearly();
+            return beyond && IsThing(beyond) ? beyond : exact;
+        }
+
+        bool IsEmptyFrame(Collider seen, Usable usable) => seen.isTrigger && usable.Entity > 0 && _breakIn.Entities[usable.Entity].Kind == EntityKind.Window;
+
+        /// <summary>Something to take or open, within reach.</summary>
+        bool IsThing(Usable usable)
+        {
+            if (usable.Entity <= 0) return false;
+            var info = _breakIn.Entities[usable.Entity];
+            return info.Kind is EntityKind.Loot or EntityKind.Appliance && _breakIn.IsInReach(info.Kind, info.Index);
+        }
+
+        Usable Nearly()
+        {
+            Vector3 from = Eyes.transform.position, ahead = Eyes.transform.forward;
+            int count = Physics.OverlapCapsuleNonAlloc(from, from + ahead * UseDistance, Slack, Around, 1 << Layers.Touchable, QueryTriggerInteraction.Collide);
+            Usable best = null;
+            float least = float.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                var usable = Around[i].GetComponentInParent<Usable>();
+                if (!usable || IsEmptyFrame(Around[i], usable)) continue;
+                if (usable.Entity > 0 && _breakIn.Entities[usable.Entity] is var info && !_breakIn.IsInReach(info.Kind, info.Index)) continue;
+                var point = Around[i].bounds.center;
+                for (int n = 0; n < 3; n++) point = Around[i].ClosestPoint(from + ahead * Mathf.Clamp(Vector3.Dot(point - from, ahead), 0, UseDistance));
+                float far = Vector3.Dot(point - from, ahead), off = Vector3.Distance(point, from + ahead * far);
+                if (far <= 0.05f || off > Slack || off / far >= least) continue;
+                if (Physics.Linecast(from, point, out var way, Layers.UseMask, QueryTriggerInteraction.Ignore) && way.collider.GetComponentInParent<Usable>() != usable) continue;
+                (best, least) = (usable, off / far);
+            }
+            return best;
+        }
+
         void Act(RobberInput input, float dt)
         {
-            var target = LookingAt(out var seen);
+            var target = Aimed(out var seen);
             var tv = target ? target.GetComponentInChildren<TvScreen>() : null;
             bool watching = tv && tv.On;
             // Next and last flip the photos while you're watching them, and don't change tools.
@@ -924,7 +977,7 @@ namespace WhileYouWereOut.Play
             const float most = 8;
             var from = Eyes.transform.position;
             var end = Physics.Raycast(from, Eyes.transform.forward, out var hit, most, Layers.UseMask, QueryTriggerInteraction.Ignore) ? hit.point + hit.normal * 0.25f - Eyes.transform.forward * 0.1f : from + Eyes.transform.forward * most;
-            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable) || !_breakIn.TryThrowSteak(ground.point.ToRules(), treat))
+            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore) || !_breakIn.TryThrowSteak(ground.point.ToRules(), treat))
             {
                 Sounds.PlayFlat("ui_denied");
                 return;
@@ -1194,7 +1247,7 @@ namespace WhileYouWereOut.Play
             }
             _fall += 14 * Time.deltaTime;
             float step = _fall * Time.deltaTime;
-            bool lands = Physics.Raycast(transform.position, Vector3.down, out var ground, step + 0.04f, 1 << Layers.Solid | 1 << Layers.Touchable);
+            bool lands = Physics.Raycast(transform.position, Vector3.down, out var ground, step + 0.04f, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore);
             transform.position = lands ? ground.point + Vector3.up * 0.035f : transform.position + Vector3.down * step;
             if (!lands && transform.position.y > -6) return;
             transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0);

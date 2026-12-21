@@ -108,6 +108,9 @@ namespace WhileYouWereOut.Play
         /// <summary>From a window into the house.</summary>
         public Vector3 Inward(Edge window) => (_enclosed.Contains(window.Front) ? window.Normal : -window.Normal).ToUnity();
 
+        /// <summary>Whether you're on the house's side of a door or window, not out in the yard.</summary>
+        bool IsInsideOf(Edge opening) => Vector3.Dot(_job.States[_job.Me.Id].Position.ToUnity() - opening.Center.ToUnity(), Inward(opening)) > 0;
+
         FurnitureDef Covering(Edge window) => Front.CoveringOn(_job.House, Front.NameOf(window));
 
         /// <summary>"blinds" or "curtains", or null for a bare window.</summary>
@@ -184,12 +187,12 @@ namespace WhileYouWereOut.Play
             if (_job.Visiting || _job.HandsOff && info.Kind == EntityKind.Loot && _job.House.Loot[info.Index].IsSafe) return default;
             switch (info.Kind)
             {
-                case EntityKind.Window when IsOnOutside(_job.Windows[info.Index]):
+                case EntityKind.Window when IsOnOutside(_job.Windows[info.Index]) && IsInsideOf(_job.Windows[info.Index]):
                     var window = _job.Windows[info.Index];
                     var offer = new Offered { Prompt = IsCovered(window) ? "Peek through the " + CoveringName(window) : "Look out", Use = () => WantsLook = window };
                     if (CoveringName(window) is string hung) (offer.OtherPrompt, offer.Other) = ((IsCovered(window) ? "Open the " : "Shut the ") + hung, () => TurnBlinds(window));
                     return offer;
-                case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut:
+                case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut && IsInsideOf(_job.Doors[info.Index]):
                     var door = _job.Doors[info.Index];
                     return new Offered { OtherPrompt = "Look through the peephole", Other = () => WantsLook = door };
                 case EntityKind.Loot when Catalog.IsPhone(_job.House.Loot[info.Index].Id): return new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
