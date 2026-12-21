@@ -1067,6 +1067,7 @@ namespace WhileYouWereOut.Play
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Life.Run(TownTime, _robbing != null ? BreakIn : null, dark, Time.deltaTime);
+            Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);
             Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
             if (Passersby) Passersby.Dark = dark;

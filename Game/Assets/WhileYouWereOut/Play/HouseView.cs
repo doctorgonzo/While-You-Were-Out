@@ -96,6 +96,17 @@ namespace WhileYouWereOut.Play
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
         public static HouseView Build(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false, string burglar = null)
         {
+            var view = Begin(breakIn, onlyStory, tallWalls, onStreet, burglar);
+            for (var steps = view.Steps(breakIn); steps.MoveNext();) { }
+            return view;
+        }
+
+        /// <summary>
+        /// The same, a step at a time: the house is only finished once every step of Steps has been taken. For one down the street,
+        /// so that putting it up doesn't hold up the game.
+        /// </summary>
+        public static HouseView Begin(BreakIn breakIn, int onlyStory = -1, bool tallWalls = true, bool onStreet = false, string burglar = null)
+        {
             var view = new GameObject("House").AddComponent<HouseView>();
             view._house = breakIn.House;
             view._burglarSkin = Outfits.OnJob(burglar);
@@ -107,20 +118,32 @@ namespace WhileYouWereOut.Play
             view._onStreet = onStreet;
             view._parent = view.transform;
             view._inside = view.Root("Inside", Vector3.zero, 0);
-            view.BuildYard();
-            view.BuildFloors();
-            view.BuildStairs();
-            view.BuildWalls();
-            view._parent = view._inside;
-            view.BuildFurniture();
-            view.BuildAlarmPanel();
-            if (!view.Building) view.BuildWires();
-            for (int id = 0; id < breakIn.Entities.Length; id++)
-                view._items[id] = view.BuildItem(id, breakIn);
-            view._parent = view.transform;
-            view.Merge();
-            Physics.SyncTransforms();
             return view;
+        }
+
+        /// <summary>Builds what Begin started, a piece at each step. None of them takes much more than a frame.</summary>
+        public System.Collections.IEnumerator Steps(BreakIn breakIn)
+        {
+            BuildYard();
+            yield return null;
+            BuildFloors();
+            yield return null;
+            BuildStairs();
+            BuildWalls();
+            yield return null;
+            _parent = _inside;
+            BuildFurniture();
+            BuildAlarmPanel();
+            if (!Building) BuildWires();
+            yield return null;
+            for (int id = 0; id < breakIn.Entities.Length; id++)
+            {
+                _items[id] = BuildItem(id, breakIn);
+                if (id % 12 == 11) yield return null;
+            }
+            _parent = transform;
+            Merge();
+            Physics.SyncTransforms();
         }
 
         Merged _merged; // null while building, when it's all made again at every change

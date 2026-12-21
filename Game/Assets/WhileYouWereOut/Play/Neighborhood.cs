@@ -17,6 +17,10 @@ namespace WhileYouWereOut.Play
         public const float RoadHalf = Road.Half, Plot = Road.Plot;
         const float SeeInside = 24, SeeThings = 42;
 
+        // Only houses this close are put up. Nobody sees more than 70 m, and by the time they've driven closer the next ones are up.
+        // A house is taken down again once it's well past that, so driving back and forth at the edge doesn't keep doing it.
+        const float PutUpWithin = 110, TakeDownPast = 150;
+
         public sealed class Lot
         {
             public int Number;
@@ -44,8 +48,10 @@ namespace WhileYouWereOut.Play
 
             /// <summary>What the dog here gets up to, as far as anybody out here can tell. Null if there's none.</summary>
             public DogRound DogsDay => House == null || House.DogSeen == null && House.DogHome == null ? null : _round ??= House.DogSeen ?? BreakIn.RoundOf(House);
-            public HouseView View;
+            public HouseView View; // null while it's too far off to be put up
             public BreakIn Job;
+            public bool Living; // what it was last put up with
+            public string Burglar;
             public Vector3 At; // of the lot's own corner, on the street
             public float Yaw;
 
@@ -84,6 +90,13 @@ namespace WhileYouWereOut.Play
         float _nextLook;
         Lot _centered; // being robbed
         int _perSide;
+        Vector3 _eyes; // on the street, the last we heard
+
+        // The house going up down the street, a step a frame, and the break-in it was started for.
+        Lot _going;
+        HouseView _goingView;
+        BreakIn _goingFor;
+        System.Collections.IEnumerator _goingSteps;
 
         /// <summary>As far along the street as you can go.</summary>
         public float End => Road.NorthEnd(_perSide);
@@ -131,6 +144,8 @@ namespace WhileYouWereOut.Play
             street.Crews = CrewsAtWork.Open(street);
             street.Life = StreetLife.Open(street, street._perSide);
             Skins.MyLot = myLot;
+            var (home, _) = Road.Lot(myLot);
+            street._eyes = new Vector3(home.X, 0, home.Y);
             street.Storage = StorageYard.Build(street.transform, StorageAt.x, myLot);
             for (int i = 0; i < street._perSide * 2; i++)
             {
@@ -201,16 +216,44 @@ namespace WhileYouWereOut.Play
             return Rules.Front.Sprays(NumberOf(lot), along, p.y, left);
         }
 
-        /// <summary>Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.</summary>
+        /// <summary>
+        /// Puts a lot's house up again, with everything back where it was. Showing is somebody else's break-in, to put up in its place.
+        /// One too far off to see is only made ready, and goes up when somebody comes near.
+        /// </summary>
         public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null)
         {
             if (lot.View) Destroy(lot.View.gameObject);
+            lot.View = null;
+            if (_going == lot) StopGoing();
             lot.Watched = null;
             lot.Job = showing ?? new BreakIn(lot.House, living: living);
-            lot.View = HouseView.Build(lot.Job, onStreet: true, burglar: burglar);
+            (lot.Living, lot.Burglar) = (living, burglar);
+            if (showing != null || MustStayUp(lot) || Away(lot, _eyes) < PutUpWithin) PutUp(lot);
+        }
+
+        /// <summary>Puts up a house that's been left out because it was too far off. Does nothing if it's up.</summary>
+        public void PutUp(Lot lot)
+        {
+            if (lot.View) return;
+            if (_going == lot && _goingFor == lot.Job)
+            {
+                while (_goingSteps.MoveNext()) { }
+                Finish(lot, _goingView);
+                (_going, _goingView, _goingSteps, _goingFor) = (null, null, null, null);
+                return;
+            }
+            if (_going == lot) StopGoing();
+            var view = HouseView.Build(lot.Job, onStreet: true, burglar: lot.Burglar);
+            view.transform.SetParent(transform, false);
+            view.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
+            Finish(lot, view);
+        }
+
+        /// <summary>A house that's been built, put on its lot as it is now.</summary>
+        void Finish(Lot lot, HouseView view)
+        {
+            lot.View = view;
             lot.View.ShowNumber(lot.Number);
-            lot.View.transform.SetParent(transform, false);
-            lot.View.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
             if (lot.HasSign)
             {
                 // On the lawn, off to the side of the front door that has more room.
@@ -220,7 +263,7 @@ namespace WhileYouWereOut.Play
                 sign.SetLocalPositionAndRotation(new Vector3(door + (door < HouseLayout.LotSize / 2f ? 2.5f : -2.5f), -0.03f, -1.4f), Quaternion.Euler(0, 180, 0));
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
-            if (lot.Taped && !living) lot.View.TapeOff();
+            if (lot.Taped && !lot.Living) lot.View.TapeOff();
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);
@@ -228,9 +271,67 @@ namespace WhileYouWereOut.Play
             _nextLook = 0;
         }
 
+        bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _centered || lot.Watched != null;
+
+        /// <summary>How far a spot on the street is from the lot, or 0 inside it.</summary>
+        static float Away(Lot lot, Vector3 here)
+        {
+            var p = lot.FromStreet(here);
+            const float size = HouseLayout.LotSize;
+            return new Vector2(p.x - Mathf.Clamp(p.x, 0, size), p.z - Mathf.Clamp(p.z, 0, size)).magnitude;
+        }
+
+        /// <summary>
+        /// Puts up the nearest house that's missing, if it's close enough, and takes down any that are far off. One a frame, so driving
+        /// along never stops for long. The whole street goes up when it all has to be seen.
+        /// </summary>
+        public void KeepNear(Vector3 eyes)
+        {
+            _eyes = transform.InverseTransformPoint(eyes);
+            if (_going != null)
+            {
+                if (_goingFor != _going.Job || _going.View || Away(_going, _eyes) > TakeDownPast && !MustStayUp(_going)) StopGoing();
+                else
+                {
+                    if (!_goingSteps.MoveNext())
+                    {
+                        Finish(_going, _goingView);
+                        (_going, _goingView, _goingSteps, _goingFor) = (null, null, null, null);
+                    }
+                    return;
+                }
+            }
+            Lot nearest = null;
+            float best = ShowAll ? float.MaxValue : PutUpWithin;
+            foreach (var lot in _lots)
+            {
+                float away = Away(lot, _eyes);
+                if (lot.View && away > TakeDownPast && !MustStayUp(lot))
+                {
+                    Destroy(lot.View.gameObject);
+                    lot.View = null;
+                }
+                else if (!lot.View && away < best) (nearest, best) = (lot, away);
+            }
+            if (nearest == null) return;
+            (_going, _goingFor) = (nearest, nearest.Job);
+            _goingView = HouseView.Begin(nearest.Job, onStreet: true, burglar: nearest.Burglar);
+            _goingView.transform.SetParent(transform, false);
+            _goingView.transform.SetLocalPositionAndRotation(nearest.At, Quaternion.Euler(0, nearest.Yaw, 0));
+            _goingSteps = _goingView.Steps(nearest.Job);
+        }
+
+        /// <summary>Gives up on the house that was going up.</summary>
+        void StopGoing()
+        {
+            if (_goingView) Destroy(_goingView.gameObject);
+            (_going, _goingView, _goingSteps, _goingFor) = (null, null, null, null);
+        }
+
         /// <summary>Moves the street so this lot is where the rules expect a house to be. Null puts it back.</summary>
         public void Center(Lot lot)
         {
+            if (lot != null) PutUp(lot);
             _centered = lot;
             if (lot == null) transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             else
@@ -264,11 +365,10 @@ namespace WhileYouWereOut.Play
             Storage.SetLamps(dark && (here - StorageAt).magnitude < StorageLot.Length / 2 + SeeThings);
             foreach (var lot in _lots)
             {
-                var p = lot.FromStreet(here);
-                const float size = HouseLayout.LotSize;
-                var away = new Vector2(p.x - Mathf.Clamp(p.x, 0, size), p.z - Mathf.Clamp(p.z, 0, size));
-                lot.View.SetLamps(dark, ShowAll || away.magnitude < inside);
-                lot.View.ShowInside(ShowAll || away.magnitude < things);
+                if (!lot.View) continue;
+                float away = Away(lot, here);
+                lot.View.SetLamps(dark, ShowAll || away < inside);
+                lot.View.ShowInside(ShowAll || away < things);
             }
         }
 
@@ -279,6 +379,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _lots.Count; i++)
             {
                 var lot = _lots[i];
+                if (!lot.View) continue;
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;

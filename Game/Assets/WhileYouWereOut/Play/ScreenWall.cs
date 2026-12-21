@@ -69,6 +69,7 @@ namespace WhileYouWereOut.Play
                 var screen = _screens.Find(s => s.Lot == lot);
                 if (screen != null && screen.View == lot.View) continue;
                 if (screen != null) Release(screen);
+                if (!lot.View) continue; // it isn't up yet
                 else if (lot.Job.House.Cameras.Count > 0) _screens.Add(screen = new Screen { Lot = lot });
                 else continue;
                 screen.View = lot.View;

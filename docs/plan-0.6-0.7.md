@@ -234,7 +234,7 @@ they're robbed. $38,000 of that is in the two McMansions. If money gets too easy
 5. **Premium.** Everybody without it gets one outfit and one van, with no exceptions. Whoever runs the server can already give it away, and
    that's kept apart from buying it. Still to do: the one outfit and one van, and asking itch who's paid.
 6. **More than one street.** Every account has a house on the one street, and every game builds all of it: 160 lots take 12.8 seconds in the
-   editor. Before a lot of people sign up, they'll have to be split up. How that works isn't decided.
+   editor. Before a lot of people sign up, they'll have to be split up. Decided on 2026-12-20: a chain of squares, built only near you. [plan-streets.md](plan-streets.md) has it.
 
 **Done when:** the page is up, and strangers are putting it on their wishlists.
 
