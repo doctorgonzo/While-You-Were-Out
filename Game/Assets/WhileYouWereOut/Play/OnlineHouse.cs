@@ -204,6 +204,7 @@ namespace WhileYouWereOut.Play
 
         async Task Send()
         {
+            int failures = 0;
             while (_unsent != null && !_closing.IsCancellationRequested)
             {
                 try
@@ -216,6 +217,7 @@ namespace WhileYouWereOut.Play
                     {
                         string answer = await _online.Ask(HttpMethod.Put, "/house" + ForShop, JsonUtility.ToJson(new HouseText { house = text, robbed = _robbed }));
                         Trouble = null;
+                        failures = 0;
                         // Only the server can say a house has been proved.
                         var saved = JsonUtility.FromJson<SavedText>(answer);
                         if (_unsent == null) House.Proved = saved.proved;
@@ -239,9 +241,10 @@ namespace WhileYouWereOut.Play
                     catch (Exception e) when (Online.Unreachable(e))
                     {
                         _unsent ??= text;
-                        Trouble = "Can't reach the server. Your changes are safe here, and will be sent when it's back.";
+                        Trouble = e is ServerError ? "The server's having trouble. Your changes are safe here, and will be sent when it's better."
+                            : "Can't reach the server. Your changes are safe here, and will be sent when it's back.";
                         _hurry = false;
-                        await Task.Delay(4000, _closing.Token);
+                        await Task.Delay(ServerError.Wait(e, ++failures), _closing.Token);
                     }
                 }
                 catch (OperationCanceledException)

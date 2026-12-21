@@ -579,7 +579,7 @@ namespace WhileYouWereOut.Play
                 }
                 catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
                 {
-                    if (this) PhotoNote = e is Online.Refused ? e.Message : "Can't reach the server.";
+                    if (this) PhotoNote = Online.Explain(e);
                     return;
                 }
             }
@@ -721,7 +721,7 @@ namespace WhileYouWereOut.Play
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                if (this) Tell(e is Online.Refused ? e.Message : "Can't reach the server.");
+                if (this) Tell(Online.Explain(e));
             }
             finally
             {
@@ -793,7 +793,7 @@ namespace WhileYouWereOut.Play
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                if (this) Tell(e is Online.Refused ? e.Message : "Can't reach the server.");
+                if (this) Tell(Online.Explain(e));
             }
             finally
             {

@@ -189,16 +189,16 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                if (this && at == _at) CantReach();
+                if (this && at == _at) CantReach(e);
             }
         }
 
-        void CantReach()
+        void CantReach(Exception e = null)
         {
             var buttons = new List<(string, Action)> { ("Try again", Greet) };
             if (!_at.BuiltIn) buttons.Add(("It has a new address", AskNewAddress));
             buttons.Add(("Play offline", () => Done = true));
-            Show("Can't reach the server.", buttons.ToArray());
+            Show(e == null ? "Can't reach the server." : Online.Explain(e), buttons.ToArray());
             ShowStreet();
         }
 
@@ -232,7 +232,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                if (this && at == _at) CantReach();
+                if (this && at == _at) CantReach(e);
             }
         }
 
@@ -262,7 +262,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                if (this && at == _at) CantReach();
+                if (this && at == _at) CantReach(e);
             }
         }
 
@@ -293,7 +293,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                if (this && at == _at) CantReach();
+                if (this && at == _at) CantReach(e);
             }
         }
 
@@ -320,7 +320,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                Offer("Can't reach the server.");
+                Offer(Online.Explain(e));
             }
             finally
             {
@@ -348,7 +348,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
-                if (this && at == _at) Offer("Can't reach the server.");
+                if (this && at == _at) Offer(Online.Explain(e));
             }
         }
 
@@ -402,7 +402,7 @@ namespace WhileYouWereOut.Play
         {
             if (Servers.Move(_at, typed)) Connect(_at);
             else CantReach();
-        }, CantReach);
+        }, () => CantReach());
 
         static string Short(string text, int length) => text.Length <= length ? text : text.Substring(0, length - 1) + "…";
 

@@ -136,7 +136,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
             {
-                _trouble = e is Online.Refused ? e.Message : "Can't reach the server.";
+                _trouble = Online.Explain(e);
             }
             finally
             {
@@ -176,7 +176,7 @@ namespace WhileYouWereOut.Play
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
                 (_home, _job, _van) = (oldHome, oldJob, oldVan);
-                _trouble = e is Online.Refused ? e.Message : "Can't reach the server.";
+                _trouble = Online.Explain(e);
             }
             finally
             {

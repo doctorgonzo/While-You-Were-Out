@@ -21,10 +21,27 @@ namespace WhileYouWereOut.Play
         {
             get
             {
+                if (_builtIn != null) return _builtIn;
+                const string here = "http://localhost:5180";
                 string set = Environment.GetEnvironmentVariable("WYWO_SERVER"), file = Path.Combine(Application.streamingAssetsPath, "server.txt");
-                return (set ?? (File.Exists(file) ? File.ReadAllText(file) : "http://localhost:5180")).Trim().TrimEnd('/');
+                try
+                {
+                    return _builtIn = (set ?? (File.Exists(file) ? File.ReadAllText(file) : here)).Trim().TrimEnd('/');
+                }
+                catch (Exception e) when (IsDiskTrouble(e))
+                {
+                    return here; // and it's looked for again next time
+                }
             }
         }
+        static string _builtIn;
+
+        // The editor can keep statics from one Play to the next, and the file might have changed.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() => _builtIn = null;
+
+        static bool IsDiskTrouble(Exception e) => e is IOException || e is UnauthorizedAccessException;
+
         readonly string _server, _tokenPath;
         readonly HttpClient _http = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip }) { Timeout = TimeSpan.FromSeconds(10) };
 
@@ -49,7 +66,53 @@ namespace WhileYouWereOut.Play
         /// <summary>How long the police take here, next to the usual. The street says.</summary>
         public float Police { get; set; } = 1;
         public long Id { get; private set; }
-        public bool Remembered => File.Exists(_tokenPath);
+        public bool Remembered => Token != null;
+
+        /// <summary>What the server knows this sign-in by, or null. Read from disk once, and kept.</summary>
+        string Token
+        {
+            get
+            {
+                if (_token != null) return _token;
+                try
+                {
+                    string kept = File.Exists(_tokenPath) ? File.ReadAllText(_tokenPath).Trim() : "";
+                    return _token = kept.Length > 0 ? kept : null;
+                }
+                catch (Exception e) when (IsDiskTrouble(e))
+                {
+                    return null; // something else has it open. It's looked for again next time
+                }
+            }
+        }
+        string _token;
+
+        /// <summary>Signed in, here and for next time. If it can't be written down, it's only for now.</summary>
+        void Keep(string token)
+        {
+            _token = token;
+            try
+            {
+                File.WriteAllText(_tokenPath, token);
+            }
+            catch (Exception e) when (IsDiskTrouble(e))
+            {
+                Debug.LogWarning("Couldn't keep the sign-in for next time: " + e.Message);
+            }
+        }
+
+        void Forget()
+        {
+            _token = null;
+            try
+            {
+                File.Delete(_tokenPath);
+            }
+            catch (Exception e) when (IsDiskTrouble(e))
+            {
+                Debug.LogWarning("Couldn't delete the sign-in: " + e.Message);
+            }
+        }
 
         /// <summary>The connection the game's using now, for dev tools.</summary>
         public static Online Current { get; private set; }
@@ -71,15 +134,15 @@ namespace WhileYouWereOut.Play
         /// <param name="playing">Takes a place on the street, if there's room. Full says whether there was.</param>
         public async Task Check(bool playing = false)
         {
-            string token = Remembered ? File.ReadAllText(_tokenPath).Trim() : null;
+            string token = Token;
             using var reply = await Send(HttpMethod.Get, playing ? "/me?playing=true" : "/me", token);
             Name = null;
             if (reply.StatusCode == HttpStatusCode.Unauthorized)
             {
-                if (token != null) File.Delete(_tokenPath);
+                if (token != null) Forget();
                 return;
             }
-            reply.EnsureSuccessStatusCode();
+            ServerError.Check(reply);
             var me = JsonUtility.FromJson<Me>(await reply.Content.ReadAsStringAsync());
             Name = me.name;
             Id = me.id;
@@ -108,9 +171,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Takes a name for good, for somebody who hasn't got one of their own. Refused if it's no good.</summary>
         public async Task PickName(string name)
         {
-            using var reply = await Send(HttpMethod.Post, "/me/name", File.ReadAllText(_tokenPath).Trim(), JsonUtility.ToJson(new NameIn { name = name }));
+            using var reply = await Send(HttpMethod.Post, "/me/name", Token, JsonUtility.ToJson(new NameIn { name = name }));
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
-            reply.EnsureSuccessStatusCode();
+            ServerError.Check(reply);
             await Check();
         }
 
@@ -156,8 +219,8 @@ namespace WhileYouWereOut.Play
             using var reply = await Send(HttpMethod.Post, "/session/key", null, JsonUtility.ToJson(new KeyIn { key = key, name = name ?? "" }));
             if (reply.StatusCode == HttpStatusCode.NotFound) return false;
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
-            reply.EnsureSuccessStatusCode();
-            File.WriteAllText(_tokenPath, JsonUtility.FromJson<Session>(await reply.Content.ReadAsStringAsync()).token);
+            ServerError.Check(reply);
+            Keep(JsonUtility.FromJson<Session>(await reply.Content.ReadAsStringAsync()).token);
             await Check();
             return true;
         }
@@ -174,22 +237,27 @@ namespace WhileYouWereOut.Play
         /// <summary>What to tell the player about something that went wrong talking to the server. Never the error's own words.</summary>
         public static string Explain(Exception e) =>
             e is Refused ? e.Message // the server's own words, written for players
+            : e is ServerError error ? error.Explanation
             : e is OutOfDate ? "Something changed on the server since you last looked. Try that again."
             : e is FormatException ? "This version of the game can't read that. Is it up to date?"
             : "Can't reach the server.";
 
-        /// <summary>True for the errors that mean there's no server to talk to right now.</summary>
+        /// <summary>True for the errors that mean nothing came of asking the server: there was no answer, or it was a ServerError.</summary>
         public static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
 
         /// <summary>Asks the server for something as whoever's signed in, and returns its answer.</summary>
         public async Task<string> Ask(HttpMethod method, string path, string json = null)
         {
-            using var reply = await Send(method, path, Remembered ? File.ReadAllText(_tokenPath).Trim() : null, json);
+            using var reply = await Send(method, path, Token, json);
             string answer = await reply.Content.ReadAsStringAsync();
-            if (reply.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            if (reply.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _token = null; // the one on disk might be newer
+                throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            }
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused(answer.Trim('"'));
             if (reply.StatusCode == HttpStatusCode.Conflict) throw new OutOfDate();
-            reply.EnsureSuccessStatusCode();
+            ServerError.Check(reply);
             return answer;
         }
 
@@ -197,14 +265,18 @@ namespace WhileYouWereOut.Play
         public async Task<byte[]> AskBytes(HttpMethod method, string path, byte[] body = null)
         {
             var request = new HttpRequestMessage(method, _server + path);
-            if (Remembered) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", File.ReadAllText(_tokenPath).Trim());
+            if (Token is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (body != null) request.Content = new ByteArrayContent(body);
             using var reply = await _http.SendAsync(request);
             ClosingBanner.Heard(reply);
             if (reply.StatusCode == HttpStatusCode.NotFound) return null;
-            if (reply.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            if (reply.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _token = null; // the one on disk might be newer
+                throw new Refused("You're not signed in any more. Restart the game to sign in.");
+            }
             if (reply.StatusCode == HttpStatusCode.BadRequest) throw new Refused((await reply.Content.ReadAsStringAsync()).Trim('"'));
-            reply.EnsureSuccessStatusCode();
+            ServerError.Check(reply);
             return await reply.Content.ReadAsByteArrayAsync();
         }
 
@@ -233,17 +305,17 @@ namespace WhileYouWereOut.Play
             }
 
             using var reply = await Send(HttpMethod.Post, "/session", null, JsonUtility.ToJson(new TradeIn { code = code, verifier = verifier }));
-            reply.EnsureSuccessStatusCode();
+            ServerError.Check(reply);
             cancel.ThrowIfCancellationRequested();
-            File.WriteAllText(_tokenPath, JsonUtility.FromJson<Session>(await reply.Content.ReadAsStringAsync()).token);
+            Keep(JsonUtility.FromJson<Session>(await reply.Content.ReadAsStringAsync()).token);
             await Check();
         }
 
         /// <summary>Forgets the sign-in here even if the server can't be told.</summary>
         public async Task SignOut()
         {
-            string token = Remembered ? File.ReadAllText(_tokenPath).Trim() : null;
-            File.Delete(_tokenPath);
+            string token = Token;
+            Forget();
             Name = null;
             if (token == null) return;
             using var reply = await Send(HttpMethod.Delete, "/session", token);

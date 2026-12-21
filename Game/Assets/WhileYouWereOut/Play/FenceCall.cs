@@ -77,7 +77,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. Can't reach the server.", true);
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. " + Online.Explain(e), true);
             }
             finally
             {
@@ -100,7 +100,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. Can't reach the server.", true);
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. " + Online.Explain(e), true);
             }
             finally
             {
@@ -126,7 +126,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. Can't reach the server.", true);
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. " + Online.Explain(e), true);
             }
             finally
             {

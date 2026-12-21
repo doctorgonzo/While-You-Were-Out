@@ -85,7 +85,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                _message = e is Online.Refused ? e.Message : "Can't reach the server.";
+                _message = Online.Explain(e);
                 _bad = true;
             }
             finally
