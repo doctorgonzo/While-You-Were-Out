@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors";
+        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru";
 
         public static string Write(HouseLayout house)
         {
@@ -60,6 +60,7 @@ namespace WhileYouWereOut.Rules
                 foreach (var l in house.DogSeen.Legs) Line("leg", l.Start, l.Hidden ? -1 : (int)l.Mode, l.Yaw, l.From, l.To);
             }
             if (house.DoorsSeenOpen) text.Append(OpenDoors).Append('\n');
+            foreach (var d in house.DriveThrus) Line(DriveThru, new Tile(d.x, d.z, d.y), d.alongX ? "x" : "z");
             if (house.FrontOpen) text.Append(Ajar).Append('\n');
             if (house.Proved) Line("proved");
             return text.ToString();
@@ -155,6 +156,10 @@ namespace WhileYouWereOut.Rules
                         house.DogSeen.Legs.Add(leg);
                         break;
                     case OpenDoors: house.DoorsSeenOpen = true; break;
+                    case DriveThru:
+                        var window = Spot();
+                        house.DriveThrus.Add((window.X, window.Z, window.Y, Word() == "x"));
+                        break;
                     case Ajar: house.FrontOpen = true; break;
                     case "stored":
                         var stored = Catalog.Find(Word()) ?? throw new FormatException("Unknown item: " + line);

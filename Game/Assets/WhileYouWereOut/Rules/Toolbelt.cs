@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Toolbelt
     {
-        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak";
+        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch";
         public const int Room = 6, MostOwned = 20; // of each, on the bench
 
         public static readonly Tool[] All =
@@ -39,6 +39,10 @@ namespace WhileYouWereOut.Rules
             new Tool(Picks, "Lock picks", "Opens a locked door, quietly", 100, 1, RobberFlags.Picks, "a set of lock picks", "sets of lock picks"),
             new Tool(Doorstop, "Doorstop", "Keeps a slamming door from slamming", 40, 1, RobberFlags.Doorstop, "a doorstop", "doorstops"),
             new Tool(Mask, "Gas mask", "Good for a minute in gas", 250, 2, RobberFlags.Mask, "a gas mask", "gas masks"),
+            // Breaking through (docs/plan-unused-models.md). There are no flags left, so each is the saw's plus another: anything watching for a saw
+            // notices them too, and InHand tells them apart.
+            new Tool(Sledge, "Sledgehammer", "Smashes a door in. Loud", 150, 3, RobberFlags.Saw | RobberFlags.Cutters, "a sledgehammer", "sledgehammers"),
+            new Tool(Torch, "Welding torch", "Cuts through one steel wall. Slow and heavy", 600, 4, RobberFlags.Saw | RobberFlags.Picks, "a welding torch", "welding torches"),
             new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
         };
 
@@ -121,6 +125,21 @@ namespace WhileYouWereOut.Rules
             int worn = 0;
             for (int i = 0; i < Wearable; i++) worn |= Math.Min(MostWorn, Count(tools, All[i].Id)) << WornShift + i * 2;
             return worn;
+        }
+
+        /// <summary>The tool these flags say is in hand: the one whose flags are all there, and the most of them. Null for the crowbar.</summary>
+        public static Tool InHand(RobberFlags flags)
+        {
+            Tool best = null;
+            int most = 0;
+            foreach (var tool in All)
+            {
+                if (tool.Flag == RobberFlags.None || (flags & tool.Flag) != tool.Flag) continue;
+                int bits = 0;
+                for (uint f = (uint)tool.Flag; f != 0; f &= f - 1) bits++;
+                if (bits > most) (best, most) = (tool, bits);
+            }
+            return best;
         }
 
         public static int CountWorn(int state, int tool) => tool >= Wearable ? 0 : state >> WornShift + tool * 2 & MostWorn;

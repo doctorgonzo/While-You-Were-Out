@@ -373,6 +373,8 @@ namespace WhileYouWereOut.Play
                     {
                         Curbs(start, StorageAt.x - StorageYard.HalfWidth);
                         Curbs(StorageAt.x + StorageYard.HalfWidth, end);
+                        // The dropped curb the vans drive in over. (docs/plan-unused-models.md)
+                        PutBy("curb_driveway", StorageAt.x, side * (RoadHalf + 0.1f), 180);
                     }
                     else Curbs(start, end);
                 }
@@ -439,12 +441,21 @@ namespace WhileYouWereOut.Play
             {
                 int side = house / Road.PerBlock % 2 == 0 ? -1 : 1;
                 PutBy("fire_hydrant", Road.PlotStart(house + 1) - 2, side * (RoadHalf + 0.5f), side > 0 ? 180 : 0, new Vector3(0.35f, 0.75f, 0.35f));
+                PutBy("storm_drain", Road.PlotStart(house + 1) + 2, -side * (RoadHalf - 0.2f), side > 0 ? 0 : 180); // in the gutter across the road
             }
 
             // One at each end, on the right, facing whoever's about to drive off the edge of the world, and two where it crosses itself.
             var post = new Vector3(0.1f, 2.4f, 0.1f);
             PutBy("stop_sign", End - 2.5f, -RoadHalf - 0.6f, 270, post);
             PutBy("stop_sign", Road.WestEnd + 2.5f, RoadHalf + 0.6f, 90, post);
+            // Past each end: a guard rail across the road, and somebody else's houses beyond it, so the town doesn't just stop. (docs/plan-unused-models.md)
+            foreach (var (along, away) in new[] { (End, 1f), (Road.WestEnd, -1f) })
+            {
+                PutBy("guard_rail", along + away * 1.5f, 0, away > 0 ? 90 : 270, new Vector3(2, 0.8f, 0.3f), RoadHalf);
+                int n = away > 0 ? 0 : 1;
+                foreach (float left in new[] { RoadHalf + 14, -RoadHalf - 14 })
+                    PutBy($"neighbor_house_0{1 + n++ % 3}", along + away * 22, left, left > 0 ? 180 : 0);
+            }
             for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
                 PutBy("stop_sign", Road.CrossingOut(square) - 9.4f, -RoadHalf - 0.6f, 270, post);

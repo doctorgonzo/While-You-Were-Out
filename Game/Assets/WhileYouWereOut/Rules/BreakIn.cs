@@ -143,7 +143,7 @@ namespace WhileYouWereOut.Rules
 
         public Outcome Outcome { get => Me.Outcome; private set => Me.Outcome = value; }
         public string CauseOfDeath { get => Me.CauseOfDeath; private set => Me.CauseOfDeath = value; }
-        public bool Over => Outcome != Outcome.InProgress;
+        public bool Over => Outcome != Outcome.InProgress && !_idling; // an empty house still runs (Step 3.4)
 
         /// <summary>Seconds the police take once the alarm goes off. Null when a server is keeping the time, or there's none to keep.</summary>
         public float? PoliceTake;
@@ -293,7 +293,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>False once somebody has been at the breaker box.</summary>
         public bool Powered => _breaker < 0 || StateOf(EntityKind.Gear, _breaker) == 0;
 
-        public bool IsOpen(int door) => StateOf(EntityKind.Door, door) == DoorState.Open || StateOf(EntityKind.Door, door) == DoorState.Wedged;
+        public bool IsOpen(int door) => StateOf(EntityKind.Door, door) is DoorState.Open or DoorState.Wedged or DoorState.Smashed;
 
         /// <summary>The pit or trapdoor on this tile, or false.</summary>
         public bool TryGetHole(Tile tile, out EntityKind kind, out int index)
@@ -516,7 +516,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!_lines.TryGetValue(line, out var edge)) return true;
             int state = states[Id(edge.kind, edge.index)].State;
-            return edge.kind == EntityKind.Door ? state == DoorState.Open || state == DoorState.Wedged : state == 1;
+            return edge.kind == EntityKind.Door ? state is DoorState.Open or DoorState.Wedged or DoorState.Smashed : state == 1;
         }
 
         /// <summary>Everywhere one of the gas boxes has filled this long after it opened, with everything else how it is in states.</summary>
@@ -754,7 +754,7 @@ namespace WhileYouWereOut.Rules
 
         public bool TryUseDoor(int door)
         {
-            if (Over || IsStuck || !InReach(EntityKind.Door, door) || IsLocked(door) || Doors[door].Kind == EdgeKind.SlamDoor) return false;
+            if (Over || IsStuck || !InReach(EntityKind.Door, door) || IsLocked(door) || Doors[door].Kind == EdgeKind.SlamDoor || StateOf(EntityKind.Door, door) == DoorState.Smashed) return false;
             bool open = StateOf(EntityKind.Door, door) != DoorState.Open;
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
@@ -937,17 +937,36 @@ namespace WhileYouWereOut.Rules
             return hung ? "Something's hanging there" : null;
         }
 
-        public bool CanSaw(int wall) =>
-            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Saw) > 0 && StateOf(EntityKind.Wall, wall) == 0 && InReach(EntityKind.Wall, wall) && Walls[wall].Kind != EdgeKind.SteelWall && WhyNotSaw(wall) == null;
+        /// <summary>A saw for an ordinary wall, a welding torch for a steel one.</summary>
+        public string CutsThrough(int wall) => Walls[wall].Kind == EdgeKind.SteelWall ? Toolbelt.Torch : Toolbelt.Saw;
 
-        /// <summary>Opens up a wall, which takes the saw with it.</summary>
+        public float CutTakes(int wall) => Walls[wall].Kind == EdgeKind.SteelWall ? TorchTakes : SawTakes;
+
+        public bool CanSaw(int wall) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, CutsThrough(wall)) > 0 && StateOf(EntityKind.Wall, wall) == 0 && InReach(EntityKind.Wall, wall) && WhyNotSaw(wall) == null;
+
+        /// <summary>Opens up a wall, which takes the saw (or the torch's gas) with it.</summary>
         public bool TrySaw(int wall)
         {
-            if (!CanSaw(wall) || !UseUp(Toolbelt.Saw)) return false;
+            if (!CanSaw(wall) || !UseUp(CutsThrough(wall))) return false;
             Set(EntityKind.Wall, wall, 1);
-            Write("Something came through a wall");
+            Write(Walls[wall].Kind == EdgeKind.SteelWall ? "Somebody cut through a steel wall" : "Something came through a wall");
             Crime(Uproar);
             Did?.Invoke($"saw {wall}");
+            return true;
+        }
+
+        public bool CanSmash(int door) =>
+            !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Sledge) > 0 && InReach(EntityKind.Door, door) && StateOf(EntityKind.Door, door) is not (DoorState.Open or DoorState.Smashed);
+
+        /// <summary>Takes a door off its hinges with the sledgehammer, which you keep. Everybody hears it.</summary>
+        public bool TrySmash(int door)
+        {
+            if (!CanSmash(door)) return false;
+            Set(EntityKind.Door, door, DoorState.Smashed);
+            Write(Doors[door].Kind == EdgeKind.FrontDoor ? "Somebody smashed the front door in" : "Somebody smashed a door in");
+            Crime(Uproar);
+            Did?.Invoke($"smash {door}");
             return true;
         }
 

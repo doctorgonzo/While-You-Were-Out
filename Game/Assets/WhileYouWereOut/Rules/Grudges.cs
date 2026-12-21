@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Rules
                     if (sight.Entity == 0) flags |= (RobberFlags)sight.State.State;
                     else if (frame.Time < first && sight.Entity < job.Entities.Length && EntryThrough(job, job.Entities[sight.Entity], sight.State.State) is string way) (first, found.Entry) = (frame.Time, way);
                 }
-            found.Tools = string.Join(", ", Toolbelt.All.Where(t => (flags & t.Flag) != 0).Select(t => t.Name.ToLowerInvariant()));
+            found.Tools = Toolbelt.InHand(flags)?.Name.ToLowerInvariant() ?? "";
             return found;
         }
 

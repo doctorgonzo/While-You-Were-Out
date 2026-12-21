@@ -131,7 +131,7 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut:
                     var door = _job.Doors[info.Index];
                     return new Offered { OtherPrompt = "Look through the peephole", Other = () => WantsLook = door };
-                case EntityKind.Loot when _job.House.Loot[info.Index].Id == Catalog.Phone: return new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
+                case EntityKind.Loot when Catalog.IsPhone(_job.House.Loot[info.Index].Id): return new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
                 case EntityKind.Loot when _job.House.Loot[info.Index].Id == "vcr": return OfferVcr();
                 case EntityKind.Loot when _job.House.Loot[info.Index].IsSafe:
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);

@@ -11,6 +11,9 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Catalog
     {
+        /// <summary>Any phone you can call somebody on.</summary>
+        public static bool IsPhone(string id) => id == Phone || id != null && id.StartsWith("phone_rotary_");
+
         public const string Vault = "vault", Safe = "safe", Phone = "phone_wall", Board = "corkboard", OfficeSafe = "office_safe", TapeShelf = "tape_shelf";
 
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
@@ -122,9 +125,23 @@ namespace WhileYouWereOut.Rules
             new Catalog("houseplant", "Houseplant", 0.5f, 1.1f, 0.5f) { Group = Decor },
             new Catalog("clock_wall", "Clock", 0.3f, 0.3f, 0.05f) { Group = Decor, OnWall = true },
             new Catalog(Phone, "Phone", LootSize.Small, 20, 0.2f, 0.25f, 0.1f, onWall: true) { Group = Decor }, // everyone starts with one, and it can be stolen like anything else
+            // Desk phones in period colors. They work like the wall one.
+            new Catalog("phone_rotary_almond", "Rotary phone, almond", LootSize.Small, 35, 0.22f, 0.13f, 0.24f) { Group = Decor },
+            new Catalog("phone_rotary_avocado", "Rotary phone, avocado", LootSize.Small, 35, 0.22f, 0.13f, 0.24f) { Group = Decor },
+            new Catalog("phone_rotary_brown", "Rotary phone, brown", LootSize.Small, 35, 0.22f, 0.13f, 0.24f) { Group = Decor },
+            new Catalog("phone_rotary_gold", "Rotary phone, gold", LootSize.Small, 35, 0.22f, 0.13f, 0.24f) { Group = Decor },
+            new Catalog("phone_rotary_orange", "Rotary phone, orange", LootSize.Small, 35, 0.22f, 0.13f, 0.24f) { Group = Decor },
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
 
             new Catalog("lawn_gnome", "Garden gnome", 0.22f, 0.53f, 0.22f) { Group = Decor, Outdoors = true },
+            // Models that were sitting unused (docs/plan-unused-models.md)
+            new Catalog("garden_hose", "Garden hose", 0.5f, 0.3f, 0.5f) { Group = Decor, Outdoors = true },
+            new Catalog("satellite_dish", "Satellite dish", 0.7f, 0.8f, 0.5f) { Group = Decor, Outdoors = true },
+            new Catalog("newspaper", "Newspaper", 0.3f, 0.05f, 0.12f) { Group = Decor, Outdoors = true },
+            new Catalog("drive_thru_speaker", "Drive-thru speaker", 0.5f, 1.6f, 0.17f) { Group = Decor, Outdoors = true },
+            new Catalog("mop_bucket", "Mop bucket", 0.45f, 0.9f, 0.4f) { Group = Decor },
+            new Catalog("wet_floor_sign", "Wet floor sign", 0.3f, 0.6f, 0.25f) { Group = Decor },
+            new Catalog("shopping_basket", "Shopping basket", 0.45f, 0.25f, 0.3f) { Group = Decor },
             new Catalog("lawn_flamingo", "Plastic flamingo", 0.2f, 1.05f, 0.46f) { Group = Decor, Outdoors = true },
 
             // Bluffs and decoys (Issue 38). The cutouts look like somebody's there, till you're close or off to one side. The fakes look like the

@@ -299,6 +299,11 @@ namespace WhileYouWereOut.Rules
         /// <summary>The same thing, in a house that's only for looking at.</summary>
         public bool DoorsSeenOpen;
 
+        /// <summary>Windows that are a drive-thru window. They work like any window, and only look different. (docs/plan-unused-models.md)</summary>
+        public readonly HashSet<(int x, int z, int y, bool alongX)> DriveThrus = new HashSet<(int, int, int, bool)>();
+
+        public bool IsDriveThru(Edge e) => e.Kind == EdgeKind.Window && DriveThrus.Contains((e.X, e.Z, e.Y, e.AlongX));
+
         /// <summary>Whoever keeps a dog in the house leaves the doors inside it open, or it'd never get out of the one room. Locked ones stay locked.</summary>
         public bool LeavesDoorsOpen => DoorsSeenOpen || Business == null && DogHome?.Id == Dogs.Bed;
 
@@ -492,6 +497,7 @@ namespace WhileYouWereOut.Rules
         public void Settle()
         {
             _rooms = null;
+            DriveThrus.RemoveWhere(d => !Edges.Any(e => e.Kind == EdgeKind.Window && (e.X, e.Z, e.Y, e.AlongX) == d)); // a window that's gone takes its drive-thru with it
             if (Dog == null && DogHome is { } home) Dog = new DogDef(Dogs.Coats[0].id, Dogs.NameFor((int)(home.Position.X * 7 + home.Position.Z * 13)));
             Cameras.RemoveAll(c => !c.Smashable);
             if (TryGetFrontDoor(out var door, out var outward))

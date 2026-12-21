@@ -122,6 +122,7 @@ namespace WhileYouWereOut.Rules
             shown.Business = house.Business;
             shown.FrontOpen = house.FrontOpen;
             house.Paint.CopyTo(shown.Paint, 0); // the paint job shows from the street
+            shown.DriveThrus.UnionWith(house.DriveThrus); // and a drive-thru does
 
             foreach (var f in house.Furniture)
             {

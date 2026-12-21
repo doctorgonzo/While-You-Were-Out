@@ -72,7 +72,7 @@ namespace WhileYouWereOut.Rules
         public bool LooksLikeBreaker => Kind == GearKind.Breaker || Kind == GearKind.Decoy;
     }
 
-    public static class DoorState { public const int Shut = 0, Open = 1, Locked = 2, Wedged = 3; }
+    public static class DoorState { public const int Shut = 0, Open = 1, Locked = 2, Wedged = 3, Smashed = 4; }
 
     /// <summary>Added together, for anything on a floor. On is pressed, snapped, live or open, depending on what it is.</summary>
     public static class FloorState { public const int On = 1, Planked = 2, Spent = 2, Cut = 4; }

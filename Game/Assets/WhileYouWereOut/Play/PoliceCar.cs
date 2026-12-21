@@ -20,6 +20,9 @@ namespace WhileYouWereOut.Play
         readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.Responders];
         readonly float[] _stride = new float[BreakIn.Responders];
         bool _cuffed;
+        Transform _wagon; // comes for whoever got cuffed (docs/plan-unused-models.md)
+        float _wagonLeft = WagonTakes;
+        const float WagonTakes = 8, WagonBehind = 7;
 
         /// <summary>
         /// The same car, still on its way once you've driven off: parent is the robbed house as the street has it now. It comes into
@@ -84,7 +87,23 @@ namespace WhileYouWereOut.Play
             bool seen = !_onStreet || left < Police.SirensFor;
             (_red.enabled, _blue.enabled) = (red && seen, !red && seen);
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
+            if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon(van);
         }
+
+        /// <summary>Once somebody's in cuffs, the wagon pulls up behind the car to take them away.</summary>
+        void SendWagon(Vector3 van)
+        {
+            if (!_wagon)
+            {
+                if (HouseView.Model("police_wagon") is not { } model) return;
+                _wagon = new GameObject("Police wagon").transform;
+                _wagon.SetParent(transform.parent, false);
+                HouseView.AddModel(model, _wagon, Vector3.zero, Color.white);
+            }
+            _wagonLeft = Mathf.Max(0, _wagonLeft - Time.deltaTime);
+            _wagon.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + WagonBehind + _wagonLeft * Police.Speed), Quaternion.Euler(0, 270, 0));
+        }
+
 
         /// <summary>The two who got out: where the break-in has them, doing what it says they're doing.</summary>
         void ShowOfficers()
@@ -118,6 +137,7 @@ namespace WhileYouWereOut.Play
                     _ => null,
                 };
                 bool dark = Patrols.IsDark(hour) || _job.House.IsInside(state.Position);
+                body.InLeftHand = mode == CopMode.Looking && !dark ? "police_notepad" : null; // taking notes, in daylight
                 var flags = dark ? RobberFlags.Light : RobberFlags.None;
                 var was = body.transform.localPosition;
                 body.Show(new EntityState { Position = state.Position, Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
@@ -142,6 +162,7 @@ namespace WhileYouWereOut.Play
         {
             foreach (var cop in _cops)
                 if (cop) Destroy(cop.gameObject);
+            if (_wagon) Destroy(_wagon.gameObject);
         }
     }
 }

@@ -289,7 +289,7 @@ namespace WhileYouWereOut.Rules
             {
                 var l = house.Loot[i];
                 // Nobody breaks in for the phone.
-                if (l.InVault || l.Inside != null || l.Room > 0 || l.StaysPut || l.Value <= 0 || l.Id == Catalog.Phone || map.WayTo(l.Position) is not { } way) continue;
+                if (l.InVault || l.Inside != null || l.Room > 0 || l.StaysPut || l.Value <= 0 || Catalog.IsPhone(l.Id) || map.WayTo(l.Position) is not { } way) continue;
                 // It won't go out of a window, so there has to be a door.
                 if (l.Size != LootSize.Small && (byDoor ??= Explore(false, null, house.Start)).WayTo(l.Position) == null) continue;
                 if (_who.Wants == Wants.TheTv && Appliance.Of(l.Id)?.IsTv != true || _who.Wants == Wants.TheWorst && l.Size != LootSize.Small) continue;

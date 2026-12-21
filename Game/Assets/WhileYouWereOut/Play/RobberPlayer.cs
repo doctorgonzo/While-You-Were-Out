@@ -68,6 +68,7 @@ namespace WhileYouWereOut.Play
         RobberMotor _motor;
         Light _light;
         Transform _hands, _rightHand, _leftHand, _carryHands;
+        FpRig _rig; // the rigged hands, if there's a model for them
         readonly Dictionary<string, Transform> _tools = new Dictionary<string, Transform>();
 
         /// <summary>What comes with the uniform.</summary>
@@ -76,7 +77,7 @@ namespace WhileYouWereOut.Play
         float _sawed, _reach; // how long at this wall, and how far the hand has come up with the tool
         float _bright, _lit = 1, _dip; // the flashlight's full brightness, and how long it's been on
         int _sawing = -1;
-        AudioSource _saw, _picks;
+        AudioSource _saw, _picks, _torchLoop;
         readonly HashSet<int> _steel = new HashSet<int>(); // walls that turned out to be
         int _picking = -1;
         float _picked;
@@ -204,6 +205,7 @@ namespace WhileYouWereOut.Play
             Eyes.gameObject.AddComponent<AudioListener>();
             _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
             _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
+            _torchLoop = Sounds.Loop("torch_cutting", Eyes.transform, Vector3.forward);
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
             _outdoors = new Outdoors(transform);
             _breath = Sounds.FlatLoop("breath_hurry", transform);
@@ -223,6 +225,12 @@ namespace WhileYouWereOut.Play
             _hands.gameObject.SetActive(!_breakIn.Proving); // the owner goes in with no tools
             _rightHand = Hand("hand_right", _hands);
             _leftHand = Hand("hand_left", _hands);
+            _rig = FpRig.Build(_hands, _rightHand, _leftHand);
+            if (_rig)
+            {
+                // The rigged hands take over, and the two old ones are only somewhere for them to go.
+                foreach (Transform old in new[] { _rightHand, _leftHand }.SelectMany(h => h.Cast<Transform>()).ToList()) Destroy(old.gameObject);
+            }
             foreach (string tool in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar))
             {
                 _tools[tool] = RobberBody.AddTool(tool, _rightHand).transform;
@@ -625,10 +633,12 @@ namespace WhileYouWereOut.Play
 
             if (input.Drop && _breakIn.Held >= 0 && !Home) Drop();
 
-            if (Tool == Toolbelt.Saw) Saw(input, seen, dt);
+            if (Tool == Toolbelt.Saw || Tool == Toolbelt.Torch) Saw(input, seen, dt);
             else StopSawing();
             if (Tool == Toolbelt.Picks) PickLock(input, target, dt);
             else StopPicking();
+            if (Tool == Toolbelt.Sledge) Smash(input, target, dt);
+            else StopSmashing();
             if (Tool == Toolbelt.Cutters || Tool == Toolbelt.Plank || Tool == Toolbelt.Doorstop || Tool == Toolbelt.Mask) UseOnce(input, floor);
 
             if ((Tool == Toolbelt.Crowbar || Tool == Toolbelt.Brick || Tool == Toolbelt.Steak) && input.Swing && _swingLeft <= 0 && _breakIn.CanSwing)
@@ -684,26 +694,29 @@ namespace WhileYouWereOut.Play
                 StopSawing();
                 return;
             }
-            string no = _breakIn.WhyNotSaw(wall) ?? (_steel.Contains(wall) ? "There's steel in it" : null);
-            ToolPrompt = no ?? "Hold to saw through";
+            bool torch = Tool == Toolbelt.Torch, steel = _breakIn.Walls[wall].Kind == EdgeKind.SteelWall;
+            string no = _breakIn.WhyNotSaw(wall) ?? (torch && !steel ? "The torch is for steel" : !torch && _steel.Contains(wall) ? "There's steel in it" : null);
+            ToolPrompt = no ?? (torch ? "Hold to cut through" : "Hold to saw through");
             if (no != null || !input.SwingHeld || input.UseHeld || input.CrackHeld)
             {
                 StopSawing();
                 return;
             }
             if (_sawing != wall) (_sawing, _sawed) = (wall, 0);
-            if (!_saw.isPlaying) _saw.Play();
+            var loop = torch ? _torchLoop : _saw;
+            (torch ? _saw : _torchLoop).Stop();
+            if (!loop.isPlaying) loop.Play();
             _sawed += dt;
-            HoldProgress = Mathf.Clamp01(_sawed / _breakIn.SawTakes);
-            if (_sawed > 1 && _breakIn.Walls[wall].Kind == EdgeKind.SteelWall)
+            HoldProgress = Mathf.Clamp01(_sawed / _breakIn.CutTakes(wall));
+            if (_sawed > 1 && steel && !torch)
             {
                 _steel.Add(wall);
                 Sounds.Play("clank", seen.point);
                 StopSawing();
                 return;
             }
-            if (_sawed < _breakIn.SawTakes) return;
-            if (_breakIn.TrySaw(wall)) Sounds.Play("saw_through", seen.point);
+            if (_sawed < _breakIn.CutTakes(wall)) return;
+            if (_breakIn.TrySaw(wall)) Sounds.Play(torch ? "torch_through" : "saw_through", seen.point);
             StopSawing();
         }
 
@@ -711,6 +724,7 @@ namespace WhileYouWereOut.Play
         {
             (_sawing, _sawed) = (-1, 0);
             if (_saw.isPlaying) _saw.Stop();
+            if (_torchLoop && _torchLoop.isPlaying) _torchLoop.Stop();
         }
 
         /// <summary>It's quiet, but it's slow.</summary>
@@ -732,6 +746,33 @@ namespace WhileYouWereOut.Play
             if (_breakIn.TryPick(door)) Sounds.Play("lock_open", target.transform.position);
             StopPicking();
         }
+
+        /// <summary>A few good swings and the door's off its hinges.</summary>
+        void Smash(RobberInput input, Usable target, float dt)
+        {
+            int door = target && target.Entity > 0 && _breakIn.Entities[target.Entity].Kind == EntityKind.Door ? _breakIn.Entities[target.Entity].Index : -1;
+            bool can = door >= 0 && _breakIn.CanSmash(door);
+            if (can) ToolPrompt = "Hold to smash it in";
+            if (!can || !input.SwingHeld || input.UseHeld)
+            {
+                StopSmashing();
+                return;
+            }
+            if (_smashing != door) (_smashing, _smashed) = (door, 0);
+            float before = _smashed;
+            _smashed += dt;
+            if ((int)(before / SmashBlow) != (int)(_smashed / SmashBlow)) Sounds.Play("sledge_hit", target.transform.position); // every blow
+            HoldProgress = Mathf.Clamp01(_smashed / _breakIn.SmashTakes);
+            if (_smashed < _breakIn.SmashTakes) return;
+            if (_breakIn.TrySmash(door)) Sounds.Play("door_smash", target.transform.position);
+            StopSmashing();
+        }
+
+        const float SmashBlow = 0.6f;
+        int _smashing = -1;
+        float _smashed;
+
+        void StopSmashing() => (_smashing, _smashed) = (-1, 0);
 
         void StopPicking()
         {
@@ -1031,6 +1072,13 @@ namespace WhileYouWereOut.Play
             _rightHand.localRotation = _rightTurn * Quaternion.Euler(swing * 18, -swing * 25, 0);
 
             if (_carryHands.gameObject.activeSelf != big) _carryHands.gameObject.SetActive(big);
+            if (_rig)
+            {
+                // Closed on the tool, open on the wall while sawing, and around whatever the left hand's got.
+                _rig.RightGrip = _shoved > 0 ? 0.2f : 0.9f;
+                _rig.LeftGrip = _breakIn.Visiting && _breakIn.Grabbed ? 0.9f : _breakIn.Held >= 0 && !big ? 0.75f : _sawing >= 0 || _shoved > 0 ? 0 : 0.25f;
+                if (_rig.gameObject.activeSelf == big) _rig.gameObject.SetActive(!big); // the carrying hands have it
+            }
             if (_breakIn.Held < 0)
             {
                 _leftHand.SetLocalPositionAndRotation(_left, _leftTurn);

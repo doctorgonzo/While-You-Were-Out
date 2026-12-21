@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Play
         /// <summary>When somebody does it.</summary>
         public static string ByHand(BreakIn job, EntityInfo info, int before, int now) => info.Kind switch
         {
-            EntityKind.Door => now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
+            EntityKind.Door => now == DoorState.Smashed ? "door_smash" : now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
             EntityKind.Window => "smash_glass",
             EntityKind.Camera => "smash_camera",
             EntityKind.SafeDoor when Catalog.IsFakeId(job.House.Loot[info.Index].Id) => "fake_safe_glove_punch", // Issue 38

@@ -29,6 +29,8 @@ namespace WhileYouWereOut.Rules
                 case EntityKind.SafeDoor:
                 case EntityKind.Wall:
                 case EntityKind.Appliance:
+                case EntityKind.Hanging: // a piano on the floor stays on the floor (Step 3.4)
+                case EntityKind.Trapdoor:
                     return now.State != start.State;
                 case EntityKind.Tripwire:
                     return now.State == FloorState.Spent;

@@ -544,6 +544,85 @@ public sealed class RulesTests
         Assert.That(first.Job.Time, Is.EqualTo(5.5f).Within(0.01f), "the house keeps up with them again");
     }
 
+    [Test]
+    public void EveryToolInHandCanBeToldApart()
+    {
+        foreach (var tool in Toolbelt.All)
+            Assert.That(Toolbelt.InHand(tool.Flag | RobberFlags.Crouched)?.Id, Is.EqualTo(tool.Id), tool.Name);
+        Assert.That(Toolbelt.InHand(RobberFlags.Crouched), Is.Null, "the crowbar");
+    }
+
+    [Test]
+    public void ADriveThruWindowIsKeptAndGoesWithItsWindow()
+    {
+        var house = OneRoom(dog: false);
+        house.Edges.RemoveAll(e => e.X == 11 && e.Z == 5 && !e.AlongX);
+        house.Edges.Add(new Edge(11, 5, false, EdgeKind.Window));
+        house.DriveThrus.Add((11, 5, 0, false));
+        house.Settle();
+        var back = HouseFile.Read(HouseFile.Write(house));
+        Assert.That(back.IsDriveThru(back.Edges.First(e => e.X == 11 && e.Z == 5 && !e.AlongX)), "it's saved");
+
+        back.Edges.RemoveAll(e => e.X == 11 && e.Z == 5 && !e.AlongX);
+        back.Edges.Add(new Edge(11, 5, false, EdgeKind.Wall));
+        back.Settle();
+        Assert.That(back.DriveThrus, Is.Empty, "walled up, it's gone");
+    }
+
+    // Breaking through: a sledgehammer for doors, a torch for steel walls (docs/plan-unused-models.md)
+
+    [Test]
+    public void ASledgehammerSmashesADoorAndATorchCutsSteel()
+    {
+        var house = OneRoom(dog: false);
+        house.Edges.Add(new Edge(7, 9, false, EdgeKind.SteelWall));
+        house.Settle();
+        var job = new BreakIn(house) { StartHour = 2 };
+        Toolbelt.Add(job.Tools, Toolbelt.Sledge, 1);
+        Toolbelt.Add(job.Tools, Toolbelt.Torch, 1);
+        Toolbelt.Add(job.Tools, Toolbelt.Saw, 1);
+
+        int door = job.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+        job.MoveRobber(job.Doors[door].Center + new Vector3(0, -1, 0.6f), 0, 0, 0, 0.05f);
+        Assert.That(job.TrySmash(door), "a few good swings");
+        Assert.That(job.IsOpen(door), "and you can walk through");
+        Assert.That(job.TryUseDoor(door), Is.False, "there's nothing left to shut");
+        Assert.That(Toolbelt.Count(job.Tools, Toolbelt.Sledge), Is.EqualTo(1), "you keep the hammer");
+
+        int steel = job.Walls.FindIndex(w => w.Kind == EdgeKind.SteelWall);
+        job.MoveRobber(new Vector3(7.4f, 0, 9.5f), 0, 0, 0, 0.05f);
+        Assert.That(job.CutsThrough(steel), Is.EqualTo(Toolbelt.Torch), "a saw won't do it");
+        Assert.That(job.TrySaw(steel), "the torch does");
+        Assert.That(Toolbelt.Count(job.Tools, Toolbelt.Torch), Is.EqualTo(0), "and it's out of gas");
+        Assert.That(Toolbelt.Count(job.Tools, Toolbelt.Saw), Is.EqualTo(1), "the saw wasn't touched");
+    }
+
+    // Issue 34, step 3.4: an empty house runs by itself
+
+    [Test]
+    public void ThePoliceStillComeToAnEmptyHouseAndTheNextOneWalksIntoIt()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        job.HearAlarm(0, 3);
+        for (float t = 0; t < 1; t += 0.05f) job.MoveRobber(new Vector3(7, 0, 7), 0, 0, 0, 0.05f);
+        job.Leave(0);
+        Assert.That(job.Empty && job.StillGoing, "out, with the police on their way");
+
+        job.Idle(10);
+        Assert.That(job.PoliceHere, "they came anyway");
+        Assert.That(job.Time, Is.GreaterThan(10), "and the house's clock went on");
+
+        int next = job.Join(job.House.Start, 0);
+        job.Acting = next;
+        Assert.That(job.Empty, Is.False);
+        Assert.That(job.Robbers[next].Time, Is.EqualTo(job.Time), "the next one comes in at the house's time");
+        Assert.That(job.Over, Is.False);
+
+        job.Leave(next);
+        job.Idle(600);
+        Assert.That(job.StillGoing, Is.False, "nobody there to find, so they gave up and left");
+    }
+
     // Issue 34, step 3.3: threat tables, a crowd, and bodycams
 
     [Test]

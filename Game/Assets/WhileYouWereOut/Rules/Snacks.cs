@@ -65,6 +65,8 @@ namespace WhileYouWereOut.Rules
         public float ToolTime => Strength(Buff.Handy, 1);
 
         public float SawTakes => SawTime * ToolTime;
+        public float TorchTakes => SawTime * 2.5f * ToolTime;
+        public float SmashTakes => 2.5f * ToolTime;
         public float PickTakes => PickTime * ToolTime;
 
         /// <summary>How long they can breathe gas before it gets them.</summary>

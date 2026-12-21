@@ -28,7 +28,7 @@ namespace WhileYouWereOut.Rules
         {
             Amateur best = null;
             // Nobody breaks in for the phone if there's anything else.
-            foreach (var wanted in house.Loot.Where(l => !l.InVault && l.Inside == null && HouseLayout.StoryOf(l.Position.Y) == 0).OrderBy(l => l.Id == Catalog.Phone).ThenByDescending(l => l.Value))
+            foreach (var wanted in house.Loot.Where(l => !l.InVault && l.Inside == null && HouseLayout.StoryOf(l.Position.Y) == 0).OrderBy(l => Catalog.IsPhone(l.Id)).ThenByDescending(l => l.Value))
             {
                 var one = new Amateur();
                 if (!one.GoFor(house, hour, wanted.Position)) continue;

@@ -543,6 +543,27 @@ namespace WhileYouWereOut.Play
             else if (!up && tape) Destroy(tape.gameObject);
         }
 
+        /// <summary>
+        /// A barricade across the front walk and a road closed sign out by the curb. They go with the tape, under the same
+        /// object, so they come down when it does. (docs/plan-unused-models.md)
+        /// </summary>
+        void Cordon(Transform tape, Vector3 door, Vector3 outward)
+        {
+            var flat = Quaternion.LookRotation(outward);
+            void Put(string model, Vector3 at, Quaternion facing)
+            {
+                if (Model(model) is not { } found) return;
+                var thing = new GameObject(model).transform;
+                thing.SetParent(transform, false);
+                thing.SetLocalPositionAndRotation(new Vector3(at.x, 0, at.z), facing);
+                thing.SetParent(tape, true);
+                AddModel(found, thing, Vector3.zero, Color.white);
+            }
+            Put("police_barricade", door + outward * 2.6f, flat);
+            var curb = _house.Van.ToUnity();
+            Put("road_closed", new Vector3(curb.x + 3.5f, 0, curb.z), Quaternion.Euler(0, 90, 0));
+        }
+
         /// <summary>The police have been, and crossed the front door off.</summary>
         public void TapeOff()
         {
@@ -550,6 +571,7 @@ namespace WhileYouWereOut.Play
             var at = new GameObject("Police tape").transform;
             at.SetParent(transform, false);
             at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.16f, Quaternion.LookRotation(-outward.ToUnity()));
+            Cordon(at, door.Center.ToUnity(), outward.ToUnity());
             if (Model("police_tape_door"))
             {
                 at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.13f, Quaternion.LookRotation(outward.ToUnity()));
@@ -746,12 +768,22 @@ namespace WhileYouWereOut.Play
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
                 if (edge.IsWall) _walls[(edge.X, edge.Z, edge.Y, edge.AlongX)] = piece;
+                if (HeightOn(edge.Y) < 1 && Model("wall_cap") is { } cap)
+                {
+                    // Cut down to see over: a clean top on it, not a sawn-off edge. (docs/plan-unused-models.md)
+                    var top = new GameObject("Cap").transform;
+                    top.SetParent(transform, false);
+                    top.SetLocalPositionAndRotation(piece.localPosition + Vector3.up * Story * HeightOn(edge.Y), piece.localRotation);
+                    AddModel(cap, top, Vector3.zero, TrimColor);
+                }
                 // Outside walls are plain on the inside, and turned so the siding or brick faces out.
                 bool front = enclosed.Contains(edge.Front), outside = front != enclosed.Contains(edge.Back);
                 var model = !outside || _house.Walls == WallStyle.Plain ? null :
                     Model((_house.Walls == WallStyle.Brick ? "wall_brick" : "wall_siding") + (edge.IsWall ? "" : edge.Kind == EdgeKind.Window ? "_window" : "_doorway"));
                 bool shopFront = IsShopFront(edge);
                 if (shopFront) model = Model(edge.Kind == EdgeKind.Window ? "wall_storefront" : "wall_storefront_door");
+                bool driveThru = outside && _house.IsDriveThru(edge) && Model("wall_drive_thru");
+                if (driveThru) (model, shopFront) = (Model("wall_drive_thru"), false);
                 if (outside && edge.Kind == EdgeKind.Window) AddWarmWindow(edge, piece, front);
                 var face = piece;
                 if (model && front)
@@ -761,7 +793,15 @@ namespace WhileYouWereOut.Play
                     face.localRotation = Quaternion.Euler(0, 180, 0);
                 }
                 if (!model) model = Model(edge.IsWall ? "wall_plain" : edge.Kind == EdgeKind.Window ? "wall_window" : "doorway_plain");
-                if (model) AddModel(model, face, Vector3.zero, WallColor, shopFront ? edge.Kind == EdgeKind.Window ? "wall_storefront_glass" : "wall_storefront_door_" : edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
+                if (model) AddModel(model, face, Vector3.zero, WallColor, driveThru ? "wall_drive_thru_window" : shopFront ? edge.Kind == EdgeKind.Window ? "wall_storefront_glass" : "wall_storefront_door_" : edge.Kind == EdgeKind.Window ? "glass_window" : "door_plain");
+                if (shopFront && Model("store_shutter") is { } shutter)
+                {
+                    // Rolled down over the glass while the shop's shut. (docs/plan-unused-models.md)
+                    var down = AddModel(shutter, face, Vector3.zero, new Color(0.6f, 0.62f, 0.65f));
+                    foreach (var c in down.GetComponentsInChildren<Collider>()) c.enabled = false;
+                    down.SetActive(_shownOpen == false);
+                    _openSigns.Add((null, down));
+                }
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
                     var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
@@ -1627,7 +1667,8 @@ namespace WhileYouWereOut.Play
                     var pane = Look.Box("Pane", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(OpeningWidth, tall, 0.03f),
                         GlassColor, Layers.Glass, "Glass");
                     bool shopWindow = IsShopFront(breakIn.Windows[info.Index]);
-                    if (shopWindow) AddGlass(Model("wall_storefront"), "wall_storefront_glass", item.Whole.transform);
+                    if (breakIn.House.IsDriveThru(breakIn.Windows[info.Index]) && Model("wall_drive_thru")) AddGlass(Model("wall_drive_thru"), "wall_drive_thru_window", item.Whole.transform); // the slider (docs/plan-unused-models.md)
+                    else if (shopWindow) AddGlass(Model("wall_storefront"), "wall_storefront_glass", item.Whole.transform);
                     else AddGlass(Model("wall_window"), "glass_window", item.Whole.transform);
                     if (Model("wall_window")) pane.GetComponent<Renderer>().enabled = false;
                     else Look.Box("Bar", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(0.04f, tall, 0.05f), TrimColor, 0, collides: false);
@@ -1737,10 +1778,36 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The fake safe's boxing glove shoots out through the door. (Issue 38)</summary>
-        public void Punch(int safe)
+        public void Punch(int safe, bool mousetrap)
         {
             var body = _items[_ids.Id(EntityKind.Loot, safe)].Body;
             if (body.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "fake_safe_glove") is { } glove) glove.gameObject.AddComponent<GlovePunch>();
+            // What was on the shelf behind the glove comes flying out with it. (Issue 38, docs/plan-unused-models.md)
+            if (Model(mousetrap ? "mousetrap" : "glitter_bomb") is { } model)
+            {
+                var it = Instantiate(model, body.position + body.forward * 0.35f + Vector3.up * 0.45f, body.rotation);
+                it.AddComponent<Popped>().Fly = body.forward * 1.6f + Vector3.up * 1.8f;
+            }
+        }
+
+        sealed class Popped : MonoBehaviour
+        {
+            public Vector3 Fly;
+            float _t, _floor = float.NaN;
+
+            void Update()
+            {
+                _t += Time.deltaTime;
+                if (float.IsNaN(_floor)) _floor = transform.position.y - 0.42f; // the floor the safe stands on
+                if (transform.position.y > _floor || Fly.y > 0)
+                {
+                    Fly += Physics.gravity * Time.deltaTime;
+                    transform.position += Fly * Time.deltaTime;
+                    transform.Rotate(Vector3.right, 540 * Time.deltaTime);
+                    if (transform.position.y < _floor && Fly.y < 0) Fly = Vector3.zero;
+                }
+                if (_t > 6) Destroy(gameObject);
+            }
         }
 
         sealed class GlovePunch : MonoBehaviour
@@ -2316,6 +2383,7 @@ namespace WhileYouWereOut.Play
                     if (!item.Panel)
                     {
                         _hinges[item.Hinge] = Quaternion.Euler(0, state.State == DoorState.Open ? -88 : 0, 0);
+                        ShowSmashed(item, state.State == DoorState.Smashed);
                         break;
                     }
                     _panels[item.Panel] = state.State == DoorState.Shut ? 1 : PanelUp;
@@ -2380,13 +2448,29 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A hole the size of a person, with rough edges. It's only made once somebody saws one.</summary>
+        /// <summary>A door taken in with a sledgehammer: what's left of it hangs there, and nothing stops you walking through.</summary>
+        void ShowSmashed(Item item, bool smashed)
+        {
+            if (!item.Hinge || smashed == (item.Broken && item.Broken.activeSelf)) return;
+            if (smashed && !item.Broken)
+            {
+                item.Broken = new GameObject("Smashed");
+                item.Broken.transform.SetParent(item.Hinge.parent, false);
+                if (Model("doorway_plain_broken") is { } model && model.transform.Find("door_plain_broken") is { } wreck)
+                    AddModel(wreck.gameObject, item.Broken.transform, Vector3.zero, new Color(0.45f, 0.2f, 0.14f));
+            }
+            item.Hinge.gameObject.SetActive(!smashed);
+            if (item.Broken) item.Broken.SetActive(smashed);
+            foreach (var c in item.Broken ? item.Broken.GetComponentsInChildren<Collider>() : new Collider[0]) c.enabled = false;
+        }
+
         void ShowSawn(Item item, bool sawn)
         {
             if (!item.Body || !sawn && !item.Broken) return;
             if (!item.Broken)
             {
                 if (_merged) _merged.LetGo(item.Body);
-                var sawnModel = Model("wall_plain_sawn");
+                var sawnModel = Model(_ids.Walls[item.Info.Index].Kind == EdgeKind.SteelWall && Model("wall_plain_broken") ? "wall_plain_broken" : "wall_plain_sawn"); // a torch leaves it ragged
                 GameObject Part(string name, Vector3 at, Vector3 size, Color color, bool solid = true)
                 {
                     if (sawnModel && !solid) return null;
@@ -2428,6 +2512,7 @@ namespace WhileYouWereOut.Play
         {
             _otherTime = time;
             if (_other) _other.Doing = doing;
+            if (_other && _other.Skin != null && _other.Skin.Contains("_clerk")) _other.InLeftHand = doing == null ? "price_gun" : null; // pricing the shelves, until something happens
             Show(id, state);
             _otherTime = TapeDeck.Interval;
         }

@@ -355,6 +355,7 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Steel wall", Pieces = new[] { "steel_wall" }, Tip = "Drag along the grid lines. Looks like any wall, until somebody tries to saw through it", Drags = true, Preview = ShowWalls,
                     Use = () => { foreach (var e in DraggedWalls().ToList()) if (!House.Edges.Any(o => o.SamePlace(e) && !o.IsWall)) AddEdge(new Edge(e.X, e.Z, e.AlongX, EdgeKind.SteelWall, e.Y), true); } },
                 EdgeTool("Window", "Click a grid line", EdgeKind.Window),
+                DriveThruTool(),
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Locked door", "Click a grid line. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
@@ -670,6 +671,27 @@ namespace WhileYouWereOut.Play
                             AddEdge(new Edge(old.X, old.Z, old.AlongX, EdgeKind.Wall, old.Y), true);
                     }
                     AddEdge(e, true);
+                });
+            },
+        };
+
+        /// <summary>A shop's window, made a drive-thru: an outside wall on the ground floor. (docs/plan-unused-models.md)</summary>
+        Tool DriveThruTool() => new Tool
+        {
+            Name = "Drive-thru window", Tip = "Click an outside wall on the ground floor. Shops only", Pieces = new[] { Shop.PieceOf(EdgeKind.Window) },
+            Preview = () =>
+            {
+                if (House.Business == null) _why = "Only a shop has a drive-thru";
+                else if (_story > 0) _why = "It goes on the ground floor";
+                else if (NearestEdge(EdgeKind.Window, out var e)) ShowEdge(e, true);
+            },
+            Use = () =>
+            {
+                if (House.Business == null || _story > 0 || !NearestEdge(EdgeKind.Window, out var e)) return;
+                Change(() =>
+                {
+                    AddEdge(e, true);
+                    House.DriveThrus.Add((e.X, e.Z, e.Y, e.AlongX));
                 });
             },
         };
@@ -1409,6 +1431,7 @@ namespace WhileYouWereOut.Play
             "Room" or "Floor" => "floor_plain",
             "Wall" or "Steel wall" or "Plain walls" => "wall_plain",
             "Window" => "wall_window",
+            "Drive-thru window" => "wall_drive_thru",
             "Doorway" or "Door" => "doorway_plain",
             "Locked door" => "deadbolt",
             "Front door" => "door_mat",

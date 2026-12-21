@@ -29,7 +29,7 @@ namespace WhileYouWereOut.Play
         Pose _pose;
         Light _light;
         GameObject _crowbar;
-        readonly Dictionary<RobberFlags, GameObject> _tools = new Dictionary<RobberFlags, GameObject>(); // the others
+        readonly Dictionary<string, GameObject> _tools = new Dictionary<string, GameObject>(); // the others
         Transform _headlamp;
         GameObject _mask, _camera;
         // Where tools hang when they aren't in hand: around the belt for small ones, and across the back for the rest.
@@ -60,7 +60,20 @@ namespace WhileYouWereOut.Play
         bool _police;
         GameObject _torch;
         Transform _leftHand, _rightHand;
-        GameObject _controller, _beltModel, _strapModel;
+        GameObject _controller, _beltModel, _strapModel, _leftHeld;
+        string _leftHeldId;
+
+        /// <summary>Something small in the left hand, like a cop's notepad or a clerk's price gun, or null. (docs/plan-unused-models.md)</summary>
+        public string InLeftHand
+        {
+            set
+            {
+                if (value == _leftHeldId) return;
+                _leftHeldId = value;
+                if (_leftHeld) Destroy(_leftHeld);
+                _leftHeld = value != null && _leftHand && ModelSet.Current.Find(value) ? AddTool(value, _leftHand) : null;
+            }
+        }
 
         public void Build(string skin = Skins.Burglar)
         {
@@ -80,7 +93,7 @@ namespace WhileYouWereOut.Play
                 if (tool)
                 {
                     _crowbar = AddTool("crowbar", tool);
-                    foreach (var other in Toolbelt.All) (_tools[other.Flag] = AddTool(other.Id, tool)).SetActive(false);
+                    foreach (var other in Toolbelt.All.Where(t => t.Flag != RobberFlags.None)) (_tools[other.Id] = AddTool(other.Id, tool)).SetActive(false);
                     if (_police && ModelSet.Current.Find("police_flashlight")) _torch = AddTool("police_flashlight", tool);
                 }
                 var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
@@ -90,6 +103,7 @@ namespace WhileYouWereOut.Play
                     if (skin.Contains("_worker")) AddWorkGear(body, head, skin, "hard_hat", "safety_vest");
                     if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, ClerkHat(skin), "clerk_apron");
                     if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
+                    if (_police) AddPoliceGear(body, skin);
                     AddMohawk(head, Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
@@ -267,6 +281,15 @@ namespace WhileYouWereOut.Play
                 Look.Box("Part", tool.transform, at, size, color, Layers.Robber, collides: false).transform.localRotation = Quaternion.Euler(0, 0, lean);
             switch (id)
             {
+                case Toolbelt.Sledge: // until docs/briefs gets its model
+                    Part(new Vector3(0, 0.25f, 0), new Vector3(0.035f, 0.7f, 0.035f), new Color(0.6f, 0.45f, 0.25f));
+                    Part(new Vector3(0, 0.62f, 0), new Vector3(0.22f, 0.1f, 0.1f), new Color(0.25f, 0.25f, 0.27f));
+                    break;
+                case Toolbelt.Torch:
+                    Part(new Vector3(0, 0.08f, 0), new Vector3(0.04f, 0.2f, 0.04f), new Color(0.15f, 0.15f, 0.15f));
+                    Part(new Vector3(0, 0.22f, 0.04f), new Vector3(0.02f, 0.12f, 0.02f), steel, -30);
+                    Part(new Vector3(0, -0.2f, 0), new Vector3(0.12f, 0.32f, 0.12f), new Color(0.2f, 0.5f, 0.25f)); // the tank
+                    break;
                 case Toolbelt.Cutters:
                     foreach (int x in new[] { -1, 1 })
                     {
@@ -341,6 +364,38 @@ namespace WhileYouWereOut.Play
             "donut" or "arcade" or "video" or "records" => "clerk_visor",
             _ => "clerk_cap",
         };
+
+        /// <summary>Officers get a vest, a nightstick on the hip and a badge on the chest. A detective has the badge on the belt. (docs/plan-unused-models.md)</summary>
+        void AddPoliceGear(GameObject body, string skin)
+        {
+            var bones = body.GetComponentsInChildren<Transform>();
+            var chest = bones.FirstOrDefault(t => t.name == "Chest");
+            var hips = bones.FirstOrDefault(t => t.name == "Hips");
+            if (!chest || !hips) return;
+            bool detective = skin.Contains("_detective_");
+            GameObject On(string model, Transform bone, Vector3 at, Quaternion turn)
+            {
+                if (!ModelSet.Current.Find(model)) return null;
+                var spot = new GameObject(model).transform;
+                spot.SetPositionAndRotation(transform.TransformPoint(at), transform.rotation * turn);
+                spot.SetParent(bone, true);
+                var it = AddTool(model, spot);
+                return it;
+            }
+            float front = 0.13f;
+            if (!detective && (skin.StartsWith("female_") ? "armor_vest_female" : "armor_vest") is var vest && ModelSet.Current.Find(vest))
+            {
+                var worn = AddTool(vest, transform); // made to be put on somebody standing here, like the safety vest
+                worn.transform.SetParent(chest, true);
+                front = 0.24f;
+            }
+            if (detective) On("police_badge", hips, new Vector3(0.12f, BeltHeight + 0.03f, 0.16f), Quaternion.identity);
+            else
+            {
+                On("police_badge", chest, new Vector3(0.1f, 1.4f, front), Quaternion.identity);
+                On("nightstick", hips, new Vector3(-0.22f, 0.82f, 0.02f), Quaternion.Euler(0, 0, 8));
+            }
+        }
 
         void AddWorkGear(GameObject body, Transform head, string skin, string hatModel, string worn)
         {
@@ -484,14 +539,15 @@ namespace WhileYouWereOut.Play
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
             bool free = !EmptyHanded && Doing == null && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             foreach (var tool in _tools)
             {
-                bool held = free && (flags & tool.Key) != 0;
+                bool held = tool.Key == inHand;
                 tool.Value.SetActive(held);
                 other |= held;
             }
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
-            Wear(state.State, !free ? null : other ? Toolbelt.All.First(t => (flags & t.Flag) != 0).Id : Toolbelt.Crowbar);
+            Wear(state.State, !free ? null : other ? inHand : Toolbelt.Crowbar);
 
             string wanted = PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))

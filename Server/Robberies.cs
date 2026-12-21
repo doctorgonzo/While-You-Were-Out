@@ -74,6 +74,33 @@ public sealed partial class Robberies : BackgroundService
     readonly Scenes _scenes;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
+
+    /// <summary>
+    /// Lots with nobody in them that are still going: the police on their way or there. The last one out's job keeps the house, and it's
+    /// caught up to now whenever somebody comes. (Issue 34, step 3.4)
+    /// </summary>
+    readonly ConcurrentDictionary<int, (Job job, DateTime upTo)> _live = new();
+
+    /// <summary>The house still going on this lot, caught up to now, or null once it's settled down.</summary>
+    Job? StillGoingOn(int lot)
+    {
+        if (!_live.TryGetValue(lot, out var live)) return null;
+        lock (live.job.Gate)
+        {
+            var house = live.job.Referee.Job;
+            var now = DateTime.UtcNow;
+            house.Idle((float)Math.Min((now - live.upTo).TotalSeconds, 900));
+            if (!house.StillGoing || !house.Empty)
+            {
+                // Settled down: what the police left behind is how the next one finds it.
+                if (house.Empty && live.job.Start.Length > 0) _scenes.Leave(lot, Leftovers.Take(house, live.job.Start));
+                _live.TryRemove(lot, out _);
+                return null;
+            }
+            _live[lot] = (live.job, now);
+            return live.job;
+        }
+    }
     readonly ConcurrentDictionary<long, DateTime> _home = new();
     /// <summary>When they last came to their own door and found somebody in there. Walking in on a burglar starts there, not from across town.</summary>
     readonly ConcurrentDictionary<long, DateTime> _atTheDoor = new();
@@ -213,6 +240,8 @@ public sealed partial class Robberies : BackgroundService
             // Somebody's in there already: in you go, alongside them. (Issue 34, step 3.2)
             if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } going)
                 return undercover || walkin || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going);
+            // Nobody's in, but it's still going on in there: in you go, into it as it is. (Step 3.4)
+            if (!undercover && !walkin && StillGoingOn(lot) is { } still && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still);
             if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_noShows.TryGetValue((who.Id, lot), out var noShow) && DateTime.UtcNow - noShow < NoShowWait) return No("You were just here. Give it a couple of minutes.");
@@ -233,7 +262,8 @@ public sealed partial class Robberies : BackgroundService
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
         lock (lead.Gate)
         {
-            if (lead.Ended || !lead.Referee.Job.HasRoom) return Results.BadRequest("It's crowded enough in there.");
+            bool idle = lead.Ended && _live.TryGetValue(lead.Lot, out var live) && live.job == lead;
+            if (lead.Ended && !idle || !lead.Referee.Job.HasRoom) return Results.BadRequest("It's crowded enough in there.");
             var house = lead.Referee.Job.House;
             var job = new Job
             {
@@ -250,6 +280,7 @@ public sealed partial class Robberies : BackgroundService
                     return Results.BadRequest("You're already in somewhere.");
                 }
                 _jobs[job.Id] = job;
+                if (idle) _live.TryRemove(lead.Lot, out _); // somebody's in it again
             }
             Terminal.Say("HEIST", $"lot {job.Lot} ► {job.RobberName} came in after {lead.RobberName}, {inside.Time:0}s in. That's {inside.Robbers.Count(r => !r.Left)} in there", Shade.Loud);
             return Results.Ok(new
@@ -533,6 +564,7 @@ public sealed partial class Robberies : BackgroundService
         bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && !l.InVault && !job.IsOurs && job.Hoard.Count == 0 && (job.Owner == null || job.Shop is { } sells && (!sells.Opened || l.Id == "cash_register"));
         _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
         if (last && job.Start.Length > 0) _scenes.Leave(job.Lot, Leftovers.Take(result, job.Start));
+        if (last && result.Empty && result.StillGoing && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing);
         if (job.Owner is not { } owner)
         {

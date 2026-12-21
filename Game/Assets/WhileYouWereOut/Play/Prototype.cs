@@ -1588,7 +1588,7 @@ namespace WhileYouWereOut.Play
                 // A fake safe's glove, and what's on its shelf. (Issue 38)
                 if (BreakIn.Entities[id].Kind == EntityKind.SafeDoor && now == 1 && BreakIn.House.Loot[BreakIn.Entities[id].Index] is { } safe && Catalog.IsFakeId(safe.Id))
                 {
-                    View.Punch(BreakIn.Entities[id].Index);
+                    View.Punch(BreakIn.Entities[id].Index, safe.Id == Catalog.FakeSafeMousetrap);
                     Sounds.Play(safe.Id == Catalog.FakeSafeMousetrap ? "mousetrap_snap" : "glitter_bomb_pop", View.BodyOf(id).position);
                 }
                 _heard[id] = now;

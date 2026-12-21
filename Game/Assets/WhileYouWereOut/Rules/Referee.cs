@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Rules
 
         readonly Solids _solids;
         readonly TapeDeck _deck;
-        readonly float[] _reachedAt, _byWallAt, _byDoorAt, _byApplianceAt;
+        readonly float[] _reachedAt, _byWallAt, _byDoorAt, _bySmashAt, _byApplianceAt;
         float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
         int _climbing = -1;
 
@@ -48,6 +48,7 @@ namespace WhileYouWereOut.Rules
             _reachedAt = Enumerable.Repeat(-1f, house.Loot.Count).ToArray();
             _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
             _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
+            _bySmashAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
             _byApplianceAt = Enumerable.Repeat(-1f, Job.Appliances.Count).ToArray();
             _airFrom = house.Start.Y;
             _toldBurglar.disarmed = disarmed;
@@ -70,6 +71,7 @@ namespace WhileYouWereOut.Rules
             _reachedAt = Enumerable.Repeat(-1f, Job.House.Loot.Count).ToArray();
             _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
             _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
+            _bySmashAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
             _byApplianceAt = Enumerable.Repeat(-1f, Job.Appliances.Count).ToArray();
             _airFrom = at.Y;
             _toldBurglar.disarmed = Job.Disarmed;
@@ -226,9 +228,10 @@ namespace WhileYouWereOut.Rules
                     var kind = (EntityKind)Whole(1);
                     return (kind == EntityKind.Robber || CanTouch(kind, Whole(2), true)) && Job.TryThrow(kind, Whole(2));
                 case "saw":
-                    if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < Job.SawTakes * 0.9f) return false;
+                    if (!CanTouch(EntityKind.Wall, index) || _byWallAt[index] < 0 || Job.Time - _byWallAt[index] < Job.CutTakes(index) * 0.9f) return false;
                     return Job.TrySaw(index);
                 case "pick": return CanTouch(EntityKind.Door, index) && _byDoorAt[index] >= 0 && Job.Time - _byDoorAt[index] >= Job.PickTakes * 0.9f && Job.TryPick(index);
+                case "smash": return CanTouch(EntityKind.Door, index) && _bySmashAt[index] >= 0 && Job.Time - _bySmashAt[index] >= Job.SmashTakes * 0.9f && Job.TrySmash(index);
                 case "wedge": return CanTouch(EntityKind.Door, index) && Job.TryWedge(index);
                 case "steak":
                     var plate = new Vector3(Number(1), Number(2), Number(3));
@@ -333,7 +336,12 @@ namespace WhileYouWereOut.Rules
                 if (!Job.IsInReach(EntityKind.Loot, i)) _reachedAt[i] = -1;
                 else if (_reachedAt[i] < 0) _reachedAt[i] = Job.Time;
             }
-            for (int i = 0; i < _byWallAt.Length && Toolbelt.Count(Job.Tools, Toolbelt.Saw) > 0; i++)
+            for (int i = 0; i < _bySmashAt.Length && Toolbelt.Count(Job.Tools, Toolbelt.Sledge) > 0; i++)
+            {
+                if (!Job.IsInReach(EntityKind.Door, i)) _bySmashAt[i] = -1;
+                else if (_bySmashAt[i] < 0) _bySmashAt[i] = Job.Time;
+            }
+            for (int i = 0; i < _byWallAt.Length && (Toolbelt.Count(Job.Tools, Toolbelt.Saw) > 0 || Toolbelt.Count(Job.Tools, Toolbelt.Torch) > 0); i++)
             {
                 if (!Job.IsInReach(EntityKind.Wall, i)) _byWallAt[i] = -1;
                 else if (_byWallAt[i] < 0) _byWallAt[i] = Job.Time;
