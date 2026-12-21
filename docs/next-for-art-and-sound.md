@@ -5,7 +5,7 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
 - **Art (3D models and 2D art):** nothing is open. Everything in brief 21, for dogs, is in the game. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
-- **Sound:** nothing is open. Briefs 1 to 17 have all been delivered and are in the game. Thank you, that was fast.
+- **Sound:** [brief 18](briefs/sound-18-2026-12-21.md) is open: a lot more music. Briefs 1 to 17 have all been delivered and are in the game. Thank you, that was fast.
 
 ## Art
 
@@ -37,6 +37,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 18](briefs/sound-18-2026-12-21.md) | 2026-12-21 | Open | Music that follows what's happening, four radio stations, and a music channel on the TV |
 | [Sound 17](briefs/sound-17-2026-12-20.md) | 2026-12-20 | Finished | Dogs: barking, growling, biting, sniffing, eating, snoring and paws |
 | [Sound 16](briefs/sound-16-2026-12-20.md) | 2026-12-20 | Finished | A police radio, handcuffs, and kids laughing |
 | [Sound 15](briefs/sound-15-2026-12-20.md) | 2026-12-20 | Finished | A cash register's drawer, opening and shutting |
