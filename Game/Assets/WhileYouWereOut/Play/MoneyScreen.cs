@@ -220,7 +220,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Business.ToOpen.Count && _home.Opened < 0; i++)
             {
                 var kind = Business.ToOpen[i];
-                Add(x + 1030, OpenRow + i * ShopApart, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at number {Neighborhood.AddressOf(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
+                Add(x + 1030, OpenRow + i * ShopApart, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
             }
         }
 
@@ -309,7 +309,7 @@ namespace WhileYouWereOut.Play
                 Row(ShopRow + i * ShopApart, $"Buy {shop.Name}, ${shop.PerDay:n0} a day", Gui.Ink);
             }
             if (_home.Opened >= 0 && _home.OpenedIsOpen) Mine(OpenRow, _home.OpenedKind, _home.OpenedTakings);
-            else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at number {Neighborhood.AddressOf(_home.Opened)}", Gui.Ink);
+            else if (_home.Opened >= 0) Row(OpenRow, $"{_home.OpenedKind.Name}: not open yet, at {Neighborhood.AddressOfLot(_home.Opened)}", Gui.Ink);
             else for (int i = 0; i < Business.ToOpen.Count; i++)
                 Row(OpenRow + i * ShopApart, $"Build a {Business.ToOpen[i].Name}, ${Business.ToOpen[i].PerDay:n0} a day", Gui.Ink);
         }

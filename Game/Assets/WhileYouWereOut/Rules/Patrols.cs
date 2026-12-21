@@ -47,8 +47,8 @@ namespace WhileYouWereOut.Rules
 
         public Patrols(int perSide) => _perSide = perSide;
 
-        /// <summary>How many houses there are along each side, given the last lot that's taken.</summary>
-        public static int SideOf(int lastLot) => Math.Max(Business.Blocks * Business.Block / 2, lastLot / 2 + 1);
+        /// <summary>How many houses there are along each side, given the last lot that's taken. Squares come whole.</summary>
+        public static int SideOf(int lastLot) => Road.SquaresFor(Math.Max(1, lastLot / 2 + 1)) * Road.PerSquare;
 
         /// <summary>They put their flashlights on.</summary>
         public static bool IsDark(float hour) => hour % 24 < 6 || hour % 24 > 18.5f;

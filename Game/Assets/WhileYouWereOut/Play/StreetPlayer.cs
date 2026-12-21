@@ -782,7 +782,7 @@ namespace WhileYouWereOut.Play
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
             if (Nearby != Knocking) Knocking = null;
-            OtherPrompt = Knocking != null ? "Knock, in uniform" : "Rob " + (Nearby.House.Business?.Name ?? "number " + Nearby.Number);
+            OtherPrompt = Knocking != null ? "Knock, in uniform" : "Rob " + (Nearby.House.Business?.Name ?? Nearby.Address);
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
             Target = Nearby;

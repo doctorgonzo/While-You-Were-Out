@@ -9,8 +9,10 @@ namespace WhileYouWereOut.Rules
     /// middle. That's how the server, the police and everyone else keep track of things. This is where the bends are, and it's the
     /// only place that knows.
     ///
-    /// It comes in from the west past the storage lot, goes clockwise around a square with one block on each side, and crosses itself
-    /// on the way out to the north. Once the four blocks are full, it carries on north.
+    /// It's a chain of squares, each with one block on every side, and each the same as the first. The road comes in from the west,
+    /// goes clockwise around the first square, and crosses itself on the way out to the north. It bends east, and does the same around
+    /// the next square, which is a little north and east of the last one. Every side of every square is a street of its own, with a name.
+    /// There are as many squares as it takes for everybody who's moved in. The last one's road carries on north into the woods.
     ///
     /// On the map, X is east and Z is north, from where the first house's plot starts.
     /// </summary>
@@ -19,6 +21,9 @@ namespace WhileYouWereOut.Rules
         public const float Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard, Half = 4, Edge = 5.5f; // the last one's with the sidewalk
         public const int PerBlock = Business.Block / 2; // houses along one side of it
 
+        /// <summary>Houses along one side of the road in each square, and the streets around one.</summary>
+        public const int PerSquare = Business.Blocks * PerBlock, Sides = 4;
+
         /// <summary>How tight the bends are, in the middle of the road.</summary>
         public const float Bend = 6;
 
@@ -26,12 +31,21 @@ namespace WhileYouWereOut.Rules
         public const float Back = Edge + Plot, ToLot = Edge + HouseLayout.Yard;
 
         const float Block = PerBlock * Plot, Arc = Bend * MathF.PI / 2;
-        const float CornerX = Block + Bend, CornerZ = -(Back + Block + Bend); // the far corner of the square
+        const float CornerX = Block + Bend, CornerZ = -(Back + Block + Bend); // the far corner of the first square
         const float Walkway = 7.5f; // between two yards, into the middle
 
-        /// <summary>Where it crosses itself, and as far as anybody can go to the west and the north. The woods start there.</summary>
+        /// <summary>
+        /// How far each square is from the one before. Far enough north that the backs of their yards don't meet, and far enough east
+        /// that the road between them runs past the new one's yards with room for trees.
+        /// </summary>
+        public const float SquareEast = 2 * Plot, SquareNorth = 200;
+
+        /// <summary>Where the first square's road crosses itself, and as far as anybody can go to the west. The woods start there.</summary>
         public const float CrossingX = -35, WestEnd = CrossingX - Back - 2;
-        const float NorthZ = Back + 2, MoreFrom = Back + 2.5f; // any more houses start past the storage lot
+        const float NorthZ = Back + 2;
+
+        /// <summary>More than anybody will ever need: 2,048 lots.</summary>
+        const int MostSquares = 64;
 
         readonly struct Leg
         {
@@ -51,63 +65,145 @@ namespace WhileYouWereOut.Rules
 
         const float Forever = 100000;
 
-        // The first one's measured from its east end, and starts long before that.
+        // Four to a square, in the order the road goes. The first's measured from its east end, and starts long before that.
         static readonly Leg[] Legs = MakeLegs();
-        static readonly float[] BlockStarts =
-        {
-            0, Legs[1].Starts + Back - Bend, Legs[2].Starts + Back - Bend + Walkway, Legs[3].Starts + Back - Bend,
-        };
+
+        /// <summary>The middle of each bend, and which way the outside of it is. There's one after every leg but the last.</summary>
+        static readonly (Vector2 at, int x, int z)[] AllBends = MakeBends();
+
+        static readonly float[] BlockStarts = MakeBlockStarts();
+
+        static Vector2 Offset(int square) => new Vector2(square * SquareEast, square * SquareNorth);
 
         static Leg[] MakeLegs()
         {
-            float down = -CornerZ - 2 * Bend, across = CornerX - CrossingX - 2 * Bend;
-            float one = Block + Arc, two = one + down + Arc, three = two + across + Arc;
-            return new[]
+            float down = -CornerZ - 2 * Bend, across = CornerX - CrossingX - 2 * Bend, up = SquareNorth - CornerZ - 2 * Bend;
+            var legs = new List<Leg>();
+            float Next() => legs[^1].Ends + Arc;
+            for (int square = 0; square < MostSquares; square++)
             {
-                new Leg(-Forever, 0, 90, -Forever, Forever + Block),
-                new Leg(CornerX, -Bend, 180, one, down),
-                new Leg(CornerX - Bend, CornerZ, 270, two, across),
-                new Leg(CrossingX, CornerZ + Bend, 0, three, Forever),
-            };
+                var o = Offset(square);
+                if (square == 0) legs.Add(new Leg(-Forever, 0, 90, -Forever, Forever + Block));
+                else
+                {
+                    // In from the bend at the top of the road out of the last square.
+                    float from = CrossingX + o.X - SquareEast + Bend;
+                    legs.Add(new Leg(from, o.Y, 90, Next(), Block + o.X - from));
+                }
+                legs.Add(new Leg(CornerX + o.X, o.Y - Bend, 180, Next(), down));
+                legs.Add(new Leg(CornerX - Bend + o.X, CornerZ + o.Y, 270, Next(), across));
+                legs.Add(new Leg(CrossingX + o.X, CornerZ + Bend + o.Y, 0, Next(), square + 1 < MostSquares ? up : Forever));
+            }
+            return legs.ToArray();
         }
 
-        /// <summary>Where it crosses itself, on the way in and on the way out.</summary>
-        public const float CrossingIn = CrossingX;
-        public static float CrossingOut => Legs[3].Starts - Legs[3].From.Y;
-
-        /// <summary>The middles of the three bends, and which way the outside of each one is.</summary>
-        public static readonly (Vector2 at, int x, int z)[] Bends =
+        static (Vector2, int, int)[] MakeBends()
         {
-            (new Vector2(Block, -Bend), 1, 1), (new Vector2(Block, CornerZ + Bend), 1, -1), (new Vector2(CrossingX + Bend, CornerZ + Bend), -1, -1),
-        };
+            var bends = new (Vector2, int, int)[Legs.Length - 1];
+            for (int i = 0; i < bends.Length; i++)
+            {
+                // They all turn right, so the middle is to the right of where the leg ends.
+                var outside = Legs[i].Way + Legs[i].Left;
+                bends[i] = (Legs[i].At(Legs[i].Ends, -Bend), (int)outside.X, (int)outside.Y);
+            }
+            return bends;
+        }
 
-        /// <summary>The furthest anybody can go to the east and the south.</summary>
-        public const float EastEnd = CornerX + Back + 2, SouthEnd = CornerZ - Back - 2;
+        static float[] MakeBlockStarts()
+        {
+            var starts = new float[MostSquares * Sides];
+            for (int square = 0; square < MostSquares; square++)
+            {
+                var first = Legs[square * Sides];
+                starts[square * Sides] = first.Starts + (Offset(square).X - first.From.X);
+                starts[square * Sides + 1] = Legs[square * Sides + 1].Starts + Back - Bend;
+                starts[square * Sides + 2] = Legs[square * Sides + 2].Starts + Back - Bend + Walkway;
+                starts[square * Sides + 3] = Legs[square * Sides + 3].Starts + Back - Bend;
+            }
+            return starts;
+        }
 
-        /// <summary>The inside of the square, behind everyone's yards, and where the ways in are.</summary>
-        public const float SquareWest = CrossingX + Back, SquareEast = CornerX - Back, SquareNorth = -Back, SquareSouth = CornerZ + Back;
-        public const float NorthWayIn = -Walkway / 2, SouthWayIn = SquareEast - Walkway / 2;
+        /// <summary>How many squares there are, with this many houses along each side of the road.</summary>
+        public static int SquaresFor(int perSide) => Math.Clamp((perSide + PerSquare - 1) / PerSquare, 1, MostSquares);
+
+        /// <summary>Which street something is on: the side of which square, counted along the road. -1 is none.</summary>
+        public static int StreetOfHouse(int house) => house < 0 ? -1 : house / PerBlock;
+
+        /// <summary>The street that runs along a piece of the road. The road from one square to the next belongs to the next one's first.</summary>
+        public static int StreetAt(float along) => LegAt(along);
+
+        /// <summary>Whether a street runs east and west, rather than north and south.</summary>
+        public static bool RunsEastWest(int street) => street % 2 == 0;
+
+        /// <summary>Where the road crosses itself in a square, on the way in and on the way out.</summary>
+        public static float CrossingIn(int square) => Legs[square * Sides].Starts + (CrossingX + Offset(square).X - Legs[square * Sides].From.X);
+
+        public static float CrossingOut(int square) => Legs[square * Sides + 3].Starts + (Offset(square).Y - Legs[square * Sides + 3].From.Y);
+
+        /// <summary>The spot on the map where a square's road crosses itself.</summary>
+        public static Vector2 Crossing(int square) => new Vector2(CrossingX, 0) + Offset(square);
+
+        /// <summary>The bends there are with this many houses along each side.</summary>
+        public static IEnumerable<(Vector2 at, int x, int z, int street)> Bends(int perSide)
+        {
+            for (int i = 0; i < SquaresFor(perSide) * Sides - 1; i++) yield return (AllBends[i].at, AllBends[i].x, AllBends[i].z, i);
+        }
+
+        /// <summary>The furthest anybody can go to the south, which is the bottom of the first square.</summary>
+        public const float SouthEnd = CornerZ - Back - 2;
+
+        const float FirstEastEnd = CornerX + Back + 2;
+
+        /// <summary>The furthest anybody can go to the east.</summary>
+        public static float EastEnd(int perSide) => FirstEastEnd + (SquaresFor(perSide) - 1) * SquareEast;
+
+        /// <summary>The furthest anybody can go to the north, where the road goes into the woods.</summary>
+        public static float NorthEdge(int perSide) => At(NorthEnd(perSide), 0).Y;
+
+        /// <summary>
+        /// Where anybody can go: a rectangle for each square, with the road in from the last one. Together they're a staircase going north
+        /// and east. West, south, east and north.
+        /// </summary>
+        public static List<(float x0, float z0, float x1, float z1)> Areas(int perSide)
+        {
+            int squares = SquaresFor(perSide);
+            var areas = new List<(float, float, float, float)>();
+            for (int square = 0; square < squares; square++)
+                areas.Add((WestEnd + Math.Max(0, square - 1) * SquareEast, SouthEnd + square * SquareNorth,
+                    FirstEastEnd + square * SquareEast, square + 1 < squares ? SouthEnd + (square + 1) * SquareNorth : NorthEdge(perSide)));
+            return areas;
+        }
+
+        /// <summary>Whether a spot on the map is somewhere anybody can go.</summary>
+        public static bool IsInside(float x, float z, int perSide) =>
+            Areas(perSide).Exists(a => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1);
+
+        /// <summary>The inside of a square, behind everyone's yards, and where the ways in are. West, south, east and north.</summary>
+        public static (float west, float south, float east, float north) Middle(int square)
+        {
+            var o = Offset(square);
+            return (CrossingX + Back + o.X, CornerZ + Back + o.Y, CornerX - Back + o.X, -Back + o.Y);
+        }
+
+        /// <summary>Along the middle of a square, where the paths come in from the north and the south.</summary>
+        public static (float north, float south) WaysIn(int square) => (-Walkway / 2 + Offset(square).X, CornerX - Back - Walkway / 2 + Offset(square).X);
 
         /// <summary>How far along the plot of a pair of houses starts. Houses are counted along one side, from the west.</summary>
-        public static float PlotStart(int house)
-        {
-            int block = house / PerBlock;
-            return block < BlockStarts.Length ? BlockStarts[block] + house % PerBlock * Plot
-                : CrossingOut + MoreFrom + (house - BlockStarts.Length * PerBlock) * Plot;
-        }
+        public static float PlotStart(int house) => BlockStarts[Math.Min(house / PerBlock, BlockStarts.Length - 1)] + house % PerBlock * Plot;
 
-        /// <summary>Which pair of houses this is in front of, or -1 at a corner.</summary>
+        /// <summary>Which pair of houses this is in front of, or -1 at a corner or between squares.</summary>
         public static int HouseAt(float along)
         {
-            for (int block = BlockStarts.Length; block >= 0; block--)
+            int low = 0, high = BlockStarts.Length - 1;
+            if (along < BlockStarts[0]) return -1;
+            while (low < high)
             {
-                int first = block * PerBlock;
-                float into = along - PlotStart(first);
-                if (into < 0) continue;
-                int house = (int)(into / Plot);
-                return block == BlockStarts.Length || house < PerBlock ? first + house : -1;
+                int middle = (low + high + 1) / 2;
+                if (BlockStarts[middle] <= along) low = middle;
+                else high = middle - 1;
             }
-            return -1;
+            int house = (int)((along - BlockStarts[low]) / Plot);
+            return house < PerBlock ? low * PerBlock + house : -1;
         }
 
         /// <summary>The nearest pair of houses, corner or not.</summary>
@@ -120,33 +216,38 @@ namespace WhileYouWereOut.Rules
         /// <summary>The end of the last plot.</summary>
         public static float Length(int perSide) => PlotStart(perSide - 1) + Plot;
 
-        /// <summary>As far along as anybody can go.</summary>
-        public static float NorthEnd(int perSide) => Math.Max(CrossingOut + NorthZ, Length(perSide) + 11);
+        /// <summary>As far along as anybody can go: out of the last square, into the woods.</summary>
+        public static float NorthEnd(int perSide) => Math.Max(CrossingOut(SquaresFor(perSide) - 1) + NorthZ, Length(perSide) + 11);
 
         /// <summary>How far along somebody has to be before nobody sees them come or go.</summary>
         public const float OutOfSight = 36;
 
         static int LegAt(float along)
         {
-            int leg = Legs.Length - 1;
-            while (leg > 0 && along < Legs[leg].Starts) leg--;
-            return leg;
+            int low = 0, high = Legs.Length - 1;
+            while (low < high)
+            {
+                int middle = (low + high + 1) / 2;
+                if (Legs[middle].Starts <= along) low = middle;
+                else high = middle - 1;
+            }
+            return low;
         }
 
         /// <summary>A spot on the map.</summary>
         public static Vector2 At(float along, float left)
         {
             int i = LegAt(along);
-            if (along <= Legs[i].Ends) return Legs[i].At(along, left);
+            if (along <= Legs[i].Ends || i == AllBends.Length) return Legs[i].At(along, left);
             float turn = (along - Legs[i].Ends) / Bend;
-            return Bends[i].at + (Legs[i].Left * MathF.Cos(turn) + Legs[i].Way * MathF.Sin(turn)) * (Bend + left);
+            return AllBends[i].at + (Legs[i].Left * MathF.Cos(turn) + Legs[i].Way * MathF.Sin(turn)) * (Bend + left);
         }
 
         /// <summary>The way it's heading there. East is 90.</summary>
         public static float YawAt(float along)
         {
             int i = LegAt(along);
-            return Legs[i].Yaw + (along <= Legs[i].Ends ? 0 : (along - Legs[i].Ends) / Bend * 180 / MathF.PI);
+            return Legs[i].Yaw + (along <= Legs[i].Ends || i == AllBends.Length ? 0 : (along - Legs[i].Ends) / Bend * 180 / MathF.PI);
         }
 
         /// <summary>How far somebody's turned on the map, if this is how far they'd be on a road that went straight east.</summary>
@@ -158,15 +259,22 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public static (float along, float left) From(float x, float z) => From(x, z, out _);
 
+        /// <summary>The legs that could be near a spot: those of the squares on either side of it.</summary>
+        static (int first, int last) Near(float z)
+        {
+            int square = (int)MathF.Floor(z / SquareNorth);
+            return (Math.Clamp(square - 1, 0, MostSquares - 1) * Sides, Math.Clamp(square + 1, 0, MostSquares - 1) * Sides + Sides - 1);
+        }
+
         /// <summary>Part is the piece of the road it's on: the same number is the same piece.</summary>
         public static (float along, float left) From(float x, float z, out int part)
         {
             var p = new Vector2(x, z);
-            for (int i = 0; i < Legs.Length; i++)
+            var (first, last) = Near(z);
+            for (int i = first; i <= last; i++)
             {
                 var found = On(i, p);
-                if (MathF.Abs(found.left) is > Edge and <= Back && found.along >= Legs[i].Starts && found.along <= Legs[i].Ends && HouseAt(found.along) >= 0 &&
-                    HouseAt(found.along) < BlockStarts.Length * PerBlock)
+                if (MathF.Abs(found.left) is > Edge and <= Back && found.along >= Legs[i].Starts && found.along <= Legs[i].Ends && HouseAt(found.along) >= 0)
                 {
                     part = i;
                     return found;
@@ -174,31 +282,35 @@ namespace WhileYouWereOut.Rules
             }
             (float along, float left) best = default;
             float nearest = float.MaxValue;
-            part = 0;
-            for (int i = 0; i < Legs.Length + Bends.Length; i++)
+            part = first;
+            for (int j = first; j <= last + (last - first + 1); j++)
             {
-                if (i >= Legs.Length)
+                // The legs, then the bends after them.
+                bool bend = j > last;
+                int i = bend ? j - (last - first + 1) : j;
+                if (bend)
                 {
-                    var bend = Bends[i - Legs.Length];
-                    if ((p.X - bend.at.X) * bend.x < 0 || (p.Y - bend.at.Y) * bend.z < 0) continue;
+                    if (i >= AllBends.Length) continue;
+                    var (at, outX, outZ) = AllBends[i];
+                    if ((p.X - at.X) * outX < 0 || (p.Y - at.Y) * outZ < 0) continue;
                 }
-                var found = On(i, p);
-                float far = i < Legs.Length ? (p - Legs[i].At(Math.Clamp(found.along, Legs[i].Starts, Legs[i].Ends), 0)).Length() : MathF.Abs(found.left);
+                var found = bend ? OnBend(i, p) : On(i, p);
+                float far = bend ? MathF.Abs(found.left) : (p - Legs[i].At(Math.Clamp(found.along, Legs[i].Starts, Legs[i].Ends), 0)).Length();
                 if (far >= nearest) continue;
-                (best, nearest, part) = (found, far, i);
+                (best, nearest, part) = (found, far, bend ? Legs.Length + i : i);
             }
             return best;
         }
 
-        static (float along, float left) On(int part, Vector2 p)
+        static (float along, float left) On(int leg, Vector2 p)
         {
-            if (part < Legs.Length)
-            {
-                var leg = Legs[part];
-                return (leg.Starts + Vector2.Dot(p - leg.From, leg.Way), Vector2.Dot(p - leg.From, leg.Left));
-            }
-            int i = part - Legs.Length;
-            var out_ = p - Bends[i].at;
+            var l = Legs[leg];
+            return (l.Starts + Vector2.Dot(p - l.From, l.Way), Vector2.Dot(p - l.From, l.Left));
+        }
+
+        static (float along, float left) OnBend(int i, Vector2 p)
+        {
+            var out_ = p - AllBends[i].at;
             return (Legs[i].Ends + MathF.Atan2(Vector2.Dot(out_, Legs[i].Way), Vector2.Dot(out_, Legs[i].Left)) * Bend, out_.Length() - Bend);
         }
 
@@ -218,15 +330,48 @@ namespace WhileYouWereOut.Rules
             return new Vector2(p.X * cos - p.Y * sin, p.X * sin + p.Y * cos);
         }
 
-        /// <summary>The parts of it that are straight, between the bends and either side of the crossing.</summary>
+        /// <summary>The parts of it that are straight, between the bends and either side of where it crosses itself.</summary>
         public static IEnumerable<(float from, float to)> Straights(int perSide, float past)
         {
-            yield return (WestEnd - past, CrossingIn - Bend);
-            yield return (CrossingIn + Bend, Legs[0].Ends);
-            yield return (Legs[1].Starts, Legs[1].Ends);
-            yield return (Legs[2].Starts, Legs[2].Ends);
-            yield return (Legs[3].Starts, CrossingOut - Bend);
-            yield return (CrossingOut + Bend, NorthEnd(perSide) + past);
+            int squares = SquaresFor(perSide);
+            for (int square = 0; square < squares; square++)
+            {
+                int leg = square * Sides;
+                yield return (square == 0 ? WestEnd - past : Legs[leg].Starts, CrossingIn(square) - Bend);
+                yield return (CrossingIn(square) + Bend, Legs[leg].Ends);
+                yield return (Legs[leg + 1].Starts, Legs[leg + 1].Ends);
+                yield return (Legs[leg + 2].Starts, Legs[leg + 2].Ends);
+                yield return (Legs[leg + 3].Starts, CrossingOut(square) - Bend);
+                yield return (CrossingOut(square) + Bend, square + 1 < squares ? Legs[leg + 3].Ends : NorthEnd(perSide) + past);
+            }
         }
+
+        /// <summary>
+        /// What each street's called. Every side of every square has its own, so no two that meet have the same one. There are enough
+        /// for ten squares, and then they come round again, further out.
+        /// </summary>
+        public static string NameOf(int street)
+        {
+            if (street < 0) return Names[0];
+            string name = Names[street % Names.Length];
+            int round = street / Names.Length;
+            return round == 0 ? name : $"{name} {Further[(round - 1) % Further.Length]}";
+        }
+
+        static readonly string[] Further = { "North", "East", "Heights", "Park", "Commons", "Row" };
+
+        static readonly string[] Names =
+        {
+            "Larceny Lane", "Tripwire Terrace", "Five Finger Drive", "Fence Post Road",
+            "Burglary Boulevard", "Stakeout Street", "Getaway Court", "Crowbar Crescent",
+            "Alibi Avenue", "Deadbolt Drive", "Lookout Lane", "Swag Street",
+            "Ski Mask Way", "Tiptoe Trail", "Loot Loop", "Heist Hill",
+            "Pawnshop Parkway", "Cash Box Court", "Spare Key Street", "Peephole Place",
+            "Safecracker Street", "Vault Avenue", "Moonlight Lane", "Ransack Row",
+            "Booby Trap Bend", "Casing Court", "Silent Alarm Street", "Rap Sheet Road",
+            "Stash Street", "Bolt Cutter Bend", "Night Owl Road", "Grab Bag Grove",
+            "Welcome Mat Way", "Fingerprint Fork", "Back Window Boulevard", "Getaway Van Way",
+            "Doormat Drive", "Hot Goods Way", "Pickpocket Place", "Jimmy Lane",
+        };
     }
 }

@@ -102,7 +102,7 @@ namespace WhileYouWereOut.Play
                     if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24, 400, 24), name, spot.z < 25 ? 18 : 14, Gui.Accent, TextAnchor.LowerCenter, true);
                 }
             if ((ShowsNames || SeesIn) && LookedAt(eyes) is { Neighbor: { Name: { Length: > 0 } owner } } lot && (ShowsNames || lot.Watched != null))
-                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{(ShowsNames ? owner + "'s house, number " : "Number ")}{lot.Number}{(lot.Watched != null ? ". Somebody's in there" : "")}", 18, lot.Watched != null ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(w / 2 - 300, 236, 600, 26), $"{(ShowsNames ? owner + "'s house, " : "")}{lot.Address}{(lot.Watched != null ? ". Somebody's in there" : "")}", 18, lot.Watched != null ? Gui.Bad : Gui.Accent, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>The nearest house in the middle of the view.</summary>

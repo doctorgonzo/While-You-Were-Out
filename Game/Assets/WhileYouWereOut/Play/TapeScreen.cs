@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Play
         List<LogLine> _log;
         List<LootDef> _stolen;
         string _headline;
+
+        /// <summary>Whose house this is, by its number and street. Only ever on this screen: never in a video that's saved.</summary>
+        public string Address { get; set; }
         System.Func<float, string> _clock;
         bool _cameHome;
 
@@ -502,6 +505,11 @@ namespace WhileYouWereOut.Play
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
             y += 36;
+            if (!string.IsNullOrEmpty(Address))
+            {
+                Gui.Text(new Rect(x, y - 4, w, 24), Address, 16, Gui.Dim);
+                y += 24;
+            }
             Gui.Text(new Rect(x, y, w, 26), _headline, 17, Gui.Accent);
             Gui.Text(new Rect(x, y + 22, w, 24), Who, 15, Gui.Ink);
             y += 54;

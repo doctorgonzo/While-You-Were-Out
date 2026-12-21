@@ -38,9 +38,16 @@ namespace WhileYouWereOut.Play
             ['"'] = new[] { "101", "101", "000", "000", "000" }, ['\''] = new[] { "1", "1", "0", "0", "0" },
         };
 
-        /// <summary>The name on all four faces of a street sign.</summary>
-        public static void Write(Transform sign, string name) => Write(sign, name, Out, Widest, Tallest, new Color(0.93f, 0.92f, 0.88f),
-            (Vector3.back, LowBlade), (Vector3.forward, LowBlade), (Vector3.left, HighBlade), (Vector3.right, HighBlade));
+        /// <summary>
+        /// The names of the two streets that meet there, each on the blade that runs the same way it does: the low one east and west,
+        /// the high one north and south, when the sign isn't turned.
+        /// </summary>
+        public static void Write(Transform sign, string eastWest, string northSouth)
+        {
+            var white = new Color(0.93f, 0.92f, 0.88f);
+            Write(sign, eastWest, Out, Widest, Tallest, white, (Vector3.back, LowBlade), (Vector3.forward, LowBlade));
+            Write(sign, northSouth, Out, Widest, Tallest, white, (Vector3.left, HighBlade), (Vector3.right, HighBlade));
+        }
 
         /// <summary>For the best house on the street. The board and stakes are only here until there's a model with the words on it.</summary>
         public static void PutUpYardOfTheMonth(Transform at)

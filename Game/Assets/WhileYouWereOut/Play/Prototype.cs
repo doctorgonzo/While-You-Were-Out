@@ -189,6 +189,7 @@ namespace WhileYouWereOut.Play
             View = HouseView.Build(job, burglar: Outfits.OnJob(null));
             View.Show(job.States);
             Tapes = TapeScreen.Open(View, house, (EntityState[])job.States.Clone(), came.Tapes, came.Job.Log, new List<LootDef>(), came.Caught ? "Your house got one." : "Someone's been here.", job.ClockAt, true);
+            Tapes.Address = Street?.Mine?.Address;
             SetPaused(false);
         }
 
@@ -788,6 +789,7 @@ namespace WhileYouWereOut.Play
             View.Show(job.States);
             Tapes = TapeScreen.Open(View, found.House, (EntityState[])job.States.Clone(), found.Tapes, found.Log, found.Stolen, found.Headline, job.ClockAt, true);
             (Tapes.Who, Tapes.FilmedAt) = (found.Who, found.At);
+            Tapes.Address = (found.House.Business != null ? Street?.Lots.FirstOrDefault(l => l.IsMyShop) : Street?.Mine)?.Address;
         }
 
         // A best-of, from more than one tape
@@ -1536,6 +1538,7 @@ namespace WhileYouWereOut.Play
             string headline = BreakIn.Outcome == Outcome.Busted ? "The police got one." : died ? "Your house got one." : BreakIn.StolenValue > 0 ? "Someone's been here." : "Someone had a look around.";
             Tapes = TapeScreen.Open(View, BreakIn.House, _before, tapes, BreakIn.Log.ToList(), BreakIn.Stolen.ToList(), headline);
             Tapes.FilmedAt = BreakIn.StartedAt;
+            Tapes.Address = _robbing?.Address;
 
             SetPaused(false);
         }

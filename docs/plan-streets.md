@@ -52,6 +52,21 @@ are people to measure.
 - Every square gets its two shops a side, its middle (grass, a court, something different in each), and its corners.
 - **Done when:** a test walks every house in three squares to everything inside and back out, and drives from the first to the last.
 
+**Built on 2026-12-20.** Each square is the first one again, 200 m north and 44 m east of the one before, so they make a staircase.
+The road out of a square goes north through its crossing, past a strip of woods, and bends east into the next one's first street. A
+square opens whole once every lot in the one before is taken, so the second comes with the 25th player. The edge of the world and the
+woods follow the staircase. The middles take turns: a court in one, a picnic spot in a clearing in the next.
+
+Every side of every square is its own street, with its own name from a list of forty in `Road.cs` (Larceny Lane, Tripwire Terrace, Five
+Finger Drive, Fence Post Road, then Burglary Boulevard and on). After ten squares they come round again as "North", "East" and so on. Each
+crossing and each corner has a sign with the two streets that meet there, each name on the blade that runs the same way as its street.
+
+Tested: the road tests all run with one, two and three squares, and new ones check that no two streets share a name, that every house and
+all the road are inside the edge of the world, and that the second square's houses are on its own four streets. All 280 tests pass.
+Every house is now called by its number and street, like 181 Stakeout Street: walking past, on the photos in the phone, the rob prompt,
+the bank's messages about a shop lot and the admin options. The tape room shows your own house's address under "While you were out".
+That's only ever on the screen: a saved video has the camera and the clock on it and nothing else, as decided.
+
 ### 3. People who've left
 
 - **After 30 days without signing in, a house is moved to the far end of the neighborhood, exactly as it was.** A house doesn't care

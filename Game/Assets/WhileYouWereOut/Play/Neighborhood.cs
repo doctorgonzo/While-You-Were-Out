@@ -34,10 +34,16 @@ namespace WhileYouWereOut.Play
 
             public OnlineHouse.Neighbor Neighbor; // whose it is, or null for yours and ours
             public bool IsMyShop => Neighbor?.IsMyShop == true;
-            public string Label => IsMine ? "Your house" : IsMyShop ? "Your shop" : House.Business?.Name ?? "Number " + Number;
+            public string Label => IsMine ? "Your house" : IsMyShop ? "Your shop" : House.Business?.Name ?? Address;
+
+            /// <summary>The street it's on.</summary>
+            public string Street;
+
+            /// <summary>Its number and its street, like 105 Larceny Lane.</summary>
+            public string Address => $"{Number} {Street}";
 
             /// <summary>With whose it is, for the wall of screens.</summary>
-            public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, number {Number}";
+            public string FullLabel => IsMine || string.IsNullOrEmpty(Neighbor?.Name) ? Label : $"{Neighbor.Name}, {Address}";
             public HouseLayout House
             {
                 get => _house;
@@ -123,6 +129,12 @@ namespace WhileYouWereOut.Play
 
         public int NumberOf(Lot lot) => _lots.IndexOf(lot);
 
+        /// <summary>The street a lot is on.</summary>
+        public static string StreetOf(int lot) => Road.NameOf(Road.StreetOfHouse(lot / 2));
+
+        /// <summary>A lot's number and its street, unless it's been given a number of its own.</summary>
+        public static string AddressOfLot(int lot) => $"{AddressOf(lot)} {StreetOf(lot)}";
+
         /// <summary>How far the street is turned at the moment.</summary>
         public float Turn => transform.eulerAngles.y;
 
@@ -154,7 +166,7 @@ namespace WhileYouWereOut.Play
                 var neighbor = plan?.Neighbors.Find(n => n.Lot == i);
                 var lot = new Lot
                 {
-                    IsMine = isMine, HasSign = i == plan?.YardLot,
+                    IsMine = isMine, HasSign = i == plan?.YardLot, Street = StreetOf(i),
                     Neighbor = neighbor,
                     Insured = neighbor?.Insured == true,
                     CanRob = !isMine && (neighbor == null || neighbor.CanRob), Taped = isMine ? plan?.MyTaped == true : neighbor?.Taped == true,

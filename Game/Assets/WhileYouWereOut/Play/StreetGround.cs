@@ -154,7 +154,7 @@ namespace WhileYouWereOut.Play
                 }
             }
 
-            foreach (var (at, x, z) in Road.Bends)
+            foreach (var (at, x, z, _) in Road.Bends(_perSide))
             {
                 var center = new Vector2(at.X, at.Y);
                 const float outside = crossing + edge;
@@ -166,23 +166,27 @@ namespace WhileYouWereOut.Play
                 taken.Add(Between(new Vector3(center.x, 0, center.y), new Vector3(center.x + x * outside, 0, center.y + z * outside)));
             }
 
-            // Where it crosses itself.
-            var middle = new Vector2(Road.CrossingX, 0);
-            taken.Add(new Rect(middle.x - crossing, -crossing, 2 * crossing, 2 * crossing));
-            Slab("Street", new Rect(middle.x - RoadHalf, -crossing, 2 * RoadHalf, 2 * crossing), HouseView.StreetColor);
-            foreach (int side in new[] { -1, 1 })
+            // Where it crosses itself, once in every square.
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
-                Slab("Street", Rect.MinMaxRect(middle.x + (side < 0 ? -crossing : RoadHalf), -RoadHalf, middle.x + (side < 0 ? -RoadHalf : crossing), RoadHalf), HouseView.StreetColor);
-                foreach (int up in new[] { -1, 1 })
+                var c = Road.Crossing(square);
+                var middle = new Vector2(c.X, c.Y);
+                taken.Add(new Rect(middle.x - crossing, middle.y - crossing, 2 * crossing, 2 * crossing));
+                Slab("Street", new Rect(middle.x - RoadHalf, middle.y - crossing, 2 * RoadHalf, 2 * crossing), HouseView.StreetColor);
+                foreach (int side in new[] { -1, 1 })
                 {
-                    var center = middle + new Vector2(side, up) * crossing;
-                    InsideCorner(center, -side, -up);
-                    Sheet("Street", Quarter(center, -side, -up, 2), Quarter(center, -side, -up, 2, square: true), HouseView.StreetColor);
+                    Slab("Street", Rect.MinMaxRect(middle.x + (side < 0 ? -crossing : RoadHalf), middle.y - RoadHalf, middle.x + (side < 0 ? -RoadHalf : crossing), middle.y + RoadHalf), HouseView.StreetColor);
+                    foreach (int up in new[] { -1, 1 })
+                    {
+                        var center = middle + new Vector2(side, up) * crossing;
+                        InsideCorner(center, -side, -up);
+                        Sheet("Street", Quarter(center, -side, -up, 2), Quarter(center, -side, -up, 2, square: true), HouseView.StreetColor);
+                    }
                 }
+                for (float across = -3.2f; across < 3.5f; across += 0.8f)
+                    foreach (var along in new[] { Road.CrossingIn(square), Road.CrossingOut(square) })
+                        foreach (int side in new[] { -1, 1 }) PutBy("crosswalk_stripe", along + side * 7.6f, across, 90);
             }
-            for (float across = -3.2f; across < 3.5f; across += 0.8f)
-                foreach (var along in new[] { Road.CrossingIn, Road.CrossingOut })
-                    foreach (int side in new[] { -1, 1 }) PutBy("crosswalk_stripe", along + side * 7.6f, across, 90);
 
             var paved = new Rect(court - StorageYard.HalfWidth, edge, 2 * StorageYard.HalfWidth, StorageYard.FrontAt - edge);
             Slab("Street", paved, HouseView.StreetColor);
@@ -193,7 +197,7 @@ namespace WhileYouWereOut.Play
                 taken.Add(Between(OnStreet(along, 0, side * edge), OnStreet(along + Plot, 0, side * Road.Back)));
             }
 
-            var grass = new List<Rect> { Rect.MinMaxRect(Road.WestEnd - Past, Road.SouthEnd - Past, Road.EastEnd + Past, north + Past) };
+            var grass = new List<Rect> { Rect.MinMaxRect(Road.WestEnd - Past, Road.SouthEnd - Past, Road.EastEnd(_perSide) + Past, north + Past) };
             foreach (var hole in taken) grass = Without(grass, hole);
             foreach (var piece in grass)
             {
@@ -204,24 +208,44 @@ namespace WhileYouWereOut.Play
             }
 
             Furnish();
-            BuildSquare();
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++) BuildSquare(square);
 
             // You can't go past these.
-            float midX = (Road.WestEnd + Road.EastEnd) / 2, midZ = (Road.SouthEnd + north) / 2, acrossX = Road.EastEnd - Road.WestEnd, acrossZ = north - Road.SouthEnd;
-            foreach (var (center, size) in new[]
+            foreach (var (from, to, _) in Outline(Road.Areas(_perSide)))
             {
-                (new Vector3(Road.EastEnd, 18, midZ), new Vector3(0.2f, 40, acrossZ)), (new Vector3(Road.WestEnd, 18, midZ), new Vector3(0.2f, 40, acrossZ)),
-                (new Vector3(midX, 18, north), new Vector3(acrossX, 40, 0.2f)), (new Vector3(midX, 18, Road.SouthEnd), new Vector3(acrossX, 40, 0.2f)),
-            })
+                var center = new Vector3((from.x + to.x) / 2, 18, (from.y + to.y) / 2);
+                var size = new Vector3(Mathf.Max(0.2f, Mathf.Abs(to.x - from.x)), 40, Mathf.Max(0.2f, Mathf.Abs(to.y - from.y)));
                 Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
+            }
 
-            PlantTrees(north);
+            PlantTrees();
+        }
+
+        /// <summary>The edges of where anybody can go, and which way is out from each.</summary>
+        static List<(Vector2 from, Vector2 to, Vector2 outward)> Outline(List<(float x0, float z0, float x1, float z1)> areas)
+        {
+            var lines = new List<(Vector2, Vector2, Vector2)>();
+            var (first, top) = (areas[0], areas[^1]);
+            lines.Add((new Vector2(first.x0, first.z0), new Vector2(first.x1, first.z0), Vector2.down));
+            lines.Add((new Vector2(top.x0, top.z1), new Vector2(top.x1, top.z1), Vector2.up));
+            for (int i = 0; i < areas.Count; i++)
+            {
+                var a = areas[i];
+                lines.Add((new Vector2(a.x0, a.z0), new Vector2(a.x0, a.z1), Vector2.left));
+                lines.Add((new Vector2(a.x1, a.z0), new Vector2(a.x1, a.z1), Vector2.right));
+                if (i + 1 == areas.Count) continue;
+                // Where the next one starts further east, there's a step.
+                var b = areas[i + 1];
+                if (b.x0 > a.x0) lines.Add((new Vector2(a.x0, a.z1), new Vector2(b.x0, a.z1), Vector2.up));
+                if (b.x1 > a.x1) lines.Add((new Vector2(a.x1, a.z1), new Vector2(b.x1, a.z1), Vector2.down));
+            }
+            return lines;
         }
 
         static readonly Color LineColor = new Color(0.75f, 0.62f, 0.2f);
 
         /// <summary>Woods all the way around and in the corners, the same ones every time.</summary>
-        void PlantTrees(float north)
+        void PlantTrees()
         {
             var trees = new[] { "tree", "tree_02", "tree_03" }.Select(HouseView.Model).Where(t => t).ToList();
             if (trees.Count == 0) return;
@@ -240,45 +264,77 @@ namespace WhileYouWereOut.Play
             {
                 for (int i = 0; i < many; i++) Tree(Any(x0, x1), Any(z0, z1), solid: true);
             }
-            // Further back where the road goes through.
-            float Gap(float off) => Mathf.Abs(off) < Road.Edge + 2 ? 18 : 0;
-            for (float x = Road.WestEnd - 8; x <= Road.EastEnd + 8; x += 4.5f)
+            // All the way around the outside, further back where the road goes through.
+            foreach (var (from, to, outward) in Outline(Road.Areas(_perSide)))
             {
-                Tree(x + Any(-1.5f, 1.5f), Road.SouthEnd - Any(2.5f, 9));
-                Tree(x + Any(-1, 1), north + Gap(x - Road.CrossingX) + Any(2.5f, 9));
-            }
-            for (float z = Road.SouthEnd; z <= north; z += 4.5f)
-            {
-                Tree(Road.EastEnd + Any(2.5f, 9), z + Any(-1.5f, 1.5f));
-                Tree(Road.WestEnd - Gap(z) - Any(2.5f, 9), z + Any(-1, 1));
+                var way = (to - from).normalized;
+                float length = (to - from).magnitude;
+                for (float at = -8; at <= length + 8; at += 4.5f)
+                {
+                    var spot = from + way * (at + Any(-1.5f, 1.5f));
+                    bool road = Mathf.Abs(Road.From(spot.x, spot.y).left) < Road.Edge + 2 && Road.IsInside(spot.x - outward.x, spot.y - outward.y, _perSide);
+                    var tree = spot + outward * ((road ? 18 : 0) + Any(2.5f, 9));
+                    Tree(tree.x, tree.y);
+                }
             }
             // The corners outside the bends, and across the road from the storage lot.
             const float in_ = 14, out_ = Road.Back;
-            foreach (var (at, x, z) in Road.Bends)
+            foreach (var (at, x, z, _) in Road.Bends(_perSide))
             {
                 float a = at.X + x * (in_ - 2), b = at.X + x * (out_ + 3), c = at.Y + z * (in_ - 2), d = at.Y + z * (out_ + 3);
                 Some(7, Mathf.Min(a, b), Mathf.Min(c, d), Mathf.Max(a, b), Mathf.Max(c, d));
             }
             Some(9, Road.WestEnd + 2, 9, Road.CrossingX - 8, Road.Back);
-            // The square.
-            foreach (var (x0, z0, x1, z1, many) in new[]
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
-                (Road.SquareWest + 2, Road.SquareNorth - 14, Road.SquareEast - 2, Road.SquareNorth - 3, 8), (Road.SquareWest + 2, Road.SquareSouth + 3, Road.SquareEast - 10, Road.SquareSouth + 17, 12),
-                (Road.SquareEast - 22, Road.SquareNorth - 30, Road.SquareEast - 2, Road.SquareNorth - 12, 4),
-            }) Some(many, x0, z0, x1, z1);
+                var (west, south, east, northSide) = Road.Middle(square);
+                var cross = Road.Crossing(square);
+                // In every square but the first, where the storage lot would be: a stand of trees.
+                if (square > 0) Some(6, cross.X + 9, cross.Y + 9, cross.X - Road.CrossingX - 3, cross.Y + Road.Back);
+                // Along the road in from the last square, between it and the new one's yards.
+                if (square > 0) Some(10, cross.X - Road.SquareEast + Road.Edge + 3, south, cross.X - Road.Back - 2, cross.Y - Road.Bend - 4);
+                // The middle.
+                foreach (var (x0, z0, x1, z1, many) in square % 2 == 0 ? new[]
+                {
+                    (west + 2, northSide - 14, east - 2, northSide - 3, 8), (west + 2, south + 3, east - 10, south + 17, 12),
+                    (east - 22, northSide - 30, east - 2, northSide - 12, 4),
+                } : new[]
+                {
+                    (west + 2, northSide - 14, east - 2, northSide - 3, 6), (west + 2, south + 3, east - 2, south + 14, 8),
+                    (west + 3, south + 16, west + 20, northSide - 16, 14), (east - 20, south + 16, east - 3, northSide - 16, 14),
+                }) Some(many, x0, z0, x1, z1);
+            }
         }
 
-        /// <summary>What the houses go around: some grass, a path across it, and a hoop at either end of the court.</summary>
-        void BuildSquare()
+        /// <summary>
+        /// What the houses go around: some grass and a path across it. Every other square has a hoop at either end of a court, and the
+        /// rest have a picnic spot in a clearing.
+        /// </summary>
+        void BuildSquare(int square)
         {
-            const float wide = 1.8f, middle = (Road.SquareNorth + Road.SquareSouth) / 2, west = Road.NorthWayIn - 2, east = Road.SouthWayIn;
-            const float above = 0.01f;
+            var (squareWest, squareSouth, squareEast, squareNorth) = Road.Middle(square);
+            var (northWay, southWay) = Road.WaysIn(square);
+            const float wide = 1.8f, above = 0.01f;
+            float middle = (squareNorth + squareSouth) / 2, west = northWay - 2, east = southWay;
             void Path(float x0, float z0, float x1, float z1) => Slab("Path", Rect.MinMaxRect(x0, z0, x1, z1), HouseView.PathColor, above);
-            Path(west - wide / 2, middle - wide / 2, west + wide / 2, -Road.Edge);
-            Path(east - wide / 2, Road.SquareSouth - Plot, east + wide / 2, middle + wide / 2);
+            Path(west - wide / 2, middle - wide / 2, west + wide / 2, squareNorth + Road.Back - Road.Edge);
+            Path(east - wide / 2, squareSouth - Plot, east + wide / 2, middle + wide / 2);
             Path(west + wide / 2, middle - wide / 2, east - wide / 2, middle + wide / 2);
 
-            const float courtLong = 20, courtDeep = 11, courtX = (Road.SquareWest + Road.SquareEast) / 2, courtZ = middle + 9;
+            float courtX = (squareWest + squareEast) / 2;
+            if (square % 2 == 1)
+            {
+                foreach (var (model, x, z, yaw, size) in new[]
+                {
+                    ("grill", courtX - 1.5f, middle + 4.5f, 200f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX + 0.6f, middle + 3.6f, 250, new Vector3(0.6f, 0.45f, 0.55f)),
+                    ("lawn_chair", courtX - 3.2f, middle + 3.1f, 120, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 0.8f, middle + 6.6f, 20, new Vector3(0.6f, 0.45f, 0.55f)),
+                    ("trash_can", courtX + 2.5f, middle + 1.6f, 0, new Vector3(0.55f, 0.9f, 0.55f)),
+                }) Put(model, new Vector3(x, Top, z), yaw, size);
+                return;
+            }
+
+            const float courtLong = 20, courtDeep = 11;
+            float courtZ = middle + 9;
             Path(courtX - wide / 2, middle + wide / 2, courtX + wide / 2, courtZ - courtDeep / 2);
             Slab("Street", new Rect(courtX - courtLong / 2, courtZ - courtDeep / 2, courtLong, courtDeep), HouseView.StreetColor, above);
             foreach (int side in new[] { -1, 1 })
@@ -289,6 +345,15 @@ namespace WhileYouWereOut.Play
                 ("lawn_chair", courtX - 8.6f, middle - 4.3f, 110, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 6.9f, middle - 5.4f, 10, new Vector3(0.6f, 0.45f, 0.55f)),
                 ("trash_can", courtX + 3, middle - 1.6f, 0, new Vector3(0.55f, 0.9f, 0.55f)), ("kids_bike", courtX + 5, courtZ - courtDeep / 2 - 1.2f, 70, default),
             }) Put(model, new Vector3(x, Top, z), yaw, size);
+        }
+
+        /// <summary>A street sign with the names of two streets that cross or meet there, one running each way.</summary>
+        void StreetSignAt(Vector3 at, int one, int other)
+        {
+            var sign = Put("street_sign", at, 0, new Vector3(0.1f, 2.6f, 0.1f));
+            if (!sign) return;
+            var (eastWest, northSouth) = Road.RunsEastWest(one) ? (one, other) : (other, one);
+            StreetSign.Write(sign.transform, Road.NameOf(eastWest), Road.NameOf(northSouth));
         }
 
         /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
@@ -314,26 +379,31 @@ namespace WhileYouWereOut.Play
 
             // On the outside of the square, one at every gap between houses.
             const float edge = RoadHalf + HouseView.SidewalkWidth - 0.25f, sag = 0.7f;
-            var poles = Enumerable.Range(0, _perSide).SelectMany(h => h + 1 == _perSide || (h + 1) % Road.PerBlock == 0 ? new[] { Road.PlotStart(h), Road.PlotStart(h) + Plot } : new[] { Road.PlotStart(h) }).ToList();
-            if (_perSide > 4 * Road.PerBlock) poles.Remove(Road.PlotStart(4 * Road.PerBlock - 1) + Plot);
             var ends = new[] { -0.95f, -0.45f, 0.45f, 0.95f };
-            for (int p = 0; p < poles.Count; p++)
+            // Each square has its own, and nothing's strung from one to the next.
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
-                if (!PutBy("power_pole", poles[p], edge, 90, new Vector3(0.3f, 8, 0.3f)) || p + 1 == poles.Count) continue;
-                foreach (float across in ends)
+                int last = Mathf.Min(_perSide, (square + 1) * Road.PerSquare);
+                var poles = Enumerable.Range(square * Road.PerSquare, last - square * Road.PerSquare)
+                    .SelectMany(h => h + 1 == last || (h + 1) % Road.PerBlock == 0 ? new[] { Road.PlotStart(h), Road.PlotStart(h) + Plot } : new[] { Road.PlotStart(h) }).ToList();
+                for (int p = 0; p < poles.Count; p++)
                 {
-                    var cable = new GameObject("Cable").AddComponent<LineRenderer>();
-                    cable.transform.SetParent(transform, false);
-                    cable.useWorldSpace = false;
-                    cable.sharedMaterial = Play.Look.Material(new Color(0.03f, 0.03f, 0.03f));
-                    cable.widthMultiplier = 0.03f;
-                    cable.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    cable.positionCount = 11;
-                    Vector3 from = OnStreet(poles[p], Top + 7.6f, edge + across), to = OnStreet(poles[p + 1], Top + 7.6f, edge + across);
-                    for (int i = 0; i <= 10; i++)
+                    if (!PutBy("power_pole", poles[p], edge, 90, new Vector3(0.3f, 8, 0.3f)) || p + 1 == poles.Count) continue;
+                    foreach (float across in ends)
                     {
-                        float t = i / 10f;
-                        cable.SetPosition(i, Vector3.Lerp(from, to, t) + Vector3.down * (sag * 4 * t * (1 - t)));
+                        var cable = new GameObject("Cable").AddComponent<LineRenderer>();
+                        cable.transform.SetParent(transform, false);
+                        cable.useWorldSpace = false;
+                        cable.sharedMaterial = Play.Look.Material(new Color(0.03f, 0.03f, 0.03f));
+                        cable.widthMultiplier = 0.03f;
+                        cable.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        cable.positionCount = 11;
+                        Vector3 from = OnStreet(poles[p], Top + 7.6f, edge + across), to = OnStreet(poles[p + 1], Top + 7.6f, edge + across);
+                        for (int i = 0; i <= 10; i++)
+                        {
+                            float t = i / 10f;
+                            cable.SetPosition(i, Vector3.Lerp(from, to, t) + Vector3.down * (sag * 4 * t * (1 - t)));
+                        }
                     }
                 }
             }
@@ -375,14 +445,17 @@ namespace WhileYouWereOut.Play
             var post = new Vector3(0.1f, 2.4f, 0.1f);
             PutBy("stop_sign", End - 2.5f, -RoadHalf - 0.6f, 270, post);
             PutBy("stop_sign", Road.WestEnd + 2.5f, RoadHalf + 0.6f, 90, post);
-            PutBy("stop_sign", Road.CrossingOut - 9.4f, -RoadHalf - 0.6f, 270, post);
-            PutBy("stop_sign", Road.CrossingOut + 9.4f, RoadHalf + 0.6f, 90, post);
-
-            foreach (var at in new[] { OnStreet(Road.CrossingIn - 6, Top, RoadHalf + 1), OnStreet(Road.CrossingIn + 6, Top, -RoadHalf - 1) })
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
-                var sign = Put("street_sign", at, 0, new Vector3(0.1f, 2.6f, 0.1f));
-                if (sign) StreetSign.Write(sign.transform, StreetName);
+                PutBy("stop_sign", Road.CrossingOut(square) - 9.4f, -RoadHalf - 0.6f, 270, post);
+                PutBy("stop_sign", Road.CrossingOut(square) + 9.4f, RoadHalf + 0.6f, 90, post);
+                // The street that goes into the square, and the one that comes out of it.
+                foreach (var at in new[] { OnStreet(Road.CrossingIn(square) - 6, Top, RoadHalf + 1), OnStreet(Road.CrossingIn(square) + 6, Top, -RoadHalf - 1) })
+                    StreetSignAt(at, square * Road.Sides, square * Road.Sides + 3);
             }
+            // Every corner, on the inside, naming the streets either side of it.
+            foreach (var (at, x, z, street) in Road.Bends(_perSide))
+                StreetSignAt(new Vector3(at.X, Top, at.Y) + new Vector3(x, 0, z).normalized * 1.25f, street, street + 1);
 
             // Between two lots, so they're never where the van has to stop.
             foreach (var (house, side) in new[] { (1, 1), (_perSide - 1, -1) })
