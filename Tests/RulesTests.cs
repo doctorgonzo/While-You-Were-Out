@@ -547,7 +547,7 @@ public sealed class RulesTests
     [Test]
     public void EveryToolInHandCanBeToldApart()
     {
-        foreach (var tool in Toolbelt.All)
+        foreach (var tool in Toolbelt.All.Where(t => t.Flag != RobberFlags.None)) // the ski mask is worn, not held
             Assert.That(Toolbelt.InHand(tool.Flag | RobberFlags.Crouched)?.Id, Is.EqualTo(tool.Id), tool.Name);
         Assert.That(Toolbelt.InHand(RobberFlags.Crouched), Is.Null, "the crowbar");
     }

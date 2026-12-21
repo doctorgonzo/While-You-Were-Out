@@ -1478,6 +1478,7 @@ namespace WhileYouWereOut.Play
             else if (_tips != null && !_waitingEyes && !_paused)
             {
                 _tips.Talk(Time.unscaledDeltaTime);
+                if (Tapes) _tips.OnTape(Tapes.HasBestBits);
                 if (_atHome && !Builder && _robbing == null && !Tapes) _tips.AtHome(_home, Time.unscaledDeltaTime);
                 else _tips.LeftHome();
             }
@@ -1584,7 +1585,7 @@ namespace WhileYouWereOut.Play
                     _goingHome = true;
                     GoToShop();
                 }
-                else if (_first == null && _tips != null) _tips.OnStreet();
+                else if (_first == null && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0));
                 if (Walker.Wants == StreetPlayer.Wish.Rob && !_askingToRob && !_goingHome)
                 {
                     Settings.Set("told.street", "yes");

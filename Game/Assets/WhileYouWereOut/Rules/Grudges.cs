@@ -13,6 +13,8 @@ namespace WhileYouWereOut.Rules
         {
             public bool OnTape, InPerson; // at least one, or nobody has any idea who it was
             public bool Seen => OnTape || InPerson;
+            /// <summary>Somebody got a look at their face: seen, with no ski mask on the belt they packed. That's what lets the owner find them. (0.8)</summary>
+            public bool Face;
             public string Tools = "", Entry = NobodySaw;
         }
 
@@ -20,6 +22,7 @@ namespace WhileYouWereOut.Rules
         {
             var found = new Noticed { OnTape = tapes.Any(t => t.Frames.Any(f => f.SawRobber)), InPerson = job.Spotted };
             var flags = found.InPerson ? (RobberFlags)job.States[job.Me.Id].State : RobberFlags.None;
+            found.Face = found.Seen && Toolbelt.Count(job.Tools, Toolbelt.SkiMask) == 0;
             float first = float.MaxValue;
             foreach (var frame in tapes.SelectMany(t => t.Frames))
                 foreach (var sight in frame.Seen)

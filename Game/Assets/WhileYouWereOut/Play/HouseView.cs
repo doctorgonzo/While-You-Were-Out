@@ -631,6 +631,27 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>A red X sprayed on the front door: somebody who robbed you, face showing, lives here. Only you see it. (0.8)</summary>
+        public void MarkedForEven()
+        {
+            if (transform.Find("Marked") || !_house.TryGetFrontDoor(out var door, out var outward)) return;
+            var root = new GameObject("Marked").transform;
+            root.SetParent(transform, false);
+            var o = outward.ToUnity();
+            root.localPosition = door.Center.ToUnity() + o * 0.09f + Vector3.up * 1.3f;
+            root.localRotation = Quaternion.LookRotation(o);
+            var paint = Look.Material(new Color(0.75f, 0.05f, 0.05f));
+            foreach (float tilt in new[] { 45f, -45f })
+            {
+                var stroke = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Destroy(stroke.GetComponent<Collider>());
+                stroke.transform.SetParent(root, false);
+                stroke.transform.localRotation = Quaternion.Euler(0, 180, tilt); // facing the street
+                stroke.transform.localScale = new Vector3(0.9f, 0.11f, 1);
+                stroke.GetComponent<Renderer>().sharedMaterial = paint;
+            }
+        }
+
         public void TapeOff()
         {
             if (!_house.TryGetFrontDoor(out var door, out var outward)) return;

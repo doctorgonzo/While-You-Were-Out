@@ -317,7 +317,7 @@ public sealed partial class Robberies : BackgroundService
             var job = new Job
             {
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
-                House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = outfit, Referee = new Referee(lead.Referee, tools, house.Start, 0),
+                House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, house.Start, 0),
                 Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together,
             };
             var inside = job.Referee.Job;
@@ -374,7 +374,7 @@ public sealed partial class Robberies : BackgroundService
         var job = new Job
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
-            Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company == null ? outfit : Outfits.Uniform(outfit, company), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
+            Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
         if (!proving)
@@ -643,6 +643,14 @@ public sealed partial class Robberies : BackgroundService
         }
         if (returned.Count > 0) _money.TakeBack(job.Robber, returned, !_money.IsCleanedOut(job.Robber, job.Lot));
         if (stolen.Count > 0 && !job.IsOurs) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
+        // Getting even: robbing somebody you've seen the face of, who robbed you. Half as much again. (0.8)
+        int haul = stolen.Where(l => !l.Yours).Sum(l => l.Value);
+        if (job.Shop == null && result.Outcome == Outcome.Escaped && haul > 0 && _cards.GotEven(job.Robber, owner) is { } even)
+        {
+            int bonus = haul / 2;
+            _money.Bonus(job.Robber, bonus, $"You got even with {even}. ${bonus:n0} on top.");
+            Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName} got even: ${bonus} bonus");
+        }
         if (job.Shop == null) _houses.Lose(owner, stolen);
         else if (stolen.Count > 0)
         {
@@ -661,15 +669,15 @@ public sealed partial class Robberies : BackgroundService
         // The first one out makes the owner's tape. Anybody after them goes on it too, and the last one out puts all the footage on it. (Step 3.5)
         long leader = job.Together.Tape;
         long id = _database.Run("""
-            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit, incident)
-            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit, $incident)
+            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit, incident, face)
+            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit, $incident, $face)
             RETURNING id
             """, c => (long)c.ExecuteScalar()!, ("$incident", leader),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
-            ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
+            ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit), ("$face", noticed.Face));
         if (leader == 0) job.Together.Tape = id;
         else if (last)
         {

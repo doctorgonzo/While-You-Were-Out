@@ -155,6 +155,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
     }
 
+    /// <summary>A bonus straight into their purse, and the news of it.</summary>
+    public void Bonus(long who, int amount, string news)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            w.Purse.Earn(amount);
+            w.Tell(news);
+            Save(who, w);
+        }
+    }
+
     /// <summary>From the admin window, for trying things out: money straight into their bank. Says what they've got now.</summary>
     public string GiveToBank(long who, int amount)
     {

@@ -239,6 +239,9 @@ namespace WhileYouWereOut.Play
         const float LeadIn = 1.5f;
         List<BestBits.Moment> _moments = new List<BestBits.Moment>();
 
+        /// <summary>Whether there's anything on these tapes worth saving: a trap, something breaking, somebody on the floor.</summary>
+        public bool HasBestBits => _moments.Count > 0;
+
         /// <summary>On to the next good part, on whichever camera saw it best. After the last one, it's the first again.</summary>
         void GoToGoodPart()
         {

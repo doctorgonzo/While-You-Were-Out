@@ -62,7 +62,12 @@ namespace WhileYouWereOut.Play
             camera.targetTexture = target;
             try
             {
-                foreach (string id in ids) Pictures[id] = Take(id, studio, camera);
+                foreach (string id in ids)
+                {
+                    // A drawn picture stands in for a tool that has no model yet.
+                    var drawn = Resources.Load<Texture2D>("Tools/" + id);
+                    Pictures[id] = drawn ? drawn : Take(id, studio, camera);
+                }
             }
             finally
             {

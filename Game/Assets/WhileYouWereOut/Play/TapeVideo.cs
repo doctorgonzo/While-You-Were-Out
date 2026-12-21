@@ -238,6 +238,7 @@ namespace WhileYouWereOut.Play
                 for (int i = 0; i < CardTime * VideoRate; i++) AddPage(false);
                 _making.Video.Finish();
                 SavedTo = _making.Path;
+                PlayerPrefs.SetInt("Tips.SavedVideo", 1); // so the phone stops going on about it
                 CloseVideo();
                 Say("Saved to your Videos folder.");
             }

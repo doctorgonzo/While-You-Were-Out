@@ -105,7 +105,7 @@ namespace WhileYouWereOut.Play
         public string Tool { get; private set; } = Toolbelt.Crowbar;
 
         /// <summary>Everything on the belt, in order. The crowbar is always first.</summary>
-        public List<string> Belt => Toolbelt.All.Where(t => Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).Prepend(Toolbelt.Crowbar).ToList();
+        public List<string> Belt => Toolbelt.All.Where(t => t.Id != Toolbelt.SkiMask && Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).Prepend(Toolbelt.Crowbar).ToList();
 
         /// <summary>What clicking would do, if it isn't obvious.</summary>
         public string ToolPrompt { get; private set; }

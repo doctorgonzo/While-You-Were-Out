@@ -100,13 +100,46 @@ namespace WhileYouWereOut.Play
             return shaved;
         }
 
+        /// <summary>
+        /// A burglar's skin with the mask off (0.8). The squares the mask covers, the face and the hair and the mouth, get the skin around
+        /// the eyes, some hair, and lips. Squares count across from the top left: 1 is the skin that shows, 0, 5, and 22 the face, 3 the mouth,
+        /// and 4, 19, and 21 the hair.
+        /// </summary>
+        static Texture2D Unmask(Texture2D skin)
+        {
+            var copy = RenderTexture.GetTemporary(skin.width, skin.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var before = RenderTexture.active;
+            Graphics.Blit(skin, copy);
+            RenderTexture.active = copy;
+            var bare = new Texture2D(skin.width, skin.height, TextureFormat.RGB24, false) { name = skin.name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            bare.ReadPixels(new Rect(0, 0, skin.width, skin.height), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(copy);
+            int side = skin.width / 8;
+            Color At(int square) => bare.GetPixel(square % 8 * side + side / 2, skin.height - (square / 8 + 1) * side + side / 2);
+            void Fill(int square, Color color)
+            {
+                for (int x = 0; x < side; x++)
+                    for (int y = 0; y < side; y++) bare.SetPixel(square % 8 * side + x, skin.height - (square / 8 + 1) * side + y, color);
+            }
+            Color face = At(1), hair = new Color32(0x3a, 0x2a, 0x1a, 255), lips = Color.Lerp(face, new Color32(0xa0, 0x30, 0x40, 255), 0.6f);
+            foreach (int square in new[] { 0, 5, 22 }) Fill(square, face);
+            Fill(3, lips);
+            foreach (int square in new[] { 4, 19, 21 }) Fill(square, hair);
+            bare.Apply(false, true);
+            return bare;
+        }
+
         static Material Wearing(string named, string skin, Material plain)
         {
             if (Materials.TryGetValue(skin, out var known) && known) return known;
-            bool shaved = skin.EndsWith(Shaved);
-            string from = shaved ? skin.Substring(0, skin.Length - Shaved.Length) : skin;
+            bool bare = skin.EndsWith(Outfits.Bare);
+            string from = bare ? skin.Substring(0, skin.Length - Outfits.Bare.Length) : skin;
+            bool shaved = from.EndsWith(Shaved);
+            from = shaved ? from.Substring(0, from.Length - Shaved.Length) : from;
             var picture = ModelSet.Current.Skins.Find(t => t && t.name == from);
             if (picture && shaved) picture = Shave(picture);
+            if (picture && bare) picture = Unmask(picture);
             return picture ? Materials[skin] = new Material(plain) { name = named + " " + skin, mainTexture = picture } : null;
         }
     }

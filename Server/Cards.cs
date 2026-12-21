@@ -28,6 +28,34 @@ public sealed class Cards(Database database, Accounts accounts)
         }
     }
 
+    /// <summary>
+    /// Whose houses are marked for this owner: everyone who robbed them with their face showing, on a tape they've watched or in
+    /// person, since they last got even. Their card number, by who they are, which never leaves the server. (0.8)
+    /// </summary>
+    public Dictionary<long, int> Marked(long owner) => database.Run("""
+        SELECT c.robber, c.number FROM cards c WHERE c.owner = $owner AND EXISTS (
+            SELECT 1 FROM robberies r WHERE r.owner = c.owner AND r.robber = c.robber AND r.face AND (r.seen OR r.met) AND r.at > c.evened)
+        """, command =>
+    {
+        using var row = command.ExecuteReader();
+        var found = new Dictionary<long, int>();
+        while (row.Read()) found[row.GetInt64(0)] = row.GetInt32(1);
+        return found;
+    }, ("$owner", owner));
+
+    /// <summary>If this robbery gets them even with that burglar, says so and clears the mark. What they called them, or their number.</summary>
+    public string? GotEven(long avenger, long robber)
+    {
+        lock (database.Changing)
+        {
+            if (!Marked(avenger).TryGetValue(robber, out int number)) return null;
+            database.Run("UPDATE cards SET evened = $now WHERE owner = $owner AND robber = $robber", c => c.ExecuteNonQuery(),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeSeconds()), ("$owner", avenger), ("$robber", robber));
+            string name = database.Run("SELECT name FROM cards WHERE owner = $owner AND number = $number", c => (string)c.ExecuteScalar()!, ("$owner", avenger), ("$number", number));
+            return Grudges.NameOf(number, name);
+        }
+    }
+
     /// <summary>What's on the board. Nothing goes up there until the owner has watched the tape, unless they were there.</summary>
     IResult List(HttpRequest request)
     {

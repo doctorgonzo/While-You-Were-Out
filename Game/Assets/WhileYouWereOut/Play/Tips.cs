@@ -57,8 +57,11 @@ namespace WhileYouWereOut.Play
         // What there is to say, and when
 
         /// <summary>Out on the street, after the first night.</summary>
-        public void OnStreet() =>
+        public void OnStreet(bool marked)
+        {
             Once("street", "Everybody out here does what you do. Lights on, car out front: somebody's home. Not that it stops anyone.");
+            if (marked) Once("even", "See the red X? Somebody robbed you without a mask, and that's where they live. Rob them back, and you get half again.");
+        }
 
         /// <summary>Every frame of somebody else's house, or your own with somebody in it.</summary>
         public void OnJob(BreakIn job)
@@ -91,13 +94,23 @@ namespace WhileYouWereOut.Play
                 Once("nudge.camera", "No camera? Then you'll never know who it was.");
             else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)
                 Once("nudge.traps", "Nothing in there to stop anybody. Put a trap between the door and the good stuff.");
-            else if (!purse.HasDisguise && purse.Cash >= 500)
-                Once("nudge.mask", "Get yourself a disguise. Cameras can't tell anybody who you are.");
+            else if (Toolbelt.Count(purse.Belt, Toolbelt.SkiMask) + Toolbelt.Count(purse.Bench, Toolbelt.SkiMask) == 0 && purse.Cash >= 100)
+                Once("nudge.mask", "Get a ski mask. Without one, whoever you rob sees your face, and they can come for you.");
+            else if (PlayerPrefs.GetInt("Tips.HadBestBits", 0) == 1 && PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 0)
+                Once("nudge.video", "You never saved that tape. Best bits does it for you. People love watching somebody fall in a hole.");
             else if (purse.Cash < 200 && home.ShiftsLeft > 0)
                 Once("nudge.work", "Broke? There's a day job. It's honest, and it's boring, and it pays.");
         }
 
         public void LeftHome() => _home = 0;
+
+        /// <summary>Watching a tape with something good on it.</summary>
+        public void OnTape(bool bestBits)
+        {
+            if (!bestBits || PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 1) return;
+            PlayerPrefs.SetInt("Tips.HadBestBits", 1);
+            Once("bestbits", "That's a keeper. Hit Best bits and save it. Show your friends.");
+        }
 
         public bool IsTalking => _line != null || _toSay.Count > 0;
     }

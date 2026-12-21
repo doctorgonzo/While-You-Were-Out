@@ -113,6 +113,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         var rows = Rows("");
         long? yard = YardOfTheMonth(rows);
         var thieves = cards.HoldersFor(who.Id);
+        var marked = cards.Marked(who.Id); // (0.8)
         var insured = money.Insured();
         var lots = rows.Select(row => new
         {
@@ -122,6 +123,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
             // Nice things show from the street: worth keeping, and worth taking. (0.8)
+            even = row.Shop == null && marked.TryGetValue(row.Account, out int card) ? card : 0,
             rich = row.Shop == null && row.Live != null ? NiceThings.Tier(NiceThings.Value(HouseFile.Read(row.Live))) : 0,
         }).ToList();
         // Our burglars' houses look like any other house of ours, apart from what's in them.
@@ -129,7 +131,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         {
             insured = false, yard = false, taped = false, p.Lot, name = (string?)null, Number = 0, look = Changed.GetValueOrDefault(p.Lot), mine = false, shop = false, opened = false, home = false,
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
-            rich = 0, // our hideouts keep their heads down
+            even = 0, rich = 0, // our hideouts keep their heads down
         }));
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
     }

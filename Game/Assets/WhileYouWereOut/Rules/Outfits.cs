@@ -73,7 +73,24 @@ namespace WhileYouWereOut.Rules
         /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
         public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) is { } shop ? shop.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
 
-        public static string OnJob(string? picked) => Has(Job, picked) || IsUniform(picked) ? picked! : Job[0];
+        public static string OnJob(string? picked)
+        {
+            bool bare = picked != null && picked.EndsWith(Bare, StringComparison.Ordinal);
+            string? plain = bare ? picked![..^Bare.Length] : picked;
+            return (Has(Job, plain) || IsUniform(plain) ? plain! : Job[0]) + (bare ? Bare : "");
+        }
+
+        /// <summary>The burglar outfit with the face showing, for anybody with no ski mask on their belt. (0.8)</summary>
+        public const string Bare = "+bare";
+
+        /// <summary>What they rob in: their outfit, with their face showing unless there's a ski mask on the belt they packed. A uniform's a uniform.</summary>
+        public static string Unmasked(string outfit, string belt)
+        {
+            if (IsUniform(outfit) || outfit.EndsWith(Bare, StringComparison.Ordinal)) return outfit;
+            var tools = new System.Collections.Generic.Dictionary<string, int>();
+            Toolbelt.Read(belt, tools);
+            return Toolbelt.Count(tools, Toolbelt.SkiMask) > 0 ? outfit : outfit + Bare;
+        }
 
         /// <summary>Whatever the server says somebody has on, if it's something there is: their own clothes, a job outfit or a uniform.</summary>
         public static string Worn(string? outfit) => Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) ? outfit! : Home[0];
