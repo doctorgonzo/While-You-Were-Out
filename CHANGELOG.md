@@ -3,6 +3,15 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.7.16: More streets
+
+- Once every lot in the neighborhood is taken, the road carries on out of it, past the woods, and around a new square just like it. You can
+  drive to all of it, and rob all of it.
+- Every street has a name of its own, on a sign at every corner and every crossing. A house is called by its number and its street, like
+  181 Stakeout Street, wherever the game names one. The tape room shows your own address, and saved videos still don't.
+- The game only puts up the houses near you, and puts up the rest as you drive toward them, so a big neighborhood opens as fast as a small
+  one. Houses also go up quicker than they did.
+
 ## 0.7.15: Premium
 
 - If the server you play on keeps some outfits for premium, there's a Premium button on the outfit screen. Buy premium on itch.io, press it, sign
