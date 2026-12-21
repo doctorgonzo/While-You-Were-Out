@@ -3,13 +3,13 @@ using UnityEngine;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// The controls that matter right now, along the bottom of the screen: a key cap and a word or two each, and only the
+    /// The controls that matter right now, along the bottom of the screen: a picture of the key and a word or two each, and only the
     /// ones you can use. When they change, the new ones fade in.
     /// </summary>
     public static class Hints
     {
-        const int Size = 15, CapSize = 12;
-        const float Gap = 18, Bottom = 686, FadeIn = 5;
+        const int Size = 15;
+        const float CapTall = 26, Gap = 18, Bottom = 686, FadeIn = 5;
 
         static string _last;
         static float _seen;
@@ -31,15 +31,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!(pairs[i + 1] is string word)) continue;
                 string key = Keys.Name((Act)pairs[i]);
-                float cap = CapWide(key);
-                var box = new Rect(x, Bottom - 10, cap, 20);
-                Gui.Fill(box, new Color(0, 0, 0, 0.45f * alpha));
-                var edge = Gui.Palette.Faint;
-                edge.a *= alpha;
-                Gui.Outline(box, edge, 1);
-                var ink = Gui.Ink;
-                ink.a *= alpha;
-                Gui.Text(box, key, CapSize, ink, TextAnchor.MiddleCenter, true);
+                float cap = KeyCaps.Draw(new Vector2(x, Bottom), CapTall, key, new Color(1, 1, 1, alpha));
                 var dim = Gui.Dim;
                 dim.a *= alpha;
                 Gui.Text(new Rect(x + cap + 6, Bottom - 12, 200, 24), word, Size, dim, TextAnchor.MiddleLeft);
@@ -47,7 +39,6 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static float CapWide(string key) => Mathf.Max(20, Gui.Measure(key, CapSize, true).x + 10);
-        static float Wide(string key, string word) => CapWide(key) + 6 + Gui.Measure(word, Size).x;
+        static float Wide(string key, string word) => KeyCaps.Wide(key, CapTall) + 6 + Gui.Measure(word, Size).x;
     }
 }

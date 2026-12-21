@@ -881,7 +881,7 @@ namespace WhileYouWereOut.Play
             Chase(dt);
 
             if (input.Light) Retune();
-            if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), $"{Keys.Name(Act.Light)} for the next station");
+            if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), KeyCaps.Of(Act.Light) + "next station");
 
             Nearby = _street.LotBeside(_van.position);
             if (Mathf.Abs(_speed) > 0.6f) return;

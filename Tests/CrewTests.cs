@@ -265,6 +265,28 @@ public sealed class CrewTests
     }
 
     [Test]
+    public void SomebodyWhosDoneThreeJobsAloneIsToldAboutTheBoardUnlessTheyveFoundIt()
+    {
+        using var server = new TestServer();
+        var (amy, ben) = (server.Join("Amy"), server.Join("Ben"));
+        static bool Loner(Player p) => Street(p).GetProperty("loner").GetBoolean();
+        Assert.That(Loner(ben), Is.False, "nobody is to begin with");
+        server.Stop(); // it keeps count itself while it's up
+        server.Sql("INSERT INTO records VALUES ($0, 5, 2, 0)", amy.Id);
+        server.Sql("INSERT INTO records VALUES ($0, 3, 3, 1)", ben.Id);
+        server.Start();
+        Street(ben);
+        Assert.That((Loner(amy), Loner(ben)), Is.EqualTo((false, true)), "only the ones done alone count");
+
+        ben.Need("POST", "/crew/board", new { up = true });
+        Assert.That(Loner(ben), Is.False, "he's found it");
+        ben.Need("POST", "/crew/board", new { up = false });
+        Assert.That(Loner(ben));
+        ben.Need("POST", "/crew/join", new { code = amy.Need("GET", "/crew").GetProperty("code").GetString() });
+        Assert.That(Loner(ben), Is.False, "he's got a crew");
+    }
+
+    [Test]
     public void CrewmatesHousesAreOffLimitsUntilSomebodyLeaves()
     {
         using var server = new TestServer();

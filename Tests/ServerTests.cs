@@ -54,16 +54,25 @@ public sealed class ServerTests
         using var server = new TestServer();
         var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
         owner.MoveIn(HouseFile.Write(Dark(DemoHouse.Create())));
+        robber.Need("POST", "/crew/board", new { up = true });
+        robber.Need("GET", "/crew/board"); // the first look at anybody's record is what makes the table
+        server.Stop();
+        server.Sql("INSERT INTO records VALUES ($0, 2, 2, 0)", robber.Id);
+        server.Start();
         robber.IsAt("foot");
+        bool Loner() => robber.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX = 0, vanZ = 0, vanYaw = 0 }).GetProperty("loner").GetBoolean();
+        Assert.That(Loner(), Is.False, "two alone isn't enough to be told about the board");
         robber.Need("POST", "/crew/board", new { up = true });
         int Jobs() => robber.Need("GET", "/crew/board").GetProperty("cards")[0].GetProperty("jobs").GetInt32();
-        Assert.That(Jobs(), Is.EqualTo(0));
+        Assert.That(Jobs(), Is.EqualTo(2));
         var burglar = robber.Rob(owner);
         WalkIn(burglar);
         StealJewelry(burglar);
         GetAway(burglar);
-        Assert.That(Jobs(), Is.EqualTo(1));
-        Assert.That(server.Sql("SELECT solo, busted FROM records WHERE account = $0", robber.Id)[0], Is.EqualTo(new object[] { 1L, 0L }));
+        Assert.That(Jobs(), Is.EqualTo(3));
+        Assert.That(server.Sql("SELECT solo, busted FROM records WHERE account = $0", robber.Id)[0], Is.EqualTo(new object[] { 3L, 0L }));
+        robber.Need("POST", "/crew/board", new { up = false });
+        Assert.That(Loner(), "three is");
     }
 
     [Test]

@@ -1623,7 +1623,7 @@ namespace WhileYouWereOut.Play
                     _goingHome = true;
                     GoToShop();
                 }
-                else if (_first == null && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0));
+                else if (_first == null && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0), Passersby && Passersby.Loner);
                 if (Walker.Wants == StreetPlayer.Wish.Rob && !_askingToRob && !_goingHome)
                 {
                     Settings.Set("told.street", "yes");
@@ -2040,20 +2040,19 @@ namespace WhileYouWereOut.Play
             if (Walker.Looking != null)
             {
                 Gui.Text(new Rect(0, 400, w, 30), Walker.Looking, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-                Gui.Text(new Rect(0, 428, w, 30), Walker.LookingDetail, 17, Gui.Accent, TextAnchor.MiddleCenter);
+                KeyCaps.Line(new Rect(0, 428, w, 30), Walker.LookingDetail, 17, Gui.Accent, TextAnchor.MiddleCenter);
             }
             if (!Walker.Driving) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float y = Walker.Driving ? 600 : 400;
-            if (Walker.Prompt != null) Gui.Text(new Rect(0, y, w, 30), Keys.Name(Act.Use) + "   " + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            if (Walker.OtherPrompt != null) Gui.Text(new Rect(0, y + 28, w, 30), Keys.Name(Act.Other) + "   " + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (Walker.Prompt != null) KeyCaps.Line(new Rect(0, y, w, 30), KeyCaps.Of(Act.Use) + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Walker.OtherPrompt != null) KeyCaps.Line(new Rect(0, y + 28, w, 30), KeyCaps.Of(Act.Other) + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
             bool casable = Walker.Nearby != null && !Walker.Nearby.IsMine && !Walker.Nearby.IsMyShop && !Walker.Driving;
             if (casable) Hints.Row(w, 1, Act.Camera, "case it", Act.Photos, "photos");
             else if (_help > 0 && !Walker.Driving) Hints.Row(w, Mathf.Clamp01(_help / 2), Act.Camera, "camera", Act.Photos, "photos", Act.Light, "headlamp", Act.Drone, Walker.HasDrone ? "drone" : null);
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
-            Gui.Text(new Rect(28, 26, 700, 34), "Look around on foot. To rob a house, pull up outside it in the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Use)} use", 16, ink);
+            KeyCaps.Line(new Rect(28, 26, 900, 44), $"{KeyCaps.Move}move    {KeyCaps.Of(Act.Run)}run    {KeyCaps.Of(Act.Jump)}jump    {KeyCaps.Of(Act.Use)}use", 16, ink);
         }
 
         /// <summary>What's on the belt, with the one in hand lit up. Just a crowbar isn't worth mentioning.</summary>
@@ -2093,10 +2092,10 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(x, top, size, size), new Color(0, 0, 0, 0.45f));
                 Gui.Fill(new Rect(x + 2, top + 2, size - 4, size - 4), new Color(0.3f, 0.29f, 0.27f, 0.8f));
                 ToolPictures.Draw(new Rect(x + 6, top + 6, size - 12, size - 12), snack);
-                Gui.Text(new Rect(x + 6, top + 3, 30, 18), Keys.Name(Act.Eat), 13, Gui.Accent, TextAnchor.UpperLeft, true);
+                KeyCaps.Draw(new Vector2(x + 4, top + 14), 20, Keys.Name(Act.Eat), Color.white);
                 int count = Toolbelt.Count(BreakIn.Tools, snack);
                 if (count > 1) Gui.Text(new Rect(x, top + size - 22, size - 6, 18), "x" + count, 14, Gui.Ink, TextAnchor.LowerRight, true);
-                if (Player.Pocket.Count > 1) Gui.Text(new Rect(x - 70, top + size - 20, 64, 18), Keys.Name(Act.NextSnack) + " next", 12, Gui.Dim, TextAnchor.LowerRight);
+                if (Player.Pocket.Count > 1) KeyCaps.Line(new Rect(x - 70, top + size - 20, 64, 18), KeyCaps.Of(Act.NextSnack) + "next", 12, Gui.Dim, TextAnchor.LowerRight);
             }
             float y = top - 24;
             foreach (var (buff, name) in BuffNames)
@@ -2206,10 +2205,10 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             var said = Gui.Ink;
             said.a *= Mathf.Clamp01(3 - Player.WatchingFor); // they'd be in the way of the show
-            if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), Keys.Name(Act.Use) + "   " + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.Prompt != null) KeyCaps.Line(new Rect(0, 400, w, 30), KeyCaps.Of(Act.Use) + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.Warning != null) Gui.Text(new Rect(0, 372, w, 30), Player.Warning, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
-            if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Keys.Name(Act.Other) + "   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
-            if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), Keys.Name(Act.Lift) + "   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.OtherPrompt != null) KeyCaps.Line(new Rect(0, 428, w, 30), KeyCaps.Of(Act.Other) + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.LiftPrompt != null) KeyCaps.Line(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), KeyCaps.Of(Act.Lift) + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.WatchingPhotos && _atHome && _atHome.Photos && _atHome.Photos.Caption != null)
             {
                 // On the photos channel: where and when, small, and how to flip.
@@ -2233,7 +2232,7 @@ namespace WhileYouWereOut.Play
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
-            Gui.Text(new Rect(0, 676, w, 26), $"{Keys.Name(Act.Build)}  Build      {Keys.Name(Act.Light)}  Headlamp      {Keys.PauseName}  Pause", 17, ink, TextAnchor.MiddleCenter, true);
+            KeyCaps.Line(new Rect(0, 676, w, 26), $"{KeyCaps.Of(Act.Build)}build    {KeyCaps.Of(Act.Light)}headlamp    {KeyCaps.Pause}pause", 16, ink, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>The words over the dark at the end: the title, then what it means, each fading in and coming up a little.</summary>
@@ -2249,6 +2248,14 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The van's total, counting up.</summary>
         int Counted(int total) => Mathf.RoundToInt(total * Mathf.SmoothStep(0, 1, (EndDark - EndBeats.Detail) / EndBeats.Count));
+
+        /// <summary>What the tool in hand would do, with the button that does it in front. The rest of what it says isn't something to press.</summary>
+        static string WithSwing(string says)
+        {
+            string named = Keys.Name(Act.Swing) + " to ";
+            if (says != null && says.StartsWith(named)) return KeyCaps.Of(Act.Swing) + char.ToUpperInvariant(says[named.Length]) + says.Substring(named.Length + 1);
+            return says != null && says.StartsWith("Hold to ") ? KeyCaps.Of(Act.Swing) + says : says;
+        }
 
         /// <summary>
         /// A line under the crosshair that fades in and out, so it doesn't flicker at the edge of reach. It waits a moment before it
@@ -2276,7 +2283,7 @@ namespace WhileYouWereOut.Play
                     if (p._seen <= 0 || p._text == null) continue;
                     var ink = Gui.Ink;
                     ink.a *= p._seen;
-                    Gui.Text(new Rect(0, y, w, 30), p._text, 20, ink, TextAnchor.MiddleCenter, true);
+                    KeyCaps.Line(new Rect(0, y, w, 30), p._text, 20, ink, TextAnchor.MiddleCenter, true);
                     y += 28;
                 }
                 return y;
@@ -2378,7 +2385,7 @@ namespace WhileYouWereOut.Play
                 if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" && !BreakIn.Doubting ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
                 if (BreakIn.Undercover)
                 {
-                    Gui.Text(new Rect(0, 238, w, 24), $"Work order: {BreakIn.WorkOrder}     {Keys.Name(Act.Camera)} clipboard", 15, Gui.Dim, TextAnchor.MiddleCenter, true);
+                    KeyCaps.Line(new Rect(0, 238, w, 24), $"Work order: {BreakIn.WorkOrder}     {KeyCaps.Of(Act.Camera)}clipboard", 15, Gui.Dim, TextAnchor.MiddleCenter, true);
                     if (BreakIn.Doubt > 0.01f)
                     {
                         var bar = new Rect(w / 2 - 100, 266, 200, 6);
@@ -2395,9 +2402,9 @@ namespace WhileYouWereOut.Play
             }
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float dt = Time.unscaledDeltaTime;
-            _usePrompt.Run(Player.Prompt == null ? null : Keys.Name(Act.Use) + "   " + Player.Prompt, dt);
-            _otherPrompt.Run(Player.OtherPrompt == null ? null : Keys.Name(Act.Other) + "   " + Player.OtherPrompt, dt);
-            _toolPrompt.Run(BreakIn.Proving ? null : Player.ToolPrompt, dt);
+            _usePrompt.Run(Player.Prompt == null ? null : KeyCaps.Of(Act.Use) + Player.Prompt, dt);
+            _otherPrompt.Run(Player.OtherPrompt == null ? null : KeyCaps.Of(Act.Other) + Player.OtherPrompt, dt);
+            _toolPrompt.Run(BreakIn.Proving ? null : WithSwing(Player.ToolPrompt), dt);
             float below = Prompt.Stack(w, 400, _usePrompt, _otherPrompt, _toolPrompt);
             DrawHold(w, below + 6, dt);
 
@@ -2413,7 +2420,7 @@ namespace WhileYouWereOut.Play
             float y = 676;
             if (BreakIn.Held >= 0)
             {
-                Gui.Text(new Rect(28, y, 600, 26), $"Carrying the {BreakIn.House.Loot[BreakIn.Held].Name}     {Keys.Name(Act.Lift)}  Put down where you're looking", 18, Gui.Ink);
+                KeyCaps.Line(new Rect(28, y, 600, 26), $"{BreakIn.House.Loot[BreakIn.Held].Name}     {KeyCaps.Of(Act.Lift)}put down", 18, Gui.Ink);
                 y -= 26;
             }
             if (Pocketed() is { } pockets) Gui.Text(new Rect(28, y, 700, 26), pockets, 18, Gui.Ink);
@@ -2422,9 +2429,10 @@ namespace WhileYouWereOut.Play
             if (_help <= 0) return;
             var ink = Gui.Ink;
             ink.a = Mathf.Clamp01(_help / 2);
-            Gui.Text(new Rect(28, 26, 600, 34), BreakIn.Proving ? "Prove it: touch everything worth stealing, then get out alive." : "Case the place, get in, carry it back to the van.", 22, ink, bold: true);
-            Gui.Text(new Rect(28, 60, 900, 26), $"{Keys.MoveName} move    {Keys.Name(Act.Run)} run    {Keys.Name(Act.Jump)} jump    {Keys.Name(Act.Crouch)} crouch    {Keys.Name(Act.Use)} use    {Keys.Name(Act.Swing)} swing    "
-                + (Keys.OnPad ? $"{Keys.Name(Act.LastTool)} {Keys.Name(Act.NextTool)}" : $"1-8, {Keys.Name(Act.LastTool)} or {Keys.Name(Act.NextTool)}") + $" switch tools    {Keys.Name(Act.Light)} headlamp    {Keys.PauseName} pause", 16, ink);
+            if (BreakIn.Proving) Gui.Text(new Rect(28, 72, 600, 34), "Touch everything, then get out", 22, ink, bold: true);
+            string tools = Keys.OnPad ? KeyCaps.Of(Act.LastTool) + KeyCaps.Of(Act.NextTool) : KeyCaps.Of("1-8");
+            KeyCaps.Line(new Rect(28, 26, 1200, 44), $"{KeyCaps.Move}move    {KeyCaps.Of(Act.Run)}run    {KeyCaps.Of(Act.Jump)}jump    {KeyCaps.Of(Act.Crouch)}crouch    {KeyCaps.Of(Act.Use)}use    {KeyCaps.Of(Act.Swing)}swing    "
+                + $"{tools}tools    {KeyCaps.Of(Act.Light)}headlamp", 16, ink);
         }
     }
 }

@@ -125,6 +125,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
     street.ColorOf = crews.ColorOf;
     street.InviteFor = crews.InviteFor;
     street.PromisesOf = crews.PromisesOf;
+    street.IsLoner = crews.IsLoner;
     street.NameOf = people.NameOf;
     crews.IsOnJob = members => members.Any(m => cash.IsOnJob(m));
     app.Services.GetRequiredService<Robberies>().AreCrewmates = crews.Together;

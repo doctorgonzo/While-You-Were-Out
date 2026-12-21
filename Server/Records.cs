@@ -4,6 +4,7 @@ namespace WhileYouWereOut.Server;
 public sealed class Records(Database database)
 {
     bool _ready;
+    readonly Dictionary<long, int> _solo = []; // the street asks this all the time
 
     void Table()
     {
@@ -33,6 +34,17 @@ public sealed class Records(Database database)
                 INSERT INTO records (account, jobs, solo, busted) VALUES ($account, $jobs, $solo, $busted)
                 ON CONFLICT (account) DO UPDATE SET jobs = jobs + $jobs, solo = solo + $solo, busted = busted + $busted
                 """, c => c.ExecuteNonQuery(), ("$account", account), ("$jobs", jobs), ("$solo", solo), ("$busted", busted));
+            _solo.Remove(account);
+        }
+    }
+
+    /// <summary>How many jobs they've got away with alone.</summary>
+    public int Solo(long account)
+    {
+        lock (database.Changing)
+        {
+            if (!_solo.TryGetValue(account, out int solo)) _solo[account] = solo = Of(account).Solo;
+            return solo;
         }
     }
 

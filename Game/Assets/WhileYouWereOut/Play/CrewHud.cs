@@ -157,15 +157,15 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(box.x + Gui.Edge, box.yMax - Gui.Edge - 4, (box.width - Gui.Edge * 2) * Mathf.Clamp01(invite.seconds / 60f), 4), Gui.Palette.Pink);
         }
 
-        static float CapWide(Act act) => Mathf.Max(26, Gui.Measure(Keys.Name(act), 14, true).x + 14);
+        const float CapTall = 30;
+        static float CapWide(Act act) => KeyCaps.Wide(Keys.Name(act), CapTall);
         static float KeyWide(Act act, string does) => CapWide(act) + 8 + Gui.Measure(does, 14, true).x;
 
         /// <summary>A key, and what it does. Main is the one in pink.</summary>
         static void DrawKey(Vector2 left, Act act, string does, bool main)
         {
             var cap = new Rect(left.x, left.y - 13, CapWide(act), 26);
-            Gui.Bevel(cap, main ? Gui.Palette.Pink : Gui.Palette.Panel2);
-            Gui.Plain(cap, Keys.Name(act), 14, main ? Gui.Palette.Bg : Gui.Ink, TextAnchor.MiddleCenter, true);
+            KeyCaps.Draw(left, CapTall, Keys.Name(act), main ? Gui.Palette.Pink : Color.white);
             Gui.Plain(new Rect(cap.xMax + 8, cap.y, 300, cap.height), does, 14, main ? Gui.Palette.Pink : Gui.Dim, TextAnchor.MiddleLeft, true);
         }
     }

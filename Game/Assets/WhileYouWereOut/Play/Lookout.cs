@@ -160,8 +160,8 @@ namespace WhileYouWereOut.Play
             }
             if (_sorry != null && Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 610, w, 28), _sorry, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             int rest = Mathf.CeilToInt(_dryUntil - Time.unscaledTime);
-            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : Keys.Name(Act.Drone) + "  Turn on the sprinklers";
-            Gui.Text(new Rect(0, 672, w, 26), (IsPeephole || _who.CoveringName(_opening) is not string hung ? "" : $"{Keys.Name(Act.Other)}  {(_who.IsCovered(_opening) ? "Open" : "Shut")} the {hung}      ") + (_home == null ? "" : water + "      ") + Keys.Name(Act.Use) + "  Step back", 17, Gui.Ink, TextAnchor.MiddleCenter, true);
+            string water = Mine.SprinklersOn ? "Sprinklers on" : rest > 0 ? $"Sprinklers in {rest}" : KeyCaps.Of(Act.Drone) + "Turn on the sprinklers";
+            KeyCaps.Line(new Rect(0, 672, w, 26), (IsPeephole || _who.CoveringName(_opening) is not string hung ? "" : $"{KeyCaps.Of(Act.Other)}{(_who.IsCovered(_opening) ? "Open" : "Shut")} the {hung}      ") + (_home == null ? "" : water + "      ") + KeyCaps.Of(Act.Use) + "Step back", 17, Gui.Ink, TextAnchor.MiddleCenter, true);
         }
     }
 }

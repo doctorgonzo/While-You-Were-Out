@@ -1821,7 +1821,7 @@ namespace WhileYouWereOut.Play
                 Gui.Shadow(at);
                 Gui.Bevel(at, Gui.Palette.Panel);
                 Gui.Plain(new Rect(at.x + 16, at.y, 300, at.height), $"{_naming}{(Time.unscaledTime % 1 < 0.5f ? "|" : " ")}", 22, Gui.Palette.Pink, TextAnchor.MiddleLeft, true);
-                KeyCap(new Vector2(at.xMax - 80, at.center.y - 12), "Enter");
+                KeyCaps.Draw(new Vector2(at.xMax - 80, at.center.y - 12 + 12), 24, "Enter", Color.white);
             }
             Gui.Tip();
         }
@@ -1846,7 +1846,7 @@ namespace WhileYouWereOut.Play
                     break;
                 case Kind.Arrow:
                     Gui.Face(b.Area, "", look, 14, null, b.Key);
-                    float key = b.Key == null ? 0 : Mathf.Max(20, Gui.Measure(b.Key, 12, true).x + 10) + 8;
+                    float key = b.Key == null ? 0 : KeyCaps.Wide(b.Key, Gui.KeyTall) + 8;
                     Gui.Arrow(new Rect(b.Area.x + 8, b.Area.y + 9, b.Area.width - 16 - key, b.Area.height - 18), b.Arrow, InkOf(look));
                     if (over && !b.Faded) Gui.TipFor(b.Area, b.Label);
                     break;
@@ -1935,16 +1935,6 @@ namespace WhileYouWereOut.Play
             if (b.Price <= 0) return;
             float tag = Gui.Measure("$" + b.Price.ToString("n0"), 12, true).x + 22;
             Gui.Price(new Vector2(a.center.x - tag / 2, a.yMax - 27), b.Price, b.CantPay, 12);
-        }
-
-        /// <summary>A key, as a little cap with the key's name on it. Gives back how wide it was.</summary>
-        static float KeyCap(Vector2 at, string key, int size = 12)
-        {
-            float wide = Mathf.Max(24, Gui.Measure(key, size, true).x + 10);
-            var cap = new Rect(at.x, at.y, wide, size + 12);
-            Gui.Bevel(cap, Gui.Palette.Panel2);
-            Gui.Plain(cap, key, size, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
-            return wide;
         }
 
         void DrawStories()
@@ -2050,8 +2040,8 @@ namespace WhileYouWereOut.Play
             {
                 float said = Gui.Measure(does, 13).x + 4;
                 Gui.Plain(new Rect(right - said, bar.y, said, bar.height), does, 13, Gui.Palette.Dim, TextAnchor.MiddleLeft);
-                float cap = Mathf.Max(24, Gui.Measure(key, 12, true).x + 10);
-                KeyCap(new Vector2(right - said - cap - 6, bar.center.y - 12), key);
+                float cap = KeyCaps.Wide(key, 28);
+                KeyCaps.Draw(new Vector2(right - said - cap - 6, bar.center.y), 28, key, Color.white);
                 right -= said + cap + 20;
             }
 
@@ -2067,17 +2057,9 @@ namespace WhileYouWereOut.Play
         void DrawControls()
         {
             var keys = Keys.OnPad
-                ? new[] { (Keys.PadName(GamepadButton.LeftStick), "Point"), ("RS", "Move"), ("D-pad", "Turn"), ("LT RT", "Zoom"), (Keys.PauseName, "Pause") }
-                : new[] { (Keys.MoveName, "Move"), ("Right-drag", "Turn"), ("Wheel", "Zoom"), (Keys.PauseName, "Pause") };
-            float wide = keys.Sum(k => Mathf.Max(24, Gui.Measure(k.Item1, 11, true).x + 10) + Gui.Measure(k.Item2, 12).x + 26);
-            float x = ToolBar.center.x - wide / 2, y = 720 - Margin - 22;
-            foreach (var (key, does) in keys)
-            {
-                x += KeyCap(new Vector2(x, y), key, 11) + 5;
-                float said = Gui.Measure(does, 12).x + 2;
-                Gui.Plain(new Rect(x, y, said, 23), does, 12, Gui.Palette.Dim, TextAnchor.MiddleLeft);
-                x += said + 19;
-            }
+                ? new[] { (KeyCaps.Of(Keys.PadName(GamepadButton.LeftStick)), "Point"), (KeyCaps.Of("RS"), "Move"), (KeyCaps.Of("D-pad"), "Turn"), (KeyCaps.Of("LT") + KeyCaps.Of("RT"), "Zoom"), (KeyCaps.Pause, "Pause") }
+                : new[] { (KeyCaps.MoveInARow, "Move"), (KeyCaps.Of("Right-drag"), "Turn"), (KeyCaps.Of("Wheel"), "Zoom"), (KeyCaps.Pause, "Pause") };
+            KeyCaps.Line(new Rect(ToolBar.x, 720 - Margin - 23, ToolBar.width, 24), string.Join("     ", keys.Select(k => k.Item1 + k.Item2)), 13, Gui.Palette.Dim, TextAnchor.MiddleCenter);
         }
 
         /// <summary>By the pointer: what it costs, why it can't go there, and what's wired to what.</summary>

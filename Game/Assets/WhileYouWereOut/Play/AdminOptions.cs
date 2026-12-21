@@ -85,10 +85,10 @@ namespace WhileYouWereOut.Play
             }
             Row(PeopleRow, "Players", "Open", true);
             float y = 296 + Rows * 52;
-            string hint = Flies ? $"{Keys.Name(Act.Jump)} up     {Keys.Name(Act.Crouch)} down     {Keys.Name(Act.Run)} faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off";
-            Gui.Text(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
+            string hint = Flies ? $"{KeyCaps.Of(Act.Jump)}up     {KeyCaps.Of(Act.Crouch)}down     {KeyCaps.Of(Act.Run)}faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off";
+            KeyCaps.Line(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
             if (_canWatch) Gui.Text(new Rect(0, y + 28, w, 28), "Everybody on this server was told you can do this", 16, Gui.Dim, TextAnchor.MiddleCenter);
-            Gui.Text(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), Keys.ClickName + " anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
+            KeyCaps.Line(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), KeyCaps.Click + "anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
         /// <summary>The names, over whatever can be seen of the street from here.</summary>

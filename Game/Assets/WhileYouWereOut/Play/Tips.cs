@@ -57,10 +57,11 @@ namespace WhileYouWereOut.Play
         // What there is to say, and when
 
         /// <summary>Out on the street, after the first night.</summary>
-        public void OnStreet(bool marked)
+        public void OnStreet(bool marked, bool loner)
         {
             Once("street", "Everybody out here does what you do. Lights on, car out front: somebody's home. Not that it stops anyone.");
             if (marked) Once("even", "See the red X? Somebody robbed you without a mask, and that's where they live. Rob them back, and you get half again.");
+            if (loner) Once("crew", "Still working alone? There's a board at the storage place, for finding a crew.");
         }
 
         /// <summary>Every frame of somebody else's house, or your own with somebody in it.</summary>

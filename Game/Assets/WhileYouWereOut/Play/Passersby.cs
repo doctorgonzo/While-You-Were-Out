@@ -58,6 +58,9 @@ namespace WhileYouWereOut.Play
         public string YesTo { get; private set; }
         public string Soon { get; private set; }
 
+        /// <summary>You've done a few jobs alone, and haven't got a crew or a card on the board.</summary>
+        public bool Loner { get; private set; }
+
         /// <summary>It's been answered, so it's gone before the server says so.</summary>
         public void DropInvite() => (Invite, _dropped) = (null, Time.unscaledTime);
         float _dropped = -9;
@@ -125,7 +128,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
                 (Mates, CrewColor) = (heard.crew, heard.crewColor);
-                (YesTo, Soon) = (heard.yes, heard.soon);
+                (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)

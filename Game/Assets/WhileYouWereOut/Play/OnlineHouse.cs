@@ -763,7 +763,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
         [Serializable] public sealed class MateText { public int key; public string name, how; public float x, z, vanX, vanZ; public int home; }
         /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it. Joining is the other way around: they want into yours.</summary>

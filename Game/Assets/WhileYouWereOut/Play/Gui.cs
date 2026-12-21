@@ -33,6 +33,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How thick the edges are, and how far the shadows fall.</summary>
         public const float Edge = 2, Drop = 4;
 
+        /// <summary>How tall the key on a button is.</summary>
+        public const float KeyTall = 22;
+
         /// <summary>The ways a button can look.</summary>
         public enum Look { Normal, Hover, Pressed, Picked, Disabled, Main, MainHover }
 
@@ -210,15 +213,13 @@ namespace WhileYouWereOut.Play
             }
             if (key != null)
             {
-                float wide = Mathf.Max(20, Measure(key, 12, true).x + 10);
-                var cap = new Rect(at.xMax - wide - 8, at.center.y - 10, wide, 20);
-                Fill(cap, look is Look.Picked or Look.Main or Look.MainHover ? new Color(0, 0, 0, 0.18f) : Palette.Bg);
-                Outline(cap, look is Look.Disabled ? Palette.Line : look is Look.Picked or Look.Main or Look.MainHover ? Palette.Bg : Palette.Faint, 1);
-                Plain(cap, key, 12, ink, TextAnchor.MiddleCenter, true);
-                at.width -= wide + 8;
+                float wide = KeyCaps.Wide(key, KeyTall);
+                KeyCaps.Draw(new Vector2(at.xMax - wide - 6, at.center.y), KeyTall, key, new Color(1, 1, 1, look is Look.Disabled ? 0.3f : 1));
+                at.width -= wide + 6;
             }
             if (!picture)
             {
+                while (key != null && size > 11 && Measure(label, size, true).x > at.width - 12) size--; // the key takes some of the room
                 Plain(at, label, size, ink, TextAnchor.MiddleCenter, true);
                 return;
             }

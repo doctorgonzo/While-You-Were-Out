@@ -153,7 +153,7 @@ namespace WhileYouWereOut.Play
                     string note = who.leader ? "Leads" : who.on ? "" : "Away";
                     Gui.Text(new Rect(line.x + 340, line.y, 120, line.height), note, 15, Gui.Dim, TextAnchor.MiddleRight);
                 }
-            else Gui.Text(new Rect(Left, Top, Wide, 50), $"Walk up to somebody and press {Keys.Name(Act.Other)}, or send them your code.", 17, Gui.Dim, TextAnchor.UpperLeft);
+            else KeyCaps.Line(new Rect(Left, Top, Wide, 28), $"Walk up to somebody and press {KeyCaps.Of(Act.Other)}, or send them your code.", 17, Gui.Dim, TextAnchor.UpperLeft);
             Gui.Text(new Rect(Left, CodeTop, 90, 26), InCrew ? "Code" : "Your code", 17, Gui.Dim, TextAnchor.MiddleLeft);
             Gui.Text(new Rect(Left + 96, CodeTop - 4, 260, 34), _now.code, 26, Gui.Accent, TextAnchor.MiddleLeft, true);
             if (Writing && !_naming)

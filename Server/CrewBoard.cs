@@ -20,6 +20,16 @@ public sealed partial class Crews
     public Func<long, string> LooksOf = _ => "";
     public Records? Records;
 
+    const int EnoughAlone = 3;
+
+    /// <summary>They've done a few jobs alone, and aren't in a crew or on the board, so it's time they heard about it. The game says it once.</summary>
+    public bool IsLoner(long account)
+    {
+        lock (_gate)
+            if (_crewOf.ContainsKey(account) || _posted.ContainsKey(account)) return false;
+        return Records?.Solo(account) >= EnoughAlone;
+    }
+
     IResult Board(HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
