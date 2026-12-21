@@ -64,7 +64,7 @@ namespace WhileYouWereOut.Rules
         readonly BreakIn _job;
         readonly Solids _solids;
         readonly bool _police;
-        readonly HashSet<Tile> _floors, _columns, _traps;
+        readonly HashSet<Tile> _floors, _columns, _traps, _holes;
         readonly HashSet<(int, int, bool)> _gates;
         readonly Dictionary<Tile, (Stairs stairs, int step)> _steps = new Dictionary<Tile, (Stairs, int)>();
         readonly List<FurnitureDef> _furniture;
@@ -74,6 +74,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where it's been shut in, if it has.</summary>
         public Func<Vector3, bool> Only;
 
+        /// <summary>For people, who open the doors they come to.</summary>
+        public bool ThroughDoors;
+
         public DogMap(BreakIn job, Solids solids, bool police)
         {
             (_job, _solids, _police) = (job, solids, police);
@@ -81,6 +84,7 @@ namespace WhileYouWereOut.Rules
             _floors = new HashSet<Tile>(house.Floors);
             _columns = new HashSet<Tile>(house.Rooms.Select(t => new Tile(t.X, t.Z)));
             _traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)));
+            _holes = new HashSet<Tile>(house.Trapdoors.Concat(house.Pits));
             _gates = new HashSet<(int, int, bool)>(house.Fences.Where(f => f.IsGate).Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)));
             foreach (var s in house.Stairs)
             {
@@ -149,7 +153,8 @@ namespace WhileYouWereOut.Rules
 
         bool IsFloor(Tile t)
         {
-            if (_traps.Contains(t)) return false;
+            // Traps only go off for the burglar, so people walk right over them. Nobody walks into a hole, though.
+            if (ThroughDoors ? _holes.Contains(t) : _traps.Contains(t)) return false;
             if (_steps.ContainsKey(t)) return true;
             if (!_floors.Contains(t))
             {
@@ -189,7 +194,9 @@ namespace WhileYouWereOut.Rules
                     var t = new Tile(x + dx, z + dz, here.Y);
                     if (!CanStand(t)) continue;
                     var off = t.Center - p;
-                    float far = off.X * off.X + off.Z * off.Z + (_solids.StopsWalking(new Vector3(p.X, t.Center.Y, p.Z), t.Center, -1) ? 4 : 0);
+                    float far = off.X * off.X + off.Z * off.Z + (_solids.StopsWalking(new Vector3(p.X, t.Center.Y, p.Z), t.Center, -1, ThroughDoors) ? 4 : 0);
+                    // Somebody indoors is after somebody indoors, not the spot outside the window next to them.
+                    if (ThroughDoors && _job.House.IsInside(t.Center) != _job.House.IsInside(p)) far += 9;
                     if (far < nearest) (best, nearest) = (t, far);
                 }
             return best;
@@ -236,7 +243,7 @@ namespace WhileYouWereOut.Rules
                 if (until is { } goal && t.Equals(goal)) break;
                 foreach (var n in Next(t))
                 {
-                    if (found.ContainsKey(n) || !CanStand(n) || IsGate(t, n) || !HasGap(t, n) || _solids.StopsWalking(PointOf(t), PointOf(n), -1)) continue;
+                    if (found.ContainsKey(n) || !CanStand(n) || IsGate(t, n) || !HasGap(t, n) || _solids.StopsWalking(PointOf(t), PointOf(n), -1, ThroughDoors)) continue;
                     found[n] = (found[t].Item1 + 1, t);
                     line.Enqueue(n);
                 }
@@ -280,7 +287,7 @@ namespace WhileYouWereOut.Rules
                 if (!CanStand(t) || _steps.ContainsKey(t) || IsGate(last, t)) return false;
                 last = t;
             }
-            return SqueezesBy(a, b) && !_solids.StopsWalking(a, b, -1);
+            return SqueezesBy(a, b) && !_solids.StopsWalking(a, b, -1, ThroughDoors);
         }
     }
 

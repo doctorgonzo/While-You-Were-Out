@@ -267,4 +267,60 @@ public sealed class RulesTests
         Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - 1), "the radios come after everything that was on the old tapes");
         Assert.That(job.Id(EntityKind.Appliance, radio), Is.GreaterThan(job.TreatId));
     }
+
+    // The police who come when they're called (#14)
+
+    /// <summary>Somebody in a house with the police called on them, at night, doing what this says until it's over or a while's gone by.</summary>
+    static BreakIn Responded(Vector3 at, RobberFlags flags, float seconds = 120)
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        job.HearAlarm(0, 3);
+        for (float t = 0; t < seconds && !job.Over; t += 0.05f) job.MoveRobber(at, 0, 0, flags, 0.05f);
+        return job;
+    }
+
+    [Test]
+    public void ThePoliceDontArrestAnybodyJustByPullingUp()
+    {
+        var job = Responded(new Vector3(7, 0, 7), 0, 4);
+        Assert.That((job.Over, job.PoliceHere), Is.EqualTo((false, true)), "they've only just got here");
+    }
+
+    [Test]
+    public void TheyComeInAndCuffSomebodyStandingInTheOpen()
+    {
+        var job = Responded(new Vector3(7, 0, 7), 0);
+        Assert.That((job.Outcome, job.CauseOfDeath), Is.EqualTo((Outcome.Busted, BreakIn.Cuffed)));
+        Assert.That(job.Time, Is.GreaterThan(5), "it takes them a moment to get out and come in");
+        Assert.That(job.CopsOnTo);
+        Assert.That(job.Log.Any(l => l.Text == "The police got here"));
+    }
+
+    [Test]
+    public void SomebodyWhoStaysHiddenIsGivenUpOn()
+    {
+        // Crouched in the dark in a corner, out of reach of anybody's flashlight from the middle of the room.
+        var job = Responded(new Vector3(3.4f, 0, 10.6f), RobberFlags.Crouched, 150);
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.InProgress), job.CauseOfDeath);
+        Assert.That(job.PoliceGaveUp, "they searched, found nobody, and left");
+        Assert.That(job.CopsOnTo, Is.False);
+    }
+
+    [Test]
+    public void TheyOpenTheDoorsTheyComeTo()
+    {
+        var job = Responded(new Vector3(7, 0, 7), 0);
+        int front = job.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+        Assert.That(job.IsOpen(front), "the front door's open now");
+    }
+
+    [Test]
+    public void OnlyWhoeverKeepsTheTimeSaysTheyCuffedSomebody()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2 }; // a game that hears it from a server
+        job.HearAlarm(0, 3);
+        for (float t = 0; t < 60; t += 0.05f) job.MoveRobber(new Vector3(7, 0, 7), 0, 0, 0, 0.05f);
+        Assert.That(job.Over, Is.False);
+        Assert.That(job.Cops.Any(c => c.State == (int)CopMode.Cuffing), "they've got their hands on them, though");
+    }
 }

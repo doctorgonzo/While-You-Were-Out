@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>How long it's been dark, which is less than how long it's been over. Negative before then.</summary>
-        float EndDark => _ended - (BreakIn.CaughtBy != null ? EndBeats.Look : BreakIn.Outcome is Outcome.Died or Outcome.Busted ? EndBeats.Feel : 0);
+        float EndDark => _ended - (BreakIn.CaughtBy != null || BreakIn.CauseOfDeath == BreakIn.Cuffed ? EndBeats.Look : BreakIn.Outcome is Outcome.Died or Outcome.Busted ? EndBeats.Feel : 0);
 
         /// <summary>From 0 to 1, starting at.</summary>
         float Beat(float at) => Mathf.Clamp01((EndDark - at) / EndBeats.Rise);
@@ -1508,6 +1508,7 @@ namespace WhileYouWereOut.Play
             }
             _ended += Time.deltaTime;
             if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
+            else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.OrderBy(c => (c.Position - BreakIn.States[0].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
             if (BreakIn.Outcome == Outcome.Escaped && !BreakIn.Proving && BreakIn.StolenValue > 0)
             {
                 // A tick for each bit of the total as it counts up.
@@ -1537,8 +1538,13 @@ namespace WhileYouWereOut.Play
         /// <summary>Whoever caught you gets a moment of your attention before it goes dark.</summary>
         void LookAtThem(Officer cop)
         {
+            LookAt(BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X, 1.35f, cop.Z)));
+        }
+
+        void LookAt(Vector3 point)
+        {
             var eyes = Player.Eyes;
-            var them = (BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X, 1.35f, cop.Z))) - eyes.transform.position;
+            var them = point - eyes.transform.position;
             float part = 1 - Mathf.Exp(-5 * Time.deltaTime);
             eyes.transform.rotation = Quaternion.Slerp(eyes.transform.rotation, Quaternion.LookRotation(them), part);
             float wide = Mathf.Clamp(2 * Mathf.Atan2(2.2f, them.magnitude) * Mathf.Rad2Deg, 8, Settings.FieldOfView);

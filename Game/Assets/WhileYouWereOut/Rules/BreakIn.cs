@@ -587,6 +587,7 @@ namespace WhileYouWereOut.Rules
             RunPatrols(dt);
             if (!Over) RunDog(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
             if (!Over) RunLooseDog(dt);
+            if (!Over) RunCops(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
             if (Over) return;
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
@@ -623,14 +624,6 @@ namespace WhileYouWereOut.Rules
             if (position.Y < -2f)
             {
                 Die("Fell in the pit", "Pit triggered");
-                return;
-            }
-
-            if (Time >= PoliceAt)
-            {
-                Outcome = Outcome.Busted;
-                CauseOfDeath = "Busted";
-                Write("The police got here");
                 return;
             }
 

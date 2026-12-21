@@ -24,6 +24,7 @@ namespace WhileYouWereOut.Rules
         int _toldBites;
         BreakIn.DogMind _toldMind;
         bool _toldLooseSleeps;
+        bool _toldCopsGone;
 
         /// <summary>
         /// The owner comes in by the front door, or they were in there all along and it's the burglar who came in. Returns
@@ -189,6 +190,16 @@ namespace WhileYouWereOut.Rules
                 _toldMind = Job.DogThinks;
                 var goal = Job.DogGoal;
                 reply.Append(FormattableString.Invariant($"dog {(int)Job.DogThinks} {goal.X:0.##} {goal.Y:0.##} {goal.Z:0.##} ")).Append(StateText.Write(Job.Dog)).Append('\n');
+            }
+            // Where the officers are, every time, for as long as they're here. It's two short lines.
+            if (Job.PoliceHere && !_toldCopsGone)
+            {
+                for (int i = 0; i < BreakIn.Responders; i++)
+                {
+                    var goal = Job.CopGoal[i];
+                    reply.Append(FormattableString.Invariant($"cop {i} {(int)Job.CopThinks[i]} {goal.X:0.##} {goal.Y:0.##} {goal.Z:0.##} ")).Append(StateText.Write(Job.Cops[i])).Append('\n');
+                }
+                _toldCopsGone = Job.PoliceGaveUp;
             }
             if (Job.LetGoBy is { } cop && !_toldLooseSleeps)
             {

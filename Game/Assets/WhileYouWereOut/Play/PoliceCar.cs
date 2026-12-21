@@ -16,6 +16,10 @@ namespace WhileYouWereOut.Play
         float _loud;
         AudioSource _siren;
         Light _red, _blue;
+        readonly RobberBody[] _cops = new RobberBody[BreakIn.Responders];
+        readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.Responders];
+        readonly float[] _stride = new float[BreakIn.Responders];
+        bool _cuffed;
 
         /// <summary>
         /// The same car, still on its way once you've driven off: parent is the robbed house as the street has it now. It comes into
@@ -75,10 +79,69 @@ namespace WhileYouWereOut.Play
             var van = _job.House.Van.ToUnity();
             // In from one end of the street, on the van's side of the road.
             transform.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + left * Police.Speed), Quaternion.Euler(0, 270, 0));
+            if (!_onStreet) ShowOfficers();
             bool red = Time.time * 3 % 1 < 0.5f;
             bool seen = !_onStreet || left < Police.SirensFor;
             (_red.enabled, _blue.enabled) = (red && seen, !red && seen);
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
+        }
+
+        /// <summary>The two who got out: where the break-in has them, doing what it says they're doing.</summary>
+        void ShowOfficers()
+        {
+            if (!_job.PoliceHere) return;
+            float hour = (_job.StartHour ?? 2) + _job.Time * 24 / TownClock.DaySeconds;
+            for (int i = 0; i < BreakIn.Responders; i++)
+            {
+                var state = _job.Cops[i];
+                var mode = (CopMode)state.State;
+                if (!_cops[i])
+                {
+                    // One of each, more or less, picked by the house so it's the same pair every time.
+                    int luck = Mathf.Abs(_job.House.Start.GetHashCode() + i * 7);
+                    string skin = (i + luck) % 2 == 0 ? $"male_police_officer_{1 + luck % 3}" : $"female_police_officer_{1 + luck % 3}";
+                    _cops[i] = new GameObject("Officer " + (i + 1)).AddComponent<RobberBody>();
+                    _cops[i].transform.SetParent(transform.parent, false);
+                    _cops[i].Build(skin);
+                    (_cops[i].EmptyHanded, _cops[i].InHouse) = (true, true);
+                }
+                var body = _cops[i];
+                bool out_ = mode != CopMode.InCar;
+                if (body.gameObject.activeSelf != out_) body.gameObject.SetActive(out_);
+                if (!out_) continue;
+                body.Doing = mode switch
+                {
+                    CopMode.Radio => "radio_talk",
+                    CopMode.Looking => "flashlight_aim",
+                    CopMode.Cuffing => "freeze_point",
+                    CopMode.Forcing => "shove",
+                    _ => null,
+                };
+                bool dark = Patrols.IsDark(hour) || _job.House.IsInside(state.Position);
+                var flags = dark ? RobberFlags.Light : RobberFlags.None;
+                var was = body.transform.localPosition;
+                body.Show(new EntityState { Position = state.Position, Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
+                var mind = _job.CopThinks[i];
+                if (mind != _was[i] && (mind == BreakIn.CopMind.Chase || mind == BreakIn.CopMind.Lost)) Sounds.Play("police_radio", body.transform.position + Vector3.up * 1.5f);
+                _was[i] = mind;
+                if (mode == CopMode.Cuffing && _job.Over && !_cuffed)
+                {
+                    _cuffed = true;
+                    Sounds.PlayFlat("handcuffs", 1.4f);
+                }
+                // Boots on the floor.
+                float moved = Vector3.Distance(was, body.transform.localPosition);
+                if (moved > 1) continue;
+                if ((_stride[i] -= moved) > 0) continue;
+                _stride[i] = 0.75f;
+                Sounds.Play(RobberPlayer.Underfoot(body.transform.position), body.transform.position, mode == CopMode.Running ? 1 : 0.7f);
+            }
+        }
+
+        void OnDestroy()
+        {
+            foreach (var cop in _cops)
+                if (cop) Destroy(cop.gameObject);
         }
     }
 }

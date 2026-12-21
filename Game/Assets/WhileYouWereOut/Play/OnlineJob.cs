@@ -208,6 +208,10 @@ namespace WhileYouWereOut.Play
                         float Part(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
                         Job.HearDog((BreakIn.DogMind)Number(1), StateText.Read(words, 5), new System.Numerics.Vector3(Part(2), Part(3), Part(4)));
                         break;
+                    case "cop":
+                        float At(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
+                        Job.HearCop(Number(1), (BreakIn.CopMind)Number(2), StateText.Read(words, 6), new System.Numerics.Vector3(At(3), At(4), At(5)));
+                        break;
                     case "made":
                         Job.HearMade();
                         break;

@@ -80,7 +80,8 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>True if someone can't walk or jump from here to there. climbing is the window they're going through, or -1.</summary>
-        public bool StopsWalking(Vector3 from, Vector3 to, int climbing)
+        /// <summary>True if something's in the way. Shut doors only count for those who don't open them on their way.</summary>
+        public bool StopsWalking(Vector3 from, Vector3 to, int climbing, bool throughDoors = false)
         {
             foreach (var (t, x, z, alongX, _) in Crossings(from, to))
             {
@@ -98,7 +99,7 @@ namespace WhileYouWereOut.Rules
                     case EdgeKind.FrontDoor:
                     case EdgeKind.LockedDoor:
                     case EdgeKind.SlamDoor:
-                        if (!_job.IsOpen(edge.index)) return true;
+                        if (!throughDoors && !_job.IsOpen(edge.index)) return true;
                         break;
                     case EdgeKind.Window:
                         bool onSill = _job.StateOf(EntityKind.Window, edge.index) == 1 && feet - story * HouseLayout.StoryHeight > Sill - 0.05f;
