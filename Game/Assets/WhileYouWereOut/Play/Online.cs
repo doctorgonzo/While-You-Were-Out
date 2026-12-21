@@ -51,8 +51,12 @@ namespace WhileYouWereOut.Play
         public long Id { get; private set; }
         public bool Remembered => File.Exists(_tokenPath);
 
+        /// <summary>The connection the game's using now, for dev tools.</summary>
+        public static Online Current { get; private set; }
+
         public Online(Servers.Entry at)
         {
+            Current = this;
             At = at;
             (string server, string tokenPath) = (at.Address, at.TokenPath);
             // Two at a time is the usual limit. A robbery and the street need one each, all the time.

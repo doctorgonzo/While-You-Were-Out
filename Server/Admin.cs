@@ -1,4 +1,5 @@
 using System.Reflection;
+using Crews = WhileYouWereOut.Server.Crews;
 
 namespace WhileYouWereOut.Server;
 
@@ -8,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Crews crews, Walkers walkers)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -17,6 +18,13 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
     {
         app.MapGet("/admin", Page);
         app.MapGet("/admin/accounts", List);
+        // Testing crews before they have a screen: the game on this PC pairs whoever's playing it with the nearest player.
+        app.MapPost("/admin/crew/nearest", (HttpContext context) =>
+        {
+            if (!Allowed(context, asking: false) || accounts.WhoIs(context.Request) is not { } who) return Results.NotFound();
+            if (walkers.NearestTo(who.Id) is not { } other) return Results.BadRequest("Nobody else is out on the street.");
+            return crews.PairForTesting(who.Id, other) is { } why ? Results.BadRequest(why) : Results.Ok(new { with = accounts.NameOf(other) });
+        });
         app.MapGet("/admin/metrics", (HttpContext context, int? days) => Allowed(context) ? Results.Ok(metrics.Summary(Math.Clamp(days ?? 7, 1, 365))) : Results.NotFound());
         app.MapPost("/admin/premium", Premium);
         app.MapPost("/admin/itch", TakeBackItch);

@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Play
     public sealed class RobberMotor : MonoBehaviour
     {
         public const float StandHeight = 1.8f, CrouchHeight = 1.1f, TuckHeight = 1.28f, Radius = 0.25f;
-        const float Walk = 2.6f, Sprint = 4f, Crouch = 1.5f, Burdened = 1.7f, AirSpeed = 2.7f;
+        const float Walk = 3.2f, Sprint = 6f, Crouch = 1.8f, Burdened = 2.3f, AirSpeed = 2.7f;
         const float Gravity = 25f, JumpHeight = 0.8f;
         const float Acceleration = 28f, AirControl = 5f;
 

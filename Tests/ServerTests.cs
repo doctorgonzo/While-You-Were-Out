@@ -312,6 +312,31 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void ABurglarIsSeenWhereTheyAreInsideAndASecondCanWalkInToo()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber, second, watcher) = (server.Join("Owner"), server.Join("Robber"), server.Join("Second"), server.Join("Watcher"));
+        owner.MoveIn(House);
+        JsonElement Street(Player p) => p.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX = 0, vanZ = 0, vanYaw = 0 });
+        foreach (var p in new[] { robber, second, watcher }) Street(p);
+        var burglar = robber.Rob(owner);
+        WalkIn(burglar);
+
+        var seen = Street(watcher).GetProperty("others").EnumerateArray().Where(o => o.GetProperty("how").GetString() == "home").ToList();
+        Assert.That(seen, Has.Count.EqualTo(1), "the burglar's seen in there, not just their van");
+        var inMap = Road.OutOfLot(owner.Lot, 9.4f, 5.5f);
+        var (along, left) = Road.From(inMap.X, inMap.Y);
+        Assert.That(seen[0].GetProperty("x").GetSingle(), Is.EqualTo(along).Within(1.5f));
+        Assert.That(seen[0].GetProperty("z").GetSingle(), Is.EqualTo(left).Within(1.5f));
+
+        Assert.That(second.Ask("POST", $"/street/{owner.Lot}/rob?walkin=true").status, Is.EqualTo(200), "walking in on somebody's robbery joins it");
+        Assert.That(Street(second).GetProperty("others").EnumerateArray().Any(o => o.GetProperty("how").GetString() == "home"), Is.False,
+            "in there together, the robbery shows them: the street mustn't as well");
+        Assert.That(Street(watcher).GetProperty("others").EnumerateArray().Count(o => o.GetProperty("how").GetString() == "home"), Is.EqualTo(2), "out here, both of them are seen in there");
+    }
+
+    [Test]
     public void ARestartInTheMiddleOfARobberyVoidsIt()
     {
         using var server = new TestServer();

@@ -71,15 +71,15 @@ Shader "WhileYouWereOut/Sky"
                 if (up > 0.01)
                 {
                     // Where the look meets a flat ceiling of cloud. Near the horizon that's far away, so the clouds get small and thin out.
-                    float2 at = look.xz / (up + 0.22) * 1.25;
+                    float2 at = look.xz / (up + 0.22) * 2.6; // the higher the ceiling, the smaller the clouds look
                     float t = _Time.y;
-                    float big = Billows(at + _Wind.xz * t * 40);
-                    float wisps = Billows(at * 2.3 + _Wind.xz * t * 70 + 17.3);
+                    float big = Billows(at + _Wind.xz * t * 5);
+                    float wisps = Billows(at * 2.3 + _Wind.xz * t * 9 + 17.3);
                     float cloud = big * 0.75 + wisps * 0.35;
                     float edge = 1.05 - _Cover * 0.75;
                     float thick = smoothstep(edge - 0.12, edge + 0.22, cloud);
                     // Lit from the sun's side: the shapes are a little brighter where the noise climbs toward it.
-                    float lit = saturate(0.55 + (Billows(at + _Wind.xz * t * 40 + normalize(_SunDir.xz + 1e-4) * 0.08) - big) * -6);
+                    float lit = saturate(0.55 + (Billows(at + _Wind.xz * t * 5 + normalize(_SunDir.xz + 1e-4) * 0.08) - big) * -6);
                     float3 color = lerp(_CloudShade.rgb, _CloudLit.rgb, lit * 0.8 + 0.2 * (1 - thick));
                     color += _SunColor.rgb * pow(toSun, 3) * 0.35 * (1 - thick) * saturate(_SunDir.y + 0.3); // a bright rim near the sun
                     float fade = smoothstep(0.0, 0.25, up); // into the haze at the horizon

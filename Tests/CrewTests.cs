@@ -16,6 +16,21 @@ public sealed class CrewTests
     static JsonElement Crew(Player p) => p.Need("GET", "/crew").GetProperty("crew");
 
     [Test]
+    public void OnThisPcTheGameCanCrewUpWithTheNearestPlayerForTesting()
+    {
+        using var server = new TestServer();
+        server.Join("Boss");
+        var (amy, ben) = (server.Join("Amy"), server.Join("Ben"));
+        Assert.That(amy.Ask("POST", "/admin/crew/nearest").status, Is.EqualTo(400), "nobody's out yet");
+        Street(amy);
+        Street(ben);
+        amy.Need("POST", "/admin/crew/nearest");
+        var crew = Crew(ben);
+        Assert.That(crew.GetProperty("members").GetArrayLength(), Is.EqualTo(2));
+        Assert.That(Crew(amy).GetProperty("leading").GetBoolean(), "whoever pressed the key leads");
+    }
+
+    [Test]
     public void FormingACrewByInviteAndCodeUpToFourWithTheLeaderInCharge()
     {
         using var server = new TestServer();

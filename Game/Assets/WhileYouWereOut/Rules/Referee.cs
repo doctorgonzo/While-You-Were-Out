@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed partial class Referee
     {
-        const float Fastest = 4.2f, FastestLoaded = 1.9f, Slack = 0.6f, ClimbTime = 1.2f;
+        const float Fastest = 6.3f, FastestLoaded = 2.6f, Slack = 0.6f, ClimbTime = 1.2f;
         const float JumpSpeed = 6.33f, Gravity = 25, HoverTime = 0.4f;
 
         readonly Solids _solids;

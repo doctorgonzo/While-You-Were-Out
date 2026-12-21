@@ -63,8 +63,9 @@ namespace WhileYouWereOut.Play
 
             RenderSettings.fog = true;
             RenderSettings.fogColor = sky;
-            RenderSettings.fogStartDistance = Mathf.Lerp(16, 50, day) * (1 - 0.35f * rain);
-            RenderSettings.fogEndDistance = Mathf.Lerp(52, 130, day) * (1 - 0.25f * rain);
+            // Solid well before Neighborhood.PutUpWithin (110 m), so houses come up inside the haze instead of popping in.
+            RenderSettings.fogStartDistance = Mathf.Lerp(16, 30, day) * (1 - 0.35f * rain);
+            RenderSettings.fogEndDistance = Mathf.Lerp(52, 98, day) * (1 - 0.25f * rain);
             RenderSettings.ambientLight = Color.Lerp(new Color(0.13f, 0.15f, 0.2f), new Color(0.5f, 0.52f, 0.56f), day);
 
             // One light does both jobs, and swaps over when there's none of either.

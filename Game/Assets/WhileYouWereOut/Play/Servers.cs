@@ -28,7 +28,8 @@ namespace WhileYouWereOut.Play
 
             /// <summary>Goes in front of the names of files kept for an account here, so two servers' accounts never share one.</summary>
             public string Prefix => BuiltIn ? "" : Short(KnownAs) + "-";
-            public string TokenPath => Path.Combine(Application.persistentDataPath, BuiltIn ? "signin.txt" : $"signin-{Short(KnownAs)}.txt");
+            // The editor keeps its own, so it can be one player and a built game on the same PC another. They share persistentDataPath.
+            public string TokenPath => Path.Combine(Application.persistentDataPath, (Application.isEditor ? "editor-" : "") + (BuiltIn ? "signin.txt" : $"signin-{Short(KnownAs)}.txt"));
         }
 
         static string ListPath => Path.Combine(Application.persistentDataPath, "servers.txt");

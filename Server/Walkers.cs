@@ -53,6 +53,17 @@ public sealed class Walkers(Accounts accounts)
 
     // Filled in by Robberies, which knows.
     public Func<long, bool> IsBusy = _ => false;
+    public Func<long, (int Lot, float X, float Y, float Z, float Yaw, int Flags, string Outfit)?> Inside = _ => null;
+
+    /// <summary>Somebody robbing a place, as somebody in it: seen through its windows, where they really are, in their job clothes.</summary>
+    (Spot at, string outfit)? InThere(long id, Spot last)
+    {
+        if (Inside(id) is not { } inside) return null;
+        var map = Road.OutOfLot(inside.Lot, inside.X, inside.Z);
+        var (along, left) = Road.From(map.X, map.Y);
+        float yaw = (inside.Yaw + Road.Lot(inside.Lot).yaw) % 360;
+        return (last with { How = AtHome, X = along, Y = inside.Y, Z = left, Yaw = yaw, Pitch = 0, Flags = inside.Flags, Drone = false }, inside.Outfit);
+    }
     public Func<long, string> BeltOf = _ => "";
     public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
@@ -71,6 +82,14 @@ public sealed class Walkers(Accounts accounts)
     /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
     public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
         Math.Min(Vector2.Distance(at.At, Road.Lot(lot).at), Vector2.Distance(at.VanAt, Road.Lot(lot).at)) < meters;
+
+    /// <summary>Whoever's out on the street nearest this one, for testing on this PC. (Crews, stage 2)</summary>
+    public long? NearestTo(long account)
+    {
+        if (!_people.TryGetValue(account, out var me) || me.At is not { } mine) return null;
+        return _people.Where(p => p.Key != account && p.Value is { Out: true, At: not null })
+            .OrderBy(p => Vector2.Distance(p.Value.At!.At, mine.At)).Select(p => (long?)p.Key).FirstOrDefault();
+    }
 
     public int CountOut => _people.Values.Count(p => p.Out);
 
@@ -125,12 +144,15 @@ public sealed class Walkers(Accounts accounts)
 
         var mates = MatesOf(who.Id);
         var here = HomeLot(who.Id) is { } home ? Road.Lot(home).at : me.At!.How == OnFoot ? me.At.At : me.At.VanAt;
+        int? myJob = Inside(who.Id)?.Lot;
         var near = new List<(float away, long id, Person person, Spot at, bool quiet)>();
         foreach (var (id, person) in _people)
         {
             if (id == who.Id || person.At is not { } at) continue;
             bool quiet = now - person.Heard > GoneAfter;
             if (quiet && !IsBusy(id)) continue;
+            if (Inside(id) is { } there && there.Lot == myJob) continue; // in there with us: the robbery draws them already
+            if (InThere(id, at) is { } robbing) (at, quiet) = (robbing.at, false);
             float away = Math.Min(Vector2.Distance(at.How is OnFoot or AtHome ? at.At : at.VanAt, here), Vector2.Distance(at.VanAt, here));
             if (away <= FarthestSeen) near.Add((away, id, person, at, quiet));
         }
@@ -145,7 +167,7 @@ public sealed class Walkers(Accounts accounts)
             {
                 key = person.Key, name = mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mate = mates.Contains(id), how = quiet ? Indoors : at.How, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
-                outfit = Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
+                outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
                 van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             });

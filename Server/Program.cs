@@ -127,6 +127,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
     app.Services.GetRequiredService<Robberies>().CrewOf = crews.MatesOf;
     app.Services.GetRequiredService<Robberies>().LeaderOf = account => crews.Of(account)?.Leader;
     crews.Metrics = app.Services.GetRequiredService<Robberies>().Metrics = app.Services.GetRequiredService<Metrics>();
+    street.Inside = app.Services.GetRequiredService<Robberies>().Inside;
     app.Services.GetRequiredService<Robberies>().CrewName = account => crews.Of(account)?.Name;
     app.Services.GetRequiredService<Robberies>().CrewNumber = account => (int)(crews.Of(account)?.Id ?? 0);
 }

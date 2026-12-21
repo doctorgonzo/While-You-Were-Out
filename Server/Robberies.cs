@@ -193,6 +193,20 @@ public sealed partial class Robberies : BackgroundService
     public Func<long, long?> LeaderOf = _ => null;
     public Func<long, int> CrewNumber = _ => 0;
     public Func<long, string?> CrewName = _ => null;
+
+    /// <summary>
+    /// Where a burglar is inside the place they're robbing, in the house's own space, so the street sees them through the windows
+    /// instead of only their van. There's one world, not a copy of the house each. Null when they aren't in one.
+    /// </summary>
+    public (int Lot, float X, float Y, float Z, float Yaw, int Flags, string Outfit)? Inside(long account)
+    {
+        if (_jobs.Values.FirstOrDefault(j => j.Robber == account && !j.Ended && !j.Referee.Job.Proving) is not { } job) return null;
+        var inside = job.Referee.Job;
+        var robber = inside.Robbers[job.Referee.Robber];
+        if (robber.Left || robber.Outcome != Outcome.InProgress) return null;
+        var at = inside.States[robber.Id];
+        return (job.Lot, at.Position.X, at.Position.Y, at.Position.Z, at.Yaw, at.State, job.Outfit);
+    }
     public Metrics? Metrics;
 
     public void Map(WebApplication app)
@@ -319,7 +333,8 @@ public sealed partial class Robberies : BackgroundService
             // Nobody's house, a hideout or a shop on a lot nobody owns: still one burglar at a time. (Issue 18)
             // Somebody's in there already: in you go, alongside them. (Issue 34, step 3.2)
             if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } going)
-                return undercover || walkin || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going);
+                // Walking into an open shop with someone already at it is joining them, same as breaking in. Only a disguise needs it to themselves.
+                return undercover || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going);
             // Nobody's in, but it's still going on in there: in you go, into it as it is. (Step 3.4)
             if (!undercover && !walkin && StillGoingOn(lot) is { } still && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still);
             if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");

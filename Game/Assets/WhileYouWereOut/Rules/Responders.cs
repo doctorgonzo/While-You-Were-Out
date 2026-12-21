@@ -22,7 +22,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>What they're thinking.</summary>
         public enum CopMind { Waiting, Cover, Circle, Search, Look, Check, Chase, Lost, Leave, Gone }
 
-        const float GetsOut = 1.1f, CopWalks = 1.7f, CopHurries = 2.6f, CopRuns = 3.9f, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
+        const float GetsOut = 1.1f, CopWalks = 2.1f, CopHurries = 3.9f, CopRuns = 5.8f, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
         const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 35, CopSure = 0.35f;
 
         /// <summary>Further than this from a cop and you're out of their sight.</summary>

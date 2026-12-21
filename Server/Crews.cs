@@ -244,6 +244,13 @@ public sealed class Crews(Database database, Accounts accounts, Doors doors, Wal
 
     public Metrics? Metrics;
 
+    /// <summary>Puts somebody straight into this one's crew, no invite. Only for testing, from the PC running the server.</summary>
+    public string? PairForTesting(long leader, long other)
+    {
+        if (Of(other) is { } theirs && theirs.Members.Contains(leader)) return null;
+        return Join(other, leader, "test", out string? why) ? null : why;
+    }
+
     bool Join(long account, long leader, string how, out string? why)
     {
         lock (_gate)

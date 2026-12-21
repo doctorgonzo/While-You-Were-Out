@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>What it's thinking, which isn't always what it looks like it's doing.</summary>
         public enum DogMind { Round, Return, Check, Look, Warn, Chase, Bite, Edge, Steak, Eat, Drugged, Greet, Pet }
 
-        const float WarnsFor = 0.8f, RunsAt = 4.7f, HerdsAt = 3.7f, TrotsAt = 2.4f, StrollsAt = 1.6f, BitesFor = 1.3f, BiteRest = 7, EatsFor = 2.5f, Bites = 0.95f;
+        const float WarnsFor = 0.8f, RunsAt = 7f, HerdsAt = 5.5f, TrotsAt = 3.6f, StrollsAt = 1.6f, BitesFor = 1.3f, BiteRest = 7, EatsFor = 2.5f, Bites = 0.95f;
         const float SteakSmell = 9, SteakWakes = 5, NeverMind = 4, WaitsAtDoor = 7, AwakeFor = 60;
 
         public int DogId { get; private set; }
