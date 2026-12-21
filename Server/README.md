@@ -7,8 +7,10 @@ it, and for a server with Discord and Google sign-in.
 
 ## The download
 
-A release packs the server into one zip: the program with its .NET runtime inside it, `settings.json`, `README.txt`, and Cloudflare's
-tunnel program. A server that has it hands it out at `/download/server`, and `/server` says which version that is.
+**While You Were Out → Pack the Server** in Unity packs the server into one zip in `Game/Builds`: the program with its .NET runtime
+inside it, `settings.json`, `admin.cmd`, `README.txt`, and Cloudflare's tunnel program. Releasing the game doesn't do it, and nothing
+hands it out yet. To, put it in `data/updates` as `server.zip`, beside a `server.json` of `{"version":"X"}`: the server then hands it
+out at `/download/server`, and `/server` says which version that is.
 
 Unzipped and run, it makes its own database in a `data` folder beside it, answers on port 5180 to this PC and the network it's on, and
 asks Cloudflare for an address that works from anywhere. That address is a new one every time. Its `README.txt` says the rest, and is

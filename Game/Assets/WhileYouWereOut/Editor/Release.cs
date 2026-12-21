@@ -11,8 +11,8 @@ namespace WhileYouWereOut.Editor
 {
     /// <summary>
     /// Tests everything, makes the build that players get, signs it, and puts it on this PC's server as the newest version. Their games
-    /// find it there the next time they start. It also packs the server itself, for anyone who'd like a street of
-    /// their own. release.ps1 at the top of the repository runs this.
+    /// find it there the next time they start. release.ps1 at the top of the repository runs this. The server people can run for a
+    /// street of their own is packed on its own, by PackServerZip, and isn't handed out yet.
     /// </summary>
     public static class Release
     {
@@ -45,6 +45,7 @@ namespace WhileYouWereOut.Editor
             ["settings.json"] = "Your settings. SETTINGS, above, says what each one does.",
             ["cloudflared.exe"] = "Cloudflare's tunnel program, as Cloudflare released it and signed it. The server starts it to get an address your friends can reach.",
             ["cloudflared-LICENSE.txt"] = "The license Cloudflare gives that program under, which says a copy of it has to come along.",
+            ["admin.cmd"] = "Opens the admin window: everybody who's ever signed in, with premium, kicking, banning and renaming. It only works on this PC, while the server is running.",
             ["README.txt"] = "This file.",
         };
 
@@ -98,6 +99,8 @@ namespace WhileYouWereOut.Editor
                 if (!File.Exists(from)) return $"{tool} isn't in Server/tools/cloudflared. Server/README.md says where it comes from";
                 File.Copy(from, Path.Combine(folder, tool), true);
             }
+
+            File.Copy(Path.GetFullPath("../Server/admin.cmd"), Path.Combine(folder, "admin.cmd"), true);
 
             // What a web project leaves behind, which this has no use for.
             foreach (string extra in Directory.GetFiles(folder).Where(f => f.EndsWith("web.config") || f.EndsWith(".staticwebassets.endpoints.json"))) File.Delete(extra);
@@ -170,6 +173,21 @@ namespace WhileYouWereOut.Editor
             EditorApplication.Exit(answer.StartsWith("ok ") ? 0 : 1);
         }
 
+        [MenuItem("While You Were Out/Pack the Server")]
+        public static void PackServerFromMenu() => Debug.Log("Server: " + PackServerZip());
+
+        /// <summary>
+        /// Packs the server people can run for a street of their own into Builds, at the game's version, and does nothing else with it:
+        /// nobody's handed it yet. Returns "ok" and where the zip is, or "failed:" and why.
+        /// </summary>
+        public static string PackServerZip()
+        {
+            string server = Path.Combine(Application.streamingAssetsPath, "server.txt");
+            if (!File.Exists(server) || !File.ReadAllText(server).Trim().StartsWith("https://"))
+                return "failed: Assets/StreamingAssets/server.txt has to hold the server's https address";
+            return PackServer(PlayerSettings.bundleVersion, File.ReadAllText(server).Trim().TrimEnd('/'), out string zip) is string trouble ? "failed: " + trouble : "ok " + zip;
+        }
+
         /// <summary>Returns "ok" and the version, or "failed:" and why.</summary>
         public static string Build()
         {
@@ -182,7 +200,6 @@ namespace WhileYouWereOut.Editor
             if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
             if (Sign(version, new string('0', 64), 1) == null) return "failed: the key that signs updates isn't in WhileYouWereOut-secrets, or isn't the one the game checks against";
             if (Test() is string broken) return "failed: " + broken;
-            if (PackServer(version, File.ReadAllText(server).Trim().TrimEnd('/'), out string serverZip) is string trouble) return "failed: " + trouble;
 
             PrototypeSetup.SetUp();
             string game = $"{Folder}/{Name}";
@@ -222,10 +239,6 @@ namespace WhileYouWereOut.Editor
             File.WriteAllText(latest + ".new", $"{{\"version\":\"{version}\",\"sha256\":\"{hash}\",\"size\":{size},\"signature\":\"{Sign(version, hash, size)}\"}}");
             File.Delete(latest);
             File.Move(latest + ".new", latest);
-
-            // And the server, for whoever asks this one for it.
-            File.Copy(serverZip, Path.Combine(updates, "server.zip"), true);
-            File.WriteAllText(Path.Combine(updates, "server.json"), $"{{\"version\":\"{version}\"}}");
             return "ok " + version;
         }
     }

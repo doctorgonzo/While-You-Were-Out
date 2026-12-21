@@ -69,8 +69,12 @@ NEW VERSIONS
   get it. Unzip the new one and move your "data" folder into it.
 
 IF SOMEBODY'S A PROBLEM
-  Open Players in the admin options and choose Ban. They're signed out, and can't sign in again
-  until you let them back in. Their house stays on the street, where it can still be robbed.
+  Double-click admin.cmd while the server is running. It opens a window with everybody who's ever
+  signed in. Kick somebody to sign them out and take them off the street; they can sign straight
+  back in. Ban them, and they can't until you let them back in. Their house stays on the street,
+  where it can still be robbed. The same window gives premium, renames, and finds people.
+  It only opens on this PC. If you changed "listen" to another port, change it in admin.cmd too.
+  Players in the game's admin options can ban too.
   The server also ignores anybody who sends far more than a game would. The window says so when it
   happens.
 
