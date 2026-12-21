@@ -128,7 +128,42 @@ namespace WhileYouWereOut.Play
             _tokenPath = tokenPath;
         }
 
-        public void Dispose() => _http.Dispose();
+        /// <summary>How well it's getting through to the server.</summary>
+        public Connection Link { get; } = new Connection();
+
+        bool _over;
+
+        public void Dispose()
+        {
+            _over = true;
+            if (Current == this) Current = null;
+            _http.Dispose();
+        }
+
+        /// <summary>Everything asked of the server goes through here, so all of it's timed.</summary>
+        async Task<HttpResponseMessage> Deliver(HttpRequestMessage request)
+        {
+            var reply = await Time(request);
+            ClosingBanner.Heard(reply); // the server's countdown, if it's stopping
+            return reply;
+        }
+
+        /// <summary>It stops the clock wherever the answer comes in, instead of waiting for the game's next frame, or a slow PC would look like a slow connection.</summary>
+        async Task<HttpResponseMessage> Time(HttpRequestMessage request)
+        {
+            var asked = Link.Ask();
+            try
+            {
+                var reply = await _http.SendAsync(request).ConfigureAwait(false);
+                Link.Heard(asked, reply);
+                return reply;
+            }
+            catch (Exception e) when (!_over && Unreachable(e))
+            {
+                Link.Lose(asked);
+                throw;
+            }
+        }
 
         /// <summary>Asks the server who we are. Throws HttpRequestException or OperationCanceledException if it can't be reached.</summary>
         /// <param name="playing">Takes a place on the street, if there's room. Full says whether there was.</param>
@@ -268,8 +303,7 @@ namespace WhileYouWereOut.Play
             var request = new HttpRequestMessage(method, _server + path);
             if (Token is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (body != null) request.Content = new ByteArrayContent(body);
-            using var reply = await _http.SendAsync(request);
-            ClosingBanner.Heard(reply);
+            using var reply = await Deliver(request);
             if (reply.StatusCode == HttpStatusCode.NotFound) return null;
             if (reply.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -327,9 +361,7 @@ namespace WhileYouWereOut.Play
             var request = new HttpRequestMessage(method, _server + path);
             if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (json != null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-            var reply = await _http.SendAsync(request);
-            ClosingBanner.Heard(reply); // the server's countdown, if it's stopping
-            return reply;
+            return await Deliver(request);
         }
 
         static async Task Listen(TcpListener listener, string state, TaskCompletionSource<string> arrived)

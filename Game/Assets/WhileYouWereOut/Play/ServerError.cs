@@ -19,13 +19,15 @@ namespace WhileYouWereOut.Play
 
         public ServerError(int status, TimeSpan? retryAfter = null) : base("The server answered " + status) => (Status, RetryAfter) = (status, retryAfter);
 
+        /// <summary>That isn't the server talking. It's the tunnel in front of it, saying there's nobody behind it.</summary>
+        public static bool IsTunnel(int status) => status == 502 || status == 504 || status >= 520 && status <= 530;
+
         /// <summary>Throws unless the server did what it was asked.</summary>
         public static void Check(HttpResponseMessage reply)
         {
             if (reply.IsSuccessStatusCode) return;
             int status = (int)reply.StatusCode;
-            // That isn't the server talking. It's the tunnel in front of it, saying there's nobody behind it.
-            if (status == 502 || status == 504 || status >= 520 && status <= 530) throw new HttpRequestException("Nothing behind the tunnel: " + status);
+            if (IsTunnel(status)) throw new HttpRequestException("Nothing behind the tunnel: " + status);
             var after = reply.Headers.RetryAfter;
             throw new ServerError(status, after?.Delta ?? (after?.Date is { } date ? date - DateTimeOffset.UtcNow : (TimeSpan?)null));
         }

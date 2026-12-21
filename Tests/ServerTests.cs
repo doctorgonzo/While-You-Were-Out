@@ -247,6 +247,18 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void EveryReplySaysHowLongItTook()
+    {
+        using var server = new TestServer();
+        foreach (string path in new[] { "/hello", "/me", "/nothing-here" })
+        {
+            using var reply = server.Http.GetAsync(server.Address + path).Result;
+            Assert.That(reply.Headers.TryGetValues("X-WYWO-Took", out var said), Is.True, path);
+            Assert.That(double.Parse(said.Single(), System.Globalization.CultureInfo.InvariantCulture), Is.InRange(0, 5000), path);
+        }
+    }
+
+    [Test]
     public void StoppingWarnsEveryReplyWithACountdownThatCanBeCalledOff()
     {
         using var server = new TestServer(null, "--closeDelay", "3");

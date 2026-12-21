@@ -89,6 +89,7 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 512 * 1024);
 
 var app = builder.Build();
 app.Use(Terminal.Requests);
+app.Use(Timing.Watch); // how long it took goes out with every reply
 app.Use((context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
