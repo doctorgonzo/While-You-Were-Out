@@ -1004,6 +1004,7 @@ namespace WhileYouWereOut.Play
                     _perSide = Mathf.Clamp(job.perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything
                     lot.Job.Disarmed = job.disarmed;
                     if (job.company != null) lot.Job.GoUndercover(job.company);
+                    Leftovers.Read(lot.Job, job.scene); // how the last burglar left it (Issue 34)
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {

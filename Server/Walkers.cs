@@ -58,7 +58,7 @@ public sealed class Walkers(Accounts accounts)
     public Func<long, int?> HomeLot = _ => null; // if they're in
 
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
-    public Func<IEnumerable<(int lot, int look, float sprinklers)>> Fronts = () => [];
+    public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
     public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -135,7 +135,7 @@ public sealed class Walkers(Accounts accounts)
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             });
         }
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers }) });
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }) });
     }
 
     /// <summary>

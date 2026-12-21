@@ -41,7 +41,9 @@ public sealed partial class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
-        public Dictionary<LootDef, Hideouts.Stolen> Hoard = []; // the same, if it's one of our own burglars who stole them
+        public Dictionary<LootDef, Hideouts.Stolen> Hoard = [];
+        public EntityState[] Start = []; // how everything was when the house was built, before what the last burglar left (Issue 34)
+        public string LeftOver = ""; // the same, if it's one of our own burglars who stole them
         public Dictionary<LootDef, long> Whose = []; // the things in there that were stolen from somebody else
 
         // The owner, if they've walked in on it
@@ -66,6 +68,7 @@ public sealed partial class Robberies : BackgroundService
     readonly Town _town;
     readonly Shops _shops;
     readonly Hideouts _hideouts;
+    readonly Scenes _scenes;
     readonly ConcurrentDictionary<long, DateTime> _watching = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     readonly ConcurrentDictionary<long, DateTime> _home = new();
@@ -80,9 +83,9 @@ public sealed partial class Robberies : BackgroundService
     readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
     readonly Lock _starting = new();
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes)
     {
-        (_town, _shops, _hideouts) = (town, shops, hideouts);
+        (_town, _shops, _hideouts, _scenes) = (town, shops, hideouts, scenes);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
@@ -155,6 +158,7 @@ public sealed partial class Robberies : BackgroundService
                 if (was) Terminal.NoRequestLine(request.HttpContext); // they say so every few seconds
                 GoneIn(who.Id, row.Lot);
                 if (!was && !shop) HasComeHome(who.Id);
+                if (!was) _scenes.Tidy(row.Lot); // and put right whatever a burglar left (Issue 34)
                 if (!was && !shop && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
             }
             else
@@ -230,6 +234,12 @@ public sealed partial class Robberies : BackgroundService
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
         var layout = HouseFile.Read(house);
+        if (!proving)
+        {
+            // Whatever the last burglar took that isn't back yet. (Issue 34)
+            _scenes.Strip(lot, layout);
+            house = HouseFile.Write(layout);
+        }
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
         // In the front door of a shop that's open, like anybody else. (Issue 17)
@@ -246,6 +256,14 @@ public sealed partial class Robberies : BackgroundService
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company == null ? outfit : Outfits.Uniform(outfit, company), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
+        if (!proving)
+        {
+            // How the last burglar left it. (Issue 34)
+            job.Start = (EntityState[])job.Referee.Job.States.Clone();
+            job.LeftOver = Leftovers.Put(job.Referee.Job, _scenes.LeftIn(lot));
+        }
+        // Somebody else set the alarm off, and the police are still coming. (Issue 34)
+        if (!proving && _scenes.HotFor(lot) is { } hot) job.Referee.Job.HearAlarm(0, Math.Max(1, hot.police));
         if (company != null) job.Referee.Job.GoUndercover(company);
         int perSide = _houses.PerSide();
         if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide));
@@ -269,7 +287,7 @@ public sealed partial class Robberies : BackgroundService
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
             : $"lot {lot} ► {job.RobberName} is breaking into {(shop != null ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(company != null ? $". THEY SAID THEY'RE FROM THE {company.ToUpperInvariant()} COMPANY, AND SOMEBODY'S HOME" : disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = shop != null ? shop.ClerkOn(lot) : Outfits.AtHome(owner == null || owner.Shop != null ? "" : _accounts.OutfitsOf(owner.Account).Home, lot);
-        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
+        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -299,6 +317,9 @@ public sealed partial class Robberies : BackgroundService
             Terminal.NoRequestLine(request.HttpContext);
             Terminal.Say("HEIST", $"lot {job.Lot}  #{given.Number,-5} {job.Referee.Job.Time,7:0.00}s  {Stopwatch.GetElapsedTime(began).TotalMilliseconds,6:0.00} ms  {Terminal.Short(text.TrimEnd('\n').Replace("\n", " | "), 90)}", Shade.Chatter);
             Tell(job);
+            // Opening the front door breaks the police tape across it. (Issue 34)
+            var inside = job.Referee.Job;
+            if (!inside.Proving && inside.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor) is int front and >= 0 && inside.IsOpen(front)) _scenes.BreakTape(job.Lot);
             if (job.Referee.Job.Over) End(job);
             return Results.Ok(new { reply = job.Reply });
         }
@@ -454,6 +475,10 @@ public sealed partial class Robberies : BackgroundService
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
         if (job.OnNews != null && job.Referee.Tapes.Any(t => t.Frames.Any(f => f.SawRobber))) Air(job, result.Outcome);
+        // What comes back by itself is gone till then, and the alarm and the police carry on. A player's house only gets back what they buy. (Issue 34)
+        bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && !l.InVault && !job.IsOurs && job.Hoard.Count == 0 && (job.Owner == null || job.Shop is { } sells && (!sells.Opened || l.Id == "cash_register"));
+        _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
+        if (job.Start.Length > 0) _scenes.Leave(job.Lot, Leftovers.Take(result, job.Start));
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing);
         if (job.Owner is not { } owner)
         {

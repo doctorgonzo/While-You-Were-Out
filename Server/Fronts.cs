@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Server;
 /// Pulling the blinds, turning on the sprinklers, and turning the alarm panel to home or away. Only someone who's home can
 /// touch any of it. The blinds and the panel stay how they're left.
 /// </summary>
-public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
+public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers, Scenes scenes)
 {
     sealed class State
     {
@@ -21,8 +21,9 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers)
     public void Map(WebApplication app)
     {
         app.MapPost("/front", Set);
-        walkers.Fronts = () => _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys)
-            .Select(lot => (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot)));
+        // Every lot that's ever had a scene goes out, so a game hears when its tape comes down as well as when it goes up. (Issue 34)
+        walkers.Fronts = () => _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys).Union(scenes.Known())
+            .Select(lot => (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot), scenes.Of(lot).Taped));
     }
 
     IResult Set(HttpRequest request, Change given)

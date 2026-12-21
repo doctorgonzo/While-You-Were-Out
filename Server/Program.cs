@@ -73,6 +73,7 @@ builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
 builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
+builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Updates>();

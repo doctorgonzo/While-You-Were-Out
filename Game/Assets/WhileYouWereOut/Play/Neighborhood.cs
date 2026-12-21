@@ -25,6 +25,8 @@ namespace WhileYouWereOut.Play
         {
             public int Number;
             public bool IsMine, CanRob, HasSign, Taped, Insured;
+            /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
+            public bool Crossed;
 
             /// <summary>Why you can't rob it for now, or null. The server has the last word.</summary>
             public string Closed => _closed == null || _opensAt == 0 ? _closed
@@ -196,6 +198,11 @@ namespace WhileYouWereOut.Play
                 if (lot == _centered && !living) continue;
                 var front = System.Array.Find(fronts, f => f.lot == i);
                 if (front != null) lot.NewestLook = front.look;
+                if (front != null && front.taped != lot.Crossed)
+                {
+                    lot.Crossed = front.taped;
+                    if (lot.View && lot != _centered) lot.View.ShowTape(lot.Taped || lot.Crossed);
+                }
                 if (front == null || front.sprinklers <= 0) continue;
                 float until = Time.unscaledTime + front.sprinklers;
                 if (lot.Sprinklers) lot.Sprinklers.Until = until;
@@ -312,7 +319,7 @@ namespace WhileYouWereOut.Play
                 sign.SetLocalPositionAndRotation(new Vector3(door + (door < HouseLayout.LotSize / 2f ? 2.5f : -2.5f), -0.03f, -1.4f), Quaternion.Euler(0, 180, 0));
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
-            if (lot.Taped && !lot.Living) lot.View.TapeOff();
+            if ((lot.Taped || lot.Crossed) && !lot.Living) lot.View.TapeOff();
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);

@@ -1,0 +1,198 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// What a lot is like after the last burglar, for the next one. Nothing's fresh: what went is gone till it's restocked,
+/// an alarm that's going is still going, and once the police have been the front door's taped off till somebody opens it.
+/// (Issue 34, step 1 of docs/plan-shared-world.md)
+/// </summary>
+public sealed class Scenes
+{
+    /// <summary>How long, in seconds, before something stolen from a shop or a house nobody owns is back. Each thing picks its own time in here.</summary>
+    public const int BackSoonest = 2 * 3600, BackLatest = 4 * 3600;
+
+    public sealed class Scene
+    {
+        /// <summary>What went, by <see cref="KeyOf"/>, and when it's back, in Unix seconds.</summary>
+        public readonly Dictionary<string, long> Gone = [];
+
+        /// <summary>When the alarm went off and when the police get there, in Unix seconds, or 0.</summary>
+        public long Alarm, Police;
+
+        public bool Taped;
+
+        /// <summary>Doors, windows and the rest as the last burglar left them, and when. (Step 2)</summary>
+        public Dictionary<string, EntityState> Left = [];
+        public long LeftAt;
+
+        public bool IsHot => Police > Database.Now;
+    }
+
+    readonly Database _database;
+    readonly ConcurrentDictionary<int, Scene> _lots = new();
+
+    /// <summary>Somebody should look at this lot again. The street hears about it with the next walkers.</summary>
+    public Action<int> Changed = _ => { };
+
+    public Scenes(Database database)
+    {
+        _database = database;
+        database.Run("CREATE TABLE IF NOT EXISTS lot_scenes (lot INTEGER PRIMARY KEY, gone TEXT NOT NULL, alarm INTEGER NOT NULL, police INTEGER NOT NULL, taped INTEGER NOT NULL, left TEXT NOT NULL DEFAULT '', left_at INTEGER NOT NULL DEFAULT 0)", c => c.ExecuteNonQuery());
+        database.Run("SELECT lot, gone, alarm, police, taped, left, left_at FROM lot_scenes", c =>
+        {
+            using var row = c.ExecuteReader();
+            while (row.Read())
+            {
+                var scene = new Scene { Alarm = row.GetInt64(2), Police = row.GetInt64(3), Taped = row.GetInt64(4) != 0, LeftAt = row.GetInt64(6) };
+                foreach (var line in row.GetString(5).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var parts = line.Split('|');
+                    if (parts.Length == 2) try { scene.Left[parts[0]] = StateText.Read(parts[1].Split(' '), 0); } catch (FormatException) { }
+                }
+                foreach (var line in row.GetString(1).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int space = line.LastIndexOf(' ');
+                    if (space > 0 && long.TryParse(line[(space + 1)..], out long back)) scene.Gone[line[..space]] = back;
+                }
+                _lots[row.GetInt32(0)] = scene;
+            }
+            return 0;
+        });
+    }
+
+    /// <summary>The same thing in the same place, however the house gets built again.</summary>
+    public static string KeyOf(LootDef loot) => string.Create(CultureInfo.InvariantCulture, $"{loot.Id}@{loot.Position.X:0.0},{loot.Position.Y:0.0},{loot.Position.Z:0.0}");
+
+    /// <summary>The lot as it stands, with anything that's run out caught up: things that are back, and police who've been.</summary>
+    public Scene Of(int lot)
+    {
+        var scene = _lots.GetOrAdd(lot, _ => new Scene());
+        lock (scene)
+        {
+            long now = Database.Now;
+            bool changed = false;
+            foreach (var back in scene.Gone.Where(g => g.Value <= now).Select(g => g.Key).ToList()) changed |= scene.Gone.Remove(back);
+            if (scene.Left.Count > 0 && scene.LeftAt + BackLatest <= now)
+            {
+                // Somebody's been round and fixed it all.
+                scene.Left = [];
+                changed = true;
+            }
+            if (scene.Police != 0 && scene.Police <= now)
+            {
+                // The police came and went, and crossed the front door off on the way out.
+                (scene.Alarm, scene.Police, scene.Taped) = (0, 0, true);
+                changed = true;
+                Changed(lot);
+            }
+            if (changed) Save(lot, scene);
+            return scene;
+        }
+    }
+
+    /// <summary>Every lot that's been robbed since there were scenes.</summary>
+    public IEnumerable<int> Known() => _lots.Keys;
+
+    /// <summary>Takes out of a house what's still gone from it.</summary>
+    public HouseLayout Strip(int lot, HouseLayout house)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            if (scene.Gone.Count == 0) return house;
+            var gone = house.Loot.Where(l => !l.InVault && scene.Gone.ContainsKey(KeyOf(l))).ToList();
+            foreach (var item in gone)
+            {
+                // Whatever was hidden in it went with it.
+                house.Loot.RemoveAll(l => l.Inside == item);
+                house.Loot.Remove(item);
+            }
+            return house;
+        }
+    }
+
+    /// <summary>How the alarm stands for somebody walking in now, in seconds from now: when it went (0 or less) and when the police get there.</summary>
+    public (float alarm, float police)? HotFor(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            if (!scene.IsHot) return null;
+            long now = Database.Now;
+            return (scene.Alarm - now, scene.Police - now);
+        }
+    }
+
+    /// <summary>After a job: what went that'll be back, and where the alarm and police were up to when it ended.</summary>
+    public void After(int lot, DateTime started, BreakIn result, IEnumerable<LootDef> restocking)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            long start = new DateTimeOffset(started).ToUnixTimeSeconds(), now = Database.Now;
+            foreach (var item in restocking) scene.Gone[KeyOf(item)] = now + Random.Shared.Next(BackSoonest, BackLatest);
+            if (result.AlarmAt >= 0 && result.PoliceAt < float.MaxValue)
+            {
+                long police = start + (long)MathF.Ceiling(result.PoliceAt);
+                if (result.Outcome == Outcome.Busted || police <= now)
+                {
+                    (scene.Alarm, scene.Police, scene.Taped) = (0, 0, true); // they're already here
+                    Changed(lot);
+                }
+                else (scene.Alarm, scene.Police) = (Math.Min(now, start + (long)result.AlarmAt), police);
+            }
+            Save(lot, scene);
+        }
+    }
+
+    /// <summary>What the last burglar left different, for the next job to start from.</summary>
+    public IReadOnlyDictionary<string, EntityState> LeftIn(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene) return new Dictionary<string, EntityState>(scene.Left);
+    }
+
+    /// <summary>How a job left the place. It started from whatever was left before, so this is all of it.</summary>
+    public void Leave(int lot, Dictionary<string, EntityState> left)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            (scene.Left, scene.LeftAt) = (left, Database.Now);
+            Save(lot, scene);
+        }
+    }
+
+    /// <summary>The owner's home, and has put the place right.</summary>
+    public void Tidy(int lot)
+    {
+        if (!_lots.TryGetValue(lot, out var scene)) return;
+        lock (scene)
+        {
+            if (scene.Left.Count == 0) return;
+            scene.Left = [];
+            Save(lot, scene);
+        }
+    }
+
+    /// <summary>Somebody opened the front door and broke the tape across it.</summary>
+    public void BreakTape(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            if (!scene.Taped) return;
+            scene.Taped = false;
+            Save(lot, scene);
+        }
+        Changed(lot);
+    }
+
+    void Save(int lot, Scene scene) => _database.Run(
+        "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt)", c => c.ExecuteNonQuery(),
+        ("$lot", lot), ("$gone", string.Join("\n", scene.Gone.Select(g => $"{g.Key} {g.Value}"))), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.Taped ? 1 : 0),
+        ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt));
+}

@@ -1,66 +1,88 @@
-# Plan: one shared world for robberies (issue 34)
+# Plan: one shared world, no instancing (issue 34)
 
-Decided 2026-12-21: aftermath first, then rivals. Stock comes back slowly over hours. A hot scene can be walked into.
+**The goal:** nothing is instanced. Every building is one live place in the one world. Whoever is in it, whether burglars, the owner coming home or police, is in it together and sees the same things. Nobody gets "their own" robbery.
+
+## Decided (2026-12-21)
+
+- **Rivals:** strangers in the same building, first come first served. They can't hurt each other directly.
+- **Restocking:** shops and houses nobody owns get stolen things back slowly, over a few real hours. Player houses don't: what's gone is gone.
+- **A hot scene can be walked into:** the alarm keeps ringing and the police keep coming.
+- **The street never shows which lots were hit lately.**
+- **Police tape stays on the door** until somebody breaks it by opening the door.
 
 ## Where it stands
 
-- One burglar at a time on a lot (since 0.7.23).
-- Broken windows and doors left open stay that way after a job (0.7.23).
-- What's stolen from a player's house is gone for good.
-- **Shops** put the stock back at once. The owner pays for it, and the next burglar finds full shelves.
-- **Houses nobody owns** are new every time.
-- **The alarm and the police** end with the job. The next burglar gets a quiet house.
+- **The server runs one `Referee` and `BreakIn` for each burglar's job.**
+  - It starts when they go in and ends when they leave.
+  - Only one burglar is allowed per lot.
+  - An owner who walks in joins that job.
+- **Between jobs, a lot keeps only some things:** broken windows and doors, and loot stolen from player houses.
+- **Shops restock at once, and houses nobody owns reset.**
+- **The alarm and the police stop when the job does.**
+- **The street already runs on one shared clock:** walkers, kids, patrols, crews and other players. Only the insides of buildings are instanced.
 
-## Phase 1: the aftermath
+## How it should work
 
-The next burglar finds what the last one left.
+### A live lot
 
-### 1. The server keeps a lot's state
+The server keeps a **live lot** for each building that's active:
 
-A `Scene` for each lot, kept in the database, holds:
+- Somebody's in it.
+- Or the alarm is ringing, or the police are on the way or there.
 
-- What's gone, as loot ids with the time each was taken.
-- When the alarm went off, and when the police get there, in real (UTC) time.
-- What's broken or open. This is already kept; it moves into the scene.
+It's one simulation, with:
 
-### 2. A new job starts from the scene
+- Every person in it, in their own robber slot.
+- Its loot, doors, traps, dogs, cameras, the alarm and the police.
+- One running clock.
 
-- Loot that's gone isn't put in the house.
-- If the alarm's still ringing, the job starts with `HearAlarm(at, police)`, with the times turned into job seconds. The police timer keeps counting down from where it was, and the burglar walks into it. The robber's screen says why: "The alarm's already going."
-- Once the police have been and gone, the alarm's off again, and that part of the scene is cleared.
+**When it goes quiet,** it writes what it's like now to the database and stops running: what's gone, what's broken, any police tape, and when things come back.
 
-### 3. Things come back slowly
+**When somebody next comes,** it's built again from that. People never start a job. They walk into the lot as it is.
 
-- **Shops:** a stolen item comes back about 2 to 4 real hours after it went, one at a time. The owner still pays what they pay now, but when each one comes back, not all at once. The shelf is visibly empty until then.
-- **Houses nobody owns:** the same, so they slowly fill up again.
-- **Player houses:** no change. What's gone is gone, until the owner buys more.
-- The cash register and safes fill up along with the takings, as they do now.
+### Doing it in order
 
-### 4. The outside shows it
+Each step ships on its own and leaves the game working.
 
-- The street view of a lot that's been hit shows police tape on the door while the alarm is going or the police are there. The model is already in, `police_tape_door`.
-- Casing shows the empty spaces, since the house is built from the scene.
+1. **Lots keep their state.**
+   - A lot's saved state: what's gone and when, damage, police tape, and the alarm and police times in UTC.
+   - Each new job is built from it.
+   - Stock comes back slowly. Police tape stays on the door until it's opened.
+   - Still one burglar at a time, but nothing is fresh any more.
 
-### 5. Tests
+2. **The lot runs itself, not the job.**
+   - The server's live lots replace the jobs.
+   - The lot's simulation keeps running after the burglar leaves, so the alarm and police play out with nobody there.
+   - The next burglar joins the live lot if it's still going.
+   - The owner's walk-in becomes simply another person joining.
 
-- Rob a shop, then start a second job: the stolen things aren't there.
-- A job inside the alarm window starts with the alarm going and the same time to the police.
-- After the restock time, the things are back.
-- Player houses: nothing comes back by itself.
+3. **Several people in one lot.**
+   - `BreakIn` stops being built around one burglar at `States[0]`. Each person in it gets a robber slot of their own.
+   - The referee takes everyone's actions on the one clock, and tells each player what everyone else did.
+   - Taking loot: whoever the server hears from first gets it.
+   - Traps, gas, smoke, dogs, the alarm and the police work on anybody in there.
+   - Tapes record everyone in there.
+   - This is the big step.
 
-## Phase 2: rivals
+4. **No line between the street and indoors.**
+   - Players on the street see who's in a building through its windows, and hear its alarm.
+   - Going in is just walking through the door, not a cut to "robbery mode".
+   - This finishes what #13 and #18 started.
 
-Two burglars in one building at once, strangers, first come first served. Not started. What it needs:
+## Risks
 
-- One `Referee` per lot instead of one per burglar. It runs several robbers and sends each one everybody's actions.
-- `BreakIn` with more than one robber in it. Today it's built around `States[0]`, so this is the big job.
-- Tapes that show every burglar.
-- Grabbing first: the loot goes to whoever the server hears from first.
-- Traps and alarms work on anybody in there.
+- **Step 3 touches nearly everything in Rules:** `States[0]`, `Held`, `IsDown`, the snack buffs and the tools are all one burglar each. Most of the work is turning those into something kept for each robber.
+- **Bandwidth:** every robber in a lot has to see everyone else's movement live. Today a burglar's game only hears about its own job.
+- **The referee replays a burglar's actions to check them.** With several burglars, the server's order of events has to be the one that counts, for everybody.
+- **Tapes and the news** assume one burglar for each break-in.
 
-Do phase 1, play it for a while, then plan phase 2 properly.
+## Several people in one lot (decided 2026-12-21)
 
-## Open questions
-
-- Should the street show which lots were hit lately, so a burglar can go looking for an easy second one or keep away from them?
-- How long before the police tape comes down?
+- **Rivals can't hurt each other directly.** A swing doesn't land on another burglar. Their traps, alarms, gas and so on still get you.
+- **Police** pick who to go after with a threat table, like a boss in an MMO. Ties are broken at random. What adds threat:
+  - Being seen.
+  - Noise.
+  - Fighting back.
+  - What you're carrying.
+- **Dogs** do the same, with their own threat table.
+- **An owner** who comes home to more than one burglar runs or hides, instead of fighting.

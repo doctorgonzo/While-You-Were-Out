@@ -535,6 +535,14 @@ namespace WhileYouWereOut.Play
             return root;
         }
 
+        /// <summary>Puts the police tape up, or takes it down because somebody's opened the door.</summary>
+        public void ShowTape(bool up)
+        {
+            var tape = transform.Find("Police tape");
+            if (up && !tape) TapeOff();
+            else if (!up && tape) Destroy(tape.gameObject);
+        }
+
         /// <summary>The police have been, and crossed the front door off.</summary>
         public void TapeOff()
         {
