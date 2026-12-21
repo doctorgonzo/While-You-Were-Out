@@ -71,6 +71,7 @@ namespace WhileYouWereOut.Play
         public const string Clipboard = "clipboard";
         Transform _clipboard;
         float _sawed, _reach; // how long at this wall, and how far the hand has come up with the tool
+        float _bright, _lit = 1, _dip; // the flashlight's full brightness, and how long it's been on
         int _sawing = -1;
         AudioSource _saw, _picks;
         readonly HashSet<int> _steel = new HashSet<int>(); // walls that turned out to be
@@ -158,6 +159,7 @@ namespace WhileYouWereOut.Play
             _light.transform.SetParent(Eyes.transform, false);
             _light.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
             RobberBody.Flashlight(_light);
+            _bright = _light.intensity;
             _light.enabled = false;
 
             _hands = new GameObject("Hands").transform;
@@ -215,6 +217,7 @@ namespace WhileYouWereOut.Play
             if (input.Light)
             {
                 _light.enabled = !_light.enabled;
+                _lit = 0; // it comes on with a flicker and a quick rise, like a bulb, not all at once
                 Sounds.PlayFlat("flashlight");
             }
             if (_breakIn.IsDown)
@@ -256,13 +259,19 @@ namespace WhileYouWereOut.Play
             float eye = _down ? 0.3f : _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
             float room = _climb >= 0 ? eye : _motor.EyeRoom;
             _eye = room < _eye ? Mathf.MoveTowards(_eye, room, 9 * dt) : Mathf.MoveTowards(_eye, Mathf.Min(eye, room), 5 * dt);
-            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * _eye + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll));
+            _dip = Mathf.MoveTowards(_dip, 0, 0.08f / 0.25f * dt);
+            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * (_eye - _dip) + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll));
             transform.rotation = Quaternion.Euler(0, Yaw, 0);
 
             var flags = RobberFlags.None;
             if (_motor.Crouched || _climb >= 0) flags |= RobberFlags.Crouched;
             if (!_motor.Grounded || _climb >= 0) flags |= RobberFlags.Airborne;
             if (_light.enabled) flags |= RobberFlags.Light;
+            if (_light.enabled)
+            {
+                _lit += dt;
+                _light.intensity = _bright * (_lit < 0.02f ? 0.6f : _lit < 0.04f ? 0.1f : Mathf.Clamp01(_lit / 0.06f));
+            }
             if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0) flags |= RobberFlags.Swinging;
             flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
@@ -806,16 +815,23 @@ namespace WhileYouWereOut.Play
         void Climb(float dt)
         {
             _climb += dt / ClimbTime;
-            float t = Mathf.Clamp01(_climb);
+            float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(_climb)); // slow to start, slow to finish, like a body
             var at = Vector3.Lerp(_climbFrom, _climbTo, t);
             at.y = Mathf.Lerp(_climbFrom.y, _climbTo.y, t) + Mathf.Sin(t * Mathf.PI) * 0.98f;
             _motor.Teleport(at);
-            if (_climb >= 1) _climb = -1;
+            if (_climb < 1) return;
+            _climb = -1;
+            Sounds.Play("land", transform.position);
+            _dip = 0.05f;
         }
 
         void Footsteps(float dt)
         {
-            if (_motor.Landed) Sounds.Play("land", transform.position);
+            if (_motor.Landed)
+            {
+                Sounds.Play("land", transform.position);
+                _dip = 0.08f; // the knees take it
+            }
             if (!_motor.Grounded || _motor.Speed < 0.5f) return;
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;

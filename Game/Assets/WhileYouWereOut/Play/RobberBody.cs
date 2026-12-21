@@ -423,6 +423,19 @@ namespace WhileYouWereOut.Play
 
         string Had(string pose, string otherwise) => _poses.ContainsKey(pose) ? pose : otherwise;
 
+        static readonly HashSet<string> Said = new HashSet<string>();
+
+        /// <summary>
+        /// Once for each pose a body wanted and didn't have. Without it, they just stay in the last pose they had, sliding along if
+        /// that was standing still, and nothing says why.
+        /// </summary>
+        void Missing(string pose)
+        {
+            string who = Size < 1 ? "kid" : "burglar";
+            if (!Said.Add(who + "/" + pose)) return;
+            Debug.LogWarning($"A {who} wanted the \"{pose}\" animation and has none by that name. It has: {string.Join(", ", _poses.Keys.OrderBy(k => k))}");
+        }
+
         static string UsualPose(RobberFlags flags, float speed, float height)
         {
             bool Is(RobberFlags flag) => (flags & flag) != 0;
@@ -479,7 +492,12 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? Toolbelt.All.First(t => (flags & t.Flag) != 0).Id : Toolbelt.Crowbar);
 
-            if (!_poses.TryGetValue(PoseFor(flags, jumped ? 0 : moved / time / Size, position.y), out var pose)) return;
+            string wanted = PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
+            if (!_poses.TryGetValue(wanted, out var pose))
+            {
+                Missing(wanted);
+                return;
+            }
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
