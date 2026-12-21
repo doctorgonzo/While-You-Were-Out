@@ -60,6 +60,12 @@ namespace WhileYouWereOut.Play
             if (!_view) Build();
             var shot = _take[Mathf.Clamp((int)(time / Step), 0, _take.Count - 1)];
             if (shot.Tape != _tape || !_camera) Aim(shot.Tape);
+            if (_clip.Tapes[_tape].IsBodycam)
+            {
+                // Bodycam footage, moving with the officer. (Issue 34)
+                var eye = _clip.Tapes[_tape].PoseAt(_clip.House, shot.Time);
+                _camera.transform.SetPositionAndRotation(_view.transform.TransformPoint(eye.Position.ToUnity()), Quaternion.LookRotation(_view.transform.TransformDirection((eye.LookAt - eye.Position).ToUnity())));
+            }
             Seek(shot.Time);
             if (!_raw)
             {
@@ -104,7 +110,7 @@ namespace WhileYouWereOut.Play
         {
             _tape = tape;
             _shown = -1;
-            var def = _clip.House.Cameras[_clip.Tapes[tape].Camera];
+            var def = _clip.Tapes[tape].PoseAt(_clip.House, 0);
             var from = _view.transform.TransformPoint(def.Position.ToUnity());
             if (!_camera)
             {

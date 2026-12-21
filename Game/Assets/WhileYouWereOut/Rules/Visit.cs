@@ -21,7 +21,7 @@ namespace WhileYouWereOut.Rules
         (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
         float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
         bool _dropped, _ownerHeld, _ownerDown, _toldMade, _ownerMade;
-        int _toldBites;
+        int _toldBites, _toldCrowd = 1;
         BreakIn.DogMind _toldMind;
         bool _toldLooseSleeps;
         bool _toldCopsGone;
@@ -32,6 +32,7 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public string WalkIn(Vector3? at = null, float yaw = 0)
         {
+            Use();
             Job.House.TryGetFrontDoor(out var door, out var outward);
             if (at is { } here && Job.House.IsInside(here) && Math.Abs(_solids.Support(here + Vector3.UnitY * 0.1f) - here.Y) < 0.3f) Job.OtherArrives(here, yaw);
             else Job.OtherArrives(door.Center + outward * 1.2f, MathF.Atan2(-outward.X, -outward.Z) * 180 / MathF.PI);
@@ -44,12 +45,14 @@ namespace WhileYouWereOut.Rules
 
         public void WalkOut()
         {
+            Use();
             if (Job.OtherIn) Job.OtherLeaves();
         }
 
         /// <summary>Goes through what the owner did. Died is what killed them, if anything did.</summary>
         public string HearOwner(string report, float elapsed, out string died)
         {
+            Use();
             died = null;
             _ownerTime = Math.Min(_ownerTime + elapsed, SavedTime);
             bool ok = true;
@@ -134,6 +137,7 @@ namespace WhileYouWereOut.Rules
         {
             var reply = new StringBuilder();
             reply.Append(FormattableString.Invariant($"time {Job.Time:0.###}\n"));
+            if (Job.Crowd != _toldCrowd) reply.Append("crowd ").Append(_toldCrowd = Job.Crowd).Append('\n'); // more than one of them, and the owner can't take them on (Step 3.3)
             bool sees = died == null && Job.Look();
             foreach (var (kind, index, id) in Job.Everything())
             {
@@ -154,8 +158,8 @@ namespace WhileYouWereOut.Rules
             }
             if (died != null) reply.Append("died ").Append(died).Append('\n');
             bool dead = Job.Over && Job.Outcome == Outcome.Died;
-            if (dead || sees && !Job.Over) reply.Append("them 1 ").Append(StateText.Write(Job.States[0])).Append('\n');
-            else if (Job.OwnerHears && !Job.Over) reply.Append("them 0 ").Append(StateText.Write(new EntityState { Position = Job.States[0].Position })).Append('\n');
+            if (dead || sees && !Job.Over) reply.Append("them 1 ").Append(StateText.Write(Job.States[Job.Me.Id])).Append('\n');
+            else if (Job.OwnerHears && !Job.Over) reply.Append("them 0 ").Append(StateText.Write(new EntityState { Position = Job.States[Job.Me.Id].Position })).Append('\n');
             else reply.Append("nobody\n");
             if (Job.Grabbed != _ownerHeld) reply.Append("hold ").Append((_ownerHeld = Job.Grabbed) ? 1 : 0).Append('\n');
             if (Job.IsOtherDown != _ownerDown && (_ownerDown = Job.IsOtherDown)) reply.Append(FormattableString.Invariant($"down {Job.DownSeconds:0.##}\n"));

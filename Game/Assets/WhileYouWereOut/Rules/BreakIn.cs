@@ -87,7 +87,46 @@ namespace WhileYouWereOut.Rules
         public readonly List<Edge> Doors, Windows, Walls;
 
         /// <summary>What's left on the burglar's belt, apart from the crowbar.</summary>
-        public readonly Dictionary<string, int> Tools = new Dictionary<string, int>();
+        /// <summary>Everybody breaking in, in their own robber slots. The first is the one this game, or this referee, is about. (Issue 34)</summary>
+        public readonly List<Robber> Robbers = new List<Robber> { new Robber() };
+
+        /// <summary>The burglar everything here means when it doesn't say which.</summary>
+        public Robber Me => Robbers[Acting];
+
+        /// <summary>Which robber the rest of this is about, as a place in Robbers. A referee sets it to its own burglar before doing anything. (Step 3.2)</summary>
+        public int Acting;
+
+        /// <summary>How many burglars a house can hold at once.</summary>
+        public const int MostRobbers = 4;
+
+        /// <summary>Somebody else comes in. Returns their place in Robbers.</summary>
+        public int Join(Vector3 at, float yaw)
+        {
+            int slot = Enumerable.Range(1, MostRobbers - 1).First(k => Robbers.All(r => r.Id != Id(EntityKind.Robber, k)));
+            var robber = new Robber { Id = Id(EntityKind.Robber, slot), Time = Time };
+            Robbers.Add(robber);
+            States[robber.Id] = new EntityState { Position = at, Yaw = yaw };
+            return Robbers.Count - 1;
+        }
+
+        /// <summary>For a game that's come in partway through: the house's clock as it stands.</summary>
+        public void SyncClock(float time) => Time = Me.Time = time;
+
+        public bool HasRoom => Robbers.Count(r => !r.Left) < MostRobbers && Robbers.Count < 64;
+
+        /// <summary>They're gone. Their slot's free for somebody else, once nobody needs to know where they went.</summary>
+        public void Leave(int robber)
+        {
+            var who = Robbers[robber];
+            if (who.Left) return;
+            who.Left = true;
+            if (Robbers.Count > 1) States[who.Id] = Gone;
+        }
+
+        /// <summary>Everybody else who's still in there, as places in Robbers.</summary>
+        public IEnumerable<int> Rivals => Enumerable.Range(0, Robbers.Count).Where(r => r != Acting && !Robbers[r].Left);
+
+        public Dictionary<string, int> Tools => Me.Tools;
 
         public float Time { get; private set; }
 
@@ -102,8 +141,8 @@ namespace WhileYouWereOut.Rules
 
         public string ClockAt(float time) => StartHour is float hour ? TownClock.Show(hour + time * 24 / TownClock.DaySeconds) : Clock(time);
 
-        public Outcome Outcome { get; private set; }
-        public string CauseOfDeath { get; private set; }
+        public Outcome Outcome { get => Me.Outcome; private set => Me.Outcome = value; }
+        public string CauseOfDeath { get => Me.CauseOfDeath; private set => Me.CauseOfDeath = value; }
         public bool Over => Outcome != Outcome.InProgress;
 
         /// <summary>Seconds the police take once the alarm goes off. Null when a server is keeping the time, or there's none to keep.</summary>
@@ -119,7 +158,7 @@ namespace WhileYouWereOut.Rules
         public bool HasCalled => _radioed || AlarmAt >= 0 && (HasClerk || Time >= AlarmAt + Police.CallDelay);
 
         /// <summary>Index of the loot in hand, or -1.</summary>
-        public int Held { get; private set; } = -1;
+        public int Held { get => Me.Held; private set => Me.Held = value; }
 
         /// <summary>The owner's in here, with no tools and nothing to steal. They're testing it, unless they're only living in it.</summary>
         public readonly bool Proving, Living;
@@ -130,7 +169,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>The alarm panel's set to home, so nothing that runs on electricity goes off. A pit's still a pit.</summary>
         public bool Disarmed;
         bool Armed => Powered && !Disarmed;
-        readonly HashSet<int> _checked = new HashSet<int>();
+        HashSet<int> _checked => Me.Checked;
         public int Checked => _checked.Count;
 
         /// <summary>Called with a line of text for everything the robber manages to do, for telling a server.</summary>
@@ -140,12 +179,13 @@ namespace WhileYouWereOut.Rules
         public Action<float> Moved;
 
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
-        bool _noticedInside;
+        bool _noticedInside { get => Me.NoticedInside; set => Me.NoticedInside = value; }
         readonly HashSet<int> _picked = new HashSet<int>(); // doors the alarm doesn't know are unlocked
         readonly float[] _liveUntil, _snappedUntil, _sawUntil; // for each plate, tripwire and box
         readonly bool[] _hasHit; // for each thing hanging
         readonly Dictionary<(int, int, int, bool), (EntityKind kind, int index)> _lines = new Dictionary<(int, int, int, bool), (EntityKind, int)>(); // what's on each line of the grid, if it can open
-        float _downUntil, _breath;
+        float _downUntil { get => Me.DownUntil; set => Me.DownUntil = value; }
+        float _breath { get => Me.Breath; set => Me.Breath = value; }
         readonly Dictionary<Node, List<(EntityKind kind, int index)>> _feeds = new Dictionary<Node, List<(EntityKind, int)>>(); // what each thing is wired to
         readonly Dictionary<string, float> _quietUntil = new Dictionary<string, float>();
         readonly Dictionary<Tile, (EntityKind kind, int index)> _holes = new Dictionary<Tile, (EntityKind, int)>(); // pits and trapdoors
@@ -200,6 +240,12 @@ namespace WhileYouWereOut.Rules
             Add(EntityKind.Treat, 0, NoTreat.Position);
             (states[DogId], states[TreatId]) = (Gone, NoTreat);
             AddAppliances(Add, true);
+            // Room for more burglars, after everything else so every tape keeps its numbers. (Step 3.2)
+            for (int k = 1; k < MostRobbers; k++)
+            {
+                Add(EntityKind.Robber, k, Gone.Position);
+                states[infos.Count - 1] = Gone;
+            }
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -343,7 +389,7 @@ namespace WhileYouWereOut.Rules
             {
                 if (House.Gears[i].Kind != GearKind.Sensor || StateOf(EntityKind.Gear, i) == FloorState.Cut) continue;
                 bool was = StateOf(EntityKind.Gear, i) == 1;
-                if (Armed && SeesMoving(House.Gears[i], from, States[0].Position, flags, dt))
+                if (Armed && SeesMoving(House.Gears[i], from, States[Me.Id].Position, flags, dt))
                 {
                     _sawUntil[i] = Time + LiveSeconds;
                     if (!was) Note("A motion sensor went off");
@@ -381,7 +427,7 @@ namespace WhileYouWereOut.Rules
                 {
                     if (state.Pitch < Hanging.LandTime - Early) continue;
                     state.State = 2;
-                    if (IsUnder(h, States[0].Position)) Die("Hit by a piano", "The piano landed on someone");
+                    if (IsUnder(h, States[Me.Id].Position)) Die("Hit by a piano", "The piano landed on someone");
                     _otherCrushed |= OtherIn && IsUnder(h, Other.Position);
                     continue;
                 }
@@ -431,7 +477,7 @@ namespace WhileYouWereOut.Rules
         void Surprise(string safe)
         {
             _downUntil = Time + DownFor;
-            States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            States[Me.Id].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Write("A boxing glove came out of the safe");
             if (safe == Catalog.FakeSafeMousetrap) _mousetrapUntil = Time + SnappedFor;
             else Glittered = true;
@@ -440,7 +486,7 @@ namespace WhileYouWereOut.Rules
         void KnockDown(Vector3 somewhereSafe)
         {
             _downUntil = Time + DownFor;
-            States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            States[Me.Id].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Write("Somebody took a paint can to the head");
             if (Held < 0) return;
             if (Living)
@@ -448,14 +494,14 @@ namespace WhileYouWereOut.Rules
                 PutBackOwn();
                 return;
             }
-            Spill(Held, HouseLayout.Facing(States[0].Yaw) * 0.8f, somewhereSafe);
+            Spill(Held, HouseLayout.Facing(States[Me.Id].Yaw) * 0.8f, somewhereSafe);
             Held = -1;
         }
 
         /// <summary>Something they had lands this way from them, or as near as there's room for it.</summary>
         void Spill(int loot, Vector3 off, Vector3 somewhereSafe)
         {
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             float floor = HouseLayout.StoryOf(me.Y) * HouseLayout.StoryHeight;
             var feet = new Vector3(me.X, floor, me.Z);
             bool Lands(Vector3 p) => HasFloor(Tile.At(p), House.Floors.Contains(Tile.At(p))) && !Solid.Hides(feet + Vector3.UnitY, p + Vector3.UnitY, true, true);
@@ -478,16 +524,16 @@ namespace WhileYouWereOut.Rules
             Gas.Spread(House, House.Gears[gear].Tile, time, line => LetsGasBy(line, states), House.Gears[gear].Kind == GearKind.Smoke ? Gas.LeakySmoke : Gas.LeakyGas);
 
         /// <summary>Breathing it in right now, or would be without the mask.</summary>
-        public bool InGas { get; private set; }
+        public bool InGas { get => Me.InGas; private set => Me.InGas = value; }
 
         /// <summary>From 1 down to 0, when it's too late.</summary>
         public float Breath => Math.Max(0, 1 - _breath / BreathLimit);
 
         /// <summary>Seconds of air left in the mask they have on, or 0 for no mask.</summary>
-        public float MaskLeft { get; private set; }
+        public float MaskLeft { get => Me.MaskLeft; private set => Me.MaskLeft = value; }
 
         /// <summary>In smoke from a smoke machine, and can't see more than a meter or two. It does nothing else. (Issue 25)</summary>
-        public bool InSmoke { get; private set; }
+        public bool InSmoke { get => Me.InSmoke; private set => Me.InSmoke = value; }
 
         bool IsGasAt(Vector3 at) => IsIn(GearKind.Gas, at);
 
@@ -500,8 +546,8 @@ namespace WhileYouWereOut.Rules
 
         void Breathe(float dt)
         {
-            InGas = IsGasAt(States[0].Position);
-            InSmoke = IsIn(GearKind.Smoke, States[0].Position + Vector3.UnitY * 0.5f);
+            InGas = IsGasAt(States[Me.Id].Position);
+            InSmoke = IsIn(GearKind.Smoke, States[Me.Id].Position + Vector3.UnitY * 0.5f);
             if (InGas && MaskLeft > 0) MaskLeft = Math.Max(0, MaskLeft - dt);
             else if (InGas) _breath += dt;
             if (!InGas || MaskLeft > 0) _breath = Math.Max(0, _breath - dt * 2 * Strength(Buff.BreathBack, 1));
@@ -528,7 +574,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>
         public void HearAlarm(float at, float? police) => (AlarmAt, PoliceAt) = (at, police ?? float.MaxValue);
 
-        bool IsInDoorway(Edge door) => IsInDoorway(door, States[0].Position) || OtherIn && IsInDoorway(door, Other.Position);
+        bool IsInDoorway(Edge door) => IsInDoorway(door, States[Me.Id].Position) || OtherIn && IsInDoorway(door, Other.Position);
 
         static bool IsInDoorway(Edge door, Vector3 at)
         {
@@ -562,7 +608,7 @@ namespace WhileYouWereOut.Rules
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe) return House.Loot[loot].Inside is LootDef box && IsStolen(House.Loot.IndexOf(box)); // wherever the safe went, it went too
             // Dying or getting busted loses the lot. The van gets searched, and what's in it goes back to the owner.
-            return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed);
+            return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed) && Me.Took.Contains(loot);
         }
 
         public bool IsCracked(int safe) => StateOf(EntityKind.SafeDoor, safe) == 1;
@@ -589,27 +635,47 @@ namespace WhileYouWereOut.Rules
 
         void Step(Vector3 position, float yaw, float pitch, RobberFlags flags, float dt)
         {
-            Time += dt;
-            var from = States[0].Position;
+            // With somebody else in there, the house only moves on when whoever's furthest along does. (Step 3.2)
+            float world = dt;
+            if (Robbers.Count > 1)
+            {
+                Me.Time += dt;
+                world = Math.Max(0, Me.Time - Time);
+            }
+            Time += world;
+            if (Robbers.Count == 1) Me.Time = Time;
+            var from = States[Me.Id].Position;
+            float moving = Flat(position - from).Length() / Math.Max(dt, 0.001f);
+            Me.Speed = moving;
 
             if (HasBothHandsFull) flags |= RobberFlags.Carrying;
             if (IsDown) flags |= RobberFlags.Down | RobberFlags.Crouched;
             if (MaskLeft > 0) flags |= RobberFlags.Masked;
-            States[0] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags & ~Toolbelt.WornMask | Toolbelt.Worn(Tools) };
+            States[Me.Id] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags & ~Toolbelt.WornMask | Toolbelt.Worn(Tools) };
             if (Visiting)
             {
                 Breathe(dt);
                 return;
             }
             if (Held >= 0) CarryHeld(yaw);
-            RunAppliances();
-            RunOther(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
-            RunClerk(dt);
-            RunCover(dt);
-            RunPatrols(dt);
-            if (!Over) RunDog(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
-            if (!Over) RunLooseDog(dt);
-            if (!Over) RunCops(Flat(position - from).Length() / Math.Max(dt, 0.001f), dt);
+            Threaten(moving, flags, dt);
+            if (world > 0)
+            {
+                float speed = moving;
+                RunAppliances();
+                RunOther(speed, world);
+                RunClerk(world);
+                RunCover(world);
+                RunPatrols(world);
+                // The dog and the police go after whoever's top of their list, which isn't always whoever's moving. (Step 3.3)
+                int mover = Acting;
+                Acting = Target(ref _dogOn, r => r.DogThreat);
+                if (!Over) RunDog(Acting == mover ? speed : Me.Speed, world);
+                if (!Over) RunLooseDog(world);
+                Acting = Target(ref _copOn, r => r.CopThreat);
+                if (!Over) RunCops(Acting == mover ? speed : Me.Speed, world);
+                Acting = mover;
+            }
             if (Over) return;
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
@@ -628,8 +694,11 @@ namespace WhileYouWereOut.Rules
                 if (StateOf(EntityKind.Tripwire, i) == FloorState.On && Time > _snappedUntil[i]) Set(EntityKind.Tripwire, i, FloorState.Spent);
             CrossWires(from, position);
             RunSensors(from, flags, dt);
-            RunWires(dt);
-            RunHangings(dt);
+            if (world > 0)
+            {
+                RunWires(world);
+                RunHangings(world);
+            }
             if (!Over) Breathe(dt);
             if (Over) return;
 
@@ -788,7 +857,7 @@ namespace WhileYouWereOut.Rules
         public bool CanLift(EntityKind kind, int index)
         {
             if (Over || !CanSwing || !IsHole(kind) || !Has(kind, index) || !IsPlanked(kind, index) || !InReach(kind, index)) return false;
-            var off = States[0].Position - States[Id(kind, index)].Position;
+            var off = States[Me.Id].Position - States[Id(kind, index)].Position;
             return Math.Max(Math.Abs(off.X), Math.Abs(off.Z)) > 0.65f;
         }
 
@@ -927,14 +996,14 @@ namespace WhileYouWereOut.Rules
             if (!CanLiftOwn(loot)) return false;
             Held = loot;
             Set(EntityKind.Loot, loot, LootState.Held);
-            CarryHeld(States[0].Yaw);
+            CarryHeld(States[Me.Id].Yaw);
             return true;
         }
 
         /// <summary>Puts it somewhere new for good. The game works out where it fits.</summary>
         public bool TryPlaceOwn(Vector3 at, float yaw)
         {
-            if (!Living || Over || Held < 0 || Flat(at - States[0].Position).Length() > Reach + 0.5f) return false;
+            if (!Living || Over || Held < 0 || Flat(at - States[Me.Id].Position).Length() > Reach + 0.5f) return false;
             var loot = House.Loot[Held];
             (loot.Position, loot.Yaw, loot.Inside) = (at, yaw, null);
             PutBackOwn();
@@ -990,12 +1059,12 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Cardboard that somebody's picked up, and so knows is cardboard. (Issue 38)</summary>
         public bool IsFoundOut(int loot) => _foundOut.Contains(loot);
-        readonly HashSet<int> _foundOut = new HashSet<int>();
+        HashSet<int> _foundOut => Me.FoundOut;
 
         /// <summary>From a fake safe: glitter all over them, so they're easier to spot for the rest of the job, or a mousetrap on the hand, so no tools for a bit.</summary>
-        public bool Glittered { get; private set; }
+        public bool Glittered { get => Me.Glittered; private set => Me.Glittered = value; }
         public bool IsSnapped => Time < _mousetrapUntil;
-        float _mousetrapUntil = -1;
+        float _mousetrapUntil { get => Me.MousetrapUntil; set => Me.MousetrapUntil = value; }
         public const float SnappedFor = 6, GlitterSeen = 1.5f;
 
         public bool CanTake(int loot)
@@ -1025,7 +1094,7 @@ namespace WhileYouWereOut.Rules
             {
                 Held = loot;
                 Set(EntityKind.Loot, loot, LootState.Held);
-                CarryHeld(States[0].Yaw);
+                CarryHeld(States[Me.Id].Yaw);
             }
             Crime(0);
             Did?.Invoke($"take {loot}");
@@ -1049,7 +1118,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Puts down or tosses what's in hand. The game works out where it lands.</summary>
         public bool TryDrop(Vector3 landing, float yaw)
         {
-            if (Over || Held < 0 || Flat(landing - States[0].Position).Length() > 2.2f) return false;
+            if (Over || Held < 0 || Flat(landing - States[Me.Id].Position).Length() > 2.2f) return false;
             int id = Id(EntityKind.Loot, Held);
             States[id] = new EntityState { Position = landing, Yaw = yaw, State = LootState.Loose };
             MoveContents(Held);
@@ -1058,7 +1127,7 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool NearVan => Flat(House.Van - States[0].Position).Length() < VanReach;
+        public bool NearVan => Flat(House.Van - States[Me.Id].Position).Length() < VanReach;
 
         public bool TryLoadVan()
         {
@@ -1095,7 +1164,7 @@ namespace WhileYouWereOut.Rules
 
         public void CorrectRobber(EntityState state, int held)
         {
-            States[0] = state;
+            States[Me.Id] = state;
             Held = held;
             if ((state.State & (int)RobberFlags.Dead) == 0) Outcome = Outcome.InProgress;
         }
@@ -1115,7 +1184,7 @@ namespace WhileYouWereOut.Rules
         {
             Outcome = outcome;
             CauseOfDeath = cause;
-            if (outcome == Outcome.Died) States[0].State |= (int)RobberFlags.Dead;
+            if (outcome == Outcome.Died) States[Me.Id].State |= (int)RobberFlags.Dead;
             CatchOn();
         }
 
@@ -1139,7 +1208,7 @@ namespace WhileYouWereOut.Rules
         {
             Outcome = Outcome.Died;
             CauseOfDeath = cause;
-            States[0].State |= (int)RobberFlags.Dead;
+            States[Me.Id].State |= (int)RobberFlags.Dead;
             Write(log);
         }
 
@@ -1151,7 +1220,7 @@ namespace WhileYouWereOut.Rules
             bool big = House.Loot[Held].Size == LootSize.Big;
             var offset = big ? forward * 0.55f + Vector3.UnitY * 0.9f : forward * 0.3f - right * 0.35f + Vector3.UnitY * 0.85f;
             int id = Id(EntityKind.Loot, Held);
-            States[id].Position = States[0].Position + offset;
+            States[id].Position = States[Me.Id].Position + offset;
             States[id].Yaw = yaw;
             MoveContents(Held);
         }
@@ -1174,11 +1243,15 @@ namespace WhileYouWereOut.Rules
 
         bool InReach(EntityKind kind, int index, float reach = Reach)
         {
-            var eye = States[0].Position + Vector3.UnitY * EyeHeight;
+            var eye = States[Me.Id].Position + Vector3.UnitY * EyeHeight;
             return (States[Id(kind, index)].Position - eye).Length() <= reach;
         }
 
-        void Set(EntityKind kind, int index, int state) => States[Id(kind, index)].State = state;
+        void Set(EntityKind kind, int index, int state)
+        {
+            States[Id(kind, index)].State = state;
+            if (kind == EntityKind.Loot && state is LootState.Held or LootState.Pocketed or LootState.InVan) Me.Took.Add(index);
+        }
         void Write(string text) => Log.Add(new LogLine(Time, text));
         static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0, v.Z);
 

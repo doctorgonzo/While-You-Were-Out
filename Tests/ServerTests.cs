@@ -78,16 +78,22 @@ public sealed class ServerTests
     }
 
     [Test]
-    public void OnlyOneBurglarAtATimeInAHouseNobodyOwns()
+    public void ASecondBurglarComesIntoTheSameHouse()
     {
+        // Issue 18 said one at a time. Issue 34 says together, in the one house.
         using var server = new TestServer();
         server.Join("Runs it");
         var (one, two) = (server.Join("One"), server.Join("Two"));
         const int lot = 3;
-        one.Need("POST", $"/street/{lot}/rob");
-        var second = two.Ask("POST", $"/street/{lot}/rob");
-        Assert.That(second.status, Is.EqualTo(400), "issue 18");
-        Assert.That(second.text, Does.Contain("already in there"));
+        var first = one.Need("POST", $"/street/{lot}/rob");
+        var second = two.Need("POST", $"/street/{lot}/rob");
+        Assert.That(second.GetProperty("id").GetString(), Is.Not.EqualTo(first.GetProperty("id").GetString()), "a job of their own");
+        Assert.That(second.GetProperty("scene").GetString(), Is.Not.Empty, "in the house as it is right now");
+        string reply = one.Need("POST", "/robbery/" + first.GetProperty("id").GetString(), new { number = 1, text = "move 0.1 0 0 0 0 0 0" }).GetProperty("reply").GetString()!;
+        Assert.That(reply, Does.Contain("rival 1 "), "and the first one can see them");
+        two.Need("DELETE", "/robbery/" + second.GetProperty("id").GetString());
+        Assert.That(one.Need("POST", "/robbery/" + first.GetProperty("id").GetString(), new { number = 2, text = "move 0.1 0 0 0 0 0 0" }).GetProperty("reply").GetString(),
+            Does.Contain("rival 1 0 -100 0"), "and see them go");
     }
 
     [Test]
@@ -586,7 +592,10 @@ public sealed class ServerTests
 
         var job = victim.Need("POST", $"/street/{lot}/rob");
         Assert.That(job.GetProperty("yours").GetArrayLength(), Is.EqualTo(1));
-        Assert.That(other.Ask("POST", $"/street/{lot}/rob").text, Does.Contain("already in there"));
+        // Somebody else can come in too, but it's whoever lays hands on it first. (Issue 34)
+        var alongside = other.Need("POST", $"/street/{lot}/rob");
+        Assert.That(alongside.GetProperty("yours").GetArrayLength(), Is.Zero, "it isn't theirs to know about");
+        other.Need("DELETE", "/robbery/" + alongside.GetProperty("id").GetString());
         string path = "/robbery/" + job.GetProperty("id").GetString();
         int number = 0;
         foreach (var part in moves.Chunk(20))

@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// One burglar in a break-in: what's theirs alone, as opposed to the house's. A break-in has a list of them. For now there's only
+    /// ever the one, and BreakIn's own names for these all mean that one. (Issue 34, step 3 of docs/plan-shared-world.md)
+    /// </summary>
+    public sealed class Robber
+    {
+        /// <summary>Where they are in the break-in's States.</summary>
+        public int Id;
+
+        /// <summary>How far along their own game is. The house's clock is the furthest along anybody is. (Step 3.2)</summary>
+        public float Time;
+
+        /// <summary>How it went for them, which isn't how it went for anyone else in there.</summary>
+        public Outcome Outcome;
+        public string CauseOfDeath;
+
+        /// <summary>Gone off the street, or out of the house by some other way. Their slot stays, so nobody else's moves.</summary>
+        public bool Left;
+
+        /// <summary>Loot that's been in their hands, pockets or van. Only theirs counts as stolen by them.</summary>
+        public readonly HashSet<int> Took = new HashSet<int>();
+
+        // How much the dog and the police want them, out of everybody in there, and how fast they were going last. (Step 3.3)
+        public float DogThreat, CopThreat, Speed;
+        public int TimesBitten;
+
+        public readonly Dictionary<string, int> Tools = new Dictionary<string, int>();
+
+        /// <summary>The loot in their hands, or -1.</summary>
+        public int Held = -1;
+
+        /// <summary>Safes and the like they've felt inside, and cardboard they've picked up and so know about.</summary>
+        public readonly HashSet<int> Checked = new HashSet<int>(), FoundOut = new HashSet<int>();
+
+        public bool NoticedInside, Spotted;
+        public float DownUntil, Breath;
+        public bool InGas, InSmoke;
+        public float MaskLeft;
+
+        // From a fake safe. (Issue 38)
+        public bool Glittered;
+        public float MousetrapUntil = -1;
+
+        // What they've eaten. (Issue 26)
+        public readonly float[] FedUntil = new float[Enum.GetValues(typeof(Buff)).Length], FedHow = new float[Enum.GetValues(typeof(Buff)).Length];
+        public float PoliceLate;
+
+        // Going in as somebody from a company.
+        public float Doubt;
+        public string WorkOrder, Company;
+        public bool Doubting, Undercover;
+        public float CrimeAt = -99, WatchedFor;
+        public int Pocketed;
+    }
+}

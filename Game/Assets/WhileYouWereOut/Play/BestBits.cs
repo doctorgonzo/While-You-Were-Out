@@ -65,9 +65,9 @@ namespace WhileYouWereOut.Play
             float closest = 4.5f;
             for (int t = 0; t < tapes.Count; t++)
             {
-                var eye = plan.House.Cameras[tapes[t].Camera].Position.ToUnity();
                 foreach (var frame in tapes[t].Frames)
                 {
+                    var eye = tapes[t].PoseAt(plan.House, frame.Time).Position.ToUnity(); // a bodycam's moves (Issue 34)
                     if (!frame.SawRobber || !frame.Signal) continue;
                     foreach (var seen in frame.Seen)
                     {

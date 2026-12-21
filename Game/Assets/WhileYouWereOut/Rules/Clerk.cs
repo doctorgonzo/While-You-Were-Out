@@ -98,8 +98,8 @@ namespace WhileYouWereOut.Rules
             get
             {
                 if (!HasClerk || IsOtherDown || IsHidden) return false;
-                var way = Flat(States[0].Position - Other.Position);
-                return (way.Length() < 0.5f || Vector3.Dot(Vector3.Normalize(way), HouseLayout.Facing(Other.Yaw)) > 0.45f) && HasClearView(Other, States[0]);
+                var way = Flat(States[Me.Id].Position - Other.Position);
+                return (way.Length() < 0.5f || Vector3.Dot(Vector3.Normalize(way), HouseLayout.Facing(Other.Yaw)) > 0.45f) && HasClearView(Other, States[Me.Id]);
             }
         }
 
@@ -114,7 +114,7 @@ namespace WhileYouWereOut.Rules
             else if (Apart < Heard(heard))
             {
                 _looksUntil = Time + LooksFor;
-                _looksToward = HouseLayout.YawOf(States[0].Position - Other.Position);
+                _looksToward = HouseLayout.YawOf(States[Me.Id].Position - Other.Position);
             }
         }
 
@@ -150,7 +150,7 @@ namespace WhileYouWereOut.Rules
             }
             if (!ClerkKnows && ClerkSees)
             {
-                bool odd = shop.IsForStaff(States[0].Position) || (MyFlags & (RobberFlags.Saw | RobberFlags.Picks)) != 0 && House.IsInside(States[0].Position);
+                bool odd = shop.IsForStaff(States[Me.Id].Position) || (MyFlags & (RobberFlags.Saw | RobberFlags.Picks)) != 0 && House.IsInside(States[Me.Id].Position);
                 _suspicion = odd ? _suspicion + dt : Math.Max(0, _suspicion - dt);
                 if (LooksLikeTrouble || _suspicion > Patience) ClerkCatchesOn("The clerk saw somebody");
             }
@@ -177,7 +177,7 @@ namespace WhileYouWereOut.Rules
                     else if (!ClerkKnows) yaw = shop.Faces + 75 * MathF.Sin(Time * 0.9f);
                     else
                     {
-                        yaw = HouseLayout.YawOf(States[0].Position - clerk.Position);
+                        yaw = HouseLayout.YawOf(States[Me.Id].Position - clerk.Position);
                         if (!_clerkCalled && (_dialed += dt) >= Dialing) ClerkCalls();
                     }
                 }

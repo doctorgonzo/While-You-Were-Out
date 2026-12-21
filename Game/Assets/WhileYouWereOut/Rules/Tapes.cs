@@ -26,10 +26,39 @@ namespace WhileYouWereOut.Rules
             public bool Signal;
             public bool SawRobber;
             public List<Sighting> Seen = new List<Sighting>();
+
+            /// <summary>On a bodycam, where the officer was and which way they faced.</summary>
+            public EntityState? Eye;
         }
 
         public int Camera;
         public string Name;
+
+        // Police bodycams: every officer wears one, and it films while they're there on a call. Below zero is one of those. (Issue 34, step 3.3)
+        public bool IsBodycam => Camera < 0;
+        public int Cop => -1 - Camera;
+        public static string BodycamName(int cop) => $"Bodycam {cop + 1}";
+
+        /// <summary>A bodycam as a camera, from where its officer was.</summary>
+        public static CameraDef Bodycam(EntityState cop)
+        {
+            var at = cop.Position + Vector3.UnitY * 1.45f;
+            return new CameraDef { Name = "Bodycam", Position = at, LookAt = at + HouseLayout.Facing(cop.Yaw) - Vector3.UnitY * 0.15f, FieldOfView = 90 };
+        }
+
+        /// <summary>Where the picture's taken from at this point in the tape. Only a bodycam moves.</summary>
+        public CameraDef PoseAt(HouseLayout house, float time)
+        {
+            if (!IsBodycam) return house.Cameras[Camera];
+            EntityState? eye = null;
+            foreach (var frame in Frames)
+            {
+                if (frame.Eye == null) continue;
+                if (frame.Time > time && eye != null) break;
+                eye = frame.Eye;
+            }
+            return Bodycam(eye ?? new EntityState { Position = house.Start });
+        }
         public readonly List<Frame> Frames = new List<Frame>();
         public float Length => Frames.Count == 0 ? 0 : Frames[Frames.Count - 1].Time;
 
@@ -43,6 +72,7 @@ namespace WhileYouWereOut.Rules
                 foreach (var f in tape.Frames.Where(f => f.Time > after))
                 {
                     text.Append(FormattableString.Invariant($"at {f.Time:0.###} {(f.Signal ? 1 : 0)} {(f.SawRobber ? 1 : 0)}\n"));
+                    if (f.Eye is EntityState eye) text.Append("eye ").Append(StateText.Write(eye)).Append('\n');
                     foreach (var s in f.Seen) text.Append("see ").Append(s.Entity).Append(' ').Append(StateText.Write(s.State)).Append('\n');
                 }
             }
@@ -60,6 +90,7 @@ namespace WhileYouWereOut.Rules
                     case "tape": tapes.Add(new Tape { Camera = int.Parse(words[1]), Name = string.Join(" ", words.Skip(2)) }); break;
                     case "at": tapes.Last().Frames.Add(new Frame { Time = float.Parse(words[1], CultureInfo.InvariantCulture), Signal = words[2] == "1", SawRobber = words[3] == "1" }); break;
                     case "see": tapes.Last().Frames.Last().Seen.Add(new Sighting(int.Parse(words[1]), StateText.Read(words, 2))); break;
+                    case "eye": tapes.Last().Frames.Last().Eye = StateText.Read(words, 1); break;
                 }
             }
             return tapes;
@@ -87,8 +118,9 @@ namespace WhileYouWereOut.Rules
 
         readonly BreakIn _job;
         readonly Solids _solids;
-        readonly EntityState?[][] _last; // what each camera last saw of each thing
+        readonly List<EntityState?[]> _last; // what each camera last saw of each thing
         float _next;
+        CameraDef _def; // the camera being looked through right now
 
         public List<Tape> Tapes { get; } = new List<Tape>();
 
@@ -97,13 +129,19 @@ namespace WhileYouWereOut.Rules
             _job = job;
             _solids = solids ?? new Solids(job);
             for (int c = 0; c < job.House.Cameras.Count; c++) Tapes.Add(new Tape { Camera = c, Name = job.House.Cameras[c].Name });
-            _last = Tapes.Select(_ => job.States.Select(s => (EntityState?)s).ToArray()).ToArray();
+            _last = Tapes.Select(_ => job.States.Select(s => (EntityState?)s).ToArray()).ToList();
         }
 
         public void Watch()
         {
             if (_job.Time < _next && !_job.Over) return;
             _next = _job.Time + Interval;
+            if (_job.PoliceHere && !Tapes.Any(t => t.IsBodycam))
+                for (int cop = 0; cop < BreakIn.Responders; cop++)
+                {
+                    Tapes.Add(new Tape { Camera = -1 - cop, Name = Tape.BodycamName(cop) });
+                    _last.Add(_job.States.Select(_ => (EntityState?)null).ToArray());
+                }
             for (int c = 0; c < Tapes.Count; c++) Watch(c, _job.Over);
         }
 
@@ -115,9 +153,26 @@ namespace WhileYouWereOut.Rules
 
         void Watch(int c, bool keep)
         {
-            var frames = Tapes[c].Frames;
+            var tape = Tapes[c];
+            var frames = tape.Frames;
             var before = frames.Count > 0 ? frames[frames.Count - 1] : null;
-            var frame = new Tape.Frame { Time = _job.Time, Signal = _job.StateOf(EntityKind.Camera, c) == 0 && _job.Powered };
+            bool signal;
+            EntityState? eye = null;
+            if (tape.IsBodycam)
+            {
+                // It only films while they're here on the call.
+                var cop = _job.Cops[tape.Cop];
+                signal = _job.PoliceHere && (cop.State & (int)RobberFlags.Absent) == 0;
+                if (!signal && (!keep || frames.Count == 0)) return;
+                eye = new EntityState { Position = cop.Position, Yaw = cop.Yaw };
+                _def = Tape.Bodycam(cop);
+            }
+            else
+            {
+                signal = _job.StateOf(EntityKind.Camera, tape.Camera) == 0 && _job.Powered;
+                _def = _job.House.Cameras[tape.Camera];
+            }
+            var frame = new Tape.Frame { Time = _job.Time, Signal = signal, Eye = eye };
             for (int id = 0; id < _job.States.Length && frame.Signal; id++)
             {
                 var state = _job.States[id];
@@ -131,9 +186,9 @@ namespace WhileYouWereOut.Rules
                 }
                 frame.Seen.Add(new Tape.Sighting(id, state));
                 _last[c][id] = state;
-                if (id == 0) frame.SawRobber = true;
+                if (_job.Entities[id].Kind == EntityKind.Robber) frame.SawRobber = true;
             }
-            if (keep || before == null || frame.Seen.Count > 0 || frame.SawRobber != before.SawRobber || frame.Signal != before.Signal ||
+            if (keep || before == null || tape.IsBodycam && signal || frame.Seen.Count > 0 || frame.SawRobber != before.SawRobber || frame.Signal != before.Signal ||
                 !frame.Signal && frame.Time > before.Time + 0.5f) frames.Add(frame);
         }
 
@@ -170,7 +225,7 @@ namespace WhileYouWereOut.Rules
 
         bool Sees(int camera, Vector3 point)
         {
-            var def = _job.House.Cameras[camera];
+            var def = _def;
             var ahead = Vector3.Normalize(def.LookAt - def.Position);
             var right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, ahead));
             var up = Vector3.Cross(ahead, right);

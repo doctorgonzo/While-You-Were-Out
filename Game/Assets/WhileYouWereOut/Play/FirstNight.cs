@@ -107,7 +107,7 @@ namespace WhileYouWereOut.Play
 
         public void OnJob(BreakIn job)
         {
-            var at = job.States[0].Position;
+            var at = job.States[job.Me.Id].Position;
             if (!job.House.IsInside(at)) return;
             Say("Pit in the middle of the floor. That's the one he wants you to see. Walk around it.", 0.1f);
             if (job.House.Plates.Count > 0 && job.StateOf(EntityKind.Plate, 0) != 0)

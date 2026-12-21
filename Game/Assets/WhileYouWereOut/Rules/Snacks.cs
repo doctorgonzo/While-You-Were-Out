@@ -44,8 +44,9 @@ namespace WhileYouWereOut.Rules
 
     public sealed partial class BreakIn
     {
-        readonly float[] _fedUntil = new float[Enum.GetValues(typeof(Buff)).Length], _fedHow = new float[Enum.GetValues(typeof(Buff)).Length];
-        float _policeLate;
+        float[] _fedUntil => Me.FedUntil;
+        float[] _fedHow => Me.FedHow;
+        float _policeLate { get => Me.PoliceLate; set => Me.PoliceLate = value; }
 
         public bool Fed(Buff buff) => Time < _fedUntil[(int)buff];
 

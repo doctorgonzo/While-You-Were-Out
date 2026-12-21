@@ -383,6 +383,7 @@ namespace WhileYouWereOut.Play
                 View.OtherSkin = Outfits.OnJob(going.outfit);
                 _visit = _home.Follow(BreakIn, going.state);
                 _visit.Ended += () => FinishVisit(mine);
+                _visit.Crowded += many => Notify($"There's {many} of them. Get out, or hide.", Tone.Bad); // you can't take on that many (Issue 34)
             }
             BeginPlaying();
             if (_visit != null)
@@ -413,7 +414,7 @@ namespace WhileYouWereOut.Play
                 var at = door.Center + outward * 1.2f;
                 Player.PutBack(at.ToUnity());
                 Player.Face(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg);
-                BreakIn.States[0].Position = at;
+                BreakIn.States[BreakIn.Me.Id].Position = at;
                 int index = Enumerable.Range(0, BreakIn.Doors.Count).First(i => BreakIn.Doors[i].Kind == EdgeKind.FrontDoor && BreakIn.Doors[i].Center == door.Center);
                 _letIn = !BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index);
                 if (_letIn) Sounds.Play("door_open", door.Center.ToUnity());
@@ -1004,7 +1005,8 @@ namespace WhileYouWereOut.Play
                     _perSide = Mathf.Clamp(job.perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything
                     lot.Job.Disarmed = job.disarmed;
                     if (job.company != null) lot.Job.GoUndercover(job.company);
-                    Leftovers.Read(lot.Job, job.scene); // how the last burglar left it (Issue 34)
+                    Leftovers.Read(lot.Job, job.scene); // how the last burglar left it, or how it is right now if somebody's in there (Issue 34)
+                    if (job.time > 0) lot.Job.SyncClock(job.time); // you came in partway through somebody else's
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
@@ -1200,7 +1202,7 @@ namespace WhileYouWereOut.Play
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
             bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
-            if (_home != null && (BreakIn.Outcome == Outcome.Died || gotAway && ours && BreakIn.Stolen.Any())) lot.Close(!gotAway, ours ? StandIns.ReopensAfter : 0);
+            if (_home != null && BreakIn.Outcome == Outcome.Died) lot.Close(true, ours ? StandIns.ReopensAfter : 0); // cleaning it out doesn't close it any more (Issue 34)
             _robbing = null;
             StopFollowing();
             Destroy(Player.gameObject);
@@ -1623,7 +1625,7 @@ namespace WhileYouWereOut.Play
             }
             _ended += Time.deltaTime;
             if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
-            else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.OrderBy(c => (c.Position - BreakIn.States[0].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
+            else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.OrderBy(c => (c.Position - BreakIn.States[BreakIn.Me.Id].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
             if (BreakIn.Outcome == Outcome.Escaped && !BreakIn.Proving && BreakIn.StolenValue > 0)
             {
                 // A tick for each bit of the total as it counts up.

@@ -33,6 +33,9 @@ namespace WhileYouWereOut.Play
         public bool Died { get; private set; }
         public int Bill { get; private set; }
 
+        /// <summary>There's more than one of them in there. (Issue 34)</summary>
+        public event System.Action<int> Crowded;
+
         public event Action<Vector3> PutBack;
 
         /// <summary>It's over and nobody's told you so. The house is yours again.</summary>
@@ -73,12 +76,12 @@ namespace WhileYouWereOut.Play
         void Moved(float dt)
         {
             _sinceStep += dt;
-            if (_sinceStep >= StepTime || Job.States[0].State != _flags) WriteStep();
+            if (_sinceStep >= StepTime || Job.States[Job.Me.Id].State != _flags) WriteStep();
         }
 
         void WriteStep()
         {
-            var me = Job.States[0];
+            var me = Job.States[Job.Me.Id];
             _flags = me.State;
             if (_sinceStep < 0.00001f) return;
             _news.Append(FormattableString.Invariant($"move {_sinceStep:0.######} {me.Position.X:0.####} {me.Position.Y:0.####} {me.Position.Z:0.####} {me.Yaw:0.#} {me.Pitch:0.#} {me.State}\n"));
@@ -154,6 +157,9 @@ namespace WhileYouWereOut.Play
                     case "hold": Job.HearGrab(words[1] == "1"); break;
                     case "down": Job.HearDown(Number(1)); break;
                     case "bill": Bill = Whole(1); break;
+                    case "crowd":
+                        if (Whole(1) > 1) Crowded?.Invoke(Whole(1));
+                        break;
                     case "over": Over = true; break;
                     case "made": Job.HearMade(); break;
                     case "back":

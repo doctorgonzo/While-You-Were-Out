@@ -219,7 +219,7 @@ namespace WhileYouWereOut.Play
         public void Select(int tape)
         {
             _tape = tape;
-            var def = _house.Cameras[_tapes[tape].Camera];
+            var def = _tapes[tape].PoseAt(_house, _time); // a bodycam moves with its officer (Issue 34)
             _camera.transform.SetPositionAndRotation(def.Position.ToUnity(), Quaternion.LookRotation((def.LookAt - def.Position).ToUnity()));
             _camera.fieldOfView = def.FieldOfView;
             _camera.aspect = TapeDeck.Aspect;
@@ -276,6 +276,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Puts the house as this camera last saw it. Things it never saw move stay put.</summary>
         void Show(float moved = 0)
         {
+            if (_tape >= 0 && _tape < _tapes.Count && _tapes[_tape].IsBodycam)
+            {
+                var eye = _tapes[_tape].PoseAt(_house, _time);
+                _camera.transform.SetPositionAndRotation(eye.Position.ToUnity(), Quaternion.LookRotation((eye.LookAt - eye.Position).ToUnity()));
+            }
             var frames = _tapes[_tape].Frames;
             int target = FrameAt(_time);
             bool jumped = target < _shown || _shown < 0 || target > _shown + 30;

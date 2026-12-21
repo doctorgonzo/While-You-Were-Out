@@ -157,7 +157,7 @@ namespace WhileYouWereOut.Rules
         {
             if (Time < _copLooksAt[cop] && _copLooksAt[cop] < Time + 1) return;
             _copLooksAt[cop] = Time + 0.1f;
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             var them = Cops[cop];
             var eye = them.Position + Vector3.UnitY * EyeHeight;
             bool low = (MyFlags & RobberFlags.Crouched) != 0;
@@ -182,7 +182,7 @@ namespace WhileYouWereOut.Rules
                 if (Time >= PoliceAt) Arrive();
                 else return;
             }
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             bool anySees = false;
             for (int i = 0; i < Responders; i++)
             {
@@ -229,7 +229,7 @@ namespace WhileYouWereOut.Rules
         void RunCop(int cop, float dt)
         {
             ref var them = ref Cops[cop];
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             var legs = _copLegs[cop];
             void Show(ref EntityState it, CopMode mode) => it.State = (int)mode;
 

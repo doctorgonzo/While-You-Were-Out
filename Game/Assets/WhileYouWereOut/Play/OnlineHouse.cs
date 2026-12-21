@@ -467,7 +467,7 @@ namespace WhileYouWereOut.Play
         public bool RobbedNewcomer { get; private set; }
 
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
-        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company, string scene)> Rob(int lot, bool undercover = false, bool walkIn = false)
+        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company, string scene, float time)> Rob(int lot, bool undercover = false, bool walkIn = false)
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob" + (undercover ? "?undercover=true" : walkIn ? "?walkin=true" : "")));
             var house = HouseFile.Read(job.house);
@@ -478,7 +478,7 @@ namespace WhileYouWereOut.Play
             if (walkIn && house.Business?.IsOpenAt(job.hour) == true) house.WalkIn(); // as the server did
             Claim(house, job.yours);
             RobbedNewcomer = job.insured;
-            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene);
+            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene, job.time);
         }
 
         /// <summary>Who's just come to the door, as of the last time the server was told you're home. It's a company, or null.</summary>
@@ -661,7 +661,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
         [Serializable] sealed class HomeText { public string company; public bool burglar; public long robbed; public int outside; }
-        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }

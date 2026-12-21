@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Rules
             var traps = TrapsIn(referee.Job.House).SelectMany(t => t).ToHashSet();
             _knows = knows.Where(traps.Contains).ToHashSet();
             _solids = new Solids(referee.Job);
-            _at = referee.Job.States[0].Position;
+            _at = referee.Job.States[referee.Job.Me.Id].Position;
         }
 
         /// <summary>Sends him in. When it comes back the break-in's over, one way or another.</summary>
@@ -327,7 +327,7 @@ namespace WhileYouWereOut.Rules
             int refused = _referee.Refusals;
             _reports.Append(line).Append('\n');
             _referee.Hear(line, 1);
-            _at = Job.States[0].Position;
+            _at = Job.States[Job.Me.Id].Position;
             return _referee.Refusals == refused;
         }
 

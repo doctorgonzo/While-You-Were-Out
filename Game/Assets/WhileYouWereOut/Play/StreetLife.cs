@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
             foreach (var officer in police)
             {
                 bool caught = job?.CaughtBy is { } by && by.Id == officer.Id;
-                var them = job != null ? transform.InverseTransformPoint(job.States[0].Position.ToUnity()) : Vector3.zero; // whoever they've caught
+                var them = job != null ? transform.InverseTransformPoint(job.States[job.Me.Id].Position.ToUnity()) : Vector3.zero; // whoever they've caught
                 if (officer.Kind == PatrolKind.OnFoot) ShowOfficer(_officers, officer, At(officer.X, officer.Z), caught ? them : (Vector3?)null, dark, dt);
                 else ShowCar(officer, caught ? them : (Vector3?)null, dark, dt);
             }

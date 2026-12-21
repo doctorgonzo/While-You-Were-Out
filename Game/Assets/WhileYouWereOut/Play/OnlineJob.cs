@@ -70,14 +70,14 @@ namespace WhileYouWereOut.Play
         void Moved(float dt)
         {
             _sinceStep += dt;
-            int flags = Job.States[0].State;
+            int flags = Job.States[Job.Me.Id].State;
             if (_sinceStep < StepTime && flags == _flags && Job.Log.Count == _logged && !Job.Over) return;
             WriteStep();
         }
 
         void WriteStep()
         {
-            var me = Job.States[0];
+            var me = Job.States[Job.Me.Id];
             _flags = me.State;
             _logged = Job.Log.Count;
             if (_sinceStep < 0.00001f) return;
@@ -115,7 +115,7 @@ namespace WhileYouWereOut.Play
                         Settled = true;
                         await Leave();
                     }
-                    else Job.CorrectRobber(Job.States[0], Job.Held);
+                    else Job.CorrectRobber(Job.States[Job.Me.Id], Job.Held);
                 }
             }
             // Only when it was us that stopped. A request that took too long is cancelled too, and that's the connection, below.
@@ -190,7 +190,7 @@ namespace WhileYouWereOut.Play
                         Toolbelt.Read(line.Substring(6), Job.Tools);
                         break;
                     case "held":
-                        Job.CorrectRobber(Job.States[0], Number(1));
+                        Job.CorrectRobber(Job.States[Job.Me.Id], Number(1));
                         break;
                     case "back":
                         var me = StateText.Read(words, 1);
@@ -200,6 +200,10 @@ namespace WhileYouWereOut.Play
                         _sinceStep = 0;
                         corrected = true;
                         PutBack?.Invoke(me.Position.ToUnity());
+                        break;
+                    case "rival":
+                        // Another burglar in here, as the server last saw them. (Issue 34)
+                        if (Job.Has(EntityKind.Robber, Number(1)) && Number(1) > 0) Job.States[Job.Id(EntityKind.Robber, Number(1))] = StateText.Read(words, 2);
                         break;
                     case "their":
                         Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));

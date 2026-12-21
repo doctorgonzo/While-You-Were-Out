@@ -53,6 +53,75 @@ namespace WhileYouWereOut.Rules
             _toldBurglar.disarmed = disarmed;
         }
 
+        // Step 3.2: more than one burglar in the one house. Each has a referee of their own, and they all share the house.
+        readonly int _robber;
+        readonly float _joinedAt;
+        EntityState[] _seen;
+        readonly Dictionary<int, EntityState> _toldRivals = new Dictionary<int, EntityState>();
+
+        /// <summary>Somebody else comes into a house where a break-in's already going on.</summary>
+        public Referee(Referee lot, string tools, Vector3 at, float yaw)
+        {
+            (Job, _solids, _deck, _knowsTime) = (lot.Job, lot._solids, lot._deck, lot._knowsTime);
+            _robber = Job.Join(at, yaw);
+            Use();
+            Toolbelt.Read(tools, Job.Tools);
+            _joinedAt = Job.Time;
+            _reachedAt = Enumerable.Repeat(-1f, Job.House.Loot.Count).ToArray();
+            _byWallAt = Enumerable.Repeat(-1f, Job.Walls.Count).ToArray();
+            _byDoorAt = Enumerable.Repeat(-1f, Job.Doors.Count).ToArray();
+            _byApplianceAt = Enumerable.Repeat(-1f, Job.Appliances.Count).ToArray();
+            _airFrom = at.Y;
+            _toldBurglar.disarmed = Job.Disarmed;
+            _seen = (EntityState[])Job.States.Clone();
+        }
+
+        /// <summary>Their place in the house's Robbers.</summary>
+        public int Robber => _robber;
+
+        /// <summary>Makes everything the house says mean this referee's burglar.</summary>
+        public void Use() => Job.Acting = _robber;
+
+        /// <summary>How long they've been in there, by their own game's clock.</summary>
+        public float Elapsed => Job.Robbers.Count == 1 ? Job.Time : Job.Robbers[_robber].Time - _joinedAt;
+
+        /// <summary>They've gone, one way or another. Nobody else needs to see them any more.</summary>
+        public void Leave() => Job.Leave(_robber);
+
+        /// <summary>How everything in the house stands right now, for a game that's just come in, in the form Leftovers reads.</summary>
+        public string AsItIs()
+        {
+            var told = new StringBuilder();
+            foreach (var (kind, index, id) in Job.Everything())
+                if (Shows(kind, index)) told.Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+            return told.ToString();
+        }
+
+        bool Shows(EntityKind kind, int index) => kind != EntityKind.Robber && kind != EntityKind.Other && kind != EntityKind.Dog && !IsSecret(kind, index);
+
+        /// <summary>What everybody else did since this burglar's game last heard, and where they all are now.</summary>
+        void TellRivals(StringBuilder reply, bool changes)
+        {
+            if (_seen == null) _seen = (EntityState[])Job.States.Clone();
+            for (int id = 0; changes && id < Job.States.Length; id++)
+            {
+                var info = Job.Entities[id];
+                if (!Same(_seen[id], Job.States[id]) && Shows(info.Kind, info.Index))
+                    reply.Append("their ").Append((int)info.Kind).Append(' ').Append(info.Index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
+            }
+            int slot = 0;
+            for (int r = 0; r < Job.Robbers.Count; r++)
+            {
+                if (r == _robber) continue;
+                slot++;
+                if (slot >= BreakIn.MostRobbers) break;
+                var now = Job.States[Job.Robbers[r].Id];
+                if (_toldRivals.TryGetValue(slot, out var was) && Same(was, now)) continue;
+                _toldRivals[slot] = now;
+                reply.Append("rival ").Append(slot).Append(' ').Append(StateText.Write(now)).Append('\n');
+            }
+        }
+
         /// <summary>The house as the burglar's game should get it: everything but what's in the safes.</summary>
         public string HouseForBurglar()
         {
@@ -66,7 +135,14 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public string Hear(string report, float secondsLeft)
         {
+            Use();
             var reply = new StringBuilder();
+            bool others = Job.Robbers.Count > 1;
+            if (others)
+            {
+                TellRivals(reply, true);
+                _seen = (EntityState[])Job.States.Clone();
+            }
             foreach (var line in report.Split('\n'))
             {
                 if (line.Length == 0 || Job.Over) continue;
@@ -89,7 +165,7 @@ namespace WhileYouWereOut.Rules
                 reply.Append("sawn ").Append(string.Join(" ", Enumerable.Range(0, Job.Walls.Count).Where(i => Job.StateOf(EntityKind.Wall, i) == 1))).Append('\n');
                 reply.Append("tools ").Append(Toolbelt.Write(Job.Tools)).Append('\n');
                 reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
-                reply.Append("back ").Append(StateText.Write(Job.States[0])).Append('\n');
+                reply.Append("back ").Append(StateText.Write(Job.States[Job.Me.Id])).Append('\n');
                 break;
             }
             TellBurglar(reply);
@@ -99,8 +175,15 @@ namespace WhileYouWereOut.Rules
                 _told = alarm;
                 reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}\n"));
             }
+            if (Job.Robbers.Count > 1)
+            {
+                // What this burglar did, their game knows. Just where everybody else is now.
+                TellRivals(reply, false);
+                _seen = (EntityState[])Job.States.Clone();
+            }
             if (Job.Over)
             {
+                if (Job.Rivals.Any()) return reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n').ToString(); // the tapes keep running for whoever's still in there
                 _deck.Finish();
                 foreach (int safe in Job.LockedSafes) Reveal(Job.House.Loot[safe], reply);
                 reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n');
@@ -111,8 +194,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The burglar left without driving off, or their game went quiet. Nothing they had goes with them.</summary>
         public void Abandon()
         {
+            Use();
             Job.Abandon();
-            _deck.Finish();
+            if (!Job.Rivals.Any()) _deck.Finish();
         }
 
         bool Hear(string[] words, ref float secondsLeft, StringBuilder reply)
@@ -149,7 +233,7 @@ namespace WhileYouWereOut.Rules
                 case "steak":
                     var plate = new Vector3(Number(1), Number(2), Number(3));
                     string treat = words.Length > 4 ? SnackAt(Whole(4)) : Toolbelt.Steak; // chips or a hot dog, after a fourth number
-                    return treat != null && Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[0].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate, treat);
+                    return treat != null && Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[Job.Me.Id].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate, treat);
                 case "eat": return SnackAt(index) is { } snack && Job.TryEat(snack);
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
@@ -174,7 +258,7 @@ namespace WhileYouWereOut.Rules
                     return true;
                 case "drop":
                     var landing = new Vector3(Number(1), Number(2), Number(3));
-                    var here = Job.States[0].Position;
+                    var here = Job.States[Job.Me.Id].Position;
                     return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 &&
                         !_solids.Hides(here + Vector3.UnitY, new Vector3(landing.X, here.Y + 1, landing.Z), true, true) && Job.TryDrop(landing, Number(4));
                 case "shove": return Job.TryShove();
@@ -197,7 +281,7 @@ namespace WhileYouWereOut.Rules
 
         bool Move(float dt, Vector3 to, float yaw, float pitch, RobberFlags flags)
         {
-            var from = Job.States[0].Position;
+            var from = Job.States[Job.Me.Id].Position;
             if (_climbing >= 0 && Job.Time > _climbEnds) _climbing = -1;
 
             // Running speed, with a little saved up for bumps in the connection.
@@ -298,7 +382,7 @@ namespace WhileYouWereOut.Rules
             foreach (float eye in new[] { BreakIn.EyeHeight, 0.95f })
                 foreach (var point in points)
                 {
-                    var from = Job.States[0].Position + Vector3.UnitY * eye;
+                    var from = Job.States[Job.Me.Id].Position + Vector3.UnitY * eye;
                     var way = point - from;
                     float far = way.Length();
                     if (far < 0.4f || !_solids.Hides(from, point - way / far * 0.3f, true, glass)) return true;

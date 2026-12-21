@@ -1324,6 +1324,11 @@ namespace WhileYouWereOut.Play
                 _pitch = Mathf.Clamp(_pitch - turn.y, 25, 89);
             }
             float wheel = mouse != null ? mouse.scroll.y.ReadValue() : 0;
+            if (wheel != 0 && new Rect(Margin, Shelf.y + 40, TabSide, Shelf.height - 40).Contains(Gui.Pointer))
+            {
+                _tabScroll -= Math.Sign(wheel); // the tabs down the side (Issue 41)
+                wheel = 0;
+            }
             if (wheel != 0 && Shelf.Contains(Gui.Pointer))
             {
                 _scroll -= Math.Sign(wheel);
@@ -1382,7 +1387,7 @@ namespace WhileYouWereOut.Play
         enum Kind { Plain, Tile, Tab, Main, Arrow, Swatch }
 
         readonly List<Rect> _panels = new List<Rect>();
-        int _scroll, _photographed = -1;
+        int _scroll, _tabScroll, _photographed = -1;
         bool _menu; // the houses you can start from are showing
         Rect _menuArea, _housesButton;
 
@@ -1498,12 +1503,24 @@ namespace WhileYouWereOut.Play
             var shelf = Shelf;
             _panels.Add(shelf);
             var tabs = Tabs;
-            for (int i = 0; i < tabs.Count; i++)
+            // More groups than fit scroll, with arrows at either end when there's more that way. (Issue 41)
+            float tab = TabSide, top = shelf.y + 40;
+            int fit = Mathf.Max(1, (int)((shelf.height - 48) / (tab + 2)));
+            if (tabs.Count > fit)
+            {
+                fit = Mathf.Max(1, (int)((shelf.height - 48 - 2 * 24) / (tab + 2)));
+                _tabScroll = Mathf.Clamp(_tabScroll, 0, tabs.Count - fit);
+                Add(new Rect(Margin, top, tab, 22), "More tabs above", () => _tabScroll--, Kind.Arrow, faded: _tabScroll == 0, keeps: true, arrow: 1);
+                Add(new Rect(Margin, top + 24 + fit * (tab + 2), tab, 22), "More tabs below", () => _tabScroll++, Kind.Arrow, faded: _tabScroll >= tabs.Count - fit, keeps: true, arrow: -1);
+                top += 24;
+            }
+            else _tabScroll = 0;
+            for (int i = _tabScroll; i < tabs.Count && i < _tabScroll + fit; i++)
             {
                 int group = tabs[i];
                 _buttons.Add(new Button
                 {
-                    Area = new Rect(Margin, shelf.y + 40 + i * (TabSide + 2), TabSide, TabSide), Label = _groups[group].name, Kind = Kind.Tab, On = group == _group, Model = GroupModel(group),
+                    Area = new Rect(Margin, top + (i - _tabScroll) * (tab + 2), tab, tab), Label = _groups[group].name, Kind = Kind.Tab, On = group == _group, Model = GroupModel(group),
                     Icon = GroupIcon(_groups[group].name),
                     Press = () =>
                     {

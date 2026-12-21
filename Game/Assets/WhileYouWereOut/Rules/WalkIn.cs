@@ -28,18 +28,18 @@ namespace WhileYouWereOut.Rules
         public int OtherId { get; private set; }
         public EntityState Other => States[OtherId];
         RobberFlags OtherFlags => (RobberFlags)States[OtherId].State;
-        RobberFlags MyFlags => (RobberFlags)States[0].State;
+        RobberFlags MyFlags => (RobberFlags)States[Me.Id].State;
         public bool OtherIn => (OtherFlags & RobberFlags.Absent) == 0;
         public bool IsOtherDown => (OtherFlags & RobberFlags.Down) != 0;
 
-        /// <summary>This is the owner's game while a burglar's in, so States[0] is the owner and nothing here sets anything off.</summary>
+        /// <summary>This is the owner's game while a burglar's in, so States[Me.Id] is the owner and nothing here sets anything off.</summary>
         public bool Visiting;
 
         /// <summary>Somebody's just been through here, and this isn't quite the house that's been saved. It's only to look at.</summary>
         public bool HandsOff;
 
         /// <summary>The owner has had a good look at the burglar, or walked into them. There's no hiding after that.</summary>
-        public bool Spotted;
+        public bool Spotted { get => Me.Spotted; set => Me.Spotted = value; }
 
         /// <summary>The owner's got hold of the burglar.</summary>
         public bool Grabbed => _grabbedAt >= 0;
@@ -130,9 +130,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The owner gets hold of the burglar, and everything the burglar's carrying ends up on the floor.</summary>
         public bool OtherGrabs()
         {
-            if (Over || !OtherIn || IsOtherDown || Grabbed || Undercover || !Spotted || !AreClose(GrabReach + 0.4f)) return false;
+            if (Over || !OtherIn || IsOtherDown || Grabbed || Undercover || !Spotted || !AreClose(GrabReach + 0.4f) || Crowd > 1) return false;
             _grabbedAt = Time;
-            var (feet, yaw) = (States[0].Position, States[0].Yaw);
+            var (feet, yaw) = (States[Me.Id].Position, States[Me.Id].Yaw);
             if (Held >= 0) Spill(Held, HouseLayout.Facing(yaw) * 0.8f, feet);
             Held = -1;
             int n = 0;
@@ -154,11 +154,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>From 0 to 1, how close a burglar who's been grabbed is to breaking loose.</summary>
         public float Struggle => Grabbed ? Math.Clamp((Time - _grabbedAt) / Math.Max(HoldLeast, _shovedAt + ShoveRest - _grabbedAt), 0, 1) : 0;
 
+        /// <summary>How many burglars are in there. More than one, and the owner's not taking them on. (Step 3.3)</summary>
+        public int Crowd => Robbers.Count(r => !r.Left && r.Outcome == Outcome.InProgress);
+
         public bool TryShove()
         {
             if (!CanShove) return false;
             (_shovedAt, _grabbedAt) = (Time, -1);
             _otherDownUntil = Time + DownSeconds;
+            Me.CopThreat += ShoveThreat; // fighting back, which the police care about most (Step 3.3)
             States[OtherId].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             BlowCover();
             Spotted = true; // it's a hard thing to miss
@@ -170,7 +174,7 @@ namespace WhileYouWereOut.Rules
         // Who can see and hear whom
 
         /// <summary>Crouched in the dark with both hands free. The owner can't see them at all.</summary>
-        public bool IsHidden => !Spotted && !(HasClerk && HasLight) && (MyFlags & RobberFlags.Crouched) != 0 && (MyFlags & (RobberFlags.Light | RobberFlags.Dead)) == 0 && !HasBothHandsFull && IsInShadow(States[0].Position);
+        public bool IsHidden => !Spotted && !(HasClerk && HasLight) && (MyFlags & RobberFlags.Crouched) != 0 && (MyFlags & (RobberFlags.Light | RobberFlags.Dead)) == 0 && !HasBothHandsFull && IsInShadow(States[Me.Id].Position);
 
         bool HasLight => Powered && !Enumerable.Range(0, House.Gears.Count).Any(i => House.Gears[i].Kind == GearKind.Blackout && StateOf(EntityKind.Gear, i) == 1);
 
@@ -221,15 +225,15 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Whether the owner could see the burglar from where they are, if they looked the right way.</summary>
-        public bool OwnerCanSee => OtherIn && !IsHidden && HasClearView(Other, States[0]);
+        public bool OwnerCanSee => OtherIn && !IsHidden && HasClearView(Other, States[Me.Id]);
 
-        public bool BurglarCanSee => OtherIn && HasClearView(States[0], Other);
+        public bool BurglarCanSee => OtherIn && HasClearView(States[Me.Id], Other);
 
         /// <summary>Does the owner's noticing. True if they can see the burglar now.</summary>
         public bool Look()
         {
             if (!OwnerCanSee) return false;
-            var way = States[0].Position + Vector3.UnitY - Other.Position - Vector3.UnitY * OtherEye;
+            var way = States[Me.Id].Position + Vector3.UnitY - Other.Position - Vector3.UnitY * OtherEye;
             if (!IsOtherDown && Vector3.Dot(Vector3.Normalize(way), Facing(Other)) > 0.6f) Spotted = true;
             return true;
         }
@@ -242,7 +246,7 @@ namespace WhileYouWereOut.Rules
         {
             get
             {
-                var off = States[0].Position - Other.Position;
+                var off = States[Me.Id].Position - Other.Position;
                 return new Vector3(off.X, off.Y * 1.6f, off.Z).Length(); // floors muffle it
             }
         }
@@ -252,8 +256,8 @@ namespace WhileYouWereOut.Rules
 
         bool AreClose(float reach)
         {
-            var off = States[0].Position - Other.Position;
-            return Flat(off).Length() < reach && Math.Abs(off.Y) < 1.2f && !Solid.Hides(States[0].Position + Vector3.UnitY, Other.Position + Vector3.UnitY, true, true);
+            var off = States[Me.Id].Position - Other.Position;
+            return Flat(off).Length() < reach && Math.Abs(off.Y) < 1.2f && !Solid.Hides(States[Me.Id].Position + Vector3.UnitY, Other.Position + Vector3.UnitY, true, true);
         }
 
         /// <summary>Walking into somebody in the dark is one way to find them.</summary>

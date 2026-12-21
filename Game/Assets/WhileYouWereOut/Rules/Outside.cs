@@ -121,6 +121,7 @@ namespace WhileYouWereOut.Rules
             shown.FlatRoof = house.FlatRoof;
             shown.Business = house.Business;
             shown.FrontOpen = house.FrontOpen;
+            house.Paint.CopyTo(shown.Paint, 0); // the paint job shows from the street
 
             foreach (var f in house.Furniture)
             {

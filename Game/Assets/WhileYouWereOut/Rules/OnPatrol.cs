@@ -64,7 +64,7 @@ namespace WhileYouWereOut.Rules
                 {
                     // They stand there and let the dog do the running.
                     _late[officer.Id] = LateBy(officer.Id) + dt;
-                    float toward = HouseLayout.YawOf(States[0].Position - FromStreet(officer.X, 0, officer.Z));
+                    float toward = HouseLayout.YawOf(States[Me.Id].Position - FromStreet(officer.X, 0, officer.Z));
                     (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (YawToStreet(toward), 0, true, "flashlight_aim");
                 }
                 _officers.Add(officer);
@@ -88,7 +88,7 @@ namespace WhileYouWereOut.Rules
         {
             if (Outcome == Outcome.Busted && CauseOfDeath == CaughtByDog) CaughtBy ??= LetGoBy;
             if (Outcome != Outcome.Busted || CauseOfDeath != CaughtInTheAct || CaughtBy != null || _officers.Count == 0) return;
-            CaughtBy = _officers.OrderBy(o => Flat(FromStreet(o.X, 0, o.Z) - States[0].Position).Length()).First();
+            CaughtBy = _officers.OrderBy(o => Flat(FromStreet(o.X, 0, o.Z) - States[Me.Id].Position).Length()).First();
         }
 
         /// <summary>Anybody on the sidewalk would know what they were looking at.</summary>
@@ -96,7 +96,7 @@ namespace WhileYouWereOut.Rules
         {
             get
             {
-                var feet = States[0].Position;
+                var feet = States[Me.Id].Position;
                 if (HasBothHandsFull || (MyFlags & RobberFlags.Swinging) != 0) return true;
                 if ((MyFlags & RobberFlags.Airborne) != 0 && (MyFlags & RobberFlags.Crouched) != 0) return true; // halfway in a window
                 if (Undercover && House.IsInside(feet)) return false; // somebody let them in
@@ -109,7 +109,7 @@ namespace WhileYouWereOut.Rules
         bool Sees(Officer officer)
         {
             var eye = FromStreet(officer.X, officer.Kind == PatrolKind.OnFoot ? EyeHeight : 1.25f, officer.Z);
-            var feet = States[0].Position;
+            var feet = States[Me.Id].Position;
             var way = Flat(feet - eye);
             float far = way.Length(), ahead = far < 0.5f ? 1 : Vector3.Dot(way / far, HouseLayout.Facing(YawFromStreet(officer.Yaw)));
             if (ahead < 0.25f) return false;
@@ -148,7 +148,7 @@ namespace WhileYouWereOut.Rules
         {
             foreach (var officer in _officers)
             {
-                var way = States[0].Position - FromStreet(officer.X, 0, officer.Z);
+                var way = States[Me.Id].Position - FromStreet(officer.X, 0, officer.Z);
                 if (Flat(way).Length() > Math.Min(loud * 1.5f, 32) * (1 - 0.5f * Rain)) continue;
                 _listens[officer.Id] = (Time + ListensFor, YawToStreet(HouseLayout.YawOf(way)));
             }

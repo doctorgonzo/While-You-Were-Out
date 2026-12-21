@@ -396,12 +396,11 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>
-    /// The houses this account can't rob for now. Ours open again after a while, whether they were stolen from or died in.
-    /// Somebody's own house, if they died in it, is closed until tomorrow.
+    /// The houses this account can't rob for now, because they died in there: ours for a while, somebody's own house until tomorrow.
+    /// Cleaning a place out doesn't close it any more. It's empty till it's restocked, for everybody. (Issue 34)
     /// </summary>
     public List<Shut> ClosedTo(long robber) => database.Run("""
         SELECT lot, 1, at, 1 FROM locked_out WHERE account = $account AND at > $since AND lot NOT IN (SELECT lot FROM houses)
-        UNION ALL SELECT lot, 0, at, 1 FROM cleaned_out WHERE account = $account AND at > $since AND lot NOT IN (SELECT lot FROM houses)
         UNION ALL SELECT lot, 1, at, 0 FROM locked_out WHERE account = $account AND day = $day AND lot IN (SELECT lot FROM houses)
         ORDER BY 3 DESC
         """, c =>

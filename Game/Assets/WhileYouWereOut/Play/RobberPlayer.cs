@@ -572,7 +572,7 @@ namespace WhileYouWereOut.Play
             // Whoever's behind the counter of a shop that's open will sell you what it sells. (Issues 27 and 28)
             if (_breakIn.Shopping && use == null && Prompt == null && _breakIn.HasClerk && !_breakIn.IsOtherDown && Toolbelt.SoldAt(_breakIn.House.Business).Any())
             {
-                var across = _breakIn.Other.Position - _breakIn.States[0].Position;
+                var across = _breakIn.Other.Position - _breakIn.States[_breakIn.Me.Id].Position;
                 if (new Vector2(across.X, across.Z).magnitude < 3)
                 {
                     Prompt = "Buy";

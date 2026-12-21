@@ -242,7 +242,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static Row Of(Act act) => Rows[(int)act];
+        static Row Of(Act act) => Rows.First(r => r.Act == act); // by name, not position: the rows aren't in the enum's order (Issue 40)
 
         /// <summary>Changes a key and keeps it. The usual ones aren't written down, so they follow us if we change them.</summary>
         public static void Change(Row row, Press first, Press second, GamepadButton? pad)

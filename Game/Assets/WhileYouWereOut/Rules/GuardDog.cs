@@ -45,7 +45,7 @@ namespace WhileYouWereOut.Rules
         public bool DogIsAngry => DogThinks is DogMind.Warn or DogMind.Chase or DogMind.Bite or DogMind.Edge;
 
         /// <summary>How many times it's bitten them.</summary>
-        public int TimesBitten { get; private set; }
+        public int TimesBitten { get => Me.TimesBitten; private set => Me.TimesBitten = value; }
 
         /// <summary>This is the game that decides what it notices. Anyone else hears it from a server.</summary>
         bool DogIsOurs => PoliceTake != null;
@@ -126,7 +126,7 @@ namespace WhileYouWereOut.Rules
             if (Time < _dogLooksAt && _dogLooksAt < Time + 1) return;
             _dogLooksAt = Time + 0.1f;
             var dog = States[DogId];
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             bool asleep = DogIs == DogMode.Asleep, low = (MyFlags & RobberFlags.Crouched) != 0 || Fed(Buff.Quiet);
             var way = me - dog.Position;
             float far = new Vector3(way.X, way.Y * 1.6f, way.Z).Length(), flat = Flat(way).Length();
@@ -149,7 +149,7 @@ namespace WhileYouWereOut.Rules
 
             bool calm = Proving;
             if (!calm) UseSenses(speed, dt);
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
 
             // A steak's a steak, whatever else is going on.
             if (!calm && DogIsOurs && SteakIsThere && Time >= _smellsAt && DogThinks is not (DogMind.Steak or DogMind.Eat or DogMind.Drugged or DogMind.Bite))
@@ -326,21 +326,21 @@ namespace WhileYouWereOut.Rules
         {
             Write("The dog bit somebody");
             TakeBite();
-            SpillEverything(States[0].Position);
+            SpillEverything(States[Me.Id].Position);
         }
 
         void TakeBite()
         {
             (_downUntil, _biteAgain, _everBit) = (Time + DownFor, Time + BiteRest, true);
             TimesBitten++;
-            States[0].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+            States[Me.Id].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
             Think(DogMind.Bite);
         }
 
         /// <summary>Everything they've got on them ends up on the floor around them.</summary>
         void SpillEverything(Vector3 feet)
         {
-            float yaw = States[0].Yaw;
+            float yaw = States[Me.Id].Yaw;
             if (Held >= 0) Spill(Held, HouseLayout.Facing(yaw) * 0.8f, feet);
             Held = -1;
             int n = 0;
@@ -361,7 +361,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Throws it, and it lands here.</summary>
         public bool TryThrowSteak(Vector3 landing, string treat = Toolbelt.Steak)
         {
-            if (!CanThrowTreat(treat) || (landing - States[0].Position).Length() > ThrowReach + 2 || !UseUp(treat)) return false;
+            if (!CanThrowTreat(treat) || (landing - States[Me.Id].Position).Length() > ThrowReach + 2 || !UseUp(treat)) return false;
             bool steak = treat == Toolbelt.Steak;
             States[TreatId] = new EntityState { Position = landing, State = steak ? SteakThere : treat == "food_chips_bag" ? ChipsThere : HotDogThere };
             _busyFor = steak ? 0 : Food.Effects[treat].DogBusy;
@@ -369,7 +369,7 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool CanPet => Living && HasDog && IsDogHere && (States[DogId].Position - States[0].Position).Length() < 2.2f;
+        public bool CanPet => Living && HasDog && IsDogHere && (States[DogId].Position - States[Me.Id].Position).Length() < 2.2f;
 
         public bool TryPet()
         {
@@ -417,7 +417,7 @@ namespace WhileYouWereOut.Rules
             (LetGoBy, _looseAt) = (officer, Time);
             _looseLegs = new DogLegs(this, new DogMap(this, Solid, true));
             var at = FromStreet(officer.X, -0.03f, officer.Z);
-            LooseDog = new EntityState { Position = at, Yaw = HouseLayout.YawOf(States[0].Position - at), State = (int)DogMode.Barking };
+            LooseDog = new EntityState { Position = at, Yaw = HouseLayout.YawOf(States[Me.Id].Position - at), State = (int)DogMode.Barking };
         }
 
         void CopSetsDogOn(Officer officer)
@@ -430,7 +430,7 @@ namespace WhileYouWereOut.Rules
         void RunLooseDog(float dt)
         {
             if (LetGoBy == null || LooseDogSleeps) return;
-            var me = States[0].Position;
+            var me = States[Me.Id].Position;
             if (_ateAt >= 0 && _busyFor > 0 && Time > _ateAt + EatsFor + _busyFor)
             {
                 // Chips or a hot dog: it's done, and it's after them again.

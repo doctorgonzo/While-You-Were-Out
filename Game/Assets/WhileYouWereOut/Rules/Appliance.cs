@@ -254,6 +254,6 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>A shower running beside either of them will do, and so will rain.</summary>
-        float Heard(float loud) => loud <= 0 ? 0 : loud * (1 - Math.Max(CoverAt(States[0].Position), CoverAt(Other.Position)));
+        float Heard(float loud) => loud <= 0 ? 0 : loud * (1 - Math.Max(CoverAt(States[Me.Id].Position), CoverAt(Other.Position)));
     }
 }

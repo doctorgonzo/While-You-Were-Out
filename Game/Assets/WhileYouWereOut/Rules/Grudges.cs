@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Rules
         public static Noticed Look(BreakIn job, IReadOnlyList<Tape> tapes)
         {
             var found = new Noticed { OnTape = tapes.Any(t => t.Frames.Any(f => f.SawRobber)), InPerson = job.Spotted };
-            var flags = found.InPerson ? (RobberFlags)job.States[0].State : RobberFlags.None;
+            var flags = found.InPerson ? (RobberFlags)job.States[job.Me.Id].State : RobberFlags.None;
             float first = float.MaxValue;
             foreach (var frame in tapes.SelectMany(t => t.Frames))
                 foreach (var sight in frame.Seen)

@@ -74,10 +74,10 @@ namespace WhileYouWereOut.Rules
         public const float DoubtIn = 15, PrivateDoubtIn = 6, ForgetIn = 30, JobReach = 2.5f;
 
         /// <summary>How close the owner is to not believing it, from 0 to 1.</summary>
-        public float Doubt { get; private set; }
+        public float Doubt { get => Me.Doubt; private set => Me.Doubt = value; }
 
         /// <summary>What the work order says they're here for.</summary>
-        public string WorkOrder { get; private set; }
+        public string WorkOrder { get => Me.WorkOrder; private set => Me.WorkOrder = value; }
 
         /// <summary>Holding up the clipboard, looking busy.</summary>
         public bool Checking => Undercover && Held < 0 && (MyFlags & RobberFlags.Checking) != 0;
@@ -86,29 +86,30 @@ namespace WhileYouWereOut.Rules
         public bool AtTheJob => IsNear(_jobSpots);
 
         /// <summary>The owner's watching them somewhere they've no business being, and it's adding up.</summary>
-        public bool Doubting { get; private set; }
+        public bool Doubting { get => Me.Doubting; private set => Me.Doubting = value; }
 
         List<Vector3> _jobSpots = new List<Vector3>(), _privateSpots = new List<Vector3>();
 
         bool IsNear(List<Vector3> spots)
         {
-            var at = States[0].Position;
+            var at = States[Me.Id].Position;
             foreach (var spot in spots)
                 if (Flat(spot - at).Length() < JobReach && Math.Abs(spot.Y - at.Y) < HouseLayout.StoryHeight * 0.6f) return true;
             return false;
         }
 
         /// <summary>Who they said they were from, or null if they just broke in.</summary>
-        public string Company { get; private set; }
+        public string Company { get => Me.Company; private set => Me.Company = value; }
 
         /// <summary>The owner still believes it.</summary>
-        public bool Undercover { get; private set; }
+        public bool Undercover { get => Me.Undercover; private set => Me.Undercover = value; }
 
         /// <summary>They said they were from somewhere, and the owner knows better by now.</summary>
         public bool WasMade => Company != null && !Undercover;
 
-        float _crimeAt = -99, _watchedFor;
-        int _pocketed;
+        float _crimeAt { get => Me.CrimeAt; set => Me.CrimeAt = value; }
+        float _watchedFor { get => Me.WatchedFor; set => Me.WatchedFor = value; }
+        int _pocketed { get => Me.Pocketed; set => Me.Pocketed = value; }
 
         /// <summary>Before it starts. Nobody leaves the alarm on when they're expecting somebody.</summary>
         public void GoUndercover(string company)
@@ -145,7 +146,7 @@ namespace WhileYouWereOut.Rules
             get
             {
                 if (!OtherIn || IsOtherDown || !OwnerCanSee) return false;
-                var way = States[0].Position + Vector3.UnitY - Other.Position - Vector3.UnitY * OtherEye;
+                var way = States[Me.Id].Position + Vector3.UnitY - Other.Position - Vector3.UnitY * OtherEye;
                 return Vector3.Dot(Vector3.Normalize(way), Facing(Other)) > 0.5f;
             }
         }

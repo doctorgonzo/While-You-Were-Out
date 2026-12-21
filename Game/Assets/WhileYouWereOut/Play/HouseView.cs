@@ -1538,6 +1538,7 @@ namespace WhileYouWereOut.Play
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
             if (info.Kind == EntityKind.Other || info.Kind == EntityKind.Appliance || info.Kind == EntityKind.Dog || info.Kind == EntityKind.Treat) return item; // not until there's somebody to show
+            if (info.Kind == EntityKind.Robber && info.Index > 0) return item; // another burglar, once one comes in (Issue 34)
             if (info.Kind != EntityKind.Robber) root.AddComponent<Usable>().Entity = id;
 
             switch (info.Kind)
@@ -2228,6 +2229,20 @@ namespace WhileYouWereOut.Play
             _now[id] = state;
             switch (item.Info.Kind)
             {
+                case EntityKind.Robber when item.Info.Index > 0:
+                    // Another burglar in here with you. (Issue 34)
+                    bool in_ = (state.State & (int)RobberFlags.Absent) == 0;
+                    var rival = item.Body.GetComponent<RobberBody>();
+                    if (in_ && !rival)
+                    {
+                        rival = item.Body.gameObject.AddComponent<RobberBody>();
+                        rival.InHouse = PeopleAreLocal;
+                        rival.Build(_burglarSkin);
+                    }
+                    if (!rival) break;
+                    if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
+                    if (in_) rival.Show(state, TapeDeck.Interval);
+                    break;
                 case EntityKind.Robber:
                     Robber.Show(state);
                     break;

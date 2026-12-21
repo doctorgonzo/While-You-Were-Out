@@ -264,7 +264,9 @@ public sealed class RulesTests
         Assert.That(Appliance.Of("stereo_system").IsRadio && Appliance.Of("stereo_system").Electric, Is.True);
         // On a tape from before, the boombox was only loot. Everything up to the dog's treat has the number it had then.
         int radios = job.Entities.Count(e => e.Kind == EntityKind.Appliance && job.KindOf(e.Index).IsRadio);
-        Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - 1), "the radios come after everything that was on the old tapes");
+        int rivals = BreakIn.MostRobbers - 1; // and then room for more burglars (issue 34)
+        Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - rivals - 1), "the radios come after everything that was on the old tapes");
+        Assert.That(job.Entities.Skip(job.Entities.Length - rivals).All(e => e.Kind == EntityKind.Robber), "and the other burglars after them");
         Assert.That(job.Id(EntityKind.Appliance, radio), Is.GreaterThan(job.TreatId));
     }
 
@@ -476,6 +478,118 @@ public sealed class RulesTests
         Assert.That(job.InSmoke, "it got as far as the middle of the room");
         Assert.That(job.InGas, Is.False);
         Assert.That(job.Over, Is.False, "nobody chokes on it");
+    }
+
+    // Issue 34, step 3.2: two burglars in the one house
+
+    static string Stand(Vector3 at, float seconds) =>
+        string.Concat(Enumerable.Repeat(FormattableString.Invariant($"move 0.1 {at.X} {at.Y} {at.Z} 90 0 0\n"), (int)Math.Round(seconds / 0.1f)));
+
+    [Test]
+    public void TwoBurglarsShareOneHouseAndTheFirstHandOnItGetsIt()
+    {
+        var house = OneRoom(dog: false);
+        var at = house.Start + new Vector3(1, 0, 0);
+        Catalog.Find("vcr").Place(house, at, 0);
+        house.Settle();
+        var first = new Referee(house, false, 2, "", 600);
+        int vcr = first.Job.House.Loot.FindIndex(l => l.Id == "vcr");
+        first.Hear(Stand(house.Start, 1), 2);
+
+        var second = new Referee(first, "", house.Start, 0);
+        Assert.That(second.Robber, Is.EqualTo(1));
+        Assert.That(first.Job.Robbers.Count(r => !r.Left), Is.EqualTo(2), "two of them in there");
+        Assert.That(second.AsItIs().Split('\n').Where(l => l.Length > 0).All(l => !l.StartsWith($"{(int)EntityKind.Robber} ")), "a game coming in hears about the house, not the people");
+
+        // Both of them go for it. The server heard from the first one first.
+        string mine = first.Hear(Stand(house.Start, 0.5f) + $"take {vcr}\n", 1);
+        Assert.That(first.Job.StateOf(EntityKind.Loot, vcr), Is.Not.EqualTo(LootState.Loose), "the first one got it");
+        Assert.That(mine, Does.Contain("rival 1 "), "and can see the other one");
+        int refusals = second.Refusals;
+        string theirs = second.Hear(Stand(house.Start, 0.5f) + $"take {vcr}\n", 1);
+        Assert.That(theirs, Does.Contain($"their {(int)EntityKind.Loot} {vcr} "), "the second one's told it's gone");
+        Assert.That(second.Refusals, Is.EqualTo(refusals + 1), "and their game's put right");
+        Assert.That(theirs, Does.Contain("rival 1 "), "and they can see the first one");
+
+        second.Use();
+        Assert.That(second.Job.Stolen, Is.Empty, "it's not theirs");
+        first.Use();
+        Assert.That(first.Job.Stolen.Select(l => l.Id), Does.Contain("vcr"), "it's the first one's");
+    }
+
+    [Test]
+    public void TheHouseMovesOnWithWhoeversFurthestAlongAndOneLeavingDoesntEndItForTheOther()
+    {
+        var house = OneRoom(dog: false);
+        var first = new Referee(house, false, 2, "", 600);
+        first.Hear(Stand(house.Start, 2), 3);
+        var second = new Referee(first, "", house.Start, 0);
+        Assert.That(first.Job.Time, Is.EqualTo(2).Within(0.01f));
+
+        second.Hear(Stand(house.Start, 1), 2);
+        Assert.That(first.Job.Time, Is.EqualTo(3).Within(0.01f), "they came in at the house's time, so they move it on");
+        Assert.That(second.Elapsed, Is.EqualTo(1).Within(0.01f));
+        first.Hear(Stand(house.Start, 0.5f), 1);
+        Assert.That(first.Job.Time, Is.EqualTo(3).Within(0.01f), "the first one's catching up");
+        first.Hear(Stand(house.Start, 1), 2);
+        Assert.That(first.Job.Time, Is.EqualTo(3.5f).Within(0.01f), "and now they're the ones moving it on");
+
+        second.Abandon();
+        second.Leave();
+        second.Use();
+        Assert.That(second.Job.Over, "the second one's out");
+        first.Use();
+        Assert.That(first.Job.Over, Is.False, "the first one's still in");
+        Assert.That(first.Hear(Stand(house.Start, 2), 3), Does.Contain("rival 1 ").And.Contain("-100"), "and sees them gone");
+        Assert.That(first.Job.Time, Is.EqualTo(5.5f).Within(0.01f), "the house keeps up with them again");
+    }
+
+    // Issue 34, step 3.3: threat tables, a crowd, and bodycams
+
+    [Test]
+    public void TheDogAndThePoliceGoAfterWhoeversLoudest()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        var quiet = job.House.Start + new Vector3(3, 0, 3);
+        var loud = job.House.Start + new Vector3(4, 0, 4);
+        int other = job.Join(loud, 0);
+        for (float t = 0; t < 20; t += 0.05f)
+        {
+            job.Acting = 0;
+            job.MoveRobber(quiet, 0, 0, RobberFlags.Crouched, 0.05f);
+            job.Acting = other;
+            // Running back and forth.
+            job.MoveRobber(loud + new Vector3(MathF.Sin(t * 3) * 0.3f, 0, 0), 0, 0, 0, 0.05f);
+        }
+        Assert.That(job.Robbers[other].CopThreat, Is.GreaterThan(job.Robbers[0].CopThreat + BreakIn.Sticky), "noise puts you up the list");
+        Assert.That(job.CopsAreAfter, Is.EqualTo(other), "so they're the one the police want");
+        Assert.That(job.DogIsAfter, Is.EqualTo(other), "and the dog");
+
+        job.Acting = 0;
+        Assert.That(job.Crowd, Is.EqualTo(2), "two of them, so the owner isn't taking them on");
+    }
+
+    [Test]
+    public void EveryCopFilmsWhileTheyreOnTheCallAndItPlaysBack()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        var deck = new TapeDeck(job);
+        job.HearAlarm(0, 3);
+        for (float t = 0; t < 2.5f; t += 0.05f) { job.MoveRobber(new Vector3(7, 0, 7), 0, 0, 0, 0.05f); deck.Watch(); }
+        Assert.That(deck.Tapes.Any(t => t.IsBodycam), Is.False, "nothing on before they're here");
+        for (float t = 0; t < 120 && !job.Over; t += 0.05f) { job.MoveRobber(new Vector3(7, 0, 7), 0, 0, 0, 0.05f); deck.Watch(); }
+        deck.Finish();
+        var cams = deck.Tapes.Where(t => t.IsBodycam).ToList();
+        Assert.That(cams.Count, Is.EqualTo(BreakIn.Responders), "one each");
+        Assert.That(cams.Any(t => t.Frames.Any(f => f.SawRobber)), "and they got the burglar on it");
+        Assert.That(cams.All(t => t.Frames.All(f => f.Eye != null)), "every frame knows where the officer was");
+
+        var back = Tape.Read(Tape.Write(deck.Tapes));
+        var cam = back.First(t => t.IsBodycam && t.Frames.Count > 2);
+        Assert.That(cam.Name, Is.EqualTo(Tape.BodycamName(cam.Cop)));
+        var start = cam.PoseAt(job.House, cam.Frames[0].Time).Position;
+        var end = cam.PoseAt(job.House, cam.Length).Position;
+        Assert.That((end - start).Length(), Is.GreaterThan(0.5f), "the picture moves with them");
     }
 
     // Issue 38: bluffs and decoys
