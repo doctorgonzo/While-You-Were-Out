@@ -217,7 +217,7 @@ namespace WhileYouWereOut.Rules
             house.Loot.RemoveAll(l => l.Inside == null && (l.OnWall ? !OnAWall(house, l.Position, l.Yaw) : !floors.Contains(Tile.At(l.Position)) || house.Trapdoors.Contains(Tile.At(l.Position))));
             var kept = new HashSet<Placed>(house.Loot.Cast<Placed>().Concat(house.Furniture));
             house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with what it was in
-            house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw));
+            house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw) && !InACorner(house, c.Mount, c.MountYaw));
             house.HasAlarmPanel &= OnAWall(house, house.AlarmPanel, house.AlarmPanelYaw);
             foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault && l.Inside == null)) Drop(house, loot);
             house.Settle();
@@ -320,6 +320,25 @@ namespace WhileYouWereOut.Rules
         }
 
         static bool OnAWall(HouseLayout house, Vector3 at, float yaw, EdgeKind kind = EdgeKind.Wall) => TryGetEdgeBehind(house, at, yaw, kind, out _);
+
+        /// <summary>How far out from each wall something in a corner sits.</summary>
+        public const float CornerOut = 0.1f;
+
+        /// <summary>
+        /// True if this is in a corner where two walls meet, facing out of it at 45 degrees. Only cameras go there: they see more
+        /// of the room from it.
+        /// </summary>
+        public static bool InACorner(HouseLayout house, Vector3 at, float yaw)
+        {
+            if (Math.Abs(Math.IEEERemainder(yaw - 45, 90)) > 0.5f) return false;
+            var facing = HouseLayout.Facing(yaw);
+            int sx = Math.Sign(facing.X), sz = Math.Sign(facing.Z);
+            float cx = at.X - sx * CornerOut, cz = at.Z - sz * CornerOut;
+            int x = (int)MathF.Round(cx), z = (int)MathF.Round(cz), y = HouseLayout.StoryOf(at.Y);
+            if (Math.Abs(cx - x) > 0.02f || Math.Abs(cz - z) > 0.02f) return false;
+            bool Wall(int ex, int ez, bool alongX) => house.Edges.Any(e => e.IsWall && e.X == ex && e.Z == ez && e.Y == y && e.AlongX == alongX);
+            return Wall(sx > 0 ? x : x - 1, z, true) && Wall(x, sz > 0 ? z : z - 1, false);
+        }
 
         /// <summary>The wall or window that something is hung on.</summary>
         public static bool TryGetEdgeBehind(HouseLayout house, Vector3 at, float yaw, EdgeKind kind, out Edge edge)

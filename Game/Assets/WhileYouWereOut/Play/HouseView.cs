@@ -1414,8 +1414,30 @@ namespace WhileYouWereOut.Play
                 // Models are colored from the palette image. Tint any that lost it.
                 var material = part.sharedMaterial;
                 if (!material || material.name == "palette" && !material.mainTexture) part.sharedMaterial = Look.Material(color);
+                else if (material.name.StartsWith("palette_glass") && Vehicles.Contains(model.name)) part.sharedMaterial = Windshield(material);
             }
             return upright == Quaternion.identity ? copy : parent.gameObject;
+        }
+
+        /// <summary>Anything with a windshield. Their glass shines with the sky instead of being plain see-through.</summary>
+        static readonly HashSet<string> Vehicles = new HashSet<string>
+        {
+            "van", "van_cab", "car_parked", "police_car", "police_wagon", "unmarked_car", "cable_van", "telecom_van",
+            "bucket_truck", "garbage_truck", "gas_truck", "oil_truck", "sewer_truck", "water_truck",
+        };
+        static Material _windshield;
+
+        /// <summary>
+        /// Vehicle glass: darker, and glossy enough to show the sky. It's the sky's reflection, not the street's, which costs
+        /// nothing: a real one would be a picture taken for every window of every van, every frame.
+        /// </summary>
+        static Material Windshield(Material glass)
+        {
+            if (_windshield) return _windshield;
+            _windshield = new Material(glass) { name = "windshield", color = new Color(0.45f, 0.52f, 0.6f, 0.6f) };
+            _windshield.SetFloat("_Smoothness", 0.96f);
+            _windshield.SetFloat("_Metallic", 0.25f);
+            return _windshield;
         }
 
         Transform EdgeRoot(Edge edge, string name)
@@ -1576,6 +1598,11 @@ namespace WhileYouWereOut.Play
                 {
                     if (!AddProp(f.Model, root, Layers.Solid)) BuildShelf(root, f.Box.ToUnity());
                     root.gameObject.AddComponent<Usable>().Entity = Usable.Shelf;
+                    continue;
+                }
+                if (f.Id == Catalog.Mirror)
+                {
+                    MirrorGlass.Hang(root, f.Box.ToUnity());
                     continue;
                 }
                 if (kind.Flat || kind.OnWall)

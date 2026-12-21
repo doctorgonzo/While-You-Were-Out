@@ -676,6 +676,49 @@ public sealed class RulesTests
         Assert.That(job.Crowd, Is.EqualTo(2), "two of them, so the owner isn't taking them on");
     }
 
+    /// <summary>A narrow camera on the east wall aimed at the west wall, and a burglar off to its side, out of its frame.</summary>
+    static bool FilmedBeside(bool mirror)
+    {
+        var house = OneRoom(dog: false);
+        if (mirror) Catalog.Find(Catalog.Mirror).Place(house, new Vector3(3.1f, 1.5f, 7.4f), 90);
+        house.Cameras.Add(CameraDef.Indoor("Hall", 30, new Vector3(10.9f, 2.45f, 7), 270, new Vector3(3.1f, 1.5f, 7.4f)));
+        var job = new BreakIn(house) { StartHour = 2, PoliceTake = 300 };
+        var deck = new TapeDeck(job);
+        for (float t = 0; t < 1; t += 0.05f) { job.MoveRobber(new Vector3(9.5f, 0, 7.8f), 0, 0, 0, 0.05f); deck.Watch(); }
+        deck.Finish();
+        return deck.Tapes.Single(t => t.Name == "Hall").Frames.Any(f => f.SawRobber);
+    }
+
+    [Test]
+    public void AMirrorLetsACameraSeeWhatsBesideIt()
+    {
+        Assert.That(FilmedBeside(mirror: false), Is.False, "out of its frame");
+        Assert.That(FilmedBeside(mirror: true), "but there in the mirror it's pointed at");
+    }
+
+    [Test]
+    public void AMirrorOnlyShowsWhatsInFrontOfIt()
+    {
+        var mirror = new FurnitureDef { Id = Catalog.Mirror, Position = new Vector3(3.1f, 1.5f, 7), Yaw = 90, Box = Catalog.Find(Catalog.Mirror).Box };
+        var eye = new Vector3(8, 1.5f, 7);
+        Assert.That(Mirror.Shows(mirror, eye, new Vector3(6, 1.5f, 7), out _, out var seen), "straight back at you");
+        Assert.That(seen.X, Is.LessThan(3.1f), "and it looks like it's behind the glass");
+        Assert.That(Mirror.Shows(mirror, eye, new Vector3(1, 1.5f, 7), out _, out _), Is.False, "nothing behind the wall");
+        Assert.That(Mirror.Shows(mirror, eye, new Vector3(8, 1.5f, 3), out _, out _), Is.False, "nor off to the side of the glass");
+    }
+
+    [Test]
+    public void CamerasGoInCornersButNothingElseDoes()
+    {
+        var house = OneRoom(dog: false);
+        house.Cameras.Add(CameraDef.Indoor("Corner", 75, new Vector3(3.1f, 2.45f, 10.9f), 135, new Vector3(7, 1, 7)));
+        house.Cameras.Add(CameraDef.Indoor("Middle", 75, new Vector3(6.1f, 2.45f, 7.1f), 135, new Vector3(7, 1, 7)));
+        Assert.That(HouseRules.InACorner(house, new Vector3(3.1f, 2.45f, 10.9f), 135), "the north-west corner, facing into the room");
+        Assert.That(HouseRules.InACorner(house, new Vector3(3.1f, 2.45f, 10.9f), 45), Is.False, "not facing the walls");
+        HouseRules.Tidy(house);
+        Assert.That(house.Cameras.Where(c => c.Smashable).Select(c => c.Name), Is.EqualTo(new[] { "Corner" }), "a corner keeps its camera; the middle of the room doesn't");
+    }
+
     [Test]
     public void EveryCopFilmsWhileTheyreOnTheCallAndItPlaysBack()
     {

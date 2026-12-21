@@ -226,16 +226,30 @@ namespace WhileYouWereOut.Rules
         bool Sees(int camera, Vector3 point)
         {
             var def = _def;
+            var off = point - def.Position;
+            float length = off.Length();
+            // Stop just short, so nothing hides behind the thing it's standing on.
+            if (InFrame(def, off) && (length < 0.3f || !_solids.Hides(def.Position, point - off / length * 0.3f))) return true;
+            foreach (var mirror in Mirrors)
+                if (Mirror.Shows(mirror, def.Position, point, out var glass, out var seen) && InFrame(def, seen - def.Position) && (seen - def.Position).Length() <= Range &&
+                    !_solids.Hides(def.Position, glass) && !_solids.Hides(glass, point - Vector3.Normalize(point - glass) * Math.Min(0.3f, (point - glass).Length() / 2)))
+                    return true;
+            return false;
+        }
+
+        /// <summary>Whether a camera's frame holds this spot, as far as the lens goes. Walls are somebody else's business.</summary>
+        static bool InFrame(CameraDef def, Vector3 off)
+        {
             var ahead = Vector3.Normalize(def.LookAt - def.Position);
             var right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, ahead));
             var up = Vector3.Cross(ahead, right);
-            var off = point - def.Position;
-            float far = Vector3.Dot(off, ahead), length = off.Length();
-            if (far < 0.05f || length > Range) return false;
+            float far = Vector3.Dot(off, ahead);
+            if (far < 0.05f || off.Length() > Range) return false;
             float tall = MathF.Tan(def.FieldOfView * 0.5f * MathF.PI / 180) * far;
-            if (Math.Abs(Vector3.Dot(off, up)) > tall || Math.Abs(Vector3.Dot(off, right)) > tall * Aspect) return false;
-            // Stop just short, so nothing hides behind the thing it's standing on.
-            return length < 0.3f || !_solids.Hides(def.Position, point - off / length * 0.3f);
+            return Math.Abs(Vector3.Dot(off, up)) <= tall && Math.Abs(Vector3.Dot(off, right)) <= tall * Aspect;
         }
+
+        List<FurnitureDef> Mirrors => _mirrors ??= _job.House.Furniture.Where(f => f.Id == Catalog.Mirror).ToList();
+        List<FurnitureDef> _mirrors;
     }
 }

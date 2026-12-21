@@ -442,7 +442,7 @@ namespace WhileYouWereOut.Play
             }));
             _groups.Add(("Security", new[]
             {
-                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall, then click what it should watch. Needs a breaker box. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
+                new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall or a corner, then click what it should watch. Needs a breaker box. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
                 new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 EraseTool(),
@@ -1058,8 +1058,29 @@ namespace WhileYouWereOut.Play
                 var mount = _aiming;
                 Change(() => House.Cameras.Add(CameraDef.Indoor("Camera " + number, 75, mount.Mount, mount.MountYaw, target.ToRules())));
             }
-            else if (House.Cameras.Count < HouseLayout.MaxCameras && OnWall(CameraHeight, out var at, out float yaw) && HasPower())
+            else if (House.Cameras.Count < HouseLayout.MaxCameras && CameraSpot(out var at, out float yaw) && HasPower())
                 _aiming = new CameraDef { Mount = at.ToRules(), MountYaw = yaw };
+        }
+
+        /// <summary>Where a camera would go: in the corner nearest the mouse if there's one close by, or else on the wall.</summary>
+        bool CameraSpot(out Vector3 at, out float yaw)
+        {
+            var corner = new Vector3(Mathf.Round(_point.x), FloorHeight, Mathf.Round(_point.z));
+            var off = _point - corner;
+            if (_onLot && new Vector2(off.x, off.z).magnitude < 0.45f && Mathf.Abs(off.x) > 0.01f && Mathf.Abs(off.z) > 0.01f)
+            {
+                var way = new Vector3(Mathf.Sign(off.x), 0, Mathf.Sign(off.z));
+                at = corner + way * HouseRules.CornerOut + Vector3.up * CameraHeight;
+                yaw = Mathf.Repeat(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 360);
+                var spot = at;
+                if (HouseRules.InACorner(House, at.ToRules(), yaw))
+                {
+                    bool taken = House.Cameras.Any(c => Vector3.Distance(c.Mount.ToUnity(), spot) < 0.4f);
+                    _why = taken ? "Something's already hanging there" : null;
+                    return !taken;
+                }
+            }
+            return OnWall(CameraHeight, out at, out yaw);
         }
 
         bool HasPower()
@@ -1230,7 +1251,8 @@ namespace WhileYouWereOut.Play
         {
             if (_aiming == null)
             {
-                ShowMounted(CameraHeight, new Vector3(0.2f, 0.2f, 0.4f));
+                bool spot = CameraSpot(out var at, out float yaw);
+                if (_onLot) Block(at + Quaternion.Euler(0, yaw, 0) * Vector3.forward * 0.2f, new Vector3(0.2f, 0.2f, 0.4f), spot ? Good : Wrong, yaw);
                 if (_why == null) HasPower();
                 return;
             }
