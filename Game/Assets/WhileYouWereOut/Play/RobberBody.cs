@@ -94,8 +94,10 @@ namespace WhileYouWereOut.Play
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
-                    _camera = AddTool("photo_camera", head);
-                    _camera.transform.localPosition = new Vector3(0, -0.04f, 0.17f);
+                    // Somebody in a uniform holds up a clipboard where anybody else would hold up a camera.
+                    _camera = skin.Contains("_worker") ? AddTool(RobberPlayer.Clipboard, head) : AddTool("photo_camera", head);
+                    _camera.transform.SetLocalPositionAndRotation(skin.Contains("_worker") ? new Vector3(0, -0.45f, 0.3f) : new Vector3(0, -0.04f, 0.17f),
+                        skin.Contains("_worker") ? Quaternion.Euler(50, 0, 0) : Quaternion.identity);
                     _camera.SetActive(false);
                 }
                 _leftHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "LeftHand");
@@ -271,6 +273,11 @@ namespace WhileYouWereOut.Play
                         Part(new Vector3(x * 0.03f, 0, 0), new Vector3(0.024f, 0.16f, 0.024f), new Color(0.8f, 0.15f, 0.1f), x * -10);
                         Part(new Vector3(x * -0.01f, 0.12f, 0), new Vector3(0.02f, 0.08f, 0.014f), steel, x * 12);
                     }
+                    break;
+                case RobberPlayer.Clipboard:
+                    Part(Vector3.zero, new Vector3(0.23f, 0.31f, 0.012f), new Color(0.55f, 0.38f, 0.2f));
+                    Part(new Vector3(0, -0.01f, -0.008f), new Vector3(0.2f, 0.26f, 0.004f), new Color(0.95f, 0.94f, 0.9f));
+                    Part(new Vector3(0, 0.14f, -0.012f), new Vector3(0.09f, 0.035f, 0.012f), steel);
                     break;
                 case Toolbelt.Plank:
                     Part(new Vector3(0, 0.1f, 0), new Vector3(0.18f, 1.2f, 0.035f), new Color(0.68f, 0.5f, 0.3f));

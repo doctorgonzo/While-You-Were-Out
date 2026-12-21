@@ -144,6 +144,55 @@ public sealed class RulesTests
     [Test]
     public void ShovingTheOwnerBlowsIt() => Assert.That(Visit(0, false, true).WasMade);
 
+    /// <summary>The burglar stands by the table in a uniform for a while, with the owner watching them the whole time.</summary>
+    static BreakIn Linger(float seconds, RobberFlags flags = 0, Action<HouseLayout> furnish = null)
+    {
+        var house = OneRoom(dog: false);
+        furnish?.Invoke(house);
+        var job = new BreakIn(house) { StartHour = 12, PoliceTake = 300 };
+        job.GoUndercover("gas");
+        job.OtherArrives(new Vector3(7, 0, 5), 0);
+        for (float t = 0; t < seconds; t += 0.05f)
+        {
+            job.MoveRobber(new Vector3(7, 0, 7.2f), 0, 0, flags, 0.05f);
+            job.MoveOther(new Vector3(7, 0, 5.9f), 0, 0, 0, 0.05f);
+            job.Look();
+        }
+        return job;
+    }
+
+    [Test]
+    public void HangingAroundWhereTheJobIsntBlowsIt()
+    {
+        Assert.That(Linger(BreakIn.DoubtIn * 0.6f).Undercover, Is.True, "not straight away");
+        var job = Linger(BreakIn.DoubtIn + 2);
+        Assert.That((job.Undercover, job.WasMade), Is.EqualTo((false, true)));
+    }
+
+    [Test]
+    public void TheClipboardKeepsThemBelieving()
+    {
+        var job = Linger(BreakIn.DoubtIn + 2, RobberFlags.Checking);
+        Assert.That((job.Undercover, job.Doubt), Is.EqualTo((true, 0f)));
+    }
+
+    [Test]
+    public void NobodyWondersAboutTheGasManAtTheStove()
+    {
+        var job = Linger(BreakIn.DoubtIn + 2, furnish: h => Catalog.Find("stove").Place(h, new Vector3(8, 0, 8), 0));
+        Assert.That((job.Undercover, job.WorkOrder), Is.EqualTo((true, "the stove")));
+    }
+
+    [Test]
+    public void ItsQuickerInTheBedroom()
+    {
+        var job = Linger(BreakIn.PrivateDoubtIn + 1, furnish: h => Catalog.Find("bed").Place(h, new Vector3(5, 0, 8), 0));
+        Assert.That(job.WasMade);
+    }
+
+    [Test]
+    public void WithNothingToLookAtItsTheMeter() => Assert.That(Linger(0.1f).WorkOrder, Is.EqualTo("the meter by the front door"));
+
     [Test]
     public void ADogCatchesSomebodyWhoStandsThere()
     {

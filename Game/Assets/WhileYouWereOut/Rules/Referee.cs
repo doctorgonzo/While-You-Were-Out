@@ -235,6 +235,7 @@ namespace WhileYouWereOut.Rules
             var theirs = RobberFlags.Crouched | RobberFlags.Light | RobberFlags.Swinging;
             foreach (var tool in Toolbelt.All)
                 if (Toolbelt.Count(Job.Tools, tool.Id) > 0) theirs |= tool.Flag;
+            if (Job.Company != null) theirs |= RobberFlags.Checking; // the clipboard comes with the uniform
             Job.MoveRobber(new Vector3(to.X, y, to.Z), yaw, pitch, flags & theirs | (air || _climbing >= 0 ? RobberFlags.Airborne : 0), dt);
             for (int i = 0; i < _reachedAt.Length; i++)
             {

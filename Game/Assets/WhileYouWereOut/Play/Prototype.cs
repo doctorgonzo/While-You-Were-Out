@@ -717,7 +717,7 @@ namespace WhileYouWereOut.Play
                 if (inside) _backTo = here;
                 BeginLiving(found);
                 Sounds.PlayFlat("someone_outside");
-                Notify($"Somebody from the {company} company is here to {Undercover.Excuse(company)}.");
+                Notify($"Somebody from the {company} company is here to {Undercover.Excuse(company)}. The work order says {Undercover.WorkOrder(found.house, company)}.");
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {
@@ -1879,7 +1879,19 @@ namespace WhileYouWereOut.Play
             {
                 bool hidden = BreakIn.IsHidden;
                 string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
-                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
+                if (BreakIn.Undercover && how != "They can see you")
+                    how = BreakIn.Checking ? "Checking. They think you're working" : BreakIn.Doubting ? "They're wondering what you're doing in here" : how;
+                if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" && !BreakIn.Doubting ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);
+                if (BreakIn.Undercover)
+                {
+                    Gui.Text(new Rect(0, 238, w, 24), $"Work order: {BreakIn.WorkOrder}     {Keys.Name(Act.Camera)} clipboard", 15, Gui.Dim, TextAnchor.MiddleCenter, true);
+                    if (BreakIn.Doubt > 0.01f)
+                    {
+                        var bar = new Rect(w / 2 - 100, 266, 200, 6);
+                        Gui.Fill(bar, new Color(0, 0, 0, 0.5f));
+                        Gui.Fill(new Rect(bar.x, bar.y, bar.width * BreakIn.Doubt, bar.height), Color.Lerp(Gui.Accent, Gui.Bad, BreakIn.Doubt));
+                    }
+                }
             }
             if (_album && _album.Open)
             {

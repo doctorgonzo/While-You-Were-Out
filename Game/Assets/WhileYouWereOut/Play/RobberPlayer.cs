@@ -66,6 +66,10 @@ namespace WhileYouWereOut.Play
         Light _light;
         Transform _hands, _rightHand, _leftHand, _carryHands;
         readonly Dictionary<string, Transform> _tools = new Dictionary<string, Transform>();
+
+        /// <summary>What comes with the uniform.</summary>
+        public const string Clipboard = "clipboard";
+        Transform _clipboard;
         float _sawed, _reach; // how long at this wall, and how far the hand has come up with the tool
         int _sawing = -1;
         AudioSource _saw, _picks;
@@ -164,6 +168,9 @@ namespace WhileYouWereOut.Play
                 _tools[tool].gameObject.SetActive(tool == Tool);
             }
             _carryHands = Hand("hands_carry", transform);
+            _clipboard = RobberBody.AddTool(Clipboard, _leftHand).transform;
+            _clipboard.SetLocalPositionAndRotation(new Vector3(0.08f, 0.05f, 0.12f), Quaternion.Euler(-55, 10, 0));
+            _clipboard.gameObject.SetActive(false);
             AnimateHands(0);
             foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -227,6 +234,11 @@ namespace WhileYouWereOut.Play
                 Sounds.Play("cough", Eyes.transform.position);
             }
 
+            // In uniform, the camera key holds up the clipboard instead. Both hands are on it, so nothing else gets done, and nobody runs with one.
+            bool checking = _breakIn.Undercover && input.Aim && _breakIn.Held < 0 && _climb < 0 && !_down;
+            if (checking) input.Move.Sprint = false;
+            if (_clipboard && _clipboard.gameObject.activeSelf != checking) _clipboard.gameObject.SetActive(checking);
+            if (_breakIn.Undercover && Tool != null && _tools.TryGetValue(Tool, out var held)) held.gameObject.SetActive(!checking);
             if (_climb >= 0) Climb(dt);
             else
             {
@@ -247,9 +259,10 @@ namespace WhileYouWereOut.Play
             if (_light.enabled) flags |= RobberFlags.Light;
             if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0) flags |= RobberFlags.Swinging;
             flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
+            if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
-            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught) Act(input, dt);
+            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking) Act(input, dt);
             else
             {
                 Prompt = OtherPrompt = ToolPrompt = LiftPrompt = null;
