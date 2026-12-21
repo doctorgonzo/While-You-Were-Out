@@ -4,7 +4,7 @@ namespace WhileYouWereOut.Rules
     public static class Police
     {
         /// <summary>The alarm panel beeps for this long before it calls anyone. Cutting the power in that time stops it.</summary>
-        public const float CallDelay = 20;
+        public const float CallDelay = 10;
 
         /// <summary>How long before they arrive the sirens can be heard, and how fast they come.</summary>
         public const float SirensFor = 30, Speed = 11;
