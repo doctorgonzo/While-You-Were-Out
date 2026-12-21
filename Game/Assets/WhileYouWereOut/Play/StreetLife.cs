@@ -60,12 +60,19 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves everyone on to where they are now. During a break-in, the police are wherever it says they are.</summary>
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
-            if (job == null)
+            if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
                     if ((_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
-            var police = (job != null ? job.Officers : Patrols.At(town, id => _late.TryGetValue(id, out float late) ? late : 0)).ToList();
-            Clear(_officers, police.Where(o => o.Kind == PatrolKind.OnFoot).Select(o => o.Id));
-            foreach (int gone in _cars.Keys.Except(police.Where(o => o.Kind != PatrolKind.OnFoot).Select(o => o.Id)).ToList())
+            var police = _police;
+            police.Clear();
+            if (job != null) police.AddRange(job.Officers);
+            else police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
+            _here.Clear();
+            foreach (var o in police) if (o.Kind == PatrolKind.OnFoot) _here.Add(o.Id);
+            Clear(_officers);
+            _here.Clear();
+            foreach (var o in police) if (o.Kind != PatrolKind.OnFoot) _here.Add(o.Id);
+            foreach (int gone in Gone(_cars))
             {
                 Destroy(_cars[gone].Root.gameObject);
                 if (_cars[gone].Out != null) Destroy(_cars[gone].Out.Body.gameObject);
@@ -79,15 +86,22 @@ namespace WhileYouWereOut.Play
                 else ShowCar(officer, caught ? them : (Vector3?)null, dark, dt);
             }
 
-            foreach (int gone in _dogs.Keys.Except(police.Where(o => o.HasDog).Select(o => o.Id)).ToList())
+            _here.Clear();
+            foreach (var o in police) if (o.HasDog) _here.Add(o.Id);
+            foreach (int gone in Gone(_dogs))
             {
                 Destroy(_dogs[gone].gameObject);
                 _dogs.Remove(gone);
             }
-            foreach (var officer in police.Where(o => o.HasDog)) ShowDog(officer, job, dt);
+            foreach (var officer in police)
+                if (officer.HasDog) ShowDog(officer, job, dt);
 
-            var kids = Kids.At(town).ToList();
-            Clear(_kids, kids.Select(k => k.Id));
+            var kids = _out;
+            kids.Clear();
+            kids.AddRange(Kids.At(town));
+            _here.Clear();
+            foreach (var kid in kids) _here.Add(kid.Id);
+            Clear(_kids);
             foreach (var kid in kids)
             {
                 var person = Find(_kids, kid.Id, kid.Skin);
@@ -120,9 +134,25 @@ namespace WhileYouWereOut.Play
 
         static Vector3 At(float x, float z) => new Vector3(x, Ground, z);
 
-        void Clear(Dictionary<int, Person> people, IEnumerable<int> here)
+        // Used again every frame, instead of making new ones.
+        readonly List<Officer> _police = new List<Officer>();
+        readonly List<Kid> _out = new List<Kid>();
+        readonly HashSet<int> _here = new HashSet<int>();
+        readonly List<int> _gone = new List<int>();
+        Func<int, float> _howLate;
+
+        /// <summary>Which of these aren't here any more. It's the same list each time.</summary>
+        List<int> Gone<T>(Dictionary<int, T> had)
         {
-            foreach (int gone in people.Keys.Except(here).ToList())
+            _gone.Clear();
+            foreach (var one in had)
+                if (!_here.Contains(one.Key)) _gone.Add(one.Key);
+            return _gone;
+        }
+
+        void Clear(Dictionary<int, Person> people)
+        {
+            foreach (int gone in Gone(people))
             {
                 Destroy(people[gone].Body.gameObject);
                 people.Remove(gone);

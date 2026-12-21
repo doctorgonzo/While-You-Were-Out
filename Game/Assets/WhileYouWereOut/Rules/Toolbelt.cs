@@ -80,7 +80,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>Tools, then snacks.</summary>
         public static readonly Tool[] Every = All.Concat(Snacks).ToArray();
 
-        public static Tool Find(string id) => Every.FirstOrDefault(t => t.Id == id);
+        public static Tool Find(string id)
+        {
+            foreach (var tool in Every)
+                if (tool.Id == id) return tool;
+            return null;
+        }
 
         public static int SnacksIn(Dictionary<string, int> belt) => Snacks.Sum(s => Count(belt, s.Id));
 

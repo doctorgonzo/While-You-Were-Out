@@ -224,8 +224,14 @@ namespace WhileYouWereOut.Play
                 masked &= id != Toolbelt.Mask;
                 if (tool.activeSelf == held) tool.SetActive(!held);
             }
-            if (_beltModel) _beltModel.SetActive(_worn.Any(w => !_back.ContainsKey(w.id)));
-            if (_strapModel) _strapModel.SetActive(_spareCrowbar.activeSelf || _worn.Any(w => _back.ContainsKey(w.id)));
+            bool onBelt = false, onBack = false;
+            foreach (var (id, _) in _worn)
+            {
+                if (_back.ContainsKey(id)) onBack = true;
+                else onBelt = true;
+            }
+            if (_beltModel) _beltModel.SetActive(onBelt);
+            if (_strapModel) _strapModel.SetActive(_spareCrowbar.activeSelf || onBack);
         }
 
         void BuildPoses(GameObject body)
@@ -604,7 +610,8 @@ namespace WhileYouWereOut.Play
                 else if (_last.y < -1) transform.position = Vector3.MoveTowards(transform.position, new Vector3(_last.x, PitBottom, _last.z), 6 * Time.deltaTime);
             }
             if (_sitting) Advance(Time.deltaTime, 0, false);
-            float total = _poses.Values.Sum(p => p.Weight);
+            float total = 0;
+            foreach (var pose in _poses.Values) total += pose.Weight;
             int input = 0;
             foreach (var pose in _poses.Values)
             {

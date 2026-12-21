@@ -52,7 +52,10 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>How loud each sound is. The files all peak at the same level, so the balance is here.</summary>
-        static float Loud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
+        static float Loud(string name) => Louds.TryGetValue(name, out float known) ? known : Louds[name] = HowLoud(name);
+        static readonly Dictionary<string, float> Louds = new Dictionary<string, float>(); // it's asked every frame, and never changes
+
+        static float HowLoud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
         {
             "step_wood" or "step_grass" or "step_path" or "step_wet" => 0.5f,
             "step_stairs" => 0.45f,

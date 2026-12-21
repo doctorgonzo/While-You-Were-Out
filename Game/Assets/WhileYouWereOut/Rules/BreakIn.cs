@@ -324,7 +324,13 @@ namespace WhileYouWereOut.Rules
 
         bool Sends((EntityKind kind, int index) from) => StateOf(from.kind, from.index) == FloorState.On && (from.kind != EntityKind.Gear || Powered);
 
-        bool IsFed(Node node) => _feeds.TryGetValue(node, out var feeds) && feeds.Any(Sends);
+        bool IsFed(Node node)
+        {
+            if (!_feeds.TryGetValue(node, out var feeds)) return false;
+            foreach (var from in feeds)
+                if (Sends(from)) return true;
+            return false;
+        }
 
         /// <summary>Works out what every plate, wire, switch and box is doing to everything else.</summary>
         void RunWires(float dt)
@@ -628,10 +634,33 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Safes and microwaves being taken away without anyone knowing what's in them.</summary>
         public IEnumerable<int> LockedSafes =>
-            Enumerable.Range(0, House.Loot.Count).Where(i => House.Loot[i].Room > 0 && IsStolen(i) && !IsOpened(House.Loot[i]));
+            Enumerable.Range(0, House.Loot.Count).Where(IsLockedSafe);
 
-        public int StolenValue => Stolen.Sum(l => l.Value);
-        public int LockedValue => LockedSafes.SelectMany(Contents).Sum(i => House.Loot[i].Value);
+        bool IsLockedSafe(int i) => House.Loot[i].Room > 0 && IsStolen(i) && !IsOpened(House.Loot[i]);
+
+        // Both of these are on the screen every frame.
+        public int StolenValue
+        {
+            get
+            {
+                int value = 0;
+                for (int i = 0; i < House.Loot.Count; i++)
+                    if (IsStolen(i)) value += House.Loot[i].Value;
+                return value;
+            }
+        }
+
+        public int LockedValue
+        {
+            get
+            {
+                int value = 0;
+                for (int i = 0; i < House.Loot.Count; i++)
+                    if (IsLockedSafe(i))
+                        foreach (int inside in Contents(i)) value += House.Loot[inside].Value;
+                return value;
+            }
+        }
 
         /// <summary>What the burglar knows they have.</summary>
         public int KnownValue => StolenValue - LockedValue;

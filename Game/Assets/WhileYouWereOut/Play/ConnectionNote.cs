@@ -20,6 +20,7 @@ namespace WhileYouWereOut.Play
         int _frames;
         double? _rate;
         bool _asking, _warning;
+        string _rateSaid = "- FPS", _pingSaid, _serverSaid; // only put together when it looks, not every frame
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() => DontDestroyOnLoad(new GameObject("Connection note").AddComponent<ConnectionNote>().gameObject);
@@ -32,6 +33,7 @@ namespace WhileYouWereOut.Play
             _rate = _lastLook > 0 && now > _lastLook ? _frames / (now - _lastLook) : (double?)null;
             (_frames, _lastLook, _nextLook) = (0, now, now + LookEvery);
             _now = Online.Current?.Link.Read() ?? default;
+            if (IsOn) (_rateSaid, _pingSaid, _serverSaid) = (_rate is { } r ? $"{r:0} FPS" : "- FPS", "Ping " + Say(_now.Ping), "Server " + Say(_now.Server));
             // It has to be bad for a moment before it says so, and better for a moment before it stops.
             bool bad = _now.Sure && _now.Strength == Connection.Grade.Poor;
             if (bad == _warning) _lastSame = now;
@@ -72,13 +74,13 @@ namespace WhileYouWereOut.Play
             }
             var rate = new Rect(Gui.Width - (Online.Current == null ? 78 : 344), 2, 72, 20);
             Gui.Fill(rate, back);
-            Gui.Text(rate, _rate is { } r ? $"{r:0} FPS" : "- FPS", 13, ColorOf(JudgeRate(_rate)), TextAnchor.MiddleCenter);
+            Gui.Text(rate, _rateSaid, 13, ColorOf(JudgeRate(_rate)), TextAnchor.MiddleCenter);
             if (Online.Current == null) return; // on your own, there's no server to talk about
             var box = new Rect(Gui.Width - 268, 2, 262, 20);
             Gui.Fill(box, back);
-            Gui.Text(new Rect(box.x + 8, box.y, 100, box.height), "Ping " + Say(_now.Ping), 13, ColorOf(_now.PingGrade), TextAnchor.MiddleLeft);
+            Gui.Text(new Rect(box.x + 8, box.y, 100, box.height), _pingSaid, 13, ColorOf(_now.PingGrade), TextAnchor.MiddleLeft);
             Bars(box.x + 112, box.yMax - 5, _now.Strength);
-            Gui.Text(new Rect(box.x + 146, box.y, 110, box.height), "Server " + Say(_now.Server), 13, ColorOf(_now.ServerGrade), TextAnchor.MiddleRight);
+            Gui.Text(new Rect(box.x + 146, box.y, 110, box.height), _serverSaid, 13, ColorOf(_now.ServerGrade), TextAnchor.MiddleRight);
         }
 
         /// <summary>Three bars, two or one, so it doesn't take telling red from green.</summary>

@@ -2323,8 +2323,28 @@ namespace WhileYouWereOut.Play
             }
             float bump = Mathf.Clamp01(1 - (Time.unscaledTime - _takeBumped) / 0.2f);
             int size = Mathf.RoundToInt(24 * (1 + 0.25f * bump));
-            Gui.Text(new Rect(w - 328, 676 - (size - 24), 300, size + 2), $"${Mathf.RoundToInt(_take):n0}", size, Color.Lerp(Gui.Accent, Color.white, bump), TextAnchor.UpperRight, true);
+            int take = Mathf.RoundToInt(_take);
+            if (take != _takeSaid) (_takeSaid, _takeWords) = (take, $"${take:n0}");
+            Gui.Text(new Rect(w - 328, 676 - (size - 24), 300, size + 2), _takeWords, size, Color.Lerp(Gui.Accent, Color.white, bump), TextAnchor.UpperRight, true);
         }
+
+        BreakIn _pocketsOf;
+        int _pocketsSum;
+        string _pockets;
+
+        /// <summary>What's in your pockets, in words, or null. They're only put together again when that changes.</summary>
+        string Pocketed()
+        {
+            int sum = 0;
+            for (int i = 0; i < BreakIn.House.Loot.Count; i++)
+                if (BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed) sum = unchecked(sum * 31 + i + 1);
+            if (_pocketsOf == BreakIn && _pocketsSum == sum) return _pockets;
+            (_pocketsOf, _pocketsSum) = (BreakIn, sum);
+            return _pockets = sum == 0 ? null : "Pockets: " + string.Join(", ", BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).Select(l => l.Name));
+        }
+
+        int _takeSaid = -1;
+        string _takeWords;
 
         void DrawPlaying(float w)
         {
@@ -2388,13 +2408,12 @@ namespace WhileYouWereOut.Play
             }
 
             float y = 676;
-            var pocketed = BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).ToList();
             if (BreakIn.Held >= 0)
             {
                 Gui.Text(new Rect(28, y, 600, 26), $"Carrying the {BreakIn.House.Loot[BreakIn.Held].Name}     {Keys.Name(Act.Lift)}  Put down where you're looking", 18, Gui.Ink);
                 y -= 26;
             }
-            if (pocketed.Count > 0) Gui.Text(new Rect(28, y, 700, 26), "Pockets: " + string.Join(", ", pocketed.Select(l => l.Name)), 18, Gui.Ink);
+            if (Pocketed() is { } pockets) Gui.Text(new Rect(28, y, 700, 26), pockets, 18, Gui.Ink);
             DrawTake(w, dt);
 
             if (_help <= 0) return;

@@ -113,6 +113,7 @@ namespace WhileYouWereOut.Play
         // How it flies: simulated cloth. The ripple is the shape it starts from, and a dev key in the editor goes back to it.
 
         Cloth _cloth;
+        SkinnedMeshRenderer _skin;
         Mesh _front, _back;
         Vector3[] _backPoints;
 
@@ -148,7 +149,7 @@ namespace WhileYouWereOut.Play
             var reach = new Bounds(Vector3.zero, new Vector3(Wide * 2 + 1, High + Wide * 2, Wide * 2 + 1));
             _back.bounds = reach;
 
-            var skin = new GameObject("Cloth").AddComponent<SkinnedMeshRenderer>();
+            var skin = _skin = new GameObject("Cloth").AddComponent<SkinnedMeshRenderer>();
             skin.transform.SetParent(transform, false);
             (skin.sharedMesh, skin.sharedMaterial, skin.localBounds) = (_front, _renderer.sharedMaterial, reach);
             Show("Back", skin.transform, _back);
@@ -182,7 +183,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The back is a copy of wherever the cloth has got to.</summary>
         void LateUpdate()
         {
-            if (!_cloth) return;
+            if (!_cloth || !_skin.isVisible) return; // asking for the points makes a new list of them every time
             var now = _cloth.vertices;
             if (now.Length != _backPoints.Length) return;
             _back.vertices = now;

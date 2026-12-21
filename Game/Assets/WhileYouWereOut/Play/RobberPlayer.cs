@@ -105,13 +105,33 @@ namespace WhileYouWereOut.Play
         public string Tool { get; private set; } = Toolbelt.Crowbar;
 
         /// <summary>Everything on the belt, in order. The crowbar is always first.</summary>
-        public List<string> Belt => Toolbelt.All.Where(t => t.Id != Toolbelt.SkiMask && Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).Prepend(Toolbelt.Crowbar).ToList();
+        public List<string> Belt
+        {
+            get
+            {
+                _onBelt.Clear();
+                _onBelt.Add(Toolbelt.Crowbar);
+                foreach (var tool in Toolbelt.All)
+                    if (tool.Id != Toolbelt.SkiMask && Toolbelt.Count(_breakIn.Tools, tool.Id) > 0) _onBelt.Add(tool.Id);
+                return _onBelt;
+            }
+        }
+        readonly List<string> _onBelt = new List<string>(), _inPocket = new List<string>(); // the same ones every time
 
         /// <summary>What clicking would do, if it isn't obvious.</summary>
         public string ToolPrompt { get; private set; }
 
         /// <summary>What's in the snack pocket, one of each kind, in the list's order. (Issue 26)</summary>
-        public List<string> Pocket => Toolbelt.Snacks.Where(t => Toolbelt.Count(_breakIn.Tools, t.Id) > 0).Select(t => t.Id).ToList();
+        public List<string> Pocket
+        {
+            get
+            {
+                _inPocket.Clear();
+                foreach (var snack in Toolbelt.Snacks)
+                    if (Toolbelt.Count(_breakIn.Tools, snack.Id) > 0) _inPocket.Add(snack.Id);
+                return _inPocket;
+            }
+        }
 
         /// <summary>The one the eat key goes to, or null for an empty pocket.</summary>
         public string Snack { get; private set; }

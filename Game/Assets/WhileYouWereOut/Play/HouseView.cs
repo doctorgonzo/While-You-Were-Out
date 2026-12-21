@@ -2578,44 +2578,47 @@ namespace WhileYouWereOut.Play
         void ShowSawn(Item item, bool sawn)
         {
             if (!item.Body || !sawn && !item.Broken) return;
-            if (!item.Broken)
-            {
-                if (_merged) _merged.LetGo(item.Body);
-                var sawnModel = Model(_ids.Walls[item.Info.Index].Kind == EdgeKind.SteelWall && Model("wall_plain_broken") ? "wall_plain_broken" : "wall_plain_sawn"); // a torch leaves it ragged
-                GameObject Part(string name, Vector3 at, Vector3 size, Color color, bool solid = true)
-                {
-                    if (sawnModel && !solid) return null;
-                    var part = Look.Box(name, item.Broken.transform, at, size, color, collides: solid);
-                    if (sawnModel) part.GetComponent<Renderer>().enabled = false; // only to bump into
-                    return part;
-                }
-                item.Whole = new GameObject("Whole");
-                item.Whole.transform.SetParent(item.Body, false);
-                foreach (var part in item.Body.Cast<Transform>().Where(t => t != item.Whole.transform).ToList()) part.SetParent(item.Whole.transform, false);
-                item.Broken = new GameObject("Sawn");
-                var hole = item.Broken.transform;
-                hole.SetParent(item.Body, false);
-                var wood = new Color(0.78f, 0.6f, 0.38f);
-                const float side = (1 - OpeningWidth) / 2;
-                foreach (int x in new[] { -1, 1 })
-                {
-                    Part("Wall", new Vector3(x * (1 - side) / 2, Story / 2, 0), new Vector3(side, Story, Wall), WallColor);
-                    for (int i = 0; i < 7; i++) // it wasn't a careful job
-                        Part("Edge", new Vector3(x * (OpeningWidth / 2 - 0.008f), (i + 0.5f) * DoorTop / 7, 0), new Vector3(0.02f + i * 5 % 3 * 0.012f, DoorTop / 7, Wall * 0.96f), wood, false);
-                }
-                Part("Wall", new Vector3(0, (DoorTop + Story) / 2, 0), new Vector3(OpeningWidth, Story - DoorTop, Wall), WallColor);
-                for (int i = 0; i < 5; i++)
-                    Part("Edge", new Vector3((i - 2) * OpeningWidth / 5, DoorTop - 0.01f, 0), new Vector3(OpeningWidth / 5, 0.02f + i * 3 % 4 * 0.014f, Wall * 0.96f), wood, false);
-                foreach (int z in new[] { -1, 1 })
-                    Part("Sawdust", new Vector3(0.05f * z, 0.008f, z * 0.2f), new Vector3(0.55f, 0.012f, 0.22f), wood, false);
-                if (sawnModel)
-                {
-                    AddModel(sawnModel, hole, Vector3.zero, WallColor);
-                    if (Model("wall_plain_sawn_debris")) AddModel(Model("wall_plain_sawn_debris"), hole, Vector3.zero, wood);
-                }
-            }
+            if (!item.Broken) SawOpen(item);
             if (item.Whole.activeSelf == sawn) item.Whole.SetActive(!sawn);
             if (item.Broken.activeSelf != sawn) item.Broken.SetActive(sawn);
+        }
+
+        // On its own, because what's in here costs memory just by starting, and every wall's asked about every frame.
+        void SawOpen(Item item)
+        {
+            if (_merged) _merged.LetGo(item.Body);
+            var sawnModel = Model(_ids.Walls[item.Info.Index].Kind == EdgeKind.SteelWall && Model("wall_plain_broken") ? "wall_plain_broken" : "wall_plain_sawn"); // a torch leaves it ragged
+            GameObject Part(string name, Vector3 at, Vector3 size, Color color, bool solid = true)
+            {
+                if (sawnModel && !solid) return null;
+                var part = Look.Box(name, item.Broken.transform, at, size, color, collides: solid);
+                if (sawnModel) part.GetComponent<Renderer>().enabled = false; // only to bump into
+                return part;
+            }
+            item.Whole = new GameObject("Whole");
+            item.Whole.transform.SetParent(item.Body, false);
+            foreach (var part in item.Body.Cast<Transform>().Where(t => t != item.Whole.transform).ToList()) part.SetParent(item.Whole.transform, false);
+            item.Broken = new GameObject("Sawn");
+            var hole = item.Broken.transform;
+            hole.SetParent(item.Body, false);
+            var wood = new Color(0.78f, 0.6f, 0.38f);
+            const float side = (1 - OpeningWidth) / 2;
+            foreach (int x in new[] { -1, 1 })
+            {
+                Part("Wall", new Vector3(x * (1 - side) / 2, Story / 2, 0), new Vector3(side, Story, Wall), WallColor);
+                for (int i = 0; i < 7; i++) // it wasn't a careful job
+                    Part("Edge", new Vector3(x * (OpeningWidth / 2 - 0.008f), (i + 0.5f) * DoorTop / 7, 0), new Vector3(0.02f + i * 5 % 3 * 0.012f, DoorTop / 7, Wall * 0.96f), wood, false);
+            }
+            Part("Wall", new Vector3(0, (DoorTop + Story) / 2, 0), new Vector3(OpeningWidth, Story - DoorTop, Wall), WallColor);
+            for (int i = 0; i < 5; i++)
+                Part("Edge", new Vector3((i - 2) * OpeningWidth / 5, DoorTop - 0.01f, 0), new Vector3(OpeningWidth / 5, 0.02f + i * 3 % 4 * 0.014f, Wall * 0.96f), wood, false);
+            foreach (int z in new[] { -1, 1 })
+                Part("Sawdust", new Vector3(0.05f * z, 0.008f, z * 0.2f), new Vector3(0.55f, 0.012f, 0.22f), wood, false);
+            if (sawnModel)
+            {
+                AddModel(sawnModel, hole, Vector3.zero, WallColor);
+                if (Model("wall_plain_sawn_debris")) AddModel(Model("wall_plain_sawn_debris"), hole, Vector3.zero, wood);
+            }
         }
 
         /// <summary>Somebody who's really here, and not on a tape, this long after the last time.</summary>
