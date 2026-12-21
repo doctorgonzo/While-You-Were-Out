@@ -87,7 +87,11 @@ namespace WhileYouWereOut.Play
             }
             if (Hit(Key.R, Act.Other) && !IsPeephole && _who.CoveringName(_opening) != null) _who.TurnBlinds(_opening);
             else if (Hit(Key.Q, Act.Drone) && _home != null) TurnOnSprinklers();
-            else if (Hit(Key.E, Act.Use)) Done = true;
+            else if (Hit(Key.E, Act.Use))
+            {
+                Sounds.PlayFlat("ui_back");
+                Done = true;
+            }
             Pressed = null;
 
             var at = _at + _out * (IsPeephole ? 0.1f : _who.IsCovered(_opening) ? -BehindBlinds : -BehindGlass);

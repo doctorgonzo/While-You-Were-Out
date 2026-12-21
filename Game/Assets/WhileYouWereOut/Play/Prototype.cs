@@ -1366,7 +1366,7 @@ namespace WhileYouWereOut.Play
                 else if (_wall) _wall.Leave();
                 else
                 {
-                    if (_paused) Sounds.PlayFlat("ui_back");
+                    Sounds.PlayFlat(_paused ? "ui_back" : "ui_click");
                     SetPaused(!_paused);
                 }
             }

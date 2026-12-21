@@ -75,6 +75,7 @@ namespace WhileYouWereOut.Play
             foreach (var b in Buttons())
             {
                 if (!b.works || !b.area.Contains(Gui.Pointer)) continue;
+                Sounds.PlayFlat("ui_click");
                 b.press();
                 return;
             }

@@ -200,9 +200,10 @@ namespace WhileYouWereOut.Play
             if (_breakIn.Over)
             {
                 WantsAlbum = false;
-                _wheel.Stop();
-                _saw.Stop();
-                _picks.Stop();
+                // A short tail, not a cut. Nothing starts them again: the break-in's over.
+                Sounds.Fade(_wheel, "vault_wheel", false, dt, 0.15f);
+                Sounds.Fade(_saw, "saw_cutting", false, dt, 0.15f);
+                Sounds.Fade(_picks, "lock_picking", false, dt, 0.15f);
                 return;
             }
             var input = Controls.Read();
@@ -756,10 +757,13 @@ namespace WhileYouWereOut.Play
                     info.Kind == EntityKind.Camera && _breakIn.TrySmashCamera(info.Index))
                 {
                     Sounds.Play(info.Kind == EntityKind.Window ? "smash_glass" : "smash_camera", hit.point);
+                    Jolt.Shake(0.04f);
                     return;
                 }
             }
-            if (hit.collider) Sounds.Play("clank", hit.point);
+            if (!hit.collider) return;
+            Sounds.PlayVaried("clank", hit.point);
+            Jolt.Shake(0.025f); // it hit something, and your arms know it
         }
 
         /// <summary>Drops what's in hand where the robber is looking, or as near as it will go.</summary>
@@ -815,10 +819,13 @@ namespace WhileYouWereOut.Play
             if (!_motor.Grounded || _motor.Speed < 0.5f) return;
             _strideLeft -= _motor.Speed * dt;
             if (_strideLeft > 0) return;
-            _strideLeft = 1.5f;
+            _strideLeft = Stride(_motor.Speed, _motor.Crouched);
             string step = Underfoot(transform.position);
-            Sounds.Play(step == "step_wood" && _breakIn.HasBothHandsFull ? "step_carry" : step, transform.position, _motor.Crouched ? 0.3f : 1);
+            Sounds.PlayVaried(step == "step_wood" && _breakIn.HasBothHandsFull ? "step_carry" : step, transform.position, _motor.Crouched ? 0.3f : 1);
         }
+
+        /// <summary>How far between footsteps: longer running, shorter creeping.</summary>
+        internal static float Stride(float speed, bool crouched) => crouched ? 0.9f : speed > 3.3f ? 1.7f : 1.2f;
 
         internal static string Underfoot(Vector3 at)
         {

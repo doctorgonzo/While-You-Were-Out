@@ -96,8 +96,16 @@ namespace WhileYouWereOut.Play
         {
             if (Keys.Click && Time.frameCount > _opened + 1)
             {
-                if (_big != null) _big = null;
-                else if (_drawn.FirstOrDefault(d => d.area.Contains(Gui.Pointer)).screen is { } picked) _big = picked;
+                if (_big != null)
+                {
+                    _big = null;
+                    Sounds.PlayFlat("ui_back");
+                }
+                else if (_drawn.FirstOrDefault(d => d.area.Contains(Gui.Pointer)).screen is { } picked)
+                {
+                    _big = picked;
+                    Sounds.PlayFlat("ui_click");
+                }
             }
 
             // What was filmed last frame goes through the same grain the tapes do.
