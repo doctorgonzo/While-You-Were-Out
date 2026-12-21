@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Play
             public bool Beeping, Parked;
             public float Sirens = -1, NextBeep;
             public AudioSource Siren;
+
+            /// <summary>Where the server last had each of them, and where they're shown, which catches up smoothly. (Issue 34 gaps)</summary>
+            public readonly Dictionary<RobberBody, (EntityState to, EntityState at)> Moving = new();
         }
 
         readonly Dictionary<int, Scene> _scenes = new();
@@ -69,7 +72,7 @@ namespace WhileYouWereOut.Play
                         else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
                     }
                     scene.Burglars[i].gameObject.SetActive(true);
-                    scene.Burglars[i].Show(new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state }, 0.5f);
+                    Head(scene, scene.Burglars[i], new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state });
                 }
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 for (int i = 0; i < at.cops.Length; i++)
@@ -84,7 +87,7 @@ namespace WhileYouWereOut.Play
                     }
                     var c = at.cops[i];
                     scene.Cops[i].gameObject.SetActive(true);
-                    scene.Cops[i].Show(new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12 }, 0.5f);
+                    Head(scene, scene.Cops[i], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12 });
                 }
                 for (int i = at.cops.Length; i < scene.Cops.Count; i++) scene.Cops[i].gameObject.SetActive(false);
             }
@@ -108,6 +111,32 @@ namespace WhileYouWereOut.Play
             scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
             (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
             return scene;
+        }
+
+        /// <summary>Somewhere new for one of them to go. A long way off, and they're just there.</summary>
+        static void Head(Scene scene, RobberBody body, EntityState to)
+        {
+            bool far = !scene.Moving.TryGetValue(body, out var was) || (to.Position - was.at.Position).Length() > SnapPast;
+            scene.Moving[body] = (to, far ? to : was.at);
+            if (far) body.Show(to, Time.deltaTime);
+        }
+
+        const float SnapPast = 5, CatchUp = 12;
+
+        /// <summary>Everybody shown a little nearer where the server last had them, every frame.</summary>
+        static void Glide(Scene scene)
+        {
+            float k = 1 - Mathf.Exp(-CatchUp * Time.deltaTime);
+            foreach (var body in new List<RobberBody>(scene.Moving.Keys))
+            {
+                if (!body || !body.gameObject.activeSelf) continue;
+                var (to, at) = scene.Moving[body];
+                at.Position = System.Numerics.Vector3.Lerp(at.Position, to.Position, k);
+                at.Yaw = Mathf.LerpAngle(at.Yaw, to.Yaw, k);
+                (at.Pitch, at.State) = (to.Pitch, to.State);
+                scene.Moving[body] = (to, at);
+                body.Show(at, Time.deltaTime);
+            }
         }
 
         /// <summary>The car coming down the street with its siren on, and the panel beeping inside, as their own game would have them.</summary>
@@ -155,6 +184,7 @@ namespace WhileYouWereOut.Play
                 {
                     if (scene.Car.gameObject.activeSelf) (scene.Red.enabled, scene.Blue.enabled) = (red, !red);
                     Run(scene);
+                    Glide(scene);
                 }
             }
             foreach (int lot in _gone) Forget(lot);

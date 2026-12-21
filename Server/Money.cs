@@ -148,7 +148,10 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         int bonus = Math.Max(0, weeks) * NiceThings.BonusDays * nice;
         w.PayDay = Database.Today;
         w.Purse.Earn(town.Paycheck + nice + bonus);
-        w.Tell($"Payday: ${town.Paycheck:n0}{(nice > 0 ? $", and ${nice:n0} for your nice things" : "")}.");
+        // What the nice things are worth to them, spelled out: it's the whole reason to keep them. (0.8)
+        w.Tell(nice > 0
+            ? $"Payday: ${town.Paycheck:n0}, plus ${nice:n0} from your nice things ({clean} day{(clean == 1 ? "" : "s")} clean, x{NiceThings.Streak(clean):0.0})."
+            : $"Payday: ${town.Paycheck:n0}. Nice things in your house would pay you every day.");
         if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
     }
 

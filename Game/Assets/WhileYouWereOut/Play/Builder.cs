@@ -1939,7 +1939,8 @@ namespace WhileYouWereOut.Play
             var cells = _home == null
                 ? new[] { ($"HOUSE {_slot + 1}", "", Gui.Palette.Ink), ("STUFF", $"${stuff:n0}", Gui.Palette.Gold) }
                 : new[] { ("VAULT", $"${_home.Purse.Vault:n0}", Gui.Palette.Gold), ("BANK", $"${_home.Purse.Bank:n0}", Gui.Palette.Gold),
-                    _home.Purse.Debt > 0 ? ("YOU OWE", $"${_home.Purse.Debt:n0}", Gui.Palette.Red) : ("STUFF", $"${stuff:n0}", Gui.Palette.Gold) };
+                    // What keeping it here is worth: it's paid every day, and more the longer nobody robs you. (0.8)
+                    _home.Purse.Debt > 0 ? ("YOU OWE", $"${_home.Purse.Debt:n0}", Gui.Palette.Red) : ("STUFF PAYS", $"${NiceThings.Pay(NiceThings.Value(House), _home.CleanDays):n0}/day", Gui.Palette.Green) };
             float wide = (box.width - 16) / cells.Length;
             for (int i = 0; i < cells.Length; i++)
             {

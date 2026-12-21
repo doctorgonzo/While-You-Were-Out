@@ -568,6 +568,69 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The police have been, and crossed the front door off.</summary>
+        /// <summary>
+        /// Nice things inside show from the street: a porch light, then a car out front, then a shiny one. Worth keeping them for,
+        /// and worth robbing them for. (0.8)
+        /// </summary>
+        public void LooksWellOff(int tier)
+        {
+            if (transform.Find("Well off")) return;
+            var root = new GameObject("Well off").transform;
+            root.SetParent(transform, false);
+            if (_house.TryGetFrontDoor(out var door, out var outward))
+            {
+                var o = outward.ToUnity();
+                var side = Vector3.Cross(Vector3.up, o).normalized;
+                var at = door.Center.ToUnity() + o * 0.15f + side * 0.85f;
+                if (Model("porch_light") is { } light) AddModel(light, Scaled(Root("Porch light", at + Vector3.up * 1.9f, 0), Vector3.one), Vector3.zero, Color.white).transform.SetParent(root, true);
+                var glow = new GameObject("Porch glow").AddComponent<Light>();
+                glow.transform.SetParent(root, false);
+                glow.transform.localPosition = at + Vector3.up * 2 + o * 0.3f;
+                (glow.type, glow.range, glow.intensity, glow.color) = (LightType.Point, 6, 1.6f, new Color(1, 0.8f, 0.55f));
+            }
+            if (tier >= 2 && Model("car_parked") is { } car)
+            {
+                var spot = new GameObject("Their car").transform;
+                spot.SetParent(root, false);
+                spot.SetLocalPositionAndRotation(_house.Van.ToUnity() + Vector3.left * 7, Quaternion.Euler(0, 270, 0));
+                var parked = AddModel(car, spot, Vector3.zero, Color.white);
+                if (tier >= 3) PaintPearl(parked); // the shiny one's pearl
+            }
+        }
+
+        static Material _pearl;
+
+        /// <summary>
+        /// Pearl paint on a car's body only. The body is whichever palette square covers the most of it; the rims, bumpers, lights,
+        /// and glass are other squares, so they keep their own color. Every car shares one material, since the model's the same.
+        /// </summary>
+        internal static void PaintPearl(GameObject car)
+        {
+            foreach (var part in car.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!part.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh || !filter.sharedMesh.isReadable) continue;
+                var palette = part.sharedMaterial ? part.sharedMaterial.mainTexture : null;
+                if (!palette) continue;
+                if (!_pearl)
+                {
+                    if (Resources.Load<Shader>("Prototype/Pearl") is not { } shader) return;
+                    var mesh = filter.sharedMesh;
+                    var (uv, at, tris) = (mesh.uv, mesh.vertices, mesh.triangles);
+                    var area = new Dictionary<Vector2Int, float>();
+                    for (int t = 0; t < tris.Length; t += 3)
+                    {
+                        var middle = (uv[tris[t]] + uv[tris[t + 1]] + uv[tris[t + 2]]) / 3;
+                        var cell = new Vector2Int(Mathf.FloorToInt(Mathf.Clamp01(middle.x) * 7.999f), Mathf.FloorToInt(Mathf.Clamp01(middle.y) * 7.999f)); // 8 squares by 8
+                        area[cell] = area.GetValueOrDefault(cell) + Vector3.Cross(at[tris[t + 1]] - at[tris[t]], at[tris[t + 2]] - at[tris[t]]).magnitude;
+                    }
+                    var body = area.OrderByDescending(a => a.Value).First().Key;
+                    _pearl = new Material(shader) { mainTexture = palette };
+                    _pearl.SetVector("_BodyCell", new Vector4(body.x, body.y));
+                }
+                part.sharedMaterial = _pearl;
+            }
+        }
+
         public void TapeOff()
         {
             if (!_house.TryGetFrontDoor(out var door, out var outward)) return;

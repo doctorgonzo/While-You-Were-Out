@@ -121,12 +121,15 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             yard = row.Shop == null && row.Account == yard, taped = row.IsTaped,
             row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
+            // Nice things show from the street: worth keeping, and worth taking. (0.8)
+            rich = row.Shop == null && row.Live != null ? NiceThings.Tier(NiceThings.Value(HouseFile.Read(row.Live))) : 0,
         }).ToList();
         // Our burglars' houses look like any other house of ours, apart from what's in them.
         lots.AddRange(hideouts.All().Select(p => new
         {
             insured = false, yard = false, taped = false, p.Lot, name = (string?)null, Number = 0, look = Changed.GetValueOrDefault(p.Lot), mine = false, shop = false, opened = false, home = false,
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
+            rich = 0, // our hideouts keep their heads down
         }));
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
     }
@@ -354,7 +357,14 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             int lost = wallet.Purse.Pay(owed), owes = owed - lost;
             if (owes > 0) wallet.Purse.Debt += owes;
             if (owed > 0) wallet.Tell($"A burglar got to something before the shop could collect it. Your ${owed:n0} refund went back{(owes > 0 ? $", and you owe ${owes:n0} of it" : "")}.");
-            if (which == Which.House) wallet.CleanDay = Database.Today;
+            if (which == Which.House)
+            {
+                // The streak's what made the nice things pay. Say what it cost. (0.8)
+                int was = wallet.CleanDays, worth = Without(row.Live) is { } left ? NiceThings.Value(HouseFile.Read(left)) : 0;
+                if (was >= 2 && worth > 0)
+                    wallet.Tell($"That break-in ended {was} clean days. Your nice things are back to paying ${NiceThings.Pay(worth, 0):n0} a day, down from ${NiceThings.Pay(worth, was):n0}.");
+                wallet.CleanDay = Database.Today;
+            }
             money.Save(account, wallet);
             database.Run($"UPDATE {row.Table} SET house = $house, live = $live, robbed = robbed + 1 WHERE lot = $lot", c => c.ExecuteNonQuery(),
                 ("$house", (object?)house ?? DBNull.Value), ("$live", (object?)Without(row.Live) ?? DBNull.Value), ("$lot", row.Lot));

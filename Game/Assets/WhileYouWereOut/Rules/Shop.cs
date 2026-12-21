@@ -141,6 +141,14 @@ namespace WhileYouWereOut.Rules
             return (int)total;
         }
 
+        /// <summary>How well off a house looks from the street, 0 to 3, by what's in it: a porch light, then a car, then a shiny one. (0.8)</summary>
+        public static int Tier(int value) => value >= RichAt[2] ? 3 : value >= RichAt[1] ? 2 : value >= RichAt[0] ? 1 : 0;
+
+        static readonly int[] RichAt = { 1000, 5000, 15000 };
+
+        /// <summary>How much more they pay for having gone this long without a robbery: 1.0 to 2.0.</summary>
+        public static float Streak(int cleanDays) => (100 + PercentPerCleanDay * Math.Min(Math.Max(cleanDays, 0), MostCleanDays)) / 100f;
+
         /// <summary>What they add to a day's paycheck.</summary>
         public static int Pay(int value, int cleanDays) => value * DailyPercent * (100 + PercentPerCleanDay * Math.Min(Math.Max(cleanDays, 0), MostCleanDays)) / 10000;
     }

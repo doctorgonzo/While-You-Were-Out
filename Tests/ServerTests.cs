@@ -516,14 +516,32 @@ public sealed class ServerTests
     }
 
     [Test]
-    public void SomebodyHomeCantBeRobbedExceptByTheGasMan()
+    public void SomebodyHomeIsInTheHouseWhenABurglarBreaksIn()
+    {
+        // Issue 34, step 4: home isn't a world of its own any more.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Burglar"));
+        owner.MoveIn(House);
+        owner.Need("POST", "/home", new { home = true });
+        var burglar = robber.Rob(owner);
+        var told = owner.Need("POST", "/home", new { home = true });
+        Assert.That(told.GetProperty("inside").GetBoolean(), "they were in there already");
+        Assert.That(told.GetProperty("company").ValueKind, Is.Not.EqualTo(System.Text.Json.JsonValueKind.String), "and nobody said who it was");
+        owner.Need("POST", "/walkin?x=9.4&y=0&z=8.2&yaw=180");
+        var host = new Body(owner, "/walkin/say", new System.Numerics.Vector3(9.4f, 0, 8.2f));
+        Together(() => burglar.Stay(1), () => host.Stay(1, 180));
+        Assert.That(burglar.Heard, Has.Some.StartsWith("owner "), "and the burglar's in there with them, where they were standing");
+    }
+
+    [Test]
+    public void SomebodyHomeLetsTheGasManIn()
     {
         using var server = new TestServer();
         server.Join("Runs it");
         var (owner, robber) = (server.Join("Owner"), server.Join("Gas man"));
         owner.MoveIn(House);
         owner.Need("POST", "/home", new { home = true });
-        Assert.That(robber.Ask("POST", $"/street/{owner.Lot}/rob").text, Does.Contain(Undercover.SomeonesHome));
         Assert.That(robber.Ask("POST", $"/street/{owner.Lot}/rob?undercover=true").status, Is.EqualTo(400), "that takes a uniform");
         server.Sql("UPDATE money SET disguise = 1 WHERE account = $0", robber.Id);
         owner.IsAt("home");

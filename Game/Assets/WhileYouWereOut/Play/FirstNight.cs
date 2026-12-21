@@ -190,7 +190,7 @@ namespace WhileYouWereOut.Play
             }
             MoveOn(Stage.Out);
             Say("You got out of your own house. You'd be surprised how many don't.", 1);
-            Say("Now go out for a bit. Nobody robs a place while the owner's standing in it.");
+            Say("Now go out for a bit. Being home won't stop anybody, but there's nothing on a tape you watched happen.");
         }
 
         // Going out, and coming home

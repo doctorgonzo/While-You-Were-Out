@@ -320,6 +320,7 @@ namespace WhileYouWereOut.Play
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
             if ((lot.Taped || lot.Crossed) && !lot.Living) lot.View.TapeOff();
+            if (lot.Neighbor is { Rich: > 0 } well && !lot.Living) lot.View.LooksWellOff(well.Rich); // (0.8)
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);

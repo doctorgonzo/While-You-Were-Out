@@ -55,6 +55,7 @@ public sealed partial class Robberies : BackgroundService
         // The owner, if they've walked in on it
         public required string Outfit; // what the burglar wore. It stays this way on the tape
         public bool OwnerIn;
+        public bool OwnerWasHome; // they were in the house when the burglar came, so they're in it wherever they were standing (Step 4)
         public DateTime OwnerHeard;
         public int OwnerNumber;
         public string OwnerReply = "";
@@ -244,8 +245,10 @@ public sealed partial class Robberies : BackgroundService
             // Only somebody coming home finds out. Saying you're out tells you nothing, or it'd be a burglar alarm that rings anywhere.
             if (!given.Home) burglar = false;
             if (burglar && !shop) _atTheDoor[who.Id] = DateTime.UtcNow;
+            // Home when it started: they're in it already, from wherever they are. (Step 4)
+            bool inside = burglar && was && !shop && _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn) is { } broke && (broke.OwnerWasHome = true);
             string? company = burglar && was ? _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn)?.Referee.Job is { Undercover: true } job ? job.Company : null : null;
-            return Results.Ok(new { burglar, company, robbed = row.Robbed, outside = given.Home ? _walkers.CountOutside(row.Lot, who.Id) : 0 });
+            return Results.Ok(new { burglar, company, inside, robbed = row.Robbed, outside = given.Home ? _walkers.CountOutside(row.Lot, who.Id) : 0 });
         }
     }
 
@@ -276,7 +279,9 @@ public sealed partial class Robberies : BackgroundService
             if (row is { Live: null }) return No("There's nothing there to rob.");
             bool home = row != null && IsIn(row.Account, lot);
             if (undercover && !home) return No("Nobody's answering the door. You'd just be breaking in.");
-            if (home && !(undercover && row!.Shop == null && _money.HasDisguise(who.Id))) return No(row!.Shop == null ? SomeonesHome : "The owner's in there.");
+            // Somebody's home: in you go anyway, and they're in there with you. Only by looking could you have known. (Issue 34, step 4)
+            if (home && row!.Shop != null) return No("The owner's in there.");
+            if (home && undercover && !_money.HasDisguise(who.Id)) return No(SomeonesHome);
             if (undercover && Town.Hour is < BreakIn.CallsFrom or >= BreakIn.CallsUntil) return No("Nobody reads a meter at this hour. Try between 8 AM and 6 PM.");
             // There's only one of anything that was stolen, so one at a time there too.
             var hideout = row == null ? _hideouts.On(lot) : null;
@@ -460,9 +465,9 @@ public sealed partial class Robberies : BackgroundService
             (job.OwnerIn, job.OwnerHeard, job.OwnerNumber, job.OwnerReply) = (true, DateTime.UtcNow, 0, "");
             // With a place to start from, they were home the whole time, and it's the burglar who came to them.
             var company = job.Referee.Job.Company;
-            Vector3? at = company != null && x is { } ax && y is { } ay && z is { } az && float.IsFinite(ax + ay + az + yaw) ? new Vector3(ax, ay, az) : null;
+            Vector3? at = (company != null || job.OwnerWasHome) && x is { } ax && y is { } ay && z is { } az && float.IsFinite(ax + ay + az + yaw) ? new Vector3(ax, ay, az) : null;
             job.Reports.Append(at is { } here ? FormattableString.Invariant($"owner in {here.X} {here.Y} {here.Z} {yaw}\n") : "owner in\n");
-            Terminal.Say("HEIST", at != null ? $"lot {job.Lot} ► {Terminal.Name(who)} let {job.RobberName} in" : $"lot {job.Lot} ► {Terminal.Name(who)} JUST WALKED IN ON {job.RobberName}", Shade.Loud);
+            Terminal.Say("HEIST", at != null ? job.OwnerWasHome && company == null ? $"lot {job.Lot} ► {Terminal.Name(who)} WAS HOME when {job.RobberName} broke in" : $"lot {job.Lot} ► {Terminal.Name(who)} let {job.RobberName} in" : $"lot {job.Lot} ► {Terminal.Name(who)} JUST WALKED IN ON {job.RobberName}", Shade.Loud);
             string state = job.Referee.WalkIn(at, yaw);
             return Results.Ok(new { hour = job.Hour, house = job.House, disarmed = job.Referee.Job.Disarmed, state, outfit = job.Outfit, company = job.Referee.Job.Undercover ? company : null });
         }
