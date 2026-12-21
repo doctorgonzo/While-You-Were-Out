@@ -32,7 +32,7 @@ The program knows it's the download because `settings.json` is beside it. It the
    It stays out of this repository because anyone holding those secrets can pretend to be the game.
 2. In the Discord and Google developer pages, allow these return addresses:
    `http://localhost:5180/signin/discord` and `http://localhost:5180/signin/google`.
-3. `Server/run.ps1` starts it, and `-Stop`, `-Restart` and `-Restore` do what they say. Open <http://localhost:5180> to try signing in.
+3. `Server/run.ps1` starts it, and `-Stop`, `-Restart` and `-Restore` do what they say. Open <http://localhost:5180> to try signing in. Stopping, restarting and restoring warn players first, with a countdown in huge letters in the game. `-Delay 30` changes the wait once, `-Now` skips it, and `-Cancel` calls off a countdown that's running. To put a message across every player's screen in huge letters, type it into the server's window and press Enter (the window's title shows what you've typed), or run `run.ps1 -Say "..."` (`-For 30` keeps it up 30 seconds instead of 10, and `-Say ""` takes it down).
 
 Run this way, the server only answers on this PC. To give it an address on the internet:
 
@@ -54,6 +54,7 @@ it, as `--name "Elm Street"`. The server reads them once, when it starts.
 | `console` | `"full"` has the window show everything, with names. See [The window](#the-window) | Anonymous |
 | `keys` | `true` or `false`: whether the game's own key is a way to sign in | On, unless Discord or Google is set up |
 | `tunnel` | `"off"` stops the download from starting Cloudflare's tunnel | On, in the download only |
+| `closeDelay` | Seconds of warning players get, as a countdown in the game, before `run.ps1` stops or restarts the server. 0 to 600 | 15 |
 | `listen` | Where it answers | Port 5180: everywhere for the download, this PC only otherwise |
 | `address` | The server's address on the internet, which Discord and Google send people back to | `http://localhost:5180` |
 | `backupTo` | Another folder, for a second copy of every backup. See [Backups](#backups) | One copy, beside the database |

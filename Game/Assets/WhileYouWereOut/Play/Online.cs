@@ -230,12 +230,14 @@ namespace WhileYouWereOut.Play
             using var reply = await Send(HttpMethod.Delete, "/session", token);
         }
 
-        Task<HttpResponseMessage> Send(HttpMethod method, string path, string token, string json = null)
+        async Task<HttpResponseMessage> Send(HttpMethod method, string path, string token, string json = null)
         {
             var request = new HttpRequestMessage(method, _server + path);
             if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (json != null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-            return _http.SendAsync(request);
+            var reply = await _http.SendAsync(request);
+            ClosingBanner.Heard(reply); // the server's countdown, if it's stopping
+            return reply;
         }
 
         static async Task Listen(TcpListener listener, string state, TaskCompletionSource<string> arrived)

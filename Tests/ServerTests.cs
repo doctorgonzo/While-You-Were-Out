@@ -1,3 +1,5 @@
+using System.Net;
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using NUnit.Framework;
@@ -242,6 +244,71 @@ public sealed class ServerTests
         Assert.That(server.Sql("SELECT banned FROM accounts WHERE id = $0", who.Id)[0][0], Is.EqualTo(1L));
         long boss = people.Single(p => p.GetProperty("operator").GetBoolean()).GetProperty("id").GetInt64();
         Assert.That((int)Admin("/admin/ban", new { id = boss, on = true }).StatusCode, Is.EqualTo(400), "nobody bans whoever runs it");
+    }
+
+    [Test]
+    public void StoppingWarnsEveryReplyWithACountdownThatCanBeCalledOff()
+    {
+        using var server = new TestServer(null, "--closeDelay", "3");
+        HttpResponseMessage Admin(string path, object body, bool header = true)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Post, server.Address + path);
+            if (header) ask.Headers.Add("X-WYWO-Admin", "1");
+            ask.Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
+            return server.Http.Send(ask);
+        }
+        string Warning() => server.Http.GetAsync(server.Address + "/hello").Result.Headers.TryGetValues("X-WYWO-Closing", out var said) ? said.Single() : null;
+
+        Assert.That(Warning(), Is.Null, "nothing's said while it isn't stopping");
+        Assert.That((int)Admin("/admin/close", new { restart = true }, header: false).StatusCode, Is.EqualTo(404), "only this PC, asking properly");
+        Assert.That((int)Admin("/admin/close", new { seconds = 9999, restart = true }).StatusCode, Is.EqualTo(400));
+
+        var started = Admin("/admin/close", new { restart = true });
+        Assert.That(JsonDocument.Parse(started.Content.ReadAsStringAsync().Result).RootElement.GetProperty("seconds").GetInt32(), Is.EqualTo(3), "closeDelay, when it isn't told");
+        Assert.That(Warning(), Is.AnyOf("3;restart", "2;restart"));
+        Assert.That((int)Admin("/admin/close/cancel", new { }).StatusCode, Is.EqualTo(204));
+        Assert.That(Warning(), Is.Null, "called off");
+        Assert.That((int)Admin("/admin/close/cancel", new { }).StatusCode, Is.EqualTo(409), "nothing left to call off");
+        Thread.Sleep(3500);
+        Assert.That(server.Running, Is.True, "a countdown that was called off never stops it");
+
+        Assert.That((int)Admin("/admin/close", new { seconds = 1, restart = false }).StatusCode, Is.EqualTo(200));
+        Assert.That(Warning(), Is.EqualTo("1;stop"));
+        for (var waited = Stopwatch.StartNew(); server.Running && waited.Elapsed.TotalSeconds < 15;) Thread.Sleep(100);
+        Assert.That(server.Running, Is.False, "it stops itself when the time's up");
+        Assert.That(server.Said, Does.Contain("stopping    now"));
+    }
+
+    [Test]
+    public void WhatsSaidToEverybodyGoesOutWithEveryReplyUntilItsTimeIsUp()
+    {
+        using var server = new TestServer();
+        HttpStatusCode Say(object body, bool header = true)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Post, server.Address + "/admin/say");
+            if (header) ask.Headers.Add("X-WYWO-Admin", "1");
+            ask.Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
+            return server.Http.Send(ask).StatusCode;
+        }
+        string[] Heard() => server.Http.GetAsync(server.Address + "/hello").Result.Headers.TryGetValues("X-WYWO-Say", out var said) ? said.Single().Split(';') : null;
+
+        Assert.That(Heard(), Is.Null);
+        Assert.That(Say(new { text = "nope" }, header: false), Is.EqualTo(HttpStatusCode.NotFound), "only this PC, asking properly");
+        Assert.That(Say(new { text = "Cops are bored tonight 🚓", seconds = 2 }), Is.EqualTo(HttpStatusCode.NoContent));
+        var first = Heard();
+        Assert.That(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(first[2])), Is.EqualTo("Cops are bored tonight 🚓"), "anything at all, through a header");
+        Assert.That(first[1], Is.AnyOf("1", "2"));
+
+        Assert.That(Say(new { text = new string('x', 500) }), Is.EqualTo(HttpStatusCode.NoContent));
+        var second = Heard();
+        Assert.That(second[0], Is.Not.EqualTo(first[0]), "a new one is a new number, so the game slams it in again");
+        Assert.That(Convert.FromBase64String(second[2]), Has.Length.EqualTo(140), "cut short");
+
+        Assert.That(Say(new { text = "" }), Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(Heard(), Is.Null, "empty takes it down");
+        Assert.That(Say(new { text = "brief", seconds = 1 }), Is.EqualTo(HttpStatusCode.NoContent));
+        Thread.Sleep(1300);
+        Assert.That(Heard(), Is.Null, "gone when its time's up");
     }
 
     /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>

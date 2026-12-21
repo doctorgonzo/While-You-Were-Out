@@ -85,6 +85,9 @@ public sealed class TestServer : IDisposable
         Assert.Fail("The server never started.\n" + Said);
     }
 
+    /// <summary>Whether it's still up, and not stopped by itself.</summary>
+    public bool Running => _process is { HasExited: false };
+
     public void Stop()
     {
         if (_process == null) return;

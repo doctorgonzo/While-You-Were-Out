@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -23,6 +23,9 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         app.MapPost("/admin/kick", Kick);
         app.MapPost("/admin/name", Rename);
         app.MapPost("/admin/money", GiveMoney);
+        app.MapPost("/admin/close", Close);
+        app.MapPost("/admin/close/cancel", CallOff);
+        app.MapPost("/admin/say", Say);
     }
 
     static bool Allowed(HttpContext context, bool asking = true) => Town.IsThisPc(context) && (!asking || context.Request.Headers[Header] == "1");
@@ -48,6 +51,29 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         {
             people, on = doors.CountIn, most = town.MostPlayers, name = town.Name, version = updates.NewestVersion, uptime = (long)Terminal.Uptime.TotalSeconds, locked = town.LockPremium,
         });
+    }
+
+    public sealed record CloseIn(int? Seconds, bool Restart);
+
+    /// <summary>Stops the server after a countdown every player sees. Seconds left out means the usual wait.</summary>
+    IResult Close(HttpContext context, CloseIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (given.Seconds is < 0 or > Closing.Longest) return Results.BadRequest();
+        closing.Begin(given.Seconds, given.Restart);
+        return Results.Ok(new { seconds = given.Seconds ?? closing.Delay });
+    }
+
+    IResult CallOff(HttpContext context) => !Allowed(context) ? Results.NotFound() : closing.Cancel() ? Results.NoContent() : Results.Conflict();
+
+    public sealed record SayIn(string? Text, int? Seconds);
+
+    /// <summary>Huge letters on everybody's screen. Empty takes them down.</summary>
+    IResult Say(HttpContext context, SayIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        shout.Say(given.Text ?? "", given.Seconds ?? Shout.UsualSeconds);
+        return Results.NoContent();
     }
 
     public sealed record IdIn(long Id);

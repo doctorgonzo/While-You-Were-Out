@@ -64,6 +64,8 @@ builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<Doors>();
 Doors.AddLimits(builder.Services);
 builder.Services.AddSingleton<Premium>();
+builder.Services.AddSingleton(s => new Closing(s.GetRequiredService<IHostApplicationLifetime>().StopApplication, TimeProvider.System, Closing.DelayFrom(builder.Configuration)));
+builder.Services.AddSingleton(new Shout(TimeProvider.System));
 builder.Services.AddSingleton<Admin>();
 builder.Services.AddSingleton<SignIn>();
 builder.Services.AddSingleton<Cards>();
@@ -91,6 +93,8 @@ app.Use((context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     return next();
 });
+app.Use(app.Services.GetRequiredService<Closing>().Watch); // the countdown goes out with every reply
+app.Use(app.Services.GetRequiredService<Shout>().Watch); // and so does anything said to everybody
 app.UseResponseCompression();
 app.UseRateLimiter();
 var doors = app.Services.GetRequiredService<Doors>();
@@ -153,7 +157,10 @@ Terminal.Say("SYS", $"rules       ${town.StartingCash:n0} to start, ${town.Paych
 Terminal.Say("SYS", $"room for    {town.MostPlayers} players at once");
 Terminal.Say("SYS", town.BurglarHours == 0 ? "burglars    only real ones" : $"burglars    ours come round about every {town.BurglarHours} hours");
 Terminal.Say("SYS", $"updates     {(updates.NewestVersion is { } newest ? $"players get version {newest}{(updates.NewestIsSigned ? "" : ", WHICH ISN'T SIGNED: games from 0.6.4 on will refuse it")}" : "nothing released yet")}");
+Terminal.Say("SYS", $"closing     run.ps1 -Stop and -Restart warn players {app.Services.GetRequiredService<Closing>().Delay} seconds first");
 Terminal.Say("SYS", $"town clock  {TownClock.Show(TownClock.HourAt(DateTime.UtcNow))}");
+Terminal.Say("SYS", "say         type here and press Enter: everybody playing sees it in huge letters");
+app.Services.GetRequiredService<Shout>().Listen(app.Lifetime.ApplicationStopping);
 if (app.Configuration["updatesFrom"] is { Length: > 0 } from) _ = updates.KeepUp(from, app.Lifetime.ApplicationStopping);
 app.Run();
 Terminal.Say("SYS", $"closed after {Terminal.Uptime:d\\.hh\\:mm\\:ss}");
