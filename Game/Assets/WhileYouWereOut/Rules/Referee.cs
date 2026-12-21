@@ -267,6 +267,7 @@ namespace WhileYouWereOut.Rules
                 case "shove": return Job.TryShove();
                 case "load": return Job.TryLoadVan();
                 case "drive": return Job.TryDriveOff();
+                case "walk": return Job.TryWalkOff(); // off their property on foot (Step 4)
                 default: return false;
             }
         }

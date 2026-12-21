@@ -90,7 +90,7 @@ public sealed class Database
                 holder INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE);
             CREATE INDEX IF NOT EXISTS marks_by_holder ON marks (holder);
             """, c => c.ExecuteNonQuery());
-        foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0", "outfit TEXT NOT NULL DEFAULT ''", "kept INTEGER NOT NULL DEFAULT 0" })
+        foreach (string column in new[] { "card INTEGER NOT NULL DEFAULT -1", "met INTEGER NOT NULL DEFAULT 0", "tools TEXT NOT NULL DEFAULT ''", "entry TEXT NOT NULL DEFAULT ''", "label TEXT NOT NULL DEFAULT ''", "binned INTEGER NOT NULL DEFAULT 0", "outfit TEXT NOT NULL DEFAULT ''", "kept INTEGER NOT NULL DEFAULT 0", "incident INTEGER NOT NULL DEFAULT 0" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = '{column.Split(' ')[0]}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE robberies ADD COLUMN {column}", c => c.ExecuteNonQuery());
         // Everyone starts with a phone. Whoever was here before that gets theirs now, once.

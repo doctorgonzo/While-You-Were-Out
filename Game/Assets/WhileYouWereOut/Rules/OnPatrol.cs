@@ -33,6 +33,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Puts this house on a street with police on it. The time comes from StartedAt.</summary>
         public void PutOnBeat(int lot, Patrols patrols) => (_lot, _patrols) = (lot, patrols);
 
+        /// <summary>Out on the road, as the street really runs here, bends and all. Without a street, the straight bit out front. (Step 4)</summary>
+        Func<Vector3, bool> OnTheRoad => _patrols == null ? null : p => Road.IsOnRoad(_lot, p.X, p.Z);
+
         /// <summary>A spot on the map, as it's measured in this house.</summary>
         Vector3 FromStreet(float x, float y, float z)
         {

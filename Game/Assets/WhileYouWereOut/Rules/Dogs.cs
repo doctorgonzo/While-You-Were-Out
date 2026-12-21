@@ -78,6 +78,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>For people, who open the doors they come to.</summary>
         public bool ThroughDoors;
 
+        /// <summary>For the police: whether a spot off the property is out on the road, where they can follow. (Issue 34, step 4)</summary>
+        public Func<Vector3, bool> OnRoad;
+
         public DogMap(BreakIn job, Solids solids, bool police)
         {
             (_job, _solids, _police) = (job, solids, police);
@@ -161,7 +164,7 @@ namespace WhileYouWereOut.Rules
             if (!_floors.Contains(t))
             {
                 if (t.Y != 0 || _columns.Contains(t)) return false;
-                bool street = _police && t.Z >= -15 && t.Z < -Yard && t.X >= -40 && t.X < Lot + 40;
+                bool street = _police && t.Z >= -15 && t.Z < -Yard && t.X >= -40 && t.X < Lot + 40 && (OnRoad == null || OnRoad(t.Center));
                 if (!street && !IsOnProperty(t.Center)) return false;
             }
             return true;

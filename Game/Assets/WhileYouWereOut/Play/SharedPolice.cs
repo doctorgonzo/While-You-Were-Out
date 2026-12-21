@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// The police at other people's break-ins, as the server has them, so everybody on the street sees the same ones: the car out
+    /// front with its lights going, and the officers wherever they've got to. (Issue 34, step 4)
+    /// </summary>
+    public sealed class SharedPolice : MonoBehaviour
+    {
+        sealed class Scene
+        {
+            public Transform Car;
+            public Light Red, Blue;
+            public readonly List<RobberBody> Cops = new();
+            public readonly List<RobberBody> Burglars = new();
+            public readonly List<string> Wearing = new();
+            public float Heard;
+            public Neighborhood.Lot Lot;
+            public bool Beeping, Parked;
+            public float Sirens = -1, NextBeep;
+            public AudioSource Siren;
+        }
+
+        readonly Dictionary<int, Scene> _scenes = new();
+        Neighborhood _street;
+
+        /// <summary>A lot whose police this game is already showing itself: the one you're in, or one you've just left.</summary>
+        public System.Func<Neighborhood.Lot, bool> ShownElsewhere = _ => false;
+
+        public static SharedPolice For(Neighborhood street)
+        {
+            var police = street.gameObject.GetComponent<SharedPolice>() ?? street.gameObject.AddComponent<SharedPolice>();
+            police._street = street;
+            return police;
+        }
+
+        public void Hear(OnlineHouse.PoliceText[] police)
+        {
+            float now = Time.time;
+            foreach (var at in police ?? System.Array.Empty<OnlineHouse.PoliceText>())
+            {
+                if (at.lot < 0 || at.lot >= _street.Lots.Count) continue;
+                var lot = _street.Lots[at.lot];
+                if (!lot.View || ShownElsewhere(lot))
+                {
+                    Forget(at.lot);
+                    continue;
+                }
+                if (!_scenes.TryGetValue(at.lot, out var scene) || !scene.Car) _scenes[at.lot] = scene = Build(lot);
+                scene.Heard = now;
+                at.cops ??= System.Array.Empty<OnlineHouse.CopText>();
+                // On its way with the siren going, then parked out front. Neither, for a burglar out in the yard nobody's called about.
+                (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, at.sirens, at.cops.Length > 0);
+                scene.Car.gameObject.SetActive(scene.Parked || scene.Sirens >= 0);
+                var burglars = at.burglars ?? System.Array.Empty<OnlineHouse.BurglarText>();
+                for (int i = 0; i < burglars.Length; i++)
+                {
+                    var b = burglars[i];
+                    if (i == scene.Burglars.Count || scene.Wearing[i] != b.outfit)
+                    {
+                        if (i < scene.Burglars.Count) Destroy(scene.Burglars[i].gameObject);
+                        var body = new GameObject("Burglar " + (i + 1)).AddComponent<RobberBody>();
+                        body.transform.SetParent(lot.View.transform, false);
+                        body.Build(string.IsNullOrEmpty(b.outfit) ? Skins.Burglar : Outfits.Worn(b.outfit));
+                        if (i == scene.Burglars.Count) { scene.Burglars.Add(body); scene.Wearing.Add(b.outfit); }
+                        else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
+                    }
+                    scene.Burglars[i].gameObject.SetActive(true);
+                    scene.Burglars[i].Show(new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state }, 0.5f);
+                }
+                for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
+                for (int i = 0; i < at.cops.Length; i++)
+                {
+                    if (i == scene.Cops.Count)
+                    {
+                        var body = new GameObject("Officer " + (i + 1)).AddComponent<RobberBody>();
+                        body.transform.SetParent(lot.View.transform, false);
+                        body.Build(i % 2 == 0 ? $"male_police_officer_{1 + at.lot % 3}" : $"female_police_officer_{1 + at.lot % 3}");
+                        (body.EmptyHanded, body.InHouse) = (true, true);
+                        scene.Cops.Add(body);
+                    }
+                    var c = at.cops[i];
+                    scene.Cops[i].gameObject.SetActive(true);
+                    scene.Cops[i].Show(new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12 }, 0.5f);
+                }
+                for (int i = at.cops.Length; i < scene.Cops.Count; i++) scene.Cops[i].gameObject.SetActive(false);
+            }
+        }
+
+        Scene Build(Neighborhood.Lot lot)
+        {
+            var scene = new Scene { Car = new GameObject("Police car (shared)").transform, Lot = lot };
+            scene.Car.SetParent(lot.View.transform, false);
+            scene.Car.SetLocalPositionAndRotation(lot.House.Van.ToUnity() + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
+            if (HouseView.Model("police_car") is { } model) HouseView.AddModel(model, scene.Car, Vector3.zero, Color.white);
+            Light Lamp(float x, Color color)
+            {
+                var lamp = new GameObject("Light").AddComponent<Light>();
+                lamp.transform.SetParent(scene.Car, false);
+                lamp.transform.localPosition = new Vector3(x, 2.2f, 0);
+                (lamp.type, lamp.range, lamp.intensity, lamp.color) = (LightType.Point, 26, 60, color);
+                return lamp;
+            }
+            (scene.Red, scene.Blue) = (Lamp(-0.45f, new Color(1, 0.08f, 0.05f)), Lamp(0.45f, new Color(0.1f, 0.2f, 1)));
+            scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
+            (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
+            return scene;
+        }
+
+        /// <summary>The car coming down the street with its siren on, and the panel beeping inside, as their own game would have them.</summary>
+        void Run(Scene scene)
+        {
+            var van = scene.Lot.House.Van.ToUnity();
+            if (scene.Sirens >= 0)
+            {
+                scene.Sirens = Mathf.Max(0, scene.Sirens - Time.deltaTime);
+                scene.Car.SetLocalPositionAndRotation(van + Vector3.right * (6.5f + scene.Sirens * Police.Speed), Quaternion.Euler(0, 270, 0));
+                if (!scene.Siren.isPlaying) scene.Siren.Play();
+            }
+            else
+            {
+                scene.Car.SetLocalPositionAndRotation(van + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
+                if (scene.Siren.isPlaying) scene.Siren.Stop(); // pulled up: the siren goes off, the lights stay on
+            }
+            if (scene.Beeping && Time.time >= scene.NextBeep && scene.Lot.View)
+            {
+                Sounds.Play("alarm_beep", scene.Lot.View.transform.TransformPoint(scene.Lot.House.AlarmPanel.ToUnity()));
+                scene.NextBeep = Time.time + 1;
+            }
+        }
+
+        void Forget(int lot)
+        {
+            if (!_scenes.TryGetValue(lot, out var scene)) return;
+            if (scene.Car) Destroy(scene.Car.gameObject);
+            foreach (var cop in scene.Cops) if (cop) Destroy(cop.gameObject);
+            foreach (var burglar in scene.Burglars) if (burglar) Destroy(burglar.gameObject);
+            _scenes.Remove(lot);
+        }
+
+        readonly List<int> _gone = new();
+
+        void Update()
+        {
+            bool red = Time.time * 3 % 1 < 0.5f;
+            _gone.Clear();
+            foreach (var (lot, scene) in _scenes)
+            {
+                // Nothing about it for a few seconds: they've left.
+                if (!scene.Car || Time.time - scene.Heard > 4) _gone.Add(lot);
+                else
+                {
+                    if (scene.Car.gameObject.activeSelf) (scene.Red.enabled, scene.Blue.enabled) = (red, !red);
+                    Run(scene);
+                }
+            }
+            foreach (int lot in _gone) Forget(lot);
+        }
+    }
+}

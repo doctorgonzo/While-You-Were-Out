@@ -634,6 +634,12 @@ namespace WhileYouWereOut.Play
             bool died = found.outcome == nameof(Outcome.Died) && !found.log.Contains(BreakIn.JustLeft);
             recorded.Headline = found.outcome == nameof(Outcome.Busted) ? "The police got one." : died ? recorded.House.Business != null ? "Your shop got one." : "Your house got one." : recorded.Stolen.Count > 0 ? "Someone's been here." : "Someone had a look around.";
             if (found.times > 0) recorded.Who = found.times == 1 ? $"Somebody new. That's {found.who}." : $"That's {found.who}, for the {Nth(found.times)} time.";
+            // More than one of them at once. (Issue 34, step 3.5)
+            if (found.burglars > 1)
+            {
+                string also = found.also is { Length: > 0 } ? $" With {string.Join(", ", found.also)}." : "";
+                recorded.Who = $"{found.burglars} of them.{also}" + (recorded.Who is { Length: > 0 } ? " " + recorded.Who : "");
+            }
             return recorded;
         }
 
@@ -667,8 +673,11 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class CasedList { public CasedText[] lots; }
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
-        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public long at; public float hour; public int times; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; }
+        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; }
+        [Serializable] public sealed class PoliceText { public int lot; public float time, sirens; public bool beeping; public CopText[] cops; public BurglarText[] burglars; }
+        [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state; public string outfit; }
+        [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
         [Serializable] sealed class NewsText { public string news; public long tape; }

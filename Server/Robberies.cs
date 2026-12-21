@@ -45,6 +45,9 @@ public sealed partial class Robberies : BackgroundService
         public EntityState[] Start = []; // how everything was when the house was built, before what the last burglar left (Issue 34)
         public string LeftOver = "";
 
+        /// <summary>Everybody who was in on one break-in shares this, so the owner gets the one tape. (Issue 34, step 3.5)</summary>
+        public Incident Together = new();
+
         /// <summary>Everybody in the one house shares it, so this is what they all lock. (Issue 34, step 3.2)</summary>
         public object Gate => Referee.Job;
         public Dictionary<LootDef, long> Whose = []; // the things in there that were stolen from somebody else
@@ -80,6 +83,36 @@ public sealed partial class Robberies : BackgroundService
     /// caught up to now whenever somebody comes. (Issue 34, step 3.4)
     /// </summary>
     readonly ConcurrentDictionary<int, (Job job, DateTime upTo)> _live = new();
+
+    /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit)[] burglars, bool beeping, float sirens)> PoliceOut()
+    {
+        foreach (int lot in _live.Keys) StillGoingOn(lot);
+        var lots = _jobs.Values.Where(j => !j.Ended).Select(j => j.Referee.Job).Concat(_live.Values.Select(l => l.job.Referee.Job)).Distinct();
+        foreach (var job in lots)
+        {
+            if (job.Proving) continue;
+            int lot = _jobs.Values.Concat(_live.Values.Select(l => l.job)).First(j => j.Referee.Job == job).Lot;
+            EntityState[] cops;
+            float time;
+            (EntityState, string)[] burglars;
+            bool beeping;
+            float sirens;
+            lock (job)
+            {
+                // The panel counting down, and then the police on their way: how long till they pull up, if they're near enough to hear.
+                beeping = job.AlarmAt >= 0 && !job.HasCalled;
+                sirens = !job.PoliceHere && job.PoliceAt - job.Time < Police.SirensFor ? Math.Max(0, job.PoliceAt - job.Time) : -1;
+                cops = !job.PoliceHere ? [] : Enumerable.Range(0, BreakIn.Responders).Where(i => job.CopThinks[i] is not (BreakIn.CopMind.Waiting or BreakIn.CopMind.Gone)).Select(i => job.Cops[i]).ToArray();
+                time = job.Time;
+                // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
+                var outfits = _jobs.Values.Where(j => !j.Ended && j.Referee.Job == job).ToDictionary(j => j.Referee.Robber, j => j.Outfit);
+                burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
+                    .Select(r => (job.States[job.Robbers[r].Id], outfits[r])).ToArray();
+            }
+            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens);
+        }
+    }
 
     /// <summary>The house still going on this lot, caught up to now, or null once it's settled down.</summary>
     Job? StillGoingOn(int lot)
@@ -117,6 +150,7 @@ public sealed partial class Robberies : BackgroundService
     {
         (_town, _shops, _hideouts, _scenes) = (town, shops, hideouts, scenes);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
+        walkers.Police = PoliceOut;
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
         walkers.HasDrone = money.HasDrone;
@@ -188,6 +222,7 @@ public sealed partial class Robberies : BackgroundService
                 if (was) Terminal.NoRequestLine(request.HttpContext); // they say so every few seconds
                 GoneIn(who.Id, row.Lot);
                 if (!was && !shop) HasComeHome(who.Id);
+                if (!was && _live.TryRemove(row.Lot, out _)) Terminal.Say("HOUSE", $"lot {row.Lot}  the owner's back, so the police had a word and left"); // (Step 4)
                 if (!was) _scenes.Tidy(row.Lot); // and put right whatever a burglar left (Issue 34)
                 if (!was && !shop && _money.TakeTapeDown(who.Id)) _houses.LooksDifferent(_lots[who.Id]);
             }
@@ -269,7 +304,7 @@ public sealed partial class Robberies : BackgroundService
             {
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
                 House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = outfit, Referee = new Referee(lead.Referee, tools, house.Start, 0),
-                Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start,
+                Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together,
             };
             var inside = job.Referee.Job;
             lock (_starting)
@@ -424,7 +459,8 @@ public sealed partial class Robberies : BackgroundService
     IResult HearOwner(HttpRequest request, Report given)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (_jobs.Values.Where(j => j.Owner == who.Id && j.Shop == null).MaxBy(j => j.Started) is not { } job) return Results.BadRequest("That's over.");
+        // Whichever burglar's referee has them now, if they're in. (Step 4)
+        if (_jobs.Values.Where(j => j.Owner == who.Id && j.Shop == null).OrderByDescending(j => j.OwnerIn).ThenByDescending(j => j.Started).FirstOrDefault() is not { } job) return Results.BadRequest("That's over.");
         if (given.Text is not { Length: < LongestReport } text) return Results.BadRequest("That's too much at once.");
         lock (job.Gate)
         {
@@ -512,6 +548,13 @@ public sealed partial class Robberies : BackgroundService
         job.Referee.Leave();
         // Whoever's still in there keeps the house going. What it's like after is saved when the last one's out. (Issue 34)
         bool last = !_jobs.Values.Any(j => j != job && !j.Ended && j.Gate == job.Gate);
+        // Somebody else is still in there with the owner: they deal with the owner now. (Issue 34, step 4)
+        if (job.OwnerIn && !last && _jobs.Values.FirstOrDefault(j => j != job && !j.Ended && j.Gate == job.Gate) is { } still)
+        {
+            (still.OwnerIn, still.OwnerHeard, still.OwnerNumber, still.OwnerReply) = (true, job.OwnerHeard, job.OwnerNumber, job.OwnerReply);
+            still.Referee.TakeOwner();
+            job.OwnerIn = false;
+        }
         if (job.OwnerIn && job.Owner is { } inside)
         {
             job.OwnerIn = false; // they've got the place to themselves again
@@ -598,15 +641,24 @@ public sealed partial class Robberies : BackgroundService
         int card = noticed.Seen ? _cards.For(owner, job.Robber) : 0;
         Terminal.Say("TAPE", $"lot {job.Lot}  {(card == 0 ? "nobody saw who it was" : $"{job.RobberName} is burglar {card} to {job.OwnerName}{(noticed.InPerson ? ", who saw them in person" : "")}")}");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.
-        _database.Run("""
-            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit)
-            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit)
-            """, c => c.ExecuteNonQuery(),
+        // The first one out makes the owner's tape. Anybody after them goes on it too, and the last one out puts all the footage on it. (Step 3.5)
+        long leader = job.Together.Tape;
+        long id = _database.Run("""
+            INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, met, tools, entry, outfit, incident)
+            VALUES ($owner, $robber, $at, $hour, $outcome, $house, $log, $stolen, $tapes, $reports, $card, $met, $tools, $entry, $outfit, $incident)
+            RETURNING id
+            """, c => (long)c.ExecuteScalar()!, ("$incident", leader),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
             ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit));
+        if (leader == 0) job.Together.Tape = id;
+        else if (last)
+        {
+            _database.Run("UPDATE robberies SET tapes = $tapes, outcome = $outcome WHERE id = $id", c => c.ExecuteNonQuery(), ("$tapes", tapes), ("$outcome", result.Outcome.ToString()), ("$id", leader));
+            Terminal.Say("TAPE", $"lot {job.Lot}  that's everybody: one tape for the lot of them");
+        }
     }
 
     /// <summary>A shop's cameras caught somebody, so it's on the news. Only the last few are kept.</summary>
@@ -770,7 +822,7 @@ public sealed partial class Robberies : BackgroundService
     IResult List(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var tapes = _database.Run("SELECT id, at, seen, label, hour, kept FROM robberies WHERE owner = $owner AND NOT binned AND (kept OR id IN (SELECT id FROM robberies WHERE owner = $owner AND NOT binned ORDER BY id DESC LIMIT 60)) ORDER BY id DESC", command =>
+        var tapes = _database.Run("SELECT id, at, seen, label, hour, kept FROM robberies WHERE owner = $owner AND NOT binned AND (kept OR id IN (SELECT id FROM robberies WHERE owner = $owner AND NOT binned AND incident = 0 ORDER BY id DESC LIMIT 60)) AND incident = 0 ORDER BY id DESC", command =>
         {
             using var row = command.ExecuteReader();
             var found = new List<object>();
@@ -816,13 +868,24 @@ public sealed partial class Robberies : BackgroundService
         }, ("$id", id), ("$owner", who.Id));
         if (found != null) Terminal.Say("TAPE", $"{Terminal.Name(who)} is watching tape {id}");
         if (found == null) return Results.BadRequest("There's no such tape.");
+        // Anybody else who was in on it: what they took, and who they were if the owner knows them. (Step 3.5)
+        var others = _database.Run("UPDATE robberies SET seen = 1 WHERE incident = $id AND owner = $owner RETURNING stolen, card", command =>
+        {
+            using var row = command.ExecuteReader();
+            var list = new List<(string stolen, int card)>();
+            while (row.Read()) list.Add((row.GetString(0), row.GetInt32(1)));
+            return list;
+        }, ("$id", id), ("$owner", who.Id));
+        string stolen = string.Join("\n", others.Select(o => o.stolen).Prepend(found.stolen).Where(s => s != ""));
+        var also = others.Where(o => o.card > 0).Select(o => Grudges.NameOf(o.card, _database.Run("SELECT name FROM cards WHERE owner = $owner AND number = $card",
+            c => c.ExecuteScalar() as string ?? "", ("$owner", who.Id), ("$card", o.card)))).Distinct().ToArray();
         // The same burglar as before? That's all it ever says about who it was.
         var (name, times) = found.card <= 0 ? ("", 0) : _database.Run("SELECT name, (SELECT COUNT(*) FROM robberies r WHERE r.owner = c.owner AND r.card = c.number AND r.id <= $id AND (r.seen OR r.met)) FROM cards c WHERE owner = $owner AND number = $card", command =>
         {
             using var row = command.ExecuteReader();
             return row.Read() ? (row.GetString(0), row.GetInt32(1)) : ("", 0);
         }, ("$id", id), ("$owner", who.Id), ("$card", found.card));
-        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, found.stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit, found.at });
+        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit, found.at, also, burglars = others.Count + 1 });
     }
 
     static byte[] Squeeze(string text)
@@ -897,4 +960,11 @@ public sealed partial class Robberies : BackgroundService
     /// lost on the way. That isn't walking out on it, and it isn't charged like it.
     /// </summary>
     static bool NeverStarted(Job job) => !job.IsOurs && job.Number == 0 && !job.Referee.Job.Proving;
+}
+
+/// <summary>One break-in, however many were in on it. (Issue 34, step 3.5)</summary>
+sealed class Incident
+{
+    /// <summary>The owner's tape for it, once the first one out has made it.</summary>
+    public long Tape;
 }

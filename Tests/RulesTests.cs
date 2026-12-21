@@ -597,6 +597,34 @@ public sealed class RulesTests
         Assert.That(Toolbelt.Count(job.Tools, Toolbelt.Saw), Is.EqualTo(1), "the saw wasn't touched");
     }
 
+    // Issue 34, step 4: off their property on foot
+
+    [Test]
+    public void ThePoliceStayOnTheRoadRoundTheBends()
+    {
+        for (int lot = 0; lot < 40; lot++)
+        {
+            var map = Road.OutOfLot(lot, 5, -2);
+            var back = Road.InLot(lot, map.X, map.Y);
+            Assert.That(back.X, Is.EqualTo(5).Within(0.01f));
+            Assert.That(back.Y, Is.EqualTo(-2).Within(0.01f));
+            Assert.That(Road.IsOnRoad(lot, 8, -8.5f), $"the middle of the road in front of lot {lot}");
+            Assert.That(Road.IsOnRoad(lot, 8, 6), Is.False, $"lot {lot}'s own house");
+        }
+    }
+
+    [Test]
+    public void WalkingOffTheirPropertyIsGettingAway()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2 };
+        var at = job.House.Start;
+        Assert.That(job.TryWalkOff(), Is.False, "still at the curb");
+        for (; at.Z > job.House.Van.Z - BreakIn.WalkOffPastVan - 0.5f; at.Z -= 0.1f) job.MoveRobber(at, 180, 0, 0, 0.05f);
+        Assert.That(job.TryWalkOff(), "across the road");
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Escaped));
+        Assert.That(job.WalkedOff);
+    }
+
     // Issue 34, step 3.4: an empty house runs by itself
 
     [Test]

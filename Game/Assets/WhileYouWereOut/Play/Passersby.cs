@@ -92,6 +92,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
                 _street.Hear(heard.fronts);
+                SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 if (_street.OutOfDate is { } lot)
                 {
                     if (lot.IsMine)

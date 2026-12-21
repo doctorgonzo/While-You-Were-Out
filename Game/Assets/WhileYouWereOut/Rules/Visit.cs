@@ -43,6 +43,19 @@ namespace WhileYouWereOut.Rules
             return "back " + StateText.Write(Job.Other) + "\n" + TellOwner(null);
         }
 
+        /// <summary>
+        /// The owner's still in there, but the burglar they were dealing with through this referee has gone, so another one's
+        /// referee takes them on: it starts by telling their game everything. (Issue 34, step 4)
+        /// </summary>
+        public void TakeOwner()
+        {
+            Use();
+            _ownerMade = !Job.Undercover;
+            _toldOwner = new EntityState?[Job.States.Length];
+            _toldOwnerAlarm = (-1, null);
+            (_ownerTime, _ownerStride, _ownerAir, _ownerGround) = (SavedTime, Slack, 0, 0);
+        }
+
         public void WalkOut()
         {
             Use();

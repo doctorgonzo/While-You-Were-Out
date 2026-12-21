@@ -97,6 +97,21 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void FromTheStreetYouSeeABurglarOutInTheYard()
+    {
+        // Issue 34, step 4: not instanced from outside either.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two) = (server.Join("One"), server.Join("Two"));
+        var job = one.Need("POST", "/street/3/rob");
+        one.Need("POST", "/robbery/" + job.GetProperty("id").GetString(), new { number = 1, text = "move 0.1 0 0 0 0 0 0" });
+        two.IsAt("foot");
+        var seen = two.Need("POST", "/street/here", new { how = "foot", time = 1.0 });
+        var lot = seen.GetProperty("police").EnumerateArray().Single(p => p.GetProperty("lot").GetInt32() == 3);
+        Assert.That(lot.GetProperty("burglars").GetArrayLength(), Is.EqualTo(1), "out by the van, in plain sight");
+    }
+
+    [Test]
     public void OnTheStreetPeopleWearTheirOwnClothes()
     {
         using var server = new TestServer();
@@ -313,6 +328,28 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void TheOwnerStaysInWhenOneOfTwoBurglarsLeaves()
+    {
+        // Issue 34, step 4: the owner's in the house, not in one burglar's job.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, one, two) = (server.Join("Owner"), server.Join("One"), server.Join("Two"));
+        owner.MoveIn(House);
+        var first = one.Rob(owner);
+        var second = two.Rob(owner);
+        first.Send("move 0.1 7 0 -4.5 0 0 0");
+        Assert.That(owner.Need("POST", "/home", new { home = true }).GetProperty("burglar").GetBoolean());
+        owner.Need("POST", "/walkin");
+        Assert.That(owner.Ask("POST", "/walkin/say", new { number = 1, text = "move 0.1 9.4 0 1.5 0 0 0" }).status, Is.EqualTo(200));
+        // Straight to the van and off, quick enough that the owner's game isn't taken for gone.
+        first.Walk(5f, -4.5f);
+        Assert.That(first.Send("drive"), Has.Some.StartsWith("over Escaped"));
+        var after = owner.Ask("POST", "/walkin/say", new { number = 2, text = "move 0.1 9.4 0 1.5 0 0 0" });
+        Assert.That(after.status, Is.EqualTo(200), "still in, with the other one: " + after.text);
+        second.Send("move 0.1 7 0 -4.5 0 0 0");
+    }
+
+    [Test]
     public void ARobberyMovesTheLootAndTheOwnerGetsATapeWithNoNameOnIt()
     {
         using var server = new TestServer();
@@ -331,6 +368,29 @@ public sealed class ServerTests
         long id = tapes[0].GetProperty("id").GetInt64();
         Assert.That(owner.Ask("GET", $"/tapes/{id}").text, Does.Contain("Escaped").And.Not.Contain("Secretname").And.Not.Contain("\"robber\""));
         Assert.That(robber.Ask("GET", $"/tapes/{id}").status, Is.Not.EqualTo(200), "and it's nobody else's tape");
+    }
+
+    [Test]
+    public void TwoBurglarsAtOnceMakeOneTape()
+    {
+        // Issue 34, step 3.5: the owner gets the one break-in, with everybody on it.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, one, two) = (server.Join("Owner"), server.Join("One"), server.Join("Two"));
+        owner.MoveIn(House);
+        var first = one.Rob(owner);
+        var second = two.Rob(owner);
+        WalkIn(first);
+        StealJewelry(first);
+        GetAway(first);
+        // The first one left the front door open, so the second just walks in.
+        Assert.That(second.Walk(8.5f, -4.5f) && second.Walk(8.5f, 1.8f) && second.Walk(9.4f, 4) && second.Walk(9.4f, 5.5f), "the door's still open");
+        GetAway(second);
+        var tapes = owner.Need("GET", "/tapes").GetProperty("tapes");
+        Assert.That(tapes.GetArrayLength(), Is.EqualTo(1), "one tape, not one each");
+        var tape = owner.Need("GET", $"/tapes/{tapes[0].GetProperty("id").GetInt64()}");
+        Assert.That(tape.GetProperty("burglars").GetInt32(), Is.EqualTo(2), "with both of them on it");
+        Assert.That(tape.GetProperty("stolen").GetString(), Does.Contain("ewel"), "and what went missing");
     }
 
     /// <summary>One room with a vault and a jewelry box, and nothing in the way.</summary>

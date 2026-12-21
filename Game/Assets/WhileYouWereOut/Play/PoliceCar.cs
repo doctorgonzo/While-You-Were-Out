@@ -142,7 +142,7 @@ namespace WhileYouWereOut.Play
                 var was = body.transform.localPosition;
                 body.Show(new EntityState { Position = state.Position, Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
                 var mind = _job.CopThinks[i];
-                if (mind != _was[i] && (mind == BreakIn.CopMind.Chase || mind == BreakIn.CopMind.Lost)) Sounds.Play("police_radio", body.transform.position + Vector3.up * 1.5f);
+                if (mind != _was[i] && (mind == BreakIn.CopMind.Chase || mind == BreakIn.CopMind.Lost || mind == BreakIn.CopMind.Leave && _job.CalledAway)) Sounds.Play("police_radio", body.transform.position + Vector3.up * 1.5f);
                 _was[i] = mind;
                 if (mode == CopMode.Cuffing && _job.Over && !_cuffed)
                 {

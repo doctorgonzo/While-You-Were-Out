@@ -954,6 +954,8 @@ namespace WhileYouWereOut.Play
         {
             Street = Neighborhood.Open(mine, plan);
             Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
+            // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
+            if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
             GoWalking(null);
         }
 
@@ -1194,9 +1196,13 @@ namespace WhileYouWereOut.Play
             BeginPlaying(id);
         }
 
+        /// <summary>Where on the lot they were when they walked off it, in the lot's own terms.</summary>
+        StreetPlayer.Pose? _walkedFrom;
+
         void EndRobbery()
         {
             var lot = _robbing;
+            if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw };
             _shopping = false;
             if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
@@ -1218,7 +1224,14 @@ namespace WhileYouWereOut.Play
             Street.Rebuild(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
-            GoWalking(gotAway ? lot : null);
+            if (job.WalkedOff && _walkedFrom is { } foot)
+            {
+                // On foot, where they stepped off the lot, and the van's still parked outside it. (Issue 34, step 4)
+                _parked = new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
+                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(foot.At), Yaw = lot.Yaw + foot.Yaw });
+            }
+            else GoWalking(gotAway ? lot : null);
+            _walkedFrom = null;
             CountMoney();
         }
 
@@ -1302,6 +1315,7 @@ namespace WhileYouWereOut.Play
             View.Robber.gameObject.SetActive(false);
             Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (Controls != null) Player.Controls = Controls;
+            Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
@@ -1624,6 +1638,15 @@ namespace WhileYouWereOut.Play
                 }
             }
             _ended += Time.deltaTime;
+            // Walked off their property: no fade, no screen. You're just on the street, and the haul's a line. (Issue 34, step 4)
+            if (BreakIn.WalkedOff && _robbing != null && _first == null)
+            {
+                if (_job != null && !_job.Settled) return;
+                int haul = BreakIn.StolenValue;
+                EndRobbery();
+                Notify(haul > 0 ? $"Got away with ${haul:n0}." : "Got away.", haul > 0 ? Tone.Good : Tone.Info);
+                return;
+            }
             if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
             else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.OrderBy(c => (c.Position - BreakIn.States[BreakIn.Me.Id].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
             if (BreakIn.Outcome == Outcome.Escaped && !BreakIn.Proving && BreakIn.StolenValue > 0)
@@ -2107,6 +2130,7 @@ namespace WhileYouWereOut.Play
             var said = Gui.Ink;
             said.a *= Mathf.Clamp01(3 - Player.WatchingFor); // they'd be in the way of the show
             if (Player.Prompt != null) Gui.Text(new Rect(0, 400, w, 30), Keys.Name(Act.Use) + "   " + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
+            if (Player.Warning != null) Gui.Text(new Rect(0, 372, w, 30), Player.Warning, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Player.OtherPrompt != null) Gui.Text(new Rect(0, 428, w, 30), Keys.Name(Act.Other) + "   " + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.LiftPrompt != null) Gui.Text(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), Keys.Name(Act.Lift) + "   " + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.Note != null && Player.Prompt == null)

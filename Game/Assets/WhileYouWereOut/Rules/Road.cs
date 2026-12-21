@@ -321,6 +321,21 @@ namespace WhileYouWereOut.Rules
             return lot % 2 == 0 ? (At(along + HouseLayout.Yard, ToLot), (turned + 360) % 360) : (At(along + Plot - HouseLayout.Yard, -ToLot), (turned + 180) % 360);
         }
 
+        /// <summary>A spot in a house, as it is on the map: InLot the other way round.</summary>
+        public static Vector2 OutOfLot(int lot, float x, float z)
+        {
+            var (corner, yaw) = Lot(lot);
+            float turn = yaw * MathF.PI / 180, sin = MathF.Sin(turn), cos = MathF.Cos(turn);
+            return corner + new Vector2(x * cos + z * sin, -x * sin + z * cos);
+        }
+
+        /// <summary>On the road or its sidewalks, and not in anybody's yard, curve or no curve.</summary>
+        public static bool IsOnRoad(int lot, float x, float z)
+        {
+            var at = OutOfLot(lot, x, z);
+            return MathF.Abs(From(at.X, at.Y).left) <= Edge;
+        }
+
         /// <summary>A spot on the map, as it's measured in a house.</summary>
         public static Vector2 InLot(int lot, float x, float z)
         {

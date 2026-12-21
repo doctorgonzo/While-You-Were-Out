@@ -23,7 +23,16 @@ namespace WhileYouWereOut.Rules
         public enum CopMind { Waiting, Cover, Circle, Search, Look, Check, Chase, Lost, Leave, Gone }
 
         const float GetsOut = 1.1f, CopWalks = 1.7f, CopHurries = 2.6f, CopRuns = 3.9f, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
-        const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 60, CopSure = 0.35f;
+        const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 35, CopSure = 0.35f;
+
+        /// <summary>Further than this from a cop and you're out of their sight.</summary>
+        public const float LosesSightAt = 28;
+
+        /// <summary>Chasing somebody right now, as opposed to looking for them.</summary>
+        public bool Chasing => PoliceHere && CopThinks.Any(m => m == CopMind.Chase);
+
+        /// <summary>They lost you and took another call instead.</summary>
+        public bool CalledAway { get; private set; }
         const float SeenInFlashlight = 10, SeenHidden = 2, Spotlit = 14, CopsFeel = 1.3f;
 
         /// <summary>Where the officers are and what they look like they're doing. State is a CopMode.</summary>
@@ -63,7 +72,7 @@ namespace WhileYouWereOut.Rules
         {
             _copsAt = _lastSeen = Time;
             _car = CarSpot;
-            var map = new DogMap(this, Solid, true) { ThroughDoors = true };
+            var map = new DogMap(this, Solid, true) { ThroughDoors = true, OnRoad = OnTheRoad };
             _copLegs = new[] { new DogLegs(this, map), new DogLegs(this, map) };
             for (int i = 0; i < Responders; i++)
             {
@@ -188,6 +197,8 @@ namespace WhileYouWereOut.Rules
             {
                 if (CopThinks[i] is CopMind.Waiting or CopMind.Leave or CopMind.Gone) continue;
                 CopSenses(i, speed, dt);
+                // Far enough off and they can't keep you in sight, however clear the view. (Step 4: GTA-lite)
+                if (_copSees[i] && Flat(me - Cops[i].Position).Length() > LosesSightAt) _copSees[i] = false;
                 _copSure[i] = _copSees[i] ? _copSure[i] + dt * (Flat(me - Cops[i].Position).Length() < 4 ? 4 : 1.5f) : Math.Max(0, _copSure[i] - dt);
                 if (_copSees[i] && (_copSure[i] > CopSure || CopsOnTo)) anySees = true;
             }
@@ -216,7 +227,12 @@ namespace WhileYouWereOut.Rules
                 for (int i = 0; i < Responders; i++)
                     if (CopThinks[i] is not (CopMind.Leave or CopMind.Gone))
                     {
-                        if (i == 0) Write("The police gave up");
+                        if (i == 0)
+                        {
+                            // Something more important came over the radio.
+                            Write(CopsOnTo ? "The police got another call" : "The police gave up");
+                            CalledAway = CopsOnTo;
+                        }
                         CopThink(i, CopMind.Leave);
                     }
             if (CopThinks.All(m => m == CopMind.Gone))

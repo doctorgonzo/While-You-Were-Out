@@ -166,6 +166,12 @@ namespace WhileYouWereOut.Play
         /// <summary>What pressing E would do right now, or null.</summary>
         public string Prompt { get; private set; }
 
+        /// <summary>Walking off their property ends the job, unless it's not that sort of visit. (Issue 34, step 4)</summary>
+        public bool CanWalkOff;
+
+        /// <summary>Why walking off didn't end it.</summary>
+        public string Warning { get; private set; }
+
         /// <summary>Wants to buy something at the counter of the shop they're in.</summary>
         public bool WantsCounter;
 
@@ -278,6 +284,12 @@ namespace WhileYouWereOut.Play
             if (input.Album) (input.Next, input.Swing, input.SwingHeld) = (0, false, false); // both hands are on the photos
             Yaw = Mathf.Repeat(Yaw + input.Turn.x, 360);
             Pitch = Mathf.Clamp(Pitch + input.Turn.y, -85, 85);
+            Warning = null;
+            if (CanWalkOff && _breakIn.OffTheLot(transform.position.ToRules()))
+            {
+                if (_breakIn.Chasing) Warning = "Lose the police first.";
+                else if (_breakIn.TryWalkOff()) return;
+            }
             if (input.Light)
             {
                 _light.enabled = !_light.enabled;

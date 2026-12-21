@@ -1165,6 +1165,27 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>
+        /// Past the edge of the yard or across the road: off their property, and that's the job done, the same as driving off.
+        /// Not with the police on to you, though. You have to lose them first. (Issue 34, step 4)
+        /// </summary>
+        public bool OffTheLot(Vector3 p) => p.X < -HouseLayout.Yard || p.X > HouseLayout.LotSize + HouseLayout.Yard || p.Z > HouseLayout.LotSize + HouseLayout.Yard || p.Z < House.Van.Z - WalkOffPastVan;
+
+        /// <summary>How far past the van, across the road, counts as gone.</summary>
+        public const float WalkOffPastVan = 2.5f;
+
+        /// <summary>Whether they left on foot, so the van's still out there.</summary>
+        public bool WalkedOff { get; private set; }
+
+        public bool TryWalkOff()
+        {
+            if (Over || Chasing || !OffTheLot(States[Me.Id].Position)) return false; // lose them first
+            WalkedOff = true;
+            Outcome = Outcome.Escaped;
+            Did?.Invoke("walk");
+            return true;
+        }
+
         /// <summary>In the log of a house that didn't have to do anything about it.</summary>
         public const string JustLeft = "Whoever it was has gone";
 

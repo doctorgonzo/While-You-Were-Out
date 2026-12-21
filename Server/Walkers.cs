@@ -60,6 +60,9 @@ public sealed class Walkers(Accounts accounts)
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
+    /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit)[] burglars, bool beeping, float sirens)>> Police = () => [];
+
     /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
     public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
         Math.Min(Vector2.Distance(at.At, Road.Lot(lot).at), Vector2.Distance(at.VanAt, Road.Lot(lot).at)) < meters;
@@ -135,7 +138,11 @@ public sealed class Walkers(Accounts accounts)
                 drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             });
         }
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }) });
+        // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
+        var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
+            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
+                burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit }).ToArray() }).ToList();
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police });
     }
 
     /// <summary>
