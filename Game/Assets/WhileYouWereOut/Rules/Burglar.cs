@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Rules
         public Wants Wants { get; private set; }
 
         /// <summary>How fast he goes on the way in, and how long he stands looking at a thing before he grabs it.</summary>
-        public float Speed { get; private set; } = 2.1f;
+        public float Speed { get; private set; } = 2.6f;
         public float Dithers { get; private set; } = 1;
 
         /// <summary>What going through a window or opening an outside door is worth avoiding, in quarters of a meter of walking.</summary>
@@ -42,9 +42,9 @@ namespace WhileYouWereOut.Rules
         public static readonly Crook[] All =
         {
             new Crook(1, "the amateur", 0) { Dithers = 2.5f, ScaresEasily = true },
-            new Crook(2, "the smasher", Outfits.Job.Length - 1) { Wants = Wants.TheNearest, Speed = 3.9f, Dithers = 0.2f, WindowPrice = 1, DoorPrice = 400 },
-            new Crook(3, "the pro", 1) { Speed = 1.8f, Dithers = 0.6f, WindowPrice = 120, IsCareful = true, Tools = Toolbelt.Write(new Dictionary<string, int> { [Toolbelt.Picks] = 2 }) },
-            new Crook(4, "the TV guy", 2) { Wants = Wants.TheTv, Speed = 2.8f, Dithers = 1.2f },
+            new Crook(2, "the smasher", Outfits.Job.Length - 1) { Wants = Wants.TheNearest, Speed = 5.8f, Dithers = 0.2f, WindowPrice = 1, DoorPrice = 400 },
+            new Crook(3, "the pro", 1) { Speed = 2.2f, Dithers = 0.6f, WindowPrice = 120, IsCareful = true, Tools = Toolbelt.Write(new Dictionary<string, int> { [Toolbelt.Picks] = 2 }) },
+            new Crook(4, "the TV guy", 2) { Wants = Wants.TheTv, Speed = 3.4f, Dithers = 1.2f },
             new Crook(5, "the houseguest", 3) { Wants = Wants.TheWorst, Dithers = 1.5f, MessesAbout = true },
         };
 #pragma warning restore UAL0010, UAL0013
@@ -56,7 +56,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Burglar
     {
-        const float Step = 0.25f, Dt = 0.05f, Loaded = 1.8f, Away = 3.9f, ArmsLength = 1.4f, ClimbTime = 1, Longest = 240;
+        const float Step = 0.25f, Dt = 0.05f, Loaded = 2.3f, Away = 5.8f, ArmsLength = 1.4f, ClimbTime = 1, Longest = 240;
         const int From = -24, To = 80; // quarters of a meter, either way
 
         readonly Crook _who;
@@ -440,6 +440,7 @@ namespace WhileYouWereOut.Rules
             if (Job.StateOf(EntityKind.Window, next.Window) == 0)
             {
                 Wait(0.4f, next.At, RobberFlags.Swinging);
+                while (Job.IsDown && !Job.Over) Wait(0.2f, next.At); // the dog got him first
                 if (!Do($"window {next.Window}")) return false;
                 Wait(0.3f, next.At);
             }
