@@ -1317,6 +1317,7 @@ namespace WhileYouWereOut.Play
             if (Controls != null) Player.Controls = Controls;
             Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
+            View.Wearing = BreakIn.Wearing; // rivals in their own clothes (Issue 34 gaps)
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
             {

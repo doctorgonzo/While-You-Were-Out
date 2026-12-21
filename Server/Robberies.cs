@@ -84,6 +84,15 @@ public sealed partial class Robberies : BackgroundService
     /// </summary>
     readonly ConcurrentDictionary<int, (Job job, DateTime upTo)> _live = new();
 
+    /// <summary>Somebody in the doorway, where the tape is.</summary>
+    static bool ThroughTheTape(BreakIn house, int door)
+    {
+        var at = house.Doors[door].Center;
+        return house.Robbers.Any(r => !r.Left && Vector2.Distance(new Vector2(house.States[r.Id].Position.X, house.States[r.Id].Position.Z), new Vector2(at.X, at.Z)) < TapeReach);
+    }
+
+    const float TapeReach = 0.8f;
+
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
     IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit)[] burglars, bool beeping, float sirens)> PoliceOut()
     {
@@ -307,6 +316,7 @@ public sealed partial class Robberies : BackgroundService
                 Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together,
             };
             var inside = job.Referee.Job;
+            inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
             lock (_starting)
             {
                 if (_jobs.Values.Any(j => j.Robber == who.Id && !j.Ended))
@@ -388,6 +398,7 @@ public sealed partial class Robberies : BackgroundService
             // Proving starts from the plan, so finishing it after a burglar got away would put back what they took. And the other way round.
             if (proving && IsBeingRobbed(lot)) return Results.BadRequest("Somebody's in there right now.");
             if (!proving && owner != null && _jobs.Values.Any(j => j.Lot == lot && j.Robber == owner.Account && j.Referee.Job.Proving && !j.Ended)) return Results.BadRequest(SomeonesHome);
+            job.Referee.Job.Robbers[job.Referee.Robber].Outfit = job.Outfit; // what anybody who comes in after sees them in (Issue 34 gaps)
             _jobs[job.Id] = job;
         }
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
@@ -424,9 +435,10 @@ public sealed partial class Robberies : BackgroundService
             Terminal.NoRequestLine(request.HttpContext);
             Terminal.Say("HEIST", $"lot {job.Lot}  #{given.Number,-5} {job.Referee.Job.Time,7:0.00}s  {Stopwatch.GetElapsedTime(began).TotalMilliseconds,6:0.00} ms  {Terminal.Short(text.TrimEnd('\n').Replace("\n", " | "), 90)}", Shade.Chatter);
             Tell(job);
-            // Opening the front door breaks the police tape across it. (Issue 34)
+            // Going through the front door breaks the police tape across it. Not just its being open, since the police often leave it
+            // that way: somebody has to walk through. (Issue 34 gaps)
             var inside = job.Referee.Job;
-            if (!inside.Proving && inside.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor) is int front and >= 0 && inside.IsOpen(front)) _scenes.BreakTape(job.Lot);
+            if (!inside.Proving && inside.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor) is int front and >= 0 && inside.IsOpen(front) && ThroughTheTape(inside, front)) _scenes.BreakTape(job.Lot);
             if (job.Referee.Job.Over) End(job);
             return Results.Ok(new { reply = job.Reply });
         }

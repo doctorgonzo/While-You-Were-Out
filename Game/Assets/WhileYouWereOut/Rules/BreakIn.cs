@@ -143,6 +143,9 @@ namespace WhileYouWereOut.Rules
 
         public Outcome Outcome { get => Me.Outcome; private set => Me.Outcome = value; }
         public string CauseOfDeath { get => Me.CauseOfDeath; private set => Me.CauseOfDeath = value; }
+        /// <summary>What everybody else in here is wearing, by their robber slot, as the server told this game. (Issue 34 gaps)</summary>
+        public readonly Dictionary<int, string> Wearing = new Dictionary<int, string>();
+
         public bool Over => Outcome != Outcome.InProgress && !_idling; // an empty house still runs (Step 3.4)
 
         /// <summary>Seconds the police take once the alarm goes off. Null when a server is keeping the time, or there's none to keep.</summary>

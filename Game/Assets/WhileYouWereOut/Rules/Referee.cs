@@ -59,6 +59,7 @@ namespace WhileYouWereOut.Rules
         readonly float _joinedAt;
         EntityState[] _seen;
         readonly Dictionary<int, EntityState> _toldRivals = new Dictionary<int, EntityState>();
+        readonly Dictionary<int, string> _toldWearing = new Dictionary<int, string>();
 
         /// <summary>Somebody else comes into a house where a break-in's already going on.</summary>
         public Referee(Referee lot, string tools, Vector3 at, float yaw)
@@ -118,6 +119,13 @@ namespace WhileYouWereOut.Rules
                 slot++;
                 if (slot >= BreakIn.MostRobbers) break;
                 var now = Job.States[Job.Robbers[r].Id];
+                // What they're wearing first, so their body's built right. Only once, and again if it changes.
+                string wears = Job.Robbers[r].Outfit ?? "";
+                if (wears.Length > 0 && wears.IndexOf(' ') < 0 && (!_toldWearing.TryGetValue(slot, out var told) || told != wears))
+                {
+                    _toldWearing[slot] = wears;
+                    reply.Append("wears ").Append(slot).Append(' ').Append(wears).Append('\n');
+                }
                 if (_toldRivals.TryGetValue(slot, out var was) && Same(was, now)) continue;
                 _toldRivals[slot] = now;
                 reply.Append("rival ").Append(slot).Append(' ').Append(StateText.Write(now)).Append('\n');

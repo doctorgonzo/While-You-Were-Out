@@ -205,6 +205,9 @@ namespace WhileYouWereOut.Play
                         // Another burglar in here, as the server last saw them. (Issue 34)
                         if (Job.Has(EntityKind.Robber, Number(1)) && Number(1) > 0) Job.States[Job.Id(EntityKind.Robber, Number(1))] = StateText.Read(words, 2);
                         break;
+                    case "wears":
+                        if (words.Length > 2 && Number(1) > 0) Job.Wearing[Number(1)] = words[2]; // a rival's outfit (Issue 34 gaps)
+                        break;
                     case "their":
                         Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));
                         break;

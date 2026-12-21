@@ -109,6 +109,9 @@ namespace WhileYouWereOut.Play
         bool _peopleAreLocal;
         RobberBody _other;
         string _burglarSkin = Skins.Burglar;
+
+        /// <summary>What the other burglars in here are wearing, by slot, once the server's said. (Issue 34 gaps)</summary>
+        public Dictionary<int, string> Wearing;
         float _otherTime = TapeDeck.Interval;
 
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
@@ -2304,7 +2307,7 @@ namespace WhileYouWereOut.Play
                     {
                         rival = item.Body.gameObject.AddComponent<RobberBody>();
                         rival.InHouse = PeopleAreLocal;
-                        rival.Build(_burglarSkin);
+                        rival.Build(Wearing != null && Wearing.TryGetValue(item.Info.Index, out var wears) ? Outfits.Worn(wears) : _burglarSkin);
                     }
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);

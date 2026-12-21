@@ -12,6 +12,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where they are in the break-in's States.</summary>
         public int Id;
 
+        /// <summary>What they're wearing, so everybody else in there sees it. (Issue 34 gaps)</summary>
+        public string Outfit = "";
+
         /// <summary>How far along their own game is. The house's clock is the furthest along anybody is. (Step 3.2)</summary>
         public float Time;
 

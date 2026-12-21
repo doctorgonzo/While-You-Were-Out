@@ -91,6 +91,7 @@ public sealed class ServerTests
         Assert.That(second.GetProperty("scene").GetString(), Is.Not.Empty, "in the house as it is right now");
         string reply = one.Need("POST", "/robbery/" + first.GetProperty("id").GetString(), new { number = 1, text = "move 0.1 0 0 0 0 0 0" }).GetProperty("reply").GetString()!;
         Assert.That(reply, Does.Contain("rival 1 "), "and the first one can see them");
+        Assert.That(reply, Does.Contain("wears 1 "), "in whatever they came in wearing");
         two.Need("DELETE", "/robbery/" + second.GetProperty("id").GetString());
         Assert.That(one.Need("POST", "/robbery/" + first.GetProperty("id").GetString(), new { number = 2, text = "move 0.1 0 0 0 0 0 0" }).GetProperty("reply").GetString(),
             Does.Contain("rival 1 0 -100 0"), "and see them go");
