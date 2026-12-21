@@ -1,0 +1,106 @@
+# Crews
+
+**Status:** designed (2026-12-21), not built. The user made every call marked **decided**. Anything still marked **Open** needs their answer before it's built.
+
+**The goal:** robbing with friends should be as easy as forming a party in an MMO. You invite someone, they say yes, and from then on you can always see where they are, you go into the same house together, and you split what you get. Everything else about the game stays the same: one shared world, one clock, the same houses, and the same police.
+
+## What's already there
+
+- **Shared houses (#34):** every house is one live place. Two burglars can already be in it at once (`BreakIn.Join`). The server referees it as one job with several robbers, and the house remembers what they broke. Today those two burglars are **rivals**: each one's haul is their own, and they can shove each other.
+- **The street is shared:** `/street/here` already sends everyone's position, outfit, and van to everyone nearby (`Passersby`). Crewmates are just passersby who get special treatment.
+- **The two-player test is still owed:** two real players in one house has never been tried (see the shared-world gaps). Crews sit on top of that, so it comes first.
+- **No compass or map:** the HUD has the address line, police timer, and cash. There's no way to point at anything that isn't on screen.
+
+## What a crew is
+
+1. **Forming.** Someone starts a crew by inviting another player. The invitee gets a notice and accepts or declines. The inviter leads. **Decided:** two ways to find people:
+   - **Walk up and invite:** face another player on the street and press a key.
+   - **Looking-for-crew board:** a real corkboard on the street that you walk up to (decided, not a phone app). Post yourself, browse who's posted, and invite them. That's the MMO group finder, in the world. It's **at the storage lot** (decided), past the west end, where everyone already goes to unload.
+2. **Size: up to 4** (decided). It's a full MMO party. Small houses will feel crowded with four, so the tight spots (hallways, doors) need a test with four bodies.
+3. **Lasting: session only** (decided). A crew falls apart when its members log off, like a pickup group. **Later:** permanent crews (a standing gang that lasts between sessions) are wanted as a follow-up, not in the first version.
+4. **Leaving.** Anyone can leave. If the leader leaves, the next member who joined takes over.
+
+## Finding each other
+
+**Decided: all four below.**
+
+- **Compass strip** across the top of the screen, like a modern MMO or shooter: N/E/S/W ticks plus a colored marker for each crewmate, with their distance. Markers sit at the screen's edge when someone's behind you.
+- **Name tags** over crewmates in the world, visible through walls within a short range, in their crew color.
+- **Street map** on a key, [M]: the street from above, with every crewmate, their van, and the house a job's on.
+- **Ping:** point at a house and press a key, [middle mouse], to drop a marker everyone in the crew sees ("this one").
+- **Tapes stay honest** (decided): tapes only show faces, with no crew tags. The owner works out who was together from the footage.
+
+## Robbing together
+
+- **Going in:** the leader picks the house, and anyone in the crew who walks through the door joins the same job. Crewmates count as one side: they can't shove each other, and the dog and police treat them as one group (`Crowd` already counts them).
+- **Splitting the take: even split** (decided). Everything the crew gets away with is pooled and split evenly when it's sold or unloaded, so nobody races for the TV.
+- **The van: one crew van** (decided). The leader's van carries the crew. One person drives, the rest ride along, and all the loot goes in that van. Members' own vans stay parked at home while they're in a crew. **Only the leader drives** (decided), and the leader **picks the crew van's paint job**. Vans don't have paint yet (see the pearl paint note), so van paint has to be built first, or the crew van uses the leader's van as it is until then.
+- **Getting caught: they might talk** (decided). The caught member pays the usual costs and loses what they carried. Then there's a chance the police trace the crew van, and everyone else in the crew gets a bounty too. **The chance depends on the heat** (decided): it rises when the alarm went off, someone got hurt, or there was a long chase. A quiet job almost never comes back on the crew.
+- **Grudges and the tape:** each face on a tape is its own grudge. An owner who gets robbed by a crew can rob back any member they saw. Ski masks still work per person.
+- **Bounty:** a crew's bounties stay per person.
+
+## Difficulty
+
+- **Police come faster** (decided): the police clock runs a bit faster for each extra burglar inside, since more people means more noise. **15% faster for each extra burglar** (decided), so a full crew of 4 gets about two-thirds of the usual time.
+- **No robbing crewmates** (decided): crewmates' houses are off limits while you're in a crew together. Leave the crew and they're fair game.
+
+## Crew rules (decided 2026-12-21, round 2)
+
+- **Invites** last 60 seconds, then expire. Joining a crew takes you off the LFC board. If the crew isn't full, the leader can post the crew itself ("2/4, need 2").
+- **Disconnecting mid-job:** your character freezes for 60 seconds so you can reconnect. After that it counts as a bail, and what you carried drops on the floor for the crew.
+- **Leader powers:** kick, but never during a job. Picking the house is a ping that people can ignore, not a lock. There's no van lock.
+- **The van-sitter** gets an even share. To get a cut, you have to be in the crew when the job starts.
+- **Color:** the leader picks one team color for the whole crew (name tags, compass markers, and the map). No crew names until permanent crews arrive.
+- **Getting knocked down:** a crewmate can help you up with a hold (the same Offered.Hold the repair hammer uses). Solo, you wait out the full timer.
+- **Rival crews in one house** are separate sides, like rival solo burglars today: shoving allowed, separate hauls, and every extra body still speeds up the cop clock.
+- **The street map** shows only crewmates. Strangers stay passersby you have to actually see.
+- **Voice: crew radio now, proximity later** (decided). See "Talking" below.
+
+## Talking
+
+**Crew radio (first version).** Push-to-talk [V], heard by your crew from anywhere, with a little radio crackle. Strangers never hear it. Every player can mute any crewmate. That's the only moderation it needs, because crews are invite-only and anyone can leave. It needs a real-time voice service (Vivox, Photon Voice, or Dissonance). Check pricing and terms before picking one.
+
+**Proximity voice (later, its own feature).** Positional voice that anyone nearby can hear. It ships only with:
+- Strangers' voices off by default, until the player turns them on.
+- A one-key permanent mute for any player.
+- A report button that saves the last ~30 seconds of audio.
+- An automatic mute for anyone reported by several different players.
+- A legal check first (the UK Online Safety Act, the EU DSA, and the IARC rating questionnaire).
+
+**The wheel: quick chat plus emotes** (decided). Hold [T] to open a radial wheel, then flick to pick. It's for players without a mic, and it works with strangers too, because nothing on it can be abused. There are two rings:
+
+- **Quick chat** (a voiced line from your character plus a text bubble; crewmates also see it on the compass):
+  1. "Cops!"
+  2. "Over here."
+  3. "Get out!"
+  4. "Grab that."
+  5. "Wait."
+  6. "Go, go, go."
+  7. "Shh."
+  8. "Nice."
+- **Emotes** (a short animation, seen by anyone nearby):
+  1. Wave
+  2. Thumbs up
+  3. Point (where you're looking)
+  4. Shrug
+  5. Finger to lips (shh)
+  6. Count-down fingers (3, 2, 1)
+  7. Cheer
+  8. Taunt (a slow clap)
+
+The quick-chat lines need a voice set per character voice. The emotes need animations on the robber rig. Both go in the next art/sound brief.
+
+## Technical steps (once the calls are made)
+
+1. **The two-player test.** Two real clients, one house. Fix what breaks. Nothing below can be trusted until this works.
+2. **Server: crews.** `Crews.cs` holds crews in memory, persisted if they're meant to survive logouts. It adds `POST /crew/invite`, `/crew/answer`, `/crew/leave`, and `/crew/kick`, and puts a `crew` field in `/street/here` so each client knows who's in theirs. Invites go out through the existing news or notice path.
+3. **Rules: one side.** `BreakIn` gets a crew per robber. Shoving, grabbing, and `CopThreat` respect it. The split happens where the server pays out a job (`Robberies.cs` and `Money`).
+4. **Client: HUD.** The compass strip, edge markers, and name tags are drawn from `/street/here` positions plus the live job's robbers when indoors. Then the street map and pings.
+5. **Client: crew panel.** A phone screen showing your crew, with invite, leave, and kick. Accepting an invite is a notice with keys.
+6. **Tests.** Server tests for invites, splits, and leaving mid-job. Rules tests for one side. A two-client run in the editor (Multiplayer Play Mode) before release.
+
+## Risks
+
+- **Two real players in one house** is untested, and crews can only make that harder.
+- **Network:** `/street/here` runs every few seconds, which is fine for a compass on the street but too slow indoors. Indoors, markers should come from the live job's robber positions, which are already real time.
+- **Griefing:** an invite spammer. Invites should be limited to one pending at a time per person.
