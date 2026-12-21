@@ -609,6 +609,7 @@ namespace WhileYouWereOut.Play
                 Eyes.fieldOfView = Unzoomed;
                 Driving = true;
                 _settled = false;
+                (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0); // the view backs out of your head to behind the van
                 _headlights.enabled = Dark;
                 return;
             }
@@ -654,6 +655,7 @@ namespace WhileYouWereOut.Play
                 if (!this || !_motor) return;
                 InUnit = true;
                 storage.SetBulb(true);
+                Jolt.Flash(Color.black, 0.35f);
                 _motor.Teleport(storage.Inside);
                 (_yaw, _pitch) = (0, 0);
             });
@@ -687,6 +689,7 @@ namespace WhileYouWereOut.Play
             if (!input.Use) return;
             InUnit = false;
             storage.SetBulb(false);
+            Jolt.Flash(Color.black, 0.35f);
             _motor.Teleport(storage.Outside);
             (_yaw, _pitch) = (180, 0);
             storage.Roll(false);
@@ -760,9 +763,9 @@ namespace WhileYouWereOut.Play
             SetDriver(_van, true);
 
             _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
+            if (!_settled) _chaseFar = ChaseFar(0);
             _settled = true;
-            var look = Quaternion.Euler(14, _chaseYaw, 0);
-            Eyes.transform.SetPositionAndRotation(_van.position + Vector3.up * 1.7f - look * Vector3.forward * 7, look);
+            Chase(dt);
 
             if (input.Light) Retune();
             if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), $"{Keys.Name(Act.Light)} for the next station");
@@ -775,6 +778,8 @@ namespace WhileYouWereOut.Play
                 _speed = 0;
                 Sounds.PlayFlat("van_door");
                 _headlights.enabled = false;
+                Eyes.fieldOfView = Unzoomed;
+                Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
                 var (far, left) = Road.From(_van.position.x, _van.position.z);
                 _yaw = Road.Turned(far, left > 0 ? 0 : 180);
                 if (left > Neighborhood.RoadHalf)
@@ -794,6 +799,36 @@ namespace WhileYouWereOut.Play
             if (!rob) return;
             Target = Nearby;
             Wants = Wish.Rob;
+        }
+
+        const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f;
+        Vector3 _cameFrom;
+        Quaternion _cameTurn;
+        float _climbIn = 1, _chaseFar;
+
+        /// <summary>Further back, and a little wider, the faster it goes.</summary>
+        static float ChaseFar(float speed) => Mathf.Lerp(ChaseNear, ChaseFarthest, Mathf.Abs(speed) / TopSpeed);
+
+        /// <summary>
+        /// Behind the van, but never through a house or a wall: it comes in to whatever's in the way, and backs out again slowly once
+        /// it's clear. Getting in, it eases there from where your eyes were.
+        /// </summary>
+        void Chase(float dt)
+        {
+            var look = Quaternion.Euler(14, _chaseYaw, 0);
+            var middle = _van.position + Vector3.up * 1.7f;
+            var back = -(look * Vector3.forward);
+            float want = ChaseFar(_speed), far = want;
+            // From behind the van's own back end, so it doesn't find the van.
+            if (Physics.SphereCast(middle + back * ChaseFrom, 0.3f, back, out var hit, want - ChaseFrom, Layers.SightMask, QueryTriggerInteraction.Ignore))
+                far = ChaseFrom + hit.distance;
+            _chaseFar = far < _chaseFar ? far : Mathf.MoveTowards(_chaseFar, far, ChaseBack * dt);
+            var at = middle + back * _chaseFar;
+            float fov = Unzoomed + ChaseWider * Mathf.Clamp01(_speed / TopSpeed);
+            _climbIn = Mathf.Min(1, _climbIn + dt / ClimbInTime);
+            float k = Mathf.SmoothStep(0, 1, _climbIn);
+            Eyes.transform.SetPositionAndRotation(Vector3.Lerp(_cameFrom, at, k), Quaternion.Slerp(_cameTurn, look, k));
+            Eyes.fieldOfView = Mathf.Lerp(Unzoomed, fov, k);
         }
 
         /// <summary>Turns the van's radio to the next station, which is partway through whatever's on.</summary>
