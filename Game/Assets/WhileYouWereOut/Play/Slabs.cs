@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Made-up meshes aren't thrown out with the house by themselves.</summary>
-        sealed class Owned : MonoBehaviour
+        internal sealed class Owned : MonoBehaviour
         {
             public readonly List<Mesh> Meshes = new List<Mesh>();
 

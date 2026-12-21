@@ -146,6 +146,8 @@ namespace WhileYouWereOut.Play
             yield return null;
             BuildStairs();
             BuildWalls();
+            Repaint();
+            LayFloorings();
             yield return null;
             _parent = _inside;
             BuildFurniture();
@@ -312,6 +314,16 @@ namespace WhileYouWereOut.Play
                     foreach (float z in new[] { -1.5f, 1.5f })
                         Look.Box("Canopy post", root, new Vector3(x, 2.3f, z), new Vector3(0.4f, 4.6f, 0.4f), TrimColor).GetComponent<Renderer>().enabled = false;
                 foreach (int x in new[] { -2, 2 }) Lamp("Canopy light", at.ToUnity() + new Vector3(x, 4.3f, 0), white, 9, 11, false);
+            }
+
+            // An awning's pieces are open at the sides, so they run on as one. Its ends get a flap each, the right one flipped.
+            var run = shop.Outside.Where(o => o.Item1.StartsWith("awning_") && !o.Item1.EndsWith("_endcap")).OrderBy(o => o.Item2.X).ToList();
+            if (run.Count == 0 || !(Model(run[0].Item1 + "_endcap") is { } cap)) return;
+            foreach (var (end, flipped) in new[] { (run[^1], false), (run[0], true) })
+            {
+                var root = Root("Awning end", end.Item2.ToUnity(), end.Item3);
+                var flap = AddModel(cap, root, new Vector3(flipped ? 0.5f : -0.5f, 0, 0), Color.white);
+                if (flipped) flap.transform.localScale = new Vector3(-1, 1, 1);
             }
         }
 
@@ -693,6 +705,7 @@ namespace WhileYouWereOut.Play
         void BuildWalls()
         {
             var enclosed = _house.Enclosed();
+            var paper = Wallpapers(enclosed);
             foreach (var edge in _house.Edges.Where(e => Shown(e.Y)))
             {
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
@@ -717,6 +730,8 @@ namespace WhileYouWereOut.Play
                 {
                     var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
                     if (model) box.GetComponent<Renderer>().enabled = false;
+                    foreach (var tile in new[] { edge.Front, edge.Back })
+                        if (paper.TryGetValue(tile, out var material)) Paper(piece, tile, material, x, bottom, top, width);
                 }
 
                 float side = (1 - OpeningWidth) / 2, sideX = (1 - side) / 2;
@@ -753,6 +768,326 @@ namespace WhileYouWereOut.Play
                 var box = Look.Box("Post", post, Vector3.up * Story / 2, new Vector3(Post, Story, Post), TrimColor);
                 Dress(box, Model("post_corner"), post, Vector3.zero, TrimColor);
             }
+        }
+
+        // Wallpaper
+
+        static List<(Texture2D picture, int from, int to)> _papers;
+        static readonly Dictionary<(float, float, float, float), Mesh> Sheets = new Dictionary<(float, float, float, float), Mesh>();
+
+        /// <summary>Every wallpaper there is, with the decades it'd be up in: 60 to 90 for "1960s-90s".</summary>
+        static List<(Texture2D picture, int from, int to)> Papers
+        {
+            get
+            {
+                if (_papers != null && _papers.All(p => p.picture)) return _papers;
+                var eras = new Dictionary<string, (int, int)>();
+                foreach (string line in (Resources.Load<TextAsset>("Prototype/wallpaper_eras")?.text ?? "").Split('\n'))
+                {
+                    var parts = line.Trim().Split(' ');
+                    if (parts.Length < 2) continue;
+                    var decades = parts[1].Replace("s", "").Split('-');
+                    int from = int.Parse(decades[0]) % 100, to = decades.Length > 1 ? int.Parse(decades[1]) % 100 : from;
+                    eras[parts[0]] = (from, to);
+                }
+                return _papers = ModelSet.Current.Art.Where(a => a && eras.ContainsKey(a.name)).Select(a => (a, eras[a.name].Item1, eras[a.name].Item2)).ToList();
+            }
+        }
+
+        static int Mix(int a, int b, int c)
+        {
+            unchecked
+            {
+                int h = a * 73856093 ^ b * 19349663 ^ c * 83492791;
+                h ^= h >> 13;
+                return (h * 0x5bd1e995) & int.MaxValue;
+            }
+        }
+
+        /// <summary>
+        /// The paper on each room's walls, by the tiles inside it. A house is all from one decade, and each room is papered on its
+        /// own: a room's everywhere you can get to without going through a wall, a door or a window. Shops are painted.
+        /// </summary>
+        Dictionary<Tile, Material> Wallpapers(HashSet<Tile> enclosed)
+        {
+            var papered = new Dictionary<Tile, Material>();
+            if (_house.Business != null || Papers.Count == 0) return papered;
+            var shut = Shut(_house);
+            var door = _house.Edges.FirstOrDefault(e => e.Kind == EdgeKind.FrontDoor);
+            int decade = new[] { 60, 70, 80, 90 }[Mix(door.X, door.Z, 1) % 4];
+            var fits = Papers.Where(p => p.from <= decade && decade <= p.to).ToList();
+            if (fits.Count == 0) fits = Papers;
+            var seen = new HashSet<Tile>();
+            foreach (var start in enclosed.OrderBy(t => t.Y).ThenBy(t => t.X).ThenBy(t => t.Z))
+            {
+                if (seen.Contains(start)) continue;
+                var room = RoomOf(enclosed, shut, start);
+                seen.UnionWith(room);
+                var (picked, _) = _house.Papers.LastOrDefault(p => room.Contains(p.room));
+                if (picked == HouseLayout.Bare) continue;
+                var picture = PaperNamed(picked) ?? fits[Mix(start.X, start.Z, start.Y + 2) % fits.Count].picture;
+                var material = Look.Picture(picture, Look.Material(Color.white));
+                foreach (var tile in room) papered[tile] = material;
+            }
+            return papered;
+        }
+
+        /// <summary>Every wallpaper there is to pick, by name, in order.</summary>
+        public static IEnumerable<Texture2D> AllPapers => Papers.Select(p => p.picture).OrderBy(p => p.name);
+
+        public static Texture2D PaperNamed(string name) => name == null ? null : Papers.FirstOrDefault(p => p.picture.name == name).picture;
+
+        /// <summary>What a wall or a door between two tiles keeps apart, both ways round.</summary>
+        public static HashSet<(Tile, Tile)> Shut(HouseLayout house)
+        {
+            var shut = new HashSet<(Tile, Tile)>();
+            foreach (var e in house.Edges)
+            {
+                shut.Add((e.Front, e.Back));
+                shut.Add((e.Back, e.Front));
+            }
+            return shut;
+        }
+
+        /// <summary>The room a tile's in: everywhere you can get to from it without going through a wall, a door or a window.</summary>
+        public static HashSet<Tile> RoomOf(HashSet<Tile> enclosed, HashSet<(Tile, Tile)> shut, Tile start)
+        {
+            var room = new HashSet<Tile>();
+            if (!enclosed.Contains(start)) return room;
+            var reach = new Stack<Tile>();
+            reach.Push(start);
+            room.Add(start);
+            while (reach.Count > 0)
+            {
+                var tile = reach.Pop();
+                foreach (var next in new[] { new Tile(tile.X + 1, tile.Z, tile.Y), new Tile(tile.X - 1, tile.Z, tile.Y), new Tile(tile.X, tile.Z + 1, tile.Y), new Tile(tile.X, tile.Z - 1, tile.Y) })
+                    if (enclosed.Contains(next) && !room.Contains(next) && !shut.Contains((tile, next)))
+                    {
+                        room.Add(next);
+                        reach.Push(next);
+                    }
+            }
+            return room;
+        }
+
+        // Floors
+
+        /// <summary>Every floor there is to pick besides plain: the pictures in Models/art/flooring, named flooring_ and what it is.</summary>
+        public static IEnumerable<Texture2D> AllFloorings => ModelSet.Current.Art.Where(a => a && a.name.StartsWith("flooring_")).OrderBy(a => a.name);
+
+        public static Texture2D FlooringNamed(string name) => name == null ? null : AllFloorings.FirstOrDefault(a => a.name == name);
+
+        /// <summary>
+        /// Wood, carpet or whatever was picked for each room, laid over its plain floor as one sheet a room, a meter of picture to a
+        /// tile. Not over what has its own look: trapdoors, pits and electric floors.
+        /// </summary>
+        void LayFloorings()
+        {
+            if (_house.Floorings.Count == 0) return;
+            var enclosed = _house.Enclosed();
+            var shut = Shut(_house);
+            var own = new HashSet<Tile>(_house.Trapdoors.Concat(_house.Pits).Concat(_house.ElectricFloors));
+            var floors = new HashSet<Tile>(_house.Floors);
+            var seen = new HashSet<Tile>();
+            foreach (var (name, at) in Enumerable.Reverse(_house.Floorings))
+            {
+                if (seen.Contains(at) || !Shown(at.Y)) continue;
+                var room = RoomOf(enclosed, shut, at);
+                seen.UnionWith(room);
+                var picture = FlooringNamed(name);
+                var tiles = room.Where(t => floors.Contains(t) && !own.Contains(t)).ToList();
+                if (!picture || tiles.Count == 0) continue;
+                var vertices = new List<Vector3>();
+                var uv = new List<Vector2>();
+                var triangles = new List<int>();
+                foreach (var t in tiles)
+                {
+                    int first = vertices.Count;
+                    float y = t.Center.ToUnity().y + 0.004f; // a hair over the floor, or the two flicker
+                    foreach (var (x, z) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+                    {
+                        vertices.Add(new Vector3(t.X + x, y, t.Z + z));
+                        uv.Add(new Vector2(t.X + x, t.Z + z));
+                    }
+                    triangles.AddRange(new[] { first, first + 2, first + 1, first + 2, first + 3, first + 1 });
+                }
+                var mesh = new Mesh { name = "Flooring", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.SetVertices(vertices);
+                mesh.SetUVs(0, uv);
+                mesh.SetTriangles(triangles, 0);
+                mesh.RecalculateNormals();
+                var sheet = new GameObject("Flooring");
+                sheet.transform.SetParent(transform, false);
+                sheet.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var face = sheet.AddComponent<MeshRenderer>();
+                face.sharedMaterial = Look.Picture(picture, Look.Material(Color.white));
+                face.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (!TryGetComponent(out Slabs.Owned owner)) owner = gameObject.AddComponent<Slabs.Owned>();
+                owner.Meshes.Add(mesh);
+            }
+        }
+
+        // Paint
+
+        /// <summary>The colors of the palette the models are colored from, in its order: a cell to a color.</summary>
+        public static readonly (string name, Color color)[] PaletteColors =
+        {
+            ("paint", new Color(0.86f, 0.8f, 0.68f)),
+            ("trim", new Color(0.95f, 0.93f, 0.86f)),
+            ("carpet", new Color(0.62f, 0.52f, 0.42f)),
+            ("ceiling", new Color(0.92f, 0.91f, 0.88f)),
+            ("slab", new Color(0.55f, 0.54f, 0.52f)),
+            ("post", new Color(0.8f, 0.74f, 0.62f)),
+            ("door", new Color(0.55f, 0.36f, 0.2f)),
+            ("door_dark", new Color(0.42f, 0.27f, 0.15f)),
+            ("brass", new Color(0.8f, 0.64f, 0.25f)),
+            ("glass", new Color(0.68f, 0.84f, 0.9f)),
+            ("roof", new Color(0.34f, 0.33f, 0.33f)),
+            ("insulation", new Color(0.93f, 0.6f, 0.64f)),
+            ("splinter", new Color(0.82f, 0.66f, 0.44f)),
+            ("metal", new Color(0.3f, 0.31f, 0.33f)),
+            ("metal_light", new Color(0.6f, 0.62f, 0.64f)),
+            ("black", new Color(0.07f, 0.07f, 0.08f)),
+            ("plastic_grey", new Color(0.52f, 0.52f, 0.53f)),
+            ("plastic_beige", new Color(0.82f, 0.78f, 0.66f)),
+            ("red", new Color(0.8f, 0.12f, 0.1f)),
+            ("led_green", new Color(0.25f, 0.9f, 0.35f)),
+            ("cash", new Color(0.55f, 0.67f, 0.47f)),
+            ("gold", new Color(0.86f, 0.68f, 0.22f)),
+            ("silver", new Color(0.8f, 0.81f, 0.82f)),
+            ("wood_tv", new Color(0.4f, 0.26f, 0.15f)),
+            ("oak", new Color(0.72f, 0.54f, 0.33f)),
+            ("fabric_teal", new Color(0.28f, 0.5f, 0.5f)),
+            ("fabric_mauve", new Color(0.66f, 0.44f, 0.52f)),
+            ("mauve_dark", new Color(0.5f, 0.32f, 0.4f)),
+            ("blanket", new Color(0.4f, 0.45f, 0.68f)),
+            ("lampshade", new Color(0.96f, 0.88f, 0.68f)),
+            ("brick", new Color(0.64f, 0.27f, 0.19f)),
+            ("velvet", new Color(0.5f, 0.1f, 0.18f)),
+            ("skin", new Color(0.85f, 0.65f, 0.52f)),
+            ("sweater", new Color(0.17f, 0.19f, 0.25f)),
+            ("jeans", new Color(0.24f, 0.3f, 0.42f)),
+            ("glove", new Color(0.22f, 0.16f, 0.12f)),
+            ("sneaker", new Color(0.86f, 0.86f, 0.83f)),
+            ("copper", new Color(0.74f, 0.45f, 0.22f)),
+            ("dirt", new Color(0.34f, 0.27f, 0.2f)),
+            ("concrete", new Color(0.62f, 0.61f, 0.58f)),
+            ("hazard", new Color(0.9f, 0.75f, 0.15f)),
+            ("van_paint", new Color(0.8f, 0.76f, 0.64f)),
+            ("tire", new Color(0.11f, 0.11f, 0.12f)),
+            ("sodium", new Color(1f, 0.74f, 0.38f)),
+            ("fence_wood", new Color(0.56f, 0.42f, 0.28f)),
+            ("leaf", new Color(0.25f, 0.42f, 0.18f)),
+            ("leaf_dark", new Color(0.16f, 0.3f, 0.13f)),
+            ("bark", new Color(0.33f, 0.24f, 0.16f)),
+            ("bin_green", new Color(0.2f, 0.34f, 0.23f)),
+            ("appliance", new Color(0.91f, 0.87f, 0.77f)),
+            ("porcelain", new Color(0.96f, 0.96f, 0.94f)),
+            ("laminate", new Color(0.8f, 0.74f, 0.6f)),
+            ("car_maroon", new Color(0.42f, 0.11f, 0.14f)),
+            ("siding_blue", new Color(0.56f, 0.64f, 0.72f)),
+            ("siding_yellow", new Color(0.86f, 0.78f, 0.52f)),
+            ("siding_green", new Color(0.55f, 0.63f, 0.5f)),
+            ("window_lit", new Color(1f, 0.84f, 0.5f)),
+            ("terracotta", new Color(0.7f, 0.38f, 0.24f)),
+            ("curtain", new Color(0.55f, 0.24f, 0.27f)),
+            ("sunburst", new Color(0.78f, 0.36f, 0.1f)),
+            ("rug_teal", new Color(0.15f, 0.55f, 0.55f)),
+            ("sign_green", new Color(0.08f, 0.4f, 0.22f)),
+            ("flamingo", new Color(0.96f, 0.45f, 0.62f)),
+            ("storage_orange", new Color(1f, 0.42f, 0.04f)),
+        };
+
+        static readonly Dictionary<string, Mesh> Painted = new Dictionary<string, Mesh>();
+
+        /// <summary>
+        /// Paints the outside the colors picked for it, by moving the parts of each model that are in one color of the palette over to
+        /// another: the siding or brick, the trim, the roof, the front door and the foundation.
+        /// </summary>
+        void Repaint()
+        {
+            if (_house.Business != null || _house.Paint.All(p => p < 0)) return;
+            foreach (var filter in GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = filter.sharedMesh;
+                if (!mesh || !mesh.isReadable) continue;
+                string name = mesh.name.Replace(" Instance", "");
+                var swaps = new SortedDictionary<int, int>();
+                void Swap(int from, int part)
+                {
+                    if (_house.Paint[part] >= 0) swaps[from] = _house.Paint[part];
+                }
+                const int walls = 0, trim = 1, roof = 2, door = 3, foundation = 4;
+                if (name.StartsWith("wall_siding")) Swap(1, walls);
+                else if (name.StartsWith("wall_brick")) Swap(30, walls);
+                else if (_house.Walls == WallStyle.Plain && (name == "wall_plain" || name == "wall_window" || name == "doorway_plain")) Swap(0, walls);
+                if (name.StartsWith("wall_siding") || name.StartsWith("wall_brick")) Swap(39, foundation);
+                if (name == "porch_step")
+                {
+                    Swap(4, foundation);
+                    Swap(39, foundation);
+                }
+                if (name.StartsWith("roof_"))
+                {
+                    Swap(10, roof);
+                    Swap(1, trim);
+                    if (name.StartsWith("roof_gable")) Swap(4, walls);
+                    else if (name == "roof_ridge") Swap(4, trim);
+                }
+                if (name == "post_corner") Swap(5, trim);
+                if (name == "door_plain" && filter.GetComponentsInParent<Transform>().Any(t => t.name == nameof(EdgeKind.FrontDoor)))
+                {
+                    Swap(6, door);
+                    Swap(7, door);
+                }
+                if (swaps.Count == 0) continue;
+                string key = name + ":" + string.Join(",", swaps.Select(s => s.Key + ">" + s.Value));
+                if (!Painted.TryGetValue(key, out var painted) || !painted)
+                {
+                    painted = Instantiate(mesh);
+                    painted.name = key;
+                    var uv = painted.uv;
+                    for (int i = 0; i < uv.Length; i++)
+                    {
+                        int column = Mathf.Clamp(Mathf.FloorToInt(uv[i].x * 8), 0, 7), row = Mathf.Clamp(Mathf.FloorToInt((1 - uv[i].y) * 8), 0, 7);
+                        if (!swaps.TryGetValue(column + row * 8, out int to)) continue;
+                        uv[i] += new Vector2(to % 8 - column, -(to / 8 - row)) / 8;
+                    }
+                    painted.uv = uv;
+                    Painted[key] = painted;
+                }
+                filter.sharedMesh = painted;
+            }
+        }
+
+        /// <summary>A sheet of wallpaper on the face of part of a wall toward a tile, a meter of paper to a meter of wall.</summary>
+        void Paper(Transform piece, Tile tile, Material material, float x, float bottom, float top, float width)
+        {
+            var toward = Quaternion.Inverse(piece.localRotation) * (tile.Center.ToUnity() - piece.localPosition);
+            bool back = toward.z > 0; // the sheet's turned round to face that way, which flips which side it's on
+            var sheet = new GameObject("Wallpaper");
+            sheet.transform.SetParent(piece, false);
+            sheet.transform.localPosition = new Vector3(0, 0, (back ? 1 : -1) * (Wall / 2 + 0.006f));
+            if (back) sheet.transform.localRotation = Quaternion.Euler(0, 180, 0);
+            sheet.AddComponent<MeshFilter>().sharedMesh = Sheet(back ? -x : x, bottom, top, width);
+            var face = sheet.AddComponent<MeshRenderer>();
+            face.sharedMaterial = material;
+            face.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        static Mesh Sheet(float x, float bottom, float top, float width)
+        {
+            if (Sheets.TryGetValue((x, bottom, top, width), out var found) && found) return found;
+            float left = x - width / 2, right = x + width / 2;
+            var mesh = new Mesh
+            {
+                vertices = new[] { new Vector3(left, bottom), new Vector3(right, bottom), new Vector3(left, top), new Vector3(right, top) },
+                uv = new[] { new Vector2(left + 0.5f, bottom), new Vector2(right + 0.5f, bottom), new Vector2(left + 0.5f, top), new Vector2(right + 0.5f, top) },
+                normals = Enumerable.Repeat(Vector3.back, 4).ToArray(),
+                triangles = new[] { 0, 2, 1, 2, 3, 1 },
+            };
+            mesh.RecalculateBounds();
+            return Sheets[(x, bottom, top, width)] = mesh;
         }
 
         internal static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);

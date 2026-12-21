@@ -188,6 +188,25 @@ namespace WhileYouWereOut.Rules
         public readonly List<Vector3> Lights = new List<Vector3>();
         public WallStyle Walls; // these two are only for looks
         public bool FlatRoof;
+
+        /// <summary>The paint on the outside, as cells of the palette (0 to 63), or -1 for a part left as it comes. In the order of PaintParts.</summary>
+        public readonly int[] Paint = { -1, -1, -1, -1, -1 };
+
+        public static readonly string[] PaintParts = { "Walls", "Trim", "Roof", "Front door", "Foundation" };
+
+        public const int PaletteCells = 64;
+
+        /// <summary>
+        /// The wallpaper picked for a room, by any tile in it: the paper's name, or Bare for none. A room nobody's picked for gets one
+        /// picked for it. The last one for a room is what's up.
+        /// </summary>
+        public readonly List<(string paper, Tile room)> Papers = new List<(string, Tile)>();
+
+        public const string Bare = "bare";
+
+        /// <summary>The floor picked for a room, by any tile in it: wood, carpet and the like, by name. A room nobody's picked for is plain.</summary>
+        public readonly List<(string floor, Tile room)> Floorings = new List<(string, Tile)>();
+        public const int MostPapers = 200;
         public Business Business; // null for a house
         public int VaultCash = 2000; // not saved with the house. Online, the server says how much there really is
         public bool FrontOpen; // somebody's left the front door standing open

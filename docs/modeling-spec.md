@@ -139,6 +139,18 @@ To change the palette, replace `palette.png` in that folder. Screens and canvase
 - Lowercase names with underscores: `wall_wood`, `wall_wood_broken`, `door_plain`.
 - Files go in `Game/Assets/Models/`. Collision shapes get added in Unity, so don't model them.
 
+## Wallpaper and floors
+
+Both are pictures, not models: 128 x 128 pixels, seamless both ways, one picture to a meter of wall or a 1 m floor tile,
+and only colors from `palette.png`. The importer sets them to point filtering with no mipmaps.
+
+- **Wallpaper:** `Game/Assets/Models/art/wallpaper/wallpaper_<number>_<pattern>_<n>.png`, with its era in
+  `Resources/Prototype/wallpaper_eras.txt` (one line each: the file's name without `.png`, then the era, like `1970s-80s`).
+- **Floors:** `Game/Assets/Models/art/flooring/flooring_<what it is>_<n>.png`, like `flooring_oak_1.png` or
+  `flooring_shag_carpet_2.png`. The words in the middle are its name in build mode. The Floors tab appears once there's one.
+
+After adding either, run *While You Were Out > Set Up Prototype*.
+
 ## Order to work in
 
 **1. Test set.** Floor tile, wall, corner post, doorway with door. Stop there and put them together

@@ -20,12 +20,15 @@ namespace WhileYouWereOut.Play
         const int Slots = 5;
         const float PanelWidth = 150, RowHeight = 25;
         const float MountHeight = 1.5f, CameraHeight = 2.45f, LightHeight = 2.4f;
-        static readonly Color Good = new Color(0.3f, 1f, 0.45f, 0.35f), Wrong = new Color(1f, 0.25f, 0.2f, 0.45f);
+        static readonly Color Good = new Color(0.5f, 0.84f, 0.64f, 0.4f), Wrong = new Color(1f, 0.48f, 0.48f, 0.5f);
 
         /// <summary>What a tool does while the mouse moves and when it's clicked or let go.</summary>
         sealed class Tool
         {
             public string Name, Tip;
+            public string Label; // what it says on its tile, when that isn't its name
+            public Color? Swatch; // a paint
+            public Texture2D Paper; // a wallpaper
             public string[] Pieces; // what it puts up, for the price
             public bool OnWalls; // goes on a wall, so the walls have to be up
             public bool InYard; // reaches past the lot, as far as a fence can go
@@ -43,6 +46,15 @@ namespace WhileYouWereOut.Play
             public bool On, Faded;
             public bool Keeps; // can be pressed with something in hand
             public Action Press;
+            public Kind Kind;
+            public string Model, Key, Why; // why it's faded
+            public string Icon; // from Resources/Menu
+            public bool Both; // the icon and the word, not the icon in place of the word
+            public Color? Swatch;
+            public Texture2D Paper;
+            public bool Chip; // shows its color at the right
+            public int Price, Stored, Arrow;
+            public bool CantPay;
         }
 
         readonly List<(string name, Tool[] tools)> _groups = new List<(string, Tool[])>();
@@ -275,12 +287,6 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>What the tool in hand costs, and how many are already paid for.</summary>
-        string PriceTag()
-        {
-            if (_home == null || _tool.Pieces == null) return "";
-            return "    " + string.Join(", ", _tool.Pieces.Select(p => $"{Shop.NameOf(p)} ${Shop.PriceOf(p):n0}" + (_home.Purse.Stored(p) > 0 ? $" ({_home.Purse.Stored(p)} in storage)" : "")));
-        }
-
         void Rebuild()
         {
             _wireFrom = null;
@@ -369,8 +375,14 @@ namespace WhileYouWereOut.Play
                 LookTool("Pitched roof", () => !House.FlatRoof, () => House.FlatRoof = !House.FlatRoof),
                 EraseTool(),
             }));
+            if (!shop)
+            {
+                _groups.Add((Painting, PaintTools().ToArray()));
+                _groups.Add((Papering, PaperTools().ToArray()));
+                if (HouseView.AllFloorings.Any()) _groups.Add((Flooring, FloorTools().ToArray()));
+            }
             // The register's a valuable like any other, but a shop can't do without one.
-            var kind = House.Business;
+            var kind = House?.Business;
             bool IsFitting(Catalog c) => c.Id == "cash_register" || c.Group == Catalog.ShopFittings && (kind == null || kind.Fits(c.Id));
             if (shop) _groups.Add((Catalog.ShopFittings, Catalog.All.Where(IsFitting).OrderBy(c => Business.IsCounter(c.Id) ? 0 : c.IsLoot ? 1 : 2).Select(ItemTool).Append(EraseTool()).ToArray()));
             MakeTrapTools();
@@ -560,6 +572,83 @@ namespace WhileYouWereOut.Play
 
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
+        const string Painting = "Paint", Papering = "Wallpaper", Flooring = "Floors", ForMe = "Pick for me";
+        int _part; // which part of the house the paint's for
+
+        /// <summary>A tile for every color there is, and one for leaving the part as it comes.</summary>
+        IEnumerable<Tool> PaintTools()
+        {
+            yield return new Tool { Name = "As built", Tip = "The color it comes in", On = () => House.Paint[_part] < 0, Now = () => House.Paint[_part] = -1 };
+            for (int i = 0; i < HouseView.PaletteColors.Length; i++)
+            {
+                int cell = i;
+                var (name, color) = HouseView.PaletteColors[i];
+                yield return new Tool
+                {
+                    Name = char.ToUpperInvariant(name[0]) + name.Substring(1).Replace('_', ' '), Tip = "Pick a part, then a color", Swatch = color,
+                    On = () => House.Paint[_part] == cell, Now = () => House.Paint[_part] = cell,
+                };
+            }
+        }
+
+        /// <summary>A tile for every wallpaper, and for bare walls, and for leaving it up to the house.</summary>
+        IEnumerable<Tool> PaperTools()
+        {
+            yield return PaperTool(ForMe, null);
+            yield return PaperTool("Bare walls", HouseLayout.Bare);
+            foreach (var paper in HouseView.AllPapers)
+            {
+                var words = paper.name.Split('_').Skip(2).ToList(); // wallpaper_012_polka_small_2: polka small, the second
+                string name = string.Join(" ", words.Take(words.Count - 1));
+                yield return PaperTool(char.ToUpperInvariant(name[0]) + name.Substring(1), paper.name, paper);
+            }
+        }
+
+        /// <summary>A tile for plain floor, and one for every kind of floor there's a picture of.</summary>
+        IEnumerable<Tool> FloorTools()
+        {
+            yield return PaperTool("Plain floor", null, null, true);
+            foreach (var floor in HouseView.AllFloorings)
+            {
+                var words = floor.name.Split('_').Skip(1).Where(w => !w.All(char.IsDigit)).ToList(); // flooring_oak_2: oak
+                string name = string.Join(" ", words);
+                yield return PaperTool(char.ToUpperInvariant(name[0]) + name.Substring(1), floor.name, floor, true);
+            }
+        }
+
+        /// <summary>Puts up a wallpaper or lays a floor in the room that's clicked. Null takes it back to how it'd be.</summary>
+        Tool PaperTool(string name, string id, Texture2D paper = null, bool floor = false) => new Tool
+        {
+            Name = name, Paper = paper,
+            Tip = floor ? "Click a room to lay it" : id == null ? "Click a room. It gets a paper to go with the house" : "Click a room to paper it",
+            Preview = ShowRoom,
+            Use = () =>
+            {
+                var room = RoomUnder();
+                if (room.Count == 0) return;
+                var looks = floor ? House.Floorings : House.Papers;
+                Change(() =>
+                {
+                    looks.RemoveAll(p => room.Contains(p.Item2));
+                    if (id != null) looks.Add((id, Under));
+                });
+            },
+        };
+
+        HashSet<Tile> RoomUnder() => _onLot ? HouseView.RoomOf(_enclosed, HouseView.Shut(House), Under) : new HashSet<Tile>();
+
+        void ShowRoom()
+        {
+            var room = RoomUnder();
+            if (room.Count == 0)
+            {
+                if (_onLot) _why = "That has to go in a room with walls all the way round";
+                ShowTile();
+                return;
+            }
+            foreach (var t in room) Block(t.Center.ToUnity() + Vector3.up * 0.04f, new Vector3(0.96f, 0.1f, 0.96f), Good);
+        }
+
         Tool EraseTool() => new Tool { Name = "Remove", Tip = "Click one thing, or drag over everything you want gone" + (_home != null ? ". You get back what you paid" : ""), Drags = true, InYard = true, Preview = ShowTiles, Use = Erase };
 
         Tool EdgeTool(string name, string tip, EdgeKind kind) => new Tool
@@ -584,7 +673,7 @@ namespace WhileYouWereOut.Play
 
         Tool ItemTool(Catalog item) => new Tool
         {
-            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
+            Name = item.IsLoot ? $"{item.Name}  ${item.Value:n0}" : item.Name, Label = item.Name, Item = item, Pieces = new[] { item.Id }, OnWalls = item.OnWall || item.OnWindow,
             Tip = item.OnWall ? "Click a wall" : item.OnWindow ? "Click a window, from the side they go on. Pull them when you're in there" : item.IsLoot ? item.FitsInSafe ? "Click the floor, a piece of furniture, or a safe, fridge, oven, toilet or microwave to hide it in    R turn" : "Click the floor or a piece of furniture    R turn" : item.Id == Catalog.Vault ? "Click to place    R turn    A house has one" : Dogs.IsHome(item.Id) ? (item.Outdoors ? "Click the grass" : "Click the floor") + "    R turn    The dog comes with it, and you can have one" : item.Outdoors ? "Click the grass    R turn    Nobody says there has to be a dog" : "Click to place    R turn",
             Preview = () =>
             {
@@ -1157,6 +1246,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             MoveCamera();
+            Photograph();
             LayOutButtons();
 
             if (NameTheDog()) return;
@@ -1176,7 +1266,7 @@ namespace WhileYouWereOut.Play
             }
 
             Point();
-            bool overPanel = _buttons.Any(b => b.Area.Contains(Gui.Pointer));
+            bool overPanel = OverPanels();
             if (_ghost) _ghost.SetActive(_onLot && !overPanel);
             ShowPlans();
             _why = null;
@@ -1185,11 +1275,13 @@ namespace WhileYouWereOut.Play
             bool fresh = Time.frameCount <= _wokeOn + 1; // the click that closed the pause screen
             if (Keys.Click && !fresh)
             {
+                if (_menu && !_menuArea.Contains(Gui.Pointer) && !_housesButton.Contains(Gui.Pointer)) _menu = false;
                 if (overPanel)
                 {
-                    var button = _buttons.Last(b => b.Area.Contains(Gui.Pointer));
-                    if (!button.Faded && !button.Keeps) PutBack();
-                    if (!button.Faded) button.Press?.Invoke();
+                    int hit = _buttons.FindLastIndex(b => b.Area.Contains(Gui.Pointer));
+                    var button = hit >= 0 ? _buttons[hit] : default;
+                    if (hit >= 0 && !button.Faded && !button.Keeps) PutBack();
+                    if (hit >= 0 && !button.Faded) button.Press?.Invoke();
                 }
                 else if (_tool.Drags && _onLot)
                 {
@@ -1229,6 +1321,11 @@ namespace WhileYouWereOut.Play
                 _pitch = Mathf.Clamp(_pitch - turn.y, 25, 89);
             }
             float wheel = mouse != null ? mouse.scroll.y.ReadValue() : 0;
+            if (wheel != 0 && Shelf.Contains(Gui.Pointer))
+            {
+                _scroll -= Math.Sign(wheel);
+                wheel = 0;
+            }
             if (wheel != 0) _distance = Mathf.Clamp(_distance * (wheel > 0 ? 0.88f : 1.14f), 5, 34);
             if (Keys.OnPad)
             {
@@ -1250,54 +1347,294 @@ namespace WhileYouWereOut.Play
 
         // The panels
 
+        const float Margin = 10, TabSide = 46, TileWidth = 86, TileHeight = 124, Gap = 6, SideWidth = 290;
+        const int Columns = 3;
+
+        /// <summary>Where the pieces you can build are, by the tabs down the left.</summary>
+        Rect Shelf => new Rect(Margin + TabSide - 2, Margin, Columns * TileWidth + (Columns - 1) * Gap + 24, 720 - Margin * 2 - 26);
+
+        Rect Grid => new Rect(Shelf.x + 12, Shelf.y + 40, Shelf.width - 24, Shelf.height - 40 - 58);
+
+        /// <summary>The house: what's wrong with it, and proving it.</summary>
+        Rect Side => new Rect(Gui.Width - Margin - SideWidth, 66, SideWidth, 470);
+
+        /// <summary>Not enough room across the top for the stories and the money side by side.</summary>
+        bool Narrow => Side.x - Shelf.xMax - 24 < StoryWidth;
+
+        const float StoryWidth = 580;
+
+        Rect StoryBar => Narrow ? new Rect(Shelf.xMax + 12, Margin, StoryWidth, 48) : new Rect((Shelf.xMax + Side.x - StoryWidth) / 2, Margin, StoryWidth, 48);
+
+        Rect MoneyBox => Narrow ? new Rect(Side.x, Side.yMax + 8, SideWidth, 48) : new Rect(Side.x, Margin, SideWidth, 48);
+
+        Rect ToolBar
+        {
+            get
+            {
+                float left = Shelf.xMax + 12, right = Side.x - 12, wide = Mathf.Min(640, right - left);
+                return new Rect((left + right - wide) / 2, 720 - Margin - 24 - 78, wide, 78);
+            }
+        }
+
+        enum Kind { Plain, Tile, Tab, Main, Arrow, Swatch }
+
+        readonly List<Rect> _panels = new List<Rect>();
+        int _scroll, _photographed = -1;
+        bool _menu; // the houses you can start from are showing
+        Rect _menuArea, _housesButton;
+
+        /// <summary>The groups that get a tab. The ready-made houses are for starting over, behind a button.</summary>
+        List<int> Tabs => Enumerable.Range(0, _groups.Count).Where(i => _groups[i].name != "Ready-made").ToList();
+
+        /// <summary>What a group has in it to put down. Remove has its own button.</summary>
+        List<Tool> Placeable => _groups[_group].tools.Where(t => t.Name != "Remove").ToList();
+
+        bool OverPanels() => _panels.Any(p => p.Contains(Gui.Pointer)) || _buttons.Any(b => b.Area.Contains(Gui.Pointer));
+
+        int PriceOf(Tool tool) => _home == null || tool.Pieces == null ? 0 : tool.Pieces.Sum(Shop.PriceOf);
+
+        int StoredOf(Tool tool) => _home == null || tool.Pieces == null ? 0 : tool.Pieces.Min(p => _home.Purse.Stored(p));
+
+        /// <summary>The model a piece is photographed as, for its tile.</summary>
+        static string ModelOf(Tool tool) => tool.Item?.Model ?? tool.Name switch
+        {
+            "Room" or "Floor" => "floor_plain",
+            "Wall" or "Steel wall" or "Plain walls" => "wall_plain",
+            "Window" => "wall_window",
+            "Doorway" or "Door" => "doorway_plain",
+            "Locked door" => "deadbolt",
+            "Front door" => "door_mat",
+            "Slamming door" => "slam_door_panel",
+            "Stairs" => "stairs_straight",
+            "Wood fence" => "fence_panel",
+            "Chain link" => "fence_chain_panel",
+            "White picket" => "fence_picket_panel",
+            "Hedge" => "hedge",
+            "Gate" => "fence_gate",
+            "Siding walls" => "wall_siding",
+            "Brick walls" => "wall_brick",
+            "Pitched roof" => "roof_gable",
+            "Pit" => "pit_side",
+            "Trapdoor" => "trapdoor_flap",
+            "Tripwire" => "tripwire_peg",
+            "Pressure plate" => "plate_pressure",
+            "Electric floor" => "floor_electric",
+            "Falling piano" => "piano",
+            "Paint cans" => "paint_can",
+            "Wire" => "wire_straight",
+            "Camera" => "camera_indoor",
+            "Alarm panel" => "alarm_panel",
+            "Ceiling light" => "ceiling_light",
+            "Decoy breaker box" => "gear_breaker",
+            _ => tool.Pieces?.FirstOrDefault(),
+        };
+
+        /// <summary>The picture on a group's tab.</summary>
+        static string GroupIcon(string group) => group switch
+        {
+            "Building" => "walls",
+            "Outside" => "outside",
+            "Traps" => "traps",
+            "Wiring" => "wiring",
+            "Security" => "security",
+            "Vault" => "vault",
+            "Furniture" => "furniture",
+            "Kitchen and bath" => "kitchen",
+            "Decor" => "decor",
+            "Dog" => "dogs",
+            "Valuables" => "loot",
+            "Doors" => "doors",
+            Painting => "paint",
+            Papering => "decor",
+            Flooring => "rooms",
+            _ => group == Catalog.ShopFittings ? "shop_fittings" : null,
+        };
+
+        /// <summary>A drawing for the pieces that don't photograph: a wire's too thin to make out.</summary>
+        static string IconOf(Tool tool) => tool.Name switch
+        {
+            "Wire" => "wire_link",
+            "Remove" => "erase",
+            _ => null,
+        };
+
+        string GroupModel(int group) => _groups[group].name switch
+        {
+            Painting or Papering or Flooring => null,
+            "Building" => "wall_window",
+            "Outside" => "fence_picket_panel",
+            "Traps" => "piano",
+            "Wiring" => "gear_switch",
+            "Security" => "camera_indoor",
+            "Doors" => "slam_door_panel",
+            "Dog" => "doghouse",
+            _ => _groups[group].tools.Select(ModelOf).FirstOrDefault(m => m != null),
+        };
+
+        /// <summary>Photographs the group tabs and the pieces in the group that's open, the first time they're needed.</summary>
+        void Photograph()
+        {
+            if (_photographed == _group) return;
+            var models = _groups[_group].tools.Append(_tool).Select(ModelOf);
+            if (_photographed < 0) models = models.Concat(Tabs.Select(GroupModel));
+            ToolPictures.TakeModels(models.Where(m => m != null).Distinct());
+            _photographed = _group;
+        }
+
         void LayOutButtons()
         {
             _buttons.Clear();
-            void Add(float x, float y, float w, string label, Action press, bool on = false, bool faded = false, bool keeps = false) =>
-                _buttons.Add(new Button { Area = new Rect(x, y, w, RowHeight - 2), Label = label, Press = press, On = on, Faded = faded, Keeps = keeps });
+            _panels.Clear();
+            void Add(Rect area, string label, Action press, Kind kind = Kind.Plain, bool on = false, bool faded = false, bool keeps = false, string key = null, string why = null, int arrow = 0,
+                string icon = null, bool both = false) =>
+                _buttons.Add(new Button { Area = area, Label = label, Press = press, Kind = kind, On = on, Faded = faded, Keeps = keeps, Key = key, Why = why, Arrow = arrow, Icon = icon, Both = both });
 
-            float y = 14;
-            for (int i = 0; i < _groups.Count; i++, y += RowHeight)
+            // Left: the groups, as tabs, and what's in the one that's open
+            var shelf = Shelf;
+            _panels.Add(shelf);
+            var tabs = Tabs;
+            for (int i = 0; i < tabs.Count; i++)
             {
-                int group = i;
-                Add(14, y, PanelWidth, _groups[i].name, () => { _group = group; Pick(_groups[group].tools.First(t => t.Now == null)); }, i == _group);
+                int group = tabs[i];
+                _buttons.Add(new Button
+                {
+                    Area = new Rect(Margin, shelf.y + 40 + i * (TabSide + 2), TabSide, TabSide), Label = _groups[group].name, Kind = Kind.Tab, On = group == _group, Model = GroupModel(group),
+                    Icon = GroupIcon(_groups[group].name),
+                    Press = () =>
+                    {
+                        _group = group;
+                        _scroll = 0;
+                        Pick(_groups[group].tools.First(t => t.Now == null));
+                    },
+                });
             }
-            y += 10;
-            foreach (var tool in _groups[_group].tools)
+            var pieces = Placeable;
+            var grid = Grid;
+            string open = _groups[_group].name;
+            if (open == Painting)
             {
-                var pick = tool;
-                Add(26, y, PanelWidth - 12, tool.Name, pick.Now != null ? () => Change(pick.Now) : (Action)(() => Pick(pick)), tool == _tool || tool.On?.Invoke() == true);
-                y += RowHeight;
+                for (int i = 0; i < HouseLayout.PaintParts.Length; i++)
+                {
+                    int part = i;
+                    int cell = House.Paint[i];
+                    _buttons.Add(new Button
+                    {
+                        Area = new Rect(grid.x, grid.y + i * 38, grid.width, 34), Label = HouseLayout.PaintParts[i], Kind = Kind.Plain, On = _part == i, Keeps = true,
+                        Swatch = cell >= 0 ? HouseView.PaletteColors[cell].color : (Color?)null, Chip = true, Press = () => _part = part,
+                    });
+                }
+                grid = new Rect(grid.x, grid.y + 5 * 38 + 8, grid.width, grid.height - 5 * 38 - 8);
             }
+            bool swatches = open == Painting || open == Papering || open == Flooring;
+            int columns = open == Painting ? 6 : swatches ? 4 : Columns;
+            float gap = swatches ? 4 : Gap, across = swatches ? (grid.width - gap * (columns - 1)) / columns : TileWidth, down = swatches ? across : TileHeight;
+            int rows = Mathf.Max(1, Mathf.FloorToInt((grid.height + gap) / (down + gap)));
+            int most = Mathf.Max(0, (pieces.Count + columns - 1) / columns - rows);
+            _scroll = Mathf.Clamp(_scroll, 0, most);
+            for (int i = _scroll * columns; i < pieces.Count && i < (_scroll + rows) * columns; i++)
+            {
+                var tool = pieces[i];
+                int at = i - _scroll * columns, price = PriceOf(tool), stored = StoredOf(tool);
+                _buttons.Add(new Button
+                {
+                    Area = new Rect(grid.x + at % columns * (across + gap), grid.y + at / columns * (down + gap), across, down),
+                    Label = tool.Label ?? tool.Name, Kind = swatches ? Kind.Swatch : Kind.Tile, Model = ModelOf(tool), Icon = IconOf(tool), On = tool == _tool || tool.On?.Invoke() == true,
+                    Price = price, Stored = stored, CantPay = _home != null && price > _home.Purse.Cash && stored == 0, Swatch = tool.Swatch, Paper = tool.Paper,
+                    Press = tool.Now != null ? () => Change(tool.Now) : (Action)(() => Pick(tool)),
+                });
+            }
+            float x = grid.x, y = shelf.yMax - 12 - 38, half = (grid.width - 84 - 6) / 2;
+            Add(new Rect(x, y, 36, 38), "Back up the list", () => _scroll--, Kind.Arrow, faded: _scroll == 0, keeps: true, arrow: 1);
+            Add(new Rect(x + 40, y, 36, 38), "Further down the list", () => _scroll++, Kind.Arrow, faded: _scroll >= most, keeps: true, arrow: -1);
+            Add(new Rect(x + 84, y, half, 38), "Move", () => Pick(_mover), on: _tool == _mover || _lift != null, key: Keys.OnPad ? null : Keys.Name(Act.Move));
+            Add(new Rect(x + 84 + half + 6, y, half, 38), "Remove", () => Pick(_groups[_group].tools.Last()), on: _tool.Name == "Remove", key: Keys.Name(Act.Remove));
 
-            float x = Gui.Width - 14 - PanelWidth, half = PanelWidth / 2 - 1;
-            y = 14;
-            Add(x, y, half, "Go inside", () => { Save(); Wants = Wish.Inside; }, false, !_canGoIn);
-            Add(x + half + 2, y, half, "Go out", () => { Save(); Wants = Wish.Outside; });
-            Add(x, y += RowHeight, PanelWidth, House.Proved ? "Proved" : "Prove it", () => { Save(); Wants = Wish.Prove; }, false, _problems.Count > 0 || House.Proved);
-            Add(x, y += RowHeight, PanelWidth, "Rob it", () => Wants = Wish.Rob, false, !House.Proved);
-            y += RowHeight + 10;
-            Add(x, y, half, "Down  " + Keys.Name(Act.FloorDown), () => GoTo(_story - 1), false, _story == 0, true);
-            Add(x + half + 2, y, half, "Up  " + Keys.Name(Act.FloorUp), () => GoTo(_story + 1), false, _story == HouseLayout.MaxStories - 1, true);
-            y += RowHeight;
-            Add(x, y, half, "Undo", () => Step(_undo, _redo), false, _undo.Count == 0);
-            Add(x + half + 2, y, half, "Redo", () => Step(_redo, _undo), false, _redo.Count == 0);
-            y += RowHeight + 10;
-            float slotWidth = PanelWidth / Slots;
+            // Top: which story, and undo
+            var bar = StoryBar;
+            _panels.Add(bar);
+            x = bar.x + 8;
+            y = bar.y + 6;
+            Add(new Rect(x, y, 64, 36), "Down a story", () => GoTo(_story - 1), faded: _story == 0, keeps: true, key: Keys.Name(Act.FloorDown), icon: "story_down", why: "You're on the ground floor");
+            Add(new Rect(x + 172, y, 64, 36), "Up a story", () => GoTo(_story + 1), faded: _story == HouseLayout.MaxStories - 1, keeps: true, key: Keys.Name(Act.FloorUp), icon: "story_up", why: "That's as high as it goes");
+            Add(new Rect(x + 244, y, 84, 36), "Walls", () =>
+            {
+                _tallWalls = !WallsUp;
+                Rebuild();
+            }, on: WallsUp, keeps: true, key: Keys.Name(Act.WallHeight));
+            Add(new Rect(x + 336, y, 112, 36), "Undo", () => Step(_undo, _redo), faded: _undo.Count == 0, key: Keys.Name(Act.Undo), why: "Nothing to undo", icon: "undo");
+            Add(new Rect(x + 452, y, 112, 36), "Redo", () => Step(_redo, _undo), faded: _redo.Count == 0, key: Keys.OnPad ? null : Keys.Name(Act.Redo), why: "Nothing to redo", icon: "redo");
+
+            _panels.Add(MoneyBox);
+            _panels.Add(ToolBar);
+
+            // Right: the house, and proving it
+            var side = Side;
+            _panels.Add(side);
+            x = side.x + 10;
+            float wide = side.width - 20, halfWide = (wide - 6) / 2;
+            y = side.y + 39 + 226;
             bool shop = House.Business != null;
-            if (_home != null && !shop) Add(x, y, PanelWidth, "Copy offline house", () => Replace(Current()));
-            for (int i = 0; i < Slots && _home == null; i++)
+            Add(new Rect(x, y, wide, 52), House.Proved ? "Proved" : "Prove it", () =>
             {
-                int slot = i;
-                Add(x + i * slotWidth, y, slotWidth - 2, (i + 1).ToString(), () => LoadSlot(slot), i == _slot);
+                Save();
+                Wants = Wish.Prove;
+            }, Kind.Main, faded: _problems.Count > 0 || House.Proved, why: House.Proved ? "It's proved. Change something and it needs proving again" : "Fix the problems first", icon: "prove", both: true);
+            y += 62;
+            Add(new Rect(x, y, halfWide, 36), "Go inside", () =>
+            {
+                Save();
+                Wants = Wish.Inside;
+            }, faded: !_canGoIn, why: "Put a front door in first", icon: "go_in", both: true);
+            Add(new Rect(x + halfWide + 6, y, halfWide, 36), "Go out", () =>
+            {
+                Save();
+                Wants = Wish.Outside;
+            }, icon: "go_out", both: true);
+            y += 42;
+            Add(new Rect(x, y, halfWide, 36), "Rob it", () => Wants = Wish.Rob, faded: !House.Proved, why: "Prove it first", icon: "rob", both: true);
+            if (_home != null) Add(new Rect(x + halfWide + 6, y, halfWide, 36), "Money", () => _money = MoneyScreen.Open(_home), icon: "money", both: true);
+            y += 42;
+            var menu = MenuItems(shop);
+            _housesButton = new Rect(x, y, wide, 36);
+            if (menu.Count > 0) Add(_housesButton, _home == null ? "Houses" : "Start over", () => _menu = !_menu, on: _menu, keeps: true, icon: "slots", both: true);
+            else _menu = false;
+
+            // The houses to start from, over everything else
+            _menuArea = Rect.zero;
+            if (!_menu) return;
+            float tall = 40 + menu.Count * 40;
+            _menuArea = new Rect(side.x - 258, Mathf.Max(Margin, _housesButton.yMax - tall), 250, tall);
+            _panels.Add(_menuArea);
+            y = _menuArea.y + 38;
+            foreach (var (label, on, press) in menu)
+            {
+                Add(new Rect(_menuArea.x + 10, y, _menuArea.width - 20, 34), label, () =>
+                {
+                    _menu = false;
+                    press();
+                }, on: on);
+                y += 40;
             }
-            y += RowHeight;
-            if (_home == null) Add(x, y, PanelWidth, "Example house", () => Replace(DemoHouse.Create()));
-            else Add(x, y, PanelWidth, "Money and storage", () => _money = MoneyScreen.Open(_home));
-            if (!shop || House.Business.Opened) Add(x, y + RowHeight, PanelWidth, "Empty lot", () => Replace(new HouseLayout { Business = House.Business?.After(new HouseLayout()) }));
-            y += RowHeight * 2 + 10;
-            Add(x, y, half, "Move  " + (Keys.OnPad ? "" : Keys.Name(Act.Move)), () => Pick(_mover), _tool == _mover || _lift != null);
-            Add(x + half + 2, y, half, "Remove  " + (Keys.OnPad ? "" : Keys.Name(Act.Remove)), () => Pick(_groups[_group].tools.Last()), _tool.Name == "Remove");
+        }
+
+        /// <summary>The houses there are to start again from: the save slots, the ready-made ones and an empty lot.</summary>
+        List<(string label, bool on, Action press)> MenuItems(bool shop)
+        {
+            var items = new List<(string, bool, Action)>();
+            if (_home == null)
+                for (int i = 0; i < Slots; i++)
+                {
+                    int slot = i;
+                    items.Add(($"House {i + 1}", i == _slot, () => LoadSlot(slot)));
+                }
+            if (_home == null) items.Add(("Example house", false, () => Replace(DemoHouse.Create())));
+            if (_home != null && !shop) items.Add(("Copy offline house", false, () => Replace(Current())));
+            int ready = _groups.FindIndex(g => g.name == "Ready-made");
+            if (ready >= 0)
+                foreach (var tool in _groups[ready].tools.Where(t => t.Now != null))
+                    items.Add((tool.Name, false, () => Change(tool.Now)));
+            if (!shop || House.Business.Opened) items.Add(("Empty lot", false, () => Replace(new HouseLayout { Business = House.Business?.After(new HouseLayout()) })));
+            return items;
         }
 
         /// <summary>Swaps in a whole different house. Undo brings the old one back.</summary>
@@ -1313,74 +1650,378 @@ namespace WhileYouWereOut.Play
             Rebuild();
         }
 
-        /// <summary>The first sentence on a line of its own, and the rest in lines short enough to read.</summary>
-        static IEnumerable<string> Lines(string text, int most)
+        /// <summary>What something you can wire up is called.</summary>
+        string NameOf(Node node)
         {
-            int end = text.IndexOf(". ", StringComparison.Ordinal);
-            if (end > 0)
+            if (node.Part == Node.OnWall)
             {
-                foreach (string line in Lines(text.Substring(0, end + 1), most)) yield return line;
-                text = text.Substring(end + 2);
-            }
-            var now = new System.Text.StringBuilder();
-            foreach (string word in text.Split(' '))
-            {
-                if (now.Length > 0 && now.Length + 1 + word.Length > most)
+                int gear = House.Gears.FindIndex(g => g.Tile.Equals(node.Tile));
+                return gear < 0 ? "that" : House.Gears[gear].Kind switch
                 {
-                    yield return now.ToString();
-                    now.Clear();
-                }
-                now.Append(now.Length > 0 ? " " : "").Append(word);
+                    GearKind.Gas => "the gas",
+                    GearKind.Sensor => "the motion sensor",
+                    GearKind.Switch => "the switch",
+                    GearKind.Timer => "the timer",
+                    GearKind.Both => "a Both box",
+                    GearKind.Not => "a Not box",
+                    GearKind.Blackout => "the blackout",
+                    _ => "the breaker box",
+                };
             }
-            if (now.Length > 0) yield return now.ToString();
+            if (node.Part == Node.OnCeiling)
+            {
+                int hanging = House.Hangings.FindIndex(h => h.Tile.Equals(node.Tile));
+                return hanging >= 0 && House.Hangings[hanging].Kind == HangingKind.Piano ? "the piano" : "the paint cans";
+            }
+            if (node.Part != Node.OnFloor) return "the slamming door";
+            var tile = node.Tile;
+            return House.Plates.Contains(tile) ? "the plate" : House.ElectricFloors.Contains(tile) ? "the electric floor" : House.Trapdoors.Contains(tile) ? "the trapdoor"
+                : House.Tripwires.Any(w => w.Tile.Equals(tile)) ? "the tripwire" : House.Pits.Contains(tile) ? "the pit" : "that";
         }
+
+        /// <summary>What the thing under the pointer is wired to, in words.</summary>
+        string WiringHere()
+        {
+            if (_wireFrom is Node from) return $"Now click what {NameOf(from)} sets off";
+            if (!(NodeUnderMouse() is Node here)) return null;
+            var sets = House.Wires.Where(w => w.From.Equals(here)).Select(w => NameOf(w.To)).Distinct().ToList();
+            var setBy = House.Wires.Where(w => w.To.Equals(here)).Select(w => NameOf(w.From)).Distinct().ToList();
+            string name = NameOf(here);
+            name = char.ToUpperInvariant(name[0]) + name.Substring(1);
+            if (sets.Count > 0) return $"{name} sets off {And(sets)}";
+            if (setBy.Count > 0) return $"{name} is set off by {And(setBy)}";
+            return House.Nodes()[here].sends ? $"{name} isn't wired to anything. Click it to start" : $"{name} isn't wired to anything";
+        }
+
+        static string And(List<string> things) => things.Count == 1 ? things[0] : string.Join(", ", things.Take(things.Count - 1)) + " and " + things.Last();
+
+        static Color InkOf(Gui.Look look) => look switch
+        {
+            Gui.Look.Hover => Gui.Palette.Pink,
+            Gui.Look.Picked or Gui.Look.Main or Gui.Look.MainHover => Gui.Palette.Bg,
+            Gui.Look.Disabled => Gui.Palette.Faint,
+            _ => Gui.Palette.Ink,
+        };
+
+        static Gui.Look LookOf(Button b, bool over) => b.Faded ? Gui.Look.Disabled : b.On ? Gui.Look.Picked : over && Keys.ClickHeld ? Gui.Look.Pressed
+            : b.Kind == Kind.Main ? over ? Gui.Look.MainHover : Gui.Look.Main : over ? Gui.Look.Hover : Gui.Look.Normal;
 
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || _money) return;
             Gui.Begin();
+            Gui.Panel(Shelf, _groups[_group].name);
+            DrawStories();
+            DrawMoney();
+            DrawHouse();
+            DrawTool();
+            DrawControls();
+            bool menuDrawn = false;
             foreach (var b in _buttons)
             {
-                bool over = Gui.Over(b.Area, b.Label, b.Faded);
-                Gui.Fill(b.Area, b.On ? new Color(0.55f, 0.36f, 0.08f, 0.95f) : over ? new Color(0.3f, 0.3f, 0.32f, 0.95f) : new Color(0.12f, 0.12f, 0.14f, 0.85f));
-                Gui.Text(b.Area, b.Label, 14, b.Faded ? Gui.Dim : Gui.Ink, TextAnchor.MiddleCenter, b.On);
-            }
-
-            float w = Gui.Width, x = w - 14 - PanelWidth, y = 280;
-            Gui.Text(new Rect(x, y, PanelWidth, 22), $"Story {_story + 1} of {HouseLayout.MaxStories}", 16, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, y += 24, PanelWidth, 22), _home != null ? $"Vault  ${_home.Purse.Vault:n0}" : $"House {_slot + 1}   ${House.Loot.Sum(l => l.Value):n0}", 14, Gui.Ink);
-            if (_home != null) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"Bank  ${_home.Purse.Bank:n0}", 14, Gui.Ink);
-            if (_home != null && _home.Purse.Debt > 0) Gui.Text(new Rect(x, y += 20, PanelWidth, 22), $"You owe  ${_home.Purse.Debt:n0}", 14, Gui.Bad, bold: true);
-            y += 30;
-            if (_home?.Trouble != null)
-            {
-                Say(_home.Trouble);
-            }
-            foreach (var problem in _problems) Say(problem);
-
-            // What's wrong in bold, and what to do about it underneath.
-            void Say(string text)
-            {
-                bool first = true;
-                foreach (string line in Lines(text, 78))
+                if (_menu && !menuDrawn && _menuArea.Contains(b.Area.center))
                 {
-                    Gui.Text(new Rect(x - 550, y, PanelWidth + 550, 20), line, 13, first ? Gui.Bad : Gui.Ink, TextAnchor.UpperRight, first);
-                    first = false;
-                    y += 17;
+                    Gui.Panel(_menuArea, _home == null ? "Houses" : "Start over");
+                    menuDrawn = true;
                 }
-                y += 6;
+                Draw(b);
+            }
+            DrawByPointer();
+
+            if (Time.unscaledTime < _sorryUntil && !string.IsNullOrEmpty(_sorry))
+            {
+                float wide = Mathf.Min(560, Gui.Width - 40);
+                var at = new Rect(StoryBar.center.x - wide / 2, StoryBar.yMax + 10, wide, 34);
+                Gui.Note(at, _sorry, _isGood ? Gui.Palette.Green : Gui.Palette.Red, _isGood ? "+" : "!");
+            }
+            if (_naming != null)
+            {
+                var at = new Rect(Gui.Width / 2 - 220, 300, 440, 60);
+                Gui.Shadow(at);
+                Gui.Bevel(at, Gui.Palette.Panel);
+                Gui.Plain(new Rect(at.x + 16, at.y, 300, at.height), $"{_naming}{(Time.unscaledTime % 1 < 0.5f ? "|" : " ")}", 22, Gui.Palette.Pink, TextAnchor.MiddleLeft, true);
+                KeyCap(new Vector2(at.xMax - 80, at.center.y - 12), "Enter");
+            }
+            Gui.Tip();
+        }
+
+        void Draw(Button b)
+        {
+            bool over = b.Kind != Kind.Tab || !b.On ? Gui.Over(b.Area, b.Label, b.Faded) : b.Area.Contains(Gui.Pointer);
+            if (b.Faded && b.Why != null && b.Area.Contains(Gui.Pointer)) Gui.TipFor(b.Area, b.Why);
+            var look = LookOf(b, over);
+            switch (b.Kind)
+            {
+                case Kind.Tab:
+                    DrawTab(b, over);
+                    break;
+                case Kind.Tile:
+                    DrawTile(b, look);
+                    if (over && b.Stored > 0) Gui.TipFor(b.Area, $"{b.Stored} in storage");
+                    break;
+                case Kind.Swatch:
+                    DrawSwatch(b, look);
+                    if (over) Gui.TipFor(b.Area, b.Label);
+                    break;
+                case Kind.Arrow:
+                    Gui.Face(b.Area, "", look, 14, null, b.Key);
+                    float key = b.Key == null ? 0 : Mathf.Max(20, Gui.Measure(b.Key, 12, true).x + 10) + 8;
+                    Gui.Arrow(new Rect(b.Area.x + 8, b.Area.y + 9, b.Area.width - 16 - key, b.Area.height - 18), b.Arrow, InkOf(look));
+                    if (over && !b.Faded) Gui.TipFor(b.Area, b.Label);
+                    break;
+                default:
+                    Gui.Face(b.Area, b.Label, look, b.Kind == Kind.Main ? 22 : 15, Gui.Icon(b.Icon), b.Key, b.Both);
+                    if (b.Chip)
+                    {
+                        var dab = new Rect(b.Area.xMax - 34, b.Area.y + 7, 24, b.Area.height - 14);
+                        if (b.Swatch is Color paint) Gui.Fill(dab, paint);
+                        else Gui.Plain(dab, "-", 12, Gui.Palette.Faint, TextAnchor.MiddleCenter, true);
+                        Gui.Outline(dab, Gui.Palette.Bg, 1);
+                    }
+                    if (over && !b.Faded && b.Icon != null && !b.Both) Gui.TipFor(b.Area, b.Label);
+                    break;
+            }
+        }
+
+        void DrawTab(Button b, bool over)
+        {
+            var area = b.On ? new Rect(b.Area.x, b.Area.y, b.Area.width + 2 + Gui.Edge, b.Area.height) : new Rect(b.Area.x + 4, b.Area.y, b.Area.width - 4, b.Area.height);
+            var face = b.On ? Gui.Palette.Panel : over ? Gui.Palette.Line : Gui.Palette.Panel2;
+            if (!b.On) Gui.Shadow(area, 2);
+            Gui.Fill(area, face);
+            var light = Color.Lerp(face, Gui.Palette.Ink, 0.42f);
+            Gui.Fill(new Rect(area.x, area.y, area.width, Gui.Edge), light);
+            Gui.Fill(new Rect(area.x, area.y, Gui.Edge, area.height), light);
+            Gui.Fill(new Rect(area.x, area.yMax - Gui.Edge, area.width, Gui.Edge), Gui.Palette.Bg);
+            if (b.On) Gui.Fill(new Rect(area.x + Gui.Edge, area.y + Gui.Edge, 3, area.height - Gui.Edge * 2), Gui.Palette.Pink);
+            var icon = Gui.Icon(b.Icon);
+            var picture = icon ? icon : ToolPictures.OfModel(b.Model);
+            var inside = new Rect(b.Area.x + 7, b.Area.y + 5, b.Area.width - 10, b.Area.height - 10);
+            if (icon) inside = new Rect(b.Area.x + 11, b.Area.y + 9, b.Area.width - 18, b.Area.height - 18);
+            if (picture)
+            {
+                var old = GUI.color;
+                GUI.color = icon ? b.On ? Gui.Palette.Pink : over ? Gui.Palette.Ink : Gui.Palette.Dim : new Color(1, 1, 1, b.On || over ? 1 : 0.6f);
+                GUI.DrawTexture(inside, picture, ScaleMode.ScaleToFit);
+                GUI.color = old;
+            }
+            else Gui.Plain(inside, b.Label.Substring(0, 1), 20, b.On ? Gui.Palette.Ink : Gui.Palette.Dim, TextAnchor.MiddleCenter, true);
+            if (over) Gui.TipFor(b.Area, b.Label);
+        }
+
+        void DrawSwatch(Button b, Gui.Look look)
+        {
+            var a = b.Area;
+            Gui.Face(a, "", look);
+            var inside = new Rect(a.x + 5, a.y + 5, a.width - 10, a.height - 10);
+            if (b.Swatch is Color color) Gui.Fill(inside, color);
+            else if (b.Paper) GUI.DrawTextureWithTexCoords(inside, b.Paper, new Rect(0, 0, 1.5f, 1.5f));
+            else
+            {
+                Gui.Fill(inside, Gui.Palette.Bg);
+                Gui.Plain(inside, b.Label, 10, InkOf(Gui.Look.Normal), TextAnchor.MiddleCenter, true, true);
+            }
+            Gui.Outline(inside, Gui.Palette.Bg, 1);
+        }
+
+        void DrawTile(Button b, Gui.Look look)
+        {
+            var a = b.Area;
+            Gui.Face(a, "", look);
+            var ink = InkOf(look);
+            var frame = new Rect(a.x + 7, a.y + 7, a.width - 14, 54);
+            Gui.Fill(frame, Gui.Palette.Bg);
+            Gui.Outline(frame, look == Gui.Look.Picked ? Gui.Palette.Bg : Gui.Palette.Line, 1);
+            var picture = b.Icon != null ? null : ToolPictures.OfModel(b.Model);
+            if (picture) GUI.DrawTexture(new Rect(frame.x + 3, frame.y + 3, frame.width - 6, frame.height - 6), picture, ScaleMode.ScaleToFit);
+            else if (Gui.Icon(b.Icon) is { } icon)
+            {
+                var old = GUI.color;
+                GUI.color = Gui.Palette.Ink;
+                GUI.DrawTexture(new Rect(frame.x + 10, frame.y + 6, frame.width - 20, frame.height - 12), icon, ScaleMode.ScaleToFit);
+                GUI.color = old;
+            }
+            else Gui.Plain(frame, string.Concat(b.Label.Split(' ').Where(w => w.Length > 0).Take(2).Select(w => char.ToUpperInvariant(w[0]))), 20, Gui.Palette.Faint, TextAnchor.MiddleCenter, true);
+            if (b.Stored > 0)
+            {
+                var badge = new Rect(frame.xMax - 24, frame.y + 2, 22, 16);
+                Gui.Fill(badge, Gui.Palette.Green);
+                Gui.Plain(badge, b.Stored > 9 ? "9+" : b.Stored.ToString(), 11, Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
+            }
+            int size = 13;
+            while (size > 9 && Gui.TallnessOf(b.Label, a.width - 8, size, true) > 32) size--;
+            Gui.Plain(new Rect(a.x + 4, a.y + 62, a.width - 8, 32), b.Label, size, ink, TextAnchor.MiddleCenter, true, true);
+            if (b.Price <= 0) return;
+            float tag = Gui.Measure("$" + b.Price.ToString("n0"), 12, true).x + 22;
+            Gui.Price(new Vector2(a.center.x - tag / 2, a.yMax - 27), b.Price, b.CantPay, 12);
+        }
+
+        /// <summary>A key, as a little cap with the key's name on it. Gives back how wide it was.</summary>
+        static float KeyCap(Vector2 at, string key, int size = 12)
+        {
+            float wide = Mathf.Max(24, Gui.Measure(key, size, true).x + 10);
+            var cap = new Rect(at.x, at.y, wide, size + 12);
+            Gui.Bevel(cap, Gui.Palette.Panel2);
+            Gui.Plain(cap, key, size, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
+            return wide;
+        }
+
+        void DrawStories()
+        {
+            var bar = StoryBar;
+            Gui.Shadow(bar);
+            Gui.Bevel(bar, Gui.Palette.Panel);
+            var number = new Rect(bar.x + 80, bar.y + 4, 44, 40);
+            Gui.Plain(new Rect(number.x, number.y - 1, number.width, 14), "STORY", 9, Gui.Palette.Dim, TextAnchor.MiddleCenter, true);
+            Gui.Plain(new Rect(number.x, number.y + 11, number.width, 30), (_story + 1).ToString(), 24, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
+            // The stories as a little stack, the ground floor at the bottom. What's built on shows, and the one you're on is pink.
+            for (int s = 0; s < HouseLayout.MaxStories; s++)
+            {
+                var floor = new Rect(bar.x + 130, bar.y + 37 - s * 7, 40, 5);
+                if (s == _story) Gui.Fill(floor, Gui.Palette.Pink);
+                else if (House.Floors.Any(t => t.Y == s)) Gui.Fill(floor, Gui.Palette.Dim);
+                else Gui.Outline(floor, Gui.Palette.Line, 1);
+            }
+        }
+
+        void DrawMoney()
+        {
+            var box = MoneyBox;
+            Gui.Shadow(box);
+            Gui.Bevel(box, Gui.Palette.Panel);
+            int stuff = House.Loot.Sum(l => l.Value);
+            var cells = _home == null
+                ? new[] { ($"HOUSE {_slot + 1}", "", Gui.Palette.Ink), ("STUFF", $"${stuff:n0}", Gui.Palette.Gold) }
+                : new[] { ("VAULT", $"${_home.Purse.Vault:n0}", Gui.Palette.Gold), ("BANK", $"${_home.Purse.Bank:n0}", Gui.Palette.Gold),
+                    _home.Purse.Debt > 0 ? ("YOU OWE", $"${_home.Purse.Debt:n0}", Gui.Palette.Red) : ("STUFF", $"${stuff:n0}", Gui.Palette.Gold) };
+            float wide = (box.width - 16) / cells.Length;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var (label, amount, color) = cells[i];
+                var cell = new Rect(box.x + 8 + i * wide, box.y, wide, box.height);
+                if (i > 0) Gui.Fill(new Rect(cell.x, cell.y + 10, 1, cell.height - 20), Gui.Palette.Line);
+                if (amount == "") Gui.Plain(cell, label, 15, color, TextAnchor.MiddleCenter, true);
+                else
+                {
+                    Gui.Plain(new Rect(cell.x, cell.y + 5, cell.width, 14), label, 9, Gui.Palette.Dim, TextAnchor.MiddleCenter, true);
+                    Gui.Plain(new Rect(cell.x, cell.y + 18, cell.width, 26), amount, 16, color, TextAnchor.MiddleCenter, true);
+                }
+            }
+        }
+
+        void DrawHouse()
+        {
+            var side = Side;
+            var inside = Gui.Panel(side, House.Business != null ? "Your shop" : "Your house");
+            var box = new Rect(inside.x, inside.y, inside.width, 218);
+            Gui.Bevel(box, Gui.Palette.Bg, true);
+            var problems = new List<string>();
+            if (_home?.Trouble != null) problems.Add(_home.Trouble);
+            problems.AddRange(_problems);
+            float y = box.y + 8;
+            if (problems.Count == 0)
+                Gui.Note(new Rect(box.x + 8, y, box.width - 16, 30), House.Proved ? "Proved. It's open for business." : "Nothing's wrong with it. Prove it.", Gui.Palette.Green, "+", 13);
+            for (int i = 0; i < problems.Count; i++)
+            {
+                // What's wrong, in one sentence. What to do about it comes up when it's pointed at.
+                string text = problems[i];
+                int end = text.IndexOf(". ", StringComparison.Ordinal);
+                string first = end > 0 ? text.Substring(0, end + 1) : text, rest = end > 0 ? text.Substring(end + 2) : null;
+                var at = new Rect(box.x + 8, y, box.width - 16, 30);
+                float tall = Gui.TallnessOf(first, at.width - 48, 13) + 12;
+                if (y + tall > box.yMax - 30 && i < problems.Count - 1)
+                {
+                    Gui.Plain(new Rect(at.x, y, at.width, 22), $"And {problems.Count - i} more", 13, Gui.Palette.Red, TextAnchor.MiddleLeft, true);
+                    break;
+                }
+                tall = Gui.Warning(at, first, 13);
+                var whole = new Rect(at.x, at.y, at.width, tall);
+                if (rest != null && whole.Contains(Gui.Pointer)) Gui.TipFor(whole, rest);
+                y += tall + 5;
             }
             if (House.Rooms.Any(t => t.Y == _story && !_enclosed.Contains(t)))
-                Gui.Text(new Rect(x - 250, y, PanelWidth + 250, 20), "Some floor here isn't walled in, so it has no roof", 13, Gui.Dim, TextAnchor.UpperRight);
+                Gui.Plain(new Rect(box.x + 10, box.yMax - 24, box.width - 20, 18), "Some floor here has no walls, so no roof", 12, Gui.Palette.Faint, TextAnchor.MiddleLeft);
+        }
 
-            if (_naming != null) Gui.Text(new Rect(0, 590, w, 30), $"Its name is  {_naming}{(Time.unscaledTime % 1 < 0.5f ? "|" : " ")}     Enter", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
-            if (_why != null && Time.unscaledTime >= _sorryUntil) Gui.Text(new Rect(0, 632, w, 24), _why, 17, Gui.Bad, TextAnchor.MiddleCenter, true);
-            if (Time.unscaledTime < _sorryUntil) Gui.Text(new Rect(0, 626, w, 28), _sorry, 20, _isGood ? Gui.Accent : Gui.Bad, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 660, w, 24), _aiming != null ? $"Now click what it should watch    {(Keys.OnPad ? Keys.PadName(GamepadButton.East) : "Right-click")} cancel"
-                : (_tool.Name == "Timer" ? $"{Wait} seconds.    " : "") + _tool.Tip.Replace("R turn", Keys.Name(Act.Turn) + " turn") + PriceTag(), 16, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 686, w, 22), Keys.OnPad
-                ? $"Left stick point    Right stick move    D-pad turn    LT RT closer and back    {Keys.Name(Act.Remove)} remove    {Keys.Name(Act.WallHeight)} wall height    {Keys.Name(Act.Undo)} undo    {Keys.PauseName} pause"
-                : $"{Keys.MoveName} move    Right-drag turn    Wheel zoom    {Keys.Name(Act.Move)} move something    {Keys.Name(Act.Remove)} remove    {Keys.Name(Act.WallHeight)} wall height    {Keys.Name(Act.Undo)} undo    {Keys.PauseName} pause", 13, Gui.Ink, TextAnchor.MiddleCenter);
+        void DrawTool()
+        {
+            var bar = ToolBar;
+            Gui.Shadow(bar);
+            Gui.Bevel(bar, Gui.Palette.Panel);
+            var frame = new Rect(bar.x + 10, bar.y + 10, 58, 58);
+            Gui.Bevel(frame, Gui.Palette.Bg, true);
+            var shown = _aiming != null ? _groups.SelectMany(g => g.tools).FirstOrDefault(t => t.Name == "Camera") ?? _tool : _tool;
+            var picture = IconOf(shown) is { } drawn ? Gui.Icon(drawn) : ToolPictures.OfModel(ModelOf(shown));
+            var old = GUI.color;
+            if (IconOf(shown) != null) GUI.color = Gui.Palette.Ink;
+            if (picture) GUI.DrawTexture(new Rect(frame.x + 8, frame.y + 8, frame.width - 16, frame.height - 16), picture, ScaleMode.ScaleToFit);
+            GUI.color = old;
+
+            // Its own keys, at the right.
+            var keys = new List<(string key, string does)>();
+            string tip = _tool.Tip ?? "";
+            if (_aiming != null) keys.Add((Keys.OnPad ? Keys.PadName(GamepadButton.East) : "Right-click", "Cancel"));
+            else if (tip.Contains("R how long")) keys.Add((Keys.Name(Act.Turn), $"{Wait} seconds"));
+            else if (tip.Contains("R turn")) keys.Add((Keys.Name(Act.Turn), "Turn"));
+            float right = bar.xMax - 12;
+            foreach (var (key, does) in keys)
+            {
+                float said = Gui.Measure(does, 13).x + 4;
+                Gui.Plain(new Rect(right - said, bar.y, said, bar.height), does, 13, Gui.Palette.Dim, TextAnchor.MiddleLeft);
+                float cap = Mathf.Max(24, Gui.Measure(key, 12, true).x + 10);
+                KeyCap(new Vector2(right - said - cap - 6, bar.center.y - 12), key);
+                right -= said + cap + 20;
+            }
+
+            string name = _aiming != null ? "Camera" : _tool.Label ?? _tool.Name;
+            string says = _aiming != null ? "Now click what it should watch" : string.Join(". ", tip.Split(new[] { "    " }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s != "R turn" && s != "R how long"));
+            var words = new Rect(frame.xMax + 12, bar.y + 8, right - frame.xMax - 16, bar.height - 14);
+            Gui.Plain(new Rect(words.x, words.y, words.width, 22), name, 16, Gui.Palette.Ink, TextAnchor.MiddleLeft, true);
+            Gui.Plain(new Rect(words.x, words.y + 24, words.width, words.height - 24), says, 13, Gui.Palette.Dim, TextAnchor.UpperLeft, false, true);
+        }
+
+        /// <summary>How to look around, as keys along the bottom.</summary>
+        void DrawControls()
+        {
+            var keys = Keys.OnPad
+                ? new[] { (Keys.PadName(GamepadButton.LeftStick), "Point"), ("RS", "Move"), ("D-pad", "Turn"), ("LT RT", "Zoom"), (Keys.PauseName, "Pause") }
+                : new[] { (Keys.MoveName, "Move"), ("Right-drag", "Turn"), ("Wheel", "Zoom"), (Keys.PauseName, "Pause") };
+            float wide = keys.Sum(k => Mathf.Max(24, Gui.Measure(k.Item1, 11, true).x + 10) + Gui.Measure(k.Item2, 12).x + 26);
+            float x = ToolBar.center.x - wide / 2, y = 720 - Margin - 22;
+            foreach (var (key, does) in keys)
+            {
+                x += KeyCap(new Vector2(x, y), key, 11) + 5;
+                float said = Gui.Measure(does, 12).x + 2;
+                Gui.Plain(new Rect(x, y, said, 23), does, 12, Gui.Palette.Dim, TextAnchor.MiddleLeft);
+                x += said + 19;
+            }
+        }
+
+        /// <summary>By the pointer: what it costs, why it can't go there, and what's wired to what.</summary>
+        void DrawByPointer()
+        {
+            if (OverPanels() || _naming != null) return;
+            var at = Gui.Pointer + new Vector2(24, 20);
+            string wiring = _tool.Name == "Wire" ? WiringHere() : null;
+            int price = PriceOf(_tool);
+            if (_why != null && Time.unscaledTime >= _sorryUntil) Tag(_why, Gui.Palette.Red, Gui.Palette.Bg);
+            else if (_onLot && price > 0 && StoredOf(_tool) > 0) Tag("From storage", Gui.Palette.Green, Gui.Palette.Bg);
+            else if (_onLot && price > 0)
+            {
+                Gui.Price(at, price, price > _home.Purse.Cash, 13);
+                at.y += 30;
+            }
+            if (wiring != null) Tag(wiring, Gui.Palette.Ink, Gui.Palette.Bg);
+
+            void Tag(string text, Color back, Color ink)
+            {
+                float wide = Gui.Measure(text, 13, true).x + 16;
+                var tag = new Rect(Mathf.Min(at.x, Gui.Width - wide - 6), at.y, wide, 24);
+                Gui.Shadow(tag, 2);
+                Gui.Fill(tag, back);
+                Gui.Plain(tag, text, 13, ink, TextAnchor.MiddleCenter, true);
+                at.y += 30;
+            }
         }
     }
 }

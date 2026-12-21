@@ -1,0 +1,1102 @@
+[
+ {
+  "file": "art/wallpaper/wallpaper_101_memphis_classic_1.png",
+  "pattern": "memphis_classic",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "black",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_102_memphis_classic_2.png",
+  "pattern": "memphis_classic",
+  "era": "1980s",
+  "colours": [
+   "siding_yellow",
+   "black",
+   "red",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_103_memphis_classic_3.png",
+  "pattern": "memphis_classic",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_104_memphis_classic_4.png",
+  "pattern": "memphis_classic",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_105_memphis_classic_5.png",
+  "pattern": "memphis_classic",
+  "era": "1980s",
+  "colours": [
+   "fabric_teal",
+   "black",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_106_jazz_swirl_1.png",
+  "pattern": "jazz_swirl",
+  "era": "1990s",
+  "colours": [
+   "porcelain",
+   "fabric_teal",
+   "velvet",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_107_jazz_swirl_2.png",
+  "pattern": "jazz_swirl",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_108_jazz_swirl_3.png",
+  "pattern": "jazz_swirl",
+  "era": "1990s",
+  "colours": [
+   "velvet",
+   "sign_green",
+   "fabric_teal",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_109_jazz_swirl_4.png",
+  "pattern": "jazz_swirl",
+  "era": "1990s",
+  "colours": [
+   "sign_green",
+   "velvet",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_110_jazz_swirl_5.png",
+  "pattern": "jazz_swirl",
+  "era": "1990s",
+  "colours": [
+   "plastic_beige",
+   "car_maroon",
+   "sign_green",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_111_miami_geo_1.png",
+  "pattern": "miami_geo",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "fabric_teal",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_112_miami_geo_2.png",
+  "pattern": "miami_geo",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_113_miami_geo_3.png",
+  "pattern": "miami_geo",
+  "era": "1980s",
+  "colours": [
+   "siding_blue",
+   "flamingo",
+   "porcelain",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_114_miami_geo_4.png",
+  "pattern": "miami_geo",
+  "era": "1980s",
+  "colours": [
+   "flamingo",
+   "fabric_teal",
+   "porcelain",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_115_miami_geo_5.png",
+  "pattern": "miami_geo",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "fabric_mauve",
+   "siding_green",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_116_neon_zigzag_1.png",
+  "pattern": "neon_zigzag",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_117_neon_zigzag_2.png",
+  "pattern": "neon_zigzag",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_118_neon_zigzag_3.png",
+  "pattern": "neon_zigzag",
+  "era": "1980s",
+  "colours": [
+   "door_dark",
+   "led_green",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_119_neon_zigzag_4.png",
+  "pattern": "neon_zigzag",
+  "era": "1980s",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_120_neon_zigzag_5.png",
+  "pattern": "neon_zigzag",
+  "era": "1980s",
+  "colours": [
+   "blanket",
+   "flamingo",
+   "siding_yellow",
+   "led_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_121_tron_grid_1.png",
+  "pattern": "tron_grid",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_122_tron_grid_2.png",
+  "pattern": "tron_grid",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_123_tron_grid_3.png",
+  "pattern": "tron_grid",
+  "era": "1980s",
+  "colours": [
+   "door_dark",
+   "led_green",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_124_tron_grid_4.png",
+  "pattern": "tron_grid",
+  "era": "1980s",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_125_tron_grid_5.png",
+  "pattern": "tron_grid",
+  "era": "1980s",
+  "colours": [
+   "blanket",
+   "flamingo",
+   "siding_yellow",
+   "led_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_126_paint_spatter_1.png",
+  "pattern": "paint_spatter",
+  "era": "1980s-90s",
+  "colours": [
+   "porcelain",
+   "red",
+   "blanket",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_127_paint_spatter_2.png",
+  "pattern": "paint_spatter",
+  "era": "1980s-90s",
+  "colours": [
+   "siding_yellow",
+   "blanket",
+   "red",
+   "black"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_128_paint_spatter_3.png",
+  "pattern": "paint_spatter",
+  "era": "1980s-90s",
+  "colours": [
+   "blanket",
+   "siding_yellow",
+   "red",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_129_paint_spatter_4.png",
+  "pattern": "paint_spatter",
+  "era": "1980s-90s",
+  "colours": [
+   "red",
+   "black",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_130_paint_spatter_5.png",
+  "pattern": "paint_spatter",
+  "era": "1980s-90s",
+  "colours": [
+   "black",
+   "red",
+   "siding_yellow",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_131_squiggle_checker_1.png",
+  "pattern": "squiggle_checker",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "black",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_132_squiggle_checker_2.png",
+  "pattern": "squiggle_checker",
+  "era": "1980s",
+  "colours": [
+   "siding_yellow",
+   "black",
+   "red",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_133_squiggle_checker_3.png",
+  "pattern": "squiggle_checker",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_134_squiggle_checker_4.png",
+  "pattern": "squiggle_checker",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_135_squiggle_checker_5.png",
+  "pattern": "squiggle_checker",
+  "era": "1980s",
+  "colours": [
+   "fabric_teal",
+   "black",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_136_triangles_dots_1.png",
+  "pattern": "triangles_dots",
+  "era": "1990s",
+  "colours": [
+   "porcelain",
+   "fabric_teal",
+   "velvet",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_137_triangles_dots_2.png",
+  "pattern": "triangles_dots",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_138_triangles_dots_3.png",
+  "pattern": "triangles_dots",
+  "era": "1990s",
+  "colours": [
+   "velvet",
+   "sign_green",
+   "fabric_teal",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_139_triangles_dots_4.png",
+  "pattern": "triangles_dots",
+  "era": "1990s",
+  "colours": [
+   "sign_green",
+   "velvet",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_140_triangles_dots_5.png",
+  "pattern": "triangles_dots",
+  "era": "1990s",
+  "colours": [
+   "plastic_beige",
+   "car_maroon",
+   "sign_green",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_141_terrazzo_1.png",
+  "pattern": "terrazzo",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "fabric_teal",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_142_terrazzo_2.png",
+  "pattern": "terrazzo",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_143_terrazzo_3.png",
+  "pattern": "terrazzo",
+  "era": "1980s",
+  "colours": [
+   "siding_blue",
+   "flamingo",
+   "porcelain",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_144_terrazzo_4.png",
+  "pattern": "terrazzo",
+  "era": "1980s",
+  "colours": [
+   "flamingo",
+   "fabric_teal",
+   "porcelain",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_145_terrazzo_5.png",
+  "pattern": "terrazzo",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "fabric_mauve",
+   "siding_green",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_146_tie_dye_1.png",
+  "pattern": "tie_dye",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_147_tie_dye_2.png",
+  "pattern": "tie_dye",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_148_tie_dye_3.png",
+  "pattern": "tie_dye",
+  "era": "1990s",
+  "colours": [
+   "door_dark",
+   "led_green",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_149_tie_dye_4.png",
+  "pattern": "tie_dye",
+  "era": "1990s",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_150_tie_dye_5.png",
+  "pattern": "tie_dye",
+  "era": "1990s",
+  "colours": [
+   "blanket",
+   "flamingo",
+   "siding_yellow",
+   "led_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_151_cross_circle_1.png",
+  "pattern": "cross_circle",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "red",
+   "blanket",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_152_cross_circle_2.png",
+  "pattern": "cross_circle",
+  "era": "1980s",
+  "colours": [
+   "siding_yellow",
+   "blanket",
+   "red",
+   "black"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_153_cross_circle_3.png",
+  "pattern": "cross_circle",
+  "era": "1980s",
+  "colours": [
+   "blanket",
+   "siding_yellow",
+   "red",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_154_cross_circle_4.png",
+  "pattern": "cross_circle",
+  "era": "1980s",
+  "colours": [
+   "red",
+   "black",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_155_cross_circle_5.png",
+  "pattern": "cross_circle",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "red",
+   "siding_yellow",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_156_brushstroke_1.png",
+  "pattern": "brushstroke",
+  "era": "1990s",
+  "colours": [
+   "porcelain",
+   "fabric_teal",
+   "velvet",
+   "sign_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_157_brushstroke_2.png",
+  "pattern": "brushstroke",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_158_brushstroke_3.png",
+  "pattern": "brushstroke",
+  "era": "1990s",
+  "colours": [
+   "velvet",
+   "sign_green",
+   "fabric_teal",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_159_brushstroke_4.png",
+  "pattern": "brushstroke",
+  "era": "1990s",
+  "colours": [
+   "sign_green",
+   "velvet",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_160_brushstroke_5.png",
+  "pattern": "brushstroke",
+  "era": "1990s",
+  "colours": [
+   "plastic_beige",
+   "car_maroon",
+   "sign_green",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_161_shapes_confetti_1.png",
+  "pattern": "shapes_confetti",
+  "era": "1980s-90s",
+  "colours": [
+   "porcelain",
+   "black",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_162_shapes_confetti_2.png",
+  "pattern": "shapes_confetti",
+  "era": "1980s-90s",
+  "colours": [
+   "siding_yellow",
+   "black",
+   "red",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_163_shapes_confetti_3.png",
+  "pattern": "shapes_confetti",
+  "era": "1980s-90s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_164_shapes_confetti_4.png",
+  "pattern": "shapes_confetti",
+  "era": "1980s-90s",
+  "colours": [
+   "lampshade",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_165_shapes_confetti_5.png",
+  "pattern": "shapes_confetti",
+  "era": "1980s-90s",
+  "colours": [
+   "fabric_teal",
+   "black",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_166_lightning_1.png",
+  "pattern": "lightning",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_167_lightning_2.png",
+  "pattern": "lightning",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_168_lightning_3.png",
+  "pattern": "lightning",
+  "era": "1980s",
+  "colours": [
+   "door_dark",
+   "led_green",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_169_lightning_4.png",
+  "pattern": "lightning",
+  "era": "1980s",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_170_lightning_5.png",
+  "pattern": "lightning",
+  "era": "1980s",
+  "colours": [
+   "blanket",
+   "flamingo",
+   "siding_yellow",
+   "led_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_171_graph_paper_1.png",
+  "pattern": "graph_paper",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "black",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_172_graph_paper_2.png",
+  "pattern": "graph_paper",
+  "era": "1980s",
+  "colours": [
+   "siding_yellow",
+   "black",
+   "red",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_173_graph_paper_3.png",
+  "pattern": "graph_paper",
+  "era": "1980s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_174_graph_paper_4.png",
+  "pattern": "graph_paper",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "velvet",
+   "fabric_teal",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_175_graph_paper_5.png",
+  "pattern": "graph_paper",
+  "era": "1980s",
+  "colours": [
+   "fabric_teal",
+   "black",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_176_iso_cubes_1.png",
+  "pattern": "iso_cubes",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "fabric_teal",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_177_iso_cubes_2.png",
+  "pattern": "iso_cubes",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_178_iso_cubes_3.png",
+  "pattern": "iso_cubes",
+  "era": "1980s",
+  "colours": [
+   "siding_blue",
+   "flamingo",
+   "porcelain",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_179_iso_cubes_4.png",
+  "pattern": "iso_cubes",
+  "era": "1980s",
+  "colours": [
+   "flamingo",
+   "fabric_teal",
+   "porcelain",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_180_iso_cubes_5.png",
+  "pattern": "iso_cubes",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "fabric_mauve",
+   "siding_green",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_181_eq_bars_1.png",
+  "pattern": "eq_bars",
+  "era": "1980s-90s",
+  "colours": [
+   "black",
+   "flamingo",
+   "led_green",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_182_eq_bars_2.png",
+  "pattern": "eq_bars",
+  "era": "1980s-90s",
+  "colours": [
+   "black",
+   "siding_yellow",
+   "flamingo",
+   "blanket"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_183_eq_bars_3.png",
+  "pattern": "eq_bars",
+  "era": "1980s-90s",
+  "colours": [
+   "door_dark",
+   "led_green",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_184_eq_bars_4.png",
+  "pattern": "eq_bars",
+  "era": "1980s-90s",
+  "colours": [
+   "velvet",
+   "fabric_teal",
+   "siding_yellow",
+   "flamingo"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_185_eq_bars_5.png",
+  "pattern": "eq_bars",
+  "era": "1980s-90s",
+  "colours": [
+   "blanket",
+   "flamingo",
+   "siding_yellow",
+   "led_green"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_186_tropical_palm_1.png",
+  "pattern": "tropical_palm",
+  "era": "1980s",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "fabric_teal",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_187_tropical_palm_2.png",
+  "pattern": "tropical_palm",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_188_tropical_palm_3.png",
+  "pattern": "tropical_palm",
+  "era": "1980s",
+  "colours": [
+   "siding_blue",
+   "flamingo",
+   "porcelain",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_189_tropical_palm_4.png",
+  "pattern": "tropical_palm",
+  "era": "1980s",
+  "colours": [
+   "flamingo",
+   "fabric_teal",
+   "porcelain",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_190_tropical_palm_5.png",
+  "pattern": "tropical_palm",
+  "era": "1980s",
+  "colours": [
+   "porcelain",
+   "fabric_mauve",
+   "siding_green",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_191_pastel_bubbles_1.png",
+  "pattern": "pastel_bubbles",
+  "era": "1980s-90s",
+  "colours": [
+   "lampshade",
+   "flamingo",
+   "fabric_teal",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_192_pastel_bubbles_2.png",
+  "pattern": "pastel_bubbles",
+  "era": "1980s-90s",
+  "colours": [
+   "porcelain",
+   "siding_blue",
+   "flamingo",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_193_pastel_bubbles_3.png",
+  "pattern": "pastel_bubbles",
+  "era": "1980s-90s",
+  "colours": [
+   "siding_blue",
+   "flamingo",
+   "porcelain",
+   "fabric_teal"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_194_pastel_bubbles_4.png",
+  "pattern": "pastel_bubbles",
+  "era": "1980s-90s",
+  "colours": [
+   "flamingo",
+   "fabric_teal",
+   "porcelain",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_195_pastel_bubbles_5.png",
+  "pattern": "pastel_bubbles",
+  "era": "1980s-90s",
+  "colours": [
+   "porcelain",
+   "fabric_mauve",
+   "siding_green",
+   "siding_blue"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_196_bold_diagonal_1.png",
+  "pattern": "bold_diagonal",
+  "era": "1990s",
+  "colours": [
+   "porcelain",
+   "red",
+   "blanket",
+   "siding_yellow"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_197_bold_diagonal_2.png",
+  "pattern": "bold_diagonal",
+  "era": "1990s",
+  "colours": [
+   "siding_yellow",
+   "blanket",
+   "red",
+   "black"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_198_bold_diagonal_3.png",
+  "pattern": "bold_diagonal",
+  "era": "1990s",
+  "colours": [
+   "blanket",
+   "siding_yellow",
+   "red",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_199_bold_diagonal_4.png",
+  "pattern": "bold_diagonal",
+  "era": "1990s",
+  "colours": [
+   "red",
+   "black",
+   "siding_yellow",
+   "porcelain"
+  ]
+ },
+ {
+  "file": "art/wallpaper/wallpaper_200_bold_diagonal_5.png",
+  "pattern": "bold_diagonal",
+  "era": "1990s",
+  "colours": [
+   "black",
+   "red",
+   "siding_yellow",
+   "blanket"
+  ]
+ }
+]

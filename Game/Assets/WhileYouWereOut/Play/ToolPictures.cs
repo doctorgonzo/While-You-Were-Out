@@ -27,6 +27,14 @@ namespace WhileYouWereOut.Play
         /// <summary>Every van there is to pick. Not from OnGUI.</summary>
         public static void TakeVans() => Take(Outfits.Vans);
 
+        /// <summary>Pieces of a house, by their models. Each one's id is "model:" and the model's name. Not from OnGUI.</summary>
+        public static void TakeModels(IEnumerable<string> models) => Take(models.Where(m => HouseView.Model(m)).Select(m => Piece + m));
+
+        /// <summary>The picture of a piece of a house, if it's been taken.</summary>
+        public static Texture2D OfModel(string model) => model != null && Pictures.TryGetValue(Piece + model, out var picture) && picture ? picture : null;
+
+        const string Piece = "model:";
+
         static void Take(IEnumerable<string> ids)
         {
             ids = ids.Where(id => !Pictures.TryGetValue(id, out var taken) || !taken).ToList();
@@ -72,7 +80,9 @@ namespace WhileYouWereOut.Play
             var stand = new GameObject(id).transform;
             stand.SetParent(studio, false);
             bool person = id.StartsWith("male_") || id.StartsWith("female_");
-            if (person)
+            bool piece = id.StartsWith(Piece);
+            if (piece) HouseView.AddModel(HouseView.Model(id.Substring(Piece.Length)), stand, Vector3.zero, Color.white);
+            else if (person)
             {
                 var body = new GameObject("Model").AddComponent<RobberBody>();
                 body.transform.SetParent(stand, false);
@@ -104,6 +114,7 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
                 _ when Outfits.CanDrive(id) => (Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 122, 0), 0),
+                _ when piece => (Quaternion.Euler(Flatness(stand) < 0.2f ? -62 : -24, 0, 0) * Quaternion.Euler(0, 145, 0), 0),
                 _ => (Quaternion.Euler(0, person ? 232 : 165, 0), person ? 0 : -15),
             };
             stand.localRotation = Quaternion.AngleAxis(lean, Vector3.forward) * side;
@@ -139,6 +150,16 @@ namespace WhileYouWereOut.Play
             Object.Destroy(white);
             Object.DestroyImmediate(stand.gameObject);
             return black;
+        }
+
+        /// <summary>How tall something is next to how wide, so flat things can be shown from higher up.</summary>
+        static float Flatness(Transform stand)
+        {
+            var renderers = stand.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return 1;
+            var box = renderers[0].bounds;
+            foreach (var part in renderers) box.Encapsulate(part.bounds);
+            return box.size.y / Mathf.Max(0.01f, Mathf.Max(box.size.x, box.size.z));
         }
 
         static Texture2D Shoot(Camera camera, Color behind)

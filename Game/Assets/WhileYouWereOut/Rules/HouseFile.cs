@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors";
+        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors";
 
         public static string Write(HouseLayout house)
         {
@@ -48,6 +48,9 @@ namespace WhileYouWereOut.Rules
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
             if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
+            if (house.Paint.Any(p => p >= 0)) Line(PaintLine, house.Paint.Cast<object>().ToArray());
+            foreach (var (paper, room) in house.Papers) Line(PaperLine, paper, room);
+            foreach (var (floor, room) in house.Floorings) Line(FlooringLine, floor, room);
             if (house.Business is { Opened: true } own) Line(Shop, own.Id, Own);
             else if (house.Business != null) Line(Shop, house.Business.Id);
             if (house.Dog != null && (house.DogHome != null || house.DogSeen != null)) Line(Dog, house.Dog.Coat, house.Dog.Name);
@@ -63,7 +66,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>The same text without what's only for looks or left on, so repainting doesn't mean proving the house again.</summary>
-        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(PaintLine + " ") && !l.StartsWith(PaperLine + " ") && !l.StartsWith(FlooringLine + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
 
         static string Show(object value) => value switch
         {
@@ -168,6 +171,22 @@ namespace WhileYouWereOut.Rules
                         house.HasAlarmPanel = true;
                         house.AlarmPanel = Point();
                         house.AlarmPanelYaw = Number();
+                        break;
+                    case PaintLine:
+                        for (int i = 0; i < house.Paint.Length && at < words.Length; i++)
+                        {
+                            int cell = (int)Number();
+                            if (cell < -1 || cell >= HouseLayout.PaletteCells) throw new FormatException("No such paint: " + line);
+                            house.Paint[i] = cell;
+                        }
+                        break;
+                    case PaperLine:
+                    case FlooringLine:
+                        string look = Word();
+                        if (look.Length > 64 || !look.All(c => c == '_' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9')) throw new FormatException("No such look: " + line);
+                        var looks = words[0] == PaperLine ? house.Papers : house.Floorings;
+                        if (looks.Count >= HouseLayout.MostPapers) throw new FormatException("Too many rooms: " + line);
+                        looks.Add((look, Spot()));
                         break;
                     case Look:
                         if (!Named(Word(), out house.Walls)) throw new FormatException("Unknown walls: " + line);

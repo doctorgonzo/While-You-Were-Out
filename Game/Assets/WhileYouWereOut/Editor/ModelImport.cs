@@ -26,12 +26,14 @@ namespace WhileYouWereOut.Editor
 
         void OnPreprocessTexture()
         {
-            if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder)) return;
+            bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/flooring/");
+            if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder) && !paper) return;
             // Flat color swatches: blending or compressing them makes neighbors bleed into each other.
             var importer = (TextureImporter)assetImporter;
             importer.mipmapEnabled = false;
             importer.filterMode = FilterMode.Point;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
+            if (paper) importer.wrapMode = TextureWrapMode.Repeat; // a tile a meter
         }
 
         void OnPreprocessModel()
