@@ -1,0 +1,102 @@
+using System.Reflection;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// The admin window: every account there's ever been, and premium, kicking, banning and renaming for any of them.
+/// Admin.cmd opens /admin in a window of its own. It only answers this PC: nothing through the tunnel and nothing from
+/// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
+/// asking first, so one can't press the buttons for you either.
+/// </summary>
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates)
+{
+    const string Header = "X-WYWO-Admin";
+
+    public void Map(WebApplication app)
+    {
+        app.MapGet("/admin", Page);
+        app.MapGet("/admin/accounts", List);
+        app.MapPost("/admin/premium", Premium);
+        app.MapPost("/admin/itch", TakeBackItch);
+        app.MapPost("/admin/ban", Ban);
+        app.MapPost("/admin/kick", Kick);
+        app.MapPost("/admin/name", Rename);
+    }
+
+    static bool Allowed(HttpContext context, bool asking = true) => Town.IsThisPc(context) && (!asking || context.Request.Headers[Header] == "1");
+
+    IResult Page(HttpContext context)
+    {
+        if (!Allowed(context, asking: false)) return Results.NotFound();
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("WhileYouWereOut.Server.admin.html")!;
+        using var reader = new StreamReader(stream);
+        context.Response.Headers["Cache-Control"] = "no-store";
+        context.Response.Headers["X-Frame-Options"] = "DENY";
+        return Results.Content(reader.ReadToEnd(), "text/html; charset=utf-8");
+    }
+
+    IResult List(HttpContext context)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        var people = accounts.Ledger().Select(p => new
+        {
+            p.Id, p.Name, p.Provider, p.Joined, p.Banned, p.Gifted, p.Bought, p.Operator, p.HasHouse, on = doors.IsOn(p.Id),
+        }).ToList();
+        return Results.Ok(new
+        {
+            people, on = doors.CountIn, most = town.MostPlayers, name = town.Name, version = updates.NewestVersion, uptime = (long)Terminal.Uptime.TotalSeconds, locked = town.LockPremium,
+        });
+    }
+
+    public sealed record IdIn(long Id);
+    public sealed record SwitchIn(long Id, bool On);
+    public sealed record NameIn(long Id, string? Name);
+
+    IResult Premium(HttpContext context, SwitchIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        lock (database.Changing)
+            if (!accounts.Gift(given.Id, given.On)) return Results.BadRequest("There's nobody like that here.");
+        Terminal.Say("AUTH", $"account #{given.Id} {(given.On ? "was given premium" : "had premium taken back")} from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+
+    /// <summary>For a refund: the itch purchase stops counting for this account.</summary>
+    IResult TakeBackItch(HttpContext context, IdIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (!accounts.ForgetItch(given.Id)) return Results.BadRequest("They didn't buy it on itch.");
+        Terminal.Say("AUTH", $"account #{given.Id} had its itch purchase taken back from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+
+    IResult Ban(HttpContext context, SwitchIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (accounts.IsOperator(given.Id)) return Results.BadRequest("They run this server.");
+        lock (database.Changing) accounts.Ban(given.Id, given.On);
+        if (given.On) doors.GetUp(given.Id);
+        Terminal.Say("AUTH", $"account #{given.Id} was {(given.On ? "banned" : "let back in")} from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+
+    /// <summary>Off the street and signed out. They can sign straight back in: banning is for keeping them out.</summary>
+    IResult Kick(HttpContext context, IdIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (accounts.IsOperator(given.Id)) return Results.BadRequest("They run this server.");
+        accounts.SignOutEverywhere(given.Id);
+        doors.GetUp(given.Id);
+        Terminal.Say("AUTH", $"account #{given.Id} was kicked from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+
+    IResult Rename(HttpContext context, NameIn given)
+    {
+        if (!Allowed(context)) return Results.NotFound();
+        if (Town.Clean(given.Name, 24) is not { } name) return Results.BadRequest("That name won't work.");
+        if (!accounts.Rename(given.Id, name)) return Results.BadRequest("There's nobody like that here.");
+        Terminal.Say("AUTH", $"account #{given.Id} was renamed from the admin window", Shade.Loud);
+        return Results.NoContent();
+    }
+}

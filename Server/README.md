@@ -216,3 +216,14 @@ to that file. Somebody coming in through a tunnel or from another PC never is.
 Operators get the admin options on the game's pause screen: names over people's heads, whose house is whose, flying, and the list of players, where they can ban somebody or
 give them premium for nothing. With `watch` on
 they can also fly through walls, see every break-in as it happens, and open the wall of screens, which is every camera on the street.
+
+## The admin window
+
+`admin.cmd` opens a window with every account there's ever been: who's on now, how they sign in, when they joined, and whether
+they have premium, a house or a ban. From there you can give or take back premium, kick somebody (they're signed out and taken off
+the street, and can sign straight back in), ban or unban them, rename them, or take back an itch purchase after a refund. Kicking and
+banning take a second click. Nobody can kick or ban an operator.
+
+It's a page the server keeps at `/admin`, opened in a window of its own. It only answers the PC the server runs on: never anything
+through the tunnel or from another machine. The page sends a header of its own with everything it does, which a website open in the
+same browser can't add without asking first, so a website can't press the buttons for you either. The server has to be running.

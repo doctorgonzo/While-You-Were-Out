@@ -155,6 +155,43 @@ public sealed class ServerTests
 
     }
 
+    [Test]
+    public void TheAdminWindowOnlyAnswersThisPcAndCanGiveKickBanAndRename()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var who = server.Join("Someone");
+        HttpResponseMessage Admin(string path, object body = null, bool header = true, string forwarded = null)
+        {
+            using var ask = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, server.Address + path);
+            if (header) ask.Headers.Add("X-WYWO-Admin", "1");
+            if (forwarded != null) ask.Headers.Add("CF-Connecting-IP", forwarded);
+            if (body != null) ask.Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
+            return server.Http.Send(ask);
+        }
+
+        Assert.That((int)Admin("/admin/accounts", header: false).StatusCode, Is.EqualTo(404), "a web page can't ask without saying so first");
+        Assert.That((int)Admin("/admin/accounts", forwarded: "203.0.113.9").StatusCode, Is.EqualTo(404), "nothing through the tunnel");
+        Assert.That((int)Admin("/admin", header: false, forwarded: "203.0.113.9").StatusCode, Is.EqualTo(404));
+        Assert.That(Admin("/admin", header: false).Content.ReadAsStringAsync().Result, Does.Contain("While You Were Out"));
+
+        using var list = JsonDocument.Parse(Admin("/admin/accounts").Content.ReadAsStringAsync().Result);
+        var people = list.RootElement.GetProperty("people").EnumerateArray().ToList();
+        Assert.That(people.Select(p => p.GetProperty("name").GetString()), Is.EquivalentTo(new[] { "Runs it", "Someone" }));
+        Assert.That(people.Single(p => p.GetProperty("name").GetString() == "Runs it").GetProperty("operator").GetBoolean(), Is.True);
+
+        Assert.That((int)Admin("/admin/premium", new { id = who.Id, on = true }).StatusCode, Is.EqualTo(204));
+        Assert.That(who.Need("GET", "/me").GetProperty("premium").GetBoolean(), Is.True);
+        Assert.That((int)Admin("/admin/name", new { id = who.Id, name = "Renamed" }).StatusCode, Is.EqualTo(204));
+        Assert.That(who.Need("GET", "/me").GetProperty("name").GetString(), Is.EqualTo("Renamed"));
+        Assert.That((int)Admin("/admin/kick", new { id = who.Id }).StatusCode, Is.EqualTo(204));
+        Assert.That(who.Ask("GET", "/me").status, Is.EqualTo(401), "kicked means signed out");
+        Assert.That((int)Admin("/admin/ban", new { id = who.Id, on = true }).StatusCode, Is.EqualTo(204));
+        Assert.That(server.Sql("SELECT banned FROM accounts WHERE id = $0", who.Id)[0][0], Is.EqualTo(1L));
+        long boss = people.Single(p => p.GetProperty("operator").GetBoolean()).GetProperty("id").GetInt64();
+        Assert.That((int)Admin("/admin/ban", new { id = boss, on = true }).StatusCode, Is.EqualTo(400), "nobody bans whoever runs it");
+    }
+
     /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>
     static string Unlock(TestServer server, Player who, string code)
     {

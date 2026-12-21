@@ -110,12 +110,12 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
         }
     }
 
-    bool IsOn(long account)
+    public bool IsOn(long account)
     {
         lock (_seating) return _seats.TryGetValue(account, out var last) && DateTime.UtcNow - last < SeatLasts;
     }
 
-    void GetUp(long account)
+    public void GetUp(long account)
     {
         lock (_seating) _seats.Remove(account);
     }
@@ -125,7 +125,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     {
         var path = context.Request.Path;
         bool frontDoor = path == "/" || IsSignIn(path) || path.StartsWithSegments("/me") || path.StartsWithSegments("/hello") || path.StartsWithSegments("/update") || path.StartsWithSegments("/server") ||
-            path.StartsWithSegments("/download") || path.StartsWithSegments("/report") || path.StartsWithSegments("/operator");
+            path.StartsWithSegments("/download") || path.StartsWithSegments("/report") || path.StartsWithSegments("/operator") || path.StartsWithSegments("/admin");
         if (!frontDoor && accounts.WhoIs(context.Request) is { } who && !Sit(who))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;

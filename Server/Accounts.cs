@@ -103,6 +103,31 @@ public sealed class Accounts(Database database, Operators operators)
         return all;
     });
 
+    public sealed record Entry(long Id, string Name, string Provider, long Joined, bool Banned, bool Gifted, bool Bought, bool Operator, bool HasHouse);
+
+    /// <summary>Everybody with an account, newest first, with everything the admin window shows.</summary>
+    public List<Entry> Ledger() => database.Run("""
+        SELECT a.id, a.name, a.provider, a.subject, a.created, a.banned, a.gifted, a.itch != '', EXISTS (SELECT 1 FROM houses h WHERE h.account = a.id)
+        FROM accounts a ORDER BY a.id DESC
+        """, command =>
+    {
+        using var row = command.ExecuteReader();
+        var all = new List<Entry>();
+        while (row.Read())
+            all.Add(new(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetInt64(4), row.GetInt64(5) != 0, row.GetInt64(6) != 0, row.GetInt64(7) != 0,
+                operators.Has(row.GetString(2), row.GetString(3)), row.GetInt64(8) != 0));
+        return all;
+    });
+
+    /// <summary>Whatever they bought on itch stops counting here. False if they hadn't.</summary>
+    public bool ForgetItch(long account) => database.Run("UPDATE accounts SET itch = '' WHERE id = $id AND itch != ''", c => c.ExecuteNonQuery() > 0, ("$id", account));
+
+    /// <summary>Every game they're signed in on has to sign in again.</summary>
+    public void SignOutEverywhere(long account) => database.Run("DELETE FROM sessions WHERE account = $id", c => c.ExecuteNonQuery(), ("$id", account));
+
+    /// <summary>A new name, whether or not they'd picked one. False if there's nobody with that number.</summary>
+    public bool Rename(long account, string name) => database.Run("UPDATE accounts SET name = $name, unnamed = 0 WHERE id = $id", c => c.ExecuteNonQuery() > 0, ("$name", name), ("$id", account));
+
     public void SignOut(string token) => database.Run("DELETE FROM sessions WHERE token = $token", c => c.ExecuteNonQuery(), ("$token", Fingerprint(token)));
 
     public static string NewSecret() => Base64Url(RandomNumberGenerator.GetBytes(32));
