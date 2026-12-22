@@ -102,7 +102,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody else comes in. Returns their place in Robbers.</summary>
         public int Join(Vector3 at, float yaw)
         {
-            int slot = Enumerable.Range(1, MostRobbers - 1).First(k => Robbers.All(r => r.Id != Id(EntityKind.Robber, k)));
+            // Somebody who's left has no use for theirs any more. One nobody's had comes first, and the first burglar's is the last resort.
+            int slot = Enumerable.Range(1, MostRobbers - 1).Append(0).Where(k => Robbers.All(r => r.Left || r.Id != Id(EntityKind.Robber, k)))
+                .OrderBy(k => Robbers.Any(r => r.Id == Id(EntityKind.Robber, k))).First();
             var robber = new Robber { Id = Id(EntityKind.Robber, slot), Time = Time };
             int before = Crowd;
             Robbers.Add(robber);
@@ -564,17 +566,46 @@ namespace WhileYouWereOut.Rules
         /// <summary>You are, right now.</summary>
         public bool IsStrungUp => IsDown && IsHanging(States[Me.Id], States);
 
-        /// <summary>Something they had lands this way from them, or as near as there's room for it.</summary>
+        /// <summary>Something they had lands this way from them, or as near as there's a safe spot for it.</summary>
         void Spill(int loot, Vector3 off, Vector3 somewhereSafe)
         {
             var me = States[Me.Id].Position;
-            float floor = HouseLayout.StoryOf(me.Y) * HouseLayout.StoryHeight;
-            var feet = new Vector3(me.X, floor, me.Z);
-            bool Lands(Vector3 p) => HasFloor(Tile.At(p), House.Floors.Contains(Tile.At(p))) && !Solid.Hides(feet + Vector3.UnitY, p + Vector3.UnitY, true, true);
-            var ahead = feet + off;
+            var feet = new Vector3(me.X, HouseLayout.StoryOf(me.Y) * HouseLayout.StoryHeight, me.Z);
             int id = Id(EntityKind.Loot, loot);
-            States[id] = new EntityState { Position = Lands(ahead) ? ahead : Lands(feet) ? feet : somewhereSafe, Yaw = States[id].Yaw, State = LootState.Loose };
+            States[id] = new EntityState { Position = SafeSpot(House.Loot[loot].Box, loot, feet, feet + off) ?? somewhereSafe, Yaw = States[id].Yaw, State = LootState.Loose };
             MoveContents(loot);
+        }
+
+        /// <summary>How far something dropped goes to find a safe spot.</summary>
+        const int SpillsAsFarAs = 8;
+
+        /// <summary>
+        /// Where something can lie so anybody can walk up and take it: on the floor, off every trap, and not in the furniture. That's where
+        /// it was going (the first of those that'll do), then right here, then the middle of the nearest tile that will. Never past a wall or a shut door.
+        /// </summary>
+        Vector3? SafeSpot(Vector3 box, int loot, Vector3 feet, params Vector3[] ahead)
+        {
+            var traps = new HashSet<Tile>(House.Pits.Concat(House.Plates).Concat(House.ElectricFloors).Concat(House.Trapdoors).Concat(House.Snares)
+                .Concat(House.Tripwires.Select(t => t.Tile)).Concat(House.Hangings.Select(h => h.Tile)).Concat(House.Stairs.SelectMany(s => s.Tiles)));
+            var floors = new HashSet<Tile>(House.Floors);
+            bool Fits(Vector3 p) => !traps.Contains(Tile.At(p)) && (floors.Contains(Tile.At(p)) || p.Y < 0.1f && !Solid.IsOverHouse(p)) && Solid.HasRoomFor(box, loot, p);
+            foreach (var spot in ahead)
+                if (Fits(spot) && !Solid.Hides(feet + Vector3.UnitY, spot + Vector3.UnitY, true, true)) return spot;
+            if (Fits(feet)) return feet;
+            // Outward from here, only ever to where somebody could walk. Traps don't stop it: they're what it's getting past.
+            var from = Tile.At(feet);
+            var seen = new HashSet<Tile> { from };
+            var next = new Queue<Tile>(seen);
+            Vector3? best = null;
+            float Far(Vector3 p) => (p - feet).LengthSquared();
+            while (next.Count > 0)
+            {
+                var tile = next.Dequeue();
+                if (Fits(tile.Center) && (best == null || Far(tile.Center) < Far(best.Value))) best = tile.Center;
+                foreach (var to in new[] { new Tile(tile.X + 1, tile.Z, tile.Y), new Tile(tile.X - 1, tile.Z, tile.Y), new Tile(tile.X, tile.Z + 1, tile.Y), new Tile(tile.X, tile.Z - 1, tile.Y) })
+                    if (Math.Abs(to.X - from.X) <= SpillsAsFarAs && Math.Abs(to.Z - from.Z) <= SpillsAsFarAs && !seen.Contains(to) && !Solid.StopsWalking(tile.Center, to.Center, -1) && seen.Add(to)) next.Enqueue(to);
+            }
+            return best;
         }
 
         /// <summary>Whether gas could get across this line right now.</summary>
@@ -674,6 +705,8 @@ namespace WhileYouWereOut.Rules
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe) return House.Loot[loot].Inside is LootDef box && IsStolen(House.Loot.IndexOf(box)); // wherever the safe went, it went too
             // Dying or getting busted loses the lot. The van gets searched, and what's in it goes back to the owner.
+            // Unless it's the crew's van, which is still there after one of them dies. (Crews)
+            if (Outcome == Outcome.Died && Me.VanKept) return state == LootState.InVan && Me.Took.Contains(loot);
             return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed) && Me.Took.Contains(loot);
         }
 
@@ -1229,10 +1262,12 @@ namespace WhileYouWereOut.Rules
         {
             if (Over || Held < 0 || Flat(landing - States[Me.Id].Position).Length() > 2.2f) return false;
             int id = Id(EntityKind.Loot, Held);
+            var said = landing;
+            if (landing.Y < -0.2f) landing = SafeSpot(House.Loot[Held].Box, Held, States[Me.Id].Position, States[Me.Id].Position) ?? States[Me.Id].Position; // down a pit, nobody'd ever get it back
             States[id] = new EntityState { Position = landing, Yaw = yaw, State = LootState.Loose };
             MoveContents(Held);
             Held = -1;
-            Did?.Invoke(FormattableString.Invariant($"drop {landing.X:0.###} {landing.Y:0.###} {landing.Z:0.###} {yaw:0.#}"));
+            Did?.Invoke(FormattableString.Invariant($"drop {said.X:0.###} {said.Y:0.###} {said.Z:0.###} {yaw:0.#}"));
             return true;
         }
 
@@ -1292,11 +1327,58 @@ namespace WhileYouWereOut.Rules
         public void Bail()
         {
             if (Over) return;
+            DropCarried();
+            Abandon();
+        }
+
+        /// <summary>They died on a crew's job. What they were carrying is on the floor for the rest, and what they'd loaded is still in the van. (Crews)</summary>
+        public void DropForCrew()
+        {
+            DropCarried();
+            Me.VanKept = true;
+        }
+
+        void DropCarried()
+        {
             var there = States[Me.Id].Position;
             if (Held >= 0) Spill(Held, Vector3.Zero, there);
             Held = -1;
-            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) == LootState.Pocketed).ToList()) Spill(loot, new Vector3(0.3f, 0, 0.3f), there);
-            Abandon();
+            int n = 0;
+            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) == LootState.Pocketed).ToList()) Spill(loot, HouseLayout.Facing(70 * n++) * 0.4f, there);
+        }
+
+        /// <summary>
+        /// They're out of it without getting away, so nothing's in their hands any more. Dead, what they carried is on the floor. Otherwise
+        /// it's back where it was, and so is whatever they'd put in their van either way.
+        /// </summary>
+        public void LetGo(bool dropped)
+        {
+            if (dropped) DropCarried();
+            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) is LootState.Held or LootState.Pocketed or LootState.InVan).ToList())
+            {
+                Held = loot;
+                PutBackOwn();
+            }
+            Held = -1;
+        }
+
+        /// <summary>
+        /// The crew's leader ended the job. Whatever's in their hands and pockets goes back where it was, and they're out of there with
+        /// what's in the van. Returns what went back. (Crews)
+        /// </summary>
+        public List<int> CallItOff()
+        {
+            var back = new List<int>();
+            if (Over) return back;
+            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) is LootState.Held or LootState.Pocketed).ToList())
+            {
+                Held = loot;
+                PutBackOwn();
+                back.Add(loot);
+            }
+            Held = -1;
+            Outcome = Outcome.Escaped;
+            return back;
         }
 
         // What a server says happened, when that isn't what the game thought.
@@ -1414,7 +1496,12 @@ namespace WhileYouWereOut.Rules
         void Set(EntityKind kind, int index, int state)
         {
             States[Id(kind, index)].State = state;
-            if (kind == EntityKind.Loot && state is LootState.Held or LootState.Pocketed or LootState.InVan) Me.Took.Add(index);
+            if (kind == EntityKind.Loot && state is LootState.Held or LootState.Pocketed or LootState.InVan)
+            {
+                Me.Took.Add(index);
+                foreach (var r in Robbers)
+                    if (r != Me) r.Took.Remove(index); // or it'd count for both of them
+            }
         }
         void Write(string text) => Log.Add(new LogLine(Time, text));
         static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0, v.Z);

@@ -152,6 +152,7 @@ namespace WhileYouWereOut.Rules
             if (string.IsNullOrEmpty(told)) return;
             foreach (var line in told.Split('\n'))
             {
+                if (line.StartsWith("piles ")) job.HearPiles(line.Substring(6)); // dead burglars' tools
                 var words = line.Split(' ');
                 if (words.Length < 8 || !int.TryParse(words[0], out int kind) || !int.TryParse(words[1], out int index)) continue;
                 try

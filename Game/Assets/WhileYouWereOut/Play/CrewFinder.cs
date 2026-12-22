@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// Finding the rest of your crew: a compass across the top with everybody on it, a name over each of them, the houses they've
+    /// The compass across the top, which is always there, and finding the rest of your crew: everybody's on the compass, a name over each of them, the houses they've
     /// pointed out, and a map of the street on a key. (docs/plan-crews.md, stage 5)
     /// </summary>
     public sealed class CrewFinder
@@ -21,9 +21,6 @@ namespace WhileYouWereOut.Play
         public bool MapUp { get; private set; }
 
         static bool InCrew(Passersby street) => street && street.Mates != null && street.Mates.Length > 0;
-
-        /// <summary>The compass is only there when there's somebody to find.</summary>
-        public static bool Shows(Passersby street) => InCrew(street);
 
         /// <summary>Every frame. The street's how the houses are found, and canPoint is false where there's nothing to point at.</summary>
         public void Run(Neighborhood street, Passersby others, OnlineHouse home, Camera eyes, bool canMap, bool canPoint, System.Action<string, bool> tell)
@@ -86,12 +83,10 @@ namespace WhileYouWereOut.Play
         public void Draw(float w, Neighborhood street, Passersby others, Camera eyes)
         {
             if (!street || !eyes) return;
-            if (InCrew(others))
-            {
-                var color = CrewScreen.ColorOf(others.CrewColor);
-                DrawTags(w, street, others, eyes, color);
-                DrawCompass(w, street, others, eyes, color);
-            }
+            bool inCrew = InCrew(others);
+            var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
+            if (inCrew) DrawTags(w, street, others, eyes, color);
+            DrawCompass(w, street, inCrew ? others : null, eyes, color);
             if (MapUp) DrawMap(w, street, others, eyes);
         }
 
@@ -139,6 +134,7 @@ namespace WhileYouWereOut.Play
                 if (each % 90 == 0) Gui.Plain(new Rect(x - 20, strip.y, 40, High), "NESW".Substring(each / 90, 1), 15, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
                 else Gui.Fill(new Rect(x - 1, strip.center.y - (each % 45 == 0 ? 5 : 3), 2, each % 45 == 0 ? 10 : 6), Gui.Palette.Faint);
             }
+            if (!others) return; // nobody to find
             var from = eyes.transform.position;
             var said = new List<float>(); // where there's a distance already, so they never run into each other
             foreach (var ping in others.Pings)

@@ -84,6 +84,17 @@
 - **Casing is pooled across the crew:** every crewmate's photos of the house count together, each thing once, up to the usual 60 seconds. One can finish what another started, and the whole crew gets the bonus. Everyone whose photos counted has their casing of that house used up.
 - **Metrics:** crews formed and their sizes, crew vs. solo pay per person per hour, bails and leash kills, and where invites come from (walk-up, board, or Discord).
 
+## Crew rules (decided 2026-12-22, from the four-player test)
+
+- **Dying doesn't end the job for whoever died.** They're back at the crew van after about 20 seconds, and can walk back in. Each time, they pay the usual bill, and their tools and what they were carrying drop where they died. The tools stay there until somebody takes them: them, another burglar, or the homeowner. A new player's are only for them.
+- **Arrested is out.** They can't go back in on that job. The rest carry on, and they might talk, as before.
+- **A crew's job ends two ways:** the burglary's finished, or the leader ends it from the crew screen.
+- **When the leader ends it** (decided): what's in the van stays the crew's, and still only pays out once it's unloaded at storage. Anything in people's hands or pockets goes back in the house. The leader can't end it while the police are at the house, but can while they're on the way.
+- **Driving off is still a call-off** (unchanged): past 60 m for 20 seconds, nobody gets anything.
+- **How it's built** (`Server/CrewJobs.cs`): each crew has its own record on a break-in, so rival crews don't mix. What a dead crewmate had already loaded stays in the van. If they're all dead, the house waits 5 minutes for one of them to walk back in, unless the owner comes home first. The last one inside getting away finishes the job, even if somebody's still waiting at the van. Anybody who isn't in the crew and died in there stays locked out, even going in after somebody.
+- **Open:** what somebody who's arrested had already loaded in the van. For now it goes back to the owner, as before.
+- **Open:** pocketed things can't be put in the van, so they always go back when the leader ends the job, even if you're standing right by it.
+
 ## Talking
 
 **Crew radio (first version).** Push-to-talk [V], heard by your crew from anywhere, with a little radio crackle. Strangers never hear it. Every player can mute any crewmate. That's the only moderation it needs, because crews are invite-only and anyone can leave. It needs a real-time voice service (Vivox, Photon Voice, or Dissonance). Check pricing and terms before picking one.

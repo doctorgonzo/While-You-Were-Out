@@ -155,18 +155,34 @@ namespace WhileYouWereOut.Play
                 _shown = _home.Damage;
                 _broken = Leftovers.Show(_job, _built, _shown);
             }
+            if (_home != null && _piles != _home.Piles) _job.HearPiles(_piles = _home.Piles, moved: true);
         }
 
-        async void Finish(string key)
+        string _piles = "";
+
+        Offered OfferTools(int id)
         {
-            _fixing = true;
+            if (_job.Visiting || !(_job.PileOf(id) is ToolPile pile)) return default;
+            if (pile.Only != 0) return new Offered { Prompt = "A new player's tools. Only they can take them" };
+            return new Offered { Prompt = "Take " + Toolbelt.Describe(pile.Tools), Use = () => Finish(() => _home.TakeTools(id), "On your bench", "take") };
+        }
+
+        void Finish(string key)
+        {
             Sounds.Play("thud", _player ? _player.transform.position : transform.position);
+            Finish(() => _home.Repair(key), "Good as new", "coins");
+        }
+
+        async void Finish(Func<System.Threading.Tasks.Task> what, string said, string sound)
+        {
+            if (_fixing) return;
+            _fixing = true;
             try
             {
-                await _home.Repair(key);
+                await what();
                 if (!this) return;
-                (Said, _saidUntil) = ("Good as new", Time.time + 2);
-                Sounds.PlayFlat("coins");
+                (Said, _saidUntil) = (said, Time.time + 2);
+                Sounds.PlayFlat(sound);
             }
             catch (Exception e)
             {
@@ -188,6 +204,7 @@ namespace WhileYouWereOut.Play
             if (target.Entity == Usable.Shelf)
                 return _job.Visiting ? default : Carried != null ? new Offered { Prompt = "Put the tape back", Use = () => { Carry(null); Sounds.PlayFlat("tape_put_back"); } }
                     : new Offered { Prompt = "Go through your tapes", Use = () => WantsShelf = true };
+            if (target.Entity == Usable.Tools) return OfferTools(target.Pile);
             if (target.Entity <= 0) return default;
             if (!_job.Visiting && _broken.TryGetValue(target.Entity, out string key)) return OfferRepair(target.Entity, key);
             if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);

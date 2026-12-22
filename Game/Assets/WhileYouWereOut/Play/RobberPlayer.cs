@@ -453,6 +453,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Something to take or open, within reach.</summary>
         bool IsThing(Usable usable)
         {
+            if (usable.Entity == Usable.Tools) return true;
             if (usable.Entity <= 0) return false;
             var info = _breakIn.Entities[usable.Entity];
             return info.Kind is EntityKind.Loot or EntityKind.Appliance && _breakIn.IsInReach(info.Kind, info.Index);
@@ -513,6 +514,17 @@ namespace WhileYouWereOut.Play
                     if (_breakIn.LockedSafes.Any(i => _breakIn.House.Loot[i].IsSafe)) Prompt += " and whatever's in the safe";
                     hold = 0.6f;
                     use = () => _breakIn.TryDriveOff();
+                }
+            }
+            else if (target && target.Entity == Usable.Tools && _breakIn.PileOf(target.Pile) is ToolPile pile && _breakIn.CanReachPile(pile))
+            {
+                var fits = _breakIn.FitsFrom(pile);
+                if (pile.Only != 0) Prompt = "A new player's tools. Only they can take them";
+                else if (fits.Count == 0) Prompt = "Your belt's full";
+                else
+                {
+                    Prompt = "Take " + Toolbelt.Describe(fits);
+                    use = () => { if (_breakIn.TryTakeTools(pile.Id)) Sounds.Play("take", transform.position); };
                 }
             }
             else if (target && target.Entity > 0)

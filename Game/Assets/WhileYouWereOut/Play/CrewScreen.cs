@@ -7,6 +7,7 @@ namespace WhileYouWereOut.Play
     /// <summary>Your crew: who's in it, the code that gets a friend into it, and for whoever leads, its name and color. (docs/plan-crews.md)</summary>
     public sealed class CrewScreen : DeskScreen
     {
+        const int Ending = 99;
         const float LookEvery = 2, Wide = 560, Top = 120, Row = 40;
 
         /// <summary>What a crew can pick from. The server knows them by number.</summary>
@@ -20,7 +21,7 @@ namespace WhileYouWereOut.Play
 
         OnlineHouse.CrewsText _now;
         float _nextLook, _copied = -9;
-        int _opened, _sure = -1; // who's about to be kicked, or 0 for leaving
+        int _opened, _sure = -1; // who's about to be kicked, 0 for leaving, or Ending
         bool _looking, _naming;
 
         public static CrewScreen Open(OnlineHouse home)
@@ -106,6 +107,12 @@ namespace WhileYouWereOut.Play
                 else Do(Home.LeaveCrew);
             });
             if (!crew.leading) return;
+            if (crew.job)
+                Add(Left + Wide / 2 - 60, 640, 120, _sure == Ending ? "Sure?" : "End the job", () =>
+                {
+                    if (_sure != Ending) _sure = Ending;
+                    else Do(Home.EndCrewJob);
+                });
             Add(Left + Wide - 80, 72, 80, "Rename", () =>
             {
                 _naming = true;

@@ -385,13 +385,24 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>They died in there. The homeowner keeps their tools and collects the bounty, and they can't try this house again for a while.</summary>
-    public void Caught(long robber, long? owner, int lot, Dictionary<string, int> left)
+    /// <summary>They picked these up off their own floor.</summary>
+    public void PutOnBench(long who, Dictionary<string, int> tools)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            foreach (var tool in tools) Toolbelt.Add(w.Purse.Bench, tool.Key, tool.Value);
+            Save(who, w);
+        }
+    }
+
+    /// <summary>They died in there. Their tools are on the floor in there, and the homeowner collects the bounty, and they can't try this house again for a while.</summary>
+    public void Caught(long robber, long? owner, int lot, Dictionary<string, int> dropped)
     {
         lock (database.Changing)
         {
             var w = Load(robber);
-            if (left.Count > 0) w.Tell($"You lost {Toolbelt.Describe(left)}.");
+            if (dropped.Count > 0) w.Tell($"You dropped {Toolbelt.Describe(dropped)} in there. Go back for {(dropped.Values.Sum() == 1 ? "it" : "them")} before somebody else does.");
             w.Purse.Belt.Clear();
             // It comes out of their own money, as far as that goes. Otherwise dying at a friend's would be a way to print it.
             int bounty = owner == null ? 0 : w.Purse.Pay(w.Bounty);
@@ -399,16 +410,13 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             if (owner != null) w.Bounty = 0;
             Save(robber, w);
             database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at) VALUES ($account, $lot, $day, $at)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now));
-            // A new player's tools were bought with their starting cash. Dying in a friend's house isn't a way to hand it over.
-            if (w.IsInsured) left = [];
-            if (owner is not { } home || left.Count == 0 && bounty == 0) return;
+            if (owner is not { } home || bounty == 0) return;
             var theirs = Load(home);
-            foreach (var tool in left) Toolbelt.Add(theirs.Purse.Bench, tool.Key, tool.Value);
             theirs.Purse.Vault += bounty;
-            // What they lost is for the tapes and the bench. The bounty they're told about, or nobody'd know there was one to collect. (Issue 16)
-            if (bounty > 0) theirs.Tell($"A burglar died in your house. The ${bounty:n0} on their head is in your vault.");
+            // They're told, or nobody'd know there was one to collect. (Issue 16)
+            theirs.Tell($"A burglar died in your house. The ${bounty:n0} on their head is in your vault.");
             Save(home, theirs);
-            if (bounty > 0) Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
+            Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }
     }
 

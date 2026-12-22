@@ -97,8 +97,13 @@ namespace WhileYouWereOut.Rules
             var told = new StringBuilder();
             foreach (var (kind, index, id) in Job.Everything())
                 if (Shows(kind, index)) told.Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
-            return told.ToString();
+            return told + PilesNow();
         }
+
+        /// <summary>The tools on the floor, for a game that's just come in. A game from before there were any skips the line.</summary>
+        public string PilesNow() => (_toldPiles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account)) == "" ? "" : "piles " + _toldPiles + "\n";
+
+        string _toldPiles = "";
 
         bool Shows(EntityKind kind, int index) => kind != EntityKind.Robber && kind != EntityKind.Other && kind != EntityKind.Dog && !IsSecret(kind, index);
 
@@ -112,12 +117,16 @@ namespace WhileYouWereOut.Rules
                 if (!Same(_seen[id], Job.States[id]) && Shows(info.Kind, info.Index))
                     reply.Append("their ").Append((int)info.Kind).Append(' ').Append(info.Index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
             }
-            int slot = 0;
-            for (int r = 0; r < Job.Robbers.Count; r++)
+            for (int slot = 1; slot < BreakIn.MostRobbers; slot++)
             {
-                if (r == _robber) continue;
-                slot++;
-                if (slot >= BreakIn.MostRobbers) break;
+                if (!(LastIn(slot) is int r)) continue;
+                if (_toldWho.TryGetValue(slot, out int who) && who != r)
+                {
+                    // Somebody else has it now.
+                    _toldWearing.Remove(slot);
+                    if (_toldMates.Remove(slot)) reply.Append("foe ").Append(slot).Append('\n');
+                }
+                _toldWho[slot] = r;
                 var now = Job.States[Job.Robbers[r].Id];
                 // What they're wearing first, so their body's built right. Only once, and again if it changes.
                 string wears = Job.Robbers[r].Outfit ?? "";
@@ -138,11 +147,22 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody else in there, by the number TellRivals gave them, as a place in Robbers.</summary>
         int? RivalAt(int slot)
         {
-            int counted = 0;
-            for (int r = 0; r < Job.Robbers.Count; r++)
-                if (r != _robber && ++counted == slot) return r;
+            return LastIn(slot) is int r && !Job.Robbers[r].Left ? r : (int?)null;
+        }
+
+        /// <summary>
+        /// Whoever's had that number last. Everybody's own game has them as 0, so the others are 1 and up, in the order of the house's
+        /// robber slots. Those get used again once somebody's left.
+        /// </summary>
+        int? LastIn(int slot)
+        {
+            int mine = Job.Entities[Job.Robbers[_robber].Id].Index, theirs = slot > mine ? slot : slot - 1;
+            for (int r = Job.Robbers.Count - 1; r >= 0; r--)
+                if (r != _robber && Job.Entities[Job.Robbers[r].Id].Index == theirs) return r;
             return null;
         }
+
+        readonly Dictionary<int, int> _toldWho = new Dictionary<int, int>();
 
         /// <summary>A crewmate got them up before their time. Their game hears it once. (Crews)</summary>
         void TellUp(StringBuilder reply)
@@ -193,6 +213,7 @@ namespace WhileYouWereOut.Rules
                 if (ok) continue;
                 // Whatever came after this was based on something that didn't happen.
                 Refusals++;
+                _toldPiles = null;
                 foreach (var (kind, index, id) in Job.Everything())
                     if (id > 0 && id != Job.OtherId && !IsSecret(kind, index) && kind != EntityKind.Wall) reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
                 if (Job.Proving) reply.Append("checked ").Append(string.Join(" ", Enumerable.Range(0, Job.House.Loot.Count).Where(Job.HasChecked))).Append('\n');
@@ -203,6 +224,8 @@ namespace WhileYouWereOut.Rules
                 break;
             }
             TellBurglar(reply);
+            string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
+            if (piles != _toldPiles) reply.Append("piles ").Append(_toldPiles = piles).Append('\n');
             var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
             if (alarm != _told)
             {
@@ -223,6 +246,18 @@ namespace WhileYouWereOut.Rules
                 reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n');
             }
             return reply.ToString();
+        }
+
+        /// <summary>The crew's leader ended the job. Returns what their game needs to be told. (Crews)</summary>
+        public string CallItOff()
+        {
+            Use();
+            var reply = new StringBuilder("called\n");
+            foreach (int loot in Job.CallItOff()) reply.Append("is ").Append((int)EntityKind.Loot).Append(' ').Append(loot).Append(' ').Append(StateText.Write(Job.States[Job.Id(EntityKind.Loot, loot)])).Append('\n');
+            reply.Append("held -1\n");
+            if (!Job.Rivals.Any()) _deck.Finish();
+            foreach (int safe in Job.LockedSafes) Reveal(Job.House.Loot[safe], reply);
+            return reply.Append("over ").Append(Job.Outcome).Append(" \n").ToString();
         }
 
         /// <summary>The burglar left without driving off, or their game went quiet. Nothing they had goes with them.</summary>
@@ -299,6 +334,8 @@ namespace WhileYouWereOut.Rules
                     var here = Job.States[Job.Me.Id].Position;
                     return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 &&
                         !_solids.Hides(here + Vector3.UnitY, new Vector3(landing.X, here.Y + 1, landing.Z), true, true) && Job.TryDrop(landing, Number(4));
+                case "tools":
+                    return Job.PileOf(index) is ToolPile pile && !_solids.Hides(Job.States[Job.Me.Id].Position + Vector3.UnitY * BreakIn.EyeHeight, pile.Position + Vector3.UnitY * 0.15f, true, true) && Job.TryTakeTools(index);
                 case "shove": return Job.TryShove();
                 case "load": return Job.TryLoadVan();
                 case "drive": return Job.TryDriveOff();

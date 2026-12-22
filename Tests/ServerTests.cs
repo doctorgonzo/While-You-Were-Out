@@ -14,9 +14,9 @@ namespace WhileYouWereOut.Tests;
 /// <summary>Players against the real server. Each test has one to itself.</summary>
 public sealed class ServerTests
 {
-    static readonly string House = HouseFile.Write(Dark(DemoHouse.Create()));
-    static readonly int FrontDoor = DoorsOf(DemoHouse.Create()).FindIndex(d => d == EdgeKind.FrontDoor);
-    static readonly int Jewelry = DemoHouse.Create().Loot.FindIndex(l => l.Id == "jewelry_box");
+    internal static readonly string House = HouseFile.Write(Dark(DemoHouse.Create()));
+    internal static readonly int FrontDoor = DoorsOf(DemoHouse.Create()).FindIndex(d => d == EdgeKind.FrontDoor);
+    internal static readonly int Jewelry = DemoHouse.Create().Loot.FindIndex(l => l.Id == "jewelry_box");
 
     static HouseLayout Dark(HouseLayout house)
     {
@@ -26,14 +26,14 @@ public sealed class ServerTests
 
     static List<EdgeKind> DoorsOf(HouseLayout house) => house.Edges.Where(e => e.IsDoor).Select(e => e.Kind).ToList();
 
-    static void WalkIn(Body burglar)
+    internal static void WalkIn(Body burglar)
     {
         Assert.That(burglar.Walk(8.5f, -4.5f) && burglar.Walk(8.5f, 1.8f));
         burglar.Send($"door {FrontDoor}");
         Assert.That(burglar.Walk(9.4f, 4) && burglar.Walk(9.4f, 5.5f), "couldn't get in by the front door");
     }
 
-    static void StealJewelry(Body burglar)
+    internal static void StealJewelry(Body burglar)
     {
         Assert.That(burglar.Walk(10.7f, 5.5f));
         burglar.Stay(0.3f);
@@ -41,7 +41,7 @@ public sealed class ServerTests
         burglar.Stay(0.3f);
     }
 
-    static void GetAway(Body burglar)
+    internal static void GetAway(Body burglar)
     {
         foreach (var (x, z) in new[] { (10.7f, 5.5f), (9.4f, 5.5f), (9.4f, 4f), (8.5f, 2.2f), (8.5f, 1.2f), (8.5f, -4.5f), (5f, -4.5f), (5f, -3.5f) })
             for (int tries = 0; tries < 3 && !burglar.Walk(x, z); tries++) { }
@@ -114,7 +114,7 @@ public sealed class ServerTests
         using var server = new TestServer();
         foreach (var (method, path) in new[]
         {
-            ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/hospital"),
+            ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
             ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
             ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"),
         })
@@ -867,7 +867,11 @@ public sealed class ServerTests
         {
             var job = who.Need("POST", $"/street/{main.Lot}/rob");
             who.Need("DELETE", "/robbery/" + job.GetProperty("id").GetString()); // walking out counts as dying
+            Assert.That(Bench(), Is.Empty, "it's on the floor");
+            var pile = ToolPile.Read(main.Need("POST", "/home", new { home = true }).GetProperty("piles").GetString()).Last();
+            Assert.That(main.Ask("POST", "/home/tools", new { id = pile.Id }).status == 400, Is.EqualTo(gets == ""));
             Assert.That(Bench(), Is.EqualTo(gets));
+            main.Need("POST", "/home", new { home = false });
         }
     }
 

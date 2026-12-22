@@ -37,6 +37,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
 
     /// <summary>Filled in by Robberies: whether the crew's in the middle of a job, which is no time to kick somebody.</summary>
     public Func<IEnumerable<long>, bool> IsOnJob = _ => false;
+    public Func<int, bool> HasJob = _ => false; // by the crew's number
 
     public void Map(WebApplication app)
     {
@@ -96,6 +97,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         KeepPromises();
         var (yes, soon) = PromisesOf(who.Id);
+        bool job = HasJob((int)(Of(who.Id)?.Id ?? 0));
         lock (_gate)
         {
             Tidy();
@@ -106,7 +108,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             {
                 crew = new
                 {
-                    crew.Name, crew.Color, crew.Code, most = Most, leading = crew.Leader == who.Id,
+                    crew.Name, crew.Color, crew.Code, most = Most, leading = crew.Leader == who.Id, job,
                     members = crew.Members.Select(m => new { name = accounts.NameOf(m) ?? "?", you = m == who.Id, leader = m == crew.Leader, on = doors.IsOn(m), key = walkers.KeyOf(m) }),
                 },
                 code = crew.Code,

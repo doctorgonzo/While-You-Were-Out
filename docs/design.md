@@ -99,7 +99,7 @@ Nothing below is decided.
 ### 1. The details of dying
 Built, with numbers that are guesses:
 
-- The homeowner gets your tools, plus a bounty that grows with how much you have stolen from real people: 20% of it, up to
+- Your tools are on the floor where you died, until the homeowner or a burglar takes them, or you come back for them. The homeowner gets a bounty that grows with how much you have stolen from real people: 20% of it, up to
   $2,000, and once a day for each house.
 - You are locked out of that house until the next day, so nobody can beat a trap by dying at it repeatedly.
 - A house that loses half of what it's worth within a day is taped off by the police until its owner comes home, or for 24 hours.

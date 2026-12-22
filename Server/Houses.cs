@@ -34,6 +34,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     // Filled in by Robberies, which knows.
     public Func<int, bool> IsBeingRobbed = _ => false; // by lot
+    public Func<long, int, bool> CanGoBack = (_, _) => false; // to their crew's job there, though they died on it
     public Func<long, int, bool> IsIn = (_, _) => false; // the owner, on this lot
     public Func<long, int, bool> WasJustIn = (_, _) => false; // the owner, on this lot or on their way out of it
 
@@ -135,7 +136,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
             even = 0, rich = 0, // our hideouts keep their heads down
         }));
-        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id) });
+        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
     }
 
     /// <summary>An operator, on a server that's set to let them watch. They get every house whole, not just what shows from the street.</summary>

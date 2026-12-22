@@ -1150,4 +1150,139 @@ public sealed class RulesTests
         Assert.That(job.TryOpen(job.ApplianceOf(register)));
         Assert.That(job.TryTake(till));
     }
+
+    // A crew's job, where dying isn't the end of it
+
+    static (BreakIn job, int vcr, int watch) Carrying(HouseLayout house)
+    {
+        var job = new BreakIn(house);
+        job.States[0].Position = new Vector3(7, 0, 7);
+        int vcr = house.Loot.FindIndex(l => l.Id == "vcr"), watch = house.Loot.FindIndex(l => l.Id == "watch");
+        Assert.That(job.TryTake(vcr) && job.TryTake(watch), "got them both");
+        return (job, vcr, watch);
+    }
+
+    static HouseLayout WithVcr()
+    {
+        var house = OneRoom(dog: false);
+        Catalog.Find("vcr").Place(house, new Vector3(7.8f, 0, 7), 0);
+        house.Settle();
+        return house;
+    }
+
+    [Test]
+    public void WhatSomebodyWasCarryingIsOnTheFloorForTheirCrewWhenTheyDie()
+    {
+        var (job, vcr, watch) = Carrying(WithVcr());
+        job.Abandon();
+        job.DropForCrew();
+        Assert.That(new[] { vcr, watch }.All(i => job.StateOf(EntityKind.Loot, i) == LootState.Loose), "both loose");
+        Assert.That(new[] { vcr, watch }.All(i => (job.States[job.Id(EntityKind.Loot, i)].Position - new Vector3(7, 0, 7)).Length() < 0.6f), "by the body");
+        Assert.That(job.Stolen, Is.Empty);
+    }
+
+    [Test]
+    public void SomebodyWhoDiesDownAPitDropsItWhereTheirCrewCanGetAtIt()
+    {
+        var house = WithVcr();
+        house.Pits.Add(new Tile(4, 4));
+        var (job, vcr, _) = Carrying(house);
+        job.States[job.Id(EntityKind.Pit, 0)].State = FloorState.On;
+        job.States[0].Position = new Vector3(4.5f, -2, 4.5f);
+        job.Abandon();
+        job.DropForCrew();
+        var at = job.States[job.Id(EntityKind.Loot, vcr)].Position;
+        Assert.That(at.Y, Is.Zero);
+        Assert.That(Tile.At(at), Is.Not.EqualTo(new Tile(4, 4)));
+        Assert.That(house.Floors, Does.Contain(Tile.At(at)), "in the house, on the floor");
+    }
+
+    [Test]
+    public void EndingTheJobPutsBackWhatsInTheirHandsAndKeepsWhatsInTheVan()
+    {
+        var (job, vcr, watch) = Carrying(WithVcr());
+        var was = job.House.Loot[watch].Position;
+        job.States[0].Position = job.House.Van;
+        Assert.That(job.TryLoadVan());
+        Assert.That(job.CallItOff(), Is.EqualTo(new[] { watch }));
+        Assert.That((job.Outcome, job.Held), Is.EqualTo((Outcome.Escaped, -1)));
+        Assert.That(job.States[job.Id(EntityKind.Loot, watch)].Position, Is.EqualTo(was), "back on the table");
+        Assert.That(job.Stolen.Select(l => l.Id), Is.EqualTo(new[] { "vcr" }));
+    }
+
+    [Test]
+    public void SomethingPassedFromOneToAnotherOnlyCountsForTheLastOfThem()
+    {
+        var (job, vcr, _) = Carrying(WithVcr());
+        job.DropForCrew();
+        job.Acting = job.Join(new Vector3(7, 0, 7), 0);
+        Assert.That(job.TryTake(vcr));
+        Assert.That((job.Robbers[0].Took.Contains(vcr), job.Robbers[1].Took.Contains(vcr)), Is.EqualTo((false, true)));
+    }
+
+    /// <summary>They die here with a VCR in their hands. Returns where it ended up.</summary>
+    static Vector3 DiesHolding(HouseLayout house, Vector3 at)
+    {
+        var (job, vcr, _) = Carrying(house);
+        job.States[0].Position = at;
+        job.Abandon();
+        job.LetGo(dropped: true);
+        Assert.That(job.StateOf(EntityKind.Loot, vcr), Is.EqualTo(LootState.Loose));
+        var landed = job.States[job.Id(EntityKind.Loot, vcr)].Position;
+        // And somebody else can walk up and take it.
+        job.Acting = job.Join(landed + new Vector3(0.6f, 0, 0), 0);
+        Assert.That(job.TryTake(vcr), "it can be picked up again");
+        return landed;
+    }
+
+    [Test]
+    public void SomethingDroppedLandsOffEveryKindOfTrap()
+    {
+        var kinds = new (string name, Action<HouseLayout, Tile> put)[]
+        {
+            ("live floor", (h, t) => h.ElectricFloors.Add(t)), ("trapdoor", (h, t) => h.Trapdoors.Add(t)), ("plate", (h, t) => h.Plates.Add(t)),
+            ("snare", (h, t) => h.Snares.Add(t)), ("pit", (h, t) => h.Pits.Add(t)),
+        };
+        foreach (var (name, put) in kinds)
+        {
+            var house = WithVcr();
+            var bad = new List<Tile> { new Tile(5, 5), new Tile(6, 5), new Tile(5, 6), new Tile(4, 5), new Tile(5, 4) }; // the next ones over as well
+            foreach (var t in bad) put(house, t);
+            var landed = DiesHolding(house, new Vector3(5.5f, 0, 5.5f));
+            Assert.That(bad, Does.Not.Contain(Tile.At(landed)), name);
+            Assert.That(house.Floors, Does.Contain(Tile.At(landed)), name);
+            Assert.That((landed - new Vector3(5.5f, 0, 5.5f)).Length(), Is.LessThan(2.1f), name + ": as near as it can");
+        }
+    }
+
+    [Test]
+    public void SomethingDroppedDoesntLandInTheFurnitureOrThroughAWall()
+    {
+        var house = WithVcr(); // with a coffee table at (7, 8)
+        var landed = DiesHolding(house, new Vector3(7, 0.45f, 8));
+        var table = house.Furniture.Single(f => f.Id == "coffee_table");
+        Assert.That(Math.Abs(landed.X - 7) > table.Box.X / 2 || Math.Abs(landed.Z - 8) > table.Box.Z / 2, $"not in the table, but it's at {landed}");
+        // In a corner that's all trap, it goes further into the room, not outside, though that's nearer.
+        house = WithVcr();
+        foreach (int x in new[] { 3, 4, 5 })
+            foreach (int z in new[] { 3, 4, 5 }) house.ElectricFloors.Add(new Tile(x, z));
+        Assert.That(house.Floors, Does.Contain(Tile.At(DiesHolding(house, new Vector3(3.3f, 0, 3.3f)))));
+    }
+
+    [Test]
+    public void AnArrestPutsBackWhatTheyHadAndAPitDoesntEatWhatsPutDownOverIt()
+    {
+        var (job, vcr, watch) = Carrying(WithVcr());
+        job.End(Outcome.Busted, BreakIn.Cuffed);
+        job.LetGo(dropped: false);
+        foreach (int i in new[] { vcr, watch })
+            Assert.That((job.StateOf(EntityKind.Loot, i), job.States[job.Id(EntityKind.Loot, i)].Position), Is.EqualTo((LootState.Loose, job.House.Loot[i].Position)));
+
+        var house = WithVcr();
+        house.Pits.Add(new Tile(7, 5));
+        (job, vcr, _) = Carrying(house);
+        job.States[0].Position = new Vector3(7.5f, 0, 6.3f);
+        Assert.That(job.TryDrop(new Vector3(7.5f, -3, 5.5f), 0));
+        Assert.That(job.States[job.Id(EntityKind.Loot, vcr)].Position.Y, Is.Zero);
+    }
 }

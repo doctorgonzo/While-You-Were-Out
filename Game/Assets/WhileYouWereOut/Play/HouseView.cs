@@ -10,8 +10,8 @@ namespace WhileYouWereOut.Play
     /// <summary>Marks an object the robber can use, and which entity it is. -1 is the van.</summary>
     public sealed class Usable : MonoBehaviour
     {
-        public const int Van = -1, Panel = -2, Board = -4, Shelf = -5, Frame = -6;
-        public int Entity;
+        public const int Van = -1, Panel = -2, Board = -4, Shelf = -5, Frame = -6, Tools = -7;
+        public int Entity, Pile; // which pile of tools, if it's one of those
     }
 
     /// <summary>
@@ -36,6 +36,7 @@ namespace WhileYouWereOut.Play
         {
             public EntityInfo Info;
             public Transform Body;
+            public string Dressed; // another burglar's outfit
             public GameObject Whole, Broken;
             public Renderer[] Glowing;
             public TvScreen Tv;
@@ -136,6 +137,7 @@ namespace WhileYouWereOut.Play
             view._items = new Item[breakIn.Entities.Length];
             view._now = (EntityState[])breakIn.States.Clone();
             view._ids = breakIn;
+            ToolPilesView.Add(view.gameObject, breakIn);
             view._onStreet = onStreet;
             view._parent = view.transform;
             view._inside = view.Root("Inside", Vector3.zero, 0);
@@ -2471,11 +2473,21 @@ namespace WhileYouWereOut.Play
                     // Another burglar in here with you. (Issue 34)
                     bool in_ = (state.State & (int)RobberFlags.Absent) == 0;
                     var rival = item.Body.GetComponent<RobberBody>();
+                    string dressed = Wearing != null && Wearing.TryGetValue(item.Info.Index, out var now) ? now : null;
+                    if (in_ && rival && dressed != null && dressed != item.Dressed)
+                    {
+                        // Somebody else, now that the last one's gone. A body's only dressed when it's built.
+                        var next = new GameObject(item.Body.name).transform;
+                        next.SetParent(item.Body.parent, false);
+                        Destroy(item.Body.gameObject);
+                        (item.Body, rival) = (next, null);
+                    }
                     if (in_ && !rival)
                     {
                         rival = item.Body.gameObject.AddComponent<RobberBody>();
                         rival.InHouse = PeopleAreLocal;
-                        rival.Build(Wearing != null && Wearing.TryGetValue(item.Info.Index, out var wears) ? Outfits.Worn(wears) : _burglarSkin);
+                        rival.Build(dressed != null ? Outfits.Worn(dressed) : _burglarSkin);
+                        item.Dressed = dressed;
                     }
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);

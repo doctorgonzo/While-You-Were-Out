@@ -28,6 +28,9 @@ public sealed class Scenes
         public Dictionary<string, EntityState> Left = [];
         public long LeftAt;
 
+        /// <summary>Dead burglars' tools, which stay until somebody takes them.</summary>
+        public string Tools = "";
+
         public bool IsHot => Police > Database.Now;
     }
 
@@ -40,13 +43,15 @@ public sealed class Scenes
     public Scenes(Database database)
     {
         _database = database;
-        database.Run("CREATE TABLE IF NOT EXISTS lot_scenes (lot INTEGER PRIMARY KEY, gone TEXT NOT NULL, alarm INTEGER NOT NULL, police INTEGER NOT NULL, taped INTEGER NOT NULL, left TEXT NOT NULL DEFAULT '', left_at INTEGER NOT NULL DEFAULT 0)", c => c.ExecuteNonQuery());
-        database.Run("SELECT lot, gone, alarm, police, taped, left, left_at FROM lot_scenes", c =>
+        database.Run("CREATE TABLE IF NOT EXISTS lot_scenes (lot INTEGER PRIMARY KEY, gone TEXT NOT NULL, alarm INTEGER NOT NULL, police INTEGER NOT NULL, taped INTEGER NOT NULL, left TEXT NOT NULL DEFAULT '', left_at INTEGER NOT NULL DEFAULT 0, tools TEXT NOT NULL DEFAULT '')", c => c.ExecuteNonQuery());
+        if (database.Run("SELECT COUNT(*) FROM pragma_table_info('lot_scenes') WHERE name = 'tools'", c => (long)c.ExecuteScalar()!) == 0)
+            database.Run("ALTER TABLE lot_scenes ADD COLUMN tools TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
+        database.Run("SELECT lot, gone, alarm, police, taped, left, left_at, tools FROM lot_scenes", c =>
         {
             using var row = c.ExecuteReader();
             while (row.Read())
             {
-                var scene = new Scene { Alarm = row.GetInt64(2), Police = row.GetInt64(3), Taped = row.GetInt64(4) != 0, LeftAt = row.GetInt64(6) };
+                var scene = new Scene { Alarm = row.GetInt64(2), Police = row.GetInt64(3), Taped = row.GetInt64(4) != 0, LeftAt = row.GetInt64(6), Tools = row.GetString(7) };
                 foreach (var line in row.GetString(5).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var parts = line.Split('|');
@@ -166,6 +171,24 @@ public sealed class Scenes
         }
     }
 
+    /// <summary>The tools on the floor here, as ToolPile writes them.</summary>
+    public string ToolsAt(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene) return scene.Tools;
+    }
+
+    public void KeepTools(int lot, string tools)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            if (scene.Tools == tools) return;
+            scene.Tools = tools;
+            Save(lot, scene);
+        }
+    }
+
     /// <summary>The owner's home, and has shut the doors and put things back. What's broken needs a hammer.</summary>
     public void Tidy(int lot)
     {
@@ -209,7 +232,7 @@ public sealed class Scenes
     }
 
     void Save(int lot, Scene scene) => _database.Run(
-        "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt)", c => c.ExecuteNonQuery(),
+        "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at, tools) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt, $tools)", c => c.ExecuteNonQuery(),
         ("$lot", lot), ("$gone", string.Join("\n", scene.Gone.Select(g => $"{g.Key} {g.Value}"))), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.Taped ? 1 : 0),
-        ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt));
+        ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt), ("$tools", scene.Tools));
 }

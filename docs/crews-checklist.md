@@ -1,6 +1,6 @@
 # Crews: the four-player checklist
 
-Stage 8 of [plan-crews.md](plan-crews.md). Four real copies of the game, one server, and every crew rule tried by hand. Written 2026-12-22 for 0.8.8. **Nothing here has been run yet.**
+Stage 8 of [plan-crews.md](plan-crews.md). Four real copies of the game, one server, and every crew rule tried by hand. Written 2026-12-22 for 0.8.8. Started 2026-12-22 with four built copies on one PC.
 
 Mark each line **pass**, **fail** (say what happened), or **skip** (say why). The "should happen" column comes from the plan and the code. If the game does something else, write that down and don't fix the checklist to match.
 
@@ -19,14 +19,14 @@ Mark each line **pass**, **fail** (say what happened), or **skip** (say why). Th
 
 | # | Do this | Should happen | Result |
 |---|---|---|---|
-| 1.1 | Amy walks up to Ben and presses [R] | Ben sees "Amy wants to crew up," with a bar that runs down over 60 seconds | |
+| 1.1 | Amy walks up to Ben and presses [R] | Ben sees "Amy wants to crew up," with a bar that runs down over 60 seconds | **Pass** 2026-12-22, with Dee as Ben |
 | 1.2 | Ben lets it run out | It goes away, and Amy can ask again | |
 | 1.3 | Amy asks again, and Ben presses [N] | Nobody's in a crew | |
-| 1.4 | Amy asks again, and Ben presses [Y] | Both are told they're in a crew, and Amy leads | |
+| 1.4 | Amy asks again, and Ben presses [Y] | Both are told they're in a crew, and Amy leads | **Pass** 2026-12-22, with Dee as Ben |
 | 1.5 | Cal presses [O] and types Amy's code | Cal's in | |
 | 1.6 | Dee posts a card on the board at storage. Amy invites her from it | Dee's in, and her card's gone | |
 | 1.7 | The pretend player uses the code | "Your crew's full" or the like. Still four | |
-| 1.8 | Dee leaves. Amy posts the crew. Dee asks to join from the board | Amy's asked, not Dee, and Amy decides | |
+| 1.8 | Dee leaves. Amy posts the crew. Dee asks to join from the board | Amy's asked, not Dee, and Amy decides | **Pass** 2026-12-22, with Cal and Ben asking |
 | 1.9 | Invite Ben to a new crew while he's at home, building, and at his tapes | It reaches him in all three | |
 | 1.10 | Invite somebody who's on a job | Their yes waits until the job's over, and they can take it back | |
 | 1.11 | Try to join with loot in the van | Not until it's unloaded | |
@@ -35,7 +35,7 @@ Mark each line **pass**, **fail** (say what happened), or **skip** (say why). Th
 
 | # | Do this | Should happen | Result |
 |---|---|---|---|
-| 2.1 | Amy renames the crew and picks a color | All four windows change | |
+| 2.1 | Amy renames the crew and picks a color | All four windows change | Color: **pass** 2026-12-22. Name: not tried yet |
 | 2.2 | Amy tries a rude name | "That name won't work. Try another." | |
 | 2.3 | Ben tries to rename it or kick somebody | He can't | |
 | 2.4 | Amy kicks Dee | Dee's out, and everyone's told | |
@@ -106,9 +106,14 @@ Use a small house first, then the biggest one on the street.
 | 7.2 | Close it and leave it | After 60 seconds it's a bail, and what they had is on the floor for the crew | |
 | 7.3 | One gets arrested | They pay as usual. The rest carry on | |
 | 7.4 | Repeat 7.3 loudly: alarm, somebody hurt, and a chase over 30 seconds | More likely that everyone gets a bounty: 5% at the quietest, up to 60%. Server tests should cover the odds, so here just see it happen once | |
-| 7.5 | One dies in a trap | They pay as usual. The rest carry on | |
+| 7.5 | One dies in a trap | Dark for about 20 seconds, then they're at the crew van. The usual bill, and their tools are scattered around where they died. What they carried is on the floor for the rest | |
 | 7.6 | Restart the server with a crew on the street | The crew's still together | |
 | 7.7 | Restart it during a job | The job never happened: the loot's back, and nobody gained or lost anything | |
+| 7.8 | They walk back in, twice | Same house, same mess, no error. Everyone sees them in the right clothes | |
+| 7.9 | All of them die | The house waits. The first one back walks into it as it was | |
+| 7.10 | One gets arrested, then tries to go back in | "You got arrested. You're out of this one." The rest carry on | |
+| 7.11 | The leader presses [O] inside the house and ends the job | Everyone's out by the van. What's in the van counts, and what's in hands goes back | |
+| 7.12 | The leader tries to end it with the police there | "Not while the police are there." | |
 
 ## 8. The owner's side
 
@@ -154,4 +159,6 @@ Do this last, with nobody looking at the checklist. Form a crew at the board, dr
 
 | # | What happened | Which window | Fixed in |
 |---|---|---|---|
-| | | | |
+| 1 | Dee died on a job with all four in it and tried to go back in. "The server's having trouble." A job has four places, and whoever leaves never gives theirs back, so the fifth time anybody comes in, it breaks. Going in after a crewmate also skips the rule that keeps you out of a house you died in | Dee | In the test build, not seen on screen yet |
+| 2 | Somebody died on a live floor holding a TV. It stayed there and nobody could pick it up: the game still had it in their hands. Things also landed on traps and in furniture | Not known | In the test build, not seen on screen yet |
+| 3 | Asked for: anybody who dies on a job, crewed or not, drops their tools on the floor. They stay until the owner takes them or somebody picks them up | Not known | In the test build, not seen on screen yet |

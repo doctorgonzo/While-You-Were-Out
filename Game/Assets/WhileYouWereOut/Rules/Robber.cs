@@ -12,6 +12,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where they are in the break-in's States.</summary>
         public int Id;
 
+        /// <summary>Whose they are, on the server. Nobody's own game needs to know.</summary>
+        public long Account;
+
+        /// <summary>Dead burglars' tools they've picked up in here, in case their game goes quiet.</summary>
+        public readonly List<ToolPile> PickedUp = new List<ToolPile>();
+
         /// <summary>What they're wearing, so everybody else in there sees it. (Issue 34 gaps)</summary>
         public string Outfit = "";
 
@@ -27,6 +33,9 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Loot that's been in their hands, pockets or van. Only theirs counts as stolen by them.</summary>
         public readonly HashSet<int> Took = new HashSet<int>();
+
+        /// <summary>They died, but the van's their crew's, so what they'd put in it still counts. (Crews)</summary>
+        public bool VanKept;
 
         // How much the dog and the police want them, out of everybody in there, and how fast they were going last. (Step 3.3)
         public float DogThreat, CopThreat, Speed;

@@ -167,6 +167,23 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        /// <summary>Whether something this size (that loot, or -1 for anything else) could lie here without being in the furniture, or in anything else that's too big for a pocket.</summary>
+        public bool HasRoomFor(Vector3 box, int loot, Vector3 at)
+        {
+            float around = Math.Min(0.4f, Math.Max(box.X, box.Z) / 2);
+            bool Blocks(Vector3 position, float yaw, Vector3 size) => position.Y < at.Y + 1 && position.Y + size.Y > at.Y + 0.05f && IsIn(position, yaw, size, at, around);
+            if (_job.Piles.Any(p => Blocks(p.Position, p.Yaw, new Vector3(0.4f, 0.15f, 0.4f)))) return false; // or nobody could get at the tools
+            if (_furniture.Any(f => Blocks(f.Position, f.Yaw, f.Box))) return false;
+            for (int i = 0; i < _job.House.Loot.Count; i++)
+            {
+                var other = _job.House.Loot[i];
+                if (i == loot || other.Size == LootSize.Small || other.InVault || other.OnWall || _job.StateOf(EntityKind.Loot, i) != LootState.Loose) continue;
+                var state = _job.States[_job.Id(EntityKind.Loot, i)];
+                if (Blocks(state.Position, state.Yaw, other.Box)) return false;
+            }
+            return true;
+        }
+
         static bool IsIn(Vector3 position, float yaw, Vector3 box, Vector3 p, float margin)
         {
             var local = Turn(p - position, yaw);

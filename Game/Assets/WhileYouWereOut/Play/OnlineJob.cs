@@ -59,7 +59,8 @@ namespace WhileYouWereOut.Play
         {
             try
             {
-                await _online.Ask(HttpMethod.Delete, _path);
+                string said = await _online.Ask(HttpMethod.Delete, _path);
+                if (!string.IsNullOrEmpty(said)) Read(JsonUtility.FromJson<Answer>(said).reply);
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
             {
@@ -112,8 +113,8 @@ namespace WhileYouWereOut.Play
                     // The server doesn't think it's over. Being dead isn't something to argue about, but anything else is.
                     if (Job.Outcome == Outcome.Died)
                     {
+                        await Leave(); // it says whether they're coming back
                         Settled = true;
-                        await Leave();
                     }
                     else Job.CorrectRobber(Job.States[Job.Me.Id], Job.Held);
                 }
@@ -152,6 +153,17 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The crew's leader drove off with the van, so it's over and nobody gets anything.</summary>
         public bool WasLeft { get; private set; }
+
+        /// <summary>The crew's leader ended the job, so what's in the van is the crew's.</summary>
+        public bool WasEnded { get; private set; }
+
+        float _backAt = -1;
+
+        /// <summary>They died on their crew's job, so they'll be back at the van and can walk in again.</summary>
+        public bool ComesBack => _backAt >= 0;
+
+        /// <summary>How many seconds until then.</summary>
+        public float BackIn => ComesBack ? Mathf.Max(0, _backAt - Time.realtimeSinceStartup) : 0;
 
         /// <summary>Keeps trying for a while. The number lets the server spot something it has already heard.</summary>
         async Task<string> Tell(string news)
@@ -193,6 +205,9 @@ namespace WhileYouWereOut.Play
                     case "tools":
                         Toolbelt.Read(line.Substring(6), Job.Tools);
                         break;
+                    case "piles":
+                        Job.HearPiles(line.Substring(6));
+                        break;
                     case "held":
                         Job.CorrectRobber(Job.States[Job.Me.Id], Number(1));
                         break;
@@ -214,6 +229,16 @@ namespace WhileYouWereOut.Play
                         break;
                     case "mate":
                         Job.Mates.Add(Number(1)); // one of the rivals isn't one (Crews)
+                        break;
+                    case "foe":
+                        Job.Mates.Remove(Number(1)); // whoever that was has gone, and this is somebody else
+                        Job.Wearing.Remove(Number(1));
+                        break;
+                    case "van":
+                        _backAt = Time.realtimeSinceStartup + Number(1);
+                        break;
+                    case "called":
+                        WasEnded = true;
                         break;
                     case "up":
                         Job.HearDown(0); // a crewmate got you up

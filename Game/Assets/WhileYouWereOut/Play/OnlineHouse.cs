@@ -397,6 +397,7 @@ namespace WhileYouWereOut.Play
             Caller = string.IsNullOrEmpty(answer.company) ? null : answer.company;
             BrokeIn = answer.inside; // somebody broke in while you were home (Issue 34, step 4)
             if ((answer.damage ?? "") != _damageText) (_damageText, Damage) = (answer.damage ?? "", Leftovers.ReadLines(answer.damage));
+            Piles = answer.piles ?? "";
             return (answer.burglar, answer.robbed != _robbed);
         }
 
@@ -442,6 +443,7 @@ namespace WhileYouWereOut.Play
 
         public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
+        public Task EndCrewJob() => TellCrew("end", null);
         public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
         public Task NameCrew(string name) => TellCrew("name", new CrewNameText { name = name });
         public Task ColorCrew(int color) => TellCrew("color", new ColorText { color = color });
@@ -495,6 +497,19 @@ namespace WhileYouWereOut.Play
         }
 
         string _damageText = "";
+
+        /// <summary>The tools dead burglars dropped in here, as ToolPile writes them. Up to date as of the last time you said you were home.</summary>
+        public string Piles { get; private set; } = "";
+
+        /// <summary>Puts one lot of them on your bench. Throws Refused if you can't have them.</summary>
+        public async Task TakeTools(int pile)
+        {
+            await _online.Ask(HttpMethod.Post, "/home/tools" + ForShop, JsonUtility.ToJson(new ToolsText { id = pile }));
+            var left = ToolPile.Read(Piles);
+            left.RemoveAll(p => p.Id == pile);
+            Piles = ToolPile.Write(left);
+            await RefreshPurse();
+        }
 
         /// <summary>What a burglar broke here and nobody's fixed, by where it was. Up to date as of the last time you said you were home.</summary>
         public IReadOnlyDictionary<string, EntityState> Damage { get; private set; } = new Dictionary<string, EntityState>();
@@ -767,7 +782,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class ShiftText { public int seed; }
         [Serializable] sealed class FinishText { public string[] answers; }
         [Serializable] sealed class AtHome { public bool home; }
-        [Serializable] sealed class HomeText { public string company, damage; public bool burglar, inside; public long robbed; public int outside; }
+        [Serializable] sealed class HomeText { public string company, damage, piles; public bool burglar, inside; public long robbed; public int outside; }
+        [Serializable] sealed class ToolsText { public int id; }
         [Serializable] sealed class RepairText { public string key; }
         [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
@@ -790,7 +806,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Somebody wants you in their crew. From is empty when nobody does. Crew is empty if you'd be the first in it. Joining is the other way around: they want into yours.</summary>
         [Serializable] public sealed class InviteText { public string from, crew; public int seconds; public bool joining; }
         [Serializable] public sealed class MemberText { public string name; public bool you, leader, on; }
-        [Serializable] public sealed class CrewText { public string name; public int color, most; public bool leading; public MemberText[] members; }
+        [Serializable] public sealed class CrewText { public string name; public int color, most; public bool leading, job; public MemberText[] members; }
         /// <summary>The crew you're in, or one with no members, and the code that gets a friend into it, or starts one.</summary>
         [Serializable] public sealed class CrewsText { public CrewText crew; public string code; public InviteText invite; public string yes, soon; }
         /// <summary>Somebody's card on the crew board. Crew is empty if they're alone.</summary>

@@ -1150,11 +1150,14 @@ namespace WhileYouWereOut.Play
         readonly TalkWheel _talk = new TalkWheel();
 
         /// <summary>Out and about, at home, or on a job, with nothing else on the screen.</summary>
-        bool SeesCrew => SeesInvites && !Tapes && !Builder && (Walker ? !Walker.Aiming && !Walker.Flying : Player && !BreakIn.Over && (_atHome || !BreakIn.Proving)) && !(_album && _album.Open);
+        bool SeesCompass => SeesInvites && !Tapes && !Builder && (Walker ? !Walker.Aiming && !Walker.Flying : Player && !BreakIn.Over) && !(_album && _album.Open);
+
+        /// <summary>The same, but not while proving your own house, which nobody else is in on.</summary>
+        bool SeesCrew => SeesCompass && (Walker || _atHome || !BreakIn.Proving);
         Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
 
         /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
-        float UnderCompass => CrewFinder.Shows(Passersby) && SeesCrew ? CrewFinder.Under : 0;
+        float UnderCompass => Street && CrewEyes && SeesCompass ? CrewFinder.Under : 0;
 
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
         bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !OnPhone && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
@@ -1296,8 +1299,8 @@ namespace WhileYouWereOut.Play
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
             bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
-            bool leftBehind = _job != null && _job.WasLeft;
-            if (_home != null && BreakIn.Outcome == Outcome.Died && !leftBehind) lot.Close(true, ours ? StandIns.ReopensAfter : 0); // cleaning it out doesn't close it any more (Issue 34)
+            bool leftBehind = _job != null && _job.WasLeft, back = _job != null && _job.ComesBack; // dead, and going back in with the crew
+            if (_home != null && BreakIn.Outcome == Outcome.Died && !leftBehind && !back) lot.Close(true, ours ? StandIns.ReopensAfter : 0); // cleaning it out doesn't close it any more (Issue 34)
             _robbing = null;
             StopFollowing();
             Destroy(Player.gameObject);
@@ -1315,7 +1318,14 @@ namespace WhileYouWereOut.Play
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
             bool rides = Passersby && Passersby.Leader != null; // whoever isn't leading a crew has no van here, so they're left standing by the crew's
-            if (rides && (job.WalkedOff || gotAway || leftBehind))
+            var van = new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
+            if (back && !rides)
+            {
+                // The leader, whose van it is, and it hasn't gone anywhere.
+                _parked = van;
+                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(HouseLayout.Curb.ToUnity()), Yaw = lot.Yaw + 180 });
+            }
+            else if (rides && (job.WalkedOff || gotAway || leftBehind || back))
             {
                 var stand = job.WalkedOff && _walkedFrom is { } left ? left : new StreetPlayer.Pose { At = HouseLayout.Curb.ToUnity(), Yaw = 180 };
                 GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(stand.At), Yaw = lot.Yaw + stand.Yaw });
@@ -1323,10 +1333,15 @@ namespace WhileYouWereOut.Play
             else if (job.WalkedOff && _walkedFrom is { } foot)
             {
                 // On foot, where they stepped off the lot, and the van's still parked outside it. (Issue 34, step 4)
-                _parked = new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
+                _parked = van;
                 GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(foot.At), Yaw = lot.Yaw + foot.Yaw });
             }
-            else GoWalking(gotAway ? lot : null);
+            else
+            {
+                // A leader who's been arrested leaves the van for the crew that's still in there.
+                if (job.Outcome == Outcome.Busted && !rides && Passersby && Passersby.Mates != null && Passersby.Mates.Any(m => m.job == Street.NumberOf(lot) + 1)) _parked = van;
+                GoWalking(gotAway ? lot : null);
+            }
             _walkedFrom = null;
             CountMoney();
         }
@@ -1702,6 +1717,17 @@ namespace WhileYouWereOut.Play
 
             if (_atHome && !BreakIn.Over && RunHome()) return;
             if (_shopping && !BreakIn.Over && RunShopping()) return;
+            if (_job != null && _robbing != null && !_shopping)
+            {
+                // The crew screen, where the leader ends the job. The rest of them carry on meanwhile, the same as when you're paused.
+                if (_close && (_close.Done || BreakIn.Over)) HangUp();
+                else if (_close) return;
+                else if (!BreakIn.Over && Controls == null && Cursor.lockState == CursorLockMode.Locked && Passersby && Passersby.Mates?.Length > 0 && Keys.Down(Act.Crew))
+                {
+                    OpenCrewAtHome();
+                    return;
+                }
+            }
             if (_first?.At == FirstNight.Stage.Job) _first.OnJob(BreakIn);
             if (_first == null && _robbing != null && !_shopping) _tips?.OnJob(BreakIn);
             RunAlarm();
@@ -1788,7 +1814,7 @@ namespace WhileYouWereOut.Play
                 if (ticks > _ticked) Sounds.PlayFlat("ui_click");
                 _ticked = Mathf.Max(_ticked, ticks);
             }
-            if (EndDark < EndBeats.Done || _job != null && !_job.Settled) return;
+            if (EndDark < EndBeats.Done || _job != null && (!_job.Settled || _job.BackIn > 0)) return;
             if (_atHome) WakeUpOutside();
             else if (_robbing != null && _first?.At == FirstNight.Stage.Job) EndFirstJob();
             else if (_robbing != null) EndRobbery();
@@ -2044,9 +2070,9 @@ namespace WhileYouWereOut.Play
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
             if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
             if (Walker || Player) DrawLeash(w);
+            if (SeesCompass) _finder.Draw(w, Street, SeesCrew ? Passersby : null, CrewEyes);
             if (SeesCrew)
             {
-                _finder.Draw(w, Street, Passersby, CrewEyes);
                 TalkWheel.DrawSaid(w, Passersby, CrewEyes);
                 _talk.Draw(w);
             }
@@ -2096,21 +2122,6 @@ namespace WhileYouWereOut.Play
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             int inVan = _home == null ? 0 : _home.Purse.InVan + _home.CrewHaul;
             if (inVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{inVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (_home != null && !Walker.HasScreen)
-            {
-                // What's on their belt, smaller.
-                float left = w - 28, top = inVan > 0 ? 130 : 104;
-                foreach (var tool in Toolbelt.Every.Reverse())
-                {
-                    int count = Toolbelt.Count(_home.Purse.Belt, tool.Id);
-                    if (count == 0) continue;
-                    left -= 40;
-                    Gui.Fill(new Rect(left, top, 40, 40), new Color(0.3f, 0.29f, 0.27f, 0.7f));
-                    ToolPictures.Draw(new Rect(left + 3, top + 3, 34, 34), tool.Id);
-                    if (count > 1) Gui.Text(new Rect(left, top + 22, 38, 18), "x" + count, 12, Gui.Ink, TextAnchor.LowerRight, true);
-                    left -= 4;
-                }
-            }
             if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"${_home.Bounty:n0} on your head, for whoever's house stops you", 16, Gui.Bad);
             if (Walker.HasScreen) return;
             if (Walker.Looking != null)
@@ -2441,15 +2452,16 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(dark / (died ? EndBeats.DarkDied : EndBeats.DarkAway)) * 0.92f));
                 if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
-                string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : "Got away";
-                string detail = cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
+                string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : _job is { WasEnded: true } ? "The job's over" : "Got away";
+                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
+                if (_job != null && !cut && !BreakIn.Proving && BreakIn.Outcome == Outcome.Died && BreakIn.Tools.Count > 0) detail += " Your tools are on the floor in there.";
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
                     detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the {Arranging.NameOf(BreakIn.House.Loot[BreakIn.LockedSafes.First(i => BreakIn.Contents(i).Any(c => BreakIn.House.Loot[c].Value > 0))])}." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
                 DrawEnd(w, title, detail, died ? Gui.Bad : Gui.Accent);
                 return;
             }
 
-            if (_counter) return;
+            if (_counter || _close) return;
             DrawBreath(w);
             DrawAlarm(w);
             if (!BreakIn.Proving)
