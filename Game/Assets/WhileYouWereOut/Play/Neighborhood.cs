@@ -292,6 +292,7 @@ namespace WhileYouWereOut.Play
             if (lot.View) Destroy(lot.View.gameObject);
             lot.View = null;
             if (_going == lot) StopGoing();
+            CallOff(lot);
             lot.Watched = null;
             lot.Job = showing ?? new BreakIn(lot.House, living: living, shopping: shopping);
             if (showing == null && !living) LeaveMarks(lot);
@@ -301,28 +302,79 @@ namespace WhileYouWereOut.Play
 
         /// <summary>
         /// The same as Rebuild, for a house that's right in front of somebody: the old one stays up while the new one's built out of sight,
-        /// a bit each frame, and then they change places. False if the street's gone by then.
+        /// a bit each frame, and then they change places. False if the street's gone by then, or the lot's been given another house.
         /// </summary>
-        public async Task<bool> Swap(Lot lot, HouseLayout house)
+        public Task<bool> Swap(Lot lot, HouseLayout house, bool living = false) => Swap(lot, house, living, false);
+
+        /// <summary>The same, for the house you've just come out of. Nobody waits for it, and any police on their way there keep coming.</summary>
+        public async void SwapBehind(Lot lot)
         {
-            var job = new BreakIn(house);
+            if (lot.View) lot.View.Vacate();
+            await Swap(lot, lot.House, false, true);
+        }
+
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool behind)
+        {
+            CallOff(lot);
+            var job = new BreakIn(house, living: living);
             var view = HouseView.Begin(job, onStreet: true);
             view.transform.SetParent(transform, false);
             view.transform.localPosition = Vector3.down * OutOfSight;
-            var steps = view.Steps(job);
-            while (Work(steps, SwapFrame))
+            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind };
+            while (Work(swap.Steps, SwapFrame))
             {
                 await Awaitable.NextFrameAsync();
-                if (!this || !view) return false;
+                if (!this) return false;
+                if (swap.Done || !swap.View) return swap.Done;
             }
+            Trade(lot, swap);
+            return true;
+        }
+
+        /// <summary>A house being built out of sight, to go where another one is.</summary>
+        sealed class Swapping
+        {
+            public HouseLayout House;
+            public BreakIn Job;
+            public HouseView View; // null once it's been called off
+            public System.Collections.IEnumerator Steps;
+            public bool Living, Behind, Done;
+        }
+
+        readonly Dictionary<Lot, Swapping> _swaps = new Dictionary<Lot, Swapping>(); // one to a lot, and the latest wins
+
+        /// <summary>Builds the rest of whatever's on its way to this lot at once, because somebody needs it now.</summary>
+        public void FinishSwap(Lot lot)
+        {
+            if (!_swaps.TryGetValue(lot, out var swap)) return;
+            while (swap.Steps.MoveNext()) { }
+            Trade(lot, swap);
+        }
+
+        void CallOff(Lot lot)
+        {
+            if (!_swaps.Remove(lot, out var swap)) return;
+            if (swap.View) Destroy(swap.View.gameObject);
+            swap.View = null;
+        }
+
+        void Trade(Lot lot, Swapping swap)
+        {
+            _swaps.Remove(lot);
+            swap.Done = true;
+            var view = swap.View;
             if (_going == lot) StopGoing();
-            if (lot.View) Destroy(lot.View.gameObject);
+            if (lot.View)
+            {
+                if (swap.Behind)
+                    foreach (var car in lot.View.GetComponentsInChildren<PoliceCar>()) car.transform.SetParent(view.transform, false);
+                Destroy(lot.View.gameObject);
+            }
             lot.Watched = null;
-            (lot.House, lot.Job, lot.Living, lot.Burglar) = (house, job, false, null);
-            LeaveMarks(lot);
+            (lot.House, lot.Job, lot.Living, lot.Burglar) = (swap.House, swap.Job, swap.Living, null);
+            if (!swap.Living) LeaveMarks(lot);
             view.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
             Finish(lot, view);
-            return true;
         }
 
         const float OutOfSight = 300, SwapFrame = 8, NearFrame = 4; // meters, then milliseconds of building in one frame
@@ -442,7 +494,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves the street so this lot is where the rules expect a house to be. Null puts it back.</summary>
         public void Center(Lot lot)
         {
-            if (lot != null) PutUp(lot);
+            if (lot != null)
+            {
+                FinishSwap(lot);
+                PutUp(lot);
+            }
             _centered = lot;
             if (lot == null) transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             else

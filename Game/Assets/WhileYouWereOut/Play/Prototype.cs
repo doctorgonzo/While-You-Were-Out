@@ -307,7 +307,9 @@ namespace WhileYouWereOut.Play
                         // Nothing says so. You open the door, and either you notice or you don't.
                         var found = await _home.WalkIn();
                         if (!this || !walker || Walker != walker) return;
-                        BeginLiving(found);
+                        bool up = await Street.Swap(Street.Mine, found.house, living: true);
+                        if (!this || !walker || Walker != walker) return;
+                        BeginLiving(found, up);
                         return;
                     }
                     // Whatever's missing is missing. It's up to you to notice.
@@ -325,8 +327,16 @@ namespace WhileYouWereOut.Play
                     _goingHome = false;
                 }
             }
-            if (Homebody.CanLive(_home?.House ?? Street.Mine.House)) BeginLiving();
-            else GoBuild();
+            if (!Homebody.CanLive(_home?.House ?? Street.Mine.House))
+            {
+                GoBuild();
+                return;
+            }
+            var outside = Walker;
+            _goingHome = true; // still, until the inside's ready
+            bool ready = await Street.Swap(Street.Mine, _home?.House ?? Street.Mine.House, living: true);
+            if (!this || !outside || Walker != outside) return;
+            BeginLiving(ready: ready);
         }
 
         /// <summary>Into your own shop. You empty the register and the safe first, and then it's yours to rewire.</summary>
@@ -357,9 +367,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>
         /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is, with
-        /// the street moved so that your house is in the middle.
+        /// the street moved so that your house is in the middle. Ready is when it's been put up to live in already.
         /// </summary>
-        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null)
+        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null, bool ready = false)
         {
             _goingHome = false;
             var van = Walker.Parked;
@@ -367,8 +377,12 @@ namespace WhileYouWereOut.Play
             Destroy(Walker.gameObject);
             Walker = null;
             var mine = Street.Mine;
-            if (_home != null) mine.House = walkedIn?.house ?? _home.House;
-            Street.Rebuild(mine, living: true);
+            var house = _home != null ? walkedIn?.house ?? _home.House : mine.House;
+            if (!ready || mine.House != house) // it can change while it's going up
+            {
+                mine.House = house;
+                Street.Rebuild(mine, living: true);
+            }
             Street.Center(mine);
             _house = mine.House;
             BreakIn = mine.Job;
@@ -567,6 +581,15 @@ namespace WhileYouWereOut.Play
 
         static bool HasRoom(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * 0.45f, feet + Vector3.up * 1.5f, 0.22f, 1 << Layers.Solid | 1 << Layers.Glass);
 
+        /// <summary>The house you were in stays up a moment after you've left it, without the noises that were only for you.</summary>
+        void HushHouse()
+        {
+            foreach (var buzz in _buzz) buzz.Stop();
+            _struggle.Stop();
+            if (_police) Destroy(_police.gameObject);
+            _police = null;
+        }
+
         /// <summary>Out of the house and back on the street, at the same spot unless there's another.</summary>
         void EndLiving(StreetPlayer.Pose? at = null)
         {
@@ -579,8 +602,9 @@ namespace WhileYouWereOut.Play
             Destroy(Player.gameObject);
             Destroy(_atHome.gameObject);
             (Player, _atHome, View, _alarmLog) = (null, null, null, null);
+            HushHouse();
             Street.Center(null);
-            Street.Rebuild(Street.Mine);
+            Street.SwapBehind(Street.Mine);
             GoWalking(null, here);
         }
 
@@ -1052,6 +1076,7 @@ namespace WhileYouWereOut.Play
             else
             {
                 _perSide = Street.Life.Patrols.PerSide;
+                Street.FinishSwap(lot); // straight back to the one you've just left
                 if (walker.WalkingIn && lot.House.Business?.IsOpenAt(Hour) == true)
                 {
                     lot.House.WalkIn();
@@ -1278,6 +1303,7 @@ namespace WhileYouWereOut.Play
             Destroy(Player.gameObject);
             if (Surveillance) Destroy(Surveillance.gameObject);
             View = null;
+            HushHouse();
             Street.Center(null);
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb; // in case they walked in
@@ -1285,7 +1311,7 @@ namespace WhileYouWereOut.Play
             // The street carries on from the break-in: the windows and doors as they left them, and the police wherever they'd got to. (Issue 13)
             if (!job.Proving) Street.Mark(lot, job);
             Street.Life.HeldUp(job.Lateness);
-            Street.Rebuild(lot);
+            Street.SwapBehind(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
             bool rides = Passersby && Passersby.Leader != null; // whoever isn't leading a crew has no van here, so they're left standing by the crew's

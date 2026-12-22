@@ -396,7 +396,23 @@ namespace WhileYouWereOut.Play
         /// <summary>Lets somebody in by an open front door.</summary>
         public void LetIn()
         {
-            if (_threshold) Destroy(_threshold);
+            if (_threshold) _threshold.SetActive(false);
+        }
+
+        /// <summary>
+        /// You've just left, and it's only the house on the street until it's been put up again: nobody's in it, the front door's not
+        /// for strolling in by, and the van that was parked outside has gone, with whatever was in it.
+        /// </summary>
+        public void Vacate()
+        {
+            PocketsTo = null;
+            if (_threshold) _threshold.SetActive(true);
+            foreach (var body in GetComponentsInChildren<RobberBody>()) body.gameObject.SetActive(false);
+            if (!_van) return;
+            _van.gameObject.SetActive(false);
+            foreach (int id in _load.Keys) _items[id].Body.gameObject.SetActive(false);
+            foreach (Transform part in transform)
+                if (part.name.StartsWith("Cargo light")) part.gameObject.SetActive(false); // and its bulb
         }
 
         /// <summary>Everything loose in the house, which can't be made out from far away.</summary>
