@@ -576,6 +576,62 @@ namespace WhileYouWereOut.Play
                 pose.Weight = atOnce ? pose == _pose ? 1 : 0 : Mathf.MoveTowards(pose.Weight, pose == _pose ? 1 : 0, time / FadeTime);
         }
 
+        // Emotes. Until they're animated (art brief 23), the arms are moved to about the right place after whatever pose they're in.
+        string _emote;
+        float _emoteFor;
+
+        /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
+        public void Emote(string what) => (_emote, _emoteFor) = (what, 0);
+
+        static float EmoteLength(string what) => what switch { "emote_countdown" or "emote_slow_clap" => 3, "emote_cheer" => 1.5f, _ => 1.4f };
+
+        void MoveArms()
+        {
+            if (_emote == null) return;
+            _emoteFor += Time.deltaTime;
+            float t = _emoteFor, length = EmoteLength(_emote);
+            if (t > length || _dead || !_leftHand || !_rightHand)
+            {
+                _emote = null;
+                return;
+            }
+            float much = Mathf.SmoothStep(0, 1, Mathf.Min(t, length - t) / 0.22f);
+            // From each shoulder: out to that side, up, and ahead, in meters.
+            Vector3? right = null, left = null;
+            switch (_emote)
+            {
+                case "emote_wave": right = new Vector3(0.18f + Mathf.Sin(t * 13) * 0.16f, 0.5f, 0.08f); break;
+                case "emote_thumbs_up": right = new Vector3(0.02f, 0, 0.42f); break;
+                case "emote_point": right = new Vector3(-0.05f, 0.04f, 0.7f); break;
+                case "emote_shrug": right = left = new Vector3(0.26f, -0.14f + Mathf.Sin(t * 5) * 0.04f, 0.24f); break;
+                case "emote_shh": right = new Vector3(-0.17f, 0.07f, 0.22f); break;
+                case "emote_countdown": right = t < 2.6f ? new Vector3(0.1f, 0.32f + Mathf.Abs(Mathf.Sin(t * Mathf.PI)) * 0.12f, 0.24f) : new Vector3(0, 0, 0.7f); break; // a pump a second, then go
+                case "emote_cheer": right = left = new Vector3(0.12f, 0.52f + Mathf.Sin(t * 14) * 0.07f, 0.06f); break;
+                case "emote_slow_clap": right = left = new Vector3(-0.15f + (0.5f + 0.5f * Mathf.Cos(t * Mathf.PI * 2 / 0.75f)) * 0.2f, -0.08f, 0.36f); break;
+            }
+            if (right is { } r) Reach(_rightHand, new Vector3(r.x, r.y, r.z), 1);
+            if (left is { } l) Reach(_leftHand, new Vector3(-l.x, l.y, l.z), -1);
+
+            void Reach(Transform hand, Vector3 from, int side)
+            {
+                Transform fore = hand.parent, upper = fore ? fore.parent : null;
+                if (!upper) return;
+                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, much);
+                float a = Vector3.Distance(shoulder, fore.position), b = Vector3.Distance(fore.position, hand.position);
+                if (a < 0.01f || b < 0.01f) return;
+                var to = target - shoulder;
+                float far = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.005f);
+                var way = to.normalized;
+                // The elbow goes down and a little out.
+                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), much);
+                var bend = Vector3.ProjectOnPlane(down, way).normalized;
+                float along = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
+                var elbow = shoulder + (way * along + bend * Mathf.Sqrt(1 - along * along)) * a;
+                upper.rotation = Quaternion.FromToRotation(fore.position - shoulder, elbow - shoulder) * upper.rotation;
+                fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, shoulder + way * far - fore.position) * fore.rotation;
+            }
+        }
+
         Light _flashBulb;
         float _flashLeft;
 
@@ -619,6 +675,7 @@ namespace WhileYouWereOut.Play
                 _mixer.SetInputWeight(input++, total > 0 ? pose.Weight / total : pose == _pose ? 1 : 0);
             }
             _graph.Evaluate();
+            MoveArms();
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));

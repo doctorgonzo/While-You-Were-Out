@@ -46,6 +46,9 @@ namespace WhileYouWereOut.Play
         /// <summary>You, or null while you're in a house and only your van can be seen.</summary>
         public StreetPlayer You { get; set; }
         public bool Dark { get; set; }
+
+        /// <summary>You're robbing a house, which has the crew van outside it already.</summary>
+        public bool OnJob { get; set; }
         public int Count => _people.Count;
 
         /// <summary>Everybody else in your crew, wherever they are, and what color it is. Null until the server's said.</summary>
@@ -128,6 +131,70 @@ namespace WhileYouWereOut.Play
             return _matesAt.TryGetValue(mate.name, out var at) ? transform.TransformPoint(at) : (Vector3?)null;
         }
 
+        /// <summary>Something somebody's just said or done off the wheel.</summary>
+        public sealed class Saying
+        {
+            public int Key, Number;
+            public string What;
+            public bool Mate;
+            public Vector3 Feet; // in the world, last the server said
+            public float Until;
+        }
+
+        const float SaidFor = 3;
+        readonly List<Saying> _sayings = new List<Saying>();
+        readonly Dictionary<int, int> _lastSaid = new Dictionary<int, int>();
+        public IReadOnlyList<Saying> Sayings => _sayings;
+
+        /// <summary>Somebody in here with you did an emote, and the robbery draws them: which one, and where they are.</summary>
+        public Action<string, Vector3> Emoted;
+
+        void HearSaid(OnlineHouse.SaidText[] heard)
+        {
+            foreach (var said in heard ?? Array.Empty<OnlineHouse.SaidText>())
+            {
+                var feet = transform.TransformPoint(OnStreet(said.x, said.y, said.z));
+                if (_lastSaid.TryGetValue(said.key, out int last) && last == said.n)
+                {
+                    foreach (var old in _sayings)
+                        if (old.Key == said.key) old.Feet = feet;
+                    continue;
+                }
+                _lastSaid[said.key] = said.n;
+                _sayings.RemoveAll(s => s.Key == said.key);
+                var saying = new Saying { Key = said.key, Number = said.n, What = said.what, Mate = said.mate, Feet = feet, Until = Time.unscaledTime + SaidFor };
+                if (TalkWheel.Words(said.what) != null)
+                {
+                    _sayings.Add(saying);
+                    Sounds.Play("ui_click", Over(saying)); // until there are voices
+                }
+                else if (_people.TryGetValue(said.key, out var person) && person.Body.gameObject.activeSelf) person.Body.Emote(said.what);
+                else Emoted?.Invoke(said.what, feet);
+            }
+        }
+
+        /// <summary>Just over the head of whoever's saying it, or over the van they're in.</summary>
+        public Vector3 Over(Saying saying)
+        {
+            if (Mates != null)
+                foreach (var mate in Mates)
+                    if (mate.key == saying.Key && WhereIs(mate) is { } at) return at + Vector3.up * (mate.how == Driving || mate.how == Riding ? 2.7f : 2.05f);
+            if (_people.TryGetValue(saying.Key, out var person) && person.Heard.Count > 0)
+            {
+                if (person.Body.gameObject.activeSelf) return person.Feet + Vector3.up * 2.05f;
+                if (person.Heard[person.Heard.Count - 1].how == Driving) return person.Van.position + Vector3.up * 2.7f;
+            }
+            return saying.Feet + Vector3.up * 2.05f;
+        }
+
+        /// <summary>What a crewmate's saying right now, or null.</summary>
+        public string SaidBy(OnlineHouse.MateText mate)
+        {
+            foreach (var saying in _sayings)
+                if (saying.Key == mate.key) return TalkWheel.Words(saying.What);
+            return null;
+        }
+
         /// <summary>Somebody's asking you into their crew, or null.</summary>
         public OnlineHouse.InviteText Invite { get; private set; }
 
@@ -177,6 +244,7 @@ namespace WhileYouWereOut.Play
             if (_wait <= 0 && !_asking) Ask();
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             FollowMates(dt);
+            _sayings.RemoveAll(s => Time.unscaledTime > s.Until);
             foreach (int key in _people.Keys.ToList())
             {
                 var person = _people[key];
@@ -209,6 +277,7 @@ namespace WhileYouWereOut.Play
                 foreach (var other in heard.others) Hear(other);
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
                 (Seat, Leash) = (heard.seat, heard.leash);
+                HearSaid(heard.said);
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {
                     _moves = put.moves;
@@ -332,6 +401,10 @@ namespace WhileYouWereOut.Play
             var at = (to - from).magnitude > 8 ? to : Vector3.Lerp(from, to, t);
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
+            // The leader's own is only there to see if they drive off in it. Otherwise it would be parked out there twice.
+            bool twice = OnJob && Leash == 0 && person == LeadersPerson;
+            if (person.Van.gameObject.activeSelf == twice) person.Van.gameObject.SetActive(!twice);
+            if (twice) return;
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
             person.Headlights.enabled = Dark && b.how == Driving;
             StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.Worn(b.outfit));

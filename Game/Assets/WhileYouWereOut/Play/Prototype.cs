@@ -979,7 +979,7 @@ namespace WhileYouWereOut.Play
         {
             Street = Neighborhood.Open(mine, plan);
             Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
-            if (Passersby) Passersby.VanPut = PutVan;
+            if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
             if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
             GoWalking(null);
@@ -1122,6 +1122,7 @@ namespace WhileYouWereOut.Play
         bool _askingToRob, _onScreen;
         readonly CrewHud _crew = new CrewHud();
         readonly CrewFinder _finder = new CrewFinder();
+        readonly TalkWheel _talk = new TalkWheel();
 
         /// <summary>Out and about, at home, or on a job, with nothing else on the screen.</summary>
         bool SeesCrew => SeesInvites && !Tapes && !Builder && (Walker ? !Walker.Aiming && !Walker.Flying : Player && !BreakIn.Over && (_atHome || !BreakIn.Proving)) && !(_album && _album.Open);
@@ -1560,8 +1561,10 @@ namespace WhileYouWereOut.Play
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
+            if (Passersby) Passersby.OnJob = _robbing != null && !_shopping && Player;
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Walker && !_atHome, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            _talk.Run(_home, SeesCrew && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
             {
                 // It has the screen, and Esc is its own until it's done.
@@ -2015,7 +2018,12 @@ namespace WhileYouWereOut.Play
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
             if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
             if (Walker || Player) DrawLeash(w);
-            if (SeesCrew) _finder.Draw(w, Street, Passersby, CrewEyes);
+            if (SeesCrew)
+            {
+                _finder.Draw(w, Street, Passersby, CrewEyes);
+                TalkWheel.DrawSaid(w, Passersby, CrewEyes);
+                _talk.Draw(w);
+            }
             if (SeesInvites) _crew.Draw(Tapes ? 374 : w / 2, Tapes ? 376 : _noticeLeft > 0 ? 190 : 86, !Tapes); // at the tapes, low on the TV
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
             if (!_paused) return;

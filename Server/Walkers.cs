@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// Who's out on the street, and where they've left their vans. Each game says where its player is several times
 /// a second, and is told about everyone near them. Only operators are told who they are.
 /// </summary>
-public sealed class Walkers(Accounts accounts)
+public sealed partial class Walkers(Accounts accounts)
 {
     public const string OnFoot = "foot", Driving = "van", Indoors = "in", AtHome = "home", Riding = "ride"; // riding is in the crew van, with somebody else driving. The others: indoors is robbing a house, when only the van can be seen. At home they can be seen through the windows
     static readonly TimeSpan GoneAfter = TimeSpan.FromSeconds(5);
@@ -46,6 +46,9 @@ public sealed class Walkers(Accounts accounts)
         public bool HasDrone;
         public (string Home, string Job, string Van) Outfits;
         public DateTime NextLook, WetUntil;
+        public string Said = ""; // off the wheel
+        public DateTime SaidAt;
+        public int SaidIs;
         public DateTime JumpedAt; // when they last turned up somewhere they couldn't have got to
     }
 
@@ -136,7 +139,11 @@ public sealed class Walkers(Accounts accounts)
     /// <summary>Who a game means by a number /street/here gave it.</summary>
     public long? WhoHasKey(int key) => key == 0 ? null : _people.FirstOrDefault(p => p.Value.Key == key) is { Value: not null } found ? found.Key : null;
 
-    public void Map(WebApplication app) => app.MapPost("/street/here", Here);
+    public void Map(WebApplication app)
+    {
+        app.MapPost("/street/here", Here);
+        MapWheel(app);
+    }
 
     IResult Here(HttpRequest request, Spot given)
     {
@@ -228,7 +235,7 @@ public sealed class Walkers(Accounts accounts)
         var (yes, soon) = PromisesOf(who.Id);
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
-            seat = SeatOf(who.Id), leash = LeashOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null });
+            said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null });
     }
 
     /// <summary>

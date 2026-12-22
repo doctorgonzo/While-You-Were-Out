@@ -144,9 +144,9 @@ namespace WhileYouWereOut.Play
             foreach (var ping in others.Pings)
                 if (ping.lot < street.Lots.Count) Mark(Over(street, street.Lots[ping.lot]), null);
             foreach (var mate in others.Mates)
-                if (!others.IsWithYou(mate) && others.WhereIs(mate) is { } at) Mark(at, mate.name);
+                if (!others.IsWithYou(mate) && others.WhereIs(mate) is { } at) Mark(at, mate.name, others.SaidBy(mate));
 
-            void Mark(Vector3 at, string name)
+            void Mark(Vector3 at, string name, string says = null)
             {
                 var to = at - from;
                 to.y = 0;
@@ -161,6 +161,12 @@ namespace WhileYouWereOut.Play
                 {
                     Gui.Fill(new Rect(x - 9, middle.y - 9, 18, 18), ink);
                     Gui.Plain(new Rect(x - 12, middle.y - 10, 24, 20), name.Substring(0, 1).ToUpperInvariant(), 13, Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
+                }
+                if (says != null)
+                {
+                    said.Add(x);
+                    Gui.Text(new Rect(x - 80, strip.yMax - 1, 160, 18), says, 13, color, TextAnchor.UpperCenter, true);
+                    return;
                 }
                 if (said.Any(there => Mathf.Abs(there - x) < 44)) return;
                 said.Add(x);

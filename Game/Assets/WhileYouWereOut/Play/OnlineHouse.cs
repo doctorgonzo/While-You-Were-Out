@@ -437,6 +437,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How many of the crew's things are in your van, to be fenced and split when it's unloaded.</summary>
         public int CrewHaul { get; private set; }
 
+        /// <summary>Something off the wheel, for whoever's near.</summary>
+        public Task Say(string what) => _online.Ask(HttpMethod.Post, "/street/say", JsonUtility.ToJson(new SayAsked { what = what }));
+
         public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
@@ -773,7 +776,10 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash; public PutText put; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash; public PutText put; public SaidText[] said; }
+        /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
+        [Serializable] public sealed class SaidText { public int key, n; public string what; public bool mate; public float x, y, z; }
+        [Serializable] sealed class SayAsked { public string what; }
         /// <summary>Where the server's put your van, and the number it goes by.</summary>
         [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>

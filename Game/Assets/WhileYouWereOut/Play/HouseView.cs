@@ -2409,6 +2409,21 @@ namespace WhileYouWereOut.Play
             _dog.Show(state.Position.ToUnity(), state.Yaw, (DogMode)(state.State & 15), time);
         }
 
+        /// <summary>Another burglar in here, by about where they are in the world, or null.</summary>
+        public RobberBody RivalAt(Vector3 feet)
+        {
+            RobberBody found = null;
+            float nearest = 2.5f;
+            foreach (var item in _items)
+            {
+                if (item == null || item.Info.Kind != EntityKind.Robber || item.Info.Index == 0 || !item.Body) continue;
+                var body = item.Body.GetComponent<RobberBody>();
+                if (!body || !body.gameObject.activeSelf || Vector3.Distance(body.transform.position, feet) is var away && away > nearest) continue;
+                (found, nearest) = (body, Vector3.Distance(body.transform.position, feet));
+            }
+            return found;
+        }
+
         public void Show(int id, EntityState state)
         {
             var item = _items[id];

@@ -53,6 +53,7 @@ namespace WhileYouWereOut.Play
             input.Light = Keys.Down(Act.Light);
             input.Eat = Keys.Down(Act.Eat);
             input.NextSnack = Keys.Down(Act.NextSnack);
+            if (TalkWheel.IsUp) input.Swing = input.SwingHeld = input.Aim = false; // nobody means to smash anything with the wheel up
             return input;
         }
     }
