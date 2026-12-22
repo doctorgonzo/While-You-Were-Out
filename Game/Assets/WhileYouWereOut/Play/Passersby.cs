@@ -166,7 +166,7 @@ namespace WhileYouWereOut.Play
                 if (TalkWheel.Words(said.what) != null)
                 {
                     _sayings.Add(saying);
-                    Sounds.Play("ui_click", Over(saying)); // until there are voices
+                    Sounds.Play(TalkWheel.Voiced(said.what, said.voice), Over(saying));
                 }
                 else if (_people.TryGetValue(said.key, out var person) && person.Body.gameObject.activeSelf) person.Body.Emote(said.what);
                 else Emoted?.Invoke(said.what, feet);

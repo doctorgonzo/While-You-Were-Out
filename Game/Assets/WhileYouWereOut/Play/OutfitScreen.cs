@@ -6,14 +6,14 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>What you wear at home and on a job, and on the other tab, how your van's painted. Everybody sees it, and what you wore on a job stays on the tape. It goes over the pause screen, which waits until this is Done.</summary>
+    /// <summary>What you wear at home and on a job, and what you sound like, and on the other tab, how your van's painted. Everybody sees it, and what you wore on a job stays on the tape. It goes over the pause screen, which waits until this is Done.</summary>
     public sealed class OutfitScreen : MonoBehaviour
     {
         const float Swatch = 28, Side = 112, Gap = 8, HomeTop = 122, JobTop = 520;
         const int Across = 10;
 
         OnlineHouse _online; // null when playing offline, and then it only lasts until the game's closed
-        string _home, _job, _van, _trouble;
+        string _home, _job, _van, _voice, _trouble; // the voice is empty until it's picked
         bool _vans, _hats, _hatsForJob; // which tab it's on, and whose hat it's picking
         int _opened;
         bool _asking;
@@ -23,7 +23,7 @@ namespace WhileYouWereOut.Play
         public static OutfitScreen Open(OnlineHouse online)
         {
             var screen = new GameObject("Outfits").AddComponent<OutfitScreen>();
-            (screen._online, screen._home, screen._job, screen._van, screen._opened) = (online, Skins.AtHome, Skins.OnJob, Skins.Van, Time.frameCount);
+            (screen._online, screen._home, screen._job, screen._van, screen._voice, screen._opened) = (online, Skins.AtHome, Skins.OnJob, Skins.Van, Skins.PickedVoice, Time.frameCount);
             screen.TakePictures();
             return screen;
         }
@@ -80,6 +80,10 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Outfits.Job.Length; i++)
                 yield return (Outfits.Job[i], true, new Rect(Gui.Width / 2 - wide / 2 + i * (Side + Gap), JobTop, Side, Side + 22));
         }
+
+        /// <summary>To the left of the job outfits, and free for everybody.</summary>
+        static Rect VoiceAt(int which) => new Rect(Gui.Width / 2 - 596 + which * 112, JobTop, 104, 42);
+        static readonly string[] VoiceNames = { "Low", "High" };
 
         bool Locked => _online != null && _online.Locked;
 
@@ -143,10 +147,16 @@ namespace WhileYouWereOut.Play
                     if (area.Contains(Gui.Pointer) && !IsShutVan(id))
                     {
                         Sounds.PlayFlat("ui_click");
-                        Pick(_home, _job, id);
+                        Pick(_home, _job, id, _voice);
                     }
                 return;
             }
+            for (int i = 0; i < VoiceNames.Length; i++)
+                if (VoiceAt(i).Contains(Gui.Pointer))
+                {
+                    Sounds.PlayFlat(TalkWheel.Voiced("chat_here", Outfits.Voices[i])); // so they know what they're picking
+                    Pick(_home, _job, _van, Outfits.Voices[i]);
+                }
             foreach (var (id, job, area) in Choices())
                 if (area.Contains(Gui.Pointer) && !IsShut(id, job))
                 {
@@ -195,23 +205,23 @@ namespace WhileYouWereOut.Play
         void Change(bool job, string skin, string hair)
         {
             string outfit = Outfits.Join(skin, hair);
-            Pick(job ? _home : outfit, job ? outfit : _job, _van);
+            Pick(job ? _home : outfit, job ? outfit : _job, _van, _voice);
         }
 
-        async void Pick(string home, string job, string van)
+        async void Pick(string home, string job, string van, string voice)
         {
-            if (home == _home && job == _job && van == _van) return;
-            var (oldHome, oldJob, oldVan) = (_home, _job, _van);
-            (_home, _job, _van, _trouble, _asking) = (home, job, van, null, true);
+            if (home == _home && job == _job && van == _van && voice == _voice) return;
+            var (oldHome, oldJob, oldVan, oldVoice) = (_home, _job, _van, _voice);
+            (_home, _job, _van, _voice, _trouble, _asking) = (home, job, van, voice, null, true);
             TakePictures();
             try
             {
-                if (_online != null) await _online.PickOutfits(home, job, van);
-                Skins.Wear(home, job, van); // even if this was closed while it was asking
+                if (_online != null) await _online.PickOutfits(home, job, van, voice);
+                Skins.Wear(home, job, van, voice); // even if this was closed while it was asking
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
-                (_home, _job, _van) = (oldHome, oldJob, oldVan);
+                (_home, _job, _van, _voice) = (oldHome, oldJob, oldVan, oldVoice);
                 _trouble = Online.Explain(e);
             }
             finally
@@ -260,6 +270,8 @@ namespace WhileYouWereOut.Play
             }
             Gui.Text(new Rect(0, 86, w, 30), "At home", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, JobTop - 36, w, 30), "On the job", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            Gui.Text(new Rect(VoiceAt(0).x, JobTop - 36, VoiceAt(1).xMax - VoiceAt(0).x, 30), "Voice", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            for (int i = 0; i < VoiceNames.Length; i++) Gui.Button(VoiceAt(i), VoiceNames[i], 16, on: Outfits.Voices[i] == Outfits.Voice(_voice, _home));
             foreach (var (id, job, area) in Choices())
             {
                 var (skin, hair) = Outfits.Split(job ? _job : _home);

@@ -174,10 +174,10 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         var (home, job, van) = accounts.OutfitsOf(who.Id);
-        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van, premium = accounts.HasPremium(who.Id), buy = premium.CanBuy, locked = town.LockPremium && !accounts.HasPremium(who.Id), full = doors.IsFullFor(who, playing) });
+        return Results.Ok(new { who.Id, who.Name, @operator = who.Operator, watch = who.Operator && town.Watch, who.Unnamed, home, job, van, voice = accounts.VoiceOf(who.Id), premium = accounts.HasPremium(who.Id), buy = premium.CanBuy, locked = town.LockPremium && !accounts.HasPremium(who.Id), full = doors.IsFullFor(who, playing) });
     }
 
-    public sealed record OutfitsIn(string? Home, string? Job, string? Van = null); // games from before 0.7.7 don't send a van
+    public sealed record OutfitsIn(string? Home, string? Job, string? Van = null, string? Voice = null); // games from before 0.7.7 don't send a van, and nobody has to have picked a voice
 
     IResult PickOutfits(OutfitsIn given, HttpRequest request)
     {
@@ -185,7 +185,9 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         if (given is not { Home: { } home, Job: { } job } || !Outfits.CanWear(home, job)) return Results.BadRequest("Nobody has those clothes.");
         if (given.Van != null && !Outfits.CanDrive(given.Van)) return Results.BadRequest("Nobody has that van.");
         if (town.LockPremium && !accounts.HasPremium(who.Id) && !Outfits.IsFree(home, job, given.Van)) return Results.BadRequest("That takes premium.");
-        accounts.Wear(who.Id, home, job, given.Van);
+        string? voice = string.IsNullOrEmpty(given.Voice) ? null : given.Voice;
+        if (voice != null && !Outfits.Voices.Contains(voice)) return Results.BadRequest("Nobody has that voice.");
+        accounts.Wear(who.Id, home, job, given.Van, voice);
         return Results.NoContent();
     }
 

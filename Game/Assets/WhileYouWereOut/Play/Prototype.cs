@@ -1154,6 +1154,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The same, but not while proving your own house, which nobody else is in on.</summary>
         bool SeesCrew => SeesCompass && (Walker || _atHome || !BreakIn.Proving);
+
+        /// <summary>The wheel's there to be used. It needs somebody who could hear it, so not offline.</summary>
+        bool CanTalk => SeesCrew && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
         Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
 
         /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
@@ -1577,7 +1580,7 @@ namespace WhileYouWereOut.Play
                     _who = _start.SignedIn.Name;
                     _home = new OnlineHouse(_start.SignedIn);
                     PictureFrame.Source = _home.FramedPhoto;
-                    Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van);
+                    Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van, _home.Outfits.voice);
                     if (_home.IsOperator) _admin = new AdminOptions(this, _home);
                 }
                 _start.Close();
@@ -1605,7 +1608,7 @@ namespace WhileYouWereOut.Play
             if (Passersby) Passersby.OnJob = _robbing != null && !_shopping && Player;
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Walker && !_atHome, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
-            _talk.Run(_home, SeesCrew && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            _talk.Run(_home, CanTalk, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
             {
                 // It has the screen, and Esc is its own until it's done.
@@ -2074,7 +2077,7 @@ namespace WhileYouWereOut.Play
             if (SeesCrew)
             {
                 TalkWheel.DrawSaid(w, Passersby, CrewEyes);
-                _talk.Draw(w);
+                _talk.Draw(w, CanTalk);
             }
             if (SeesInvites) _crew.Draw(Tapes ? 374 : w / 2, Tapes ? 376 : _noticeLeft > 0 ? 190 : 86, !Tapes); // at the tapes, low on the TV
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);

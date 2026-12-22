@@ -48,8 +48,8 @@ namespace WhileYouWereOut.Play
         /// <summary>You're looking, so houses come whole, and not as they show from the street.</summary>
         public bool SeesAll { get; set; }
 
-        public (string home, string job, string van) Outfits => (_online.HomeOutfit, _online.JobOutfit, _online.Van);
-        public Task PickOutfits(string home, string job, string van) => _online.PickOutfits(home, job, van);
+        public (string home, string job, string van, string voice) Outfits => (_online.HomeOutfit, _online.JobOutfit, _online.Van, _online.Voice);
+        public Task PickOutfits(string home, string job, string van, string voice) => _online.PickOutfits(home, job, van, voice);
 
         /// <summary>How long the police take here, next to the usual.</summary>
         public float Police => _online.Police;
@@ -794,7 +794,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash; public PutText put; public SaidText[] said; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
-        [Serializable] public sealed class SaidText { public int key, n; public string what; public bool mate; public float x, y, z; }
+        [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }
         /// <summary>Where the server's put your van, and the number it goes by.</summary>
         [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }

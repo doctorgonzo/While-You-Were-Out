@@ -187,7 +187,7 @@ namespace WhileYouWereOut.Play
             Full = me.full;
             Locked = me.locked;
             CanBuy = me.buy;
-            (HomeOutfit, JobOutfit, Van) = (me.home, me.job, me.van);
+            (HomeOutfit, JobOutfit, Van, Voice) = (me.home, me.job, me.van, me.voice);
         }
 
         /// <summary>This server keeps skins, vans and mohawks for people with premium, and they haven't got it.</summary>
@@ -200,8 +200,9 @@ namespace WhileYouWereOut.Play
         public string HomeOutfit { get; private set; }
         public string JobOutfit { get; private set; }
         public string Van { get; private set; }
+        public string Voice { get; private set; }
 
-        public Task PickOutfits(string home, string job, string van) => Ask(HttpMethod.Post, "/me/outfits", JsonUtility.ToJson(new OutfitsIn { home = home, job = job, van = van }));
+        public Task PickOutfits(string home, string job, string van, string voice) => Ask(HttpMethod.Post, "/me/outfits", JsonUtility.ToJson(new OutfitsIn { home = home, job = job, van = van, voice = voice }));
 
         /// <summary>Takes a name for good, for somebody who hasn't got one of their own. Refused if it's no good.</summary>
         public async Task PickName(string name)
@@ -429,8 +430,8 @@ namespace WhileYouWereOut.Play
         static string Base64Url(byte[] bytes) => System.Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
 #pragma warning disable 0649 // filled in by JsonUtility
-        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed, full, locked, buy; public string home, job, van; }
-        [Serializable] sealed class OutfitsIn { public string home, job, van; }
+        [Serializable] sealed class Me { public long id; public string name; public bool @operator, watch, unnamed, full, locked, buy; public string home, job, van, voice; }
+        [Serializable] sealed class OutfitsIn { public string home, job, van, voice; }
         [Serializable] sealed class NameIn { public string name; }
         [Serializable] sealed class KeyIn { public string key, name; }
         [Serializable] sealed class Session { public string token; }

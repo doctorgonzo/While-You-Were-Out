@@ -49,7 +49,7 @@ public sealed partial class Walkers
             var (x, z) = there.How == Driving ? (there.VanX, there.VanZ) : (there.X, there.Z);
             bool mate = mates.Contains(id);
             if (!mate && Vector2.Distance(Road.At(x, z), ears) > Earshot) continue;
-            said.Add(new { key = person.Key, n = person.SaidIs, what = person.Said, mate, x = MathF.Round(x, 2), y = MathF.Round(there.Y, 2), z = MathF.Round(z, 2) });
+            said.Add(new { key = person.Key, n = person.SaidIs, what = person.Said, voice = person.Voice, mate, x = MathF.Round(x, 2), y = MathF.Round(there.Y, 2), z = MathF.Round(z, 2) });
         }
         return said;
     }

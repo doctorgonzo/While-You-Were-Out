@@ -5,6 +5,7 @@ using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
@@ -218,7 +219,7 @@ namespace WhileYouWereOut.Play
             Add(Act.No, Place.Playing, "Say no to a crew", K(Key.N), null);
             Add(Act.Map, Place.Playing, "Map", K(Key.M), null);
             Add(Act.Ping, Place.Playing, "Point out a house to your crew", new Press(Press.MiddleButton), null);
-            Add(Act.Wheel, Place.Playing, "Say something, held", K(Key.T), null);
+            Add(Act.Wheel, Place.Playing, "Say something, held", K(Key.T), GamepadButton.DpadUp); // a tap's the headlamp
 
             Add(Act.FloorUp, Place.Building, "Up a floor", K(Key.E), GamepadButton.RightShoulder);
             Add(Act.FloorDown, Place.Building, "Down a floor", K(Key.Q), GamepadButton.LeftShoulder);
@@ -274,7 +275,13 @@ namespace WhileYouWereOut.Play
         /// <summary>The other things in the same place that are on one of the same keys or the same button.</summary>
         public static IEnumerable<Row> Clashes(Row row) => Rows.Where(other => other != row
             && (other.Place == row.Place || other.Place == Place.Anywhere || row.Place == Place.Anywhere)
-            && (Same(row.First, other) || Same(row.Second, other) || row.Pad != null && row.Pad == other.Pad));
+            && (Same(row.First, other) || Same(row.Second, other) || row.Pad != null && row.Pad == other.Pad && !CanShare(row.Act, other.Act)));
+
+        /// <summary>The headlamp and the wheel can be on one button of a controller: a tap's the headlamp, and holding it is the wheel.</summary>
+        static bool CanShare(Act one, Act other) => one == Act.Light && other == Act.Wheel || one == Act.Wheel && other == Act.Light;
+        static readonly TapOrHold LightOrWheel = new TapOrHold();
+
+        public static bool WheelSharesButton => Of(Act.Wheel).Pad is { } button && button == Of(Act.Light).Pad;
 
         static bool Same(Press press, Row other) => !press.IsNone && (press.Equals(other.First) || press.Equals(other.Second));
 
@@ -296,13 +303,14 @@ namespace WhileYouWereOut.Play
             var row = Of(act);
             if (act == Act.Undo || act == Act.Redo)
                 return Ctrl && Keyboard.current[act == Act.Undo ? Key.Z : Key.Y].wasPressedThisFrame || PadDown(row.Pad);
-            return row.First.Down || row.Second.Down || PadDown(row.Pad);
+            bool pad = (act == Act.Light || act == Act.Wheel) && WheelSharesButton ? act == Act.Light ? LightOrWheel.Tapped : LightOrWheel.HoldBegan : PadDown(row.Pad);
+            return row.First.Down || row.Second.Down || pad;
         }
 
         public static bool Held(Act act)
         {
             var row = Of(act);
-            return row.First.Held || row.Second.Held || PadHeld(row.Pad);
+            return row.First.Held || row.Second.Held || (act == Act.Wheel && WheelSharesButton ? LightOrWheel.Holding : PadHeld(row.Pad));
         }
 
         public static bool PadDown(GamepadButton? button) => button is { } b && Gamepad.current != null && Gamepad.current[b].wasPressedThisFrame;
@@ -494,6 +502,9 @@ namespace WhileYouWereOut.Play
                 _pointer = mouse != null ? mouse.position.ReadValue() : new Vector2(Screen.width, Screen.height) / 2;
             }
             else if (deskUsed && !padUsed) OnPad = false;
+
+            var shared = Of(Act.Light).Pad;
+            LightOrWheel.Run(PadDown(shared), PadUp(shared) || !PadHeld(shared), TalkWheel.CanOpen, Time.unscaledTime);
 
             if (OnPad && Pointing)
             {

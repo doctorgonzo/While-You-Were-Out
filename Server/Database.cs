@@ -43,7 +43,7 @@ public sealed class Database
         if (Run("SELECT COUNT(*) FROM pragma_table_info('robberies') WHERE name = 'crew'", c => (long)c.ExecuteScalar()!) == 0)
             Run("ALTER TABLE robberies ADD COLUMN crew TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // What they wear, or empty until they pick.
-        foreach (string column in new[] { "home_outfit", "job_outfit", "van" })
+        foreach (string column in new[] { "home_outfit", "job_outfit", "van", "voice" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('accounts') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE accounts ADD COLUMN {column} TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         // Banned by whoever runs the place, or given premium by them. Buying it is something else, so taking a gift back can't undo that.

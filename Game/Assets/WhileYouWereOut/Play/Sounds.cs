@@ -247,7 +247,10 @@ namespace WhileYouWereOut.Play
         /// <summary>How long a sound runs, in seconds, or 0 if there isn't one.</summary>
         public static float Length(string name) => Clip(name) is AudioClip clip ? clip.length : 0;
 
-        static AudioClip Clip(string name)
+        /// <summary>Whether there's a recording of it, and not only something standing in for one.</summary>
+        public static bool IsRecorded(string name) => Versions(name).Count > 0;
+
+        static List<AudioClip> Versions(string name)
         {
             if (!Recorded.TryGetValue(name, out var versions))
             {
@@ -259,6 +262,12 @@ namespace WhileYouWereOut.Play
                 if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
                 Recorded[name] = versions;
             }
+            return versions;
+        }
+
+        static AudioClip Clip(string name)
+        {
+            var versions = Versions(name);
             if (versions.Count == 0) return StandIn(name);
             Last.TryGetValue(name, out var last);
             int pick = Random.Range(0, versions.Count);

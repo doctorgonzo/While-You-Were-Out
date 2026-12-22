@@ -40,4 +40,54 @@ public sealed class WheelTests
         Said(amy, 0);
         Assert.That(Said(cal, 10), Is.Empty, "and then it's over");
     }
+
+    [Test]
+    public void OneButtonIsTheHeadlampOnATapAndTheWheelWhenHeld()
+    {
+        var button = new WhileYouWereOut.Rules.TapOrHold();
+        (bool, bool, bool) Run(bool down, bool up, bool can, float now)
+        {
+            button.Run(down, up, can, now);
+            return (button.Tapped, button.HoldBegan, button.Holding);
+        }
+        Assert.That(Run(true, false, true, 0), Is.EqualTo((false, false, false)), "it could be either");
+        Assert.That(Run(false, true, true, 0.1f), Is.EqualTo((true, false, false)), "a tap, once it's let go of");
+        Assert.That(Run(false, true, true, 0.12f), Is.EqualTo((false, false, false)), "only once");
+
+        Run(true, false, true, 1);
+        Assert.That(Run(false, false, true, 1.3f), Is.EqualTo((false, true, true)));
+        Assert.That(Run(false, false, true, 1.4f), Is.EqualTo((false, false, true)), "still held");
+        Assert.That(Run(false, true, true, 2), Is.EqualTo((false, false, false)), "and letting go isn't a tap");
+
+        Assert.That(Run(true, true, true, 3), Is.EqualTo((true, false, false)), "all in one frame");
+        Assert.That(Run(true, false, false, 4), Is.EqualTo((true, false, false)), "no waiting when there's no wheel");
+        Assert.That(Run(false, false, true, 4.5f), Is.EqualTo((false, false, false)), "and it doesn't turn into one");
+        Run(true, false, true, 5);
+        Assert.That(Run(false, false, false, 5.3f), Is.EqualTo((false, false, false)), "something else took the screen");
+    }
+
+    [Test]
+    public void LinesAreInTheVoiceTheyPicked()
+    {
+        using var server = new TestServer(null, "--lockPremium", "true");
+        server.Join("Runs it");
+        Player amy = server.Join("Amy"), cal = server.Join("Cal");
+        amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar" });
+        Assert.That(amy.Need("GET", "/me").GetProperty("voice").GetString(), Is.Empty, "not picked yet");
+        Assert.That(Voice(), Is.EqualTo("b"), "so it goes with her clothes");
+
+        Assert.That(amy.Ask("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", voice = "z" }).status, Is.EqualTo(400));
+        amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", voice = "a" }); // without premium
+        amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "male_burglar", voice = "" });
+        Assert.That(amy.Need("GET", "/me").GetProperty("voice").GetString(), Is.EqualTo("a"), "changing clothes leaves it alone");
+        Thread.Sleep(1100);
+        Assert.That(Voice(), Is.EqualTo("a"));
+
+        string? Voice()
+        {
+            Said(amy, 0);
+            amy.Need("POST", "/street/say", new { what = "chat_cops" });
+            return Said(cal, 10).Single().GetProperty("voice").GetString();
+        }
+    }
 }

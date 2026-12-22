@@ -43,9 +43,12 @@ public sealed class Accounts(Database database, Operators operators)
         return row.Read() ? (row.GetString(0), row.GetString(1), row.GetString(2)) : ("", "", "");
     }, ("$id", account));
 
-    /// <summary>The van stays how it is if there's no telling how they want it.</summary>
-    public void Wear(long account, string home, string job, string? van) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job, van = COALESCE($van, van) WHERE id = $id",
-        c => c.ExecuteNonQuery(), ("$home", home), ("$job", job), ("$van", (object?)van ?? DBNull.Value), ("$id", account));
+    /// <summary>The voice they picked, which is never premium, or empty until they do.</summary>
+    public string VoiceOf(long account) => database.Run("SELECT voice FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string ?? "", ("$id", account));
+
+    /// <summary>The van and the voice stay how they are if there's no telling how they want them.</summary>
+    public void Wear(long account, string home, string job, string? van, string? voice = null) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job, van = COALESCE($van, van), voice = COALESCE($voice, voice) WHERE id = $id",
+        c => c.ExecuteNonQuery(), ("$home", home), ("$job", job), ("$van", (object?)van ?? DBNull.Value), ("$voice", (object?)voice ?? DBNull.Value), ("$id", account));
 
     public bool Exists(string provider, string subject) => database.Run("SELECT COUNT(*) FROM accounts WHERE provider = $provider AND subject = $subject",
         c => (long)c.ExecuteScalar()! > 0, ("$provider", provider), ("$subject", subject));

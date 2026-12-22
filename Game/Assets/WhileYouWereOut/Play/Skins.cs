@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     {
         public const string Burglar = "male_burglar";
 
-        static string _home = "", _job = "", _van = "";
+        static string _home = "", _job = "", _van = "", _voice = "";
 
         /// <summary>What you wear at home. Until you pick, it's whatever the person on your lot is given.</summary>
         public static string AtHome => Outfits.AtHome(_home, MyLot);
@@ -24,7 +24,11 @@ namespace WhileYouWereOut.Play
         /// <summary>How your van's painted.</summary>
         public static string Van => Outfits.Van(_van);
 
-        public static void Wear(string home, string job, string van) => (_home, _job, _van) = (home ?? "", job ?? "", van ?? "");
+        /// <summary>The voice they picked, or empty until they do, and the one they have either way.</summary>
+        public static string PickedVoice => _voice;
+        public static string Voice => Outfits.Voice(_voice, AtHome);
+
+        public static void Wear(string home, string job, string van, string voice) => (_home, _job, _van, _voice) = (home ?? "", job ?? "", van ?? "", voice ?? "");
 
         /// <summary>The material the models' skins are on. Tools and everything else have their own.</summary>
         const string Skin = "character", VanSkin = "van_skin";
@@ -39,7 +43,7 @@ namespace WhileYouWereOut.Play
         {
             Materials.Clear();
             MyLot = 0;
-            (_home, _job, _van) = ("", "", "");
+            (_home, _job, _van, _voice) = ("", "", "", "");
         }
 
         /// <summary>Who lives on a lot. It's always the same person, whoever's looking.</summary>

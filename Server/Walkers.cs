@@ -45,6 +45,7 @@ public sealed partial class Walkers(Accounts accounts)
         public int Worn; // what they've got on their belt
         public bool HasDrone;
         public (string Home, string Job, string Van) Outfits;
+        public string Voice = "";
         public DateTime NextLook, WetUntil;
         public string Said = ""; // off the wheel
         public DateTime SaidAt;
@@ -162,6 +163,7 @@ public sealed partial class Walkers(Accounts accounts)
             me.Worn = Toolbelt.Worn(belt);
             me.HasDrone = HasDrone(who.Id);
             me.Outfits = accounts.OutfitsOf(who.Id);
+            me.Voice = Outfits.Voice(accounts.VoiceOf(who.Id), Outfits.AtHome(me.Outfits.Home, HomeLot(who.Id) ?? -1));
         }
         if (given.Drone && !me.HasDrone) given = given with { Drone = false };
         if (given.How == AtHome && HomeLot(who.Id) == null) given = given with { How = Indoors };

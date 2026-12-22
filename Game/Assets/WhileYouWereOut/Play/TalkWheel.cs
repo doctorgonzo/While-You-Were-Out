@@ -33,13 +33,21 @@ namespace WhileYouWereOut.Play
             return null;
         }
 
+        /// <summary>The recording of a line in one of the voices, "chat_cops_a", or a click until there is one.</summary>
+        public static string Voiced(string id, string voice) => Sounds.IsRecorded(id + "_" + voice) ? id + "_" + voice : "ui_click";
+
         static int _upOn = -9;
 
         /// <summary>The mouse is the wheel's. It's still true for the frame after, so whoever asks first doesn't matter.</summary>
         public static bool IsUp => Time.frameCount - _upOn <= 1;
 
+        static int _couldOn = -9;
+
+        /// <summary>There's somewhere to use it, as of this frame or the last.</summary>
+        public static bool CanOpen => Time.frameCount - _couldOn <= 1;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => _upOn = -9;
+        static void Reset() => _upOn = _couldOn = -9;
 
         bool _up;
         Vector2 _aim; // y is up, and 1 is all the way out
@@ -55,6 +63,7 @@ namespace WhileYouWereOut.Play
                 _up = false;
                 return;
             }
+            _couldOn = Time.frameCount;
             if (!_up)
             {
                 if (!Keys.Down(Act.Wheel)) return;
@@ -80,7 +89,7 @@ namespace WhileYouWereOut.Play
         {
             if (Time.unscaledTime - _saidAt < BetweenLines) return;
             (_said, _saidAt) = (what.says, Time.unscaledTime);
-            Sounds.PlayFlat("ui_click"); // until there are voices
+            Sounds.PlayFlat(Words(what.id) != null ? Voiced(what.id, Skins.Voice) : "ui_click");
             try
             {
                 await home.Say(what.id);
@@ -95,8 +104,10 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        public void Draw(float w)
+        /// <summary>The hint for it is there whenever it can be used, on the left, just above what's in your hands and pockets.</summary>
+        public void Draw(float w, bool can)
         {
+            if (can && !_up && Keys.Name(Act.Wheel) is { Length: > 0 } key) KeyCaps.Line(new Rect(28, 618, 200, 26), KeyCaps.Of(key) + (Keys.OnPad && Keys.WheelSharesButton ? "hold to talk" : "talk"), 16, Gui.Dim);
             // What you just said, since you can't see yourself.
             if (Time.unscaledTime - _saidAt < ShownFor && !_up) Bubble(new Vector2(w / 2, 560), _said, 17, Gui.Ink);
             if (!_up) return;
