@@ -91,6 +91,9 @@ namespace WhileYouWereOut.Play
             _ => "idle",
         };
 
+        /// <summary>The name of what it looks like it's doing.</summary>
+        public string Doing => _poses.FirstOrDefault(p => p.Value == _pose).Key;
+
         Pose Find(string name) => _poses.TryGetValue(name, out var pose) ? pose : null;
 
         /// <summary>Whoever it belongs to is right here.</summary>

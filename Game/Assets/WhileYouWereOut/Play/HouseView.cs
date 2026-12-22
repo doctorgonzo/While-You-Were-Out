@@ -1441,7 +1441,16 @@ namespace WhileYouWereOut.Play
                 var material = part.sharedMaterial;
                 if (!material || material.name == "palette" && !material.mainTexture) part.sharedMaterial = Look.Material(color);
                 else if (material.name.StartsWith("palette_glass")) part.sharedMaterial = (Vehicles.Contains(model.name) ? Reflections.Windshield(material) : Reflections.Window(null, GlassColor)) ?? material;
-                else if (Vehicles.Contains(model.name)) Reflections.Glaze(part, false);
+                else if (Vehicles.Contains(model.name))
+                {
+                    Reflections.Glaze(part, false);
+                    // The van's back doors have their windows in the same piece as the door.
+                    var all = part.sharedMaterials;
+                    bool glazed = false;
+                    for (int i = 1; i < all.Length; i++)
+                        if (all[i] && all[i].name.StartsWith("palette_glass") && Reflections.Windshield(all[i]) is { } glass) (all[i], glazed) = (glass, true);
+                    if (glazed) part.sharedMaterials = all;
+                }
                 else if (model.name.StartsWith("neighbor_house") && part.name.EndsWith("_windows")) Reflections.Glaze(part, true);
             }
             return upright == Quaternion.identity ? copy : parent.gameObject;
@@ -1635,6 +1644,7 @@ namespace WhileYouWereOut.Play
                     continue;
                 }
                 var prop = AddProp(f.Model, root, Layers.Solid);
+                if (prop && kind.Group == Pets.Group) HousePet.MoveIn(this, root, f);
                 if (prop && kind.Group == Catalog.ShopFittings)
                 {
                     // Some of these were made to be put down by their backs.
@@ -2426,6 +2436,7 @@ namespace WhileYouWereOut.Play
         }
 
         DogBody _dog;
+        EntityState? _petted; // where the dog is, while somebody's petting it
         GameObject _steak;
         string _steakIs; // which treat _steak is
 
@@ -2433,8 +2444,9 @@ namespace WhileYouWereOut.Play
         public bool DogIsMuted;
 
         /// <summary>The dog that lives here, this long after the last time.</summary>
-        public void ShowDog(EntityState state, float time, bool happy = false)
+        public void ShowDog(EntityState state, float time, bool happy = false, bool petted = false)
         {
+            _petted = petted ? state : (EntityState?)null;
             bool here = (state.State & (int)RobberFlags.Absent) == 0 && _house.Dog != null;
             if (here && !_dog)
             {
@@ -2447,6 +2459,32 @@ namespace WhileYouWereOut.Play
             _dog.Happy = happy;
             _dog.Show(state.Position.ToUnity(), state.Yaw, (DogMode)(state.State & 15), time);
         }
+
+        /// <summary>
+        /// Who's on the floor, and who's over them. Nobody's told when somebody's being helped up, but standing still over a crewmate and
+        /// facing them is what it looks like.
+        /// </summary>
+        void MindTheFloor(int id, EntityState state, RobberBody body)
+        {
+            const int down = (int)RobberFlags.Down, out_ = (int)(RobberFlags.Absent | RobberFlags.Dead);
+            bool Over(EntityState up, EntityState floored) => (up.State & (down | out_)) == 0 && (floored.State & down) != 0 && (floored.State & out_) == 0 &&
+                (floored.Position - up.Position).ToUnity() is var to && to.magnitude < BreakIn.HelpReach && Vector3.Angle(Quaternion.Euler(0, up.Yaw, 0) * Vector3.forward, new Vector3(to.x, 0, to.z)) < 50;
+            bool isDown = (state.State & down) != 0, helped = false;
+            body.Helping = !isDown && (state.State & out_) == 0 && _petted is { } dog && (dog.Position - state.Position).ToUnity() is var toDog && toDog.magnitude < 2.2f &&
+                Vector3.Angle(Quaternion.Euler(0, state.Yaw, 0) * Vector3.forward, new Vector3(toDog.x, 0, toDog.z)) < 40; // bending down to pet it looks much the same
+            if (isDown) _floored.Add(id);
+            else _floored.Remove(id);
+            if (_floored.Count == 0) return;
+            for (int i = 0; i < _items.Length; i++)
+            {
+                if (i == id || _items[i] == null || _items[i].Info.Kind != EntityKind.Robber) continue;
+                helped |= isDown && Over(_now[i], state);
+                body.Helping |= !isDown && Over(state, _now[i]);
+            }
+            if (isDown) body.Helped = helped; // and it's still so once they're getting up
+        }
+
+        readonly HashSet<int> _floored = new HashSet<int>();
 
         /// <summary>Another burglar in here, by about where they are in the world, or null.</summary>
         public RobberBody RivalAt(Vector3 feet)
@@ -2492,10 +2530,12 @@ namespace WhileYouWereOut.Play
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
                     rival.StrungUp = _ids.IsHanging(state, _now);
+                    MindTheFloor(id, state, rival);
                     if (in_) rival.Show(state, _otherTime);
                     break;
                 case EntityKind.Robber:
                     Robber.StrungUp = _ids.IsHanging(state, _now);
+                    MindTheFloor(id, state, Robber);
                     Robber.Show(state);
                     break;
                 case EntityKind.Other:

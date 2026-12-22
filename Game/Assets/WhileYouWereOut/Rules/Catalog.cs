@@ -164,6 +164,17 @@ namespace WhileYouWereOut.Rules
             new Catalog(Dogs.House, "Doghouse", 0.9f, 0.9f, 1.1f) { Group = Dogs.Group, Outdoors = true },
             new Catalog(Dogs.Sign, "Beware of Dog sign", 0.5f, 0.9f, 0.06f) { Group = Dogs.Group, Outdoors = true },
 
+            new Catalog(Pets.CatBed, "Cat bed", 0.56f, 0.16f, 0.46f) { Group = Pets.Group, _shown = "Cat bed, with a cat" },
+            new Catalog(Pets.CatTree, "Cat tree", 0.6f, 1.42f, 0.5f) { Group = Pets.Group, _shown = "Cat tree, with a cat" },
+            new Catalog(Pets.Stand, "Parrot stand", 0.62f, 1.04f, 0.44f) { Group = Pets.Group, _shown = "Parrot on a stand" },
+            new Catalog(Pets.Cage, "Bird cage", 0.54f, 1.6f, 0.54f) { Group = Pets.Group, _shown = "Bird in a cage" },
+            new Catalog(Pets.Tank, "Snake tank", 0.9f, 0.55f, 0.45f) { Group = Pets.Group, _shown = "Snake in a tank" },
+            new Catalog("scratching_post", "Scratching post", 0.4f, 0.65f, 0.4f) { Group = Pets.Group },
+            new Catalog("litter_box", "Litter box", 0.5f, 0.15f, 0.4f) { Group = Pets.Group },
+            new Catalog("pet_bowl", "Pet bowl", 0.2f, 0.08f, 0.2f) { Group = Pets.Group },
+            new Catalog(Pets.Feeder, "Bird feeder", 0.4f, 1.66f, 0.4f) { Group = Pets.Group, Outdoors = true },
+            new Catalog("beware_snake_sign", "Beware of Snake sign", 0.5f, 0.9f, 0.06f) { Group = Pets.Group, Outdoors = true },
+
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),
             new Catalog("painting_large", "Painting", LootSize.Big, 800, 1f, 0.7f, 0.05f, onWall: true),

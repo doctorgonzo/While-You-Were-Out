@@ -109,7 +109,7 @@ namespace WhileYouWereOut.Play
                 var over = Over(street, street.Lots[ping.lot]);
                 var spot = eyes.WorldToViewportPoint(over);
                 if (spot.z < 0.3f) continue;
-                Diamond(new Vector2(spot.x * w, (1 - spot.y) * 720), 9, color);
+                Gui.Draw(new Vector2(spot.x * w, (1 - spot.y) * 720), PingSide, "marker_ping", color);
                 Tag(w, eyes, over, street.Lots[ping.lot].Label, 14, color, -12);
             }
         }
@@ -123,18 +123,10 @@ namespace WhileYouWereOut.Play
         static void DrawCompass(float w, Neighborhood street, Passersby others, Camera eyes, Color color)
         {
             var strip = new Rect(w / 2 - Across / 2, Top, Across, High);
-            var back = Gui.Palette.Bg;
-            back.a = 0.72f;
-            Gui.Fill(strip, back);
             float facing = eyes.transform.eulerAngles.y;
-            for (int each = 0; each < 360; each += 15)
-            {
-                float off = Mathf.DeltaAngle(facing, each + street.Turn);
-                if (Mathf.Abs(off) > Sees - 3) continue;
-                float x = strip.center.x + off / Sees * Across / 2;
-                if (each % 90 == 0) Gui.Plain(new Rect(x - 20, strip.y, 40, High), "NESW".Substring(each / 90, 1), 15, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
-                else Gui.Fill(new Rect(x - 1, strip.center.y - (each % 45 == 0 ? 5 : 3), 2, each % 45 == 0 ? 10 : 6), Gui.Palette.Faint);
-            }
+            // One full turn goes all the way across the picture, from north to north, and half of that shows.
+            if (Gui.Picture("compass_strip") is { } dial)
+                GUI.DrawTextureWithTexCoords(strip, dial, new Rect(Mathf.Repeat((facing - street.Turn - Sees) / 360, 1), 0, Sees * 2 / 360, 1));
             if (!others) return; // nobody to find
             var from = eyes.transform.position;
             var said = new List<float>(); // where there's a distance already, so they never run into each other
@@ -153,12 +145,8 @@ namespace WhileYouWereOut.Play
                 var middle = new Vector2(x, strip.center.y);
                 var ink = color;
                 if (behind) ink.a = 0.65f; // turn that way
-                if (name == null) Diamond(middle, 9, ink);
-                else
-                {
-                    Gui.Fill(new Rect(x - 9, middle.y - 9, 18, 18), ink);
-                    Gui.Plain(new Rect(x - 12, middle.y - 10, 24, 20), name.Substring(0, 1).ToUpperInvariant(), 13, Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
-                }
+                if (name == null) Gui.Draw(middle, PingSide, "marker_ping", ink);
+                else Pin(middle + Vector2.down * 3, 32, name, ink);
                 if (says != null)
                 {
                     said.Add(x);
@@ -171,13 +159,13 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static void Diamond(Vector2 at, float half, Color color)
+        const float PingSide = 26;
+
+        /// <summary>A crewmate, with the first letter of their name where the face would be, which is what's at this spot.</summary>
+        static void Pin(Vector2 face, float side, string name, Color color)
         {
-            for (float y = -half; y < half; y += 2)
-            {
-                float wide = half - Mathf.Abs(y + 1);
-                Gui.Fill(new Rect(at.x - wide, at.y + y, wide * 2, 2), color);
-            }
+            Gui.Draw(new Rect(face.x - side / 2, face.y - side * 25 / 64, side, side), "marker_crewmate", color);
+            Gui.Plain(new Rect(face.x - 12, face.y - 10, 24, 20), name.Substring(0, 1).ToUpperInvariant(), Mathf.RoundToInt(side * 0.36f), Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
         }
 
         // The map
@@ -192,6 +180,7 @@ namespace WhileYouWereOut.Play
             Gui.Shadow(frame, 6);
             Gui.Bevel(new Rect(frame.x - 6, frame.y - 6, frame.width + 12, frame.height + 12), Gui.Palette.Panel);
             Gui.Fill(frame, Grass);
+            Gui.Draw(frame, "map_paper", Color.white);
             var you = Local(eyes.transform.position);
             const float scale = MapSide / MapMeters;
             int perSide = (street.Lots.Count + 1) / 2;
@@ -206,6 +195,7 @@ namespace WhileYouWereOut.Play
             }
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
+            var jobs = new List<Vector2>();
             for (int i = 0; i < street.Lots.Count; i++)
             {
                 var lot = street.Lots[i];
@@ -214,9 +204,10 @@ namespace WhileYouWereOut.Play
                 float side = HouseLayout.LotSize * 0.7f * scale;
                 var house = new Rect(at.x - side / 2, at.y - side / 2, side, side);
                 bool job = inCrew && others.Mates.Any(m => m.job == i + 1);
-                Paint(house, lot.IsMine ? Gui.Palette.Pink : job ? color : lot.House.Business != null ? Gui.Palette.Faint : Roof);
-                if (job && Near(at, -20)) Gui.Outline(new Rect(house.x - 4, house.y - 4, side + 8, side + 8), color, 2);
+                Paint(house, lot.IsMine ? Gui.Palette.Pink : lot.House.Business != null ? Gui.Palette.Faint : Roof);
+                if (job && Near(at, -20)) jobs.Add(at);
             }
+            foreach (var at in jobs) Gui.Draw(at, 38, "map_job", color);
             for (int name = 0; name * Road.PerBlock < perSide; name++)
             {
                 var at = Spot(Road.At(Road.PlotStart(name * Road.PerBlock) + Road.PerBlock * Road.Plot / 2, 0));
@@ -229,27 +220,26 @@ namespace WhileYouWereOut.Play
                 {
                     if (ping.lot >= street.Lots.Count) continue;
                     var at = Edge(Spot(Road.OutOfLot(ping.lot, HouseLayout.LotSize / 2f, HouseLayout.LotSize / 2f)));
-                    Diamond(at, 9, color);
+                    Gui.Draw(at, PingSide, "marker_ping", color);
                     Words(at + Vector2.down * 17, street.Lots[ping.lot].Address, 12, color, false);
                 }
                 foreach (var mate in others.Mates)
                 {
                     if (string.IsNullOrEmpty(mate.how)) continue;
                     var van = Spot(Road.At(mate.vanX, mate.vanZ));
-                    if (Near(van, 0) && mate.how != Passersby.Driving) Paint(new Rect(van.x - 5, van.y - 3, 10, 6), color);
+                    if (Near(van, 0) && mate.how != Passersby.Driving) Gui.Draw(van, 26, "map_van", color);
                     if (others.WhereIs(mate) is not { } feet) continue;
                     var at = Edge(Spot(Flat(Local(feet))));
-                    Gui.Fill(new Rect(at.x - 6, at.y - 6, 12, 12), Gui.Palette.Bg);
-                    Gui.Fill(new Rect(at.x - 5, at.y - 5, 10, 10), color);
-                    Words(at + Vector2.up * 15, mate.name, 13, color, false);
+                    Pin(at, 34, mate.name, color);
+                    Words(at + Vector2.up * 28, mate.name, 13, color, false);
                 }
             }
             // You, pointing the way you're looking.
             var middle = frame.center;
-            Turned(middle, eyes.transform.eulerAngles.y - street.Turn, () =>
+            Gui.Turned(middle, eyes.transform.eulerAngles.y - street.Turn, () =>
             {
-                Gui.Arrow(new Rect(middle.x - 11, middle.y - 11, 22, 22), 1, Gui.Palette.Bg);
-                Gui.Arrow(new Rect(middle.x - 8, middle.y - 8, 16, 17), 1, Color.white);
+                Gui.Draw(middle, 32, "map_you", Gui.Palette.Bg);
+                Gui.Draw(middle, 26, "map_you", Color.white);
             });
             Gui.Plain(new Rect(frame.xMax - 30, frame.y + 4, 24, 20), "N", 14, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
             KeyCaps.Line(new Rect(frame.x, frame.yMax + 8, frame.width, 26), KeyCaps.Of(Act.Map) + "close" + (inCrew ? "     " + KeyCaps.Of(Act.Ping) + "point out a house" : ""), 14, Gui.Dim, TextAnchor.MiddleCenter);
@@ -270,18 +260,9 @@ namespace WhileYouWereOut.Play
                 if (!Near(at, -10)) return;
                 if (sideways && (at.y - half < frame.y || at.y + half > frame.yMax)) return;
                 if (!sideways) at.x = Mathf.Clamp(at.x, frame.x + half + 4, frame.xMax - half - 4);
-                if (sideways) Turned(at, -90, () => Gui.Text(new Rect(at.x - 150, at.y - 10, 300, 20), says, size, ink, TextAnchor.MiddleCenter, true));
+                if (sideways) Gui.Turned(at, -90, () => Gui.Text(new Rect(at.x - 150, at.y - 10, 300, 20), says, size, ink, TextAnchor.MiddleCenter, true));
                 else Gui.Text(new Rect(at.x - 150, at.y - 10, 300, 20), says, size, ink, TextAnchor.MiddleCenter, true);
             }
-        }
-
-        /// <summary>Draws something turned around a spot. GUIUtility's own way of doing it gets lost when the screen's been scaled.</summary>
-        static void Turned(Vector2 about, float degrees, System.Action draw)
-        {
-            var was = GUI.matrix;
-            GUI.matrix = was * Matrix4x4.Translate(about) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, degrees)) * Matrix4x4.Translate(-about);
-            draw();
-            GUI.matrix = was;
         }
     }
 }

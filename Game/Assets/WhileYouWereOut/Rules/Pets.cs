@@ -1,0 +1,30 @@
+using System;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// Cats, birds and snakes that come with somewhere to live. They're company, and nothing more: they don't change how a break-in goes, and
+    /// nobody can hurt one. (0.8.9)
+    /// </summary>
+    public static class Pets
+    {
+        public const string Group = "Pets", Cage = "parrot_cage", Stand = "parrot_stand", CatBed = "cat_bed", CatTree = "cat_tree", Tank = "snake_tank", Feeder = "bird_feeder";
+
+        static readonly string[] Cats = { "cat_orange", "cat_black", "cat_tuxedo", "cat_grey_tabby", "cat_calico", "cat_siamese", "cat_white" };
+        static readonly string[] Parrots = { "parrot_scarlet", "parrot_blue_gold", "parrot_green", "parrot_grey", "parrot_white" };
+        static readonly string[] Caged = { "parakeet_green", "parrot_blue_gold", "parakeet_blue", "parrot_green", "parakeet_yellow", "parrot_grey" };
+        static readonly string[] Snakes = { "snake_rattlesnake", "snake_black", "snake_copperhead", "snake_garter" };
+
+        /// <summary>
+        /// Who lives in this, by the name of their coat, or null if nobody does. It goes by the spot it's standing on, so everybody sees the
+        /// same one, and moving it over gets you another.
+        /// </summary>
+        public static string CoatOf(Placed home)
+        {
+            var coats = home.Id switch { CatBed or CatTree => Cats, Stand => Parrots, Cage => Caged, Tank => Snakes, _ => null };
+            if (coats == null) return null;
+            int spot = (int)MathF.Round(home.Position.X * 2) * 31 + (int)MathF.Round(home.Position.Z * 2) * 17 + (int)MathF.Round(home.Position.Y) * 7;
+            return coats[(spot % coats.Length + coats.Length) % coats.Length];
+        }
+    }
+}

@@ -56,7 +56,7 @@ namespace WhileYouWereOut.Rules
         DogRound _round;
         DogLegs _dogLegs;
         bool _dogOut, _everBit;
-        float _mindAt, _dogSure, _dogNoise, _dogLooksAt, _biteAgain, _knewAt, _stuckSince = -1, _noNapsUntil = -1, _smellsAt;
+        float _mindAt, _dogSure, _dogNoise, _dogLooksAt, _biteAgain, _knewAt, _stuckSince = -1, _noNapsUntil = -1, _smellsAt, _likesYouUntil = -1;
         bool _dogSees, _dogHears;
 
         static readonly EntityState NoTreat = new EntityState { Position = new Vector3(0, -100, 0), State = (int)RobberFlags.Absent };
@@ -163,7 +163,7 @@ namespace WhileYouWereOut.Rules
                 }
             }
 
-            if (!calm && DogIsOurs && DogThinks is DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look)
+            if (!calm && DogIsOurs && Time >= _likesYouUntil && DogThinks is DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look)
             {
                 _dogSure = _dogSees ? _dogSure + dt * (Flat(me - dog.Position).Length() < 3 ? 3 : 1.3f) : Math.Max(0, _dogSure - dt * 0.5f);
                 if (_dogSure > 0.5f && DogMap.IsOnProperty(me))
@@ -276,9 +276,11 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case DogMind.Pet:
-                    DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    DogLegs.Face(ref dog, HouseLayout.YawOf(DogGoal - dog.Position), dt); // whoever's petting it, who might not be whoever it hears
                     Show(ref dog, DogMode.Sitting);
-                    if (Thought > 3.5f) Think(DogMind.Return);
+                    if (Thought < 3.5f) break;
+                    (_dogSure, _likesYouUntil) = (0, Time + LikesYouFor);
+                    Think(DogMind.Return);
                     break;
             }
         }
@@ -369,12 +371,21 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool CanPet => Living && HasDog && IsDogHere && (States[DogId].Position - States[Me.Id].Position).Length() < 2.2f;
+        /// <summary>Any dog can be petted, whoever's it is, unless it's busy with your leg. (0.8.9)</summary>
+        public bool CanPet => !Over && !IsDown && HasDog && IsDogHere && !DogIsAngry && DogThinks != DogMind.Steak && (States[DogId].Position - States[Me.Id].Position).Length() < 2.2f;
 
+        const float LikesYouFor = 1.5f; // before it wonders what you're doing here
+
+        /// <summary>It sits and enjoys it, and doesn't mind who you are until you stop. One that's asleep or eating carries on.</summary>
         public bool TryPet()
         {
             if (!CanPet) return false;
-            Think(DogMind.Pet);
+            if (DogIs is not (DogMode.Asleep or DogMode.Drugged) && DogThinks is not (DogMind.Eat or DogMind.Drugged))
+            {
+                DogGoal = States[Me.Id].Position;
+                Think(DogMind.Pet);
+            }
+            if (!Proving) Did?.Invoke("pet");
             return true;
         }
 

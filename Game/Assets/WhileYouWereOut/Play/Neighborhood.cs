@@ -197,6 +197,7 @@ namespace WhileYouWereOut.Play
                 street.Rebuild(lot);
             }
             street._gently = false;
+            street.GrowWild();
             return street;
         }
 
@@ -578,8 +579,8 @@ namespace WhileYouWereOut.Play
             return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.along) < 2.3f && Mathf.Abs(left - c.left) < 1);
         }
 
-        /// <summary>A patrol car or somebody else's van, which can drive into you as well as you into them. (Issues 15 and 22)</summary>
-        public bool HitsMoving(Vector3 p) => Life && Life.CarIsAt(p) || Passersby && Passersby.VanIsAt(p);
+        /// <summary>A patrol car, which can drive into you as well as you into it. (Issue 22)</summary>
+        public bool HitsMoving(Vector3 p) => Life && Life.CarIsAt(p);
 
         /// <summary>True on the road, or this much over the curb, and not past either end.</summary>
         public bool IsRoad(Vector3 p, float over)

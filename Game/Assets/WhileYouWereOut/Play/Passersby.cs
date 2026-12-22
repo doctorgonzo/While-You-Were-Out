@@ -38,6 +38,13 @@ namespace WhileYouWereOut.Play
         }
 
         readonly Dictionary<int, Person> _people = new Dictionary<int, Person>();
+
+        /// <summary>Adds where everybody who's on foot is standing.</summary>
+        public void AddFeet(List<Vector3> to)
+        {
+            foreach (var person in _people.Values)
+                if (person.Body && person.Body.gameObject.activeInHierarchy) to.Add(person.Feet);
+        }
         Neighborhood _street;
         OnlineHouse _home;
         float _wait;
@@ -392,14 +399,25 @@ namespace WhileYouWereOut.Play
             person.Drone.transform.SetLocalPositionAndRotation(a.drone ? Vector3.Lerp(from, to, t) : to, Quaternion.Euler(0, Mathf.LerpAngle(a.droneYaw, b.droneYaw, t), 0));
         }
 
-        /// <summary>Somewhere somebody else's van is, parked or not, for yours to run into. (Issue 15)</summary>
-        public bool VanIsAt(Vector3 p)
+        /// <summary>Where the van's drawn outside the house you're robbing, or null when you aren't. It isn't always where the server's put yours.</summary>
+        public StreetPlayer.Pose? JobVan { get; set; }
+
+        /// <summary>Everybody else's vans, parked or not, on the map. (Issue 15)</summary>
+        public IEnumerable<(System.Numerics.Vector2 at, float yaw)> Vans()
         {
             foreach (var person in _people.Values)
+                if (person.Van && person.Heard.Count > 0) yield return (OnMap(person.Van.localPosition), person.Van.localEulerAngles.y);
+        }
+
+        static System.Numerics.Vector2 OnMap(Vector3 p) => new System.Numerics.Vector2(p.x, p.z);
+
+        /// <summary>Whether going there puts your van into somebody else's. If they've driven into you, you can still back out of it.</summary>
+        public bool RunsInto(Vector3 at, float yaw, Vector3 was, float wasYaw)
+        {
+            foreach (var van in Vans())
             {
-                if (!person.Van || !person.Van.gameObject.activeInHierarchy) continue;
-                var near = person.Van.InverseTransformPoint(p);
-                if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.2f) return true;
+                if (!Parking.Overlap(OnMap(at), yaw, van.at, van.yaw)) continue;
+                if (!Parking.Overlap(OnMap(was), wasYaw, van.at, van.yaw) || System.Numerics.Vector2.Distance(OnMap(at), van.at) <= System.Numerics.Vector2.Distance(OnMap(was), van.at)) return true;
             }
             return false;
         }
@@ -411,7 +429,8 @@ namespace WhileYouWereOut.Play
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
             // The leader's own is only there to see if they drive off in it. Otherwise it would be parked out there twice.
-            bool twice = OnJob && Leash == 0 && person == LeadersPerson;
+            // Nor is anybody else's in the way of the one outside the job, which is always in the same spot.
+            bool twice = OnJob && (Leash == 0 && person == LeadersPerson || JobVan is { } mine && Parking.Overlap(OnMap(mine.At), mine.Yaw, OnMap(at), person.Van.localEulerAngles.y));
             if (person.Van.gameObject.activeSelf == twice) person.Van.gameObject.SetActive(!twice);
             if (twice) return;
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
@@ -468,7 +487,7 @@ namespace WhileYouWereOut.Play
             bool flashing = ((RobberFlags)b.flags & (RobberFlags.Filming | RobberFlags.Swinging)) == (RobberFlags.Filming | RobberFlags.Swinging);
             if (flashing && !person.Flashing) person.Body.Flash();
             person.Flashing = flashing;
-            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | (RobberFlags)Toolbelt.WornMask);
+            var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | RobberFlags.Down | (RobberFlags)Toolbelt.WornMask);
             person.Body.Doing = b.drone ? "fly_drone" : null;
             person.Body.Show(new EntityState
             {

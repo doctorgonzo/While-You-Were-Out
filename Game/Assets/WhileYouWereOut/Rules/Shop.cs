@@ -44,6 +44,8 @@ namespace WhileYouWereOut.Rules
         {
             [Catalog.Vault] = 500, [Dogs.Bed] = 1000, [Dogs.House] = 1000, [Dogs.Sign] = 25, // the dog comes with the bed or the doghouse
             [Catalog.OfficeSafe] = 400,
+            [Pets.CatBed] = 150, [Pets.CatTree] = 250, [Pets.Stand] = 400, [Pets.Cage] = 300, [Pets.Tank] = 350, [Pets.Feeder] = 40, // whoever lives there comes with it
+            ["scratching_post"] = 25, ["litter_box"] = 15, ["pet_bowl"] = 10, ["beware_snake_sign"] = 25,
             ["cutout_owner"] = 60, ["cutout_cop"] = 60, ["cutout_big_guy"] = 60, ["cutout_dog"] = 50, // Issue 38
             ["cardboard_tv"] = 40, ["cardboard_vcr"] = 25, ["cardboard_stereo"] = 35, ["cardboard_painting"] = 40, [Catalog.FakeSafe] = 300, [Catalog.FakeSafeMousetrap] = 300, ["checkout_counter"] = 250, ["store_counter"] = 250, ["fastfood_counter"] = 350, ["grocery_shelf_double"] = 150, ["grocery_shelf_wall"] = 90, ["grocery_endcap_sale"] = 60,
             ["produce_bin"] = 80, ["freezer_chest"] = 250, ["cooler_wall"] = 400, ["cigarette_rack"] = 120, ["snack_rack"] = 60, ["coffee_station"] = 120,

@@ -6,6 +6,9 @@ namespace WhileYouWereOut.Rules
         public const float Length = 28; // of road. It ends where the first house's plot begins
         public const int Doors = 8;
 
+        /// <summary>The forecourt, where vans can go: this far either side of the middle of the lot, and from the road back to the doors.</summary>
+        public const float PavedHalf = 12, PavedBack = Road.Edge + 10.6f;
+
         /// <summary>Which door is yours, from 1. Not in the order of the houses, so a door doesn't say whose it is.</summary>
         public static int DoorOf(int lot) => (lot * 5 + 3) % Doors + 1;
 

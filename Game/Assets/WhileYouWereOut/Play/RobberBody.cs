@@ -59,6 +59,25 @@ namespace WhileYouWereOut.Play
 
         public string Skin { get; private set; }
 
+        /// <summary>Whoever got them up off the floor was a crewmate, as far as anybody can tell.</summary>
+        public bool Helped { get; set; }
+
+        /// <summary>Somebody in their crew is on the floor in front of them.</summary>
+        public bool Helping { get; set; }
+
+        const float FlatAt = 1.6f; // this far into falling over they're on their back. After that they'd get up by themselves
+        const float RisesFor = 1;
+        float _downFor, _risingFor;
+        string _rising;
+
+        /// <summary>Keeps count of how long they've been on the floor, or getting up off it.</summary>
+        void MindTheFloor(bool down, bool gone, float time)
+        {
+            if (down) (_downFor, _risingFor) = (StrungUp ? FlatAt : _downFor + time, 0);
+            else if (_downFor > 0) (_downFor, _risingFor, _rising) = (0, gone ? 0 : time, Helped ? "helped_up" : "get_up");
+            else if (_risingFor > 0 && (_risingFor += time) > RisesFor) _risingFor = 0;
+        }
+
         /// <summary>With nothing in hand, and no crowbar anywhere on them.</summary>
         public bool EmptyHanded { get; set; }
 
@@ -73,7 +92,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The police carry a flashlight, and don't wear one.</summary>
         bool _police;
         GameObject _torch;
-        Transform _leftHand, _rightHand;
+        Transform _leftHand, _rightHand, _toolSpot;
         GameObject _controller, _beltModel, _strapModel, _leftHeld;
         string _leftHeldId;
 
@@ -103,7 +122,8 @@ namespace WhileYouWereOut.Play
                 body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 Skins.Dress(body, skin);
                 foreach (var part in body.GetComponentsInChildren<SkinnedMeshRenderer>()) part.updateWhenOffscreen = true;
-                var tool = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
+                var tool = _toolSpot = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
+                FindBones(body);
                 if (tool)
                 {
                     _crowbar = AddTool("crowbar", tool);
@@ -265,7 +285,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name == "sit_drive" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -475,10 +495,10 @@ namespace WhileYouWereOut.Play
             light.shadows = LightShadows.Soft;
         }
 
-        /// <summary>Puts them behind the wheel of whatever they've been made a part of, for good. False if the model can't sit.</summary>
-        public bool Sit()
+        /// <summary>Sits them down in whatever they've been made a part of, for good: sit_drive, sit_ride or sit_back. False if the model can't sit.</summary>
+        public bool Sit(string how)
         {
-            if (!_poses.TryGetValue("sit_drive", out var pose)) return false;
+            if (!_poses.TryGetValue(how, out var pose) && !_poses.TryGetValue("sit_drive", out pose)) return false;
             _pose = pose;
             _sitting = true;
             _light.enabled = false;
@@ -490,7 +510,16 @@ namespace WhileYouWereOut.Play
         string PoseFor(RobberFlags flags, float speed, float height)
         {
             string pose = UsualPose(flags, speed, height);
-            if (pose == "shocked" && (flags & RobberFlags.Dead) == 0) return Had("knocked_down", pose);
+            if (pose == "shocked" && (flags & RobberFlags.Dead) == 0)
+            {
+                pose = Had("knocked_down", pose);
+                return _downFor < FlatAt ? pose : Had("down_loop", pose);
+            }
+            if (pose == "idle" || pose == "crouch_idle")
+            {
+                if (_risingFor > 0) return Had(_rising, pose);
+                if (Helping) return Had("help_up", pose);
+            }
             if (pose != "idle" && pose != "walk" && pose != "crouch_idle") return pose;
             switch (Doing)
             {
@@ -567,7 +596,7 @@ namespace WhileYouWereOut.Play
             _doingFor = Doing == _did ? _doingFor + time : 0;
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
-            bool free = !EmptyHanded && Doing == null && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool free = !EmptyHanded && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             foreach (var tool in _tools)
             {
@@ -578,6 +607,8 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? inHand : Toolbelt.Crowbar);
 
+            MindTheFloor((flags & RobberFlags.Down) != 0 && !_dead, jumped || _dead, time);
+            if (_downFor > 0) _emote = null;
             string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))
             {
@@ -598,68 +629,102 @@ namespace WhileYouWereOut.Play
                 pose.Weight = atOnce ? pose == _pose ? 1 : 0 : Mathf.MoveTowards(pose.Weight, pose == _pose ? 1 : 0, time / FadeTime);
         }
 
-        // Emotes. Until they're animated (art brief 23), the arms are moved to about the right place after whatever pose they're in.
+        // Emotes are laid over whatever else they're doing, from the waist up, so their legs carry on.
         string _emote;
         float _emoteFor;
+        Transform[] _bones = System.Array.Empty<Transform>();
+        bool[] _upper;
+        (Vector3 at, Quaternion turn)[] _before;
+        readonly Dictionary<string, GameObject> _fingers = new Dictionary<string, GameObject>();
 
         /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
-        public void Emote(string what) => (_emote, _emoteFor, _clapped) = (what, 0, 0);
+        public void Emote(string what) => (_emote, _emoteFor, _clapped) = (_poses.ContainsKey(what) ? what : null, 0, 0);
 
         /// <summary>A slow clap is this many, with the hands meeting this many seconds in.</summary>
         public const int Claps = 4;
-        const float ClapEvery = 0.75f;
-        public static float ClapAt(int which) => (which + 0.5f) * ClapEvery;
+        public static float ClapAt(int which) => 0.3f + which * 0.75f;
         int _clapped;
 
-        static float EmoteLength(string what) => what switch { null => 0, "emote_countdown" or "emote_slow_clap" => 3, "emote_cheer" => 1.5f, _ => 1.4f };
-
-        void MoveArms()
+        void FindBones(GameObject body)
         {
-            if (_emote == null && _hung <= 0) return;
-            _emoteFor += Time.deltaTime;
-            float t = _emoteFor, length = EmoteLength(_emote);
-            if (_dead || !_leftHand || !_rightHand || t > length && _hung <= 0)
+            var bones = new HashSet<Transform>(body.GetComponentsInChildren<SkinnedMeshRenderer>().SelectMany(r => r.bones).Where(b => b));
+            if (_toolSpot) bones.Add(_toolSpot);
+            var spine = bones.FirstOrDefault(b => b.name == "Spine");
+            _bones = bones.ToArray();
+            _upper = _bones.Select(b => spine && b.IsChildOf(spine)).ToArray();
+            _before = new (Vector3, Quaternion)[_bones.Length];
+        }
+
+        /// <summary>The hands are blocks, so a finger that matters is put on for as long as it's up.</summary>
+        static string FingersIn(string emote, float t, float length) => emote switch
+        {
+            "emote_thumbs_up" when t > 0.15f && t < length - 0.15f => "hand_thumb",
+            "emote_point" or "emote_shh" when t > 0.15f && t < length - 0.15f => "hand_fingers_1",
+            "emote_countdown" => t < 0.2f || t >= 2.5f ? null : t < 1 ? "hand_fingers_3" : t < 2 ? "hand_fingers_2" : "hand_fingers_1",
+            _ => null,
+        };
+
+        void ShowFingers(string which)
+        {
+            if (which != null && _toolSpot && !_fingers.ContainsKey(which) && ModelSet.Current.Find(which)) Skins.Dress(_fingers[which] = AddTool(which, _toolSpot), Skin);
+            foreach (var each in _fingers)
+                if (each.Value.activeSelf != (each.Key == which)) each.Value.SetActive(each.Key == which);
+        }
+
+        /// <summary>After the rest of the pose has been worked out.</summary>
+        void PlayEmote()
+        {
+            if (_emote == null) return;
+            var pose = _poses[_emote];
+            float t = _emoteFor += Time.deltaTime;
+            if (_dead || _hung > 0 || t > pose.Length)
             {
                 _emote = null;
+                ShowFingers(null);
                 return;
             }
-            if (_hung > 0) _emote = null; // no hands free for it
             if (_emote == "emote_slow_clap" && _clapped < Claps && t >= ClapAt(_clapped))
             {
                 _clapped++;
-                Sounds.Play("clap", _rightHand.position);
+                if (_rightHand) Sounds.Play("clap", _rightHand.position);
             }
-            float much = _hung > 0 ? _hung : Mathf.SmoothStep(0, 1, Mathf.Min(t, length - t) / 0.22f);
-            // From each shoulder: out to that side, up, and ahead, in meters.
-            Vector3? right = null, left = null;
-            if (_hung > 0) // past their head, toward the floor
-                (right, left) = (new Vector3(0.14f, 0.6f, 0.08f + Mathf.Sin(Time.time * 3.1f) * 0.1f), new Vector3(0.14f, 0.6f, 0.08f - Mathf.Sin(Time.time * 3.1f) * 0.1f));
-            switch (_emote)
+            ShowFingers(FingersIn(_emote, t, pose.Length));
+            for (int i = 0; i < _bones.Length; i++) _before[i] = (_bones[i].localPosition, _bones[i].localRotation);
+            int input = 0;
+            foreach (var each in _poses.Values) _mixer.SetInputWeight(input++, each == pose ? 1 : 0);
+            pose.Clip.SetTime(t);
+            _graph.Evaluate();
+            float much = Mathf.SmoothStep(0, 1, Mathf.Min(t, pose.Length - t) / FadeTime);
+            bool all = _emote == TalkWheel.Cheer && _pose == _poses["idle"]; // a hop, if they aren't going anywhere
+            for (int i = 0; i < _bones.Length; i++)
             {
-                case "emote_wave": right = new Vector3(0.18f + Mathf.Sin(t * 13) * 0.16f, 0.5f, 0.08f); break;
-                case "emote_thumbs_up": right = new Vector3(0.02f, 0, 0.42f); break;
-                case "emote_point": right = new Vector3(-0.05f, 0.04f, 0.7f); break;
-                case "emote_shrug": right = left = new Vector3(0.26f, -0.14f + Mathf.Sin(t * 5) * 0.04f, 0.24f); break;
-                case "emote_shh": right = new Vector3(-0.17f, 0.07f, 0.22f); break;
-                case "emote_countdown": right = t < 2.6f ? new Vector3(0.1f, 0.32f + Mathf.Abs(Mathf.Sin(t * Mathf.PI)) * 0.12f, 0.24f) : new Vector3(0, 0, 0.7f); break; // a pump a second, then go
-                case "emote_cheer": right = left = new Vector3(0.12f, 0.52f + Mathf.Sin(t * 14) * 0.07f, 0.06f); break;
-                case "emote_slow_clap": right = left = new Vector3(-0.15f + (0.5f + 0.5f * Mathf.Cos(t * Mathf.PI * 2 / ClapEvery)) * 0.2f, -0.08f, 0.36f); break;
+                float k = all || _upper[i] ? much : 0;
+                _bones[i].localPosition = Vector3.Lerp(_before[i].at, _bones[i].localPosition, k);
+                _bones[i].localRotation = Quaternion.Slerp(_before[i].turn, _bones[i].localRotation, k);
             }
-            if (right is { } r) Reach(_rightHand, new Vector3(r.x, r.y, r.z), 1);
-            if (left is { } l) Reach(_leftHand, new Vector3(-l.x, l.y, l.z), -1);
+        }
+
+        /// <summary>Hanging by the ankles, the arms go past their head, toward the floor.</summary>
+        void HangArms()
+        {
+            if (_dead || _hung <= 0 || !_leftHand || !_rightHand) return;
+            // From each shoulder: out to that side, up, and ahead, in meters.
+            float sway = Mathf.Sin(Time.time * 3.1f) * 0.1f;
+            Reach(_rightHand, new Vector3(0.14f, 0.6f, 0.08f + sway), 1);
+            Reach(_leftHand, new Vector3(-0.14f, 0.6f, 0.08f - sway), -1);
 
             void Reach(Transform hand, Vector3 from, int side)
             {
                 Transform fore = hand.parent, upper = fore ? fore.parent : null;
                 if (!upper) return;
-                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, much);
+                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, _hung);
                 float a = Vector3.Distance(shoulder, fore.position), b = Vector3.Distance(fore.position, hand.position);
                 if (a < 0.01f || b < 0.01f) return;
                 var to = target - shoulder;
                 float far = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.005f);
                 var way = to.normalized;
                 // The elbow goes down and a little out.
-                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), much);
+                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), _hung);
                 var bend = Vector3.ProjectOnPlane(down, way).normalized;
                 float along = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
                 var elbow = shoulder + (way * along + bend * Mathf.Sqrt(1 - along * along)) * a;
@@ -711,7 +776,8 @@ namespace WhileYouWereOut.Play
                 _mixer.SetInputWeight(input++, total > 0 ? pose.Weight / total : pose == _pose ? 1 : 0);
             }
             _graph.Evaluate();
-            MoveArms();
+            PlayEmote();
+            HangArms();
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));

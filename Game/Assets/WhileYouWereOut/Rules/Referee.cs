@@ -54,6 +54,16 @@ namespace WhileYouWereOut.Rules
             _toldBurglar.disarmed = disarmed;
         }
 
+        /// <summary>Somewhere outside the house, on its lot, where a job can start: whoever it is walked up to the place.</summary>
+        public static bool CanStartAt(BreakIn job, Vector3 at) => Math.Abs(at.X) < 1000 && Math.Abs(at.Z) < 1000 && !job.OffTheLot(at) && !job.House.IsInside(at);
+
+        /// <summary>Starts them where they were standing on the street, and not at the curb. Before anything's been reported.</summary>
+        public void StartAt(Vector3 at, float yaw)
+        {
+            (Job.States[Job.Me.Id].Position, Job.States[Job.Me.Id].Yaw) = (at, yaw);
+            _airFrom = at.Y;
+        }
+
         // Step 3.2: more than one burglar in the one house. Each has a referee of their own, and they all share the house.
         readonly int _robber;
         readonly float _joinedAt;
@@ -308,6 +318,7 @@ namespace WhileYouWereOut.Rules
                     string treat = words.Length > 4 ? SnackAt(Whole(4)) : Toolbelt.Steak; // chips or a hot dog, after a fourth number
                     return treat != null && Math.Abs(plate.Y - _solids.Support(plate + Vector3.UnitY * 0.3f)) < 0.5f && !_solids.Hides(Job.States[Job.Me.Id].Position + Vector3.UnitY * 1.2f, plate + Vector3.UnitY * 0.3f, true, true) && Job.TryThrowSteak(plate, treat);
                 case "eat": return SnackAt(index) is { } snack && Job.TryEat(snack);
+                case "pet": return Job.TryPet();
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
                 case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));

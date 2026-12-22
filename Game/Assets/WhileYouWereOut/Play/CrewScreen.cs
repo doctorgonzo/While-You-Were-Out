@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var crew = _now.crew;
-            Add(Left + Wide - 110, 640, 110, _sure == 0 ? "Sure?" : "Leave crew", () =>
+            AddStyled(new Rect(Left + Wide - 130, 636, 130, 34), _sure == 0 ? "Sure?" : "Leave crew", "leave", () =>
             {
                 if (_sure != 0) _sure = 0;
                 else Do(Home.LeaveCrew);
@@ -121,7 +121,7 @@ namespace WhileYouWereOut.Play
             for (int i = 1; i < crew.members.Length; i++)
             {
                 int slot = i;
-                Add(Left + Wide - 80, Top + i * Row + 5, 70, _sure == slot ? "Sure?" : "Kick", () =>
+                AddStyled(new Rect(Left + Wide - 90, Top + i * Row + 2, 84, 32), _sure == slot ? "Sure?" : "Kick", "kick", () =>
                 {
                     if (_sure != slot) _sure = slot;
                     else Do(() => Home.KickFromCrew(slot));
@@ -130,7 +130,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < Colors.Length; i++)
             {
                 int color = i;
-                AddColor(new Rect(Left + i * 44, CodeTop + 64, 32, 32), Colors[i], crew.color == i, () => Do(() => Home.ColorCrew(color)));
+                AddColor(new Rect(Left + 44 + i * 44, CodeTop + 64, 32, 32), Colors[i], crew.color == i, () => Do(() => Home.ColorCrew(color)));
             }
         }
 
@@ -157,11 +157,13 @@ namespace WhileYouWereOut.Play
                     }
                     Gui.Fill(new Rect(line.x + 12, line.center.y - 5, 10, 10), who.on ? color : Gui.Palette.Faint);
                     Gui.Text(new Rect(line.x + 34, line.y, 330, line.height), who.name + (who.you ? " (you)" : ""), 18, who.on ? Gui.Ink : Gui.Dim, TextAnchor.MiddleLeft, who.you);
-                    string note = who.leader ? "Leads" : who.on ? "" : "Away";
+                    if (who.leader) Gui.Draw(new Vector2(line.x + 440, line.center.y), 24, "icon_leader", color);
+                    string note = who.leader || who.on ? "" : "Away";
                     Gui.Text(new Rect(line.x + 340, line.y, 120, line.height), note, 15, Gui.Dim, TextAnchor.MiddleRight);
                 }
             else KeyCaps.Line(new Rect(Left, Top, Wide, 28), $"Walk up to somebody and press {KeyCaps.Of(Act.Other)}, or send them your code.", 17, Gui.Dim, TextAnchor.UpperLeft);
             Gui.Text(new Rect(Left, CodeTop, 90, 26), InCrew ? "Code" : "Your code", 17, Gui.Dim, TextAnchor.MiddleLeft);
+            if (InCrew && _now.crew.leading) Gui.Draw(new Vector2(Left + 18, CodeTop + 80), 32, "icon_crew_color", Gui.Dim); // beside the colors
             Gui.Text(new Rect(Left + 96, CodeTop - 4, 260, 34), _now.code, 26, Gui.Accent, TextAnchor.MiddleLeft, true);
             if (Writing && !_naming)
             {

@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class StorageYard : MonoBehaviour
     {
-        public const float HalfWidth = 12, FrontAt = Neighborhood.RoadHalf + HouseView.SidewalkWidth + 11; // how wide the forecourt is, and where the doors are
+        public const float HalfWidth = StorageLot.PavedHalf, FrontAt = Neighborhood.RoadHalf + HouseView.SidewalkWidth + 11; // how wide the forecourt is, and where the doors are
         const float RowWidth = 12, RowDepth = 6.2f, RowHeight = 3.4f, DoorSize = 2.6f, DoorApart = 3, RollTime = 0.7f;
         const float Down = -40, RoomHalfWidth = 2.5f, RoomHalfDepth = 3, RoomHeight = 3;
         const float ShelfWidth = 2, ShelfDepth = 0.5f, RolledUp = 0.08f, HalfOpen = 0.5f;
@@ -159,6 +159,12 @@ namespace WhileYouWereOut.Play
                     Look.Box("Card", board, card, new Vector3(0.15f, 0.19f, 0.004f), paper[i * 2 % 3], collides: false).transform.localRotation = Quaternion.Euler(0, 0, i * 37 % 13 - 6);
                     Box("Pin", board, card + new Vector3(0, 0.075f, 0.006f), Vector3.one * 0.016f, new Color(0.75f, 0.12f, 0.1f), false);
                 }
+            }
+            else
+            {
+                for (int i = 0; i < 9; i++)
+                    if (Put("crew_card", board, new Vector3(-0.44f + i % 5 * 0.22f + i * 13 % 7 * 0.008f, 1.7f - i / 5 * 0.34f + i * 5 % 3 * 0.02f, 0.032f)) is { } card)
+                        card.localRotation = Quaternion.Euler(0, 0, i * 37 % 13 - 6);
             }
             AddLamp(board, new Vector3(0, 2.6f, 1.1f), 4, 5, new Color(1, 0.85f, 0.6f));
         }

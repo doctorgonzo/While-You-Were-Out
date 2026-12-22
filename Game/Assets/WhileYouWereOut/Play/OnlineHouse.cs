@@ -571,9 +571,10 @@ namespace WhileYouWereOut.Play
         public bool RobbedNewcomer { get; private set; }
 
         /// <summary>Starts robbing somebody. What's in their safes isn't known until it's seen.</summary>
-        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company, string scene, float time)> Rob(int lot, bool undercover = false, bool walkIn = false)
+        public async Task<(string id, float hour, HouseLayout house, string tools, bool cased, bool disarmed, string resident, int perSide, string company, string scene, float time, bool placed)> Rob(int lot, bool undercover = false, bool walkIn = false, (Vector3 at, float yaw)? from = null)
         {
-            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob" + (undercover ? "?undercover=true" : walkIn ? "?walkin=true" : "")));
+            var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob?undercover={(undercover ? "true" : "false")}&walkin={(walkIn ? "true" : "false")}" +
+                (from is { } here ? FormattableString.Invariant($"&x={here.at.x:0.###}&z={here.at.z:0.###}&yaw={here.yaw:0.#}") : "")));
             var house = HouseFile.Read(job.house);
             house.VaultCash = 0; // how much there is isn't known till it's taken
             house.VaultShown = job.vaultStacks; // from a server that doesn't say, a full one as before
@@ -582,7 +583,7 @@ namespace WhileYouWereOut.Play
             if (walkIn && house.Business?.IsOpenAt(job.hour) == true) house.WalkIn(); // as the server did
             Claim(house, job.yours);
             RobbedNewcomer = job.insured;
-            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene, job.time);
+            return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene, job.time, job.placed);
         }
 
         /// <summary>Who's just come to the door, as of the last time the server was told you're home. It's a company, or null.</summary>
@@ -785,7 +786,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HomeText { public string company, damage, piles; public bool burglar, inside; public long robbed; public int outside; }
         [Serializable] sealed class ToolsText { public int id; }
         [Serializable] sealed class RepairText { public string key; }
-        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured; public int vaultStacks = HouseLayout.MostStacks; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured, placed; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }

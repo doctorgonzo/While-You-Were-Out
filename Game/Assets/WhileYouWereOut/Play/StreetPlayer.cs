@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using WhileYouWereOut.Rules;
@@ -312,6 +313,13 @@ namespace WhileYouWereOut.Play
 
             var parked = drivingFrom ?? _street.Mine;
             var left = van ?? new Pose { At = parked.ToStreet(parked.House.Van.ToUnity()), Yaw = parked.Yaw + 270 };
+            if (_street.Passersby)
+            {
+                // Somebody else's may be there already. The server says so too, but not until it's heard from you.
+                var (along, across) = Road.From(left.At.x, left.At.z);
+                var clear = Parking.Near(along, across, left.Yaw, _street.Passersby.Vans().ToList());
+                left = new Pose { At = Neighborhood.OnStreet(clear.along, left.At.y, clear.left), Yaw = clear.yaw };
+            }
             _vanYaw = left.Yaw;
             BuildVan(left.At);
             if (drivingFrom != null)
@@ -395,7 +403,7 @@ namespace WhileYouWereOut.Play
                 driver.SetParent(van, false);
                 driver.localPosition = SeatsAt[seat];
                 body.Build(skin);
-                if (!body.Sit())
+                if (!body.Sit(seat == 0 ? "sit_drive" : seat == 1 ? "sit_ride" : "sit_back"))
                 {
                     driver.name = "Can't drive";
                     Destroy(body.gameObject);
@@ -403,6 +411,23 @@ namespace WhileYouWereOut.Play
                 }
             }
             if (driver.gameObject.activeSelf != driving) driver.gameObject.SetActive(driving);
+            if (seat >= 2) FoldOut(van, seat, driving);
+        }
+
+        /// <summary>The seats in the back are folded away until somebody's in them, since that's where the loot goes.</summary>
+        static void FoldOut(Transform van, int seat, bool down)
+        {
+            string name = "Jump seat " + seat;
+            var chair = van.Find(name);
+            if (!chair)
+            {
+                if (!down || !HouseView.Model("van_jump_seat")) return;
+                chair = new GameObject(name).transform;
+                chair.SetParent(van, false);
+                chair.localPosition = SeatsAt[seat] + Vector3.down * 0.05f; // on the cargo floor
+                HouseView.AddModel(HouseView.Model("van_jump_seat"), chair, Vector3.zero, Color.gray);
+            }
+            if (chair.gameObject.activeSelf != down) chair.gameObject.SetActive(down);
         }
 
         void StandAt(Vector3 at)
@@ -430,6 +455,7 @@ namespace WhileYouWereOut.Play
             var flags = RobberFlags.None;
             if (_motor && _motor.Crouched) flags |= RobberFlags.Crouched;
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
+            if (IsDown) flags |= RobberFlags.Down;
             if (_flashlight.enabled) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
@@ -444,11 +470,20 @@ namespace WhileYouWereOut.Play
         /// <summary>It can't be done after all, so carry on.</summary>
         public void NeverMind() => Wants = Wish.None;
 
-        /// <summary>Somebody's home here, and there's a uniform in the van.</summary>
+        /// <summary>Going to knock on this one's front door, in the uniform.</summary>
         public Neighborhood.Lot Knocking;
 
         void Update()
         {
+            if (Wants != Wish.None && !Watching && _motor)
+            {
+                // A hand on the door while it opens. They can still look around.
+                var look = Controls != null ? Controls() : _controls.Read();
+                _yaw = Mathf.Repeat(_yaw + look.Turn.x, 360);
+                _pitch = Mathf.Clamp(_pitch + look.Turn.y, -85, 85);
+                Eyes.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
+                Prompt = OtherPrompt = Looking = LookingDetail = null;
+            }
             if (Wants != Wish.None || Watching) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
@@ -628,8 +663,36 @@ namespace WhileYouWereOut.Play
 
         // On foot
 
+        const float DownFor = 2.5f, BitAgain = 10; // the same as on a job, and then nothing else gets you for a while
+        float _downUntil = -1, _bitAt = -99, _fallen; // how far over they are, from 0 to 1
+
+        /// <summary>Flat on their back. (0.8.9)</summary>
+        public bool IsDown => Time.time < _downUntil;
+
+        /// <summary>On their feet, with their hands free to do something about it, and not bitten just now.</summary>
+        public bool CanBeBitten => _motor && !InVan && !InUnit && !Flying && !_drone && !_motor.Flies && !Call && !Desk && !Board && !CrewUp && !Packing && Wants == Wish.None && !IsDown && Time.time > _bitAt + BitAgain;
+
+        public void KnockDown()
+        {
+            if (!CanBeBitten) return;
+            (_downUntil, _bitAt) = (Time.time + DownFor, Time.time);
+            Sounds.Play("can_hit", Eyes.transform.position);
+            Sounds.Play("body_fall", Feet);
+            Jolt.Shake(0.12f);
+            Jolt.Flash(new Color(0.75f, 0.05f, 0.03f, 0.35f));
+        }
+
         void Walk(RobberInput input, float dt)
         {
+            bool down = IsDown;
+            if (down) (input.Move, input.Aim, input.Climb) = (new MoveInput { Crouch = true }, false, 0);
+            else if (_downUntil > 0)
+            {
+                _downUntil = -1;
+                Sounds.PlayFlat("get_up");
+            }
+            // Over quickly, and back up slowly.
+            _fallen = down ? Mathf.Lerp(_fallen, 1, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_fallen, 0, 1.6f * dt);
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
@@ -651,15 +714,18 @@ namespace WhileYouWereOut.Play
             _motor.Step(input.Move, _yaw, dt, input.Climb);
             var here = _motor.transform.position;
             Nearby = _street.LotAt(here);
-            // Looking is allowed. Going in isn't, even where there's no door in the way. Somebody who was flying about in there
-            // and has stopped is put out on the doorstep.
-            bool ghost = _motor.Flies && Ghost;
+            // Where there's no door in the way, walking in is all it takes. They wait on the step until the rest of the house is known.
+            // Somebody who was flying about in there and has stopped is put out on the doorstep.
+            bool ghost = _motor.Flies && Ghost, walkedIn = false;
             if (!ghost && Nearby != null && (here.y < -0.3f || Nearby.House.IsInside(Nearby.FromStreet(here).ToRules())))
+            {
+                walkedIn = here.y > -0.3f && here.y < 1 && !Nearby.House.IsInside(Nearby.FromStreet(before).ToRules());
                 _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
+            }
             Footsteps(dt);
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Mathf.Lerp(_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight, 0.3f, _fallen), Quaternion.Euler(_pitch, _yaw, 70 * _fallen));
 
-            if (Photograph(input, dt)) return;
+            if (Photograph(input, dt) || down) return;
             bool pressed = input.CrackHeld && !_held; // once for each press
             _held = input.CrackHeld;
             if (InUnit)
@@ -679,13 +745,24 @@ namespace WhileYouWereOut.Play
             }
 
             if (ByCrewVan(here, input)) return;
-            // A crewmate's job is everybody's. The leader picks the house, and whoever walks in is in on it. (Crews)
-            if (Nearby != null && _street.Passersby is { } others && others && others.Mates != null && System.Array.Exists(others.Mates, m => m.job == _street.NumberOf(Nearby) + 1))
+            if (Nearby != null && !_motor.Flies && (walkedIn || IsGuarded(Nearby, here)) && Time.time > _nextWalkIn)
             {
-                Prompt = "Join the job";
-                if (input.Use) (Target, WalkingIn, Wants) = (Nearby, false, Wish.Rob);
-                return;
+                string no = Nearby.IsMine ? null : MayGoIn(Nearby);
+                if (Nearby.IsMine) Wants = Wish.Home;
+                else if (no == null) GoIn(Nearby, IsOpenShop(Nearby), reaching: false);
+                if (Wants != Wish.None)
+                {
+                    _nextWalkIn = Time.time + 20; // if the server says no, they've been told why
+                    return;
+                }
+                if (walkedIn && no != "")
+                {
+                    Looking = no;
+                    return;
+                }
             }
+            // Before the van, which could be right by the door.
+            if (AimedOutside() is { } touching && OfferDoor(touching, input, them == 0 && pressed)) return;
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
@@ -755,18 +832,81 @@ namespace WhileYouWereOut.Play
                 Prompt = hasDoor ? "Go in" : "Build your shop";
                 if (input.Use) Wants = Wish.Shop;
             }
-            else if (Nearby.House.Business is { } shop && hasDoor && atDoor && !Nearby.IsMine && Nearby.CanRob)
+            else if (Nearby.House.Business is { } shop && hasDoor && atDoor && !shop.IsOpenAt(Hour))
+                (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
+        }
+
+        // Up to somebody's door, and in. There's nothing to press but the door: the job starts where you're standing.
+
+        float _nextWalkIn;
+
+        /// <summary>They went to use something, and it's still to be done once the job's started.</summary>
+        public bool Reaching { get; private set; }
+
+        public bool LightOn => _flashlight.enabled;
+
+        /// <summary>Where you're standing and looking, on the street.</summary>
+        public Pose Standing => new Pose { At = Feet, Yaw = _yaw, Pitch = _pitch };
+
+        bool IsOpenShop(Neighborhood.Lot lot) => lot.House.Business?.IsOpenAt(Hour) == true;
+
+        void GoIn(Neighborhood.Lot lot, bool walkingIn, bool reaching, bool knocking = false) =>
+            (Target, WalkingIn, Reaching, Knocking, Wants) = (lot, walkingIn, reaching, knocking ? lot : null, Wish.Rob);
+
+        /// <summary>Why they can't go in there, or null. A crew's leader picks the house, and whoever walks in is in on it. (Crews)</summary>
+        string MayGoIn(Neighborhood.Lot lot, bool robbing = false)
+        {
+            var others = _street.Passersby;
+            if (others && others.Mates != null && System.Array.Exists(others.Mates, m => m.job == _street.NumberOf(lot) + 1)) return null;
+            if (lot.IsMine || lot.IsMyShop || !lot.CanRob) return "";
+            if (IsOpenShop(lot) && !robbing) return null; // anybody can go shopping
+            if (others && others.Leader is { } leader) return $"{leader.name} picks the house";
+            return Parking.IsOutside(_street.NumberOf(lot), new System.Numerics.Vector2(_van.position.x, _van.position.z)) ? null : "Park the van outside first";
+        }
+
+        /// <summary>What they're looking at on the outside of the nearest house, if it's in reach.</summary>
+        Usable AimedOutside()
+        {
+            if (Nearby == null || !Nearby.View || !Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, RobberPlayer.UseDistance, Layers.UseMask, QueryTriggerInteraction.Collide)) return null;
+            var usable = hit.collider.GetComponentInParent<Usable>();
+            return usable && usable.Entity > 0 && usable.Entity < Nearby.Job.States.Length && usable.GetComponentInParent<HouseView>() == Nearby.View ? usable : null;
+        }
+
+        /// <summary>True if there's something here to open or break into, and it's said so.</summary>
+        bool OfferDoor(Usable touching, RobberInput input, bool pressed)
+        {
+            var info = Nearby.Job.Entities[touching.Entity];
+            bool door = info.Kind == EntityKind.Door;
+            if (!door && info.Kind is not (EntityKind.Window or EntityKind.Gear or EntityKind.Loot)) return false;
+            bool open = IsOpenShop(Nearby), front = door && Nearby.Job.Doors[info.Index].Kind == EdgeKind.FrontDoor;
+            if (MayGoIn(Nearby, robbing: !front) is { } no)
             {
-                // Anybody can walk into a shop that's open. (Issue 17)
-                if (!shop.IsOpenAt(Hour))
-                {
-                    (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
-                    return;
-                }
-                Prompt = "Go in";
-                if (!input.Use) return;
-                (Target, WalkingIn, Wants) = (Nearby, true, Wish.Rob);
+                if (no == "") return false; // yours, or shut for now
+                Looking = no;
+                return true;
             }
+            if (Nearby.House.Business is { } shop) (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
+            // Going in the front of a shop that's open is only shopping, so robbing it is something else to ask for. (Issue 17)
+            Prompt = door ? "Open" : info.Kind == EntityKind.Window ? "Break in" : "Get to work";
+            if (OtherPrompt == null && front && open && MayGoIn(Nearby, robbing: true) == null) OtherPrompt = "Rob it";
+            else if (OtherPrompt == null && front && Nearby.House.Business == null && Nearby.Neighbor != null && Home?.Purse.HasDisguise == true && Hour >= Rules.BreakIn.CallsFrom && Hour < Rules.BreakIn.CallsUntil) OtherPrompt = "Knock, in uniform";
+            else pressed = false;
+            if (input.Use) GoIn(Nearby, front && open, reaching: true);
+            else if (pressed) GoIn(Nearby, false, reaching: true, knocking: !open);
+            return true;
+        }
+
+        /// <summary>
+        /// A yard with a dog loose in it. Nobody gets to stroll past that before the job's begun, so there it begins as they step in.
+        /// </summary>
+        bool IsGuarded(Neighborhood.Lot lot, Vector3 here)
+        {
+            if (lot.IsMine || here.y > 1) return false;
+            var at = lot.FromStreet(here).ToRules();
+            const float yard = HouseLayout.Yard, far = HouseLayout.LotSize + yard;
+            if (at.X < -yard || at.Z < -yard || at.X > far || at.Z > far) return false;
+            var house = lot.House;
+            return house.DogSeen != null && house.DogSeen.Legs.Any(l => !l.Hidden && !house.IsInside(l.From));
         }
 
         bool _asking;
@@ -1034,12 +1174,6 @@ namespace WhileYouWereOut.Play
                 if (_street.Storage.Contains(_van.position)) CountHaul();
                 return;
             }
-            if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
-            if (Nearby != Knocking) Knocking = null;
-            OtherPrompt = Knocking != null ? "Knock, in uniform" : "Rob " + (Nearby.House.Business?.Name ?? Nearby.Address);
-            bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
-            if (!rob) return;
-            (Target, WalkingIn, Wants) = (Nearby, false, Wish.Rob);
         }
 
         /// <summary>Out of a van, onto the sidewalk.</summary>
@@ -1133,6 +1267,7 @@ namespace WhileYouWereOut.Play
         {
             var turn = Quaternion.Euler(0, yaw, 0);
             var was = Quaternion.Euler(0, _vanYaw, 0);
+            if (_street.Passersby && _street.Passersby.RunsInto(at, yaw, _van.position, _vanYaw)) return false;
             for (int i = 0; i < 6; i++)
             {
                 var spot = new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);

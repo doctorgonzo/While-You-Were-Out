@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Play
         /// <summary>For every breed. The name of each one starts with whose it is.</summary>
         public List<AnimationClip> DogClips = new List<AnimationClip>();
 
+        /// <summary>For every other animal, named the same way. (0.8.9)</summary>
+        public List<AnimationClip> CritterClips = new List<AnimationClip>();
+
         [System.NonSerialized] Dictionary<string, GameObject> _found;
 
         /// <summary>The model with this file name, or null if it hasn't been made yet.</summary>

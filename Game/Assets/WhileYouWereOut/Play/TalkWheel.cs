@@ -120,26 +120,28 @@ namespace WhileYouWereOut.Play
             if (Time.unscaledTime - _saidAt < ShownFor && !_up) Bubble(new Vector2(w / 2, 560), _said, 17, Gui.Ink);
             if (!_up) return;
             var middle = new Vector2(w / 2, 360);
-            var outer = new Vector2(290, 200);
-            Gui.Fill(new Rect(middle.x - 380, middle.y - 240, 760, 480), new Color(0.06f, 0.08f, 0.125f, 0.45f));
+            Gui.Draw(middle, Half * 2, "wheel_ring", Color.white);
+            if (_over >= 0) Gui.Turned(middle, _over % 8 * 45, () => Gui.Draw(middle, Half * 2, _over < 8 ? "wheel_slice_outer" : "wheel_slice_inner", Color.white));
             for (int i = 0; i < 8; i++)
             {
                 float turn = i * 45 * Mathf.Deg2Rad;
                 var way = new Vector2(Mathf.Sin(turn), -Mathf.Cos(turn));
-                Slot(middle + Vector2.Scale(way, outer), new Vector2(136, 42), Lines[i], 18, _over == i);
-                Slot(middle + Vector2.Scale(way, outer * 0.52f), new Vector2(100, 30), Emotes[i], 14, _over == i + 8);
+                Slot(middle + way * Half * (1 + Inner) / 2, 44, Lines[i], 15, _over == i);
+                Slot(middle + way * Half * (Inner + Dead) / 2, 34, Emotes[i], 12, _over == i + 8);
             }
-            var dot = middle + Vector2.Scale(new Vector2(_aim.x, -_aim.y), outer);
+            var dot = middle + new Vector2(_aim.x, -_aim.y) * Half;
             Gui.Fill(new Rect(dot.x - 5, dot.y - 5, 10, 10), Gui.Palette.Bg);
             Gui.Fill(new Rect(dot.x - 4, dot.y - 4, 8, 8), Gui.Palette.Pink);
         }
 
-        static void Slot(Vector2 at, Vector2 size, (string id, string says) what, int letters, bool hot)
+        const float Half = 290; // from the middle of the wheel to its edge, on a screen 720 high
+
+        /// <summary>The picture, with the words under it.</summary>
+        static void Slot(Vector2 at, float side, (string id, string says) what, int letters, bool hot)
         {
-            var area = new Rect(at.x - size.x / 2, at.y - size.y / 2, size.x, size.y);
-            Gui.Shadow(area);
-            Gui.Bevel(area, hot ? Gui.Palette.Pink : Gui.Palette.Panel2);
-            Gui.Plain(area, what.says, letters, hot ? Gui.Palette.Bg : Gui.Ink, TextAnchor.MiddleCenter, true);
+            var ink = hot ? Gui.Palette.Bg : Gui.Ink;
+            Gui.Draw(at + Vector2.down * (letters * 0.6f), side, what.id, ink);
+            Gui.Plain(new Rect(at.x - 80, at.y + side / 2 - letters * 0.6f, 160, letters + 6), what.says, letters, ink, TextAnchor.MiddleCenter, true);
         }
 
         static void Bubble(Vector2 bottom, string says, int size, Color ink)

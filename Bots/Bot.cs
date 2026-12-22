@@ -39,6 +39,7 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     // On the street, in the street's own measure: x along the road, z across it.
     Vector2 _at, _van;
     float _yaw, _vanYaw;
+    int _moves; // the last time the server moved the van
     bool _driving;
     readonly List<Vector2> _trail = [], _vanTrail = [];
     int _trailAt, _vanTrailAt;
@@ -190,6 +191,12 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     {
         await Task.Delay(200, stop);
         var reply = await Need(HttpMethod.Post, "/street/here", Spot(_driving ? "van" : "foot"));
+        if (reply.TryGetProperty("put", out var put) && put.ValueKind == JsonValueKind.Object)
+        {
+            // Somebody's parked there already, so the server's put it somewhere else.
+            _moves = put.GetProperty("moves").GetInt32();
+            (_van, _vanYaw) = (new(put.GetProperty("x").GetSingle(), put.GetProperty("z").GetSingle()), put.GetProperty("yaw").GetSingle());
+        }
         await Consider(reply);
         JsonElement? leader = null;
         if (reply.TryGetProperty("crew", out var crew))
@@ -287,7 +294,7 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     object Spot(string how) => new
     {
         how, time = _clock.Elapsed.TotalSeconds, x = _at.X, y = 0f, z = _at.Y, yaw = _yaw, pitch = 0f, flags = 0,
-        vanX = _van.X, vanZ = _van.Y, vanYaw = _vanYaw,
+        vanX = _van.X, vanZ = _van.Y, vanYaw = _vanYaw, moves = _moves,
     };
 
     // Inside: a little brain. It keeps its own copy of the house as the server tells it, finds its way with the same

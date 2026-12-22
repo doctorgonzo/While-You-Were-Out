@@ -148,6 +148,42 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void OnFootAJobStartsAtTheDoorYouWalkedUpToAndItOpensRightAway()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two, liar) = (server.Join("One"), server.Join("Two"), server.Join("Liar"));
+        int lot = Enumerable.Range(0, 12).First(l => l != one.Lot && l != two.Lot && l != liar.Lot && l > 3 && Business.On(l) == null);
+        var house = StandIns.For(lot);
+        Assert.That(house.TryGetFrontDoor(out var front, out var outward));
+        var at = front.Center + outward * 1.3f;
+        string Where(System.Numerics.Vector3 p) => FormattableString.Invariant($"/street/{lot}/rob?x={p.X}&z={p.Z}&yaw=20");
+        var (parked, _) = Parking.Outside(lot);
+        void Stand(Player p, System.Numerics.Vector3 spot, float vanOff = 0)
+        {
+            var (along, left) = Road.From(Road.OutOfLot(lot, spot.X, spot.Z).X, Road.OutOfLot(lot, spot.X, spot.Z).Y);
+            p.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = along, y = 0, z = left, yaw = 0, pitch = 0, flags = 0, vanX = Road.From(parked.X, parked.Y).along + vanOff, vanZ = Road.From(parked.X, parked.Y).left, vanYaw = Parking.Outside(lot).yaw });
+        }
+
+        Stand(one, at, vanOff: 40);
+        var (status, text) = one.Ask("POST", Where(at));
+        Assert.That((status, text.Contains("need the van")), Is.EqualTo((400, true)), "no van, no robbery: " + text);
+        Stand(liar, at + outward * 30);
+        Assert.That(liar.Need("POST", Where(at)).GetProperty("placed").GetBoolean(), Is.False, "they're nowhere near the door, so it's the curb for them");
+        Stand(one, at);
+        Assert.That(one.Need("POST", Where(front.Center - outward)).GetProperty("placed").GetBoolean(), Is.False, "nobody starts inside");
+        Stand(one, at);
+        var job = one.Need("POST", Where(at));
+        Assert.That(job.GetProperty("placed").GetBoolean());
+        int door = new BreakIn(HouseFile.Read(job.GetProperty("house").GetString())).Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+        var said = new Body(one, "/robbery/" + job.GetProperty("id").GetString(), new(at.X, 0, at.Z)).Send(FormattableString.Invariant($"move 0.1 {at.X} 0 {at.Z} 20 0 0"), $"door {door}");
+        Assert.That(said.Any(l => l.StartsWith("back ")), Is.False, "they're where they said, and it opened: " + string.Join(" | ", said));
+
+        Stand(two, at);
+        Assert.That(two.Need("POST", Where(at)).GetProperty("placed").GetBoolean(), "and so does whoever comes in after them");
+    }
+
+    [Test]
     public void FromTheStreetYouSeeABurglarOutInTheYard()
     {
         // Issue 34, step 4: not instanced from outside either.
@@ -562,6 +598,35 @@ public sealed class ServerTests
         Assert.That(metrics.GetProperty("joinedBy").GetProperty("code").GetInt32(), Is.EqualTo(1));
         Assert.That(metrics.GetProperty("jobs").GetProperty("crew").GetInt32(), Is.EqualTo(1));
         Assert.That(metrics.GetProperty("payPerPersonPerHour").GetProperty("crew").GetDouble(), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void EverythingInStorageCanBeSoldInOneCallExceptWhatBurglarsCanStillSee()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Seller");
+        player.IsAt("foot"); // at the storage lot, where the phone is
+        player.Need("GET", "/money");
+        (int status, string text) SellAll() => player.Ask("POST", "/money", new { what = "sellall", amount = 1 });
+        void Store(string what) => server.Sql("UPDATE money SET storage = $0, debt = 0 WHERE account = $1", what, player.Id);
+        Store("");
+        Assert.That(SellAll().text, Does.Contain("nothing in storage"));
+
+        Store("jewelry_box 3,tv_crt 2");
+        var before = player.Need("GET", "/money");
+        Assert.That(before.GetProperty("storage").GetString(), Does.Contain("jewelry_box").And.Contain("tv_crt"));
+        int had = before.GetProperty("vault").GetInt32();
+        var after = player.Need("POST", "/money", new { what = "sellall", amount = 1 });
+        Assert.That(after.GetProperty("storage").GetString(), Is.Empty);
+        Assert.That(after.GetProperty("vault").GetInt32(), Is.EqualTo(had + 2 * Shop.WorthOf("tv_crt") + 3 * Shop.WorthOf("jewelry_box")));
+
+        // Their proved house still has a jewelry box in it that they've since put away.
+        var bare = HouseFile.Read(House);
+        bare.Loot.RemoveAll(l => l.Id == "jewelry_box");
+        server.Sql("UPDATE houses SET house = $0, live = $1 WHERE account = $2", HouseFile.Write(bare), House, player.Id);
+        Store("jewelry_box 3");
+        Assert.That(player.Need("POST", "/money", new { what = "sellall", amount = 1 }).GetProperty("storage").GetString(), Does.Contain("jewelry_box").And.Contain("1"));
+        Assert.That(SellAll().text, Does.Contain("Prove the new one"));
     }
 
     [Test]

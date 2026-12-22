@@ -58,7 +58,19 @@ namespace WhileYouWereOut.Play
         static float HowLoud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
         {
             "step_wood" or "step_grass" or "step_path" or "step_wet" => 0.5f,
+            "grass_step_short" or "grass_step_long" => 0.45f,
             "step_stairs" => 0.45f,
+            // Animals. The loud ones are recorded a good deal louder than the quiet ones. (0.8.9)
+            "groundhog_whistle" or "parrot_wolf_whistle" => 0.12f,
+            "parrot_squawk" => 0.22f,
+            "crow_caw" or "pigeon_coo" or "parakeet_chirp" or "rat_squeak" => 0.16f,
+            "raccoon_chitter" or "squirrel_chatter" or "skunk_stomp" or "skunk_spray" or "toad_croak" or "opossum_hiss" => 0.4f,
+            "chicken_cluck" or "chicken_panic" or "bird_startle" or "wings_small" or "wings_big" or "grass_rustle" or "rabbit_thump" => 0.4f,
+            "cat_meow" => 0.3f,
+            "cat_purr" or "snake_slither" => 0.35f,
+            "snake_rattle" or "snake_rattle_start" or "snake_strike" => 0.9f,
+            _ when name.StartsWith("songbird_") => 0.14f,
+            _ when name.StartsWith("parrot_talk_") => 0.4f,
             "step_carry" => 0.4f,
             "day_outside" => 0.22f,
             "music_start" => 0.4f,
@@ -135,9 +147,9 @@ namespace WhileYouWereOut.Play
             "wheel_tick" => 0.16f,
             "ping" => 0.4f,
             "card_pin" or "card_unpin" or "map_open" or "map_close" or "flag_flap_loop" => 0.45f,
-            "cheer_a" => 0.5f, // as if it slipped out
-            "cheer_b" => 0.36f,
-            _ when name.StartsWith("chat_") => name.EndsWith("_b") || name.Contains("_b_") ? 0.5f : 0.7f, // the higher voice is recorded louder
+            "cheer_a" => 0.4f, // as if it slipped out
+            "cheer_b" or "cheer_c" => 0.36f,
+            _ when name.StartsWith("chat_") => name.StartsWith("chat_shh") || name.EndsWith("_a") || name.Contains("_a_") ? 0.7f : 0.5f, // the other two are recorded louder
             "clap" or "help_up" or "get_up" or "take_the_wheel" or "repair_done" => 0.6f,
             _ => 0.7f,
         };

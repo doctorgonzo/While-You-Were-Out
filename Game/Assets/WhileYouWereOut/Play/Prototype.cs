@@ -371,6 +371,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null, bool ready = false)
         {
+            var (cameFrom, lit) = (_goingHome ? Walker.Standing : (StreetPlayer.Pose?)null, Walker.LightOn);
             _goingHome = false;
             var van = Walker.Parked;
             _parked = van;
@@ -427,9 +428,15 @@ namespace WhileYouWereOut.Play
             else if (_house.TryGetFrontDoor(out var door, out var outward))
             {
                 var at = door.Center + outward * 1.2f;
-                Player.PutBack(at.ToUnity());
-                Player.Face(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg);
-                BreakIn.States[BreakIn.Me.Id].Position = at;
+                // From wherever by the door they were standing, looking the way they were.
+                if (cameFrom is { } stood && mine.FromStreet(stood.At) is var here && Vector3.ProjectOnPlane(here - door.Center.ToUnity(), Vector3.up).magnitude < 2.4f && !_house.IsInside(here.ToRules()))
+                    Player.CarryOn(here, stood.Yaw - mine.Yaw, stood.Pitch, lit, false);
+                else
+                {
+                    Player.PutBack(at.ToUnity());
+                    Player.Face(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg);
+                    BreakIn.States[BreakIn.Me.Id].Position = at;
+                }
                 int index = Enumerable.Range(0, BreakIn.Doors.Count).First(i => BreakIn.Doors[i].Kind == EdgeKind.FrontDoor && BreakIn.Doors[i].Center == door.Center);
                 _letIn = !BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index);
                 if (_letIn) Sounds.Play("door_open", door.Center.ToUnity());
@@ -706,7 +713,7 @@ namespace WhileYouWereOut.Play
             if (!_house.TryGetFrontDoor(out var door, out _)) return false;
             MindTheDoor(door, running, false);
             if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
-            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_hasBeenIn ? 0.9f : 2.2f)) return false;
+            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_hasBeenIn ? 0.9f : 3.5f)) return false;
             MindTheDoor(door, running, true);
             if (!running || _visit != null) Sounds.Play("door_close", door.Center.ToUnity());
             EndLiving();
@@ -1038,6 +1045,9 @@ namespace WhileYouWereOut.Play
             }
             _outside = lot.House;
             string id = _resident = null;
+            // On foot, it starts right where they're standing.
+            var stand = walker.Standing;
+            StreetPlayer.Pose? from = new StreetPlayer.Pose { At = lot.FromStreet(stand.At), Yaw = Mathf.Repeat(stand.Yaw - lot.Yaw, 360) };
             int bought = _home == null ? lot.Casing.Seconds(lot.Filmed) : 0;
             _cased = bought > 0;
             if (_home != null)
@@ -1045,9 +1055,10 @@ namespace WhileYouWereOut.Play
                 _askingToRob = true;
                 try
                 {
-                    var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot, walker.WalkingIn);
+                    var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot, walker.WalkingIn, (from.Value.At, from.Value.Yaw));
                     if (!this || !walker || Walker != walker) return;
                     id = job.id;
+                    if (!job.placed) from = null; // an older server, which starts everybody at the curb
                     if (!await Street.Swap(lot, job.house) || !this || !walker || Walker != walker) return;
                     lot.Job.StartHour = job.hour;
                     Toolbelt.Read(job.tools, lot.Job.Tools);
@@ -1063,8 +1074,6 @@ namespace WhileYouWereOut.Play
                 {
                     if (!this || !walker || Walker != walker) return;
                     Notify(Explain(e), Tone.Bad);
-                    // It stays up as long as they're parked there, so they can think about it.
-                    walker.Knocking = e is Online.Refused && e.Message == Undercover.SomeonesHome && _home.Purse.HasDisguise ? lot : null;
                     walker.NeverMind();
                     return;
                 }
@@ -1084,7 +1093,7 @@ namespace WhileYouWereOut.Play
                 }
             }
             if (id == null) lot.Job.PoliceTake = Police.Response(Street.NumberOf(lot), Random.value) + bought;
-            BeginRobbery(lot, id);
+            BeginRobbery(lot, id, from);
         }
 
         /// <summary>Says what's happened to your money, under anything else there is to say.</summary>
@@ -1212,7 +1221,7 @@ namespace WhileYouWereOut.Play
             (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
             lot.House.WalkIn();
             Street.Rebuild(lot, shopping: true);
-            BeginRobbery(lot, null);
+            BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(Walker.Feet) });
             (_parked, _help) = (van, 0);
             _lastAt = Player.transform.position;
         }
@@ -1249,7 +1258,7 @@ namespace WhileYouWereOut.Play
             if (!_house.TryGetFrontDoor(out var door, out _)) return false;
             MindTheDoor(door, running, false);
             if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
-            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_shopIn ? 0.9f : 2.2f)) return false;
+            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_shopIn ? 0.9f : 3.5f)) return false;
             MindTheDoor(door, running, true);
             Sounds.Play("door_close", door.Center.ToUnity());
             EndShopping();
@@ -1272,8 +1281,10 @@ namespace WhileYouWereOut.Play
             GoWalking(null, here);
         }
 
-        void BeginRobbery(Neighborhood.Lot lot, string id)
+        void BeginRobbery(Neighborhood.Lot lot, string id, StreetPlayer.Pose? from = null)
         {
+            // They could look around while it was getting ready, so which way they're facing is as of now.
+            var (looking, light, reaching) = (Walker.Standing, Walker.LightOn, Walker.Reaching);
             Destroy(Walker.gameObject);
             Walker = null;
             if (!_shopping) Street.Mark(lot, null); // what happened last time is the house they're getting now
@@ -1291,9 +1302,10 @@ namespace WhileYouWereOut.Play
             if (!_shopping)
             {
                 View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
-                Sounds.PlayFlat("van_door");
+                if (from == null) Sounds.PlayFlat("van_door");
             }
             BeginPlaying(id);
+            if (from is { } here) Player.CarryOn(new Vector3(here.At.x, Mathf.Max(0, here.At.y), here.At.z), looking.Yaw - lot.Yaw, looking.Pitch, light, reaching);
         }
 
         /// <summary>Where on the lot they were when they walked off it, in the lot's own terms.</summary>
@@ -1355,6 +1367,8 @@ namespace WhileYouWereOut.Play
             CountMoney();
         }
 
+        readonly List<Vector3> _standing = new List<Vector3>(); // in the grass
+
         void SetSky()
         {
             float hour = Hour;
@@ -1366,6 +1380,13 @@ namespace WhileYouWereOut.Play
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Life.Run(TownTime, _robbing != null ? BreakIn : null, dark, Time.deltaTime);
+            _standing.Clear();
+            if (Walker && !Walker.InVan) _standing.Add(Walker.Feet);
+            else if (Player) _standing.Add(Player.transform.position);
+            if (Passersby) Passersby.AddFeet(_standing);
+            Street.Meadow.Run(eyes, _standing);
+            Street.Wildlife.Run(eyes, Walker, hour, rain, Time.deltaTime);
+            HousePet.LookFrom(eyes.transform.position, _robbing != null && !BreakIn.Living, dark);
             Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);
             Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
@@ -1612,7 +1633,11 @@ namespace WhileYouWereOut.Play
             if (!_waitingEyes) _noticeLeft -= Time.unscaledDeltaTime;
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
-            if (Passersby) Passersby.OnJob = _robbing != null && !_shopping && Player;
+            if (Passersby)
+            {
+                Passersby.OnJob = _robbing != null && !_shopping && Player;
+                Passersby.JobVan = _robbing != null && Player ? new StreetPlayer.Pose { At = _robbing.ToStreet(BreakIn.House.Van.ToUnity()), Yaw = _robbing.Yaw + 270 } : (StreetPlayer.Pose?)null;
+            }
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (Passersby && Passersby.Paid != _paid && (Walker || _atHome)) // on a job it waits until they're out
             {
@@ -1882,7 +1907,7 @@ namespace WhileYouWereOut.Play
             float ease = far > 2.5f ? 1 : 1 - Mathf.Exp(-(BreakIn.Visiting ? 10 : 18) * Time.deltaTime);
             _seenDog = new EntityState { Position = _seenDog.Position + (now.Position - _seenDog.Position) * ease, Yaw = Mathf.LerpAngle(_seenDog.Yaw, now.Yaw, ease), State = now.State };
             var mind = BreakIn.DogThinks;
-            View.ShowDog(_seenDog, Time.deltaTime, mind == BreakIn.DogMind.Greet || mind == BreakIn.DogMind.Pet);
+            View.ShowDog(_seenDog, Time.deltaTime, mind == BreakIn.DogMind.Greet || mind == BreakIn.DogMind.Pet, mind == BreakIn.DogMind.Pet);
             if (mind == _dogThought) return;
             var at = now.Position.ToUnity() + Vector3.up * 0.4f;
             if (mind == BreakIn.DogMind.Check && _dogThought != BreakIn.DogMind.Look) Sounds.Play("dog_growl", at);

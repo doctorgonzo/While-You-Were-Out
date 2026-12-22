@@ -81,6 +81,20 @@ namespace WhileYouWereOut.Editor
             models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).Concat(Clips("clipboard_anims")).ToList();
             models.KidClips = Clips("kid_boy").ToList();
             models.DogClips = new[] { "dog_lab", "dog_terrier", "k9_shepherd" }.SelectMany(Clips).ToList();
+            models.CritterClips = new[]
+            {
+                "cat", "rabbit", "squirrel", "chipmunk", "raccoon", "opossum", "skunk", "groundhog", "rat", "parrot", "parakeet", "songbird", "crow", "pigeon", "chicken", "toad", "turtle", "snake",
+            }.SelectMany(Clips).ToList();
+            // Its material has to be one that's saved, with this on, or a built game leaves out the shader for drawing hundreds at once.
+            MakeMaterial("Grass", m => m.enableInstancing = true, "Prototype/Grass");
+            var grass = AssetDatabase.LoadAssetAtPath<Material>(Root + "Resources/Prototype/Grass.mat");
+            var palette = AssetDatabase.LoadAssetAtPath<Texture2D>(ModelImport.Folder + "palette.png");
+            if (grass && grass.mainTexture != palette)
+            {
+                grass.mainTexture = palette;
+                EditorUtility.SetDirty(grass);
+                AssetDatabase.SaveAssetIfDirty(grass);
+            }
             EditorUtility.SetDirty(models);
             AssetDatabase.SaveAssetIfDirty(models);
 

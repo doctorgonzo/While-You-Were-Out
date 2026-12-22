@@ -42,10 +42,13 @@ namespace WhileYouWereOut.Play
             var pole = new GameObject("Snek flag").transform;
             pole.SetParent(parent, false);
             pole.localPosition = at;
+            // Boxes to bump into, that only show if there's no model.
             var steel = new Color(0.62f, 0.64f, 0.67f);
-            Look.Box("Base", pole, new Vector3(0, 0.15f, 0), new Vector3(0.6f, 0.3f, 0.6f), new Color(0.42f, 0.42f, 0.4f));
-            Look.Box("Pole", pole, new Vector3(0, PoleHeight / 2, 0), new Vector3(PoleThick, PoleHeight, PoleThick), steel);
-            Look.Box("Knob", pole, new Vector3(0, PoleHeight + 0.1f, 0), Vector3.one * 0.26f, new Color(0.8f, 0.62f, 0.2f), collides: false);
+            bool boxes = !HouseView.Model("flagpole");
+            if (!boxes) HouseView.AddModel(HouseView.Model("flagpole"), pole, Vector3.zero, steel);
+            Look.Box("Base", pole, new Vector3(0, 0.15f, 0), new Vector3(0.6f, 0.3f, 0.6f), new Color(0.42f, 0.42f, 0.4f)).GetComponent<Renderer>().enabled = boxes;
+            Look.Box("Pole", pole, new Vector3(0, PoleHeight / 2, 0), new Vector3(PoleThick, PoleHeight, PoleThick), steel).GetComponent<Renderer>().enabled = boxes;
+            if (boxes) Look.Box("Knob", pole, new Vector3(0, PoleHeight + 0.1f, 0), Vector3.one * 0.26f, new Color(0.8f, 0.62f, 0.2f), collides: false);
 
             const int row = Across + 1, side = row * (Up + 1);
             var uv = new Vector2[side * 2];

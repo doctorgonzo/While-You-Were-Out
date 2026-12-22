@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Play
         string _line = "";
         float _began;
         int _scroll, _toolScroll, _pausedOn = -9, _made;
-        bool _busy, _answered, _bad, _rang, _buying;
+        bool _busy, _answered, _bad, _rang, _buying, _sure;
 
         public bool Done { get; private set; }
 
@@ -72,6 +72,35 @@ namespace WhileYouWereOut.Play
                 _made += worth;
                 _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
                 Say(Any(worth >= GoodSale ? Good : Cheap));
+                Sounds.PlayFlat(worth >= GoodSale ? "cash_register" : "coins");
+                _sold();
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. " + Online.Explain(e), true);
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+
+        int Worth => _home.Purse.Storage.Sum(s => Shop.WorthOf(s.Key) * s.Value);
+
+        /// <summary>Everything in storage, once they've said they're sure.</summary>
+        async void SellEverything()
+        {
+            if (_busy) return;
+            _busy = true;
+            int before = Worth;
+            try
+            {
+                await _home.MoveMoney("sellall", null, 1);
+                if (!this) return;
+                int worth = before - Worth; // he leaves whatever's still in the house burglars see
+                _made += worth;
+                _scroll = 0;
+                Say(_home.Purse.Storage.Count > 0 ? "The rest's still in your house. Prove the new one first." : Any(worth >= GoodSale ? Good : Cheap));
                 Sounds.PlayFlat(worth >= GoodSale ? "cash_register" : "coins");
                 _sold();
             }
@@ -167,10 +196,13 @@ namespace WhileYouWereOut.Play
             if (wheel != 0 && _buying) _toolScroll = Mathf.Clamp(_toolScroll - wheel, 0, Mathf.Max(0, ForSale().Count - ToolRows));
             else if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
             if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
+            bool sure = _sure;
+            _sure = false; // clicking anything else is a no
             foreach (var b in _buttons)
             {
                 if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
-                b.Press();
+                if (b.Press == SellEverything && !sure) _sure = true;
+                else b.Press();
                 return;
             }
         }
@@ -224,6 +256,8 @@ namespace WhileYouWereOut.Play
                 }
                 return;
             }
+            if (_home.Purse.Storage.Count > 0)
+                _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 110, 604, 220, 32), Label = _sure ? "Sure?" : $"Sell everything, ${Worth:n0}", Press = SellEverything, Faded = _busy, Lit = _sure });
             foreach (var (id, count) in Offers())
             {
                 _buttons.Add(new Button { Area = new Rect(Left + 370, row, 70, 26), Label = "Sell 1", Press = () => Sell(id, 1), Faded = _busy });

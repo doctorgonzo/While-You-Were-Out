@@ -186,11 +186,35 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A picture from Resources/Menu, by the end of its name: "undo" for icon_undo. Null if there isn't one.</summary>
-        public static Texture2D Icon(string name)
+        public static Texture2D Icon(string name) => name == null ? null : Picture("icon_" + name);
+
+        /// <summary>A picture from Resources/Menu, by its whole name. Null if there isn't one.</summary>
+        public static Texture2D Picture(string name)
         {
-            if (name == null) return null;
-            if (!Icons.ContainsKey(name)) Icons[name] = Resources.Load<Texture2D>("Menu/icon_" + name);
+            if (!Icons.ContainsKey(name)) Icons[name] = Resources.Load<Texture2D>("Menu/" + name);
             return Icons[name] ? Icons[name] : null;
+        }
+
+        /// <summary>Draws one of them, tinted.</summary>
+        public static void Draw(Rect area, string name, Color tint)
+        {
+            if (!(Picture(name) is { } picture)) return;
+            var was = GUI.color;
+            GUI.color = tint * was;
+            GUI.DrawTexture(area, picture);
+            GUI.color = was;
+        }
+
+        /// <summary>The same, by the middle of it and how wide it is.</summary>
+        public static void Draw(Vector2 middle, float side, string name, Color tint) => Draw(new Rect(middle.x - side / 2, middle.y - side / 2, side, side), name, tint);
+
+        /// <summary>Draws something turned around a spot, clockwise. GUIUtility's own way of doing it gets lost when the screen's been scaled.</summary>
+        public static void Turned(Vector2 about, float degrees, System.Action draw)
+        {
+            var was = GUI.matrix;
+            GUI.matrix = was * Matrix4x4.Translate(about) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, degrees)) * Matrix4x4.Translate(-about);
+            draw();
+            GUI.matrix = was;
         }
 
         /// <summary>

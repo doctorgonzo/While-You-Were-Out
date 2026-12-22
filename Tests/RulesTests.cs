@@ -206,6 +206,34 @@ public sealed class RulesTests
         Assert.That(job.Outcome, Is.Not.EqualTo(Outcome.Died), "nobody dies of it");
     }
 
+    [Test]
+    public void AnyDogCanBePettedUnlessItsAngry()
+    {
+        var job = new BreakIn(OneRoom()) { StartHour = 12, PoliceTake = 300 };
+        var said = new List<string>();
+        job.Did += said.Add;
+        void Stand(float ahead) // this far in front of its nose, or behind it
+        {
+            var dog = job.Dog;
+            var at = dog.Position + HouseLayout.Facing(dog.Yaw) * ahead;
+            job.MoveRobber(at, HouseLayout.YawOf(dog.Position - at), 0, 0, 0.05f);
+        }
+        for (int i = 0; i < 1200 && (job.DogIs == DogMode.Asleep || job.DogThinks != BreakIn.DogMind.Round); i++) job.MoveRobber(new Vector3(-50, 0, -50), 0, 0, 0, 0.05f);
+        Stand(-0.8f);
+        Assert.That(job.TryPet(), "a stranger's dog");
+        Assert.That((job.DogThinks, said.Contains("pet")), Is.EqualTo((BreakIn.DogMind.Pet, true)));
+        for (int i = 0; i < 60; i++) Stand(0.8f);
+        Assert.That((job.DogThinks, job.TimesBitten), Is.EqualTo((BreakIn.DogMind.Pet, 0)), "it's looking right at them, and doesn't mind");
+        for (int i = 0; i < 300 && !job.DogIsAngry; i++) Stand(0.8f);
+        Assert.That(job.DogIsAngry, "it doesn't last");
+        Assert.That(job.CanPet, Is.False, "not now");
+
+        job.HearDog(BreakIn.DogMind.Drugged, job.Dog, job.Dog.Position);
+        Stand(0.8f);
+        Assert.That(job.TryPet(), "asleep");
+        Assert.That(job.DogThinks, Is.EqualTo(BreakIn.DogMind.Drugged), "and it stays asleep");
+    }
+
     /// <summary>Two minutes of the dog's day in every house of ours, with a dog put in it.</summary>
     [Test]
     public void ADogStaysInsideTheLot()

@@ -337,7 +337,7 @@ public sealed partial class Robberies : BackgroundService
         return Results.Ok(new { paid = _money.PayOwnHospital(who.Id, Terminal.Name(who)) });
     }
 
-    IResult Rob(HttpRequest request, int lot, bool undercover = false, bool walkin = false)
+    IResult Rob(HttpRequest request, int lot, bool undercover = false, bool walkin = false, float? x = null, float? z = null, float yaw = 0)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         // Only along the street. Past its end there are only houses nobody would ever drive to.
@@ -347,6 +347,11 @@ public sealed partial class Robberies : BackgroundService
             Terminal.Say("HEIST", $"lot {lot}  {Terminal.Name(who)} pulled up, but: {why}", Shade.Warn);
             return Results.BadRequest(why);
         }
+        // On foot, they start where they're standing, by the door they've walked up to. Only where they really are, give or take.
+        (Vector3 at, float yaw)? from = null;
+        bool onFoot = x != null; // a game from before you could walk up to a door only asks from the van
+        if (x is { } right && z is { } back && float.IsFinite(right) && float.IsFinite(back) && float.IsFinite(yaw) && _walkers.FeetOf(who.Id) is { } feet
+            && System.Numerics.Vector2.Distance(Road.OutOfLot(lot, right, back), feet) < 3) from = (new Vector3(right, 0, back), yaw);
         Drop(who.Id);
         lock (_starting)
         {
@@ -365,22 +370,26 @@ public sealed partial class Robberies : BackgroundService
             var hideout = row == null ? _hideouts.On(lot) : null;
             // Nobody's house, a hideout or a shop on a lot nobody owns: still one burglar at a time. (Issue 18)
             // Somebody's in there already: in you go, alongside them. (Issue 34, step 3.2)
-            if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } going)
+            var going = _jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving);
+            // Walking up to it takes a van parked outside. A crewmate's job already has one.
+            bool crews = going != null && CrewsIn(going, who.Id) != null || StillGoingOn(lot) is { } left && CrewsIn(left, who.Id) != null;
+            if (onFoot && !crews && (_walkers.VanOf(_walkers.LeaderOf(who.Id) ?? who.Id) is not { } van || !Parking.IsOutside(lot, Road.At(van.x, van.z)))) return No(Parking.NoVan);
+            if (going != null)
                 // Walking into an open shop with someone already at it is joining them, same as breaking in. Only a disguise needs it to themselves.
-                return undercover || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going);
+                return undercover || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going, from);
             // Nobody's in, but it's still going on in there: in you go, into it as it is. (Step 3.4)
-            if (!undercover && StillGoingOn(lot) is { } still && (!walkin || CrewsIn(still, who.Id) != null) && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still);
+            if (!undercover && StillGoingOn(lot) is { } still && (!walkin || CrewsIn(still, who.Id) != null) && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still, from);
             if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_noShows.TryGetValue((who.Id, lot), out var noShow) && DateTime.UtcNow - noShow < NoShowWait) return No("You were just here. Give it a couple of minutes.");
             if (undercover && !_walkers.IsUpAndAbout(row!.Account)) return No("Nobody's coming to the door.");
             if (ShutTo(who.Id, lot) is { } shut) return No(shut);
-            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout, walkIn: walkin);
+            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout, walkIn: walkin, from: from);
         }
     }
 
     /// <summary>In through the same door as whoever's in there already, into the house as it is right now.</summary>
-    IResult JoinIn(Account who, Job lead)
+    IResult JoinIn(Account who, Job lead, (Vector3 at, float yaw)? from = null)
     {
         string tools = _money.BeltOf(who.Id);
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
@@ -390,6 +399,7 @@ public sealed partial class Robberies : BackgroundService
             if (lead.Ended && !idle || !lead.Referee.Job.HasRoom) return Results.BadRequest("It's crowded enough in there.");
             if (KeptOut(who.Id, lead) is { } why) return Results.BadRequest(why);
             var house = lead.Referee.Job.House;
+            if (from is { } spot && !Referee.CanStartAt(lead.Referee.Job, spot.at)) from = null;
             // Into their own crew's job, or their crew's starting one alongside whoever's in there. (Crews)
             var crew = CrewsIn(lead, who.Id);
             bool theirs = crew != null;
@@ -397,7 +407,7 @@ public sealed partial class Robberies : BackgroundService
             var job = new Job
             {
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
-                House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, house.Start, 0),
+                House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, from?.at ?? house.Start, from?.yaw ?? 0),
                 Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together, Crew = crew,
             };
             var inside = job.Referee.Job;
@@ -419,7 +429,7 @@ public sealed partial class Robberies : BackgroundService
             return Results.Ok(new
             {
                 job.Id, hour = job.Hour, time = inside.Time, tools, cased = theirs ? crew!.Cased : 0, disarmed = inside.Disarmed, resident = "", perSide = _houses.PerSide(), company = (string?)null,
-                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(),
+                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(), placed = from != null,
             });
         }
     }
@@ -433,7 +443,7 @@ public sealed partial class Robberies : BackgroundService
         return Begin(who, null, row.Lot, text, true, shop: row.Shop);
     }
 
-    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null, bool walkIn = false)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null, bool walkIn = false, (Vector3 at, float yaw)? from = null)
     {
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
@@ -463,6 +473,8 @@ public sealed partial class Robberies : BackgroundService
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
+        if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
+        else from = null;
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased };
         if (!proving) job.Referee.Job.Me.Crew = CrewNumber(who.Id); // the first one in, so crewmates who follow can help them up
         if (!proving)
@@ -500,7 +512,7 @@ public sealed partial class Robberies : BackgroundService
         Terminal.Say("HEIST", proving ? $"lot {lot} ► {job.RobberName} is proving their own house"
             : $"lot {lot} ► {job.RobberName} is breaking into {(shop != null ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(company != null ? $". THEY SAID THEY'RE FROM THE {company.ToUpperInvariant()} COMPANY, AND SOMEBODY'S HOME" : disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = shop != null ? shop.ClerkOn(lot) : owner == null || owner.Shop != null ? Outfits.Resident(lot) : Outfits.AtHome(_accounts.OutfitsOf(owner.Account).Home, lot);
-        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null) });
+        return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null), placed = from != null });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>

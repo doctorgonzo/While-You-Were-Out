@@ -245,6 +245,20 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     cards.Gone(id, who.Id, given.Amount); // nobody will ever see it again
                     purse.Earn(Shop.WorthOf(id) * given.Amount);
                     break;
+                case "sellall":
+                    if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You sell things by phone: the one in your storage unit, or one on your own wall.");
+                    int kinds = 0;
+                    foreach (var (each, stored) in purse.Storage.ToList())
+                    {
+                        int spare = Math.Min(stored, stored - StillInLiveHouse(who.Id, each)); // what's in the house burglars see stays, as above
+                        if (spare <= 0 || !Shop.Sells(each)) continue;
+                        purse.Store(each, -spare);
+                        cards.Gone(each, who.Id, spare);
+                        purse.Earn(Shop.WorthOf(each) * spare);
+                        kinds++;
+                    }
+                    if (kinds == 0) return Results.BadRequest(purse.Storage.Count == 0 ? "There's nothing in storage." : "That's still in the house burglars see. Prove the new one first.");
+                    break;
                 case "buy":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You buy tools by phone: the one in your storage unit, or one on your own wall.");
                     if (Toolbelt.Find(given.Id) is not { IsSnack: false } tool) return Results.BadRequest("He doesn't sell those.");
@@ -284,7 +298,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" ? "bought one" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" ? "bought one" : given.What == "sellall" ? "everything in storage" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }

@@ -47,7 +47,7 @@ public sealed class CrewVanTests
         Assert.That(System.Numerics.Vector2.Distance(at, spot), Is.LessThan(0.1f), "outside their own house");
         Here(ben, "foot", vanX: 40);
         Assert.That(Mate(Here(amy, "foot"), "Ben").GetProperty("vanX").GetSingle(), Is.EqualTo(home.GetProperty("x").GetSingle()).Within(0.1f));
-        Assert.That(Here(ben, "foot", moves: moves).GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "it's caught up");
+        Assert.That(Here(ben, "foot", vanX: home.GetProperty("x").GetSingle(), vanZ: home.GetProperty("z").GetSingle(), moves: moves).GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "it's caught up");
         Assert.That(Here(amy, "foot").GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "the leader's stays where it is");
 
         Assert.That(amy.Ask("POST", "/crew/ride", new { seat = 1 }).text, Does.Contain("drives"));

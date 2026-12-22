@@ -45,8 +45,11 @@ namespace WhileYouWereOut.Play
             box.transform.localRotation = Facing(middle, 90) * Quaternion.Euler(0, -90, 0);
         }
 
-        void Slab(string name, Rect at, Color color, float above = 0) =>
+        void Slab(string name, Rect at, Color color, float above = 0)
+        {
+            if (color != Grass) _bare.Add(at); // nothing grows there
             Play.Look.Box(name, transform, new Vector3(at.center.x, Top + above - 0.2f, at.center.y), new Vector3(at.width, 0.4f, at.height), color);
+        }
 
         /// <summary>The ground between two lines, with a point on one for each on the other.</summary>
         void Sheet(string name, Vector2[] a, Vector2[] b, Color color)
@@ -322,6 +325,9 @@ namespace WhileYouWereOut.Play
             Path(west + wide / 2, middle - wide / 2, east - wide / 2, middle + wide / 2);
 
             float courtX = (squareWest + squareEast) / 2;
+            var feeder = new Vector3(courtX - 11, Top, middle - 4);
+            Put(Pets.Feeder, feeder, 180, new Vector3(0.12f, 1.6f, 0.12f));
+            _feeders.Add(feeder);
             if (square % 2 == 1)
             {
                 foreach (var (model, x, z, yaw, size) in new[]
