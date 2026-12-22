@@ -735,6 +735,16 @@ namespace WhileYouWereOut.Play
             });
             else if (!_breakIn.Visiting && _breakIn.CanShove && IsFacingOther) (Prompt, hold, use) = ("Shove them", 0, Shove);
 
+            // A cop close enough to put on the floor. It buys a couple of seconds, and costs a lot more. (docs/plan-cops.md)
+            int cop = _breakIn.CopInReach;
+            if (cop >= 0 && Vector3.Dot(Eyes.transform.forward, (_breakIn.Cops[cop].Position.ToUnity() + Vector3.up * 1.2f - Eyes.transform.position).normalized) > (_breakIn.CopHasHold ? 0.2f : 0.75f))
+                (Prompt, hold, use) = (_breakIn.CopHasHold ? "Shove them off" : "Shove them", 0, () =>
+                {
+                    if (!_breakIn.TryShoveCop()) return;
+                    Sounds.Play("shove", _breakIn.Cops[cop].Position.ToUnity() + Vector3.up);
+                    _shoved = ShoveTime;
+                });
+
             // A crewmate on the floor, when you're looking their way. (Crews)
             int mate = _breakIn.MateDown();
             if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, _breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;

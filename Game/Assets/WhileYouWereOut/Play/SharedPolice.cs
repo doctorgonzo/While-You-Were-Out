@@ -12,7 +12,8 @@ namespace WhileYouWereOut.Play
     {
         sealed class Scene
         {
-            public Transform Car;
+            public Transform Car, Second;
+            public float SecondLeft = BreakIn.SecondCarBehind;
             public Light Red, Blue;
             public readonly List<RobberBody> Cops = new();
             public readonly List<RobberBody> Burglars = new();
@@ -77,6 +78,8 @@ namespace WhileYouWereOut.Play
                     Head(scene, scene.Burglars[i], new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state });
                 }
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
+                bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
+                if (more && !scene.Second) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, lot.House.Van.ToUnity(), scene.SecondLeft = BreakIn.SecondCarBehind);
                 for (int i = 0; i < at.cops.Length; i++)
                 {
                     if (i == scene.Cops.Count)
@@ -89,7 +92,7 @@ namespace WhileYouWereOut.Play
                     }
                     var c = at.cops[i];
                     scene.Cops[i].gameObject.SetActive(true);
-                    Head(scene, scene.Cops[i], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12 });
+                    Head(scene, scene.Cops[i], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12, State = c.state == (int)CopMode.Down ? (int)RobberFlags.Down : 0 });
                 }
                 for (int i = at.cops.Length; i < scene.Cops.Count; i++) scene.Cops[i].gameObject.SetActive(false);
             }
@@ -156,6 +159,12 @@ namespace WhileYouWereOut.Play
                 scene.Car.SetLocalPositionAndRotation(van + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
                 if (scene.Siren.isPlaying) scene.Siren.Stop(); // pulled up: the siren goes off, the lights stay on
             }
+            if (scene.Second)
+            {
+                scene.Second.gameObject.SetActive(scene.Parked);
+                scene.SecondLeft = Mathf.Max(0, scene.SecondLeft - Time.deltaTime);
+                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, van, scene.SecondLeft);
+            }
             if (scene.Beeping && Time.time >= scene.NextBeep && scene.Lot.View)
             {
                 Sounds.Play("alarm_beep", scene.Lot.View.transform.TransformPoint(scene.Lot.House.AlarmPanel.ToUnity()));
@@ -167,6 +176,7 @@ namespace WhileYouWereOut.Play
         {
             if (!_scenes.TryGetValue(lot, out var scene)) return;
             if (scene.Car) Destroy(scene.Car.gameObject);
+            if (scene.Second) Destroy(scene.Second.gameObject);
             foreach (var cop in scene.Cops) if (cop) Destroy(cop.gameObject);
             foreach (var burglar in scene.Burglars) if (burglar) Destroy(burglar.gameObject);
             _scenes.Remove(lot);

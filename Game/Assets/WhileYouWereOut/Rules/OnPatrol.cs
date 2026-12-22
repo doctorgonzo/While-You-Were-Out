@@ -89,7 +89,7 @@ namespace WhileYouWereOut.Rules
             }
             if (BeatOut) return; // there's one after them already
             ComeAfter(_officers[by]);
-            _copOn = Acting; // it's this one they saw
+            _copOn = _copAfter[Beat] = Acting; // it's this one they saw
             Write("A cop going by saw them and came after them");
             RadioItIn();
         }

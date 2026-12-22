@@ -305,6 +305,7 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < 8 && House.Gears.Count > 0; i++) RunWires(0.3f);
             Log.Clear();
             _quietUntil.Clear();
+            _asBuilt = (EntityState[])States.Clone();
         }
 
         readonly int _breaker = -1;
@@ -810,9 +811,9 @@ namespace WhileYouWereOut.Rules
                 Acting = Target(ref _dogOn, r => r.DogThreat);
                 if (!Over) RunDog(Acting == mover ? speed : Me.Speed, world);
                 if (!Over) RunLooseDog(world);
-                Acting = Target(ref _copOn, r => r.CopThreat);
-                if (!Over) RunCops(Acting == mover ? speed : Me.Speed, world);
                 Acting = mover;
+                Target(ref _copOn, r => r.CopThreat);
+                RunCops(world); // each of them has their own idea of who (docs/plan-cops.md)
             }
             if (Over) return;
 

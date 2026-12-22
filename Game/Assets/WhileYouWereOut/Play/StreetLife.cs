@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
             var cop = job.Cops[BreakIn.Beat];
             var mode = (CopMode)cop.State;
             var person = ShowOnFoot(officer, transform.InverseTransformPoint(cop.Position.ToUnity()), cop.Yaw - _street.Turn, PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
-                dark || job.House.IsInside(cop.Position), dt);
+                dark || job.House.IsInside(cop.Position), dt, mode == CopMode.Down);
             var mind = job.CopThinks[BreakIn.Beat];
             if (mind != _beatWas && mind is BreakIn.CopMind.Waiting or BreakIn.CopMind.Lost) Sounds.Play("police_radio", person.Last + Vector3.up * 1.4f);
             _beatWas = mind;
@@ -326,7 +326,7 @@ namespace WhileYouWereOut.Play
             ShowOnFoot(officer, at, chase.Yaw, chase.Now.caught ? "freeze_point" : null, At(chase.Now.leftX, chase.Now.leftZ), chase.Now.heading, dark, dt);
         }
 
-        Person ShowOnFoot(Officer officer, Vector3 at, float yaw, string doing, Vector3 left, float heading, bool dark, float dt)
+        Person ShowOnFoot(Officer officer, Vector3 at, float yaw, string doing, Vector3 left, float heading, bool dark, float dt, bool down = false)
         {
             Person person;
             if (officer.Kind == PatrolKind.OnFoot) person = Find(_officers, officer.Id, officer.Skin);
@@ -341,7 +341,7 @@ namespace WhileYouWereOut.Play
                 if (!person.Body.gameObject.activeSelf) person.Body.gameObject.SetActive(true);
             }
             person.Body.Doing = doing;
-            Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt);
+            Show(person, at, yaw, down ? RobberFlags.Down : dark ? RobberFlags.Light : 0, dt);
             return person;
         }
 

@@ -23,6 +23,11 @@ What's new in each version, newest first. The plan for what comes next is in
   - Out in the open, being in the dark doesn't lose them. Get something between you.
   - **Getting caught costs more.** $150, plus a quarter of what you had on you and in the van, then half as much again for each bust on your record. Your first bust is always $150.
     Your record fades over three days you play. Another bust brings it all back.
+  - **They search properly.** They follow open doors, broken windows, and gaps where the TV was. They look over your van, check corners and behind the furniture, and come to noises.
+    They see a lot further in the light. You can hear what they say to each other if you're close.
+  - **More of you, more of them.** Two cops for one burglar, and up to four for a crew. They split up.
+  - **You can shove a cop** and buy a couple of seconds. It's $150 more, counts as two busts, and brings another car.
+  - **They make traps safe** instead of walking into them, and it slows them down. Those traps are ready again when they leave, and it's in your log.
 - A shop's name and hours don't sit on top of the "Open" prompt any more.
 
 ## 0.8.10: Graffiti

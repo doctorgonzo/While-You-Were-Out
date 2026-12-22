@@ -327,16 +327,6 @@ public sealed class RulesTests
     }
 
     [Test]
-    public void SomebodyWhoStaysHiddenIsGivenUpOn()
-    {
-        // Crouched in the dark in a corner, out of reach of anybody's flashlight from the middle of the room.
-        var job = Responded(new Vector3(3.4f, 0, 10.6f), RobberFlags.Crouched, 150);
-        Assert.That(job.Outcome, Is.EqualTo(Outcome.InProgress), job.CauseOfDeath);
-        Assert.That(job.PoliceGaveUp, "they searched, found nobody, and left");
-        Assert.That(job.CopsOnTo, Is.False);
-    }
-
-    [Test]
     public void TheyOpenTheDoorsTheyComeTo()
     {
         var job = Responded(new Vector3(7, 0, 7), 0);

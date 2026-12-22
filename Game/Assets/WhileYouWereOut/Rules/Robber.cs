@@ -44,6 +44,14 @@ namespace WhileYouWereOut.Rules
         public float DogThreat, CopThreat, Speed;
         public int TimesBitten;
 
+        // What the police know of them. The arrays have a place for each cop. (docs/plan-cops.md)
+        public readonly bool[] CopSees = new bool[BreakIn.MostCops], CopHears = new bool[BreakIn.MostCops];
+        public readonly float[] CopSure = new float[BreakIn.MostCops], CopLooksAt = new float[BreakIn.MostCops];
+        public System.Numerics.Vector3 LastKnown;
+        public float KnownAt, ShovedCopAt = -99;
+        public bool CopsKnow;
+        public int ShovedCops;
+
         public readonly Dictionary<string, int> Tools = new Dictionary<string, int>();
 
         /// <summary>The loot in their hands, or -1.</summary>

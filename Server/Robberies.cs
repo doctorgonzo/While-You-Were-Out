@@ -542,7 +542,7 @@ public sealed partial class Robberies : BackgroundService
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Cased = cased, CasedBy = casedBy, Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
-        job.Referee.Job.StartedAt = job.Started;
+        (job.Referee.Job.StartedAt, job.Referee.Job.CopLuck) = (job.Started, new Random());
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
@@ -960,7 +960,7 @@ public sealed partial class Robberies : BackgroundService
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Busted)
         {
-            _money.Bust(job.Robber, job.RobberName, result.Tools, caughtWith, Records?.Of(job.Robber).Busted == 0);
+            _money.Bust(job.Robber, job.RobberName, result.Tools, caughtWith, Records?.Of(job.Robber).Busted == 0, result.Me.ShovedCops > 0);
             Records?.WasBusted(job.Robber);
             if (job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id); // they'd loaded it before that
             MightTalk(job);

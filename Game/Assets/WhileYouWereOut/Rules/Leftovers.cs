@@ -128,7 +128,7 @@ namespace WhileYouWereOut.Rules
         {
             var left = new Dictionary<string, EntityState>();
             foreach (var (kind, index, id) in job.Everything())
-                if (id < start.Length && Stays(job, kind, index, start[id], job.States[id])) left[KeyOf(kind, start[id])] = job.States[id];
+                if (id < start.Length && !job.IsMadeSafe(id) && Stays(job, kind, index, start[id], job.States[id])) left[KeyOf(kind, start[id])] = job.States[id];
             return left;
         }
 

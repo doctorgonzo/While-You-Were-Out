@@ -16,9 +16,12 @@ namespace WhileYouWereOut.Play
         float _loud;
         AudioSource _siren;
         Light _red, _blue;
-        readonly RobberBody[] _cops = new RobberBody[BreakIn.Responders];
-        readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.Responders];
-        readonly float[] _stride = new float[BreakIn.Responders];
+        readonly RobberBody[] _cops = new RobberBody[BreakIn.MostCalled];
+        readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.MostCalled];
+        readonly CopMode[] _mode = new CopMode[BreakIn.MostCalled];
+        readonly float[] _stride = new float[BreakIn.MostCalled];
+        Transform _second; // when more than two of them come
+        float _secondLeft = BreakIn.SecondCarBehind;
         bool _cuffed;
         Transform _wagon; // comes for whoever got cuffed (docs/plan-unused-models.md)
         float _wagonLeft = WagonTakes;
@@ -83,11 +86,35 @@ namespace WhileYouWereOut.Play
             // In from one end of the street, on the van's side of the road.
             transform.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + left * Police.Speed), Quaternion.Euler(0, 270, 0));
             if (!_onStreet) ShowOfficers();
+            if (_second || _job.CopsSent > BreakIn.Responders)
+            {
+                _secondLeft = Mathf.Max(0, _secondLeft - Time.deltaTime);
+                SecondCar(ref _second, transform.parent, van, _secondLeft);
+            }
             bool red = Time.time * 3 % 1 < 0.5f;
             bool seen = !_onStreet || left < Police.SirensFor;
             (_red.enabled, _blue.enabled) = (red && seen, !red && seen);
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
             if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon(van);
+        }
+
+        /// <summary>The other two's car, pulling up behind the first, with its lights going.</summary>
+        public static void SecondCar(ref Transform car, Transform parent, Vector3 van, float left)
+        {
+            if (!car)
+            {
+                car = new GameObject("Second police car").transform;
+                car.SetParent(parent, false);
+                var model = HouseView.Model("police_car");
+                if (!model) model = HouseView.Model("car_parked");
+                if (model) HouseView.AddModel(model, car, Vector3.zero, Color.white);
+                var lamp = new GameObject("Light").AddComponent<Light>();
+                lamp.transform.SetParent(car, false);
+                lamp.transform.localPosition = Vector3.up * 2.2f;
+                (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, 20, 50);
+            }
+            car.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + BreakIn.SecondCar + left * Police.Speed), Quaternion.Euler(0, 270, 0));
+            if (car.GetComponentInChildren<Light>() is { } light) light.color = Time.time * 3 % 1 < 0.5f ? new Color(0.1f, 0.2f, 1) : new Color(1, 0.08f, 0.05f);
         }
 
         /// <summary>Once somebody's in cuffs, the wagon pulls up behind the car to take them away.</summary>
@@ -101,7 +128,7 @@ namespace WhileYouWereOut.Play
                 HouseView.AddModel(model, _wagon, Vector3.zero, Color.white);
             }
             _wagonLeft = Mathf.Max(0, _wagonLeft - Time.deltaTime);
-            _wagon.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + WagonBehind + _wagonLeft * Police.Speed), Quaternion.Euler(0, 270, 0));
+            _wagon.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + WagonBehind + (_second ? BreakIn.SecondCar : 0) + _wagonLeft * Police.Speed), Quaternion.Euler(0, 270, 0));
         }
 
 
@@ -114,18 +141,18 @@ namespace WhileYouWereOut.Play
             _ => null,
         };
 
-        /// <summary>The two who got out: where the break-in has them, doing what it says they're doing.</summary>
+        /// <summary>The ones who got out: where the break-in has them, doing what it says they're doing.</summary>
         void ShowOfficers()
         {
             if (!_job.PoliceHere) return;
             float hour = (_job.StartHour ?? 2) + _job.Time * 24 / TownClock.DaySeconds;
-            for (int i = 0; i < BreakIn.Responders; i++)
+            for (int i = 0; i < _job.CopsSent; i++)
             {
                 var state = _job.Cops[i];
                 var mode = (CopMode)state.State;
                 if (!_cops[i])
                 {
-                    // One of each, more or less, picked by the house so it's the same pair every time.
+                    // One of each, more or less, picked by the house so it's the same ones every time.
                     int luck = Mathf.Abs(_job.House.Start.GetHashCode() + i * 7);
                     string skin = (i + luck) % 2 == 0 ? $"male_police_officer_{1 + luck % 3}" : $"female_police_officer_{1 + luck % 3}";
                     _cops[i] = new GameObject("Officer " + (i + 1)).AddComponent<RobberBody>();
@@ -140,7 +167,9 @@ namespace WhileYouWereOut.Play
                 body.Doing = Doing(mode);
                 bool dark = Patrols.IsDark(hour) || _job.House.IsInside(state.Position);
                 body.InLeftHand = mode == CopMode.Looking && !dark ? "police_notepad" : null; // taking notes, in daylight
-                var flags = dark ? RobberFlags.Light : RobberFlags.None;
+                var flags = mode == CopMode.Down ? RobberFlags.Down : dark ? RobberFlags.Light : RobberFlags.None;
+                if (mode == CopMode.Down && _mode[i] != CopMode.Down) Sounds.Play("body_fall", body.transform.position);
+                _mode[i] = mode;
                 var was = body.transform.localPosition;
                 body.Show(new EntityState { Position = state.Position, Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
                 var mind = _job.CopThinks[i];
@@ -165,6 +194,7 @@ namespace WhileYouWereOut.Play
             foreach (var cop in _cops)
                 if (cop) Destroy(cop.gameObject);
             if (_wagon) Destroy(_wagon.gameObject);
+            if (_second) Destroy(_second.gameObject);
         }
     }
 }

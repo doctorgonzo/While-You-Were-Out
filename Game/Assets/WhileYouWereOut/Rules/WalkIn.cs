@@ -235,7 +235,7 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>How many burglars are in there. More than one, and the owner's not taking them on. (Step 3.3)</summary>
         /// <summary>A dog bit somebody, or somebody got shoved over. The police dig harder after that. (Crews)</summary>
-        public bool SomebodyGotHurt => _shovedAt > -90 || Robbers.Any(r => r.TimesBitten > 0);
+        public bool SomebodyGotHurt => _shovedAt > -90 || Robbers.Any(r => r.TimesBitten > 0 || r.ShovedCops > 0);
 
         public int Crowd => Robbers.Count(r => !r.Left && r.Outcome == Outcome.InProgress);
 

@@ -259,6 +259,9 @@ namespace WhileYouWereOut.Play
                         float At(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
                         Job.HearCop(Number(1), (BreakIn.CopMind)Number(2), StateText.Read(words, 6), new System.Numerics.Vector3(At(3), At(4), At(5)));
                         break;
+                    case "csay":
+                        Job.HearSaid(Number(1), (CopLine)Number(2));
+                        break;
                     case "beat":
                         float Beat(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
                         Job.HearBeat(Number(1), (BreakIn.CopMind)Number(2), StateText.Read(words, 6), new System.Numerics.Vector3(Beat(3), Beat(4), Beat(5)));

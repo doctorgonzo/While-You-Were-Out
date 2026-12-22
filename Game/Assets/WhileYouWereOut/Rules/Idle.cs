@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Rules
                     RunPatrols(dt);
                     RunDog(0, dt);
                     RunLooseDog(dt);
-                    RunCops(0, dt);
+                    RunCops(dt);
                     RunWires(dt);
                     RunHangings(dt);
                 }

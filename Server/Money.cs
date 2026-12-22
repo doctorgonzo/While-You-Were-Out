@@ -688,15 +688,15 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>For still being there when the police came. They keep the tools, but the van comes back with everything from before in it.</summary>
-    public void Bust(long robber, string name, Dictionary<string, int> left, int haul, bool first)
+    public void Bust(long robber, string name, Dictionary<string, int> left, int haul, bool first, bool shoved)
     {
         lock (database.Changing)
         {
             var w = Load(robber);
-            int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first), paid = w.Purse.Pay(fine), owed = fine - paid;
-            (w.Busts, w.BustDays) = (w.Busts + 1, 0);
+            int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first, shoved), paid = w.Purse.Pay(fine), owed = fine - paid;
+            (w.Busts, w.BustDays) = (w.Busts + (shoved ? 2 : 1), 0);
             w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
-            w.Tell($"Busted. The fine is ${fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}. It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
+            w.Tell($"Busted. The fine is ${fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}. {(shoved ? $"${Shop.ShoveFine} of that is for shoving a cop. " : "")}It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
             if (left.Count > 0) w.Tell($"The police kept {Toolbelt.Describe(left)}.");
             w.Purse.Belt.Clear();
             Save(robber, w);

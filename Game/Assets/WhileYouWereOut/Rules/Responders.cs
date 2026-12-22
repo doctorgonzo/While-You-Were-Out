@@ -6,7 +6,7 @@ using System.Numerics;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>What a responding officer's doing, for showing them.</summary>
-    public enum CopMode { InCar, Standing, Walking, Running, Looking, Radio, Forcing, Cuffing }
+    public enum CopMode { InCar, Standing, Walking, Running, Looking, Radio, Forcing, Cuffing, Down }
 
     /// <summary>
     /// The two officers who come when the police are called. They get out of the car, and one goes in the front while the other
@@ -18,23 +18,31 @@ namespace WhileYouWereOut.Rules
     public sealed partial class BreakIn
     {
         public const string Cuffed = "Cuffed";
-        public const int Responders = 2;
+        public const int Responders = 2, MostCalled = 4; // for one burglar, and for a full crew
 
         /// <summary>Where a cop who was only going by comes in Cops, after the ones who were called.</summary>
-        public const int Beat = Responders;
-        public const int MostCops = Responders + 1;
+        public const int Beat = MostCalled;
+        public const int MostCops = MostCalled + 1;
 
         /// <summary>What they're thinking.</summary>
-        public enum CopMind { Waiting, Cover, Circle, Search, Look, Check, Chase, Lost, Leave, Gone }
+        public enum CopMind { Waiting, Cover, Circle, Search, Look, Check, Chase, Lost, Leave, Gone, Van, Spots, Down }
 
-        const float GetsOut = 1.1f, CopWalks = 2.1f, CopHurries = 3.9f, CopRuns = Stride.FlatOut, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
-        const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 35, CopSure = 0.35f;
+        const float GetsOut = 1.1f, CopWalks = 2.1f, CopHurries = 3.9f, CopRuns = Stride.FlatOut, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5, CuffTakes = 0.7f;
+        const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 35, StaysAtMost = 75, CopSure = 0.35f;
 
         /// <summary>Further than this from a cop and you're out of their sight.</summary>
         public const float LosesSightAt = 28;
 
-        /// <summary>Chasing somebody right now, as opposed to looking for them.</summary>
-        public bool Chasing => PoliceHere && CopThinks.Any(m => m == CopMind.Chase) || BeatOut && CopThinks[Beat] is CopMind.Waiting or CopMind.Chase;
+        /// <summary>After the acting burglar right now, as opposed to looking for them, or after somebody else.</summary>
+        public bool Chasing
+        {
+            get
+            {
+                for (int i = 0; i < MostCops; i++)
+                    if (IsHere(i) && IsAfterMe(i) && (CopThinks[i] is CopMind.Chase or CopMind.Down || i == Beat && CopThinks[i] == CopMind.Waiting)) return true;
+                return false;
+            }
+        }
 
         /// <summary>The cop who was going by and came after them, as the street had them when they did. Null if nobody has.</summary>
         public Officer? ChasedBy { get; private set; }
@@ -48,19 +56,19 @@ namespace WhileYouWereOut.Rules
         /// <summary>There are police here who'd stop somebody leaving.</summary>
         public bool CopsAbout => PoliceHere && !PoliceGaveUp || BeatOut;
 
-        bool IsHere(int cop) => cop == Beat ? BeatOut : PoliceHere;
+        bool IsHere(int cop) => cop == Beat ? BeatOut : PoliceHere && cop < CopsSent;
 
         /// <summary>Out of the car, or off their round.</summary>
         public bool IsCopOut(int cop) => IsHere(cop) && CopThinks[cop] is not (CopMind.Waiting or CopMind.Gone);
 
         /// <summary>They lost you and took another call instead.</summary>
         public bool CalledAway { get; private set; }
-        const float SeenInFlashlight = 10, SeenHidden = 2, Spotlit = 14, CopsFeel = 1.3f;
+        const float SeenInFlashlight = 10, SeenHidden = 2, Spotlit = 14, SeenLit = 16, CopsFeel = 1.3f;
 
         /// <summary>Where the officers are and what they look like they're doing. State is a CopMode.</summary>
         public readonly EntityState[] Cops = new EntityState[MostCops];
 
-        public readonly CopMind[] CopThinks = { CopMind.Waiting, CopMind.Waiting, CopMind.Gone };
+        public readonly CopMind[] CopThinks = { CopMind.Waiting, CopMind.Waiting, CopMind.Waiting, CopMind.Waiting, CopMind.Gone };
 
         /// <summary>Where each of them is going.</summary>
         public readonly Vector3[] CopGoal = new Vector3[MostCops];
@@ -74,14 +82,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>One of them has seen the burglar since they got here.</summary>
         public bool CopsOnTo { get; private set; }
 
-        float _copsAt = -1, _lastSeen, _knownAt;
-        Vector3 _lastKnown;
-        readonly float[] _copMindAt = new float[MostCops], _copSure = new float[MostCops], _copBusyUntil = new float[MostCops], _copLooksAt = new float[MostCops];
+        float _copsAt = -1, _lastSeen;
+        bool _lookedAll; // every room once, since they last saw anybody
+        readonly float[] _copMindAt = new float[MostCops], _copBusyUntil = new float[MostCops], _copJoined = new float[MostCops], _copNotesAt = new float[MostCops], _copHolds = new float[MostCops], _copChecked = new float[MostCops];
         readonly float[] _copDetour = new float[MostCops];
         readonly Stride[] _copStride = new Stride[MostCops];
         readonly Vector2[] _copWay = new Vector2[MostCops];
-        readonly int[] _copDoor = { -1, -1, -1 }, _copRoom = { -1, -1, -1 }, _copLap = new int[MostCops];
-        readonly bool[] _copSees = new bool[MostCops], _copHears = new bool[MostCops];
+        readonly int[] _copDoor = { -1, -1, -1, -1, -1 }, _copRoom = { -1, -1, -1, -1, -1 }, _copTrap = { -1, -1, -1, -1, -1 }, _copAfter = { -1, -1, -1, -1, -1 }, _copLap = new int[MostCops];
+        readonly bool[] _copTold = new bool[MostCops]; // the server says where this one's going
+        readonly List<Vector3>[] _copSpots = new List<Vector3>[MostCops];
         DogLegs[] _copLegs;
         List<List<Tile>> _rooms;
         readonly HashSet<int> _searched = new HashSet<int>();
@@ -96,13 +105,24 @@ namespace WhileYouWereOut.Rules
         {
             _copsAt = _lastSeen = Time;
             LearnTheHouse();
-            for (int i = 0; i < Responders; i++)
-            {
-                Cops[i] = new EntityState { Position = _car + new Vector3(i == 0 ? -0.6f : 0.6f, -0.03f, 1.3f), Yaw = 0, State = (int)CopMode.InCar };
-                CopThink(i, CopMind.Waiting);
-            }
+            int come = Math.Clamp(Crowd + 1 + (_calledMore ? 1 : 0), Responders, MostCalled);
+            for (int i = 0; i < (PoliceTake == null ? Responders : come); i++) PullUp(i);
             Write("The police got here");
         }
+
+        /// <summary>One more of them's here, two to a car.</summary>
+        void PullUp(int cop)
+        {
+            CopsSent = Math.Max(CopsSent, cop + 1);
+            _copJoined[cop] = Time + cop / 2 * SecondCarBehind;
+            Cops[cop] = new EntityState { Position = CarOf(cop) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, -0.03f, 1.3f), Yaw = 0, State = (int)CopMode.InCar };
+            CopThink(cop, CopMind.Waiting);
+        }
+
+        /// <summary>How far behind the first car a second one stops.</summary>
+        public const float SecondCar = 6.2f, SecondCarBehind = 2; // meters, and seconds
+
+        Vector3 CarOf(int cop) => _car + Vector3.UnitX * (cop / 2 * SecondCar);
 
         /// <summary>What any of them needs to get around here, once.</summary>
         void LearnTheHouse()
@@ -133,9 +153,10 @@ namespace WhileYouWereOut.Rules
             var at = officer.Kind == PatrolKind.OnFoot ? _beatFrom : _beatFrom + HouseLayout.Facing(toward) * 1.5f;
             at.Y = -0.03f;
             Cops[Beat] = new EntityState { Position = at, Yaw = toward, State = (int)CopMode.Standing };
-            (_copDoor[Beat], _copRoom[Beat], _copDetour[Beat], _copBusyUntil[Beat], _copSure[Beat]) = (-1, -1, 0, 0, 0);
+            (_copDoor[Beat], _copRoom[Beat], _copTrap[Beat], _copDetour[Beat], _copBusyUntil[Beat], _copHolds[Beat]) = (-1, -1, -1, 0, 0, 0);
+            _copAfter[Beat] = Acting;
             (_copStride[Beat], _copWay[Beat]) = (default, Vector2.Zero);
-            (_lastKnown, _knownAt, _lastSeen) = (me, Time, Time);
+            (Me.CopsKnow, Me.LastKnown, Me.KnownAt, _lastSeen) = (true, me, Time, Time);
             CopThink(Beat, CopMind.Waiting);
         }
 
@@ -198,7 +219,11 @@ namespace WhileYouWereOut.Rules
         int NextRoom(int cop)
         {
             if (_rooms.Count == 0) return -1;
-            if (_searched.Count >= _rooms.Count) _searched.Clear();
+            if (_searched.Count >= _rooms.Count)
+            {
+                _lookedAll = true;
+                _searched.Clear();
+            }
             var at = Cops[cop].Position;
             int best = -1;
             float nearest = float.MaxValue;
@@ -206,75 +231,103 @@ namespace WhileYouWereOut.Rules
             {
                 if (_searched.Contains(i) || _rooms.Count > 1 && Enumerable.Range(0, MostCops).Any(c => c != cop && IsHere(c) && _copRoom[c] == i)) continue;
                 var middle = _rooms[i][_rooms[i].Count / 2].Center;
-                float far = Flat(middle - at).Length() + Math.Abs(middle.Y - at.Y) * 4;
+                float far = Flat(middle - at).Length() + Math.Abs(middle.Y - at.Y) * 4 - WorthGoing * (_clues.TryGetValue(i, out int clues) ? Math.Min(clues, 3) : 0);
                 if (far < nearest) (best, nearest) = (i, far);
             }
-            return best;
+            // The others have the last of them, so they go and help.
+            return best >= 0 ? best : Enumerable.Range(0, MostCops).Where(c => c != cop && IsHere(c)).Select(c => _copRoom[c]).Where(r => r >= 0 && !_searched.Contains(r)).DefaultIfEmpty(-1).First();
         }
 
         /// <summary>What one of them can see and hear of the burglar. It's only worked out a few times a second.</summary>
-        void CopSenses(int cop, float speed, float dt)
+        void CopSenses(int cop, float speed)
         {
-            if (Time < _copLooksAt[cop] && _copLooksAt[cop] < Time + 1) return;
-            _copLooksAt[cop] = Time + 0.1f;
+            if (Time < Me.CopLooksAt[cop] && Me.CopLooksAt[cop] < Time + 1) return;
+            Me.CopLooksAt[cop] = Time + 0.1f;
             var me = States[Me.Id].Position;
             var them = Cops[cop];
             var eye = them.Position + Vector3.UnitY * EyeHeight;
             bool low = (MyFlags & RobberFlags.Crouched) != 0;
             var way = Flat(me - them.Position);
             float far = (me - them.Position).Length();
-            _copHears[cop] = far < Loudness(speed, MyFlags) * 0.7f * (IsSwingingCrowbar ? 2 : 1);
-            _copSees[cop] = false;
-            // Out on the sidewalk with nothing in their hands, they're just somebody walking by.
-            if (!House.IsInside(me) && !IsCrime && !CopsOnTo) return;
-            float reach = (MyFlags & RobberFlags.Light) != 0 ? Spotlit : IsHidden ? SeenHidden : SeenInFlashlight;
+            Me.CopHears[cop] = far < Loudness(speed, MyFlags) * 0.7f * (IsSwingingCrowbar ? 2 : 1);
+            Me.CopSees[cop] = false;
+            bool inside = House.IsInside(me);
+            // Out on the sidewalk with nothing in their hands, they're just somebody walking by, and so's a customer in an open shop.
+            // Anybody in the yard of a house they've been called to is a suspect.
+            if (!Me.CopsKnow && (inside ? HasClerk : !DogMap.IsOnProperty(me)) && !IsCrime) return;
+            if (far > FarthestSeen) return;
+            // A light on, or daylight, and they don't need to be anywhere near.
+            float reach = IsHidden ? SeenHidden : IsInShadow(me) ? SeenInFlashlight : inside ? SeenLit : FarthestSeen;
+            if ((MyFlags & RobberFlags.Light) != 0) reach = Math.Max(reach, Spotlit);
             // Running after somebody in the open, they don't lose them just because it's dark.
-            if (CopThinks[cop] == CopMind.Chase && !IsHidden && !House.IsInside(me)) reach = Math.Max(reach, FarthestSeen);
+            if (CopThinks[cop] == CopMind.Chase && !IsHidden && !inside) reach = Math.Max(reach, FarthestSeen);
             if (far > reach) return;
             float ahead = way.Length() < 0.3f ? 1 : Vector3.Dot(way / way.Length(), HouseLayout.Facing(them.Yaw));
             if (far > CopsFeel && ahead < (CopThinks[cop] == CopMind.Chase ? -0.2f : 0.5f)) return;
-            _copSees[cop] = !Solid.Hides(eye, me + Vector3.UnitY * (low ? 0.6f : 1.1f));
+            Me.CopSees[cop] = !Solid.Hides(eye, me + Vector3.UnitY * (low ? 0.6f : 1.1f));
         }
 
-        void RunCops(float speed, float dt)
+        /// <summary>What the police make of the acting burglar.</summary>
+        void LookForMe(float dt)
         {
-            if (Proving) return;
-            if (!PoliceHere && Time >= PoliceAt) Arrive();
-            if (!CopsAbout) return;
             var me = States[Me.Id].Position;
             bool anySees = false;
             for (int i = 0; i < MostCops; i++)
             {
-                if (!IsHere(i) || CopThinks[i] is CopMind.Waiting or CopMind.Leave or CopMind.Gone) continue;
-                CopSenses(i, speed, dt);
+                if (!IsHere(i) || CopThinks[i] is CopMind.Waiting or CopMind.Leave or CopMind.Gone or CopMind.Down)
+                {
+                    Me.CopSees[i] = Me.CopHears[i] = false;
+                    continue;
+                }
+                CopSenses(i, Me.Speed);
                 // Far enough off and they can't keep you in sight, however clear the view. (Step 4: GTA-lite)
-                if (_copSees[i] && Flat(me - Cops[i].Position).Length() > LosesSightAt) _copSees[i] = false;
-                _copSure[i] = _copSees[i] ? _copSure[i] + dt * (Flat(me - Cops[i].Position).Length() < 4 ? 4 : 1.5f) : Math.Max(0, _copSure[i] - dt);
-                if (_copSees[i] && (_copSure[i] > CopSure || CopsOnTo)) anySees = true;
+                float far = Flat(me - Cops[i].Position).Length();
+                if (Me.CopSees[i] && far > LosesSightAt) Me.CopSees[i] = false;
+                Me.CopSure[i] = Me.CopSees[i] ? Me.CopSure[i] + dt * (far < 4 ? 4 : 1.5f) : Math.Max(0, Me.CopSure[i] - dt);
+                if (Me.CopSees[i] && (Me.CopSure[i] > CopSure || Me.CopsKnow)) anySees = true;
             }
             if (anySees)
             {
-                (_lastKnown, _knownAt, _lastSeen) = (me, Time, Time);
-                if (!CopsOnTo)
-                {
-                    CopsOnTo = true;
-                    Write("The police saw them");
-                }
-                // They radio each other, so both of them come.
-                for (int i = 0; i < MostCops; i++)
-                    if (IsHere(i) && CopThinks[i] is not (CopMind.Waiting or CopMind.Chase or CopMind.Leave or CopMind.Gone) && Time >= _copDetour[i]) CopThink(i, CopMind.Chase);
+                (Me.LastKnown, Me.KnownAt, _lastSeen, _lookedAll) = (me, Time, Time, false);
+                if (!CopsOnTo) Write("The police saw them");
+                CopsOnTo = Me.CopsKnow = true;
+                ComeForMe(); // they radio each other
             }
-            else if (CopsOnTo)
+            else if (Me.CopsKnow)
             {
                 // Somebody who's still running can be heard.
                 for (int i = 0; i < MostCops; i++)
-                    if (_copHears[i] && CopThinks[i] is CopMind.Chase or CopMind.Lost) (_lastKnown, _knownAt) = (me, Time);
+                    if (Me.CopHears[i] && IsAfterMe(i) && CopThinks[i] is CopMind.Chase or CopMind.Lost) (Me.LastKnown, Me.KnownAt) = (me, Time);
             }
+        }
 
-            for (int i = 0; i < MostCops && !Over; i++)
-                if (IsHere(i)) RunCop(i, dt);
+        void RunCops(float dt)
+        {
+            if (Proving) return;
+            bool anybody = Enumerable.Range(0, Robbers.Count).Any(IsStill);
+            if (!anybody && !_idling) return;
+            if (!PoliceHere && Time >= PoliceAt) Arrive();
+            if (!CopsAbout) return;
+            MoreArrive();
+            int was = Acting;
+            for (int r = 0; r < Robbers.Count; r++)
+            {
+                if (!IsStill(r)) continue;
+                Acting = r;
+                LookForMe(dt);
+            }
+            for (int i = 0; i < MostCops && (anybody || _idling); i++)
+            {
+                if (!IsHere(i)) continue;
+                Acting = TargetOf(i);
+                NoticeClues(i);
+                RunCop(i, dt);
+                anybody = Enumerable.Range(0, Robbers.Count).Any(IsStill);
+            }
+            Acting = was;
+            if (!anybody && !_idling) return;
 
-            if (!Over && Time > _lastSeen + GivesUpAfter && CopThinks.All(m => m is not CopMind.Chase))
+            if (Time > _lastSeen + GivesUpAfter && (_lookedAll || Time > _lastSeen + StaysAtMost) && CopThinks.All(m => m is not (CopMind.Chase or CopMind.Down)))
                 for (int i = 0; i < MostCops; i++)
                     if (IsHere(i) && CopThinks[i] is not (CopMind.Leave or CopMind.Gone))
                     {
@@ -292,11 +345,12 @@ namespace WhileYouWereOut.Rules
                         }
                         CopThink(i, CopMind.Leave);
                     }
-            if (PoliceHere && !PoliceGaveUp && CopThinks.Take(Responders).All(m => m == CopMind.Gone))
+            if (PoliceHere && !PoliceGaveUp && CopThinks.Take(CopsSent).All(m => m == CopMind.Gone))
             {
                 PoliceGaveUp = true;
                 Write("The police left");
             }
+            if (!CopsAbout) Rearm();
         }
 
         void RunCop(int cop, float dt)
@@ -307,19 +361,37 @@ namespace WhileYouWereOut.Rules
             _copStride[cop].Went(_copWay[cop], dt);
             void Show(ref EntityState it, CopMode mode) => it.State = (int)mode;
 
-            // A door in the way gets opened, or forced if it's locked, before anybody goes on.
+            if (CopThinks[cop] == CopMind.Down)
+            {
+                // Shoved over. They get up, and they aren't happy.
+                (_copWay[cop], _copBusyUntil[cop], _copDoor[cop], _copTrap[cop], _copHolds[cop]) = (Vector2.Zero, 0, -1, -1, 0);
+                Show(ref them, CopMode.Down);
+                if (CopThought(cop) >= CopDownFor) CopThink(cop, CopMind.Chase);
+                return;
+            }
+
+            // A door in the way gets opened, or forced if it's locked, before anybody goes on. A trap gets made safe.
             if (Time < _copBusyUntil[cop])
             {
                 _copWay[cop] = Vector2.Zero;
-                Show(ref them, _copDoor[cop] >= 0 && IsLocked(_copDoor[cop]) ? CopMode.Forcing : CopMode.Standing);
+                Show(ref them, _copTrap[cop] >= 0 ? CopMode.Looking : _copDoor[cop] >= 0 && IsLocked(_copDoor[cop]) ? CopMode.Forcing : CopMode.Standing);
                 return;
             }
             if (_copDoor[cop] >= 0)
             {
                 if (IsLocked(_copDoor[cop])) Write("The police forced a door");
                 Set(EntityKind.Door, _copDoor[cop], DoorState.Open);
+                _noticed.Add(Id(EntityKind.Door, _copDoor[cop])); // that one was them
+                if (PoliceTake != null) ResidentDid.Add(Id(EntityKind.Door, _copDoor[cop]));
                 _copDoor[cop] = -1;
                 legs.Forget();
+            }
+
+            int passes = _copTrap[cop]; // a game that's only told about it waits as long, and leaves what happened to the server
+            if (passes >= 0)
+            {
+                MakeSafe(passes);
+                _copTrap[cop] = -1;
             }
 
             bool Go(ref EntityState it, Vector3 goal, float speed)
@@ -328,7 +400,17 @@ namespace WhileYouWereOut.Rules
                 if (speed >= CopRuns) speed = _copStride[cop].Toward(_copWay[cop]);
                 bool there = legs.Go(ref it, goal, speed, dt);
                 _copWay[cop] = new Vector2(it.Position.X - was.X, it.Position.Z - was.Z);
-                if (!Solid.StopsWalking(was, it.Position, -1)) return there;
+                if (!Solid.StopsWalking(was, it.Position, -1))
+                {
+                    var onto = Tile.At(it.Position);
+                    int trap = onto.Equals(Tile.At(was)) ? -1 : TrapOn(onto);
+                    if (trap < 0 || trap == passes) return there;
+                    it.Position = was;
+                    _copTrap[cop] = trap;
+                    _copBusyUntil[cop] = Time + (CopThinks[cop] == CopMind.Chase ? MakesSafeRunning : MakesSafe);
+                    Say(cop, CopLine.Trap);
+                    return false;
+                }
                 // Walked into a shut door. They stop at it and open it.
                 var mid = (was + it.Position) / 2;
                 int door = -1;
@@ -357,10 +439,22 @@ namespace WhileYouWereOut.Rules
 
                 case CopMind.Waiting:
                     Show(ref them, CopMode.InCar);
-                    if (Time < _copsAt + GetsOut * (cop + 1)) break;
+                    if (Time < _copJoined[cop] + GetsOut * (cop % 2 + 1)) break;
                     them.Position.Y = -0.03f;
-                    if (cop == 0) CopThink(0, CopMind.Search);
-                    else CopThink(1, _back >= 0 ? CopMind.Cover : CopMind.Circle);
+                    CopThink(cop, cop is 1 or VanGuard ? CopMind.Van : CopMind.Search);
+                    break;
+
+                case CopMind.Van:
+                    // One of them has a look at the van on the way past. With a third one here, they stay by it.
+                    bool atVan = Go(ref them, House.Van + new Vector3(0, -0.03f, 1.4f), CopHurries);
+                    if (atVan) DogLegs.Face(ref them, HouseLayout.YawOf(cop == VanGuard && CopThought(cop) > CopLooksFor * 3 ? House.TryGetFrontDoor(out var front, out _) ? front.Center - them.Position : Vector3.UnitZ : -Vector3.UnitZ), dt);
+                    Show(ref them, atVan ? CopThought(cop) > CopLooksFor * 3 ? CopMode.Standing : CopMode.Looking : CopMode.Walking);
+                    if (!atVan) break;
+                    if (_noticed.Add(-1)) Say(cop, CopLine.Van);
+                    if (_copHolds[cop] == 0) _copHolds[cop] = Time;
+                    if (cop == VanGuard || Time < _copHolds[cop] + CopLooksFor) break;
+                    _copHolds[cop] = 0;
+                    CopThink(cop, _back >= 0 ? CopMind.Cover : CopMind.Circle);
                     break;
 
                 case CopMind.Cover:
@@ -393,17 +487,21 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case CopMind.Search:
-                    if (_copRoom[cop] < 0) _copRoom[cop] = NextRoom(cop);
-                    if (_copRoom[cop] < 0)
+                    if (Investigates(cop)) break;
+                    if (!_copTold[cop])
                     {
-                        Show(ref them, CopMode.Standing);
-                        break;
+                        if (_copRoom[cop] < 0) _copRoom[cop] = NextRoom(cop);
+                        if (_copRoom[cop] < 0)
+                        {
+                            Show(ref them, CopMode.Standing);
+                            break;
+                        }
+                        CopGoal[cop] = MiddleOf(_rooms[_copRoom[cop]], legs.Map);
                     }
-                    CopGoal[cop] = MiddleOf(_rooms[_copRoom[cop]], legs.Map);
                     bool hurry = Time < _copDetour[cop];
                     bool inRoom = Go(ref them, CopGoal[cop], hurry ? CopRuns : CopWalks);
                     Show(ref them, hurry ? CopMode.Running : CopMode.Walking);
-                    if (hurry && _copSees[cop] && House.IsInside(them.Position) == House.IsInside(me)) _copDetour[cop] = 0;
+                    if (hurry && Me.CopSees[cop] && House.IsInside(them.Position) == House.IsInside(me)) _copDetour[cop] = 0;
                     if (inRoom) CopThink(cop, CopMind.Look);
                     break;
 
@@ -411,16 +509,32 @@ namespace WhileYouWereOut.Rules
                     // A slow sweep of the flashlight, one way and back.
                     them.Yaw += (CopThought(cop) < CopLooksFor / 2 ? 70 : -70) * dt;
                     Show(ref them, CopMode.Looking);
-                    if (_copHears[cop] && !CopsOnTo)
+                    if (Investigates(cop) || CopThought(cop) < CopLooksFor || _copTold[cop]) break;
+                    _copSpots[cop] = _copRoom[cop] >= 0 ? HidingSpots(cop, _copRoom[cop]) : null;
+                    CopThink(cop, CopMind.Spots);
+                    break;
+
+                case CopMind.Spots:
+                    // Where would they hide? A couple of those, close up.
+                    if (Investigates(cop)) break;
+                    if (_copSpots[cop] is { Count: > 0 } spots) CopGoal[cop] = spots[0];
+                    else if (!_copTold[cop])
                     {
-                        CopGoal[cop] = me;
-                        CopThink(cop, CopMind.Check);
+                        if (_copRoom[cop] >= 0 && _searched.Add(_copRoom[cop])) Say(cop, CopLine.Clear);
+                        _copRoom[cop] = -1;
+                        CopThink(cop, CopMind.Search);
                         break;
                     }
-                    if (CopThought(cop) < CopLooksFor) break;
-                    if (_copRoom[cop] >= 0) _searched.Add(_copRoom[cop]);
-                    _copRoom[cop] = -1;
-                    CopThink(cop, CopMind.Search);
+                    if (!Go(ref them, CopGoal[cop], CopWalks))
+                    {
+                        Show(ref them, CopMode.Walking);
+                        _copMindAt[cop] = Time; // the look starts once they're there
+                        break;
+                    }
+                    Show(ref them, CopMode.Looking);
+                    if (_copTold[cop] || CopThought(cop) < SpotLook) break;
+                    _copSpots[cop].RemoveAt(0);
+                    CopThink(cop, CopMind.Spots);
                     break;
 
                 case CopMind.Check:
@@ -431,27 +545,34 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case CopMind.Chase:
-                    CopGoal[cop] = _lastKnown;
-                    bool close = Flat(me - them.Position).Length() < CuffReach && Math.Abs(me.Y - them.Position.Y) < 1.1f
+                    CopGoal[cop] = Me.LastKnown;
+                    float off = Flat(me - them.Position).Length();
+                    bool close = off < CuffReach && Math.Abs(me.Y - them.Position.Y) < 1.1f
                         && !Solid.Hides(them.Position + Vector3.UnitY, me + Vector3.UnitY, true, true);
-                    if (close)
+                    if (!close) _copHolds[cop] = Math.Max(0, _copHolds[cop] - dt * 2);
+                    else
                     {
+                        // A hand on them, and a moment to shove it off. Running doesn't: they run too.
+                        if (Me.Speed > 1) Go(ref them, me, off > CuffReach * 0.7f ? CopRuns : Math.Min(Me.Speed, CopRuns - 0.1f));
+                        else _copWay[cop] = Vector2.Zero;
                         DogLegs.Face(ref them, HouseLayout.YawOf(me - them.Position), dt);
                         Show(ref them, CopMode.Cuffing);
-                        if (PoliceTake == null) break; // the server says so, if it was
+                        if ((_copHolds[cop] += dt) < CuffTakes || PoliceTake == null) break; // the server says so, if it was
                         (Outcome, CauseOfDeath) = (Outcome.Busted, Cuffed);
                         Write("The police cuffed them");
+                        // With more of them to find, whoever made the arrest is busy with it.
+                        if (Crowd > 0) CopThink(cop, CopMind.Leave);
                         break;
                     }
-                    bool atLast = Go(ref them, _lastKnown, CopRuns);
+                    bool atLast = Go(ref them, Me.LastKnown, CopRuns);
                     Show(ref them, CopMode.Running);
                     // As near as they can get, and still not near enough: through a window, say. They go another way.
-                    if (atLast && Time > _knownAt + 1) CopThink(cop, CopMind.Lost);
+                    if (atLast && Time > Me.KnownAt + 1) CopThink(cop, CopMind.Lost);
                     else if (atLast && (!legs.Reaches || CopThought(cop) > 2 && Flat(me - them.Position).Length() > 2))
                     {
                         // Through a window, say. They go round to the room it's in, and don't stop to stare on the way.
                         _copDetour[cop] = Time + 8;
-                        var tile = Tile.At(_lastKnown);
+                        var tile = Tile.At(Me.LastKnown);
                         _copRoom[cop] = _rooms.FindIndex(r => r.Contains(tile));
                         CopThink(cop, CopMind.Search);
                     }
@@ -462,11 +583,11 @@ namespace WhileYouWereOut.Rules
                     them.Yaw += 120 * dt;
                     Show(ref them, CopMode.Radio);
                     if (CopThought(cop) > LostFor) CopThink(cop, CopMind.Search);
-                    else if (CopThought(cop) > 1 && _copSees[cop] && Flat(me - them.Position).Length() < 2.5f) CopThink(cop, CopMind.Chase);
+                    else if (CopThought(cop) > 1 && Me.CopSees[cop] && Flat(me - them.Position).Length() < 2.5f) CopThink(cop, CopMind.Chase);
                     break;
 
                 case CopMind.Leave:
-                    bool atCar = Go(ref them, cop == Beat ? _beatFrom : _car + new Vector3(cop == 0 ? -0.6f : 0.6f, 0, 1.3f), CopWalks);
+                    bool atCar = Go(ref them, cop == Beat ? _beatFrom : CarOf(cop) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, 0, 1.3f), CopWalks);
                     Show(ref them, CopMode.Walking);
                     if (atCar) CopThink(cop, CopMind.Gone);
                     break;
@@ -477,15 +598,33 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        const float ChecksEvery = 6;
+
+        /// <summary>Footsteps, or the dog going off at somebody, are worth more than the next room. True if that's where they're off to.</summary>
+        bool Investigates(int cop)
+        {
+            if (_copTold[cop] || Time < _copChecked[cop] + ChecksEvery || Time < _copDetour[cop]) return false;
+            var from = Cops[cop].Position;
+            int heard = Enumerable.Range(0, Robbers.Count).Where(r => IsStill(r) && Robbers[r].CopHears[cop]).DefaultIfEmpty(-1).First();
+            bool dog = heard < 0 && HasDog && DogThinks is DogMind.Warn or DogMind.Chase or DogMind.Bite && (States[DogId].Position - from).Length() < 18;
+            if (heard < 0 && !dog) return false;
+            _copChecked[cop] = Time;
+            CopGoal[cop] = heard >= 0 ? States[Robbers[heard].Id].Position : States[DogId].Position;
+            Say(cop, dog ? CopLine.Dog : CopLine.Heard);
+            CopThink(cop, CopMind.Check);
+            return true;
+        }
+
         // What a server says about them
 
         /// <summary>The server's word on where one of them is and what they're thinking.</summary>
         public void HearCop(int cop, CopMind mind, EntityState state, Vector3 goal)
         {
-            if (cop < 0 || cop >= Responders || Proving) return;
+            if (cop < 0 || cop >= MostCalled || Proving) return;
             if (!PoliceHere) Arrive();
+            while (cop >= CopsSent) PullUp(CopsSent);
             Hear(cop, mind, state, goal);
-            if (mind == CopMind.Gone && CopThinks.Take(Responders).All(m => m == CopMind.Gone)) PoliceGaveUp = true;
+            if (mind == CopMind.Gone && CopThinks.Take(CopsSent).All(m => m == CopMind.Gone)) PoliceGaveUp = true;
         }
 
         /// <summary>The same for a cop who was only going by, and which one it is.</summary>
@@ -506,10 +645,14 @@ namespace WhileYouWereOut.Rules
         {
             if (CopThinks[cop] != mind) CopThink(cop, mind);
             CopGoal[cop] = goal;
+            _copTold[cop] = PoliceTake == null;
             if (mind == CopMind.Chase)
             {
-                CopsOnTo = true;
-                (_lastKnown, _knownAt, _lastSeen) = (goal, Time, Time);
+                // Whoever's nearest where they're headed is who they want.
+                int who = Enumerable.Range(0, Robbers.Count).Where(IsStill).OrderBy(r => (States[Robbers[r].Id].Position - goal).LengthSquared()).DefaultIfEmpty(Acting).First();
+                _copAfter[cop] = who;
+                CopsOnTo = Robbers[who].CopsKnow = true;
+                (Robbers[who].LastKnown, Robbers[who].KnownAt, _lastSeen) = (goal, Time, Time);
             }
             if ((state.Position - Cops[cop].Position).Length() > (mind == CopMind.Chase ? 2.5f : 1.2f)) Cops[cop] = state;
         }

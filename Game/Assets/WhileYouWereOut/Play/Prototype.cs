@@ -2559,6 +2559,15 @@ namespace WhileYouWereOut.Play
         int _takeSaid = -1;
         string _takeWords;
 
+        /// <summary>What one of the police just said, if you're near enough to make it out. (docs/plan-cops.md)</summary>
+        string CopTalk()
+        {
+            var (cop, line, at) = BreakIn.Said;
+            if (BreakIn.TimesSaid == 0 || BreakIn.Over || BreakIn.Time - at > 2.5f || cop < 0 || cop >= Rules.BreakIn.MostCops || !BreakIn.IsCopOut(cop)) return null;
+            string words = Rules.BreakIn.Words(line);
+            return words != "" && (BreakIn.Cops[cop].Position - BreakIn.States[BreakIn.Me.Id].Position).Length() < Rules.BreakIn.CopsHeardFrom ? "\"" + words + "\"" : null;
+        }
+
         void DrawPlaying(float w)
         {
             if (BreakIn.Over)
@@ -2583,7 +2592,7 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Proving)
             {
                 bool hidden = BreakIn.IsHidden;
-                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.BeatOut && BreakIn.Time - BreakIn.ChasedAt < 4 ? "\"Police. Stay where you are.\"" : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
+                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.BeatOut && BreakIn.Time - BreakIn.ChasedAt < 4 ? "\"Police. Stay where you are.\"" : BreakIn.CopHasHold && !BreakIn.Over ? "They've got you" : CopTalk() is { } talk ? talk : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
                 if (BreakIn.Undercover && how != "They can see you")
                     how = BreakIn.Checking ? "Checking. They think you're working" : BreakIn.Doubting ? "They're wondering what you're doing in here" : how;
                 if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" && !BreakIn.Doubting ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);

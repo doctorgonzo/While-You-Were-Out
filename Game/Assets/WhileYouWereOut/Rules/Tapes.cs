@@ -136,8 +136,8 @@ namespace WhileYouWereOut.Rules
         {
             if (_job.Time < _next && !_job.Over) return;
             _next = _job.Time + Interval;
-            if (_job.PoliceHere && !Tapes.Any(t => t.IsBodycam))
-                for (int cop = 0; cop < BreakIn.Responders; cop++)
+            if (_job.PoliceHere)
+                for (int cop = Tapes.Count(t => t.IsBodycam); cop < _job.CopsSent; cop++)
                 {
                     Tapes.Add(new Tape { Camera = -1 - cop, Name = Tape.BodycamName(cop) });
                     _last.Add(_job.States.Select(_ => (EntityState?)null).ToArray());
