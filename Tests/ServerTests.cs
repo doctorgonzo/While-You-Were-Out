@@ -538,9 +538,16 @@ public sealed class ServerTests
         Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "only the leader's van unloads the crew's haul");
 
         Street(amy, vanX: -10); // at the storage lot, as everybody's been all along
+        int Paid(Player p) => Street(p).GetProperty("paid").GetInt32();
+        var (benWas, calWas) = (Paid(ben), Paid(cal));
+        int benHad = ben.Need("GET", "/money").GetProperty("vault").GetInt32();
         amy.Need("POST", "/money", new { what = "unload", amount = 1 });
+        Assert.That(Paid(ben), Is.Not.EqualTo(benWas), "so his game knows to look at his money");
+        Assert.That(Paid(cal), Is.EqualTo(calWas), "nothing for Cal to look at");
         int worth = Shop.WorthOf("jewelry_box"), each = worth / 2;
-        Assert.That(ben.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain($"Your cut: ${each:n0}"));
+        var benNow = ben.Need("GET", "/money");
+        Assert.That(benNow.GetProperty("news").GetString(), Does.Contain($"Your cut: ${each:n0}"));
+        Assert.That(benNow.GetProperty("vault").GetInt32(), Is.EqualTo(benHad + each), "and it's really there");
         var amyNow = amy.Need("GET", "/money");
         Assert.That(amyNow.GetProperty("news").GetString(), Does.Contain($"Your cut: ${worth - each:n0}"), "the leader gets what doesn't divide");
         Assert.That(amyNow.GetProperty("crewVan").GetInt32(), Is.Zero);

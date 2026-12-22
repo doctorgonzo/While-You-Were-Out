@@ -2492,7 +2492,7 @@ namespace WhileYouWereOut.Play
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
                     rival.StrungUp = _ids.IsHanging(state, _now);
-                    if (in_) rival.Show(state, TapeDeck.Interval);
+                    if (in_) rival.Show(state, _otherTime);
                     break;
                 case EntityKind.Robber:
                     Robber.StrungUp = _ids.IsHanging(state, _now);
@@ -2705,6 +2705,14 @@ namespace WhileYouWereOut.Play
             _otherTime = time;
             if (_other) _other.Doing = doing;
             if (_other && _other.Skin != null && _other.Skin.Contains("_clerk")) _other.InLeftHand = doing == null ? "price_gun" : null; // pricing the shelves, until something happens
+            Show(id, state);
+            _otherTime = TapeDeck.Interval;
+        }
+
+        /// <summary>Another burglar in here right now, this long after the last time.</summary>
+        public void ShowRival(int id, EntityState state, float time)
+        {
+            _otherTime = time;
             Show(id, state);
             _otherTime = TapeDeck.Interval;
         }

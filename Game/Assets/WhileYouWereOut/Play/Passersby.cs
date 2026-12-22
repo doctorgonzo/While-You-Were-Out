@@ -64,6 +64,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Seconds left for a leader who's driven off from a job to go back, 0 if they haven't, or -1 for a moment after it's called off.</summary>
         public int Leash { get; private set; }
 
+        /// <summary>Changes when a crewmate's unloaded the van and you've been paid your cut.</summary>
+        public int Paid { get; private set; }
+
         /// <summary>The server's moved your van: home, or to where the crew's is, which is yours now if the second's true.</summary>
         public Action<StreetPlayer.Pose, bool> VanPut;
         static int _moves; // the last of those
@@ -277,8 +280,12 @@ namespace WhileYouWereOut.Play
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
+                // Whoever's just come into the house you're robbing is drawn in there now, so they're off the street at once.
+                if (OnJob)
+                    foreach (var (key, person) in _people)
+                        if (!Array.Exists(heard.others, o => o.key == key)) person.LastHeard = float.NegativeInfinity;
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
-                (Seat, Leash) = (heard.seat, heard.leash);
+                (Seat, Leash, Paid) = (heard.seat, heard.leash, heard.paid);
                 HearSaid(heard.said);
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {

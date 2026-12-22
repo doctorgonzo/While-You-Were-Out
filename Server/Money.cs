@@ -550,6 +550,11 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
+    readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> _paid = [];
+
+    /// <summary>Goes up when a crewmate's unloading pays them, which their game wouldn't know to ask about.</summary>
+    public int PaidOf(long account) => _paid.GetValueOrDefault(account);
+
     /// <summary>Fences everything of the crew's in their van and pays out the cuts. Called with the lock held. Returns what it came to.</summary>
     int SplitCrewHaul(long leader)
     {
@@ -579,6 +584,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             w.Purse.Earn(cut);
             w.Tell($"The crew's haul was fenced. Your cut: ${cut:n0}.");
             Save(member, w);
+            _paid.AddOrUpdate(member, 1, (_, n) => n + 1);
         }
         int all = rows.Sum(r => r.worth);
         Terminal.Say("CASH", $"{accounts.Logged(leader)} unloaded the crew van: ${all:n0} fenced and split {cuts.Count} ways");

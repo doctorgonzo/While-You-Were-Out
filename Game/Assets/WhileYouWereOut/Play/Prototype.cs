@@ -1132,7 +1132,9 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(0, 214, w, 36), $"{left}", 28, Gui.Ink, TextAnchor.MiddleCenter, true);
         }
 
-        /// <summary>After a robbery, finds out what it made you or cost you.</summary>
+        int _paid;
+
+        /// <summary>After a robbery, or when a crewmate's unloaded the van, finds out what it made you or cost you.</summary>
         async void CountMoney()
         {
             if (_home == null) return;
@@ -1140,7 +1142,7 @@ namespace WhileYouWereOut.Play
             {
                 _told = null;
                 await _home.RefreshPurse();
-                if (this && Walker) TellNews();
+                if (this && (Walker || _atHome)) TellNews();
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {
@@ -1435,6 +1437,7 @@ namespace WhileYouWereOut.Play
             if (Controls != null) Player.Controls = Controls;
             Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
+            _rivals.Clear();
             View.Wearing = BreakIn.Wearing; // rivals in their own clothes (Issue 34 gaps)
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
@@ -1611,6 +1614,11 @@ namespace WhileYouWereOut.Play
             KeepWatch();
             if (Passersby) Passersby.OnJob = _robbing != null && !_shopping && Player;
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            if (Passersby && Passersby.Paid != _paid && (Walker || _atHome)) // on a job it waits until they're out
+            {
+                _paid = Passersby.Paid;
+                CountMoney();
+            }
             _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             _talk.Run(_home, CanTalk, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
@@ -1741,7 +1749,8 @@ namespace WhileYouWereOut.Play
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
 
             for (int id = 1; id < BreakIn.States.Length; id++)
-                if (id != BreakIn.OtherId && id != BreakIn.DogId) View.Show(id, BreakIn.States[id]);
+                if (BreakIn.Entities[id].Kind == EntityKind.Robber) ShowRival(id);
+                else if (id != BreakIn.OtherId && id != BreakIn.DogId) View.Show(id, BreakIn.States[id]);
             ShowOther();
             ShowDog();
 
@@ -1881,6 +1890,40 @@ namespace WhileYouWereOut.Play
             else if (mind == BreakIn.DogMind.Greet) Sounds.Play("dog_happy", at);
             _dogThought = mind;
         }
+
+        /// <summary>
+        /// Another burglar in here. The server says where they are several times a second, so in between they're on their way from where they
+        /// were shown last, for about as long as it's been taking to hear again.
+        /// </summary>
+        void ShowRival(int id)
+        {
+            const int absent = (int)RobberFlags.Absent;
+            const float longest = 0.5f; // any longer and they were standing still
+            var now = BreakIn.States[id];
+            if (!_rivals.TryGetValue(id, out var r) || ((now.State | r.To.State) & absent) != 0 || (now.Position - r.Shown.Position).Length() > 2)
+                _rivals[id] = r = new Rival { From = now, To = now, Shown = now, Gap = r?.Gap ?? 0.15f };
+            else if (now.Position != r.To.Position || now.Yaw != r.To.Yaw || now.Pitch != r.To.Pitch)
+            {
+                if (r.Since < longest) r.Gap = Mathf.Lerp(r.Gap, r.Since, 0.3f);
+                (r.From, r.To, r.Since) = (r.Shown, now, 0);
+            }
+            r.Since += Time.deltaTime;
+            float t = Mathf.Clamp01(r.Since / Mathf.Max(r.Gap * 1.3f, 0.05f)); // a little slower than that, so they don't stop and start when one's late
+            r.Shown = new EntityState
+            {
+                Position = r.From.Position + (r.To.Position - r.From.Position) * t, State = now.State,
+                Yaw = Mathf.LerpAngle(r.From.Yaw, r.To.Yaw, t), Pitch = Mathf.LerpAngle(r.From.Pitch, r.To.Pitch, t),
+            };
+            View.ShowRival(id, r.Shown, Time.deltaTime);
+        }
+
+        sealed class Rival
+        {
+            public EntityState From, To, Shown;
+            public float Since, Gap;
+        }
+
+        readonly Dictionary<int, Rival> _rivals = new Dictionary<int, Rival>();
 
         /// <summary>The other person in the house, if you can see them, and their footsteps if you can't.</summary>
         void ShowOther()
