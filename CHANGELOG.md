@@ -8,6 +8,7 @@ What's new in each version, newest first. The plan for what comes next is in
 - Your house, any shops you own, and self storage are on the compass, each with its own icon and how far it is.
 - The menu's street has other players on it. You aren't on it, and it never shows anybody on your own lot or on a job.
 - Walking into a shop, or out of one, no longer freezes the game while it loads.
+- Somebody breaking in while you're home no longer freezes the game, or puts you at your front door for a moment. Both gave them away.
 - Everybody sees the right color of spray can in your hand.
 - **Somebody might be home.** The houses that aren't players' have people in them now: about two in five at night, and one in five in the daytime. You can see them through the windows.
   They sleep from 11 to 7, and noise wakes them. If they catch you, most call 911, some hide, and a few grab you. Take the phone first, and they have to run next door.

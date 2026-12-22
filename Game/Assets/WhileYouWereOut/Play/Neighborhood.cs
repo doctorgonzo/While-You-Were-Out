@@ -325,7 +325,19 @@ namespace WhileYouWereOut.Play
             await Swap(lot, lot.House, false, false, true);
         }
 
-        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind)
+        /// <summary>
+        /// Builds the house a lot's about to become, for somebody who's still walking around in the one that's there. It takes its place at
+        /// FinishSwap. False if it was called off first.
+        /// </summary>
+        public Task<bool> GetReady(Lot lot, HouseLayout house, bool living) => Swap(lot, house, living, false, false, wait: true);
+
+        /// <summary>It isn't wanted after all.</summary>
+        public void NeverMind(Lot lot, HouseLayout house)
+        {
+            if (_swaps.TryGetValue(lot, out var swap) && swap.House == house) CallOff(lot);
+        }
+
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false)
         {
             CallOff(lot);
             var job = new BreakIn(house, living: living, shopping: shopping);
@@ -339,7 +351,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return false;
                 if (swap.Done || !swap.View) return swap.Done;
             }
-            Trade(lot, swap);
+            if (!wait) Trade(lot, swap);
             return true;
         }
 

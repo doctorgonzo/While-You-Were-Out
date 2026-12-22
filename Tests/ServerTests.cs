@@ -1016,6 +1016,22 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void ASlowGameTellsWhereItsOwnerWentWhileTheHouseWentUp()
+    {
+        static string Steps(int many) => string.Concat(Enumerable.Range(1, many).Select(i => FormattableString.Invariant($"move 0.1 9.4 0 {8.2 - i % 2 * 0.2:0.0} 180 0 0\n")));
+        static Referee Home()
+        {
+            var referee = new Referee(HouseFile.Read(House), false, 12);
+            referee.WalkIn(new System.Numerics.Vector3(9.4f, 0, 8.2f), 180);
+            return referee;
+        }
+        var late = Home();
+        Assert.That(late.HearOwner(Steps(30), 3, out _), Does.Not.StartWith("back"), "three seconds of steps, three seconds after they came");
+        Assert.That(late.HearOwner(Steps(30), 3, out _), Does.StartWith("back"), "that's only for the first thing they say");
+        Assert.That(Home().HearOwner(Steps(60), 3, out _), Does.StartWith("back"), "and it can't be more than there was time for");
+    }
+
+    [Test]
     public void SomebodyHomeLetsTheGasManIn()
     {
         using var server = new TestServer();

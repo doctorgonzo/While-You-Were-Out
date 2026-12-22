@@ -680,7 +680,7 @@ namespace WhileYouWereOut.Play
             return (house, found.hour, found.disarmed, found.state, found.outfit, string.IsNullOrEmpty(found.company) ? null : found.company);
         }
 
-        public Visit Follow(BreakIn job, string state) => new Visit(_online, job, state);
+        public Visit Follow(BreakIn job, string state, string since = null) => new Visit(_online, job, state, since);
 
         /// <summary>Starts proving your own house, as the server has it.</summary>
         public async Task<(string id, HouseLayout house)> Prove()

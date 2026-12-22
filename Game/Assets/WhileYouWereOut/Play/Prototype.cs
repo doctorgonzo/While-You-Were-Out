@@ -369,7 +369,7 @@ namespace WhileYouWereOut.Play
         /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is, with
         /// the street moved so that your house is in the middle. Ready is when it's been put up to live in already.
         /// </summary>
-        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null, bool ready = false)
+        void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null, bool ready = false, string since = null)
         {
             var (cameFrom, lit) = (_goingHome ? Walker.Standing : (StreetPlayer.Pose?)null, Walker.LightOn);
             _goingHome = false;
@@ -379,6 +379,7 @@ namespace WhileYouWereOut.Play
             Walker = null;
             var mine = Street.Mine;
             var house = _home != null ? walkedIn?.house ?? _home.House : mine.House;
+            if (ready) Street.FinishSwap(mine);
             if (!ready || mine.House != house) // it can change while it's going up
             {
                 mine.House = house;
@@ -394,10 +395,10 @@ namespace WhileYouWereOut.Play
             if (walkedIn is { } going)
             {
                 if (going.company != null) BreakIn.GoUndercover(going.company);
-                else _backTo = null;
+                else if (since == null) _backTo = null; // unless they were in here the whole time
                 View.OtherIsBurglar = true;
                 View.OtherSkin = Outfits.OnJob(going.outfit);
-                _visit = _home.Follow(BreakIn, going.state);
+                _visit = _home.Follow(BreakIn, going.state, since);
                 _visit.Ended += () => FinishVisit(mine);
                 _visit.Crowded += many => Notify($"There's {many} of them. Get outside, and the police come faster.", Tone.Bad); // you can't take on that many (Issue 34)
             }
@@ -636,8 +637,8 @@ namespace WhileYouWereOut.Play
             _police = null;
         }
 
-        /// <summary>Out of the house and back on the street, at the same spot unless there's another.</summary>
-        void EndLiving(StreetPlayer.Pose? at = null)
+        /// <summary>Out of the house and back on the street, at the same spot unless there's another. Staying is when you're going straight back in.</summary>
+        void EndLiving(StreetPlayer.Pose? at = null, bool staying = false)
         {
             HangUp();
             _visit?.Dispose();
@@ -650,7 +651,7 @@ namespace WhileYouWereOut.Play
             (Player, _atHome, View, _alarmLog) = (null, null, null, null);
             HushHouse();
             Street.Center(null);
-            Street.SwapBehind(Street.Mine);
+            if (!staying) Street.SwapBehind(Street.Mine);
             GoWalking(null, here);
         }
 
@@ -797,7 +798,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Tells the server you're in, for as long as you're doing something there.</summary>
         void KeepHouse()
         {
-            if (_home == null || _waitingEyes || _visit != null) return;
+            if (_home == null || _waitingEyes || _visit != null || _lettingIn) return;
             bool home = !Walker && _robbing == null && (Builder || Player || Tapes && (Surveillance || _backTo != null)); // testing counts
             _living.Idle = Keys.Busy || home && !_living.Home ? 0 : _living.Idle + Time.unscaledDeltaTime;
             if (home && !_living.Home) _living.Next = 0;
@@ -825,19 +826,42 @@ namespace WhileYouWereOut.Play
             GoOutside();
         }
 
-        /// <summary>Somebody's at the door, and they look all right. The house becomes a break-in with you already in it.</summary>
+        bool _lettingIn;
+
+        /// <summary>
+        /// Somebody's at the door, and they look all right. The house becomes a break-in with you already in it. It's put up out of sight
+        /// while you carry on, because a hitch would give a quiet burglar away.
+        /// </summary>
         async void LetThemIn()
         {
             string company = _home.Caller;
+            var (street, living, job) = (Street, _atHome, BreakIn);
+            var steps = new Visit.Footsteps(job);
+            _lettingIn = true;
             (Vector3 at, float yaw) here = (Player.transform.position, Player.Yaw);
             bool inside = _house.IsInside(here.at.ToRules());
             try
             {
                 var found = await _home.WalkIn(inside ? here : ((Vector3, float)?)null);
-                if (!this || !_atHome || Builder || _visit != null) return;
-                EndLiving();
+                bool StillHere() => this && living && _atHome == living && Street == street && !Builder && _visit == null;
+                if (!StillHere()) return;
+                bool ready = await street.GetReady(street.Mine, found.house, living: true);
+                if (!StillHere())
+                {
+                    if (street) street.NeverMind(street.Mine, found.house);
+                    return;
+                }
+                string since = steps.Stop();
+                here = (Player.transform.position, Player.Yaw);
+                var (pitch, light) = (Player.Pitch, Player.LightOn);
+                EndLiving(staying: ready);
                 if (inside) _backTo = here;
-                BeginLiving(found);
+                BeginLiving(found, ready, inside ? since : null);
+                if (inside)
+                {
+                    Player.CarryOn(here.at, here.yaw, pitch, light, false);
+                    (_hasBeenIn, _lastAt) = (true, Player.transform.position);
+                }
                 // Broken in on: nothing says so, not even the phone. You find out the way anybody would. (Step 4)
                 if (company == null) return;
                 Sounds.PlayFlat("someone_outside");
@@ -846,6 +870,11 @@ namespace WhileYouWereOut.Play
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {
                 // They've gone again already, or the server has.
+            }
+            finally
+            {
+                _lettingIn = false;
+                if (_visit == null) steps.Stop();
             }
         }
 
