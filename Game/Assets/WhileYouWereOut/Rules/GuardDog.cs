@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Rules
         public const string CaughtByDog = "Caught by a police dog";
 
         /// <summary>What it's thinking, which isn't always what it looks like it's doing.</summary>
-        public enum DogMind { Round, Return, Check, Look, Warn, Chase, Bite, Edge, Steak, Eat, Drugged, Greet, Pet }
+        public enum DogMind { Round, Return, Check, Look, Warn, Chase, Bite, Edge, Steak, Eat, Drugged, Greet, Pet, Bell }
 
         const float WarnsFor = 0.8f, RunsAt = 7f, HerdsAt = 5.5f, TrotsAt = 3.6f, StrollsAt = 1.6f, BitesFor = 1.3f, BiteRest = 7, EatsFor = 2.5f, Bites = 0.95f;
         const float SteakSmell = 9, SteakWakes = 5, NeverMind = 4, WaitsAtDoor = 7, AwakeFor = 60;
@@ -56,7 +56,7 @@ namespace WhileYouWereOut.Rules
         DogRound _round;
         DogLegs _dogLegs;
         bool _dogOut, _everBit;
-        float _mindAt, _dogSure, _dogNoise, _dogLooksAt, _biteAgain, _knewAt, _stuckSince = -1, _noNapsUntil = -1, _smellsAt, _likesYouUntil = -1;
+        float _mindAt, _dogSure, _dogNoise, _dogLooksAt, _biteAgain, _knewAt, _stuckSince = -1, _noNapsUntil = -1, _smellsAt, _likesYouUntil = -1, _bellTill = -1;
         bool _dogSees, _dogHears;
 
         static readonly EntityState NoTreat = new EntityState { Position = new Vector3(0, -100, 0), State = (int)RobberFlags.Absent };
@@ -163,7 +163,7 @@ namespace WhileYouWereOut.Rules
                 }
             }
 
-            if (!calm && DogIsOurs && Time >= _likesYouUntil && DogThinks is DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look)
+            if (!calm && DogIsOurs && Time >= _likesYouUntil && DogThinks is DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look or DogMind.Bell)
             {
                 _dogSure = _dogSees ? _dogSure + dt * (Flat(me - dog.Position).Length() < 3 ? 3 : 1.3f) : Math.Max(0, _dogSure - dt * 0.5f);
                 if (_dogSure > 0.5f && DogMap.IsOnProperty(me))
@@ -173,7 +173,7 @@ namespace WhileYouWereOut.Rules
                     Note("The dog started barking");
                     PatrolsHear(12);
                 }
-                else if (_dogHears && DogMap.IsOnProperty(me) && (DogThinks != DogMind.Check || (me - DogGoal).Length() > 1))
+                else if (_dogHears && DogThinks != DogMind.Bell && DogMap.IsOnProperty(me) && (DogThinks != DogMind.Check || (me - DogGoal).Length() > 1))
                 {
                     DogGoal = me;
                     Think(DogMind.Check);
@@ -275,6 +275,15 @@ namespace WhileYouWereOut.Rules
                     if (Thought > 25 || _stuckSince >= 0 && Time > _stuckSince + 6 || stuck && !_dogLegs.Reaches && Thought > 3) Think(DogMind.Return);
                     break;
 
+                case DogMind.Bell:
+                    // It can't hear anybody creeping around over that, but it's wide awake, and it can still see them.
+                    DogLegs.Face(ref dog, HouseLayout.YawOf(DogGoal - dog.Position), dt);
+                    Show(ref dog, Dogs.AtBell(Thought));
+                    if (Time < _bellTill) break;
+                    _noNapsUntil = Time + AwakeFor;
+                    Think(DogMind.Return);
+                    break;
+
                 case DogMind.Pet:
                     DogLegs.Face(ref dog, HouseLayout.YawOf(DogGoal - dog.Position), dt); // whoever's petting it, who might not be whoever it hears
                     Show(ref dog, DogMode.Sitting);
@@ -283,6 +292,18 @@ namespace WhileYouWereOut.Rules
                     Think(DogMind.Return);
                     break;
             }
+        }
+
+        /// <summary>A phone's ringing in here. Said again every so often for as long as it is. A dog with nothing better to do barks at it.</summary>
+        public void PhoneRings()
+        {
+            if (!_dogOut || Over || !HasDog || !IsDogHere) return;
+            Vector3? at = House.Loot.Any(l => Catalog.IsPhone(l.Id)) ? PhoneToUse(States[DogId].Position) : new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f); // a shop's is behind the counter
+            if (at == null) return; // it's been ripped off the wall
+            _bellTill = Time + 2;
+            if (DogThinks is not (DogMind.Round or DogMind.Return or DogMind.Check or DogMind.Look)) return;
+            DogGoal = at.Value;
+            Think(DogMind.Bell);
         }
 
         void GiveUp()
@@ -397,6 +418,7 @@ namespace WhileYouWereOut.Rules
             if (!HasDog || _dogLegs == null) return;
             if (DogThinks != mind) Think(mind);
             DogGoal = goal;
+            if (mind == DogMind.Bell) _bellTill = Time + 2;
             (_knewAt, _everBit) = (Time, _everBit || mind == DogMind.Bite);
             // What's here has had longer to run than what was sent. It's only moved if it's gone somewhere else altogether.
             if ((dog.Position - States[DogId].Position).Length() > (DogThinks is DogMind.Chase or DogMind.Edge ? 2.5f : 1.2f)) States[DogId] = dog;

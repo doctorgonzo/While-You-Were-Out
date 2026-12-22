@@ -504,7 +504,12 @@ namespace WhileYouWereOut.Play
         // The phone on the wall
 
         DeskScreen _close; // a phone, the cork board, the tape shelf, or your crew
-        bool UpClose => _close || _counter;
+        bool Busy => _close || _counter;
+
+        /// <summary>The same, if it needs the pointer. On a call, you're walking around.</summary>
+        bool UpClose => _counter || _close && !OnCall;
+        bool OnCall => _close is PhoneBook { InView: true };
+        bool _wasOnCall;
 
         /// <summary>Steps up to the cork board or the tape shelf.</summary>
         void StepUp()
@@ -539,14 +544,53 @@ namespace WhileYouWereOut.Play
                 Notify("There's no dial tone. You're offline.");
                 return;
             }
-            _close = PhoneBook.Open(_home, Street, Street.NumberOf(_robbing ?? Street.Mine));
-            Player.enabled = false;
+            _close = PhoneBook.Open(_home, Street, Street.NumberOf(_robbing ?? Street.Mine), see: SeeCall);
+            _wasOnCall = OnCall;
+            Player.enabled = OnCall;
             SetPaused(false);
+        }
+
+        /// <summary>From the book to a call or back: whether you're reading or walking.</summary>
+        void MindTheCall()
+        {
+            if (OnCall == _wasOnCall) return;
+            _wasOnCall = OnCall;
+            if (!_close) return;
+            Player.enabled = OnCall;
+            SetPaused(_paused);
+        }
+
+        /// <summary>You, from behind, with whichever phone in here is nearest.</summary>
+        PhoneView SeeCall()
+        {
+            if (!Player) return null; // it's just ended
+            var feet = Player.transform.position;
+            Transform phone = null;
+            string handset = PhoneCord.Wall;
+            for (int id = 1; id < BreakIn.States.Length; id++)
+            {
+                if (BreakIn.Entities[id].Kind != EntityKind.Loot || BreakIn.States[id].State != LootState.Loose) continue;
+                string what = BreakIn.House.Loot[BreakIn.Entities[id].Index].Id;
+                if (!Catalog.IsPhone(what) || !(View.BodyOf(id) is { } body) || !body) continue;
+                if (phone && (body.position - feet).sqrMagnitude > (phone.position - feet).sqrMagnitude) continue;
+                (phone, handset) = (body, PhoneCord.HandsetFor(what));
+            }
+            // Behind a counter, it's somewhere in front of you.
+            var at = phone ? phone.position + Vector3.down * 0.1f : feet + Quaternion.Euler(0, Player.Yaw, 0) * new Vector3(0, 1, 0.6f);
+            var you = Player;
+            you.OnPhone = true;
+            bool working = !BreakIn.Living && !BreakIn.Proving;
+            return PhoneView.Open(you.Eyes, you.Motor, () => BreakIn.States[BreakIn.Me.Id], !working ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob,
+                working, phone, at, handset, () =>
+                {
+                    if (you) you.OnPhone = false;
+                });
         }
 
         void HangUp()
         {
-            if (!UpClose) return;
+            if (!Busy) return;
+            if (_close is PhoneBook call) call.Leave();
             if (_close) Destroy(_close.gameObject);
             if (_atHome && _close is TapeShelf { Taken: { } tape })
             {
@@ -655,7 +699,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Whatever you're up to in there. True if you've stopped being there.</summary>
         bool RunHome()
         {
-            if (UpClose)
+            if (Busy)
             {
                 if (_close.Done)
                 {
@@ -1173,7 +1217,7 @@ namespace WhileYouWereOut.Play
         bool SeesCrew => SeesCompass && (Walker || _atHome || !BreakIn.Proving);
 
         /// <summary>The wheel's there to be used. It needs somebody who could hear it, so not offline.</summary>
-        bool CanTalk => SeesCrew && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
+        bool CanTalk => SeesCrew && !PhoneBook.IsUp && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
         Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
 
         /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
@@ -1480,7 +1524,7 @@ namespace WhileYouWereOut.Play
             Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
             _rivals.Clear();
-            View.Cans = BreakIn.Cans;
+            (View.Cans, View.OnPhones) = (BreakIn.Cans, BreakIn.OnPhones);
             View.Wearing = BreakIn.Wearing; // rivals in their own clothes (Issue 34 gaps)
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)
@@ -1537,6 +1581,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             (_paused, _sure) = (paused, false);
+            if ((_close ? _close as PhoneBook : Walker ? Walker.Phone : null) is { } call && call) call.Paused = paused;
             bool playing = !paused && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             bool frozen = paused && _job == null && _visit == null; // the server's clock doesn't stop
@@ -1781,6 +1826,8 @@ namespace WhileYouWereOut.Play
                 phone.Drop();
                 HangUp();
             }
+            MindTheCall();
+            if (BreakIn.Proving && Passersby && Passersby.Rings(Street.NumberOf(_robbing ?? Street.Mine))) BreakIn.PhoneRings(); // on a job, the server says what the dog does
             if (_atHome && !BreakIn.Over && RunHome()) return;
             if (_shopping && !BreakIn.Over && RunShopping()) return;
             if (_job != null && _robbing != null && !_shopping)
@@ -1789,7 +1836,8 @@ namespace WhileYouWereOut.Play
                 Player.PhoneRings = Passersby && Passersby.Rings(Street.NumberOf(_robbing)) && _home != null;
                 Player.HasPhones = _home != null && Passersby;
                 if (_close && (_close.Done || BreakIn.Over)) HangUp();
-                else if (_close) return;
+                else if (_close && !OnCall) return;
+                else if (_close) { } // and everything else carries on around you
                 else if (!BreakIn.Over && Player.WantsPhone)
                 {
                     PickUp();
@@ -2143,7 +2191,7 @@ namespace WhileYouWereOut.Play
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
-            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !UpClose)) Add("Crew", "outfits", () =>
+            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !Busy)) Add("Crew", "outfits", () =>
             {
                 SetPaused(false);
                 if (Walker) Walker.OpenCrew();
@@ -2402,7 +2450,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             DrawBreath(w);
-            if (UpClose) return;
+            if (Busy) return;
             if (_visit != null && _spottedFor > 0 && BreakIn.WasMade && !BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "They're robbing you! Grab them", 22, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (_visit != null && BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "You've got them", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
@@ -2586,9 +2634,10 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
-            if (_counter || _close) return;
+            if (UpClose) return;
             DrawBreath(w);
             DrawAlarm(w);
+            if (Busy) return;
             if (!BreakIn.Proving)
             {
                 bool hidden = BreakIn.IsHidden;

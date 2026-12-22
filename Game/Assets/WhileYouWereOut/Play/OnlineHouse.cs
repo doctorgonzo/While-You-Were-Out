@@ -439,7 +439,9 @@ namespace WhileYouWereOut.Play
         /// <summary>A number in the book. To is the lot it's on, or one of the special ones in Phones.</summary>
         [Serializable] public sealed class ListingText { public int to; public string number, name; }
         /// <summary>What's ringing near you, and the call you're on, if its id isn't 0.</summary>
-        [Serializable] public sealed class PhoneText { public int[] rings; public CallText call; }
+        [Serializable] public sealed class PhoneText { public int[] rings; public DogText[] dogs; public CallText call; }
+        /// <summary>A dog that's barking at one of them.</summary>
+        [Serializable] public sealed class DogText { public int place; public string coat; }
         [Serializable] public sealed class CallText { public int id, to; public string state, why; public bool person, calling; public SpokenText[] said; }
         [Serializable] public sealed class SpokenText { public int n; public string what, voice; public bool mine; }
 

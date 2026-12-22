@@ -528,6 +528,101 @@ public sealed class PlayTests
         Object.Destroy(target);
     }
 
+    [UnityTest, Timeout(100000)]
+    public IEnumerator OnACallYoureSeenFromBehindAndTheCordHoldsYou()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && l.House.Loot.Any(t => Catalog.IsPhone(t.Id)), vanOutside: true);
+        var street = _game.Street;
+        PhoneBook Call(object who, int place)
+        {
+            // There's no server, so it's put straight on the line.
+            var see = (System.Func<PhoneView>)System.Delegate.CreateDelegate(typeof(System.Func<PhoneView>), who, who.GetType().GetMethod("SeeCall", hidden));
+            var made = PhoneBook.Open(null, street, place, null, see);
+            var stage = typeof(PhoneBook).GetNestedType("Stage", System.Reflection.BindingFlags.NonPublic);
+            typeof(PhoneBook).GetMethod("Begin", hidden).Invoke(made, new object[] { System.Enum.Parse(stage, "Talking"), new OnlineHouse.ListingText { to = 40, name = "Somebody", number = "555-0100" } });
+            return made;
+        }
+        float Out(Vector3 at, Vector3 from) => Vector3.ProjectOnPlane(at - from, Vector3.up).magnitude;
+        IEnumerator Try(Camera eyes, System.Func<Vector3> feet, Vector3 phone, float cord, string name)
+        {
+            yield return null;
+            yield return null;
+            var body = Object.FindObjectsByType<PhoneView>(FindObjectsSortMode.None).Single().GetComponentInChildren<RobberBody>();
+            yield return new WaitForSeconds(0.8f);
+            var ear = feet() + Vector3.up * 1.6f;
+            Assert.Greater(Vector3.Distance(eyes.transform.position, ear), 0.4f, "the camera's still in their head");
+            Assert.IsNotNull(body.CordEnd, "there's nothing in their hand");
+            Assert.Less(Vector3.Distance(body.CordEnd.Value, ear), 0.45f, "it isn't at their ear");
+            Shoot(eyes, name);
+            for (int way = 0; way < 4; way++)
+            {
+                hands.Now.Move = new MoveInput { Direction = way switch { 0 => Vector2.up, 1 => Vector2.right, 2 => Vector2.down, _ => Vector2.left }, Sprint = true };
+                for (float end = Time.time + 2.5f; Time.time < end;)
+                {
+                    yield return null;
+                    Assert.Less(Out(feet(), phone), cord + 0.15f, "they're past the end of the cord");
+                }
+                if (way == 2) Shoot(eyes, name + "-stretched");
+            }
+            hands.Now.Move = default;
+        }
+
+        // At the booth.
+        var booth = street.transform.InverseTransformPoint(street.Payphone.position);
+        Object.Destroy(_game.Walker.gameObject);
+        typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = booth + new Vector3(0, 0, 0.7f), Yaw = 180, Pitch = 5 } });
+        var walker = _game.Walker;
+        walker.Controls = hands.Read;
+        yield return null;
+        var call = Call(walker, Phones.Booth);
+        typeof(StreetPlayer).GetProperty("Phone").GetSetMethod(true).Invoke(walker, new object[] { call });
+        Assert.IsFalse(walker.HasScreen, "a call doesn't need the pointer");
+        yield return Try(walker.Eyes, () => walker.Feet, street.Payphone.TransformPoint(0, 1.2f, -0.4f), PhoneView.PayphoneCord, "call-booth");
+        typeof(PhoneBook).GetMethod("Hear", hidden).Invoke(call, new object[] { new OnlineHouse.CallText { id = 7, state = "talking", person = true, calling = true, said = new[]
+        {
+            new OnlineHouse.SpokenText { n = 1, what = "call_yeah", voice = "b" }, new OnlineHouse.SpokenText { n = 2, what = "call_gas", voice = "a", mine = true }, new OnlineHouse.SpokenText { n = 3, what = "call_who", voice = "b" },
+        } } });
+        SaveDrawing("call-words", () =>
+        {
+            GUI.matrix *= Matrix4x4.Translate(new Vector3((1280 - Gui.Width) / 2, 0, 0));
+            typeof(DeskScreen).GetMethod("Paint", hidden).Invoke(call, null);
+        });
+        Assert.IsTrue(walker.Back());
+        yield return null;
+        yield return null;
+        Assert.IsTrue(!walker.Phone && !Object.FindAnyObjectByType<PhoneView>(), "it's still up");
+        Assert.Less(Vector3.Distance(walker.Eyes.transform.position, walker.Feet + Vector3.up * BreakIn.EyeHeight), 0.1f, "they never got their eyes back");
+        hands.Now.Move = new MoveInput { Direction = Vector2.down };
+        yield return Until(() => Out(walker.Feet, street.Payphone.position) > 3, 5);
+        Assert.Greater(Out(walker.Feet, street.Payphone.position), 3, "the cord's still got them");
+        hands.Now.Move = default;
+
+        // In a house. It starts from their front step, or they'd have walked off the job already.
+        Object.Destroy(walker.gameObject);
+        typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
+        yield return null;
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        yield return Until(() => _game.Player, 10);
+        var player = _game.Player;
+        var house = _game.BreakIn.House;
+        var phone = house.Loot.First(l => Catalog.IsPhone(l.Id)).Position.ToUnity();
+        var stand = Enumerable.Range(0, 16).Select(i => phone + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * 0.8f)
+            .First(p => house.IsInside(p.ToRules()) && !Physics.CheckCapsule(new Vector3(p.x, phone.y - 1, p.z), new Vector3(p.x, phone.y + 0.1f, p.z), 0.28f, 1 << Layers.Solid));
+        player.Motor.Teleport(new Vector3(stand.x, phone.y - 1.3f, stand.z));
+        player.Face(Quaternion.LookRotation(Vector3.ProjectOnPlane(phone - stand, Vector3.up)).eulerAngles.y);
+        yield return null;
+        call = Call(_game, street.NumberOf(_lot));
+        typeof(Prototype).GetField("_close", hidden).SetValue(_game, call);
+        yield return Try(player.Eyes, () => player.transform.position, phone, PhoneView.HouseCord, "call-house");
+        Assert.IsTrue(player.enabled, "they can't walk");
+        typeof(Prototype).GetMethod("HangUp", hidden).Invoke(_game, null);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(!player.OnPhone && player.Motor.Tether == null && !Object.FindAnyObjectByType<PhoneView>(), "they're still on it");
+    }
+
     /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
     static void SaveDrawing(string name, System.Action draw)
     {
@@ -613,6 +708,53 @@ public sealed class PlayTests
         Assert.IsTrue(book.Done, "Esc didn't hang up");
         Object.Destroy(book.gameObject);
         yield return null;
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheDogBarksAtARingingPhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        yield return OnTheStreet(new Hands(), l => l.House.Business == null && l.House.DogHome?.Id == Dogs.House, vanOutside: false);
+        var street = _game.Street;
+        var people = Passersby.Open(street, null);
+        people.enabled = false; // there's no server
+        if (!street.Bells)
+        {
+            // It's only there when you're online.
+            street.Bells = people.gameObject.AddComponent<PhoneBells>();
+            typeof(PhoneBells).GetField("_people", hidden).SetValue(street.Bells, people);
+            typeof(PhoneBells).GetField("_street", hidden).SetValue(street.Bells, street);
+        }
+        int place = street.NumberOf(_lot);
+        yield return Until(() => _lot.View.DogIsOut, 5);
+        Assert.IsTrue(_lot.View.DogIsOut, "there's no dog in the yard");
+        var dog = _lot.View.GetComponentInChildren<DogBody>();
+        Assert.AreNotEqual("bark", dog.Doing);
+        Assert.IsFalse(dog.Barks);
+        var hear = typeof(Passersby).GetMethod("HearPhones", hidden);
+        hear.Invoke(people, new object[] { new OnlineHouse.PhoneText { rings = new[] { place }, dogs = new[] { new OnlineHouse.DogText { place = place, coat = _lot.House.Dog.Coat } } } });
+        yield return Until(() => dog.Doing == "bark" || dog.Barks, 5);
+        Assert.IsTrue(dog.Doing == "bark" || dog.Barks, "it's just lying there");
+        yield return new WaitForSeconds(0.4f);
+        var at = dog.transform.position;
+        var eyes = _game.Walker.Eyes;
+        var (stood, looked) = (eyes.transform.position, eyes.transform.rotation);
+        // From wherever around it there's nothing in the way, as near to its face as that gets.
+        var chest = at + Vector3.up * 0.45f;
+        Assert.IsFalse(Physics.Raycast(chest, dog.transform.forward, 0.6f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore), "its head's in the wall");
+        var from = new[] { 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }.Select(turn => at + Quaternion.Euler(0, turn, 0) * dog.transform.forward * 2.6f + Vector3.up * 1.2f)
+            .Where(spot => !Physics.Linecast(chest, spot, 1 << Layers.Solid) && !Physics.CheckSphere(spot, 0.3f, 1 << Layers.Solid)).ToList();
+        Assert.IsNotEmpty(from, "there's no seeing it from anywhere");
+        eyes.transform.position = from[0];
+        eyes.transform.LookAt(at + Vector3.up * 0.35f);
+        Shoot(eyes, "dog-bell");
+        eyes.transform.SetPositionAndRotation(stood, looked);
+        yield return Until(() => dog.Doing != "bark" && !dog.Barks, 4);
+        Assert.IsTrue(dog.Doing != "bark" && !dog.Barks, "it never stops for breath");
+        hear.Invoke(people, new object[] { null });
+        yield return null;
+        yield return null;
+        Assert.IsNull(street.Bells.DogHears(place));
     }
 
     [UnityTest, Timeout(100000)]

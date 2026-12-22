@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -14,9 +15,10 @@ namespace WhileYouWereOut.Play
     public sealed class PhoneBook : DeskScreen
     {
         const float Wide = 880, Tall = 580, Top = 60, Margin = 24, Row = 29, TabWide = 146, TabTall = 32;
-        const float CallWide = 920, CallTall = 590, LineTall = 34, LineGap = 6;
-        const int Rows = 16, MostTabs = 16, Across = 3, Heard = 5; // the last is how many lines of the call are up at once
-        const float LostAfter = 4, NoteFor = 4;
+        const float LineTall = 32, LinesWide = 330, LinesTop = 250;
+        const int Rows = 16, MostTabs = 16, Heard = 3; // the last is how many lines of the call are up at once
+        const float LostAfter = 4, NoteFor = 4, HeardFor = 7, BetweenLines = 1.1f, TalksFor = 2, PutsDownAfter = 3;
+        static readonly (int from, int count)[] Sets = { (0, 8), (8, 4), (12, 4) }; // business, mischief, and the rest
         static readonly Color Paper = new Color(0.93f, 0.9f, 0.8f), Ink = new Color(0.13f, 0.12f, 0.12f), Faded = new Color(0.45f, 0.42f, 0.37f),
             Cover = new Color(0.62f, 0.48f, 0.13f), Pen = new Color(0.12f, 0.2f, 0.55f), Red = new Color(0.68f, 0.1f, 0.1f);
 
@@ -43,23 +45,37 @@ namespace WhileYouWereOut.Play
         float _noteAt = -99, _lastHeard;
         AudioSource _ringing; // what you hear while it rings at the other end
         bool _person, _paid, _dropped;
-        readonly List<(string words, bool mine)> _said = new List<(string, bool)>();
+        readonly List<(string words, bool mine, float at)> _said = new List<(string, bool, float)>();
+        Func<PhoneView> _see;
+        PhoneView _view;
+        int _set, _pick;
+        float _spoke = -99, _overFor;
+
+        /// <summary>On a call, so you're walking around with it, and not reading. The man, the bank, and work have screens of their own.</summary>
+        public bool InView => _stage != Stage.Book && !Done && !IsCovered && (_to == null || _to.to >= 0 || _to.to is Phones.Booth or Phones.Police);
+
+        /// <summary>The game's paused, so the keys aren't for this.</summary>
+        public bool Paused { get; set; }
         FenceCall _man;
         MoneyScreen _desk;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => (_leftOpen, _upOn) = (0, -9);
+        static void Reset() => (_leftOpen, _upOn, _handOn) = (0, -9, -9);
 
-        static int _upOn = -9;
+        static int _upOn = -9, _handOn = -9;
+
+        /// <summary>One's to your ear, for anybody looking.</summary>
+        public static bool InHand => Time.frameCount - _handOn <= 1;
 
         /// <summary>There's a phone in your hand, or a book in front of you, as of this frame or the last.</summary>
         public static bool IsUp => Time.frameCount - _upOn <= 1;
 
-        /// <summary>Picks up the phone at a place, as the rules number them. Sold is for when the man's bought something.</summary>
-        public static PhoneBook Open(OnlineHouse home, Neighborhood street, int place, Action sold = null)
+        /// <summary>Picks up the phone at a place, as the rules number them. Sold is for when the man's bought something, and see shows you from behind for a call.</summary>
+        public static PhoneBook Open(OnlineHouse home, Neighborhood street, int place, Action sold = null, Func<PhoneView> see = null)
         {
             var screen = new GameObject("Phone book").AddComponent<PhoneBook>();
             (screen.Home, screen._street, screen._place, screen._sold) = (home, street, place, sold ?? (() => { }));
+            screen._see = see;
             if (street.Passersby && street.Passersby.Rings(place)) screen.Answer();
             else
             {
@@ -156,6 +172,7 @@ namespace WhileYouWereOut.Play
         {
             (_stage, _to, _id, _why, _note, _person, _heardUpTo) = (stage, to, 0, "", "", false, 0);
             _said.Clear();
+            (_set, _pick, _overFor) = (0, 0, 0);
             _lastHeard = Time.unscaledTime;
         }
 
@@ -239,7 +256,7 @@ namespace WhileYouWereOut.Play
                 if (said.n <= _heardUpTo) continue;
                 _heardUpTo = said.n;
                 if (Phones.Words(said.what) is not { } words) continue; // from a newer server
-                _said.Add((words, said.mine));
+                _said.Add((words, said.mine, Time.unscaledTime));
                 if (_said.Count > Heard) _said.RemoveAt(0);
                 if (!said.mine) Sounds.PlayMuffled(Voiced(said), 1); // it's down a phone line
             }
@@ -266,6 +283,8 @@ namespace WhileYouWereOut.Play
 
         void Speak(string line)
         {
+            if (Time.unscaledTime - _spoke < BetweenLines) return; // the server wouldn't have it
+            _spoke = Time.unscaledTime;
             string mine = line + "_" + Skins.Voice;
             Sounds.PlayFlat(Sounds.IsRecorded(mine) ? mine : "wheel_pick");
             Send(() => Home.SayOnPhone(line));
@@ -304,9 +323,68 @@ namespace WhileYouWereOut.Play
 
         protected override bool IsCovered => _man || _desk;
 
+        /// <summary>Puts the view back where it was.</summary>
+        public void Leave()
+        {
+            if (_view) _view.Close();
+            _view = null;
+        }
+
+        bool CanTalk => _stage == Stage.Talking && _to?.to != Phones.Police;
+
+        /// <summary>On a call the pointer's gone, so everything's on a key. The numbers say a line. On a controller you go along them and pick one.</summary>
+        void MindTheKeys()
+        {
+            if (Paused || Cursor.lockState != CursorLockMode.Locked) return;
+            if (_stage == Stage.Over)
+            {
+                if (_to != null && Keys.Down(Act.Use)) BackToBook();
+                else if (Keys.Down(Act.Lift) || (_overFor += Time.unscaledDeltaTime) > PutsDownAfter) Done = true;
+                return;
+            }
+            if (Keys.Down(Act.Lift))
+            {
+                PutDown();
+                return;
+            }
+            if (!CanTalk) return;
+            if (_person && Keys.Down(Act.Other)) CrewUp();
+            int by = Keys.Down(Act.NextTool) ? 1 : Keys.Down(Act.LastTool) ? -1 : 0;
+            if (by != 0) Flip(by);
+            if (Keys.OnPad && Keys.Down(Act.Use)) Choose(_pick);
+            var keys = Keyboard.current;
+            for (int i = 0; keys != null && i < Sets[_set].count; i++)
+                if (keys[Key.Digit1 + i].wasPressedThisFrame) Choose(i);
+        }
+
+        /// <summary>The next few lines, or on a controller, the next one.</summary>
+        void Flip(int by)
+        {
+            _pick += Keys.OnPad ? by : 0;
+            if (Keys.OnPad && _pick >= 0 && _pick < Sets[_set].count) return;
+            _set = (_set + by + Sets.Length) % Sets.Length;
+            _pick = by > 0 || !Keys.OnPad ? 0 : Sets[_set].count - 1;
+            Sounds.PlayFlat("wheel_pick");
+        }
+
+        void Choose(int which)
+        {
+            if (which < Sets[_set].count) Speak(Phones.Lines[Sets[_set].from + which].id);
+        }
+
+        void CrewUp() => Send(async () =>
+        {
+            await Home.InviteByPhone();
+            (_note, _noteAt) = ("Asked", Time.unscaledTime);
+        });
+
         void LateUpdate()
         {
             _upOn = Time.frameCount;
+            if (InView && !_view && _see != null) _view = _see();
+            else if (!InView) Leave();
+            if (InView) _handOn = Time.frameCount;
+            if (_view) _view.Talking = Time.unscaledTime - _spoke < TalksFor;
             if (_man && _man.Done || _desk && _desk.Done)
             {
                 if (_desk) Sounds.PlayFlat("phone_hangup");
@@ -317,12 +395,13 @@ namespace WhileYouWereOut.Play
         protected override void OnDestroy()
         {
             base.OnDestroy();
+            Leave();
             if (_man) Destroy(_man.gameObject);
             if (_desk) Destroy(_desk.gameObject);
-            if (Home != null) Leave(Home, _id != 0 && !_dropped && _stage != Stage.Over, _paid);
+            if (Home != null) HangUp(Home, _id != 0 && !_dropped && _stage != Stage.Over, _paid);
         }
 
-        static async void Leave(OnlineHouse home, bool hangUp, bool paid)
+        static async void HangUp(OnlineHouse home, bool hangUp, bool paid)
         {
             try
             {
@@ -337,8 +416,6 @@ namespace WhileYouWereOut.Play
 
         // What's on the screen
 
-        static Rect CallBox => new Rect((Gui.Width - CallWide) / 2, 64, CallWide, CallTall);
-
         protected override void LayOut()
         {
             Follow();
@@ -352,6 +429,11 @@ namespace WhileYouWereOut.Play
             {
                 Destroy(_ringing.gameObject);
                 _ringing = null;
+            }
+            if (InView)
+            {
+                MindTheKeys(); // and an invite's answered the same way as anywhere else
+                return;
             }
             if (_street) AddInvite(_street.Passersby, yes => Send(() => Home.AnswerInvite(yes)));
             if (_stage == Stage.Book)
@@ -370,45 +452,24 @@ namespace WhileYouWereOut.Play
                         if (_pages[_leftOpen + side][row].Place is { } place) AddBare(RowAt(side, row), place.number, () => Dial(place));
                 return;
             }
-            var box = CallBox;
-            if (_stage == Stage.Over)
-            {
-                if (_to != null) AddStyled(new Rect(box.center.x - 170, box.yMax - 60, 160, 40), "Phone book", null, BackToBook, true);
-                AddStyled(new Rect(box.center.x + (_to != null ? 10 : -80), box.yMax - 60, 160, 40), "Put it down", null, () => Done = true);
-                return;
-            }
-            AddStyled(new Rect(box.xMax - 184, box.yMax - 60, 160, 40), "Hang up", null, PutDown, true);
-            if (_stage != Stage.Talking || _to?.to == Phones.Police) return;
-            if (_person) AddStyled(new Rect(box.x + 24, box.yMax - 60, 160, 40), "Crew up", "invite", () => Send(async () =>
-            {
-                await Home.InviteByPhone();
-                (_note, _noteAt) = ("Asked", Time.unscaledTime);
-            }));
-            float wide = (CallWide - 48 - (Across - 1) * LineGap) / Across;
-            for (int i = 0; i < Phones.Lines.Count; i++)
-            {
-                string id = Phones.Lines[i].id;
-                AddStyled(new Rect(box.x + 24 + i % Across * (wide + LineGap), box.y + 270 + i / Across * (LineTall + LineGap), wide, LineTall), Phones.Lines[i].line, null, () => Speak(id));
-            }
+            if (_stage != Stage.Book && !IsCovered) AddStyled(new Rect(Gui.Width / 2 - 80, 420, 160, 40), "Hang up", null, PutDown, true);
         }
 
         static Rect TabAt(int i) => new Rect(Book.xMax, Book.y + 14 + i * (TabTall + 3), TabWide, TabTall);
 
         protected override void Draw(float w)
         {
-            if (_stage == Stage.Book)
+            if (InView)
             {
-                Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.8f));
-                DrawBook();
+                DrawCall(w);
+                return;
             }
-            else
-            {
-                Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.55f));
-                DrawCall();
-            }
+            Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.8f));
+            if (_stage == Stage.Book) DrawBook();
+            else Gui.Text(new Rect(0, 340, w, 32), How ?? "", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (_street) DrawInvite(_street.Passersby);
             string note = Time.unscaledTime - _noteAt < NoteFor ? _note : "";
-            if (note != "") Gui.Text(new Rect(0, _stage == Stage.Book ? 668 : CallBox.yMax - 54, w, 28), note, 17, note == "Asked" ? Gui.Palette.Green : Gui.Bad, TextAnchor.MiddleCenter, true);
+            if (note != "") Gui.Text(new Rect(0, 668, w, 28), note, 17, Gui.Bad, TextAnchor.MiddleCenter, true);
             else if (_stage == Stage.Book && IsPayphone) Gui.Text(new Rect(0, 668, w, 28), $"25 cents a call   {Home?.Purse.CashText}", 16, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
@@ -462,34 +523,60 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(at.x, at.yMax - 1, at.width, 1), new Color(Ink.r, Ink.g, Ink.b, 0.13f));
         }
 
-        void DrawCall()
+        /// <summary>How it's going, if nobody's saying it. Null if there's nothing to add.</summary>
+        string How => _stage switch
         {
-            var box = CallBox;
-            Gui.Panel(box, _to == null ? "Phone" : _to.name);
-            string how = _stage switch
+            Stage.Dialing => "Dialing...",
+            Stage.Ringing => "It's ringing...",
+            Stage.Talking when _heardUpTo == 0 && _to?.to != Phones.Police => "Somebody's there",
+            Stage.Over => _why switch
             {
-                Stage.Dialing => "Dialing...",
-                Stage.Ringing => "It's ringing...",
-                Stage.Talking when _said.Count == 0 && _to?.to != Phones.Police => "Somebody's there",
-                Stage.Over => _why switch
-                {
-                    "busy" => "It's busy",
-                    "dead" when _id == 0 => "\"We're sorry. The number you have dialed is not in service.\"",
-                    "noanswer" => "Nobody's answering",
-                    "hungup" => "They hung up",
-                    "stopped" => "It's stopped ringing",
-                    _ => "The line went dead",
-                },
-                _ => "",
-            };
-            if (_to != null) Gui.Plain(new Rect(box.x + 24, box.y + 48, 300, 24), _to.number, 16, Gui.Palette.Gold, TextAnchor.MiddleLeft, true);
-            float y = box.y + 84;
-            foreach (var (words, mine) in _said)
+                "busy" => "It's busy",
+                "dead" when _id == 0 => "\"We're sorry. The number you have dialed is not in service.\"",
+                "noanswer" => "Nobody's answering",
+                "hungup" => "They hung up",
+                "stopped" => "It's stopped ringing",
+                _ => "The line went dead",
+            },
+            _ => null,
+        };
+
+        /// <summary>Over the view of you on the phone: what's being said, like subtitles, and what you can say.</summary>
+        void DrawCall(float w)
+        {
+            float now = Time.unscaledTime, y = 640;
+            void Up(string words, int size, Color color)
             {
-                Gui.Plain(new Rect(box.x + 30, y, box.width - 60, 30), mine ? words : $"\"{words}\"", mine ? 17 : 20, mine ? Gui.Dim : Gui.Ink, mine ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft, !mine);
-                y += 32;
+                y -= size + 12;
+                Gui.Text(new Rect(0, y, w, size + 10), words, Fit(words, w - 80, size, true), color, TextAnchor.MiddleCenter, true);
             }
-            if (how != "") Gui.Plain(new Rect(box.x, _said.Count == 0 ? box.y + 150 : y + 8, box.width, 32), how, 20, Gui.Dim, TextAnchor.MiddleCenter, true);
+            if (now - _noteAt < NoteFor && _note != "") Up(_note, 17, _note == "Asked" ? Gui.Palette.Green : Gui.Bad);
+            if (How is { } how) Up(how, 20, Gui.Ink);
+            for (int i = _said.Count - 1; i >= 0; i--)
+            {
+                var (words, mine, at) = _said[i];
+                var color = mine ? Gui.Dim : Gui.Ink;
+                color.a *= Mathf.Clamp01(HeardFor - (now - at));
+                if (color.a > 0.01f) Up(mine ? words : $"\"{words}\"", mine ? 17 : 22, color);
+            }
+            bool over = _stage == Stage.Over;
+            if (CanTalk)
+            {
+                var (from, count) = Sets[_set];
+                float x = w - LinesWide - 24;
+                var back = new Rect(x - 12, LinesTop - 8, LinesWide + 12, count * LineTall + 16);
+                Gui.Fill(back, new Color(0.02f, 0.02f, 0.04f, 0.55f));
+                for (int i = 0; i < count; i++)
+                {
+                    var row = new Rect(x, LinesTop + i * LineTall, LinesWide - 12, LineTall);
+                    if (Keys.OnPad && i == _pick) Gui.Fill(row, new Color(Gui.Accent.r, Gui.Accent.g, Gui.Accent.b, 0.35f));
+                    string line = Phones.Lines[from + i].line;
+                    if (!Keys.OnPad) KeyCaps.Draw(new Vector2(row.x, row.center.y), 26, (i + 1).ToString(), Color.white);
+                    Gui.Text(new Rect(row.x + 38, row.y, row.width - 38, row.height), line, Fit(line, row.width - 40, 17, true), Gui.Ink, TextAnchor.MiddleLeft, true);
+                }
+            }
+            Hints.Row(w, 1, Act.Lift, over ? "put it down" : "hang up", Act.Use, over ? _to != null ? "phone book" : null : CanTalk && Keys.OnPad ? "say it" : null,
+                Act.NextTool, CanTalk ? "more to say" : null, Act.Other, CanTalk && _person ? "crew up" : null);
         }
     }
 }

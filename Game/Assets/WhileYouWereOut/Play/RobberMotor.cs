@@ -51,6 +51,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Both hands full: slow, and no jumping.</summary>
         public bool IsBurdened;
 
+        /// <summary>Holding something on a cord: where it's fixed, and how far across the floor they can get from there. (0.8.11)</summary>
+        public (Vector3 at, float far)? Tether;
+
         /// <summary>From food: how much faster they run, and go with their hands full. (Issue 26)</summary>
         public float Boost = 1, LoadedBoost = 1;
 
@@ -132,6 +135,17 @@ namespace WhileYouWereOut.Play
             float fall = _rise * dt - (Grounded ? 0 : 0.5f * Gravity * dt * dt);
             var hit = _body.Move(_planar * dt + Vector3.up * fall);
             if (!Grounded) _rise -= Gravity * dt;
+            if (Tether is { } cord)
+            {
+                var from = transform.position - cord.at;
+                from.y = 0;
+                if (from.magnitude > cord.far)
+                {
+                    var way = from.normalized;
+                    hit |= _body.Move(way * (cord.far - from.magnitude));
+                    _planar -= way * Mathf.Max(0, Vector3.Dot(_planar, way));
+                }
+            }
             if ((hit & CollisionFlags.Above) != 0 && _rise > 0) _rise = 0;
 
             bool was = Grounded;

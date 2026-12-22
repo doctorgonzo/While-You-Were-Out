@@ -96,6 +96,12 @@ namespace WhileYouWereOut.Play
 
         Pose Find(string name) => _poses.TryGetValue(name, out var pose) ? pose : null;
 
+        /// <summary>What one of these sounds like.</summary>
+        public static string BarkOf(string coat) => Dogs.BodyOf(coat) == "dog_terrier" ? "dog_bark_small" : "dog_bark";
+
+        /// <summary>It's barking at something while it carries on with whatever it's doing.</summary>
+        public bool Barks;
+
         /// <summary>Whoever it belongs to is right here.</summary>
         public bool Happy;
 
@@ -108,6 +114,9 @@ namespace WhileYouWereOut.Play
             float speed = dt > 0 ? moved / dt : 0;
             _last = at;
             transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            float back = speed < 0.1f ? NoRoom() : 0;
+            _back = isNew ? back : Mathf.MoveTowards(_back, back, BacksUp * dt);
+            transform.position -= transform.forward * _back;
 
             string name = PoseFor(mode, dt > 0 ? speed : 1);
             var pose = Find(name) ?? Find(name == "sleep" ? "lie_down" : name == "happy" ? "idle" : "idle");
@@ -140,13 +149,24 @@ namespace WhileYouWereOut.Play
             _was = mode;
         }
 
+        const float Nose = 0.85f, BacksUp = 1.5f;
+        float _back;
+
+        /// <summary>How far it has to back up so that its head isn't in the wall it's facing.</summary>
+        float NoRoom()
+        {
+            float reach = Nose * (_small < 1 ? 0.6f : 1);
+            var chest = transform.position + Vector3.up * 0.45f * (_small < 1 ? 0.6f : 1);
+            return Physics.Raycast(chest, transform.forward, out var wall, reach, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) ? reach - wall.distance : 0;
+        }
+
         void MakeNoise(DogMode mode, float moved, float dt)
         {
             var here = transform.position + Vector3.up * 0.4f;
             bool changed = mode != _was;
             _sound -= dt;
             if (changed) _sound = 0;
-            if (mode == DogMode.Barking && _sound <= 0)
+            if ((mode == DogMode.Barking || Barks) && _sound <= 0)
             {
                 Sounds.Play(_bark, here);
                 _sound = Random.Range(0.6f, 1.1f);

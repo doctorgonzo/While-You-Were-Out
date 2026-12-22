@@ -159,6 +159,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The same, for the piece each one's can of paint is set to, and one more. (0.8.11)</summary>
         public readonly Dictionary<int, int> Cans = new Dictionary<int, int>();
 
+        /// <summary>And which of them are on the phone. (0.8.11)</summary>
+        public readonly HashSet<int> OnPhones = new HashSet<int>();
+
         public bool Over => Outcome != Outcome.InProgress && !_idling; // an empty house still runs (Step 3.4)
 
         /// <summary>Seconds the police take once the alarm goes off. Null when a server is keeping the time, or there's none to keep.</summary>

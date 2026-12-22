@@ -71,6 +71,7 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<int, EntityState> _toldRivals = new Dictionary<int, EntityState>();
         readonly Dictionary<int, string> _toldWearing = new Dictionary<int, string>();
         readonly Dictionary<int, int> _toldCans = new Dictionary<int, int>();
+        readonly HashSet<int> _toldPhones = new HashSet<int>();
 
         /// <summary>Somebody else comes into a house where a break-in's already going on.</summary>
         public Referee(Referee lot, string tools, Vector3 at, float yaw)
@@ -136,6 +137,7 @@ namespace WhileYouWereOut.Rules
                     // Somebody else has it now.
                     _toldWearing.Remove(slot);
                     _toldCans.Remove(slot);
+                    if (_toldPhones.Remove(slot)) reply.Append("phone ").Append(slot).Append(" 0\n");
                     if (_toldMates.Remove(slot)) reply.Append("foe ").Append(slot).Append('\n');
                 }
                 _toldWho[slot] = r;
@@ -153,6 +155,13 @@ namespace WhileYouWereOut.Rules
                 {
                     _toldCans[slot] = can;
                     reply.Append("can ").Append(slot).Append(' ').Append(can).Append('\n');
+                }
+                bool phone = Job.Robbers[r].OnPhone;
+                if (phone != _toldPhones.Contains(slot))
+                {
+                    if (phone) _toldPhones.Add(slot);
+                    else _toldPhones.Remove(slot);
+                    reply.Append("phone ").Append(slot).Append(phone ? " 1\n" : " 0\n");
                 }
                 // Crewmates are told apart from rivals, once. (Crews)
                 int crew = Job.Robbers[r].Crew;

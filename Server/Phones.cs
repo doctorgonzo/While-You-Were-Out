@@ -25,6 +25,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         public State State = State.Ringing;
         public long? With; // whoever picked up, if they're a player
         public string? Npc; // or who else did: "resident", "clerk", or "911"
+        public string? Dog; // the coat of the one that lives where it's ringing, if one does
         public DateTime? PicksUp; // when they will, if they're going to
         public string Why = ""; // how it ended
         public readonly List<(int n, string what, long by, string voice)> Said = [];
@@ -132,6 +133,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         if (IsPayphone(place) && !money.HasQuarter(who.Id)) return Broke();
         if (!Works(given.To)) return Results.Ok(new { id = 0, state = "dead" });
         var picksUp = PicksUp(given.To);
+        string? dog = DogAt(given.To);
         lock (_gate)
         {
             var now = DateTime.UtcNow;
@@ -139,7 +141,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             if (CallOf(who.Id) != null) return Results.BadRequest("You're already on the phone.");
             // Somebody's on it, at either end, or it's ringing for somebody else.
             if (_calls.Values.Any(c => c.State != State.Over && (c.To == given.To || c.Place == given.To))) return Results.Ok(new { id = 0, state = "busy" });
-            var call = new Call { Id = _next++, From = who.Id, Place = place, To = given.To };
+            var call = new Call { Id = _next++, From = who.Id, Place = place, To = given.To, Dog = dog };
             if (picksUp is { } npc) (call.Npc, call.PicksUp) = (npc, now.AddSeconds(4 + 5 * Random.Shared.NextDouble()));
             _calls[call.Id] = call;
             Terminal.Say("PHONE", $"{Terminal.Name(who)} is calling {(given.To == Line.Booth ? "the payphone" : "lot " + given.To)}");
@@ -157,6 +159,14 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         float hour = Town.Hour;
         if ((row != null ? row.Shop : Business.On(to)) is { } shop) return shop.IsOpenAt(hour) ? "clerk" : null;
         return row == null && Residents.IsHome(to, Town.Day, hour) ? "resident" : null;
+    }
+
+    /// <summary>What kind of dog lives there, or null.</summary>
+    string? DogAt(int to)
+    {
+        if (to < 0) return null;
+        var house = houses.OnLot(to) is { } row ? (row.Live ?? row.House) is { } text ? HouseFile.Read(text) : null : StandIns.For(to);
+        return house?.DogHome != null ? (house.Dog ?? Dogs.Plain).Coat : null;
     }
 
     /// <summary>911, for your own house, from in it. They come faster than for the alarm. Wasting their time costs a lot.</summary>
@@ -305,7 +315,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             // Somebody's robbing the place it's ringing in, so whoever lives there has to really get to the phone, and stay on it.
             if (call.With == null && call.To >= 0 && robberies.IsJobOn(call.To))
             {
-                bool? there = robberies.ResidentPhone(call.To);
+                bool? there = robberies.ResidentPhone(call.To, call.State == State.Ringing);
                 if (call.State == State.Ringing) (call.Npc, call.PicksUp) = (there == true ? "resident" : null, there == true ? now : (DateTime?)null);
                 else if (there != true && call.Npc == "resident")
                 {
@@ -352,6 +362,8 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             return new
             {
                 rings,
+                // Anybody near enough to hear the phone hears the dog, but they're not told where in there it is. On a job, whoever's on it is told more.
+                dogs = _calls.Values.Where(c => c.Dog != null && rings.Contains(c.To) && !robberies.IsJobOn(c.To)).Select(c => new { place = c.To, coat = c.Dog }).ToArray(),
                 call = mine == null ? null : new
                 {
                     mine.Id, state = mine.State.ToString().ToLowerInvariant(), why = mine.Why, person = mine.With != null, calling = mine.From == account, to = mine.From == account ? mine.To : Line.Storage - 1, // nobody's told who it's from

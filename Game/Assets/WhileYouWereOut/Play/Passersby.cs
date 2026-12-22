@@ -247,10 +247,14 @@ namespace WhileYouWereOut.Play
         public int[] Ringing { get; private set; } = Array.Empty<int>();
         public bool Rings(int place) => Array.IndexOf(Ringing, place) >= 0;
 
+        /// <summary>The coat of the dog that's barking at the phone there, or null.</summary>
+        public string DogAt(int place) => Array.Find(_dogs, d => d.place == place)?.coat;
+        OnlineHouse.DogText[] _dogs = Array.Empty<OnlineHouse.DogText>();
+
         /// <summary>The call you're on, or just were. Null if there isn't one.</summary>
         public OnlineHouse.CallText Call { get; private set; }
 
-        internal void HearPhones(OnlineHouse.PhoneText phone) => (Ringing, Call) = (phone?.rings ?? Array.Empty<int>(), phone?.call is { } call && call.id != 0 ? call : null);
+        internal void HearPhones(OnlineHouse.PhoneText phone) => (Ringing, _dogs, Call) = (phone?.rings ?? Array.Empty<int>(), phone?.dogs ?? Array.Empty<OnlineHouse.DogText>(), phone?.call is { } call && call.id != 0 ? call : null);
 
         /// <summary>You, while you're at home.</summary>
         public Homebody Resident { get; set; }
@@ -332,6 +336,7 @@ namespace WhileYouWereOut.Play
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
                 spot.moves = _moves;
+                spot.phone = PhoneBook.InHand;
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
@@ -551,6 +556,13 @@ namespace WhileYouWereOut.Play
             if (Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Doing = b.drone ? "fly_drone" : null;
             person.Body.CanColor = Graffiti.CanFor(b.can);
+            if (!b.phone) person.Body.OnPhone = null;
+            else if (person.Body.OnPhone == null)
+            {
+                var near = PhoneCord.Nearest(_street, world);
+                person.Body.OnPhone = near?.handset ?? PhoneCord.Wall;
+                if (near is { } phone) PhoneCord.Hang(person.Body, phone.at, phone.handset == PhoneCord.Payphone);
+            }
             person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
@@ -582,7 +594,7 @@ namespace WhileYouWereOut.Play
             public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
-            public bool drone, mate;
+            public bool drone, mate, phone; // the last is one to their ear
             public float droneX, droneY, droneZ, droneYaw;
         }
     }

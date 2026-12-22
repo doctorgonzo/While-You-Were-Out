@@ -24,6 +24,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The piece their can of paint's set to, and one more, or 0. (0.8.11)</summary>
         public int Can;
 
+        /// <summary>They've got a phone to their ear. (0.8.11)</summary>
+        public bool OnPhone;
+
         /// <summary>How far along their own game is. The house's clock is the furthest along anybody is. (Step 3.2)</summary>
         public float Time;
 

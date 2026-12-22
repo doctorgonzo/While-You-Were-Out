@@ -151,7 +151,7 @@ namespace WhileYouWereOut.Play
         float _nextPaper;
 
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Phone || Packing || CrewUp || Board || Paper || Watching;
+        public bool HasScreen => Phone && !Phone.InView || Packing || CrewUp || Board || Paper || Watching;
 
         /// <summary>Esc: closes whatever's open. False if nothing is, or it won't.</summary>
         public bool Back()
@@ -571,7 +571,11 @@ namespace WhileYouWereOut.Play
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
             if (Phone)
             {
-                if (!Phone.Done) return;
+                if (!Phone.Done)
+                {
+                    if (Phone.InView && _motor) WalkOnPhone(input, dt);
+                    return;
+                }
                 Destroy(Phone.gameObject);
                 Phone = null;
             }
@@ -756,6 +760,29 @@ namespace WhileYouWereOut.Play
             Jolt.Flash(new Color(0.75f, 0.05f, 0.03f, 0.35f));
         }
 
+        /// <summary>You, from behind, at the booth or the phone in your unit.</summary>
+        PhoneView SeeCall()
+        {
+            if (!_motor) return null;
+            _canOut = false;
+            if (_hands) _hands.Run(false, false, 0, "red", 1);
+            var phone = InUnit ? _street.Storage.PhoneBody : _street.Payphone;
+            var at = InUnit ? _street.Storage.Phone + Vector3.down * 0.25f : phone.TransformPoint(0, 1.2f, -0.4f);
+            return PhoneView.Open(Eyes, _motor, () => new EntityState { Position = Feet.ToRules(), Yaw = _yaw, Pitch = _pitch, State = (int)(_motor.Crouched ? RobberFlags.Crouched : RobberFlags.None) },
+                Skins.AtHome, false, phone, at, PhoneCord.Payphone);
+        }
+
+        void WalkOnPhone(RobberInput input, float dt)
+        {
+            input = PhoneView.Only(input);
+            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
+            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            (_motor.Flies, _motor.Ghost) = (false, false);
+            _motor.Step(input.Move, _yaw, dt);
+            Footsteps(dt);
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+        }
+
         void Walk(RobberInput input, float dt)
         {
             bool down = IsDown;
@@ -885,7 +912,7 @@ namespace WhileYouWereOut.Play
             {
                 Prompt = _street.Passersby && _street.Passersby.Rings(Phones.Booth) ? "Answer the phone" : "Use the phone";
                 if (!input.Use) return;
-                if (Home != null) Phone = PhoneBook.Open(Home, _street, Phones.Booth);
+                if (Home != null) Phone = PhoneBook.Open(Home, _street, Phones.Booth, see: SeeCall);
                 else
                 {
                     Sounds.PlayFlat("phone_pickup");
@@ -1043,7 +1070,7 @@ namespace WhileYouWereOut.Play
             if (Vector3.ProjectOnPlane(here - storage.Phone, Vector3.up).magnitude < 1.4f && Vector3.Angle(Eyes.transform.forward, storage.Phone - Eyes.transform.position) < 35)
             {
                 Prompt = "Use the phone";
-                if (input.Use) Phone = PhoneBook.Open(Home, _street, Phones.Storage, () => storage.Stock(Home.Purse));
+                if (input.Use) Phone = PhoneBook.Open(Home, _street, Phones.Storage, () => storage.Stock(Home.Purse), SeeCall);
                 return;
             }
             if (Vector3.ProjectOnPlane(here - storage.Bench, Vector3.up).magnitude < 1.7f && Vector3.Angle(Eyes.transform.forward, storage.Bench - Eyes.transform.position) < 40)

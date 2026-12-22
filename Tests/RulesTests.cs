@@ -234,6 +234,51 @@ public sealed class RulesTests
         Assert.That(job.DogThinks, Is.EqualTo(BreakIn.DogMind.Drugged), "and it stays asleep");
     }
 
+    [Test]
+    public void ADogBarksAtARingingPhoneAndStillSeesYou()
+    {
+        var house = OneRoom();
+        Catalog.Find("phone_wall").Place(house, new Vector3(9, 1.4f, 3.1f), 0);
+        house.Settle();
+        var job = new BreakIn(house) { StartHour = 12, PoliceTake = 300 };
+        var away = new Vector3(-50, 0, -50);
+        void Wait(float seconds, bool rings, Action each = null)
+        {
+            for (float t = 0; t < seconds; t += 0.05f)
+            {
+                if (rings) job.PhoneRings();
+                job.MoveRobber(away, 0, 0, 0, 0.05f);
+                each?.Invoke();
+            }
+        }
+        Wait(60, false, () => Assert.That(job.DogIs, Is.Not.EqualTo(DogMode.Barking)));
+        for (int i = 0; i < 4000 && job.DogIs != DogMode.Asleep; i++) Wait(0.05f, false);
+        Assert.That(job.DogIs, Is.EqualTo(DogMode.Asleep), "it never has a nap");
+
+        var did = new HashSet<DogMode>();
+        Wait(0.1f, true);
+        var was = job.Dog.Position;
+        Wait(Phones.RingsFor, true, () => did.Add(job.DogIs));
+        Assert.That(did, Is.EquivalentTo(new[] { DogMode.Barking, DogMode.Sitting }), "it barks at each ring");
+        Assert.That((job.Dog.Position, job.DogIsAngry), Is.EqualTo((was, false)));
+        var phone = house.Loot.First(l => Catalog.IsPhone(l.Id)).Position;
+        Assert.That(Vector3.Dot(HouseLayout.Facing(job.Dog.Yaw), Vector3.Normalize((phone - was) with { Y = 0 })), Is.GreaterThan(0.9f), "it isn't looking at the phone");
+        Wait(4, false);
+        Assert.That(job.DogThinks, Is.Not.EqualTo(BreakIn.DogMind.Bell), "it's stopped");
+        Wait(40, false, () => Assert.That(job.DogIs, Is.Not.EqualTo(DogMode.Asleep), "that woke it up"));
+
+        // Somebody right in front of it is more interesting than the phone.
+        for (int i = 0; i < 100 && !job.DogIsAngry; i++)
+        {
+            job.PhoneRings();
+            var at = job.Dog.Position + HouseLayout.Facing(job.Dog.Yaw) * 1.2f;
+            job.MoveRobber(at, 0, 0, 0, 0.05f);
+        }
+        Assert.That(job.DogIsAngry);
+        job.PhoneRings();
+        Assert.That(job.DogIsAngry, "and it doesn't forget about them");
+    }
+
     /// <summary>Two minutes of the dog's day in every house of ours, with a dog put in it.</summary>
     [Test]
     public void ADogStaysInsideTheLot()

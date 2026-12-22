@@ -41,6 +41,11 @@ namespace WhileYouWereOut.Rules
         /// <summary>The model a coat goes on.</summary>
         public static string BodyOf(string coat) => coat.StartsWith("k9_") ? "k9_shepherd" : coat.StartsWith("dog_terrier") ? "dog_terrier" : "dog_lab";
 
+        const float BarksFor = 2.2f;
+
+        /// <summary>What it does while a phone's ringing in the house: barks at every ring, and waits for the next one.</summary>
+        public static DogMode AtBell(float since) => since % Phones.RingEvery < BarksFor ? DogMode.Barking : DogMode.Sitting;
+
         /// <summary>What it's called until somebody thinks of something better.</summary>
         public static string NameFor(int luck) => Names[(luck % Names.Length + Names.Length) % Names.Length];
 
