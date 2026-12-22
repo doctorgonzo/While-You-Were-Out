@@ -27,6 +27,11 @@ namespace WhileYouWereOut.Play
         /// <summary>People, by exactly what they've got on. Not from OnGUI.</summary>
         public static void TakePeople(IEnumerable<string> outfits) => Take(outfits.Where(o => !string.IsNullOrEmpty(o)).Distinct());
 
+        /// <summary>The same, but only from the shoulders up, for picking hats. Not from OnGUI.</summary>
+        public static void TakeHeads(IEnumerable<string> outfits) => Take(outfits.Select(o => Head + o).Distinct());
+
+        public const string Head = "head:";
+
         /// <summary>Every van there is to pick. Not from OnGUI.</summary>
         public static void TakeVans() => Take(Outfits.Vans);
 
@@ -87,7 +92,9 @@ namespace WhileYouWereOut.Play
         {
             var stand = new GameObject(id).transform;
             stand.SetParent(studio, false);
-            bool person = id.StartsWith("male_") || id.StartsWith("female_");
+            bool head = id.StartsWith(Head);
+            string who = head ? id.Substring(Head.Length) : id;
+            bool person = who.StartsWith("male_") || who.StartsWith("female_");
             bool piece = id.StartsWith(Piece);
             if (piece) HouseView.AddModel(HouseView.Model(id.Substring(Piece.Length)), stand, Vector3.zero, Color.white);
             else if (person)
@@ -95,7 +102,7 @@ namespace WhileYouWereOut.Play
                 var body = new GameObject("Model").AddComponent<RobberBody>();
                 body.transform.SetParent(stand, false);
                 body.EmptyHanded = true;
-                body.Build(id);
+                body.Build(who);
                 body.Show(new EntityState(), 1);
                 body.gameObject.SetActive(true);
                 body.SendMessage("LateUpdate");
@@ -138,7 +145,7 @@ namespace WhileYouWereOut.Play
                     (low, high) = (Vector2.Min(low, at), Vector2.Max(high, at));
                 }
             // People are all shown at the same size, feet on the same line.
-            if (person) (low, high) = (new Vector2(0, -0.02f), new Vector2(0, 2.06f));
+            if (person) (low, high) = head ? (new Vector2(0, 1.36f), new Vector2(0, 2.04f)) : (new Vector2(0, -0.02f), new Vector2(0, 2.06f));
             var middle = (low + high) / 2;
             stand.localPosition = new Vector3(-middle.x, -middle.y, 0);
             camera.orthographicSize = Mathf.Max(high.x - low.x, high.y - low.y) / 2 * 1.04f;

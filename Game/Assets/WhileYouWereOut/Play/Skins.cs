@@ -43,7 +43,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Who lives on a lot. It's always the same person, whoever's looking.</summary>
-        public static string Resident(int lot) => Outfits.AtHome(null, lot);
+        public static string Resident(int lot) => Outfits.Resident(lot);
 
         public static bool IsKid(string skin) => skin.StartsWith("kid_");
 
@@ -56,7 +56,7 @@ namespace WhileYouWereOut.Play
             string hair;
             (skin, hair) = Outfits.Split(skin);
             // The men's hair is short enough to shave the sides. The women's hangs down past their shoulders, and a masked head's all mask.
-            if (hair != "" && skin.StartsWith("male_") && !skin.Contains("burglar")) skin += Shaved;
+            if (hair != "" && !Outfits.IsHat(hair) && skin.StartsWith("male_") && !skin.Contains("burglar")) skin += Shaved;
             Change(body, Skin, skin);
         }
 

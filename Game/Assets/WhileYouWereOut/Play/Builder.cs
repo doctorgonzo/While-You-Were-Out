@@ -417,6 +417,7 @@ namespace WhileYouWereOut.Play
                     Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.Trapdoors); } },
                 EdgeTool("Slamming door", "Click a grid line. Steel, and open until something it's wired to goes off", EdgeKind.SlamDoor),
                 new Tool { Name = "Tripwire", Pieces = new[] { "tripwire" }, Tip = "Click a floor tile    R turn    Works once. Easy to jump, if they see it", Preview = ShowTripwire, Use = AddTripwire },
+                new Tool { Name = "Snare", Pieces = new[] { "snare" }, Tip = "Click a floor tile. Strings people up by the ankle. Works once, and needs no power", Preview = ShowTile, Use = () => { if (_onLot) Change(() => AddTrap(Under, House.Snares)); } },
                 new Tool { Name = "Pressure plate", Pieces = new[] { "plate" }, Tip = "Click a floor tile. Wire it to something, or leave it as a bluff", Preview = ShowTile, Use = () => { if (_onLot) Change(() => AddTrap(Under, House.Plates)); } },
                 new Tool { Name = "Electric floor", Pieces = new[] { "electric" }, Tip = "Drag over floor. Harmless until something it's wired to goes off", Drags = true, Preview = ShowTiles,
                     Use = () => { foreach (var t in DraggedTiles()) AddTrap(t, House.ElectricFloors); } },
@@ -445,6 +446,11 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall or a corner, then click what it should watch. Needs a breaker box. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
                 new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
+                GearTool("Flood light", "Lights up everything in front of it when something it's wired to goes off. Nobody can hide in it", GearKind.Floodlight),
+                GearTool("Strobe light", "Flashes when something it's wired to goes off", GearKind.Strobe),
+                GearTool("Beacon", "A red light that goes round when something it's wired to goes off", GearKind.Beacon),
+                GearTool("Search light", "Stands on the floor and sweeps the room when something it's wired to goes off. Nobody can hide in it", GearKind.Searchlight),
+                WireTool(),
                 EraseTool(),
             }));
         }
@@ -984,7 +990,7 @@ namespace WhileYouWereOut.Play
         }
 
         bool ClearTrap(Tile tile) =>
-            House.Plates.Remove(tile) | House.ElectricFloors.Remove(tile) | House.Trapdoors.Remove(tile) | House.Tripwires.RemoveAll(t => t.Tile.Equals(tile)) > 0;
+            House.Plates.Remove(tile) | House.ElectricFloors.Remove(tile) | House.Trapdoors.Remove(tile) | House.Snares.Remove(tile) | House.Tripwires.RemoveAll(t => t.Tile.Equals(tile)) > 0;
 
         void AddTripwire()
         {
@@ -1486,6 +1492,11 @@ namespace WhileYouWereOut.Play
             "Trapdoor" => "trapdoor_flap",
             "Tripwire" => "tripwire_peg",
             "Pressure plate" => "plate_pressure",
+            "Snare" => "snare_trap",
+            "Flood light" => "floodlight",
+            "Strobe light" => "strobe_light",
+            "Beacon" => "beacon_light",
+            "Search light" => "searchlight",
             "Electric floor" => "floor_electric",
             "Falling piano" => "piano",
             "Paint cans" => "paint_can",
@@ -1746,6 +1757,10 @@ namespace WhileYouWereOut.Play
                     GearKind.Both => "an Only-if-all box",
                     GearKind.Not => "an Opposite box",
                     GearKind.Blackout => "the blackout",
+                    GearKind.Floodlight => "the floodlight",
+                    GearKind.Strobe => "the strobe light",
+                    GearKind.Beacon => "the beacon",
+                    GearKind.Searchlight => "the searchlight",
                     _ => "the breaker box",
                 };
             }

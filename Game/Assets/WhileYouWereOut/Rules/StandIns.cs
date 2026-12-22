@@ -52,6 +52,7 @@ namespace WhileYouWereOut.Rules
             h.ElectricFloors.Clear();
             h.Trapdoors.Clear();
             h.Tripwires.Clear();
+            h.Snares.Clear();
             h.Hangings.Clear();
             h.Wires.Clear();
             h.Gears.Clear();

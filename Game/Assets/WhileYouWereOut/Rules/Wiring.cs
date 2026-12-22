@@ -41,8 +41,9 @@ namespace WhileYouWereOut.Rules
     /// Not: on while nothing's coming in. Blackout: puts the lights out. Breaker: turns off everything electric.
     /// Decoy: looks like a breaker box, and isn't one.
     /// Gas: lets it out, once. Sensor: goes off when somebody walks in front of it.
+    /// Floodlight, Strobe, Beacon, Searchlight: lit for as long as something's coming in, and nobody can hide in the light.
     /// </summary>
-    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker, Decoy, Gas, Sensor, Smoke }
+    public enum GearKind { Switch, Timer, Both, Not, Blackout, Breaker, Decoy, Gas, Sensor, Smoke, Floodlight, Strobe, Beacon, Searchlight }
 
     /// <summary>A box on a wall. A tile has room for one, on the wall behind it when it faces this way.</summary>
     public readonly struct Gear
@@ -57,7 +58,18 @@ namespace WhileYouWereOut.Rules
 
         public Node Node => new Node(Tile, Node.OnWall);
         public float Yaw => Turn * 90;
-        public Vector3 Mount => Kind == GearKind.Smoke ? Tile.Center - HouseLayout.Facing(Yaw) * 0.3f : Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height; // a smoke machine sits on the floor
+        public Vector3 Mount => Kind == GearKind.Smoke ? Tile.Center - HouseLayout.Facing(Yaw) * 0.3f : Kind == GearKind.Searchlight ? Tile.Center // those two sit on the floor
+            : Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * (IsLight ? LightHeight : Height);
+        const float LightHeight = 2.2f;
+
+        public bool IsLight => Kind is GearKind.Floodlight or GearKind.Strobe or GearKind.Beacon or GearKind.Searchlight;
+
+        /// <summary>How far off it shows somebody up, in meters. The floodlight and the searchlight only light what's in front of them.</summary>
+        public float Lights => Kind switch { GearKind.Floodlight => 6, GearKind.Searchlight => 8, GearKind.Strobe => 4, GearKind.Beacon => 3, _ => 0 };
+        public bool OnlyAhead => Kind is GearKind.Floodlight or GearKind.Searchlight;
+
+        /// <summary>Where its light comes from.</summary>
+        public Vector3 Lamp => Mount + HouseLayout.Facing(Yaw) * 0.2f + Vector3.UnitY * (Kind == GearKind.Searchlight ? 1.33f : 0);
 
         /// <summary>Against the wall it's in front of, for checking there's still a wall there: a smoke machine sits out from it on the floor. (Issue 32)</summary>
         public Vector3 OnWall => Tile.Center - HouseLayout.Facing(Yaw) * 0.4f + Vector3.UnitY * Height;
@@ -66,7 +78,7 @@ namespace WhileYouWereOut.Rules
         public bool Fills => Kind == GearKind.Gas || Kind == GearKind.Smoke;
 
         /// <summary>The breaker box isn't wired to anything, because it's wired to everything.</summary>
-        public bool Sends => Kind != GearKind.Blackout && !Fills && !LooksLikeBreaker;
+        public bool Sends => Kind != GearKind.Blackout && !Fills && !IsLight && !LooksLikeBreaker;
         public bool Listens => Kind != GearKind.Switch && Kind != GearKind.Sensor && !LooksLikeBreaker;
         public bool ByHand => Kind == GearKind.Switch || LooksLikeBreaker;
         public bool LooksLikeBreaker => Kind == GearKind.Breaker || Kind == GearKind.Decoy;

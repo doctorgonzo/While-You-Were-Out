@@ -33,9 +33,10 @@ namespace WhileYouWereOut.Rules
             ["front_door"] = ("Front door", 60), ["stairs"] = ("Stairs", 100),
             ["fence_wood"] = ("Wood fence", 15), ["fence_chain"] = ("Chain link fence", 20), ["fence_picket"] = ("Picket fence", 10), ["fence_hedge"] = ("Hedge", 30), ["fence_gate"] = ("Gate", 50),
             ["pit"] = ("Pit", 150), ["plate"] = ("Pressure plate", 50), ["electric"] = ("Electric floor", 100),
-            ["trapdoor"] = ("Trapdoor", 250), ["tripwire"] = ("Tripwire", 30), ["locked_door"] = ("Locked door", 120), ["slam_door"] = ("Slamming door", 300), ["steel_wall"] = ("Steel wall", 60),
+            ["trapdoor"] = ("Trapdoor", 250), ["tripwire"] = ("Tripwire", 30), ["snare"] = ("Snare", 120), ["locked_door"] = ("Locked door", 120), ["slam_door"] = ("Slamming door", 300), ["steel_wall"] = ("Steel wall", 60),
             ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Only if all", 40), ["gear_not"] = ("Opposite", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100), ["gear_decoy"] = ("Decoy breaker box", 50),
             ["gear_gas"] = ("Gas", 350), ["gear_smoke"] = ("Smoke machine", 250), ["gear_sensor"] = ("Motion sensor", 150), ["hang_piano"] = ("Falling piano", 500), ["hang_cans"] = ("Paint cans", 150),
+            ["gear_floodlight"] = ("Floodlight", 90), ["gear_strobe"] = ("Strobe light", 70), ["gear_beacon"] = ("Beacon", 60), ["gear_searchlight"] = ("Searchlight", 180),
             ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
         };
 
@@ -102,6 +103,7 @@ namespace WhileYouWereOut.Rules
             Add("electric", house.ElectricFloors.Count);
             Add("trapdoor", house.Trapdoors.Count);
             Add("tripwire", house.Tripwires.Count);
+            Add("snare", house.Snares.Count);
             foreach (var g in house.Gears) Add(PieceOf(g.Kind));
             foreach (var h in house.Hangings) Add(PieceOf(h.Kind));
             Add("stairs", house.Stairs.Count);

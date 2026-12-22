@@ -41,7 +41,21 @@ namespace WhileYouWereOut.Play
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
-        bool _dead, _sitting, _burglar, _uniform;
+        bool _dead, _sitting, _burglar, _uniform, _hat;
+
+        /// <summary>Hanging in a snare, upside down.</summary>
+        public bool StrungUp { get; set; }
+        float _hung; // how much of the way up
+
+        /// <summary>Up by the ankles, turning over on the way and swinging once they're there.</summary>
+        void HangUp(float time)
+        {
+            _hung = Mathf.MoveTowards(_hung, StrungUp ? 1 : 0, time / SnareView.Yank);
+            if (_hung <= 0) return;
+            float sway = Mathf.Sin(Time.time * 2.6f) * 9 * _hung;
+            transform.position += Vector3.up * SnareView.Height * _hung;
+            transform.rotation *= Quaternion.Euler(sway * 0.6f, 0, 180 * _hung + sway);
+        }
 
         public string Skin { get; private set; }
 
@@ -105,6 +119,7 @@ namespace WhileYouWereOut.Play
                     if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
                     if (_police) AddPoliceGear(body, skin);
                     AddMohawk(head, Outfits.Split(skin).hair);
+                    _hat = Outfits.IsHat(Outfits.Split(skin).hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
@@ -349,9 +364,15 @@ namespace WhileYouWereOut.Play
         };
 
         /// <summary>Spikes down the middle of the head, front to back, whatever else is on it. Each leans out from the middle of the skull.</summary>
+        /// <summary>A mohawk, or a hat, which goes on in the same place as a hard hat.</summary>
         static void AddMohawk(Transform head, string hair)
         {
             if (hair == "") return;
+            if (Outfits.IsHat(hair))
+            {
+                if (ModelSet.Current.Find(hair)) AddTool(hair, head).transform.localPosition = new Vector3(0, 0.142f, 0);
+                return;
+            }
             float[] lengths = { 0.07f, 0.12f, 0.15f, 0.17f, 0.17f, 0.15f, 0.12f, 0.08f };
             for (int i = 0; i < lengths.Length; i++)
             {
@@ -529,6 +550,7 @@ namespace WhileYouWereOut.Play
 
             if (InHouse) transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             else transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
+            HangUp(time);
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
@@ -536,7 +558,7 @@ namespace WhileYouWereOut.Play
             if (_headlamp)
             {
                 // Nobody sits around at home in a headlamp. It goes up over a mask, so it doesn't cover an eye.
-                bool worn = _burglar || _light.enabled && !_police;
+                bool worn = (_burglar || _light.enabled && !_police) && !_hat; // there's no room for it with a hat on
                 if (_headlamp.gameObject.activeSelf != worn) _headlamp.gameObject.SetActive(worn);
                 _headlamp.localPosition = new Vector3(0, (flags & RobberFlags.Masked) != 0 ? 0.165f : LampHeight, (flags & RobberFlags.Masked) != 0 ? 0.02f : 0.01f);
             }
@@ -556,7 +578,7 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? inHand : Toolbelt.Crowbar);
 
-            string wanted = PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
+            string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))
             {
                 Missing(wanted);
@@ -583,21 +605,24 @@ namespace WhileYouWereOut.Play
         /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
         public void Emote(string what) => (_emote, _emoteFor) = (what, 0);
 
-        static float EmoteLength(string what) => what switch { "emote_countdown" or "emote_slow_clap" => 3, "emote_cheer" => 1.5f, _ => 1.4f };
+        static float EmoteLength(string what) => what switch { null => 0, "emote_countdown" or "emote_slow_clap" => 3, "emote_cheer" => 1.5f, _ => 1.4f };
 
         void MoveArms()
         {
-            if (_emote == null) return;
+            if (_emote == null && _hung <= 0) return;
             _emoteFor += Time.deltaTime;
             float t = _emoteFor, length = EmoteLength(_emote);
-            if (t > length || _dead || !_leftHand || !_rightHand)
+            if (_dead || !_leftHand || !_rightHand || t > length && _hung <= 0)
             {
                 _emote = null;
                 return;
             }
-            float much = Mathf.SmoothStep(0, 1, Mathf.Min(t, length - t) / 0.22f);
+            if (_hung > 0) _emote = null; // no hands free for it
+            float much = _hung > 0 ? _hung : Mathf.SmoothStep(0, 1, Mathf.Min(t, length - t) / 0.22f);
             // From each shoulder: out to that side, up, and ahead, in meters.
             Vector3? right = null, left = null;
+            if (_hung > 0) // past their head, toward the floor
+                (right, left) = (new Vector3(0.14f, 0.6f, 0.08f + Mathf.Sin(Time.time * 3.1f) * 0.1f), new Vector3(0.14f, 0.6f, 0.08f - Mathf.Sin(Time.time * 3.1f) * 0.1f));
             switch (_emote)
             {
                 case "emote_wave": right = new Vector3(0.18f + Mathf.Sin(t * 13) * 0.16f, 0.5f, 0.08f); break;

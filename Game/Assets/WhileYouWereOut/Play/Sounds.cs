@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A radio station, or the music channel on the TV.</summary>
         static bool IsStation(string name) => name switch
         {
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or Stations.TvMusic => true,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or Stations.TvMusic => true,
             _ => false,
         };
 
@@ -119,9 +119,12 @@ namespace WhileYouWereOut.Play
             "tap_running" => 0.25f,
             "microwave_hum" => 0.18f,
             "stove_on" => 0.12f,
+            "light_hum_loop" => 0.14f,
+            "strobe_loop" or "beacon_motor_loop" => 0.22f,
+            "light_flood_on" or "light_off" or "searchlight_on" => 0.5f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" => 0.35f, // over the score, from across the room (Issue 20)
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" => 0.35f, // over the score, from across the room (Issue 20)
             "radio_tune" => 0.3f,
             "radio_click" => 0.5f,
             "toilet_flush" => 0.5f,
@@ -249,7 +252,8 @@ namespace WhileYouWereOut.Play
             if (!Recorded.TryGetValue(name, out var versions))
             {
                 var set = Resources.Load<SoundSet>("Prototype/Sounds");
-                versions = set ? set.All.FindAll(c => c && (c.name == name || IsVersion(c.name, name))) : new List<AudioClip>();
+                versions = set ? set.All.FindAll(c => c && (c.name == name || !IsStation(name) && IsVersion(c.name, name))) : new List<AudioClip>();
+                // A station's numbered ones are its songs, and it's the whole hour that everybody hears the same bit of.
                 if (versions.Count == 0 && set && name.StartsWith("rain_")) versions = set.All.FindAll(c => c && c.name == "shower_running"); // which is rain on a window, as it happens
                 if (versions.Count == 0 && set && name.StartsWith("dog_bark")) versions = set.All.FindAll(c => c && IsVersion(c.name, "dog_far")); // far away, for now
                 if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
@@ -325,19 +329,20 @@ namespace WhileYouWereOut.Play
                 "take" => Make(name, 0.16f, noise: 0.15f, tone: 620, fade: 24, smooth: 0.5f),
                 "door_open" or "door_close" or "van_door" or "vault_open" or "storage_door_up" or "storage_door_down" or "steel_door_up" or "piano_creak" or "cans_swing" or "trapdoor_close" or "lock_open" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
                 "swing" or "brick_throw" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
-                "clank" or "steel_door_slam" or "doorstop_in" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
+                "clank" or "steel_door_slam" or "doorstop_in" or "snare_snap" or "snare_struggle" or "snare_pry_open" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
                 "smash_glass" or "smash_camera" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
-                "plate_click" or "sensor_beep" or "switch_flip" or "tripwire_snap" or "wire_cut" or "power_off" or "power_on" or "phone_pickup" or "phone_hangup" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
+                "plate_click" or "sensor_beep" or "light_flood_on" or "light_off" or "searchlight_on" or "switch_flip" or "tripwire_snap" or "wire_cut" or "power_off" or "power_on" or "phone_pickup" or "phone_hangup" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
                 "zap" => Make(name, 0.9f, noise: 0.9f, tone: 110, fade: 3, smooth: 0.1f),
                 "tool_switch" or "mask_on" => Make(name, 0.14f, noise: 0.6f, tone: 0, fade: 26, smooth: 0.75f),
                 "saw_cutting" or "lock_picking" => Make(name, 0.45f, noise: 0.8f, tone: 0, fade: 5, smooth: 0.35f),
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
                 "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
-                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or Stations.TvMusic => Tunes.Make(name),
+                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or Stations.TvMusic => Tunes.Make(name),
                 _ when name.StartsWith("music_") => Tunes.Mood(name),
                 "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
                 "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),
+                "light_hum_loop" or "beacon_motor_loop" or "strobe_loop" => Make(name, 1, noise: 0.06f, tone: 100, fade: 0, smooth: 0.3f),
                 "electric_hum" => Make(name, 1, noise: 0.06f, tone: 120, fade: 0, smooth: 0.2f),
 
                 // The rest that are recorded but not in git, so nothing's silent in a fresh copy. Loops have no fade.

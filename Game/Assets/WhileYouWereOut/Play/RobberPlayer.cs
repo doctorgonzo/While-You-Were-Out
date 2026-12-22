@@ -86,7 +86,7 @@ namespace WhileYouWereOut.Play
         Vector3 _climbFrom, _climbTo;
         AudioSource _wheel, _indoors, _air, _breath;
         Outdoors _outdoors;
-        bool _down;
+        bool _down, _strung; // and whether they're down by way of up
         float _roll, _nextCough;
 
         public Camera Eyes { get; private set; }
@@ -320,7 +320,12 @@ namespace WhileYouWereOut.Play
             if (_breakIn.IsDown)
             {
                 input.Move = new MoveInput { Crouch = true };
-                if (!_down)
+                if (!_down && _breakIn.IsStrungUp)
+                {
+                    Sounds.Play("snare_struggle", transform.position + Vector3.up * SnareView.Height);
+                    Jolt.Shake(0.12f);
+                }
+                else if (!_down)
                 {
                     bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, _breakIn.Other.Position.ToUnity()) < 2.2f;
                     Sounds.Play(shoved ? "shove" : "can_hit", Eyes.transform.position);
@@ -329,11 +334,17 @@ namespace WhileYouWereOut.Play
                     Jolt.Flash(new Color(0.75f, 0.05f, 0.03f, 0.35f));
                 }
             }
+            if (_strung && !_breakIn.IsStrungUp)
+            {
+                Sounds.Play("body_fall", transform.position);
+                Jolt.Shake(0.12f);
+            }
             _down = _breakIn.IsDown;
+            _strung = _breakIn.IsStrungUp;
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
             if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
             // Over quickly and slowing as it lands; back up slowly and steadily.
-            _roll = _down ? Mathf.Lerp(_roll, 70, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_roll, 0, 110 * dt);
+            _roll = _down ? Mathf.Lerp(_roll, _strung ? 180 : 70, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_roll, 0, 110 * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
             {
                 _nextCough = Time.time + Mathf.Lerp(0.9f, 2.4f, _breakIn.Breath);
@@ -354,11 +365,11 @@ namespace WhileYouWereOut.Play
                 Footsteps(dt);
             }
 
-            float eye = _down ? 0.3f : _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
+            float eye = _strung ? SnareView.Height - BreakIn.EyeHeight : _down ? 0.3f : _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
             float room = _climb >= 0 ? eye : _motor.EyeRoom;
             _eye = room < _eye ? Mathf.MoveTowards(_eye, room, 9 * dt) : Mathf.MoveTowards(_eye, Mathf.Min(eye, room), 5 * dt);
             _dip = Mathf.MoveTowards(_dip, 0, 0.08f / 0.25f * dt);
-            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * (_eye - _dip) + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll));
+            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * (_eye - _dip) + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll + (_strung ? Mathf.Sin(Time.time * 2.6f) * 9 : 0)));
             transform.rotation = Quaternion.Euler(0, Yaw, 0);
 
             var flags = RobberFlags.None;
@@ -944,10 +955,11 @@ namespace WhileYouWereOut.Play
                 var (kind, index, name) = house.Tripwires.FindIndex(t => t.Tile.Equals(tile)) is int wire && wire >= 0 ? (EntityKind.Tripwire, wire, "tripwire")
                     : house.Plates.IndexOf(tile) is int plate && plate >= 0 ? (EntityKind.Plate, plate, "plate")
                     : house.ElectricFloors.IndexOf(tile) is int electric && electric >= 0 ? (EntityKind.ElectricFloor, electric, "floor")
+                    : house.Snares.IndexOf(tile) is int snare && snare >= 0 ? (EntityKind.Snare, snare, "snare")
                     : (EntityKind.Trapdoor, house.Trapdoors.IndexOf(tile), "trapdoor");
                 if (index < 0 || !_breakIn.CanCut(kind, index)) return;
-                ToolPrompt = $"{Keys.Name(WhileYouWereOut.Play.Act.Swing)} to cut the {name}" + (name == "tripwire" ? "" : "'s wires");
-                if (input.Swing && _breakIn.TryCut(kind, index)) Sounds.Play("wire_cut", transform.position);
+                ToolPrompt = $"{Keys.Name(WhileYouWereOut.Play.Act.Swing)} to cut the {name}" + (name == "tripwire" || name == "snare" ? "" : "'s wires");
+                if (input.Swing && _breakIn.TryCut(kind, index)) Sounds.Play(kind == EntityKind.Snare ? "snare_pry_open" : "wire_cut", transform.position);
             }
         }
 

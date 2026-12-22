@@ -258,7 +258,7 @@ public sealed class RulesTests
         Assert.That(radio, Is.EqualTo(job.Appliances.Count - 1), "radios come last");
         Assert.That(job.TryUse(radio), Is.True, "turns on");
         for (int station = 0; station < Appliance.Stations; station++) Assert.That(job.TryChangeChannel(radio, station), Is.True, $"station {station}");
-        Assert.That(job.TryChangeChannel(radio, Appliance.Stations), Is.False, "there's no fifth station");
+        Assert.That(job.TryChangeChannel(radio, Appliance.Stations), Is.False, "there's no station past the last one");
         Assert.That(Appliance.Of("boombox").CanBe(Appliance.OnChannel(Appliance.Stations - 1)), Is.True);
         Assert.That(Appliance.Of("boombox").CanBe(Appliance.OnChannel(Appliance.Stations)), Is.False);
         Assert.That(Appliance.Of("stereo_system").IsRadio && Appliance.Of("stereo_system").Electric, Is.True);
@@ -478,6 +478,131 @@ public sealed class RulesTests
         Assert.That(job.InSmoke, "it got as far as the middle of the room");
         Assert.That(job.InGas, Is.False);
         Assert.That(job.Over, Is.False, "nobody chokes on it");
+    }
+
+    static HouseLayout WithSnare(out Tile snare)
+    {
+        var house = OneRoom(dog: false);
+        house.Snares.Add(snare = new Tile(8, 8));
+        house.Settle();
+        return house;
+    }
+
+    static void Wait(BreakIn job, Vector3 at, float seconds, RobberFlags flags = RobberFlags.None)
+    {
+        for (float t = 0; t < seconds; t += 0.05f) job.MoveRobber(at, 0, 0, flags, 0.05f);
+    }
+
+    [Test]
+    public void ASnareStringsSomebodyUpThenDropsThemAndIsDoneWith()
+    {
+        var house = WithSnare(out var tile);
+        Assert.That(HouseFile.Read(HouseFile.Write(house)).Snares, Is.EqualTo(new[] { tile }), "it's saved with the house");
+        Assert.That(house.UsesPower, Is.False);
+        Assert.That(Shop.Count(house)["snare"], Is.EqualTo(1));
+        var job = new BreakIn(house) { StartHour = 2 };
+        int snare() => job.StateOf(EntityKind.Snare, 0);
+
+        Wait(job, tile.Center, 0.2f, RobberFlags.Airborne);
+        Assert.That(job.IsDown, Is.False, "jumped over it");
+        Wait(job, tile.Center - new Vector3(0.45f, 0, 0), 0.2f);
+        Assert.That(job.IsDown, Is.False, "stepped around it");
+        Wait(job, tile.Center, 0.1f);
+        Assert.That(job.IsStrungUp && job.IsDown, "up they go");
+        Assert.That(snare(), Is.EqualTo(FloorState.On));
+        Wait(job, tile.Center, 1.9f);
+        Assert.That(job.IsStrungUp, "a couple of seconds of that");
+        Wait(job, tile.Center, 0.7f);
+        Assert.That((job.IsStrungUp, job.IsDown), Is.EqualTo((false, true)), "dropped");
+        Assert.That(snare(), Is.EqualTo(FloorState.Spent));
+        Wait(job, tile.Center, 1);
+        Assert.That(job.IsDown, Is.False, "and back up, still standing in it, and not caught again");
+        Assert.That(job.Over, Is.False, "nobody dies of it");
+    }
+
+    [Test]
+    public void ASnareIsNoMatchForCuttersOrForWhoeverLivesThere()
+    {
+        var house = WithSnare(out var tile);
+        var job = new BreakIn(house) { StartHour = 2 };
+        Toolbelt.Add(job.Tools, Toolbelt.Cutters, 1);
+        Wait(job, tile.Center - new Vector3(0.9f, 0, 0), 0.1f);
+        Assert.That(job.TryCut(EntityKind.Snare, 0));
+        Wait(job, tile.Center, 0.5f);
+        Assert.That(job.IsDown, Is.False, "cut");
+
+        var home = new BreakIn(house, living: true) { StartHour = 2 };
+        Wait(home, tile.Center, 0.5f);
+        Assert.That(home.IsDown, Is.False, "they know where it is");
+        var off = new BreakIn(house) { StartHour = 2, Disarmed = true };
+        Wait(off, tile.Center, 0.5f);
+        Assert.That(off.IsDown, Is.False, "the traps are off");
+    }
+
+    [Test]
+    public void TheServerAgreesAboutASnareAndAHouseWithoutOneKeepsItsNumbers()
+    {
+        var house = WithSnare(out var tile);
+        var referee = new Referee(house, false, 2, "", 600);
+        var at = referee.Job.States[0].Position = tile.Center + new Vector3(1.5f, 0, 1.5f); // inside already
+        while ((tile.Center - at).Length() > 0.3f)
+        {
+            at += Vector3.Normalize(tile.Center - at) * Math.Min(0.3f, (tile.Center - at).Length());
+            referee.Hear(Stand(at, 0.1f), 1);
+        }
+        referee.Hear(Stand(tile.Center, 0.2f), 1);
+        Assert.That(referee.Job.IsStrungUp, $"at {referee.Job.States[0].Position}");
+        var plain = new BreakIn(OneRoom(dog: false));
+        var with = new BreakIn(house);
+        Assert.That(with.Entities.Length, Is.EqualTo(plain.Entities.Length + 1));
+        Assert.That(with.Entities.Take(plain.Entities.Length), Is.EqualTo(plain.Entities), "it goes after everything else");
+    }
+
+    [TestCase(GearKind.Floodlight)]
+    [TestCase(GearKind.Strobe)]
+    [TestCase(GearKind.Beacon)]
+    [TestCase(GearKind.Searchlight)]
+    public void ALightThatsSetOffLeavesNowhereToHide(GearKind kind)
+    {
+        var house = OneRoom(dog: false);
+        house.Lights.Clear();
+        var plate = new Tile(5, 5);
+        var light = new Gear(kind, new Tile(8, 10), 2);
+        house.Plates.Add(plate);
+        house.Gears.Add(light);
+        house.Wires.Add(new Wire(new Node(plate, Node.OnFloor), light.Node));
+        house.Settle();
+        Assert.That(light.IsLight && light.Listens && !light.Sends && !light.Fills);
+        Assert.That(HouseFile.Read(HouseFile.Write(house)).Gears.Single().Kind, Is.EqualTo(kind));
+        Assert.That(Shop.Sells(Shop.PieceOf(kind)) && Shop.PriceOf(Shop.PieceOf(kind)) > 0);
+
+        var job = new BreakIn(house) { StartHour = 2 };
+        var ahead = light.Tile.Center + HouseLayout.Facing(light.Yaw) * 1.5f;
+        Wait(job, ahead, 0.5f);
+        bool dark = job.IsInShadow(ahead);
+        Wait(job, plate.Center, 0.6f);
+        Assert.That(job.StateOf(EntityKind.Gear, 0), Is.EqualTo(1), "it's on");
+        Assert.That((dark, job.IsInShadow(ahead)), Is.EqualTo((true, false)), "dark before, lit now");
+        Wait(job, ahead, job.LiveSeconds + 1);
+        Assert.That(job.StateOf(EntityKind.Gear, 0), Is.EqualTo(0), "and off again");
+    }
+
+    [Test]
+    public void AHatGoesWhereAMohawkWouldAndAFaceCanShowUnderIt()
+    {
+        foreach (string hat in Outfits.Hats)
+        {
+            Assert.That(Outfits.CanWear("male_dad+" + hat, "female_burglar+" + hat), hat);
+            Assert.That(Outfits.IsFree("male_dad+" + hat, "male_burglar", null), Is.False, "with premium, like a mohawk");
+        }
+        Assert.That(Outfits.CanWear("male_dad+hat_fedora+mohawk_green", "male_burglar"), Is.False, "one or the other");
+        Assert.That(Outfits.CanWear("male_dad+hat_propeller", "male_burglar"), Is.False);
+        string bare = Outfits.Unmasked("male_burglar+hat_beanie", "");
+        Assert.That(Outfits.Split(bare), Is.EqualTo(("male_burglar" + Outfits.Bare, "hat_beanie")));
+        Assert.That((Outfits.Worn(bare), Outfits.Worn("male_burglar" + Outfits.Bare)), Is.EqualTo((bare, "male_burglar" + Outfits.Bare)), "not mistaken for somebody's dad");
+        var residents = Enumerable.Range(0, 200).Where(l => Business.On(l) == null).Take(60).Select(Outfits.Resident).ToList();
+        Assert.That(residents.All(r => Outfits.Worn(r) == r));
+        Assert.That(residents.Count(r => Outfits.IsHat(Outfits.Split(r).hair)), Is.InRange(10, 25), "some of them, not all");
     }
 
     // Issue 34, step 3.2: two burglars in the one house

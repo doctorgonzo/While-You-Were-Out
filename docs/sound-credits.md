@@ -233,3 +233,4 @@ and can go anywhere.
 | `music_radio` | **scratch**: composed and synthesized from scratch for this game |
 | `cash_register_open` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
 | `cash_register_shut` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
+| `radio_metal` (KDTH 66.6, The Pit) | composed for While You Were Out; instruments from GeneralUser GS by S. Christian Collins |

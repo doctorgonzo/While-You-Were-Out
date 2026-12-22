@@ -95,9 +95,9 @@ namespace WhileYouWereOut.Rules
             }
 
             string wrong = Tiles("floor", house.Floors) ?? Tiles("pit", house.Pits) ?? Tiles("pressure plate", house.Plates) ?? Tiles("electric floor", house.ElectricFloors) ??
-                Tiles("trapdoor", house.Trapdoors) ?? Tiles("tripwire", house.Tripwires.Select(t => t.Tile)) ?? Tiles("wiring box", house.Gears.Select(g => g.Tile)) ??
+                Tiles("trapdoor", house.Trapdoors) ?? Tiles("tripwire", house.Tripwires.Select(t => t.Tile)) ?? Tiles("snare", house.Snares) ?? Tiles("wiring box", house.Gears.Select(g => g.Tile)) ??
                 Tiles("piano or paint can", house.Hangings.Select(h => h.Tile)) ?? Tiles("floor and pit", house.Floors.Concat(house.Pits)) ??
-                Tiles("floor trap", house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)));
+                Tiles("floor trap", house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares));
             if (wrong != null) return wrong;
 
             var breakers = house.Gears.Where(g => g.Kind == GearKind.Breaker).ToList();
@@ -207,6 +207,7 @@ namespace WhileYouWereOut.Rules
             house.ElectricFloors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Trapdoors.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Tripwires.RemoveAll(t => !floors.Contains(t.Tile) || climb.Contains(t.Tile));
+            house.Snares.RemoveAll(t => !floors.Contains(t) || climb.Contains(t));
             house.Gears.RemoveAll(g => !OnAWall(house, g.OnWall, g.Yaw));
             house.Hangings.RemoveAll(h => !CanHang(house, h));
             var nodes = house.Nodes();

@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Rules
         {
             var seen = Outside.FloorSeen(house);
             var enclosed = house.Enclosed();
-            var traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)));
+            var traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares));
             var ways = house.Edges.Where(e => e.Y == 0 && !e.IsWall).Select(e => e.Center).Concat(house.Stairs.Where(s => s.Foot.Y == 0).SelectMany(s => s.Tiles).Select(t => t.Center)).ToList();
             float ToWindow(Vector3 p) => house.Edges.Where(e => e.Y == 0 && e.Kind == EdgeKind.Window).Select(e => (e.Center - p).Length()).DefaultIfEmpty(0).Min();
 

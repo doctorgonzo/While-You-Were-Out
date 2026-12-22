@@ -34,6 +34,8 @@ namespace WhileYouWereOut.Rules
                     return now.State != start.State;
                 case EntityKind.Tripwire:
                     return now.State == FloorState.Spent;
+                case EntityKind.Snare:
+                    return now.State is FloorState.Spent or FloorState.Cut;
                 case EntityKind.Gear:
                     return job.House.Gears[index].ByHand && now.State != start.State;
                 default:

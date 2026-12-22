@@ -94,12 +94,12 @@ namespace WhileYouWereOut.Play
             if (best != null) return best;
 
             var tile = Under;
-            string trap = House.Tripwires.Any(t => t.Tile.Equals(tile)) ? "tripwire" : new[] { "plate", "electric", "trapdoor", "pit" }.FirstOrDefault(n => TilesOf(n).Contains(tile));
+            string trap = House.Tripwires.Any(t => t.Tile.Equals(tile)) ? "tripwire" : new[] { "plate", "electric", "trapdoor", "snare", "pit" }.FirstOrDefault(n => TilesOf(n).Contains(tile));
             if (trap == null) return null;
             return new Found { Thing = tile, Name = trap, Center = tile.Center.ToUnity() + Vector3.up * 0.06f, Size = new Vector3(0.94f, 0.1f, 0.94f) };
         }
 
-        List<Tile> TilesOf(string trap) => trap switch { "plate" => House.Plates, "electric" => House.ElectricFloors, "trapdoor" => House.Trapdoors, _ => House.Pits };
+        List<Tile> TilesOf(string trap) => trap switch { "plate" => House.Plates, "electric" => House.ElectricFloors, "trapdoor" => House.Trapdoors, "snare" => House.Snares, _ => House.Pits };
 
         void PickUp()
         {

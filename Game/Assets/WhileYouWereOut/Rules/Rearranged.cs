@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Rules
             floor.ExceptWith(_house.ElectricFloors);
             floor.ExceptWith(_house.Trapdoors);
             floor.ExceptWith(_house.Tripwires.Select(t => t.Tile));
+            floor.ExceptWith(_house.Snares);
             floor.ExceptWith(_house.Stairs.SelectMany(s => s.Tiles));
             floor.RemoveWhere(t => _house.Hangings.Any(h => h.Tile.Y == t.Y && Math.Abs(h.Tile.X - t.X) <= 1 && Math.Abs(h.Tile.Z - t.Z) <= 1) || _house.Gears.Any(g => Senses(g, t)));
             var free = new bool[HouseLayout.MaxStories, Side, Side];

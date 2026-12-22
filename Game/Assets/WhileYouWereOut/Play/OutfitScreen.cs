@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using WhileYouWereOut.Rules;
 
@@ -13,7 +14,7 @@ namespace WhileYouWereOut.Play
 
         OnlineHouse _online; // null when playing offline, and then it only lasts until the game's closed
         string _home, _job, _van, _trouble;
-        bool _vans; // which tab it's on
+        bool _vans, _hats, _hatsForJob; // which tab it's on, and whose hat it's picking
         int _opened;
         bool _asking;
 
@@ -43,7 +44,24 @@ namespace WhileYouWereOut.Play
         bool CanUnlock => Locked && _online.CanBuy;
         float _checkUntil, _nextCheck; // after the browser's opened, it keeps asking whether premium came through
 
-        static Rect TabAt(bool vans) => new Rect(Gui.Width / 2 + (vans ? 4 : -164), 18, 160, 40);
+        static Rect TabAt(int tab) => new Rect(Gui.Width / 2 - 248 + tab * 168, 18, 160, 40);
+        static readonly string[] Tabs = { "You", "Hats", "Van" };
+        int Tab => _vans ? 2 : _hats ? 1 : 0;
+
+        static Rect ForAt(bool job) => new Rect(Gui.Width / 2 + (job ? 4 : -164), 84, 160, 34);
+
+        /// <summary>The first is no hat at all.</summary>
+        static IEnumerable<(string hat, Rect area)> Hats()
+        {
+            const int across = 7;
+            const float wide = 150, tall = 164, gap = 10;
+            for (int i = 0; i <= Outfits.Hats.Length; i++)
+                yield return (i == 0 ? "" : Outfits.Hats[i - 1], new Rect(Gui.Width / 2 - (across * (wide + gap) - gap) / 2 + i % across * (wide + gap), 132 + i / across * (tall + gap), wide, tall));
+        }
+
+        string HatOn(string hat) => Outfits.Join(Outfits.Split(_hatsForJob ? _job : _home).skin, hat);
+
+        void TakeHats() => ToolPictures.TakeHeads(Hats().Select(h => HatOn(h.hat)));
 
         static IEnumerable<(string id, Rect area)> Vans()
         {
@@ -92,15 +110,33 @@ namespace WhileYouWereOut.Play
                 Unlock();
                 return;
             }
-            foreach (bool vans in new[] { false, true })
-                if (TabAt(vans).Contains(Gui.Pointer))
+            for (int tab = 0; tab < Tabs.Length; tab++)
+                if (TabAt(tab).Contains(Gui.Pointer))
                 {
-                    _vans = vans;
+                    (_hats, _vans) = (tab == 1, tab == 2);
                     Sounds.PlayFlat("ui_click");
-                    if (vans) ToolPictures.TakeVans();
+                    if (_vans) ToolPictures.TakeVans();
+                    if (_hats) TakeHats();
                     return;
                 }
             if (_asking) return;
+            if (_hats)
+            {
+                foreach (bool job in new[] { false, true })
+                    if (ForAt(job).Contains(Gui.Pointer))
+                    {
+                        _hatsForJob = job;
+                        Sounds.PlayFlat("ui_click");
+                        TakeHats();
+                    }
+                foreach (var (hat, area) in Hats())
+                    if (area.Contains(Gui.Pointer) && !IsShut(hat))
+                    {
+                        Sounds.PlayFlat("ui_click");
+                        Change(_hatsForJob, Outfits.Split(_hatsForJob ? _job : _home).skin, hat);
+                    }
+                return;
+            }
             if (_vans)
             {
                 foreach (var (id, area) in Vans())
@@ -190,14 +226,26 @@ namespace WhileYouWereOut.Play
             Gui.Begin();
             float w = Gui.Width;
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.94f));
-            Gui.Button(TabAt(false), "You", 20, on: !_vans);
-            Gui.Button(TabAt(true), "Van", 20, on: _vans);
+            for (int tab = 0; tab < Tabs.Length; tab++) Gui.Button(TabAt(tab), Tabs[tab], 20, on: tab == Tab);
             if (_trouble != null) Gui.Text(new Rect(0, 62, w, 24), _trouble, 15, Gui.Bad, TextAnchor.MiddleCenter, true);
             Gui.Button(BackAt, "Back", 18);
             if (CanUnlock)
             {
                 Gui.Button(UnlockAt, Time.unscaledTime < _checkUntil ? "Waiting..." : "Premium", 18);
                 Gui.TipOver(UnlockAt, "Bought it on itch.io? Unlock everything");
+            }
+            if (_hats)
+            {
+                foreach (bool job in new[] { false, true }) Gui.Button(ForAt(job), job ? "On the job" : "At home", 16, on: job == _hatsForJob);
+                string now = Outfits.Split(_hatsForJob ? _job : _home).hair;
+                foreach (var (hat, area) in Hats())
+                {
+                    Gui.Button(area, "", on: hat == now || hat == "" && !Outfits.IsHat(now));
+                    ToolPictures.Draw(new Rect(area.x + 4, area.y + 10, area.width - 8, area.width - 8), ToolPictures.Head + HatOn(hat));
+                    if (IsShut(hat)) Shut(area);
+                }
+                Gui.Tip();
+                return;
             }
             if (_vans)
             {

@@ -235,6 +235,9 @@ namespace WhileYouWereOut.Play
                 case "radio_rock":
                     data = Band(0.42f, new[] { 40, 40, 43, 45 }, new[] { 64, 64, 67, 69, 67, 64, 62, 64, 64, 67, 71, 69, 67, 64, 62, 59 }, Buzz, Buzz, 0.3f, 3);
                     break;
+                case "radio_metal":
+                    data = Band(0.27f, new[] { 28, 28, 29, 34 }, new[] { 40, 40, 41, 40, 46, 45, 40, 40, 41, 40, 47, 46, 40, 41, 40, 39 }, Buzz, Buzz, 0.4f, 29);
+                    break;
                 case "radio_smooth":
                     data = Band(0.7f, new[] { 50, 55, 48, 53 }, new[] { 69, 72, 76, 74, 72, 69, 67, 69, 72, 74, 77, 76, 74, 72, 71, 67 }, Soft, Reed, 0.06f, 11);
                     break;

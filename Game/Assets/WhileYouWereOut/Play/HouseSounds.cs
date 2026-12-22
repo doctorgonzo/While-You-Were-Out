@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
             {
                 EntityKind.Plate when on && !was => "plate_click",
                 EntityKind.Tripwire when now == FloorState.On => "tripwire_snap",
+                EntityKind.Snare when now == FloorState.On => "snare_snap",
                 EntityKind.Trapdoor when on != was => on ? "trapdoor_open" : "trapdoor_close",
                 EntityKind.Door when job.Doors[info.Index].Kind == EdgeKind.SlamDoor => now == DoorState.Shut ? "steel_door_slam" : before == DoorState.Shut ? "steel_door_up" : null,
                 EntityKind.Hanging when job.House.Hangings[info.Index].Kind == HangingKind.Piano => now == 1 ? "piano_creak" : now == 2 ? "piano_crash" : null,
@@ -37,6 +38,7 @@ namespace WhileYouWereOut.Play
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Smoke => now == 1 ? "smoke_machine_start" : now == 2 ? "smoke_machine_stop" : null,
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Sensor => now == 1 ? "sensor_beep" : null,
                 EntityKind.Gear when job.House.Gears[info.Index].Kind == GearKind.Blackout => now == 1 ? "power_off" : "power_on",
+                EntityKind.Gear when job.House.Gears[info.Index].IsLight => now != 1 ? "light_off" : job.House.Gears[info.Index].Kind == GearKind.Searchlight ? "searchlight_on" : "light_flood_on",
                 _ => null,
             };
         }
@@ -61,7 +63,7 @@ namespace WhileYouWereOut.Play
             "body_fall" => 10,
             "dog_bite" => 9,
             "dog_bark" => 6,
-            "piano_crash" => 9,
+            "piano_crash" or "snare_snap" => 9,
             "trapdoor_open" or "steel_door_slam" or "cans_swing" => 7,
             "smash_camera" or "gas_hiss" => 6,
             "tripwire_snap" or "smash_glass" or "vault_open" or "saw_through" => 5,

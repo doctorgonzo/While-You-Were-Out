@@ -5,8 +5,8 @@ namespace WhileYouWereOut.Rules
 {
     /// <summary>
     /// What people can wear: one outfit for at home and one for a job. Each is the name of a skin, and the ones that start
-    /// with female_ go on that body. A mohawk goes
-    /// after the skin, as in male_punk+mohawk_green. Police uniforms aren't here, so nobody gets taken for the police.
+    /// with female_ go on that body. A mohawk
+    /// or a hat goes after the skin, as in male_punk+mohawk_green or male_dad+hat_fedora: one or the other. Police uniforms aren't here, so nobody gets taken for the police.
     /// </summary>
     public static class Outfits
     {
@@ -38,6 +38,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>The colors a mohawk comes in. Without one, it's whatever hair comes with the outfit.</summary>
         public static readonly string[] Mohawks = { "mohawk_green", "mohawk_pink", "mohawk_red", "mohawk_blue", "mohawk_yellow", "mohawk_black" };
 
+        /// <summary>What there is to wear on a head. Each is the name of its model.</summary>
+        public static readonly string[] Hats =
+        {
+            "hat_ballcap", "hat_trucker", "hat_beanie", "hat_pompom", "hat_newsboy", "hat_beret", "hat_fedora", "hat_porkpie", "hat_cowboy", "hat_bucket",
+            "hat_fishing", "hat_hunting", "hat_trapper", "hat_golf_visor", "hat_sweatband", "hat_bandana", "hat_sunhat", "hat_headscarf", "hat_pillbox", "hat_rollers",
+        };
+
+        public static bool IsHat(string? hair) => Array.IndexOf(Hats, hair) >= 0;
+
         /// <summary>What a van can be painted like. Everybody starts with the first one.</summary>
         public static readonly string[] Vans =
         {
@@ -49,9 +58,14 @@ namespace WhileYouWereOut.Rules
 
         public static string Van(string? picked) => CanDrive(picked) ? picked! : Vans[0];
 
-        /// <summary>The skin, and the mohawk or an empty string.</summary>
+        /// <summary>The skin, and the mohawk or the hat, or an empty string. A face that's showing stays with the skin.</summary>
         public static (string skin, string hair) Split(string outfit)
         {
+            if (outfit.EndsWith(Bare, StringComparison.Ordinal))
+            {
+                var (masked, on) = Split(outfit[..^Bare.Length]);
+                return (masked + Bare, on);
+            }
             int plus = outfit.IndexOf('+');
             return plus < 0 ? (outfit, "") : (outfit.Substring(0, plus), outfit.Substring(plus + 1));
         }
@@ -62,7 +76,7 @@ namespace WhileYouWereOut.Rules
         {
             if (string.IsNullOrEmpty(outfit)) return false;
             var (skin, hair) = Split(outfit!);
-            return Array.IndexOf(skins, skin) >= 0 && (Array.IndexOf(Mohawks, hair) >= 0 || outfit == skin);
+            return Array.IndexOf(skins, skin) >= 0 && (Array.IndexOf(Mohawks, hair) >= 0 || IsHat(hair) || outfit == skin);
         }
 
         /// <summary>How many of the first ones people are given before they've picked. Nobody starts out in a work uniform.</summary>
@@ -72,6 +86,13 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>What they picked, or what whoever lives on this lot wears until they do.</summary>
         public static string AtHome(string? picked, int lot) => Has(Home, picked) ? picked! : Business.On(lot) is { } shop ? shop.ClerkOn(lot) : Home[Math.Max(0, lot) % Given];
+
+        /// <summary>Whoever lives on a lot nobody's bought, always in the same thing. One in three of them has a hat on.</summary>
+        public static string Resident(int lot)
+        {
+            string plain = AtHome(null, lot);
+            return Business.On(lot) != null || lot < 0 || lot % 3 != 1 ? plain : Join(plain, Hats[lot * 7 % Hats.Length]);
+        }
 
         public static string OnJob(string? picked)
         {
@@ -93,9 +114,10 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Whatever the server says somebody has on, if it's something there is: their own clothes, a job outfit or a uniform.</summary>
-        public static string Worn(string? outfit) => Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) ? outfit! : Home[0];
+        public static string Worn(string? outfit) =>
+            Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) || outfit != null && outfit.EndsWith(Bare, StringComparison.Ordinal) && Has(Job, outfit[..^Bare.Length]) ? outfit! : Home[0];
 
-        // Without premium: one outfit for at home and one for a job, in either body, no mohawks, and the first van.
+        // Without premium: one outfit for at home and one for a job, in either body, no mohawks or hats, and the first van.
         // Which ones are placeholders until they're picked.
         public static readonly string[] FreeHome = { "male_dad", "female_mom" }, FreeJob = { "male_burglar", "female_burglar" };
 

@@ -87,7 +87,7 @@ namespace WhileYouWereOut.Rules
             var house = job.House;
             _floors = new HashSet<Tile>(house.Floors);
             _columns = new HashSet<Tile>(house.Rooms.Select(t => new Tile(t.X, t.Z)));
-            _traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)));
+            _traps = new HashSet<Tile>(house.Plates.Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Pits).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares));
             _holes = new HashSet<Tile>(house.Trapdoors.Concat(house.Pits));
             _gates = new HashSet<(int, int, bool)>(house.Fences.Where(f => f.IsGate).Select(f => (f.Line.X, f.Line.Z, f.Line.AlongX)));
             foreach (var s in house.Stairs)

@@ -242,6 +242,9 @@ namespace WhileYouWereOut.Rules
         public readonly List<Tile> ElectricFloors = new List<Tile>();
         public readonly List<Tile> Trapdoors = new List<Tile>(); // each is in Floors as well
         public readonly List<Tripwire> Tripwires = new List<Tripwire>();
+
+        /// <summary>Whoever steps in one goes up by the ankle and hangs there. They work once, and need no power.</summary>
+        public readonly List<Tile> Snares = new List<Tile>();
         public readonly List<Gear> Gears = new List<Gear>();
         public readonly List<Hanging> Hangings = new List<Hanging>();
         public readonly List<Wire> Wires = new List<Wire>();

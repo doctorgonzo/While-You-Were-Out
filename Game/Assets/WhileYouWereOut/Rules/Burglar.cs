@@ -520,7 +520,7 @@ namespace WhileYouWereOut.Rules
             }
             // Not a trapdoor, since nobody can see those. The rest think a floor's a floor, and won't find out until they're on it.
             var avoids = new HashSet<Tile>(_knows);
-            if (_who.IsCareful) avoids.UnionWith(house.Pits.Concat(house.Plates).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.ElectricFloors));
+            if (_who.IsCareful) avoids.UnionWith(house.Pits.Concat(house.Plates).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares).Concat(house.ElectricFloors));
             for (int i = 0; i < house.Pits.Count; i++) Cover(EntityKind.Pit, i);
             for (int i = 0; i < house.Trapdoors.Count; i++) Cover(EntityKind.Trapdoor, i);
             void Cover(EntityKind kind, int i)

@@ -185,7 +185,7 @@ Terminal.Say("SYS", $"backups     {Backups.Newest(databasePath)}");
 Terminal.Say("SYS", $"reports     {reports?.Waiting ?? "off: nobody hears about it if something breaks"}");
 Terminal.Say("SYS", $"sign-in     Discord {Ready("discord")}, Google {Ready("google")}, the game's own key {(town.Keys ? "ready" : "off")}");
 Terminal.Say("SYS", operators.Count > 0 ? $"operators   {operators.Count}" : $"operators   nobody yet. Sign in from the game on this PC, at http://localhost:{port}, and it's you", operators.Count > 0 ? Shade.Normal : Shade.Loud);
-Terminal.Say("SYS", $"premium     {(town.LockPremium ? "skins, vans and mohawks are for people who have it" : "off: everybody can wear anything")}" +
+Terminal.Say("SYS", $"premium     {(town.LockPremium ? "skins, vans, mohawks, and hats are for people who have it" : "off: everybody can wear anything")}" +
     (app.Services.GetRequiredService<Premium>().CanBuy ? ", bought on itch.io" : town.LockPremium ? ", and itch.io isn't set up, so only gifts unlock it" : ""));
 Terminal.Say("SYS", $"watching    {(town.Watch ? "operators can see into every house, and players are told so" : "off: operators see the street, and no further")}");
 Terminal.Say("SYS", $"rules       ${town.StartingCash:n0} to start, ${town.Paycheck:n0} a day, police take {town.Police * 100:0}% of the usual time");

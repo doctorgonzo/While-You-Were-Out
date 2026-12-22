@@ -1693,7 +1693,7 @@ namespace WhileYouWereOut.Play
             }
             if (info.Kind == EntityKind.Appliance && BuildAppliance(item, breakIn.Appliances[info.Index], id)) return item;
             var root = new GameObject(info.Kind + " " + info.Index);
-            bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Gear;
+            bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Snare || info.Kind == EntityKind.Gear;
             root.transform.SetParent(loose ? _inside : transform, false);
             item.Body = root.transform;
             if (info.Kind == EntityKind.Other || info.Kind == EntityKind.Appliance || info.Kind == EntityKind.Dog || info.Kind == EntityKind.Treat) return item; // not until there's somebody to show
@@ -1840,6 +1840,11 @@ namespace WhileYouWereOut.Play
 
                 case EntityKind.Tripwire:
                     BuildTripwire(item, _house.Tripwires[info.Index]);
+                    break;
+
+                case EntityKind.Snare:
+                    root.transform.localPosition = _house.Snares[info.Index].Center.ToUnity();
+                    SnareView.Add(root.transform, Building);
                     break;
 
                 case EntityKind.Trapdoor:
@@ -2093,6 +2098,19 @@ namespace WhileYouWereOut.Play
                 item.Glowing = new[] { Look.Box("Lamp", item.Body, new Vector3(0.12f, 0.2f, 0.26f), new Vector3(0.03f, 0.03f, 0.02f), Color.black, collides: false).GetComponent<Renderer>() };
                 return;
             }
+            if (gear.IsLight)
+            {
+                string light = gear.Kind switch { GearKind.Floodlight => "floodlight", GearKind.Strobe => "strobe_light", GearKind.Beacon => "beacon_light", _ => "searchlight" };
+                var made = AddProp(light, item.Body, Layers.Touchable);
+                if (!made) Look.Box(light, item.Body, Vector3.forward * 0.06f, new Vector3(0.24f, 0.2f, 0.12f), SteelColor, Layers.Touchable);
+                if (gear.Kind == GearKind.Beacon) // it's made to stand on something
+                {
+                    if (made) made.transform.localPosition += Vector3.forward * 0.12f;
+                    Look.Box("Shelf", item.Body, new Vector3(0, -0.01f, 0.11f), new Vector3(0.2f, 0.02f, 0.22f), SteelColor, collides: false);
+                }
+                GearLight.Add(item.Body, gear.Kind, made);
+                return;
+            }
             bool big = gear.LooksLikeBreaker;
             var size = big ? new Vector3(0.4f, 0.55f, 0.12f) : new Vector3(0.24f, 0.3f, 0.07f);
             string name = big ? "gear_breaker" : "gear_" + gear.Kind.ToString().ToLowerInvariant();
@@ -2319,7 +2337,10 @@ namespace WhileYouWereOut.Play
                 dark |= on && _house.Gears[i].Kind == GearKind.Blackout;
             }
             bool lit = power && state == 1 != breaker;
-            item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
+            if (item.Glowing != null) item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
+            for (int i = 0; i < _house.Gears.Count; i++) // all of them, since a blackout takes these out too
+                if (_house.Gears[i].IsLight && _items[_ids.Id(EntityKind.Gear, i)]?.Body is Transform body && body && body.TryGetComponent(out GearLight light))
+                    light.Show(!Building && !dark && power && _now[_ids.Id(EntityKind.Gear, i)].State == 1);
             if (_lightsOut == (dark || !power) && _powerOut == !power) return;
             (_lightsOut, _powerOut) = (dark || !power, !power);
             foreach (var each in _items)
@@ -2442,9 +2463,11 @@ namespace WhileYouWereOut.Play
                     }
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
+                    rival.StrungUp = _ids.IsHanging(state, _now);
                     if (in_) rival.Show(state, TapeDeck.Interval);
                     break;
                 case EntityKind.Robber:
+                    Robber.StrungUp = _ids.IsHanging(state, _now);
                     Robber.Show(state);
                     break;
                 case EntityKind.Other:
@@ -2458,6 +2481,7 @@ namespace WhileYouWereOut.Play
                     }
                     if (!_other) break;
                     if (_other.gameObject.activeSelf != here) _other.gameObject.SetActive(here);
+                    _other.StrungUp = _ids.IsHanging(state, _now);
                     if (here) _other.Show(state, _otherTime);
                     break;
                 case EntityKind.Dog:
@@ -2535,6 +2559,9 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Tripwire:
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
                     if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
+                    break;
+                case EntityKind.Snare:
+                    item.Body.GetComponent<SnareView>().Show(state.State);
                     break;
                 case EntityKind.Trapdoor:
                     bool down = (state.State & FloorState.On) != 0;

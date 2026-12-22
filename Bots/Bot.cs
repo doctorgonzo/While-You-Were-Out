@@ -360,6 +360,7 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         Add(EntityKind.Trapdoor, _house.Trapdoors, s => (s & FloorState.Planked) == 0);
         Add(EntityKind.Plate, _house.Plates, s => (s & FloorState.Cut) == 0);
         Add(EntityKind.Tripwire, _house.Tripwires.Select(t => t.Tile).ToList(), s => s == 0);
+        Add(EntityKind.Snare, _house.Snares, s => s == 0);
         Add(EntityKind.ElectricFloor, _house.ElectricFloors, s => s == FloorState.On);
         return traps;
     }

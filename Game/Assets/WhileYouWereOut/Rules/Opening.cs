@@ -231,7 +231,7 @@ namespace WhileYouWereOut.Rules
             return at.Y < HouseLayout.StoryHeight / 2 && behind > 0 && behind < counter.Box.Z / 2 + 1.2f && MathF.Abs(way.X * ahead.Z - way.Z * ahead.X) < counter.Box.X / 2 + 0.2f;
         }
 
-        static IEnumerable<Tile> Traps(HouseLayout house) => house.Pits.Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Gears.Select(g => g.Tile)).Concat(house.Hangings.Select(h => h.Tile));
+        static IEnumerable<Tile> Traps(HouseLayout house) => house.Pits.Concat(house.Plates).Concat(house.ElectricFloors).Concat(house.Trapdoors).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares).Concat(house.Gears.Select(g => g.Tile)).Concat(house.Hangings.Select(h => h.Tile));
 
         /// <summary>The next thing that has to be put right before this one can open, or null.</summary>
         public string Trouble(HouseLayout house) => After(house)._trouble;

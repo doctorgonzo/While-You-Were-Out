@@ -23,6 +23,7 @@ namespace WhileYouWereOut.Rules
             foreach (var t in house.ElectricFloors) Line("electric", t);
             foreach (var t in house.Trapdoors) Line("trapdoor", t);
             foreach (var t in house.Tripwires) Line("tripwire", t.Tile, t.AlongX ? "x" : "z");
+            foreach (var t in house.Snares) Line("snare", t);
             foreach (var g in house.Gears) Line("gear", g.Kind.ToString(), g.Tile, g.Turn, g.Seconds);
             foreach (var h in house.Hangings) Line("hang", h.Kind.ToString(), h.Tile, h.Turn);
             foreach (var w in house.Wires)
@@ -110,6 +111,7 @@ namespace WhileYouWereOut.Rules
                     case "link": house.Wires.Add(new Wire(new Node(Spot(), (int)Number()), new Node(Spot(), (int)Number()))); break;
                     case "trapdoor": house.Trapdoors.Add(Spot()); break;
                     case "tripwire": house.Tripwires.Add(new Tripwire(Spot(), Word() == "x")); break;
+                    case "snare": house.Snares.Add(Spot()); break;
                     case "gear":
                         if (!Named(Word(), out GearKind gear)) throw new FormatException("Unknown gear: " + line);
                         house.Gears.Add(new Gear(gear, Spot(), (int)Number(), (int)Number()));

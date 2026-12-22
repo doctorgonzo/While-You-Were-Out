@@ -431,7 +431,7 @@ namespace WhileYouWereOut.Rules
                 for (int i = 0; i < all.Count; i++) all[i] = turn(all[i]);
             }
 
-            foreach (var tiles in new[] { h.Floors, h.Pits, h.Plates, h.ElectricFloors, h.Trapdoors }) Each(tiles, On);
+            foreach (var tiles in new[] { h.Floors, h.Pits, h.Plates, h.ElectricFloors, h.Trapdoors, h.Snares }) Each(tiles, On);
             Each(h.Tripwires, t => new Tripwire(On(t.Tile), t.AlongX));
             Each(h.Gears, g => new Gear(g.Kind, On(g.Tile), Turn(g.Turn), g.Seconds));
             Each(h.Hangings, o => new Hanging(o.Kind, On(o.Tile), Turn(o.Turn)));

@@ -434,7 +434,7 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
-        static bool IsOnFloor(EntityKind kind) => kind == EntityKind.Plate || kind == EntityKind.Tripwire || kind == EntityKind.Trapdoor || kind == EntityKind.ElectricFloor || kind == EntityKind.Pit;
+        static bool IsOnFloor(EntityKind kind) => kind == EntityKind.Plate || kind == EntityKind.Tripwire || kind == EntityKind.Trapdoor || kind == EntityKind.ElectricFloor || kind == EntityKind.Pit || kind == EntityKind.Snare;
 
         /// <summary>Even whether a safe is empty is a secret until it's open.</summary>
         bool IsSecret(EntityKind kind, int index) =>

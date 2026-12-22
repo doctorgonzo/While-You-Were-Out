@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat, Snare }
 
     [Flags]
     public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Checking = Filming, Absent = 1 << 30, Steak = 1 << 31 } // 15 to 28 are what's on the belt
@@ -192,6 +192,7 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<(EntityKind, int), int> _ids = new Dictionary<(EntityKind, int), int>();
         bool _noticedInside { get => Me.NoticedInside; set => Me.NoticedInside = value; }
         readonly HashSet<int> _picked = new HashSet<int>(); // doors the alarm doesn't know are unlocked
+        readonly float[] _snareUntil; // when each snare lets go
         readonly float[] _liveUntil, _snappedUntil, _sawUntil; // for each plate, tripwire and box
         readonly bool[] _hasHit; // for each thing hanging
         readonly Dictionary<(int, int, int, bool), (EntityKind kind, int index)> _lines = new Dictionary<(int, int, int, bool), (EntityKind, int)>(); // what's on each line of the grid, if it can open
@@ -210,6 +211,7 @@ namespace WhileYouWereOut.Rules
             HandsOff = shopping;
             _liveUntil = new float[house.Plates.Count];
             _snappedUntil = new float[house.Tripwires.Count];
+            _snareUntil = new float[house.Snares.Count];
             _sawUntil = new float[house.Gears.Count];
             _hasHit = new bool[house.Hangings.Count];
             Doors = house.Edges.Where(e => e.IsDoor).ToList();
@@ -257,6 +259,7 @@ namespace WhileYouWereOut.Rules
                 Add(EntityKind.Robber, k, Gone.Position);
                 states[infos.Count - 1] = Gone;
             }
+            for (int i = 0; i < house.Snares.Count; i++) Add(EntityKind.Snare, i, house.Snares[i].Center); // after all of that, for the same reason
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -500,11 +503,11 @@ namespace WhileYouWereOut.Rules
             else Glittered = true;
         }
 
-        void KnockDown(Vector3 somewhereSafe)
+        void KnockDown(Vector3 somewhereSafe, string log = "Somebody took a paint can to the head", float longer = 0)
         {
-            _downUntil = Time + DownFor;
+            _downUntil = Time + DownFor + longer;
             States[Me.Id].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
-            Write("Somebody took a paint can to the head");
+            Write(log);
             if (Held < 0) return;
             if (Living)
             {
@@ -514,6 +517,52 @@ namespace WhileYouWereOut.Rules
             Spill(Held, HouseLayout.Facing(States[Me.Id].Yaw) * 0.8f, somewhereSafe);
             Held = -1;
         }
+
+        /// <summary>How far in from the edge of its tile a snare can be stepped around, and seconds on the floor after it lets go.</summary>
+        public const float SnareRim = 0.2f, SnareDrop = 0.6f;
+
+        const string Snared = "A snare caught somebody";
+
+        /// <summary>
+        /// Up by the ankle, upside down, for as long as anything else knocks people down, and then dropped. They need no power, so the breaker
+        /// box is no help, but nobody's caught in their own while they're living there or while the traps are off.
+        /// </summary>
+        void RunSnares(Vector3 at, bool grounded)
+        {
+            for (int i = 0; i < House.Snares.Count; i++)
+            {
+                int state = StateOf(EntityKind.Snare, i);
+                if (state == FloorState.On && Time >= _snareUntil[i]) Set(EntityKind.Snare, i, FloorState.Spent);
+                if (state != 0 || Disarmed) continue;
+                var tile = House.Snares[i];
+                if (!Living && grounded && !IsDown && IsOn(at, tile, SnareRim))
+                {
+                    _snareUntil[i] = Time + DownFor;
+                    KnockDown(tile.Center, Snared, SnareDrop);
+                }
+                else if (OtherIn && !HasClerk && !IsOtherDown && (OtherFlags & RobberFlags.Airborne) == 0 && IsOn(Other.Position, tile, SnareRim))
+                {
+                    _snareUntil[i] = Time + DownSeconds;
+                    _otherDownUntil = Time + DownSeconds + SnareDrop;
+                    States[OtherId].State |= (int)(RobberFlags.Down | RobberFlags.Crouched);
+                    Write(Snared);
+                }
+                else continue;
+                Set(EntityKind.Snare, i, FloorState.On);
+            }
+        }
+
+        /// <summary>Whether somebody's hanging in a snare: down, and right where one has just gone off. No flag says so, since there's no room for another.</summary>
+        public bool IsHanging(EntityState who, EntityState[] states)
+        {
+            if ((who.State & (int)RobberFlags.Down) == 0) return false;
+            for (int i = 0; i < House.Snares.Count; i++)
+                if (states[Id(EntityKind.Snare, i)].State == FloorState.On && IsOn(who.Position, House.Snares[i])) return true;
+            return false;
+        }
+
+        /// <summary>You are, right now.</summary>
+        public bool IsStrungUp => IsDown && IsHanging(States[Me.Id], States);
 
         /// <summary>Something they had lands this way from them, or as near as there's room for it.</summary>
         void Spill(int loot, Vector3 off, Vector3 somewhereSafe)
@@ -733,6 +782,7 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < House.Tripwires.Count; i++)
                 if (StateOf(EntityKind.Tripwire, i) == FloorState.On && Time > _snappedUntil[i]) Set(EntityKind.Tripwire, i, FloorState.Spent);
             CrossWires(from, position);
+            RunSnares(position, grounded);
             RunSensors(from, flags, dt);
             if (world > 0)
             {
@@ -840,7 +890,7 @@ namespace WhileYouWereOut.Rules
 
         public bool CanCut(EntityKind kind, int index) =>
             !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Cutters) > 0 && Has(kind, index) && InReach(kind, index) &&
-            (kind == EntityKind.Tripwire ? StateOf(kind, index) == 0 : (kind == EntityKind.Plate || kind == EntityKind.ElectricFloor || kind == EntityKind.Trapdoor) && (StateOf(kind, index) & FloorState.Cut) == 0);
+            (kind == EntityKind.Tripwire || kind == EntityKind.Snare ? StateOf(kind, index) == 0 : (kind == EntityKind.Plate || kind == EntityKind.ElectricFloor || kind == EntityKind.Trapdoor) && (StateOf(kind, index) & FloorState.Cut) == 0);
 
         /// <summary>Takes something on the floor out of the wiring for good. Cutting into a live floor is the last thing anyone does.</summary>
         public bool TryCut(EntityKind kind, int index)
