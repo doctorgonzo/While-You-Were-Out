@@ -1550,6 +1550,24 @@ public sealed class PlayTests
         Assert.AreEqual("happy", _game.View.GetComponentInChildren<DogBody>().Doing, "it isn't happy about it");
     }
 
+    /// <summary>Four to pick from, all of them recorded, and each the same person every time.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator ThereAreFourVoicesToPickFrom()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        if (!Sounds.IsRecorded("chat_cops_a")) Assert.Ignore("there are no recordings in this copy");
+        foreach (string voice in Outfits.Voices)
+        {
+            foreach (string id in new[] { "chat_cops", "chat_here", "chat_get_out", "chat_grab", "chat_wait", "chat_go", "chat_shh", "chat_nice" }) Assert.IsTrue(Sounds.IsRecorded(id + "_" + voice), id + "_" + voice);
+            Assert.IsTrue(Sounds.IsRecorded(TalkWheel.CheerIn(voice)), TalkWheel.CheerIn(voice));
+        }
+        foreach (string yelp in new[] { "snake_bitten_01", "snake_bitten_02" }) Assert.IsTrue(Sounds.IsRecorded(yelp), yelp);
+        var screen = OutfitScreen.Open(null);
+        _made.Add(screen.gameObject);
+        yield return new WaitForSeconds(1);
+        SaveDrawing("voices", () => typeof(OutfitScreen).GetMethod("OnGUI", hidden).Invoke(screen, null));
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator AWildSnakePutsYouOnYourBack()
     {

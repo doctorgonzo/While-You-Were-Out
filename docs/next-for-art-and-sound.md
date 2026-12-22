@@ -6,8 +6,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 - **Art (3D models and 2D art):** [brief 25](briefs/art-25-2026-12-22.md) is open, and it's short: an animation for petting a dog, and the ski mask.
   Then [brief 26](briefs/art-26-2026-12-22.md): handsets, the phone book, and animations for phone calls.
-- **Sound:** [brief 22](briefs/sound-22-2026-12-22.md) is open: voice `b` redone, one new sound, and a second pass on a few animals if you want one.
-  Then [brief 23](briefs/sound-23-2026-12-22.md): phone bells, and everything that's said on a call.
+- **Sound:** [brief 23](briefs/sound-23-2026-12-22.md) is open: phone bells, and everything that's said on a call.
 
 **Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
 furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti. Thank you, they look and sound great.
@@ -52,7 +51,7 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
 | [Sound 23](briefs/sound-23-2026-12-22.md) | 2026-12-22 | **Open** | Phone calls: bells, and every line that's said on one |
-| [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | **Open** | Voice `b` redone, a bite, and a second pass on a few animals |
+| [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | Finished | Four voices, one person each, a snakebite, and clearer parrots |
 | No brief | 2026-12-22 | Finished | Spray cans: shaking, spraying, running dry, and a neighbor shouting |
 | No brief | 2026-12-22 | Finished | Voice `a` redone, voice `c`, a hissed "shh", and 121 animal and grass sounds |
 | [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Finished | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |

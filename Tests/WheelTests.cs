@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NUnit.Framework;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
@@ -74,7 +75,7 @@ public sealed class WheelTests
         Player amy = server.Join("Amy"), cal = server.Join("Cal");
         amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar" });
         Assert.That(amy.Need("GET", "/me").GetProperty("voice").GetString(), Is.Empty, "not picked yet");
-        Assert.That(Voice(), Is.EqualTo("b"), "so it goes with her clothes");
+        Assert.That(Voice(), Is.EqualTo("c"), "so it goes with her clothes");
 
         Assert.That(amy.Ask("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", voice = "z" }).status, Is.EqualTo(400));
         amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", voice = "a" }); // without premium
@@ -82,6 +83,11 @@ public sealed class WheelTests
         Assert.That(amy.Need("GET", "/me").GetProperty("voice").GetString(), Is.EqualTo("a"), "changing clothes leaves it alone");
         Thread.Sleep(1100);
         Assert.That(Voice(), Is.EqualTo("a"));
+        foreach (string voice in Outfits.Voices)
+        {
+            amy.Need("POST", "/me/outfits", new { home = "female_mom", job = "female_burglar", voice });
+            Assert.That(amy.Need("GET", "/me").GetProperty("voice").GetString(), Is.EqualTo(voice));
+        }
 
         string? Voice()
         {

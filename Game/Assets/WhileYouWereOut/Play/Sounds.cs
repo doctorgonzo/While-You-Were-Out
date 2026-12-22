@@ -69,6 +69,7 @@ namespace WhileYouWereOut.Play
             "cat_meow" => 0.3f,
             "cat_purr" or "snake_slither" => 0.35f,
             "snake_rattle" or "snake_rattle_start" or "snake_strike" => 0.9f,
+            _ when name.StartsWith("snake_bitten") => 0.5f,
             _ when name.StartsWith("songbird_") => 0.14f,
             _ when name.StartsWith("parrot_talk_") => 0.4f,
             "step_carry" => 0.4f,
@@ -149,8 +150,8 @@ namespace WhileYouWereOut.Play
             "ping" => 0.4f,
             "card_pin" or "card_unpin" or "map_open" or "map_close" or "flag_flap_loop" => 0.45f,
             "cheer_a" => 0.4f, // as if it slipped out
-            "cheer_b" or "cheer_c" => 0.36f,
-            _ when name.StartsWith("chat_") => name.StartsWith("chat_shh") || name.EndsWith("_a") || name.Contains("_a_") ? 0.7f : 0.5f, // the other two are recorded louder
+            "cheer_b" or "cheer_c" or "cheer_d" => 0.36f,
+            _ when name.StartsWith("chat_") => name.StartsWith("chat_shh") || name.EndsWith("_a") || name.EndsWith("_b") ? 0.7f : 0.5f, // the women are recorded louder
             "clap" or "help_up" or "get_up" or "take_the_wheel" or "repair_done" => 0.6f,
             _ => 0.7f,
         };

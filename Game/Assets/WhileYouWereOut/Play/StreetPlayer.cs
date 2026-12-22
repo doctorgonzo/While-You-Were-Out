@@ -814,7 +814,8 @@ namespace WhileYouWereOut.Play
         {
             if (!CanBeBitten) return;
             (_downUntil, _bitAt) = (Time.time + DownFor, Time.time);
-            Sounds.Play("can_hit", Eyes.transform.position);
+            string yelp = Outfits.IsWomans(Skins.Voice) ? "snake_bitten_02" : "snake_bitten_01";
+            Sounds.Play(Sounds.IsRecorded(yelp) ? yelp : "can_hit", Eyes.transform.position);
             Sounds.Play("body_fall", Feet);
             Jolt.Shake(0.12f);
             Jolt.Flash(new Color(0.75f, 0.05f, 0.03f, 0.35f));

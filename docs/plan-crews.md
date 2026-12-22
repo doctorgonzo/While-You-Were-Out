@@ -127,7 +127,7 @@
   7. Cheer
   8. Taunt (a slow clap)
 
-Players pick their voice, low or high, on the "You" tab of the outfit screen (decided 2026-12-22). It's free, and until they pick, it goes with their clothes at home. A [T] hint is on screen whenever the wheel can be used (decided 2026-12-22). On a controller it's D-pad up: a tap is the headlamp, and holding it opens the wheel (decided 2026-12-22). Until the recordings are in, every line is a click.
+Players pick their voice (a man's or a woman's, low or high) on the "You" tab of the outfit screen (decided 2026-12-22). It's free, and until they pick, it goes with their clothes at home. A [T] hint is on screen whenever the wheel can be used (decided 2026-12-22). On a controller it's D-pad up: a tap is the headlamp, and holding it opens the wheel (decided 2026-12-22). Until the recordings are in, every line is a click.
 
 The quick-chat lines need a voice set per character voice. The emotes need animations on the robber rig. Both go in the next art/sound brief.
 

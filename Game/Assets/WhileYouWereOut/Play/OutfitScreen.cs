@@ -82,8 +82,8 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>To the left of the job outfits, and free for everybody.</summary>
-        static Rect VoiceAt(int which) => new Rect(Gui.Width / 2 - 596 + which * 74, JobTop, 68, 42);
-        static readonly string[] VoiceNames = { "Low", "High", "Female" };
+        static Rect VoiceAt(int which) => new Rect(Gui.Width / 2 - 596 + which % 2 * 111, JobTop + which / 2 * 48, 105, 42);
+        static readonly string[] VoiceNames = { "Low man", "High man", "Low woman", "High woman" };
 
         bool Locked => _online != null && _online.Locked;
 
@@ -270,8 +270,8 @@ namespace WhileYouWereOut.Play
             }
             Gui.Text(new Rect(0, 86, w, 30), "At home", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             Gui.Text(new Rect(0, JobTop - 36, w, 30), "On the job", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(VoiceAt(0).x, JobTop - 36, VoiceAt(VoiceNames.Length - 1).xMax - VoiceAt(0).x, 30), "Voice", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
-            for (int i = 0; i < VoiceNames.Length; i++) Gui.Button(VoiceAt(i), VoiceNames[i], 16, on: Outfits.Voices[i] == Outfits.Voice(_voice, _home));
+            Gui.Text(new Rect(VoiceAt(0).x, JobTop - 36, VoiceAt(1).xMax - VoiceAt(0).x, 30), "Voice", 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            for (int i = 0; i < VoiceNames.Length; i++) Gui.Button(VoiceAt(i), VoiceNames[i], 13, on: Outfits.Voices[i] == Outfits.Voice(_voice, _home));
             foreach (var (id, job, area) in Choices())
             {
                 var (skin, hair) = Outfits.Split(job ? _job : _home);

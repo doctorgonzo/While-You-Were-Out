@@ -290,3 +290,13 @@ None of these use the Sonniss bundle.
 | --- | --- |
 | `spray_*` | Generated |
 | `neighbor_shout` | Voice: Flite speech synthesizer, Carnegie Mellon University |
+
+# Sound credits — sound brief 22, added for 0.8.12
+
+None of these use the Sonniss bundle.
+
+| Sound | Made from |
+| --- | --- |
+| `chat_*` and `cheer_*`, voices `a` to `d` (they replace every one before) | Voices: Flite speech synthesizer, Carnegie Mellon University. Band-limited, crunched, and part whispered |
+| `parrot_talk_*` (redone) | Voices: Flite speech synthesizer, Carnegie Mellon University, filtered into a bird's voice |
+| `snake_bitten` | Voice: Flite speech synthesizer, Carnegie Mellon University, pitched up and cut short |

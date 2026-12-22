@@ -47,11 +47,14 @@ namespace WhileYouWereOut.Rules
 
         public static bool IsHat(string? hair) => Array.IndexOf(Hats, hair) >= 0;
 
-        /// <summary>What their lines off the wheel are said in: a's lower, b's higher, and c's a woman's. The recordings are named for them.</summary>
-        public static readonly string[] Voices = { "a", "b", "c" };
+        /// <summary>What their lines off the wheel are said in: a man's, low and high, and then a woman's, low and high. The recordings are named for them, in the order they came.</summary>
+        public static readonly string[] Voices = { "a", "b", "d", "c" };
+
+        /// <summary>Whether it's one of the women's.</summary>
+        public static bool IsWomans(string voice) => voice == "c" || voice == "d";
 
         /// <summary>The one they picked, or until they do, whichever goes with who they are at home.</summary>
-        public static string Voice(string? picked, string? home) => Array.IndexOf(Voices, picked) >= 0 ? picked! : home != null && home.StartsWith("female_", StringComparison.Ordinal) ? "b" : "a";
+        public static string Voice(string? picked, string? home) => Array.IndexOf(Voices, picked) >= 0 ? picked! : home != null && home.StartsWith("female_", StringComparison.Ordinal) ? "c" : "a";
 
         /// <summary>What a van can be painted like. Everybody starts with the first one.</summary>
         public static readonly string[] Vans =
