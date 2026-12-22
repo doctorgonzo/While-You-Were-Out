@@ -157,7 +157,7 @@ public sealed partial class Walkers(Accounts accounts)
     public (float x, float z, float yaw)? VanOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at ? (at.VanX, at.VanZ, at.VanYaw) : null;
 
     /// <summary>The graffiti, filled in by Walls: how often it's changed, who's painting near here, which police it's keeping, and how often somebody's been fined. (0.8.10)</summary>
-    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined);
+    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked);
     public Painting? Paint;
 
     /// <summary>Told every time anybody says where they are.</summary>
@@ -168,6 +168,16 @@ public sealed partial class Walkers(Accounts accounts)
 
     /// <summary>The same, but only out on the street.</summary>
     public Vector2? FeetOnStreet(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter ? at.At : null;
+
+    /// <summary>Everybody on foot out there, and how they're going about it.</summary>
+    public IEnumerable<(long account, Vector2 at, float along, float left, RobberFlags flags, bool phone)> OnFootNow()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var (id, p) in _people)
+            if (p.At is { How: OnFoot } at && now - p.Heard < GoneAfter) yield return (id, at.At, at.X, at.Z, (RobberFlags)at.Flags, at.Phone);
+    }
+
+    public IEnumerable<long> Playing() => _people.Where(p => DateTime.UtcNow - p.Value.Heard < GoneAfter).Select(p => p.Key);
 
     /// <summary>What color of can they've got out, as the piece it's for and one more. (0.8.11)</summary>
     public int CanOf(long account) => _people.TryGetValue(account, out var p) ? p.At?.CanFor ?? 0 : 0;
@@ -314,7 +324,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Paint?.Heat(who.Id) ?? 0, parked = Paint?.Parked(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

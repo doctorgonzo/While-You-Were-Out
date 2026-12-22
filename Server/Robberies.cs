@@ -349,6 +349,14 @@ public sealed partial class Robberies : BackgroundService
 
     const string SomeonesHome = Undercover.SomeonesHome;
 
+    /// <summary>Filled in by Walls: whether there's a cop coming along behind them. (docs/plan-cops.md)</summary>
+    public Func<long, bool> IsFollowed = _ => false;
+
+    /// <summary>Cops sitting outside somebody's house, for the jobs they could see. Never changed, only swapped for another.</summary>
+    public volatile Officer[] Parked = [];
+
+    public bool WasJustRobbed(int lot) => _scenes.WasJustRobbed(lot);
+
     bool IsBeingRobbed(int lot) => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && !j.Ended);
     bool IsIn(long account, int lot) => IsHome(account) && _lots.TryGetValue(account, out int at) && at == lot;
 
@@ -461,6 +469,8 @@ public sealed partial class Robberies : BackgroundService
         bool onFoot = x != null; // a game from before you could walk up to a door only asks from the van
         if (x is { } right && z is { } back && float.IsFinite(right) && float.IsFinite(back) && float.IsFinite(yaw) && _walkers.FeetOf(who.Id) is { } feet
             && System.Numerics.Vector2.Distance(Road.OutOfLot(lot, right, back), feet) < 3) from = (new Vector3(right, 0, back), yaw);
+        // Anybody can still go shopping.
+        if (IsFollowed(who.Id) && !(walkin && (_houses.OnLot(lot) is { } theirs ? theirs.Shop : Business.On(lot))?.IsOpenAt(Town.Hour) == true)) return No("Not with a cop behind you.");
         Drop(who.Id);
         lock (_starting)
         {
@@ -601,7 +611,7 @@ public sealed partial class Robberies : BackgroundService
         if (!proving && _scenes.HotFor(lot) is { } hot) job.Referee.Job.HearAlarm(0, Math.Max(1, hot.police));
         if (company != null) job.Referee.Job.GoUndercover(company);
         int perSide = _houses.PerSide();
-        if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide));
+        if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide) { Parked = Parked });
         var loot = job.Referee.Job.House.Loot;
         if (owner is { Shop: null }) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
         if (hideout != null)

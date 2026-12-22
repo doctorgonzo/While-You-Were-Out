@@ -149,7 +149,9 @@ public sealed class PhoneLineTests
         var job = AtTheBox(house, 1);
         Assert.That(IsCrime(job), "right at it");
         Stand(job, Feet(house, 4), 0.1f);
-        Assert.That(IsCrime(job), Is.False, "just somebody in the yard");
+        Assert.That(IsCrime(job), "nobody's got a good reason to walk around with those out (docs/plan-cops.md)");
+        job.MoveRobber(Feet(house, 4), 0, 0, 0, 0.1f);
+        Assert.That(IsCrime(job), Is.False, "put away, it's just somebody in the yard");
     }
 
     static bool IsCrime(BreakIn job)

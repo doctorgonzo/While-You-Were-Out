@@ -136,6 +136,9 @@ namespace WhileYouWereOut.Rules
             return worn;
         }
 
+        /// <summary>Nobody's got a good reason to walk around holding one of these, so the police don't wait to see what it's for. (docs/plan-cops.md)</summary>
+        public static bool IsBurglars(string id) => id is Saw or Cutters or Picks or Sledge or Torch;
+
         /// <summary>The tool these flags say is in hand: the one whose flags are all there, and the most of them. Null for the crowbar.</summary>
         public static Tool InHand(RobberFlags flags)
         {

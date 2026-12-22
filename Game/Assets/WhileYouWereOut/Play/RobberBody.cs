@@ -779,6 +779,24 @@ namespace WhileYouWereOut.Play
                 if (each.Value.activeSelf != (each.Key == which)) each.Value.SetActive(each.Key == which);
         }
 
+        /// <summary>What they've turned their head to look at, out in the world, or null. (docs/plan-cops.md)</summary>
+        public Vector3? LookingAt;
+
+        float _headTurn;
+        const float FarthestTurn = 80, TurnsHead = 160; // degrees, and degrees a second
+
+        void TurnHead()
+        {
+            float to = 0;
+            if (LookingAt is { } at && !_dead)
+            {
+                var way = transform.InverseTransformPoint(at);
+                to = Mathf.Clamp(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -FarthestTurn, FarthestTurn);
+            }
+            _headTurn = Mathf.MoveTowards(_headTurn, to, TurnsHead * Time.deltaTime);
+            if (_head && Mathf.Abs(_headTurn) > 0.1f) _head.rotation = Quaternion.AngleAxis(_headTurn, transform.up) * _head.rotation;
+        }
+
         /// <summary>After the rest of the pose has been worked out.</summary>
         void PlayEmote()
         {
@@ -894,6 +912,7 @@ namespace WhileYouWereOut.Play
             PlayEmote();
             HangArms();
             HoldPhone();
+            TurnHead();
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));

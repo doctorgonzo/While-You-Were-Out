@@ -66,6 +66,7 @@
 - Graffiti: any wall outside, whoever's it is, and inside on a job. One can does one piece.
   - It stays on a player's place until they scrub it off by hand, for free. On places nobody lives, it lasts a day.
   - It cuts what the owner's paid for nice things, and cuts more the richer they are.
+  - Patrols watch and follow anybody who looks wrong to them, and never touch them for it. [plan-cops.md](plan-cops.md)
   - A patrol that sees somebody spraying gives chase, and there's a fine. [The numbers](#10-what-does-graffiti-cost)
   - The news shows the piece and names the street. It never says whose house, or who did it.
 - Nothing ever hurts an animal. Dogs, pets, and wildlife can be put to sleep, distracted, petted, or run from.

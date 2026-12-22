@@ -131,6 +131,15 @@ public sealed class Scenes
         }
     }
 
+    const int JustRobbed = 600; // seconds
+
+    /// <summary>Whether somebody broke in there in the last few minutes, or the police are on their way.</summary>
+    public bool WasJustRobbed(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene) return scene.IsHot || Database.Now - scene.LeftAt < JustRobbed;
+    }
+
     /// <summary>After a job: what went that'll be back, and where the alarm and police were up to when it ended.</summary>
     public void After(int lot, DateTime started, BreakIn result, IEnumerable<LootDef> restocking)
     {

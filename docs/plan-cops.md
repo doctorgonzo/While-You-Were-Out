@@ -1,6 +1,6 @@
 # Cops
 
-**Status:** designed with the user, 2026-12-22. Steps 1 to 3, the quick fixes, the foot chase, and the search, are built and tested, and nobody has played them yet. Nothing else is built. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
+**Status:** designed with the user, 2026-12-22. Steps 1 to 4, the quick fixes, the foot chase, the search, and watching and following, are built and tested, and nobody has played them yet. Nothing else is built. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
 
 **The goal (decided):** you should be terrified of the cops. You should clench up when you see one on the street, even if you aren't doing anything wrong. They should turn up to a break-in much faster, and notice what's going on around them.
 
@@ -151,7 +151,6 @@ A suggested order, each one playable by itself:
    - **The fine** (`Shop.BustFine`) counts what's on you, and what's in the van unless it's the crew's, which they keep. Your own things don't count.
    - **The record** counts for a third less each day you play. A new bust starts the three days over with the old ones still on it. After three clean days it's empty.
    - **The shout** is a line on the screen and a police radio, until there are voices.
-   - **Not yet:** a record making cops suspicious sooner. That needs step 4.
 3. **The search:** clues, the van, hiding places, daylight, setting off traps, shoving, and more than two cops. How it's written (`CopSearch.cs`, and `Responders.cs` for moving about):
    - **Clues** are an open door, a broken window, a hole in a wall, something bigger than a watch gone, or something left on. One of them has to see it, from 9 m at most. Each makes the rooms next to it look 6 m nearer, up to three clues, so those get searched first.
    - **Hiding places:** after the middle of a room they look in one or two corners, or spots they can't see from there, picked by luck. Crouched in the dark at a random spot along a wall, you're caught about 65% of the time: always in the two-room rental, and about 1 time in 5 in the biggest house. That was measured with nobody moving and no dog.
@@ -166,7 +165,17 @@ A suggested order, each one playable by itself:
    - **Shoving** puts one down for 2 seconds, at most every 6. It's $150 more, counts as two busts, and brings two more cops in 20 seconds, once, up to four.
    - **What they say** is a line on the screen if you're within 12 m, until there are voices.
    - **Not yet:** one flushing you out while another waits at the way out, beyond the one who covers the back door.
-4. **Watching and following** on the street, and the new crimes.
+4. **Watching and following** on the street, and the new crimes. How it's written (`Suspicion.cs`, `StreetChases.cs`, and `Server/Walls.cs`):
+   - **Reasons:** a yard that isn't yours (0.4), and 0.35 each for crouching, filming a house, hanging around one for 25 seconds, being out from 10 PM to 5 AM, and a house robbed in the last 10 minutes. Running near them is 0.2, or 0.45 once they're looking at you. Your own place, your crew's, and shops don't count.
+   - **Levels:** 0.3 gets a look, and 0.7 gets you followed. So one reason is a look, and two are a tail. It takes about 2 seconds to be watched and 5 to be followed, and it wears off in about the time it takes to walk away.
+   - **The record** adds up to 0.34 by itself, so a bad one gets you watched for nothing, but never followed. They also see up to half as far again, and make up their minds up to half as fast again.
+   - **Watching:** the head turns, and they slow down, a car to half speed.
+   - **Following:** 7 to 9 meters behind on foot, and 9 to 13 in a car. Running keeps it going. They give up after 40 seconds of nothing, 6 seconds out of sight, or 35 meters, and nobody follows that person again for 2 minutes. Only one follows somebody at a time.
+   - **The server says no** to starting a job with one behind you. Walking into an open shop is fine.
+   - **The car across from your house** comes with two busts or more on your record, while you're playing: 8 minutes at a time, in 40% of every 25. It's unmarked, everybody sees it, and it stays put unless it sees a crime, somebody else's included.
+   - **Tools:** a saw, cutters, picks, sledgehammer, or torch in hand outdoors is a crime anywhere they can see you. Big loot already was.
+   - **"Evening. Live around here?"** is a line on the screen, until there are voices.
+   - **Not yet:** the crowbar only counts while it's swinging, since it's always in your hand on a job and can't be put away. A ski mask doesn't count, since nobody's shown wearing one until a job starts. Nobody's suspicious of a van, and once you're on a job, cops going by only care about crimes.
 5. **Who comes, and how:** neighbors, quiet arrivals, real patrols answering, and more cops where the crime is.
 6. **The car chase.** The biggest piece by far. Nothing drives after anybody today, and it has to work for everybody else on the street too.
 7. **Cutting the alarm wire** (decided: it's a gamble, and it gets their attention). Its suggested details are in [plan-phones.md](plan-phones.md).

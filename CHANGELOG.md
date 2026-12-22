@@ -31,6 +31,10 @@ What's new in each version, newest first. The plan for what comes next is in
     They see a lot further in the light. You can hear what they say to each other if you're close.
   - **More of you, more of them.** Two cops for one burglar, and up to four for a crew. They split up.
   - **You can shove a cop** and buy a couple of seconds. It's $150 more, counts as two busts, and brings another car.
+  - **They notice you on the street.** Being out after 10 PM, somebody else's yard, crouching, hanging around or filming a house, running near them, and a house that was just robbed all get you a look.
+    Give them two reasons and they come along behind you. They never touch you for it, but you can't start a job with one there. Give them nothing, and they get bored.
+  - **They know your record.** With one, they notice you sooner and from further off. With a bad one, there's sometimes a car across from your house.
+  - A saw, wire cutters, lock picks, a sledgehammer, or a torch in your hand outside is enough for a cop to come after you.
   - **They make traps safe** instead of walking into them, and it slows them down. Those traps are ready again when they leave, and it's in your log.
 - A shop's name and hours don't sit on top of the "Open" prompt any more.
 

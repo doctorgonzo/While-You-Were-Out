@@ -43,6 +43,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>For trying one out: only this kind, setting out at this time.</summary>
         public (PatrolKind kind, DateTime from)? Fixed;
 
+        /// <summary>Whoever's sitting in a car outside somebody's house, on top of the ones going around. (docs/plan-cops.md)</summary>
+        public IReadOnlyList<Officer> Parked = Array.Empty<Officer>();
+
         public int PerSide => _perSide;
 
         public Patrols(int perSide) => _perSide = perSide;
@@ -56,6 +59,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Everybody who's out there. Late is how long each of them has been held up since.</summary>
         public IEnumerable<Officer> At(DateTime utc, Func<int, float> late = null)
         {
+            foreach (var still in Parked) yield return still;
             if (Fixed is { } one)
             {
                 var (who, route, _) = Plan(1, one.kind);

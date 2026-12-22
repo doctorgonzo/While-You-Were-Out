@@ -49,6 +49,12 @@ public sealed class Walls
     readonly ConcurrentDictionary<long, int> _fined = new();
     readonly StreetChases _chases = new();
     Patrols? _patrols;
+    int _side;
+    DateTime _sideAsked, _parkedAsked, _ran;
+    int[] _parkedAt = []; // the lots there's a car across from
+    readonly ConcurrentDictionary<long, int> _heat = new(); // how the police feel about them: 1 is watching, 2 is coming along behind, and 3 is after them
+    readonly ConcurrentDictionary<long, (DateTime asked, float record, int? lot)> _known = new();
+    readonly ConcurrentDictionary<int, (DateTime asked, bool house, bool robbed)> _places = new();
     int _version = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1_700_000_000); // never one from before a restart
     long _swept;
 
@@ -71,7 +77,8 @@ public sealed class Walls
             return 0;
         });
         money.PaintOn = CountOn;
-        walkers.Paint = new Walkers.Painting(() => _version, Near, Police, account => _fined.GetValueOrDefault(account));
+        walkers.Paint = new Walkers.Painting(() => _version, Near, Police, account => _fined.GetValueOrDefault(account), account => _heat.GetValueOrDefault(account), () => _parkedAt);
+        robberies.IsFollowed = account => _heat.GetValueOrDefault(account) == Followed;
         walkers.Moved = Tick;
     }
 
@@ -142,11 +149,15 @@ public sealed class Walls
     object Police()
     {
         lock (_chases)
-            return _chases.IsQuiet ? Array.Empty<object>() : _chases.Late.Select(l => (l, chase: _chases.Now.FirstOrDefault(c => c.Officer == l.Key))).Select(o => (object)new
+        {
+            if (_chases.IsQuiet) return Array.Empty<object>();
+            var watched = _chases.Watched.ToDictionary(w => w.officer, w => w.at);
+            return _chases.Late.Keys.Union(watched.Keys).Select(id => (id, late: _chases.LateBy(id), chase: _chases.Now.FirstOrDefault(c => c.Officer == id), look: watched.TryGetValue(id, out var at) ? at : (Vector2?)null)).Select(o => (object)new
             {
-                id = o.l.Key, late = MathF.Round(o.l.Value, 2), chasing = o.chase != null, x = o.chase?.At.X ?? 0, z = o.chase?.At.Y ?? 0, yaw = o.chase?.Yaw ?? 0, speed = o.chase?.Speed ?? 0,
-                leftX = o.chase?.Left.X ?? 0, leftZ = o.chase?.Left.Y ?? 0, heading = o.chase?.Heading ?? 0, caught = o.chase?.Caught == true, after = o.chase is { GoingBack: false } c ? _walkers.KeyOf(c.After) : 0,
+                id = o.id, late = MathF.Round(o.late, 2), watching = o.look != null, lookX = o.look?.X ?? 0, lookZ = o.look?.Y ?? 0, calm = o.chase?.Calm == true, chasing = o.chase != null, x = o.chase?.At.X ?? 0, z = o.chase?.At.Y ?? 0, yaw = o.chase?.Yaw ?? 0, speed = o.chase?.Speed ?? 0,
+                leftX = o.chase?.Left.X ?? 0, leftZ = o.chase?.Left.Y ?? 0, heading = o.chase?.Heading ?? 0, caught = o.chase?.Caught == true, after = o.chase is { GoingBack: false, Following: false } c ? _walkers.KeyOf(c.After) : 0,
             }).ToArray();
+        }
     }
 
     // Painting
@@ -289,17 +300,38 @@ public sealed class Walls
         }
         foreach (var (account, going) in _going)
             if (going.For > going.Takes + LeftBehind || Body(account) is not { } body || !InReach(body, going.Tag)) _going.TryRemove(account, out _);
-        if (Town.TestHour != null) return; // nobody's on patrol
+        if (Town.TestHour != null && Town.TestCop == null) return; // nobody's on patrol
+        Park();
         var painting = _going.Where(g => !g.Value.Job && !g.Value.Tag.Inside).Select(g => (g.Key, Body(g.Key)?.at)).Where(g => g.at != null).Select(g => (g.Key, g.at!.Value)).ToList();
         List<long>? caught = null;
+        var facts = new Dictionary<long, (float along, float left, RobberFlags flags, bool phone)>();
+        var walking = new List<(long, Vector2)>();
+        foreach (var (account, at, along, left, flags, phone) in _walkers.OnFootNow())
+        {
+            if (_robberies.Inside(account) != null) continue;
+            walking.Add((account, at));
+            facts[account] = (along, left, flags, phone);
+        }
         lock (_chases)
         {
-            if (painting.Count == 0 && _chases.IsQuiet) return;
-            int side = _houses.PerSide();
-            if (_patrols?.PerSide != side) _patrols = new Patrols(side);
             var utc = DateTime.UtcNow;
-            _chases.Run(utc, Patrols.IsDark(Town.Hour), painting.Count == 0 ? [] : _patrols.At(utc, _chases.LateBy), painting, account => _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
-                account => (caught ??= []).Add(account));
+            if (walking.Count == 0 && painting.Count == 0 && _chases.IsQuiet) return;
+            if ((utc - _ran).TotalSeconds < 0.05) return; // everybody's game asks, and it doesn't take that many
+            _ran = utc;
+            if (utc - _sideAsked > TimeSpan.FromSeconds(10)) (_side, _sideAsked) = (_houses.PerSide(), utc);
+            if (_patrols?.PerSide != _side) _patrols = new Patrols(_side);
+            _patrols.Parked = _robberies.Parked;
+            var officers = Town.TestCop is { } still ? [still] : _patrols.At(utc, _chases.LateBy).ToList();
+            _chases.Run(utc, Patrols.IsDark(Town.Hour), officers, painting, account => _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
+                account => (caught ??= []).Add(account), walking, account => LooksOf(account, facts[account]));
+            var heat = _chases.Watched.Select(w => (w.who, much: 1)).Concat(_chases.Now.Where(c => !c.GoingBack).Select(c => (who: c.After, much: c.Following ? Followed : 3)))
+                .GroupBy(h => h.who).ToDictionary(g => g.Key, g => g.Max(h => h.much));
+            foreach (long cold in _heat.Keys.Where(k => !heat.ContainsKey(k)).ToList()) _heat.TryRemove(cold, out _);
+            foreach (var (who, much) in heat)
+            {
+                if (much == Followed && _heat.GetValueOrDefault(who) != Followed) Terminal.Say("WALK", $"a cop is following {_accounts.NameOf(who) ?? "somebody"}");
+                _heat[who] = much;
+            }
         }
         if (caught == null) return;
         foreach (long account in caught)
@@ -308,6 +340,42 @@ public sealed class Walls
             _money.FineFor(account, "graffiti");
             _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
         }
+    }
+
+    const int Followed = 2;
+
+    /// <summary>What there is to see about somebody out walking. Everything here's kept for a few seconds, since it's asked for many times in each.</summary>
+    Looks LooksOf(long account, (float along, float left, RobberFlags flags, bool phone) them)
+    {
+        var looks = new Looks { Crouched = (them.flags & RobberFlags.Crouched) != 0, Filming = (them.flags & RobberFlags.Filming) != 0, Late = Suspicion.IsLate(Town.Hour), Record = Known(account).record };
+        int house = Road.HouseAt(them.along);
+        if (house < 0 || Math.Abs(them.left) is < 2 or > Road.Back) return looks;
+        int lot = house * 2 + (them.left > 0 ? 0 : 1);
+        if (Known(account).lot == lot || _walkers.MatesOf(account).Any(m => Known(m).lot == lot)) return looks;
+        if (!_places.TryGetValue(lot, out var place) || DateTime.UtcNow - place.asked > TimeSpan.FromSeconds(5))
+            _places[lot] = place = (DateTime.UtcNow, (_houses.OnLot(lot) is { } row ? row.Shop : Business.On(lot)) == null && LayoutOf(lot) != null, _robberies.WasJustRobbed(lot));
+        looks.JustRobbed = place.robbed;
+        looks.ByHouse = place.house && !them.phone;
+        looks.InYard = place.house && Math.Abs(them.left) > Road.Edge + 0.4f;
+        return looks;
+    }
+
+    (DateTime asked, float record, int? lot) Known(long account) =>
+        _known.TryGetValue(account, out var known) && DateTime.UtcNow - known.asked < TimeSpan.FromSeconds(10) ? known : _known[account] = (DateTime.UtcNow, _money.RecordOf(account), _walkers.OwnLot(account));
+
+    /// <summary>With a bad enough record, there's a car across from their house now and then. Only while they're playing.</summary>
+    void Park()
+    {
+        var utc = DateTime.UtcNow;
+        if (utc - _parkedAsked < TimeSpan.FromSeconds(5)) return;
+        _parkedAsked = utc;
+        var lots = new List<int>();
+        foreach (long account in _walkers.Playing())
+            if (Known(account) is { lot: { } lot } known && Suspicion.IsParked(account, known.record, Database.Now)) lots.Add(lot);
+        lots.Sort();
+        if (lots.SequenceEqual(_parkedAt)) return;
+        _robberies.Parked = [.. lots.Select(Suspicion.Across)];
+        _parkedAt = [.. lots];
     }
 
     /// <summary>The latest pieces anybody could see from the street, as the news would put it, and which one it was.</summary>

@@ -61,6 +61,17 @@ namespace WhileYouWereOut.Play
         SprayCan Paint => _street.Murals ? _street.Murals.Can : null;
         bool HasCan => Home != null && Toolbelt.Count(Home.Purse.Belt, Toolbelt.Can) > 0;
 
+        int _heatWas;
+
+        /// <summary>The first thing they say, once one of them's decided to come along. (docs/plan-cops.md)</summary>
+        void MindTheCops()
+        {
+            int heat = _street.Passersby ? _street.Passersby.Heat : 0;
+            if (heat == 2 && _heatWas < 2 && !InVan && _street.Life.IsNearCop(Feet, 16))
+                Tell($"\"{(Hour >= 17 || Hour < 4 ? "Evening" : Hour < 12 ? "Morning" : "Afternoon")}. Live around here?\"");
+            _heatWas = heat;
+        }
+
         /// <summary>The can comes out on the wheel, and goes away by itself once they've had no wall in front of them for a while.</summary>
         void MindTheCan(RobberInput input, float dt)
         {
@@ -603,6 +614,7 @@ namespace WhileYouWereOut.Play
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
             if (InVan || InUnit) _canOut = false;
+            MindTheCops();
             if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
             if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
             _outdoors.Hear(!InUnit, Dark, dt);
@@ -1014,6 +1026,7 @@ namespace WhileYouWereOut.Play
             if (others && others.Mates != null && System.Array.Exists(others.Mates, m => m.job == _street.NumberOf(lot) + 1)) return null;
             if (lot.IsMine || lot.IsMyShop || !lot.CanRob) return "";
             if (IsOpenShop(lot) && !robbing) return null; // anybody can go shopping
+            if (others && others.Heat == 2) return "Not with a cop behind you";
             if (others && others.Leader is { } leader) return $"{leader.name} picks the house";
             return Parking.IsOutside(_street.NumberOf(lot), new System.Numerics.Vector2(_van.position.x, _van.position.z)) ? null : "Park the van outside first";
         }

@@ -1,0 +1,262 @@
+using System.Numerics;
+using System.Text.Json;
+using NUnit.Framework;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Tests;
+
+/// <summary>Police on the street taking an interest in people who haven't done anything (docs/plan-cops.md, step 4).</summary>
+public sealed class StreetCopTests
+{
+    const long You = 1;
+
+    /// <summary>One cop who'd stand still, and somebody in front of them.</summary>
+    sealed class Street
+    {
+        public readonly StreetChases Chases = new();
+        public Officer Cop;
+        public Vector2 At;
+        public Looks Looks;
+        public bool Dark, Painting;
+        public Func<Vector2, bool> Solid = _ => false;
+        public int Caught;
+        DateTime _now = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        public Street(PatrolKind kind = PatrolKind.OnFoot, float ahead = 15)
+        {
+            var (from, to) = (Road.At(40, -1), Road.At(40 + ahead, -4.75f));
+            At = to;
+            Cop = new Officer { Id = 7, Kind = kind, X = from.X, Z = from.Y, Yaw = 90, Heading = 90 };
+        }
+
+        public Chase Off => Chases.Now.FirstOrDefault() is { } c ? new Chase(c) : null;
+        public sealed record Chase(StreetChases.Chase Now);
+
+        public void Run(float seconds, float speed = 0)
+        {
+            for (float t = 0; t < seconds; t += 0.1f)
+            {
+                At += new Vector2(speed * 0.1f, 0);
+                Chases.Run(_now = _now.AddSeconds(0.1), Dark, [Cop], Painting ? [(You, At)] : [], _ => At, Solid, _ => (Caught, Painting) = (Caught + 1, false), [(You, At)], _ => Looks);
+            }
+        }
+
+        /// <summary>0 is nothing, 1 is being watched, 2 is followed, and 3 is chased.</summary>
+        public int Heat => Chases.Now.FirstOrDefault(c => !c.GoingBack) is { } c ? c.Following ? 2 : 3 : Chases.Watched.Any() ? 1 : 0;
+    }
+
+    [Test]
+    public void SomebodyJustWalkingByInTheDaytimeIsNobody()
+    {
+        var street = new Street();
+        street.Run(30);
+        street.Looks.ByHouse = false;
+        street.Run(4, 3.2f);
+        Assert.That((street.Heat, street.Chases.IsQuiet), Is.EqualTo((0, true)));
+    }
+
+    [Test]
+    public void OneReasonGetsALookAndTwoGetThemFollowed()
+    {
+        foreach (var looks in new[] { new Looks { Late = true }, new Looks { InYard = true }, new Looks { Crouched = true }, new Looks { Filming = true, ByHouse = true }, new Looks { JustRobbed = true }, new Looks { Record = 5 } })
+        {
+            var street = new Street { Looks = looks };
+            street.Run(20);
+            Assert.That(street.Heat, Is.EqualTo(1));
+            street.Looks.Late = street.Looks.InYard = true;
+            street.Run(20);
+            Assert.That(street.Heat, Is.EqualTo(2));
+            Assert.That(street.Caught, Is.Zero, "they never touch anybody over it");
+        }
+    }
+
+    [Test]
+    public void HangingAroundByAHouseAndRunningAreReasons()
+    {
+        var street = new Street { Looks = new Looks { ByHouse = true } };
+        street.Run(20);
+        Assert.That(street.Heat, Is.Zero);
+        street.Run(15);
+        Assert.That(street.Heat, Is.EqualTo(1));
+
+        Assert.That(Suspicion.Of(default, false, true, false), Is.LessThan(Suspicion.Watches), "running for a bus");
+        Assert.That(Suspicion.Of(new Looks { Late = true }, false, true, true), Is.GreaterThan(Suspicion.Follows), "running from somebody who's looking right at you");
+    }
+
+    [Test]
+    public void InterestWearsOff()
+    {
+        var street = new Street { Looks = new Looks { Late = true } };
+        street.Run(10);
+        Assert.That(street.Heat, Is.EqualTo(1));
+        Assert.That(street.Chases.LateBy(7), Is.GreaterThan(0), "they've slowed down");
+        street.Solid = p => p.X > street.Cop.X + 3;
+        street.Run(15);
+        Assert.That(street.Heat, Is.Zero, "out of sight");
+        street.Run(30);
+        Assert.That(street.Chases.IsQuiet);
+    }
+
+    [TestCase(false, 1)]
+    [TestCase(true, 0)]
+    public void TheySeeFurtherByDay(bool dark, int heat)
+    {
+        var street = new Street(ahead: 20) { Looks = new Looks { Crouched = true }, Dark = dark };
+        street.Run(10);
+        Assert.That(street.Heat, Is.EqualTo(heat));
+    }
+
+    [Test]
+    public void ARecordGetsThemNoticedSoonerAndFromFurtherOff()
+    {
+        float Takes(float record)
+        {
+            var street = new Street { Looks = new Looks { Late = true, InYard = true, Record = record } };
+            for (float t = 0; t < 30; t += 0.1f)
+            {
+                if (street.Heat == 2) return t;
+                street.Run(0.05f);
+            }
+            return 99;
+        }
+        Assert.That(Takes(0), Is.InRange(3, 7));
+        Assert.That(Takes(2), Is.LessThan(Takes(0) * 0.8f));
+
+        foreach (var (record, heat) in new[] { (0f, 0), (2f, 2) })
+        {
+            var street = new Street(ahead: 30) { Looks = new Looks { Late = true, InYard = true, Record = record } };
+            street.Run(8);
+            Assert.That(street.Heat, Is.EqualTo(heat), $"with {record} on their record");
+        }
+    }
+
+    [TestCase(PatrolKind.OnFoot, 4)]
+    [TestCase(PatrolKind.Car, 5)]
+    [TestCase(PatrolKind.Unmarked, 5)]
+    public void TheyComeAlongBehindAndThenGiveItUp(PatrolKind kind, float nearest)
+    {
+        var street = new Street(kind) { Looks = new Looks { Late = true, InYard = true } };
+        street.Run(6);
+        Assert.That(street.Heat, Is.EqualTo(2));
+        Assert.That(street.Off.Now.Riding, Is.EqualTo(kind != PatrolKind.OnFoot));
+        float began = street.Off.Now.At.X;
+        for (int i = 0; i < 25; i++)
+        {
+            street.Run(1, 1.8f);
+            Assert.That(Vector2.Distance(street.Off.Now.At, street.At), Is.InRange(nearest, 20), $"after {i} seconds");
+        }
+        Assert.That(street.Off.Now.At.X - began, Is.GreaterThan(30));
+        street.Run(20);
+        Assert.That(street.Heat, Is.Zero, "nothing to see");
+        street.Run(60);
+        Assert.That(street.Chases.Now, Is.Empty, "back on their round");
+        Assert.That(street.Caught, Is.Zero);
+        Assert.That(street.Heat, Is.LessThan(2), "and they leave them alone for a while");
+        street.At = Road.At(55, -4.75f);
+        street.Run(90);
+        Assert.That(street.Heat, Is.EqualTo(2), "but not for good");
+    }
+
+    [TestCase(PatrolKind.OnFoot)]
+    [TestCase(PatrolKind.Car)]
+    public void OneWhoIsFollowingSeesACrime(PatrolKind kind)
+    {
+        var street = new Street(kind) { Looks = new Looks { Late = true, InYard = true } };
+        street.Run(6);
+        street.Run(15, 1.8f);
+        Assert.That(street.Heat, Is.EqualTo(2));
+        var car = street.Off.Now.At;
+        street.Painting = true;
+        street.Run(0.6f);
+        Assert.That(street.Heat, Is.EqualTo(3));
+        if (kind == PatrolKind.Car) Assert.That(Vector2.Distance(street.Off.Now.Left, car), Is.LessThan(2), "they left the car where it was by then");
+        street.Run(8);
+        Assert.That(street.Caught, Is.EqualTo(1));
+        street.Looks = default;
+        street.Run(90);
+        Assert.That(street.Chases.Now, Is.Empty, "back in the car, and back on their round");
+        Assert.That(street.Caught, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void TheCarAcrossFromYourHouse()
+    {
+        Assert.That(Enumerable.Range(0, 5000).Any(i => Suspicion.IsParked(4, 1.9f, i * 60)), Is.False, "not for a little record");
+        double part = Enumerable.Range(0, 20000).Count(i => Suspicion.IsParked(4, 2, i * 60L)) / 20000.0;
+        Assert.That(part, Is.InRange(0.08, 0.18), "now and then");
+        for (int lot = 0; lot < 64; lot++)
+        {
+            var car = Suspicion.Across(lot);
+            var at = new Vector2(car.X, car.Z);
+            Assert.That(Math.Abs(Road.From(car.X, car.Z).left), Is.LessThan(Road.Half), $"lot {lot}: on the road");
+            Assert.That(Math.Sign(Road.From(car.X, car.Z).left), Is.EqualTo(lot % 2 == 0 ? -1 : 1), $"lot {lot}: over the road");
+            for (int other = 0; other < 64; other++)
+            {
+                var (van, yaw) = Parking.Outside(other);
+                Assert.That(Parking.Overlap(at, car.Heading, van, yaw, 0.5f), Is.False, $"lot {lot}'s, and the van outside {other}");
+            }
+            // They can see the front of it.
+            var front = Road.OutOfLot(lot, 8, 0) - at;
+            float turn = car.Yaw * MathF.PI / 180;
+            Assert.That(Vector2.Dot(front / front.Length(), new Vector2(MathF.Sin(turn), MathF.Cos(turn))), Is.GreaterThan(0.99f));
+        }
+        var chases = new StreetChases();
+        var cop = Suspicion.Across(0);
+        var you = Road.OutOfLot(0, 8, 0);
+        var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        for (int i = 0; i < 300; i++) chases.Run(now = now.AddSeconds(0.1), false, [cop], [], _ => you, _ => false, _ => Assert.Fail(), [(You, you)], _ => new Looks { Late = true, Record = 3, Crouched = true });
+        Assert.That(chases.Watched.Count(), Is.EqualTo(1));
+        Assert.That(chases.Now, Is.Empty, "they only watch");
+    }
+
+    [Test]
+    public void ABurglarsToolInHandIsACrimeOutside()
+    {
+        var job = new BreakIn(StandIns.For(0));
+        bool Crime(string tool, Vector3 at, RobberFlags more = 0)
+        {
+            if (tool != Toolbelt.Crowbar) job.Tools[tool] = 1;
+            job.MoveRobber(at, 0, 0, (Toolbelt.Find(tool)?.Flag ?? 0) | more, 0.05f);
+            return job.IsCrime;
+        }
+        var walk = new Vector3(7, 0, -4.5f);
+        foreach (string tool in new[] { Toolbelt.Saw, Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Sledge, Toolbelt.Torch }) Assert.That(Crime(tool, walk), tool);
+        foreach (string tool in new[] { Toolbelt.Crowbar, Toolbelt.Brick, Toolbelt.Steak, Toolbelt.Doorstop, Toolbelt.Can }) Assert.That(Crime(tool, walk), Is.False, tool);
+        Assert.That(Crime(Toolbelt.Crowbar, walk, RobberFlags.Swinging));
+    }
+
+    // On the server
+
+    static JsonElement Stand(Player p, float along, float left, int flags = 0) =>
+        p.Need("POST", "/street/here", new { how = "foot", time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw = 0, pitch = 0, flags, vanX = along, vanZ = -3, vanYaw = 90, moves = 0 });
+
+    [Test]
+    public void NobodyStartsAJobWithACopBehindThem()
+    {
+        // Late at night, by a house nobody lives in, and crouching in the yard.
+        float along = Road.PlotStart(3) + 11;
+        using var server = new TestServer(null, "--testHour", "23", "--testCop", FormattableString.Invariant($"{along},-1,0"));
+        var amy = server.Join("Amy");
+        int lot = 6;
+        Assert.That(amy.Lot, Is.Not.EqualTo(lot));
+        JsonElement here = default;
+        int Wait(int flags, int until)
+        {
+            int heat = 0;
+            for (int i = 0; i < 120 && heat != until; i++)
+            {
+                heat = (here = Stand(amy, along, 7, flags)).GetProperty("heat").GetInt32();
+                Thread.Sleep(100);
+            }
+            return heat;
+        }
+        Assert.That(Wait((int)RobberFlags.Crouched, 1), Is.EqualTo(1));
+        var cop = here.GetProperty("cops").EnumerateArray().Single();
+        Assert.That((cop.GetProperty("watching").GetBoolean(), cop.GetProperty("chasing").GetBoolean()), Is.EqualTo((true, false)));
+        Assert.That(cop.GetProperty("lookZ").GetSingle(), Is.EqualTo(Road.At(along, 7).Y).Within(0.1f));
+        Assert.That(Wait((int)RobberFlags.Crouched, 2), Is.EqualTo(2));
+        cop = Stand(amy, along, 7).GetProperty("cops").EnumerateArray().Single();
+        Assert.That((cop.GetProperty("chasing").GetBoolean(), cop.GetProperty("calm").GetBoolean(), cop.GetProperty("after").GetInt32()), Is.EqualTo((true, true, 0)));
+        Assert.That(amy.Ask("POST", $"/street/{lot}/rob").text, Does.Contain("cop behind you"));
+    }
+}

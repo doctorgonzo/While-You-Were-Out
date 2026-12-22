@@ -68,10 +68,44 @@ namespace WhileYouWereOut.Play
 
         readonly Dictionary<int, Chase> _chases = new Dictionary<int, Chase>();
 
+        // Whoever they're looking at, and how far behind that's put them. It's let in gently, so a car slows down and doesn't jump back.
+        sealed class Look
+        {
+            public Vector3 At;
+            public float Late, Heard;
+        }
+
+        readonly Dictionary<int, Look> _looks = new Dictionary<int, Look>();
+        int[] _parked = Array.Empty<int>();
+
+        /// <summary>The houses with somebody sitting in a car across from them.</summary>
+        public void Park(int[] lots)
+        {
+            lots ??= Array.Empty<int>();
+            if (lots.SequenceEqual(_parked)) return;
+            _parked = lots;
+            Patrols.Parked = lots.Where(l => l >= 0 && l < Patrols.PerSide * 2).Select(Suspicion.Across).ToArray();
+        }
+
+        /// <summary>One of them's close enough to say something, on foot or out of a car window.</summary>
+        public bool IsNearCop(Vector3 world, float meters)
+        {
+            foreach (var officer in _police)
+                if (Vector3.Distance(transform.TransformPoint(At(officer.X, officer.Z)), world) < meters) return true;
+            return false;
+        }
+
         public void Hear(OnlineHouse.ChaseText[] cops)
         {
             foreach (var cop in cops)
             {
+                if (cop.watching)
+                {
+                    if (!_looks.TryGetValue(cop.id, out var look)) _looks[cop.id] = look = new Look();
+                    (look.At, look.Late, look.Heard) = (At(cop.lookX, cop.lookZ), cop.late, Time.unscaledTime);
+                }
+                else _looks.Remove(cop.id);
+                if (cop.watching && !cop.chasing && !_chases.ContainsKey(cop.id)) continue;
                 // Whoever a break-in held up is this game's own business, and may be later still.
                 if (cop.late > 0 && (!_late.TryGetValue(cop.id, out float late) || late < cop.late - 0.5f || _chases.ContainsKey(cop.id))) _late[cop.id] = cop.late;
                 if (!cop.chasing) continue;
@@ -80,6 +114,8 @@ namespace WhileYouWereOut.Play
             }
             foreach (int id in _chases.Keys.ToList())
                 if (!Array.Exists(cops, c => c.id == id && c.chasing) || Time.unscaledTime - _chases[id].Heard > 3) _chases.Remove(id);
+            foreach (int id in _looks.Keys.ToList())
+                if (!Array.Exists(cops, c => c.id == id)) _looks.Remove(id);
         }
 
         // Whoever's off their round at somebody else's break-in, which is where they're shown instead. (docs/plan-cops.md)
@@ -110,6 +146,16 @@ namespace WhileYouWereOut.Play
             Sounds.PlayFlat("handcuffs", 1.4f);
         }
 
+        /// <summary>Not after anybody, only coming along behind them: an officer like any other, somewhere else than on their round. (docs/plan-cops.md)</summary>
+        Officer Behind(Officer officer, Chase chase, bool dark, float dt)
+        {
+            var at = Follow(chase, dt);
+            chase.Shouted = false; // that's still to come
+            (officer.X, officer.Z, officer.Yaw, officer.Heading, officer.Speed) = (at.x, at.z, chase.Yaw, chase.Yaw, chase.Now.speed);
+            officer.Doing = dark && chase.Now.speed == 0 && chase.Now.watching ? "flashlight_aim" : null;
+            return officer;
+        }
+
         /// <summary>Where one of them's got to, easing along between one piece of news and the next.</summary>
         Vector3 Follow(Chase chase, float dt)
         {
@@ -129,7 +175,14 @@ namespace WhileYouWereOut.Play
         {
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
-                    if ((_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+                    if (!_looks.ContainsKey(id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+            if (job == null)
+                foreach (var (id, look) in _looks)
+                {
+                    if (_chases.ContainsKey(id) || Time.unscaledTime - look.Heard > 3) continue;
+                    float late = _late.TryGetValue(id, out float so) ? so : 0;
+                    if (look.Late > late) _late[id] = Mathf.Lerp(late, look.Late, 1 - Mathf.Exp(-4 * dt));
+                }
             if (Time.unscaledTime - _awayHeard > 3) _away.Clear();
             if (job == null) foreach (int id in _away) _late[id] = (_late.TryGetValue(id, out float late) ? late : 0) + dt;
             if (job is not { BeatOut: true }) _beatWas = BreakIn.CopMind.Gone;
@@ -141,6 +194,9 @@ namespace WhileYouWereOut.Play
                 police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
                 if (_away.Count > 0) police.RemoveAll(o => o.Kind == PatrolKind.OnFoot && _away.Contains(o.Id));
             }
+            if (job == null)
+                for (int i = 0; i < police.Count; i++)
+                    if (_chases.TryGetValue(police[i].Id, out var calm) && calm.Now.calm) police[i] = Behind(police[i], calm, dark, dt);
             _here.Clear();
             foreach (var o in police) if (o.Kind == PatrolKind.OnFoot) _here.Add(o.Id);
             Clear(_officers);
@@ -156,7 +212,7 @@ namespace WhileYouWereOut.Play
             {
                 bool caught = job?.CaughtBy is { } by && by.Id == officer.Id;
                 var them = job != null ? transform.InverseTransformPoint(job.States[job.Me.Id].Position.ToUnity()) : Vector3.zero; // whoever they've caught
-                if (job == null && _chases.TryGetValue(officer.Id, out var chase))
+                if (job == null && _chases.TryGetValue(officer.Id, out var chase) && !chase.Now.calm)
                 {
                     ShowChase(officer, chase, dark, dt);
                     continue;
@@ -287,6 +343,8 @@ namespace WhileYouWereOut.Play
                 person.Cuffed = true;
                 Sounds.PlayFlat("handcuffs", 1.4f);
             }
+            // Their eyes stay on you while the rest of them walks on by.
+            person.Body.LookingAt = caught == null && _looks.TryGetValue(officer.Id, out var look) ? transform.TransformPoint(look.At) : (Vector3?)null;
             float yaw = caught is { } them ? Mathf.Atan2(them.x - at.x, them.z - at.z) * Mathf.Rad2Deg : officer.Yaw;
             Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt);
         }
@@ -341,6 +399,7 @@ namespace WhileYouWereOut.Play
                 if (!person.Body.gameObject.activeSelf) person.Body.gameObject.SetActive(true);
             }
             person.Body.Doing = doing;
+            person.Body.LookingAt = null;
             Show(person, at, yaw, down ? RobberFlags.Down : dark ? RobberFlags.Light : 0, dt);
             return person;
         }

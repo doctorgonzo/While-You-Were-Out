@@ -49,6 +49,9 @@ public sealed class Town
     /// <summary>Which day it is in town. With the clock stopped, it's the real one, so it doesn't move on in the middle of a test.</summary>
     public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(DateTime.UtcNow);
 
+    /// <summary>Only the tests set this, too: one cop on foot who stands still, as how far along, how far to the left, and which way they face.</summary>
+    public static Officer? TestCop { get; private set; }
+
     /// <summary>Whether anybody's ever in when one of the houses we keep gets robbed. Off with the clock stopped, unless a test asks.</summary>
     public static bool Residents { get; private set; } = true;
 
@@ -64,6 +67,12 @@ public sealed class Town
         BurglarsHurry = settings["testBurglars"] == "true";
         TestBurglar = Whole("testBurglar", 0, 0, 5);
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
+        if (TestHour != null && settings["testCop"]?.Split(',') is { Length: 3 } cop)
+        {
+            float Part(int i) => float.Parse(cop[i], CultureInfo.InvariantCulture);
+            var at = Road.At(Part(0), Part(1));
+            TestCop = new Officer { Id = 7, Kind = PatrolKind.OnFoot, Skin = "male_police_officer_1", X = at.X, Z = at.Y, Yaw = Part(2), Heading = Part(2) };
+        }
         Residents = TestHour == null || settings["testResidents"] == "true";
         Watch = settings["watch"] is "true" or "True";
         LockPremium = settings["lockPremium"] is "true" or "True";

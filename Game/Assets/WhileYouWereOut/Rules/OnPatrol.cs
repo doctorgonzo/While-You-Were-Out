@@ -119,6 +119,8 @@ namespace WhileYouWereOut.Rules
                 if (HasBothHandsFull || (MyFlags & RobberFlags.Swinging) != 0) return true;
                 if ((MyFlags & RobberFlags.Airborne) != 0 && (MyFlags & RobberFlags.Crouched) != 0) return true; // halfway in a window
                 if (Undercover && House.IsInside(feet)) return false; // somebody let them in
+                // Out in the open with one of these, wherever they are. The crowbar's always out on a job, so that's only while it's swinging.
+                if (!Undercover && !House.IsInside(feet) && Toolbelt.IsBurglars(Toolbelt.InHand(MyFlags)?.Id)) return true;
                 if (House.IsInside(feet)) return !HasClerk || ClerkKnows || House.Business.IsForStaff(feet); // an open shop's just somebody shopping
                 // Whatever's really in hand, since the torch and sledgehammer share flags with the saw. (Issue 34 gaps)
                 string tool = Toolbelt.InHand(MyFlags)?.Id;

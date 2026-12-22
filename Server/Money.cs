@@ -718,6 +718,16 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
+    /// <summary>How much of a record they've got left, in busts. It fades a little each day they play. (docs/plan-cops.md)</summary>
+    public float RecordOf(long who)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            return w.Busts * Math.Clamp(Shop.RecordFades - w.BustDays, 0, Shop.RecordFades) / (float)Shop.RecordFades;
+        }
+    }
+
     public bool HasQuarter(long who)
     {
         lock (database.Changing) return Load(who).Purse.HasCoin(WhileYouWereOut.Rules.Phones.Coin);

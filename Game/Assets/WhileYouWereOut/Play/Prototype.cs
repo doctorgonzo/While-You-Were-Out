@@ -1360,7 +1360,7 @@ namespace WhileYouWereOut.Play
             BreakIn.StartHour ??= Hour;
             BreakIn.StartedAt = TownTime;
             BreakIn.StartShift();
-            if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed });
+            if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed, Parked = Street.Life.Patrols.Parked });
             View = lot.View;
             if (!_shopping)
             {

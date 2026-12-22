@@ -7,6 +7,7 @@ namespace WhileYouWereOut.Rules
 {
     /// <summary>
     /// Police on their rounds who see somebody painting a wall, and run after them. The rest of their round waits until they're back.
+    /// Short of that, they watch whoever looks wrong to them, and come along behind if it goes on. (docs/plan-cops.md)
     /// Whoever runs the street moves this along, and everybody's told where they've got to. (0.8.10)
     /// </summary>
     public sealed class StreetChases
@@ -14,6 +15,10 @@ namespace WhileYouWereOut.Rules
         // They're faster than a burglar in a straight line, and slow around corners. (docs/plan-cops.md)
         const float WalksBack = 2.4f, Catches = 1.2f, SeesFor = 0.3f, GivesUpAfter = 45, LosesAt = 30, LosesSightFor = 6, StandsOver = 3, CatchUp = 0.35f;
         const float ByDay = 24, InBeam = 12, InDark = 5;
+
+        // Following. On foot they stay a few steps back, and a car creeps along the road. Neither gets any nearer than that.
+        const float FollowsFor = 40, LeavesAlone = 120, StaysBack = 7, SetsOff = 9, CarStaysBack = 9, CarSetsOff = 13, FollowsWithin = 35, FastestBehind = 5.4f, FastestCar = 8, DrivesBack = 6, Lane = 1;
+        const float OnFootSlows = 0.25f, CarSlows = 0.5f; // of their round, while they're looking at somebody
 
         public sealed class Chase
         {
@@ -23,6 +28,15 @@ namespace WhileYouWereOut.Rules
             public Vector2 At, Left; // the second's where they broke off their round, and where a car's still standing
             public float Yaw, Heading, Speed;
             public bool Caught, GoingBack;
+
+            /// <summary>Only walking along behind them, or on the way back from it. Nobody's done anything.</summary>
+            public bool Following, Calm;
+
+            /// <summary>In the car. At is where it is, then.</summary>
+            public bool Riding;
+            internal Vector2 Round; // where their round's waiting, which a car can get a long way from
+            internal float RoundAlong, Along, Side;
+            internal bool Moving;
             internal float For, Unseen, Standing;
             internal Stride Stride;
             internal Vector2 Way;
@@ -33,49 +47,109 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<(int, long), float> _seenFor = new Dictionary<(int, long), float>();
         DateTime _last;
 
+        sealed class Eye
+        {
+            public float Interest;
+            public Vector2 At;
+            public bool Sees, Watching;
+        }
+
+        /// <summary>How somebody's been walking, which nobody has to say.</summary>
+        sealed class Pace
+        {
+            public Vector2 At, Around;
+            public DateTime Since;
+            public float Speed, Stayed;
+        }
+
+        readonly Dictionary<(int officer, long who), Eye> _eyes = new Dictionary<(int, long), Eye>();
+        readonly Dictionary<long, Pace> _paces = new Dictionary<long, Pace>();
+        readonly Dictionary<long, DateTime> _leftAlone = new Dictionary<long, DateTime>();
+
         public IReadOnlyList<Chase> Now => _chases;
+
+        /// <summary>Whoever's looking at somebody, and where that is. One each.</summary>
+        public IEnumerable<(int officer, long who, Vector2 at)> Watched => _eyes.Where(e => e.Value.Watching).GroupBy(e => e.Key.officer)
+            .Select(g => g.OrderByDescending(e => e.Value.Interest).First()).Select(e => (e.Key.officer, e.Key.who, e.Value.At));
+
+        /// <summary>There's one coming along behind them.</summary>
+        public bool IsFollowed(long who) => _chases.Any(c => c.Following && c.After == who);
+
+        public float InterestIn(int officer, long who) => _eyes.TryGetValue((officer, who), out var eye) ? eye.Interest : 0;
 
         /// <summary>How far behind each officer is, in seconds of their round.</summary>
         public IReadOnlyDictionary<int, float> Late => _late;
 
-        public bool IsQuiet => _chases.Count == 0 && _late.Count == 0;
+        public bool IsQuiet => _chases.Count == 0 && _late.Count == 0 && _eyes.Count == 0;
         public float LateBy(int officer) => _late.TryGetValue(officer, out float late) ? late : 0;
 
         /// <param name="painting">Who's got a can going right now, and where.</param>
         /// <param name="feet">Where somebody is, or null if they're in a van or indoors, where nobody's going to follow.</param>
         /// <param name="isSolid">Whether there's a building on this spot of the map.</param>
         /// <param name="caught">Hears about it the moment somebody's caught.</param>
-        public void Run(DateTime now, bool dark, IEnumerable<Officer> officers, IReadOnlyList<(long who, Vector2 at)> painting, Func<long, Vector2?> feet, Func<Vector2, bool> isSolid, Action<long> caught)
+        /// <param name="walking">Everybody who's out there on foot.</param>
+        /// <param name="looks">What there is to see about one of them. Only asked about somebody near an officer.</param>
+        public void Run(DateTime now, bool dark, IEnumerable<Officer> officers, IReadOnlyList<(long who, Vector2 at)> painting, Func<long, Vector2?> feet, Func<Vector2, bool> isSolid, Action<long> caught,
+            IReadOnlyList<(long who, Vector2 at)> walking = null, Func<long, Looks> looks = null)
         {
             float dt = (float)(now - _last).TotalSeconds;
             if (dt < 0.03f) return;
             dt = Math.Min(dt, 0.5f);
             _last = now;
             foreach (int id in _late.Keys.ToList())
-                if (_chases.All(c => c.Officer != id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+                if (_chases.All(c => c.Officer != id) && !_eyes.Any(e => e.Key.officer == id && e.Value.Watching) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+            var about = officers as IReadOnlyList<Officer> ?? officers.ToList();
 
             var seen = new HashSet<(int, long)>();
             if (painting.Count > 0)
-                foreach (var officer in officers)
+                foreach (var one in about)
                 {
-                    if (_chases.Any(c => c.Officer == officer.Id)) continue;
+                    var officer = one;
+                    var behind = _chases.Find(c => c.Officer == one.Id);
+                    if (behind != null)
+                    {
+                        if (!behind.Following) continue;
+                        (officer.X, officer.Z, officer.Yaw, officer.Heading) = (behind.At.X, behind.At.Y, behind.Yaw, behind.Heading);
+                    }
                     foreach (var (who, at) in painting)
                     {
-                        if (!Sees(officer, at, dark, isSolid)) continue;
+                        if (!Sees(officer, at, dark, isSolid, turned: behind != null)) continue;
                         var key = (officer.Id, who);
                         seen.Add(key);
                         _seenFor[key] = (_seenFor.TryGetValue(key, out float already) ? already : 0) + dt;
-                        if (_seenFor[key] < SeesFor || _chases.Any(c => c.After == who && !c.GoingBack)) continue;
+                        if (_seenFor[key] < SeesFor || _chases.Any(c => c.After == who && !c.GoingBack && !c.Following)) continue;
                         var from = new Vector2(officer.X, officer.Z);
-                        _chases.Add(new Chase { Officer = officer.Id, After = who, Kind = officer.Kind, At = from, Left = from, Yaw = officer.Yaw, Heading = officer.Heading });
+                        var chase = new Chase { Officer = officer.Id, After = who, Kind = officer.Kind, At = from, Left = from, Yaw = officer.Yaw, Heading = officer.Heading };
+                        if (behind != null)
+                        {
+                            // Out of the car where it is now, and it's still a way from where their round was.
+                            (chase.Round, chase.RoundAlong, chase.Along, chase.Side) = (behind.Round, behind.RoundAlong, behind.Along, behind.Side);
+                            if (officer.Kind == PatrolKind.OnFoot) chase.Left = behind.Round;
+                            _chases.Remove(behind);
+                        }
+                        else Start(chase);
+                        _chases.Add(chase);
                         break;
                     }
                 }
             foreach (var old in _seenFor.Keys.Where(k => !seen.Contains(k)).ToList()) _seenFor.Remove(old);
+            Watch(now, dt, dark, about, isSolid, walking ?? Array.Empty<(long, Vector2)>(), looks);
 
             foreach (var chase in _chases.ToList())
             {
                 _late[chase.Officer] = LateBy(chase.Officer) + dt;
+                if (chase.Following)
+                {
+                    Follow(chase, now, dt, feet(chase.After), isSolid);
+                    continue;
+                }
+                if (chase.Riding)
+                {
+                    // Back to where they turned off.
+                    if (Math.Abs(chase.Along - chase.RoundAlong) < 0.3f || (chase.Standing += dt) > 90) _chases.Remove(chase);
+                    else Drive(chase, chase.RoundAlong, DrivesBack, dt);
+                    continue;
+                }
                 if (chase.Caught)
                 {
                     chase.Speed = 0;
@@ -84,8 +158,13 @@ namespace WhileYouWereOut.Rules
                 }
                 if (chase.GoingBack)
                 {
-                    if (Vector2.Distance(chase.At, chase.Left) < 0.4f) _chases.Remove(chase);
-                    else if ((chase.Standing += dt) > 60) _chases.Remove(chase); // stuck behind something
+                    bool stuck = (chase.Standing += dt) > 60; // behind something
+                    if (stuck || Vector2.Distance(chase.At, chase.Left) < 0.4f)
+                    {
+                        // The car might be a way from where it turned off.
+                        if (chase.Kind == PatrolKind.OnFoot || Vector2.Distance(chase.Left, chase.Round) < 1) _chases.Remove(chase);
+                        else (chase.Riding, chase.Calm, chase.At, chase.Standing) = (true, true, chase.Left, 0);
+                    }
                     else Step(chase, chase.Left, WalksBack, dt, isSolid);
                     continue;
                 }
@@ -115,14 +194,136 @@ namespace WhileYouWereOut.Rules
             }
         }
 
-        static bool Sees(Officer officer, Vector2 at, bool dark, Func<Vector2, bool> isSolid)
+        static void Start(Chase chase)
+        {
+            chase.Round = chase.At;
+            (chase.Along, chase.Side) = Road.From(chase.At.X, chase.At.Y);
+            chase.RoundAlong = chase.Along;
+        }
+
+        /// <summary>Who's looking at whom, how interested they are by now, and whether that's enough to go after somebody and see.</summary>
+        void Watch(DateTime now, float dt, bool dark, IReadOnlyList<Officer> officers, Func<Vector2, bool> isSolid, IReadOnlyList<(long who, Vector2 at)> walking, Func<long, Looks> looks)
+        {
+            if (looks == null) return;
+            foreach (var (who, at) in walking)
+            {
+                if (!_paces.TryGetValue(who, out var pace)) _paces[who] = pace = new Pace { At = at, Around = at, Since = now };
+                float so = (float)(now - pace.Since).TotalSeconds;
+                if (so >= 0.5f) (pace.Speed, pace.At, pace.Since) = (Vector2.Distance(pace.At, at) / so, at, now);
+                if (Vector2.Distance(pace.Around, at) > Suspicion.LingersWithin) (pace.Around, pace.Stayed) = (at, 0);
+                else pace.Stayed += dt;
+            }
+            if (_paces.Count > walking.Count)
+                foreach (long gone in _paces.Keys.Where(k => !walking.Any(w => w.who == k)).ToList()) _paces.Remove(gone);
+            foreach (long done in _leftAlone.Where(l => l.Value < now).Select(l => l.Key).ToList()) _leftAlone.Remove(done);
+
+            foreach (var eye in _eyes.Values) eye.Sees = false;
+            var known = new Dictionary<long, Looks>();
+            foreach (var one in officers)
+            {
+                var officer = one;
+                var off = _chases.Find(c => c.Officer == one.Id);
+                if (off != null)
+                {
+                    if (!off.Following) continue; // busy
+                    (officer.X, officer.Z, officer.Yaw) = (off.At.X, off.At.Y, off.Yaw);
+                }
+                foreach (var (who, at) in walking)
+                {
+                    float away = Vector2.Distance(at, new Vector2(officer.X, officer.Z));
+                    if (away > ByDay * Suspicion.Keener(2)) continue;
+                    if (!known.TryGetValue(who, out var seen)) known[who] = seen = looks(who);
+                    _eyes.TryGetValue((officer.Id, who), out var eye);
+                    float keen = Suspicion.Keener(seen.Record);
+                    if (!Sees(officer, at, dark, isSolid, keen, eye is { Watching: true })) continue;
+                    var pace = _paces[who];
+                    float to = Suspicion.Of(seen, pace.Stayed > Suspicion.LingersAfter, pace.Speed > Suspicion.RunsAt && away < Suspicion.RunsNear, eye is { Watching: true });
+                    if (eye == null)
+                    {
+                        if (to <= 0) continue;
+                        _eyes[(officer.Id, who)] = eye = new Eye();
+                    }
+                    eye.At = at;
+                    eye.Sees = true;
+                    if (to >= eye.Interest) eye.Interest = Math.Min(to, eye.Interest + Suspicion.Rises * keen * dt);
+                    else eye.Interest = Math.Max(to, eye.Interest - Suspicion.Fades * dt);
+                }
+            }
+            foreach (var (key, eye) in _eyes.ToList())
+            {
+                if (!eye.Sees) eye.Interest -= Suspicion.Fades * dt;
+                eye.Watching = eye.Interest >= Suspicion.Watches || eye.Watching && eye.Interest > Suspicion.Forgets;
+                if (eye.Interest <= 0) _eyes.Remove(key);
+            }
+            foreach (var officer in officers)
+            {
+                if (_chases.Any(c => c.Officer == officer.Id) || !_eyes.Any(e => e.Key.officer == officer.Id && e.Value.Watching)) continue;
+                if (officer.Id < 0) continue; // sitting in a parked car, and staying there
+                _late[officer.Id] = LateBy(officer.Id) + dt * (officer.Kind == PatrolKind.OnFoot ? OnFootSlows : CarSlows);
+                foreach (var (key, eye) in _eyes.Where(e => e.Key.officer == officer.Id && e.Value.Sees && e.Value.Interest >= Suspicion.Follows).OrderByDescending(e => e.Value.Interest).ToList())
+                {
+                    if (_leftAlone.ContainsKey(key.who) || _chases.Any(c => c.After == key.who && !c.GoingBack)) continue;
+                    var chase = new Chase { Officer = officer.Id, After = key.who, Kind = officer.Kind, At = new Vector2(officer.X, officer.Z), Left = new Vector2(officer.X, officer.Z), Yaw = officer.Yaw, Heading = officer.Heading,
+                        Following = true, Calm = true, Riding = officer.Kind != PatrolKind.OnFoot };
+                    Start(chase);
+                    _chases.Add(chase);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>A few steps behind, for as long as they're worth it. Running only keeps it going.</summary>
+        void Follow(Chase chase, DateTime now, float dt, Vector2? where, Func<Vector2, bool> isSolid)
+        {
+            float pace = _paces.TryGetValue(chase.After, out var going) ? going.Speed : 0, interest = InterestIn(chase.Officer, chase.After);
+            if (pace < Suspicion.RunsAt) chase.For += dt;
+            chase.Speed = 0;
+            bool bored = chase.For > FollowsFor, lost = where == null;
+            if (where is { } them)
+            {
+                chase.Unseen = Hidden(chase.At, them, isSolid) ? chase.Unseen + dt : 0;
+                lost = chase.Unseen > LosesSightFor || Vector2.Distance(chase.At, them) > FollowsWithin || interest < Suspicion.Forgets;
+                if (!bored && !lost && chase.Riding)
+                {
+                    float along = Road.From(them.X, them.Y).along, gap = Math.Abs(along - chase.Along);
+                    if (gap > 2 * FollowsWithin) lost = true; // on another street
+                    chase.Moving = gap > (chase.Moving ? CarStaysBack : CarSetsOff);
+                    if (!lost && chase.Moving) Drive(chase, along, Math.Clamp(pace + 1, 2.5f, FastestCar), dt);
+                }
+                else if (!bored && !lost)
+                {
+                    float away = Vector2.Distance(chase.At, them);
+                    chase.Moving = away > (chase.Moving ? StaysBack : SetsOff);
+                    if (chase.Moving) Step(chase, them, Math.Clamp(pace + 0.4f, 1.6f, FastestBehind), dt, isSolid);
+                    else if (away > 0.1f) chase.Yaw = MathF.Atan2(them.X - chase.At.X, them.Y - chase.At.Y) * 180 / MathF.PI;
+                }
+            }
+            if (!bored && !lost) return;
+            (chase.Following, chase.GoingBack, chase.Standing) = (false, true, 0);
+            foreach (var key in _eyes.Keys.Where(k => k.officer == chase.Officer || bored && k.who == chase.After).ToList()) _eyes.Remove(key);
+            if (bored) _leftAlone[chase.After] = now.AddSeconds(LeavesAlone);
+        }
+
+        /// <summary>Along the road, on the right side of it.</summary>
+        static void Drive(Chase chase, float to, float speed, float dt)
+        {
+            float way = Math.Sign(to - chase.Along), step = Math.Min(Math.Abs(to - chase.Along), speed * dt);
+            chase.Along += way * step;
+            float over = -way * Lane - chase.Side;
+            chase.Side += Math.Sign(over) * Math.Min(Math.Abs(over), step * 0.4f);
+            chase.At = Road.At(chase.Along, chase.Side);
+            chase.Speed = speed;
+            chase.Yaw = chase.Heading = Road.Turned(chase.Along, way < 0 ? 270 : 90);
+        }
+
+        static bool Sees(Officer officer, Vector2 at, bool dark, Func<Vector2, bool> isSolid, float keener = 1, bool turned = false)
         {
             var from = new Vector2(officer.X, officer.Z);
             var way = at - from;
             float far = way.Length(), turn = officer.Yaw * MathF.PI / 180;
             float ahead = far < 0.5f ? 1 : Vector2.Dot(way / far, new Vector2(MathF.Sin(turn), MathF.Cos(turn)));
-            if (ahead < 0.25f) return false;
-            float reach = !dark ? ByDay : officer.Kind != PatrolKind.OnFoot || ahead > 0.86f ? InBeam : InDark;
+            if (ahead < (turned ? -0.3f : 0.25f)) return false; // they've turned their head
+            float reach = keener * (!dark ? ByDay : officer.Kind != PatrolKind.OnFoot || ahead > 0.86f || turned ? InBeam : InDark);
             return far <= reach && !Hidden(from, at, isSolid);
         }
 

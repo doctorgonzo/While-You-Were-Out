@@ -322,6 +322,9 @@ namespace WhileYouWereOut.Play
             SeatRiders();
         }
 
+        /// <summary>What the police think of you: 1 is watching, 2 is coming along behind, and 3 is after you.</summary>
+        public int Heat { get; private set; }
+
         async void Ask()
         {
             _asking = true;
@@ -357,6 +360,8 @@ namespace WhileYouWereOut.Play
                 }
                 _fined = heard.fined;
                 _street.Life.Hear(heard.cops ?? Array.Empty<OnlineHouse.ChaseText>());
+                _street.Life.Park(heard.parked);
+                Heat = heard.heat;
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {
                     _moves = put.moves;
