@@ -23,7 +23,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false)
     {
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome or Riding && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
@@ -171,6 +171,9 @@ public sealed partial class Walkers(Accounts accounts)
 
     /// <summary>What color of can they've got out, as the piece it's for and one more. (0.8.11)</summary>
     public int CanOf(long account) => _people.TryGetValue(account, out var p) ? p.At?.CanFor ?? 0 : 0;
+
+    /// <summary>They've got a phone to their ear, as far as their game says. It's only for show. (0.8.11)</summary>
+    public bool IsOnPhone(long account) => _people.TryGetValue(account, out var p) && p.At is { Phone: true };
 
     /// <summary>On the map, if they're on foot.</summary>
     public Vector2? FeetOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot or Riding } at ? at.At : null;
@@ -326,7 +329,7 @@ public sealed partial class Walkers(Accounts accounts)
         outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
         van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
         drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
-        can = at.CanFor,
+        can = at.CanFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome,
     };
 
     /// <summary>

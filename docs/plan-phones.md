@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`). Still to build: seeing yourself in third person with the phone and its cord, cutting the line, and dogs barking at the bell. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Still to build: cutting the line, and dogs barking at the bell. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -52,6 +52,7 @@
 
 **On the call**
 - It's in third person, with the phone held to your ear. You can walk as far as the cord goes. It ends when either of you hangs up.
+  A phone in a house reaches 3 m, and a payphone 1.2 m. The number keys say the lines, the wheel shows more of them, and everybody else sees the phone in your hand.
 - You talk in set lines, said out loud. There's no typing.
 - Either of you can press Invite, and the other gets the usual yes or no. It works for joining a crew that's already going.
 - Somebody who's killed or arrested in the middle of a call drops the phone. The line stays open for a moment, so the other one hears what happens next, and then it goes dead.

@@ -13,6 +13,7 @@ What's new in each version, newest first. The plan for what comes next is in
   They sleep from 11 to 7, and noise wakes them. If they catch you, most call 911, some hide, and a few grab you. Take the phone first, and they have to run next door.
 - **Call anybody.** Every phone has a phone book now, with every house, shop, and payphone in it. Pick a number and call it. No names on the houses, and nobody's told who's calling.
   - The phone really rings at the other end, and whoever's there can answer it, burglars included. So can anybody who's near a ringing payphone.
+  - On a call you see yourself from behind with the phone to your ear, and you can walk as far as the cord goes. Anybody near you sees it too.
   - You talk by picking from 16 lines, and you can ask whoever answers to crew up.
   - The man, the bank, and day work are in the book too. A payphone takes a quarter once somebody picks up, and it's real money.
   - **911.** Call it from your own home during a break-in and the police come faster than they do for the alarm. Call it for nothing and it's a $600 fine, and they won't take your calls for 30 minutes.

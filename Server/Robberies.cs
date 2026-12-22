@@ -612,7 +612,7 @@ public sealed partial class Robberies : BackgroundService
             job.Reports.Append(text).Append('\n');
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Elapsed;
             long began = Stopwatch.GetTimestamp();
-            foreach (var robber in job.Referee.Job.Robbers) robber.Can = _walkers.CanOf(robber.Account); // so the others see the right one
+            foreach (var robber in job.Referee.Job.Robbers) (robber.Can, robber.OnPhone) = (_walkers.CanOf(robber.Account), _walkers.IsOnPhone(robber.Account)); // so the others see it
             job.Reply = job.Referee.Hear(text, left);
             // Every report gets a line of its own here, in place of the usual one for a request.
             Terminal.NoRequestLine(request.HttpContext);

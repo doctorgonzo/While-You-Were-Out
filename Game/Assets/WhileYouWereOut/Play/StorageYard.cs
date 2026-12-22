@@ -34,6 +34,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Just outside your door, and just inside it.</summary>
         public Vector3 Outside => transform.localPosition + new Vector3(DoorX(_mine), 0, FrontAt - 1.2f);
         public Vector3 Inside => transform.localPosition + _room.localPosition + new Vector3(0, 0.02f, -RoomHalfDepth + 0.9f);
+        public Transform PhoneBody { get; private set; }
         public Vector3 Phone => _room.position + new Vector3(RoomHalfWidth - 0.1f, 1.45f, -RoomHalfDepth + 0.9f);
         public Vector3 Bench => _bench.position + Vector3.up * BenchHeight;
         const float BenchHeight = 0.9f, BenchDepth = 0.6f, PegsOut = 0.09f; // clear of the ribs on the wall
@@ -280,6 +281,7 @@ namespace WhileYouWereOut.Play
             phone.SetParent(_room, false);
             phone.position = Phone;
             phone.localRotation = FromWall(1);
+            PhoneBody = phone;
             if (Put("payphone", phone, new Vector3(0, 0, -0.1f))) return;
             Box("Case", phone, Vector3.zero, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f), false);
             Box("Plate", phone, new Vector3(0.06f, 0.02f, 0.105f), new Vector3(0.22f, 0.5f, 0.01f), Steel * 1.3f, false);

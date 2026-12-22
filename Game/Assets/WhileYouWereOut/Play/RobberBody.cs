@@ -104,6 +104,85 @@ namespace WhileYouWereOut.Play
         string _did;
         float _doingFor;
 
+        /// <summary>The handset they've got to their ear, or null. (docs/plan-phones.md, 0.8.11)</summary>
+        public string OnPhone { get; set; }
+
+        /// <summary>It's them talking, and not whoever they've called.</summary>
+        public bool Talking { get; set; }
+
+        const float PicksUp = 0.8f, InHandAt = 0.35f, HangsUp = 0.7f, HungAt = 0.45f; // the takes in docs/briefs/art-26-2026-12-22.md
+        GameObject _handset;
+        Transform _head, _cordEnd;
+        string _handsetIs;
+        float _phoneFor, _hungFor = 99, _toEar;
+        bool _phoneTake;
+
+        /// <summary>Where the cord goes into the handset, once it's in their hand.</summary>
+        public Vector3? CordEnd => _handset && _handset.activeSelf ? _cordEnd ? _cordEnd.position : _handset.transform.TransformPoint(0, -0.11f, 0) : (Vector3?)null;
+
+        static readonly Dictionary<string, Color> HandsetColors = new Dictionary<string, Color>
+        {
+            ["almond"] = new Color(0.85f, 0.78f, 0.65f), ["avocado"] = new Color(0.4f, 0.45f, 0.2f), ["brown"] = new Color(0.33f, 0.21f, 0.13f),
+            ["gold"] = new Color(0.78f, 0.58f, 0.18f), ["orange"] = new Color(0.85f, 0.4f, 0.12f), ["payphone"] = new Color(0.06f, 0.06f, 0.07f),
+        };
+        public static Color HandsetColor(string handset) => handset != null && HandsetColors.TryGetValue(handset.Substring(handset.LastIndexOf('_') + 1), out var color) ? color : new Color(0.82f, 0.78f, 0.68f);
+
+        void MindThePhone(bool can, float time)
+        {
+            string wanted = can ? OnPhone : null;
+            if (wanted != null)
+            {
+                if (_handsetIs != wanted)
+                {
+                    if (_handset) Destroy(_handset);
+                    (_handsetIs, _phoneFor) = (wanted, 0);
+                    if (_toolSpot) _handset = AddHandset(wanted, _toolSpot);
+                    _cordEnd = _handset ? _handset.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "cord_end") : null;
+                }
+                _phoneFor += time;
+                _hungFor = 0;
+            }
+            else _hungFor += time;
+            _toEar = Mathf.MoveTowards(_toEar, wanted != null ? 1 : 0, time / InHandAt);
+            if (!_handset) return;
+            if (wanted == null && (_hungFor > HungAt || !can))
+            {
+                Destroy(_handset);
+                (_handset, _handsetIs) = (null, null);
+            }
+            else if (_poses.ContainsKey("phone_pick_up") && _handset.activeSelf != _phoneFor >= InHandAt) _handset.SetActive(_phoneFor >= InHandAt);
+        }
+
+        /// <summary>The middle of the grip's in the hand, with the earpiece up and the side for their head facing +Z.</summary>
+        static GameObject AddHandset(string id, Transform hand)
+        {
+            if (ModelSet.Current.Find(id)) return AddTool(id, hand);
+            var handset = new GameObject(id);
+            handset.transform.SetParent(hand, false);
+            var color = HandsetColor(id);
+            void Part(Vector3 at, Vector3 size) => Look.Box("Part", handset.transform, at, size, color, Layers.Robber, collides: false);
+            Part(new Vector3(0, 0, -0.018f), new Vector3(0.034f, 0.17f, 0.026f));
+            Part(new Vector3(0, 0.085f, 0), new Vector3(0.05f, 0.05f, 0.06f));
+            Part(new Vector3(0, -0.085f, 0), new Vector3(0.05f, 0.05f, 0.06f));
+            return handset;
+        }
+
+        /// <summary>Until there's a take for it, the arm goes up to their right ear over whatever else they're doing.</summary>
+        void HoldPhone()
+        {
+            if (_phoneTake || _toEar <= 0 || !_rightHand || !_head) return;
+            float much = Mathf.SmoothStep(0, 1, _toEar);
+            var head = _head.rotation;
+            var grip = _head.position + head * (new Vector3(0.135f, 0.02f, 0.05f) * Size);
+            Reach(_rightHand, Quaternion.Inverse(transform.rotation) * (grip + head * (new Vector3(0.03f, -0.07f, 0) * Size) - Shoulder(_rightHand)) / Size, 1, much);
+            if (!_handset) return;
+            // From the ear down toward the mouth.
+            var hold = Quaternion.LookRotation(head * Vector3.left, head * new Vector3(0, 0.88f, -0.47f));
+            _handset.transform.SetPositionAndRotation(Vector3.Lerp(_rightHand.position, grip, much), Quaternion.Slerp(_rightHand.rotation, hold, much));
+        }
+
+        static Vector3 Shoulder(Transform hand) => hand.parent && hand.parent.parent ? hand.parent.parent.position : hand.position;
+
         /// <summary>1 for a grown-up.</summary>
         public float Size { get; private set; } = 1;
 
@@ -148,7 +227,7 @@ namespace WhileYouWereOut.Play
                     foreach (var other in Toolbelt.All.Where(t => t.Flag != RobberFlags.None)) (_tools[other.Id] = AddTool(other.Id, tool)).SetActive(false);
                     if (_police && ModelSet.Current.Find("police_flashlight")) _torch = AddTool("police_flashlight", tool);
                 }
-                var head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
+                var head = _head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
                 if (head)
                 {
                     _headlamp = AddHeadlamp(head);
@@ -303,7 +382,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen",
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -543,6 +622,8 @@ namespace WhileYouWereOut.Play
                 if (Helping) return Had("help_up", pose);
             }
             if (pose != "idle" && pose != "walk" && pose != "crouch_idle") return pose;
+            if (OnPhone != null && pose != "crouch_idle") return Had(pose == "walk" ? "phone_walk" : _phoneFor < PicksUp ? "phone_pick_up" : Talking ? "phone_talk" : "phone_listen", pose);
+            if (_hungFor < HangsUp && pose == "idle") return Had("phone_hang_up", pose);
             switch (Doing)
             {
                 case "grab_hold": return Had(_doingFor < 0.5f ? "grab" : "grab_hold", pose);
@@ -619,7 +700,7 @@ namespace WhileYouWereOut.Play
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
             bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
-            bool free = (!EmptyHanded || paint) && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             if (inHand == Toolbelt.Can) PickCan();
             foreach (var tool in _tools)
@@ -631,6 +712,7 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? inHand : Toolbelt.Crowbar);
 
+            MindThePhone(!_dead && (flags & (RobberFlags.Down | RobberFlags.Carrying)) == 0, time);
             _asleep = BreakIn.IsAsleep(state) && !_dead;
             MindTheFloor((flags & RobberFlags.Down) != 0 && !_dead, jumped || _dead, time);
             if (_downFor > 0) _emote = null;
@@ -640,6 +722,7 @@ namespace WhileYouWereOut.Play
                 Missing(wanted);
                 return;
             }
+            _phoneTake = wanted.StartsWith("phone_");
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
@@ -743,25 +826,26 @@ namespace WhileYouWereOut.Play
             float sway = Mathf.Sin(Time.time * 3.1f) * 0.1f;
             Reach(_rightHand, new Vector3(0.14f, 0.6f, 0.08f + sway), 1, _hung);
             Reach(_leftHand, new Vector3(-0.14f, 0.6f, 0.08f - sway), -1, _hung);
+        }
 
-            void Reach(Transform hand, Vector3 from, int side, float much)
-            {
-                Transform fore = hand.parent, upper = fore ? fore.parent : null;
-                if (!upper) return;
-                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, much);
-                float a = Vector3.Distance(shoulder, fore.position), b = Vector3.Distance(fore.position, hand.position);
-                if (a < 0.01f || b < 0.01f) return;
-                var to = target - shoulder;
-                float far = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.005f);
-                var way = to.normalized;
-                // The elbow goes down and a little out.
-                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), much);
-                var bend = Vector3.ProjectOnPlane(down, way).normalized;
-                float along = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
-                var elbow = shoulder + (way * along + bend * Mathf.Sqrt(1 - along * along)) * a;
-                upper.rotation = Quaternion.FromToRotation(fore.position - shoulder, elbow - shoulder) * upper.rotation;
-                fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, shoulder + way * far - fore.position) * fore.rotation;
-            }
+        /// <summary>Puts a hand somewhere, measured from its shoulder, by bending the arm. Much is how much of the way there it goes.</summary>
+        void Reach(Transform hand, Vector3 from, int side, float much)
+        {
+            Transform fore = hand.parent, upper = fore ? fore.parent : null;
+            if (!upper) return;
+            Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, much);
+            float a = Vector3.Distance(shoulder, fore.position), b = Vector3.Distance(fore.position, hand.position);
+            if (a < 0.01f || b < 0.01f) return;
+            var to = target - shoulder;
+            float far = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.005f);
+            var way = to.normalized;
+            // The elbow goes down and a little out.
+            var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), much);
+            var bend = Vector3.ProjectOnPlane(down, way).normalized;
+            float along = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
+            var elbow = shoulder + (way * along + bend * Mathf.Sqrt(1 - along * along)) * a;
+            upper.rotation = Quaternion.FromToRotation(fore.position - shoulder, elbow - shoulder) * upper.rotation;
+            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, shoulder + way * far - fore.position) * fore.rotation;
         }
 
         Light _flashBulb;
@@ -809,6 +893,7 @@ namespace WhileYouWereOut.Play
             _graph.Evaluate();
             PlayEmote();
             HangArms();
+            HoldPhone();
             // Held between both hands, tipped up toward them.
             if (_controller && _controller.activeSelf)
                 _controller.transform.SetPositionAndRotation((_leftHand.position + _rightHand.position) / 2 + transform.forward * 0.04f, transform.rotation * Quaternion.Euler(-20, 180, 0));

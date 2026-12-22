@@ -106,6 +106,18 @@ namespace WhileYouWereOut.Play
         bool Painting => Paint != null && Paint.Painting && Tool == Toolbelt.Can;
         string _canColor;
 
+        /// <summary>There's a phone to your ear, so all you can do is walk around, and you're seen from outside. (0.8.11)</summary>
+        public bool OnPhone
+        {
+            get => _onPhone;
+            set
+            {
+                _onPhone = value;
+                if (!_breakIn.Proving) _hands.gameObject.SetActive(!value);
+            }
+        }
+        bool _onPhone;
+
         /// <summary>Crickets only sing at night.</summary>
         public bool Dark = true;
 
@@ -310,6 +322,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var input = Controls.Read();
+            if (OnPhone) input = PhoneView.Only(input);
             WantsAlbum = input.Album;
             AlbumTurn = input.Album ? input.Next : 0;
             if (input.Album) (input.Next, input.Swing, input.SwingHeld) = (0, false, false); // both hands are on the photos
@@ -405,7 +418,7 @@ namespace WhileYouWereOut.Play
             if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
-            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking) Act(input, dt);
+            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone) Act(input, dt);
             else
             {
                 Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;

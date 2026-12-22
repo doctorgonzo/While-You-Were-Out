@@ -230,6 +230,10 @@ namespace WhileYouWereOut.Play
                     case "can":
                         if (words.Length > 2 && Number(1) > 0) Job.Cans[Number(1)] = Number(2); // and the color of their paint (0.8.11)
                         break;
+                    case "phone":
+                        if (words.Length > 2 && Number(2) == 1) Job.OnPhones.Add(Number(1)); // one of them's on the phone in there (0.8.11)
+                        else Job.OnPhones.Remove(Number(1));
+                        break;
                     case "mate":
                         Job.Mates.Add(Number(1)); // one of the rivals isn't one (Crews)
                         break;

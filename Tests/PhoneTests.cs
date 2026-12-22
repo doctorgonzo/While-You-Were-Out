@@ -56,6 +56,40 @@ public sealed class PhoneTests
     }
 
     [Test]
+    public void AnybodyNearbySeesThePhoneInYourHand()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two) = (server.Join("One"), server.Join("Two"));
+        var corner = Road.Lot(one.Lot).at;
+        float along = Road.From(corner.X, corner.Y).along;
+        JsonElement Here(Player p, string how, bool phone) =>
+            p.Need("POST", "/street/here", new { how, time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = along, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = 0, vanYaw = 0, phone });
+        bool Seen() => Here(one, "foot", false).GetProperty("others").EnumerateArray().Single().GetProperty("phone").GetBoolean();
+        Here(two, "foot", true);
+        Assert.That(Seen(), Is.True);
+        Here(two, "foot", false);
+        Assert.That(Seen(), Is.False, "they've put it down");
+        Here(two, "van", true);
+        Assert.That(Seen(), Is.False, "nobody's got a phone in their van");
+    }
+
+    [Test]
+    public void EverybodyInTheHouseIsToldWhosOnThePhone()
+    {
+        var first = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        var at = first.Job.House.Start;
+        var other = first.Job.Robbers[new Referee(first, "", at, 0).Robber];
+        string move = FormattableString.Invariant($"move 0.1 {at.X} {at.Y} {at.Z} 0 0 0\n");
+        Assert.That(first.Hear(move, 1), Does.Not.Contain("phone "));
+        other.OnPhone = true;
+        Assert.That(first.Hear(move, 1), Does.Contain("phone 1 1\n"));
+        Assert.That(first.Hear(move, 1), Does.Not.Contain("phone "), "once is enough");
+        other.OnPhone = false;
+        Assert.That(first.Hear(move, 1), Does.Contain("phone 1 0\n"));
+    }
+
+    [Test]
     public void EverythingSaidOnACallHasWords()
     {
         foreach (var (id, line) in Phones.Lines) Assert.That(Phones.Words(id), Is.EqualTo(line));

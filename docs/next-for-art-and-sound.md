@@ -85,5 +85,6 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 | [2](briefs/02-2026-12-19.md) | 2026-12-19 | Replaced by 3 | Sound check, kitchen and bathroom, more loot, the street, menus and logo |
 | [1](briefs/01-2026-12-19.md) | 2026-12-19 | Finished | Traps, hands and burglar, the yard, painting art, the first sounds |
 
+The open ones are also in the [assets repo](https://github.com/fo76trader/While-You-Were-Out-Assets), where deliveries go.
 Each new brief gets the next number in its own list, and this page always says which ones are open.
 A brief never changes once it's here. Anything new goes in the next one.
