@@ -128,11 +128,10 @@ namespace WhileYouWereOut.Play
         public bool Watching { get; set; }
 
         public bool InUnit { get; private set; }
-        public FenceCall Call { get; private set; }
-        public PackingScreen Packing { get; private set; }
 
-        /// <summary>The bank, or work, on the payphone.</summary>
-        public MoneyScreen Desk { get; private set; }
+        /// <summary>The payphone in the booth, or the one in your unit.</summary>
+        public PhoneBook Phone { get; private set; }
+        public PackingScreen Packing { get; private set; }
 
         /// <summary>Your crew, over the street.</summary>
         public CrewScreen CrewUp { get; private set; }
@@ -152,14 +151,13 @@ namespace WhileYouWereOut.Play
         float _nextPaper;
 
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing || Desk || CrewUp || Board || Paper || Watching;
+        public bool HasScreen => Phone || Packing || CrewUp || Board || Paper || Watching;
 
         /// <summary>Esc: closes whatever's open. False if nothing is, or it won't.</summary>
         public bool Back()
         {
-            if (Call) Call.HangUp();
-            else if (Desk) return Desk.PutAway();
-            else if (CrewUp) CrewUp.Back();
+            if (Phone) return Phone.Back();
+            if (CrewUp) CrewUp.Back();
             else if (Board) Board.Back();
             else if (Paper) Paper.Back();
             else if (Packing) Packing.Back();
@@ -571,17 +569,11 @@ namespace WhileYouWereOut.Play
             Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
             _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
-            if (Call)
+            if (Phone)
             {
-                if (!Call.Done) return;
-                Destroy(Call.gameObject);
-                Call = null;
-            }
-            if (Desk)
-            {
-                if (!Desk.Done) return;
-                Destroy(Desk.gameObject);
-                Desk = null;
+                if (!Phone.Done) return;
+                Destroy(Phone.gameObject);
+                Phone = null;
             }
             if (Board)
             {
@@ -752,7 +744,7 @@ namespace WhileYouWereOut.Play
         public bool IsDown => Time.time < _downUntil;
 
         /// <summary>On their feet, with their hands free to do something about it, and not bitten just now.</summary>
-        public bool CanBeBitten => _motor && !InVan && !InUnit && !Flying && !_drone && !_motor.Flies && !Call && !Desk && !Board && !CrewUp && !Packing && Wants == Wish.None && !IsDown && Time.time > _bitAt + BitAgain;
+        public bool CanBeBitten => _motor && !InVan && !InUnit && !Flying && !_drone && !_motor.Flies && !Phone && !Board && !CrewUp && !Packing && Wants == Wish.None && !IsDown && Time.time > _bitAt + BitAgain;
 
         public void KnockDown()
         {
@@ -891,11 +883,14 @@ namespace WhileYouWereOut.Play
             var phone = _street.Payphone.position;
             if (Vector3.ProjectOnPlane(here - phone, Vector3.up).magnitude < 1.5f && Vector3.Angle(Eyes.transform.forward, phone + new Vector3(0, 1.4f, -0.4f) - Eyes.transform.position) < 40)
             {
-                Prompt = "Call the bank, or call in to work";
+                Prompt = _street.Passersby && _street.Passersby.Rings(Phones.Booth) ? "Answer the phone" : "Use the phone";
                 if (!input.Use) return;
-                Sounds.PlayFlat("phone_pickup");
-                if (Home == null) Tell("There's no dial tone. You're offline.");
-                else Desk = MoneyScreen.Open(Home, "Hang up");
+                if (Home != null) Phone = PhoneBook.Open(Home, _street, Phones.Booth);
+                else
+                {
+                    Sounds.PlayFlat("phone_pickup");
+                    Tell("There's no dial tone. You're offline.");
+                }
                 return;
             }
             if (Home != null && Vector3.ProjectOnPlane(here - storage.CrewBoard, Vector3.up).magnitude < 2.4f && Vector3.Angle(Eyes.transform.forward, storage.CrewBoard - Eyes.transform.position) < 40)
@@ -1047,8 +1042,8 @@ namespace WhileYouWereOut.Play
             var here = _motor.transform.position;
             if (Vector3.ProjectOnPlane(here - storage.Phone, Vector3.up).magnitude < 1.4f && Vector3.Angle(Eyes.transform.forward, storage.Phone - Eyes.transform.position) < 35)
             {
-                Prompt = "Call the man";
-                if (input.Use) Call = FenceCall.Open(Home, () => storage.Stock(Home.Purse));
+                Prompt = "Use the phone";
+                if (input.Use) Phone = PhoneBook.Open(Home, _street, Phones.Storage, () => storage.Stock(Home.Purse));
                 return;
             }
             if (Vector3.ProjectOnPlane(here - storage.Bench, Vector3.up).magnitude < 1.7f && Vector3.Angle(Eyes.transform.forward, storage.Bench - Eyes.transform.position) < 40)

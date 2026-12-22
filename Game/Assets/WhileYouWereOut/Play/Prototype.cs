@@ -503,10 +503,8 @@ namespace WhileYouWereOut.Play
 
         // The phone on the wall
 
-        FenceCall _call;
-        MoneyScreen _desk;
-        DeskScreen _close; // the cork board or the tape shelf
-        bool OnPhone => _call || _desk || _close || _counter;
+        DeskScreen _close; // a phone, the cork board, the tape shelf, or your crew
+        bool UpClose => _close || _counter;
 
         /// <summary>Steps up to the cork board or the tape shelf.</summary>
         void StepUp()
@@ -533,32 +531,29 @@ namespace WhileYouWereOut.Play
 
         void PickUp()
         {
-            bool work = _atHome.WantsWork;
-            _atHome.WantsCall = _atHome.WantsWork = false;
-            Sounds.PlayFlat("phone_pickup");
-            if (_home == null)
+            if (_atHome) _atHome.WantsPhone = false;
+            Player.WantsPhone = false;
+            if (_home == null || !Street)
             {
+                Sounds.PlayFlat("phone_pickup");
                 Notify("There's no dial tone. You're offline.");
                 return;
             }
-            if (work) _desk = MoneyScreen.Open(_home, "Hang up");
-            else _call = FenceCall.Open(_home, () => { });
+            _close = PhoneBook.Open(_home, Street, Street.NumberOf(_robbing ?? Street.Mine));
             Player.enabled = false;
             SetPaused(false);
         }
 
         void HangUp()
         {
-            if (!OnPhone) return;
-            if (_call) Destroy(_call.gameObject);
-            if (_desk) Destroy(_desk.gameObject);
+            if (!UpClose) return;
             if (_close) Destroy(_close.gameObject);
             if (_atHome && _close is TapeShelf { Taken: { } tape })
             {
                 _atHome.Carry(tape);
                 Sounds.PlayFlat("tape_take");
             }
-            (_call, _desk, _close) = (null, null, null);
+            _close = null;
             if (Player) Player.enabled = true;
             SetPaused(false);
         }
@@ -660,9 +655,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Whatever you're up to in there. True if you've stopped being there.</summary>
         bool RunHome()
         {
-            if (OnPhone)
+            if (UpClose)
             {
-                if (_call ? _call.Done : _desk ? _desk.Done : _close.Done)
+                if (_close.Done)
                 {
                     var reel = (_close as TapeShelf)?.ForReel;
                     HangUp();
@@ -675,7 +670,7 @@ namespace WhileYouWereOut.Play
                 StepUp();
                 return false;
             }
-            if (_atHome.WantsCall || _atHome.WantsWork)
+            if (_atHome.WantsPhone)
             {
                 PickUp();
                 return false;
@@ -1185,7 +1180,7 @@ namespace WhileYouWereOut.Play
         float UnderCompass => Street && CrewEyes && SeesCompass ? CrewFinder.Under : 0;
 
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
-        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !OnPhone && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
+        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
         Tips _tips;
 
         /// <summary>Good news is green, trouble red, and anything else just said.</summary>
@@ -1533,9 +1528,7 @@ namespace WhileYouWereOut.Play
             if (Tapes) return Tapes.Back();
             if (Lookout) Lookout.Back();
             else if (Walker) return Walker.Back();
-            else if (_call) _call.HangUp();
-            else if (_desk) return _desk.PutAway();
-            else if (_close) _close.Back();
+            else if (_close) return _close.Back();
             else if (_counter) _counter.Back();
             else return false;
             return true;
@@ -1544,7 +1537,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             (_paused, _sure) = (paused, false);
-            bool playing = !paused && !OnPhone && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
+            bool playing = !paused && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
             bool frozen = paused && _job == null && _visit == null; // the server's clock doesn't stop
             Time.timeScale = frozen ? 0 : 1;
@@ -1782,13 +1775,26 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            // Somebody's got you, or something has, so the phone's on the floor.
+            if (_close is PhoneBook phone && (BreakIn.Over || BreakIn.Grabbed || BreakIn.IsDown))
+            {
+                phone.Drop();
+                HangUp();
+            }
             if (_atHome && !BreakIn.Over && RunHome()) return;
             if (_shopping && !BreakIn.Over && RunShopping()) return;
             if (_job != null && _robbing != null && !_shopping)
             {
                 // The crew screen, where the leader ends the job. The rest of them carry on meanwhile, the same as when you're paused.
+                Player.PhoneRings = Passersby && Passersby.Rings(Street.NumberOf(_robbing)) && _home != null;
+                Player.HasPhones = _home != null && Passersby;
                 if (_close && (_close.Done || BreakIn.Over)) HangUp();
                 else if (_close) return;
+                else if (!BreakIn.Over && Player.WantsPhone)
+                {
+                    PickUp();
+                    return;
+                }
                 else if (!BreakIn.Over && Controls == null && Cursor.lockState == CursorLockMode.Locked && Passersby && Passersby.Mates?.Length > 0 && Keys.Down(Act.Crew))
                 {
                     OpenCrewAtHome();
@@ -2137,7 +2143,7 @@ namespace WhileYouWereOut.Play
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
-            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !OnPhone)) Add("Crew", "outfits", () =>
+            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !UpClose)) Add("Crew", "outfits", () =>
             {
                 SetPaused(false);
                 if (Walker) Walker.OpenCrew();
@@ -2218,10 +2224,10 @@ namespace WhileYouWereOut.Play
                 if (!Walker.Flying) Hints.Row(w, 1, Act.Swing, "snap", Act.Light, Walker.Dark ? Walker.FlashOn ? "flash off" : "flash on" : null, Act.Photos, "roll");
                 return;
             }
-            if (Walker.Flying || Walker.Board || Walker.Paper) return; // these have the whole screen
+            if (Walker.Flying || Walker.Board || Walker.Paper || Walker.Phone) return; // these have the whole screen
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
             if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}{(Walker.Nearby.Insured ? ", just moved in, mostly insured" : "")}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
+            if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), _home.Purse.CashText + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             int inVan = _home == null ? 0 : _home.Purse.InVan + _home.CrewHaul;
             if (inVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{inVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
@@ -2396,7 +2402,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             DrawBreath(w);
-            if (OnPhone) return;
+            if (UpClose) return;
             if (_visit != null && _spottedFor > 0 && BreakIn.WasMade && !BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "They're robbing you! Grab them", 22, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (_visit != null && BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "You've got them", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
             Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));

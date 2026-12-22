@@ -56,6 +56,22 @@ public sealed class PhoneTests
     }
 
     [Test]
+    public void EverythingSaidOnACallHasWords()
+    {
+        foreach (var (id, line) in Phones.Lines) Assert.That(Phones.Words(id), Is.EqualTo(line));
+        foreach (string what in new[] { "resident_hello", "resident_who", "resident_night", "resident_not_interested", "resident_cops", "clerk_open", "clerk_buy", "911_what", "911_coming", "dropped" })
+        {
+            Assert.That(Phones.Words(what), Is.Not.Null.And.Not.Empty, what);
+            Assert.That(Phones.IsLine(what), Is.False, "a player could say " + what);
+        }
+        Assert.That(Phones.Words("nonsense"), Is.Null);
+        var purse = new Purse { Vault = 1200, Bank = 34 };
+        Assert.That(purse.CashText, Is.EqualTo("$1,234"));
+        Assert.That(purse.PayCoin(Phones.Coin), Is.True);
+        Assert.That(purse.CashText, Is.EqualTo("$1,233.75"));
+    }
+
+    [Test]
     public void EveryHouseOfOursHasAPhoneInsideOnAWall()
     {
         for (int lot = 0; lot < 80; lot++)
@@ -84,10 +100,10 @@ public sealed class PhoneTests
         var job = new BreakIn(HouseFile.Read(ServerTests.House)) { StartHour = 12, PoliceTake = 100 };
         job.HearAlarm(0, 100);
         job.OtherCalled(Phones.EmergencyTakes);
-        Assert.That(job.PoliceAt, Is.EqualTo(job.Time + 40).Within(0.01f));
+        Assert.That(job.PoliceAt, Is.EqualTo(job.Time + 60).Within(0.01f));
         Assert.That(job.HasCalled);
         job.OtherCalled(1);
-        Assert.That(job.PoliceAt, Is.EqualTo(job.Time + 40).Within(0.01f), "calling twice doesn't slow them down");
+        Assert.That(job.PoliceAt, Is.EqualTo(job.Time + 60).Within(0.01f), "calling twice doesn't slow them down");
     }
 
     [Test]

@@ -72,12 +72,7 @@ namespace WhileYouWereOut.Play
         protected override void LayOut()
         {
             if (Time.unscaledTime >= _nextLook) Look();
-            if (_street && _street.Invite is { } invite)
-            {
-                var box = InviteBox(invite);
-                AddStyled(new Rect(box.xMax - 212, box.y + 7, 96, 32), "Yes", "prove", () => Answer(true), true);
-                AddStyled(new Rect(box.xMax - 108, box.y + 7, 96, 32), "No", "no", () => Answer(false));
-            }
+            AddInvite(_street, yes => Do(() => Home.AnswerInvite(yes)));
             AddStyled(new Rect(Whole.x, 660, 130, 40), "Back", "go_out", () =>
             {
                 Sounds.PlayFlat("ui_back");
@@ -99,28 +94,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Where a card's button goes, or what it says instead.</summary>
         static Rect Under(Rect card) => new Rect(card.x + Picture + 24, card.yMax - 46, card.width - Picture - 38, 34);
 
-        static Rect InviteBox(OnlineHouse.InviteText invite)
-        {
-            float wide = Gui.Measure(CrewHud.Asks(invite), 17, true).x + 256;
-            return new Rect((Gui.Width - wide) / 2, 8, wide, 46);
-        }
-
-        void Answer(bool yes)
-        {
-            _street.DropInvite();
-            Do(() => Home.AnswerInvite(yes));
-        }
-
         protected override void Draw(float w)
         {
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.8f));
-            if (_street && _street.Invite is { } invite)
-            {
-                var box = InviteBox(invite);
-                Gui.Shadow(box);
-                Gui.Bevel(box, Gui.Palette.Panel);
-                Gui.Plain(new Rect(box.x + 20, box.y, box.width, box.height), CrewHud.Asks(invite), 17, Gui.Ink, TextAnchor.MiddleLeft, true);
-            }
+            DrawInvite(_street);
             Gui.Panel(Whole, "Crew board");
             if (_now == null) return;
             int people = _now.cards.Count(c => string.IsNullOrEmpty(c.crew)), crews = _now.cards.Length - people;

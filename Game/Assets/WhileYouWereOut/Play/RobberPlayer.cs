@@ -203,6 +203,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Wants to buy something at the counter of the shop they're in.</summary>
         public bool WantsCounter;
 
+        /// <summary>On a job, whether the phones here can be used, whether they're ringing, and whether you've just picked one up. (0.8.11)</summary>
+        public bool HasPhones, PhoneRings, WantsPhone;
+
         /// <summary>What holding R would do right now, or null.</summary>
         public string OtherPrompt { get; private set; }
 
@@ -671,6 +674,13 @@ namespace WhileYouWereOut.Play
                     OtherPrompt = (_breakIn.StateOf(EntityKind.Appliance, appliance) & Appliance.On) != 0 ? kind.TurnOff : kind.TurnOn;
                     if (other) _breakIn.TryUse(appliance);
                 }
+            }
+
+            if (HasPhones && !Home && target && target.Entity > 0 && OtherPrompt == null && _breakIn.Entities[target.Entity] is { Kind: EntityKind.Loot } phone &&
+                Catalog.IsPhone(_breakIn.House.Loot[phone.Index].Id) && _breakIn.StateOf(EntityKind.Loot, phone.Index) == LootState.Loose)
+            {
+                OtherPrompt = PhoneRings ? "Answer it" : "Use the phone";
+                if (other) WantsPhone = true;
             }
 
             _hammering = false;

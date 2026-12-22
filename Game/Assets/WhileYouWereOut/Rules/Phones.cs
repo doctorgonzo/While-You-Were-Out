@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Rules
         public const int Coin = 25;
 
         /// <summary>How much of the usual time the police take for 911. It doesn't wait for the panel to finish beeping either.</summary>
-        public const float EmergencyTakes = 0.4f;
+        public const float EmergencyTakes = 0.6f;
 
         /// <summary>For calling 911 when nobody's robbing the place: the fine, and how many minutes until they'll take another call from there.</summary>
         public const int FalseAlarm = 600, NoMoreCallsFor = 30;
@@ -44,6 +44,19 @@ namespace WhileYouWereOut.Rules
             ("call_fridge", "Is your refrigerator running?"), ("call_i_know", "I know what you did."), ("call_gas", "Gas company. Anybody home tonight?"), ("call_breathing", "(heavy breathing)"),
             ("call_who", "Who is this?"), ("call_wrong", "Wrong number."), ("call_stop", "Stop calling here."), ("call_bye", "Bye."),
         };
+
+        /// <summary>What everybody who isn't a player says on one.</summary>
+        static readonly IReadOnlyList<(string id, string line)> Others = new[]
+        {
+            ("resident_hello", "Hello?"), ("resident_who", "Who is this?"), ("resident_night", "It's the middle of the night!"),
+            ("resident_not_interested", "Not interested."), ("resident_cops", "I'm calling the cops."),
+            ("clerk_open", "Thanks for calling, we're open."), ("clerk_buy", "You gonna buy something?"),
+            ("911_what", "911, what's your emergency?"), ("911_coming", "Stay on the line. They're on their way."),
+            ("dropped", "(the phone hits the floor)"),
+        };
+
+        /// <summary>What's heard for anything that's said, whoever says it. Null if there's no such line.</summary>
+        public static string? Words(string? id) => Lines.Concat(Others).FirstOrDefault(l => l.id == id).line;
 
         public static bool IsLine(string? id) => Lines.Any(l => l.id == id);
 

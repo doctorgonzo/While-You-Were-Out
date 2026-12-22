@@ -286,7 +286,7 @@ namespace WhileYouWereOut.Play
         void Read(MoneyText money)
         {
             if (money == null) return;
-            (Purse.Vault, Purse.Bank, Purse.Debt) = (money.vault, money.bank, money.debt);
+            (Purse.Vault, Purse.Bank, Purse.Change, Purse.Debt) = (money.vault, money.bank, money.change, money.debt);
             (Purse.HasDrone, Purse.HasDisguise) = (money.drone, money.disguise);
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
@@ -417,6 +417,31 @@ namespace WhileYouWereOut.Play
             heard.crew ??= Array.Empty<MateText>();
             return heard;
         }
+
+        // Phone calls (0.8.11)
+
+        public async Task<ListingText[]> ReadPhoneBook() => JsonUtility.FromJson<BookText>(await _online.Ask(HttpMethod.Get, "/phone/book"))?.listings ?? Array.Empty<ListingText>();
+
+        /// <summary>The call's number, or 0 if nothing came of it, and "ringing", "busy", "dead", or "talking". Talking with no number's for the game to do.</summary>
+        public async Task<(int id, string state)> Dial(int to)
+        {
+            var call = JsonUtility.FromJson<CallText>(await _online.Ask(HttpMethod.Post, "/phone/call", JsonUtility.ToJson(new DialText { to = to })));
+            return (call.id, call.state);
+        }
+
+        public async Task<int> AnswerPhone(int place) => JsonUtility.FromJson<CallText>(await _online.Ask(HttpMethod.Post, "/phone/answer", JsonUtility.ToJson(new DialText { to = place }))).id;
+        public Task SayOnPhone(string what) => _online.Ask(HttpMethod.Post, "/phone/say", JsonUtility.ToJson(new SpokenText { what = what }));
+        public Task InviteByPhone() => _online.Ask(HttpMethod.Post, "/phone/invite");
+        public Task HangUpPhone() => _online.Ask(HttpMethod.Post, "/phone/hangup");
+
+        [Serializable] sealed class BookText { public ListingText[] listings; }
+        [Serializable] sealed class DialText { public int to; }
+        /// <summary>A number in the book. To is the lot it's on, or one of the special ones in Phones.</summary>
+        [Serializable] public sealed class ListingText { public int to; public string number, name; }
+        /// <summary>What's ringing near you, and the call you're on, if its id isn't 0.</summary>
+        [Serializable] public sealed class PhoneText { public int[] rings; public CallText call; }
+        [Serializable] public sealed class CallText { public int id, to; public string state, why; public bool person, calling; public SpokenText[] said; }
+        [Serializable] public sealed class SpokenText { public int n; public string what, voice; public bool mine; }
 
         // Graffiti (0.8.10)
 
@@ -821,7 +846,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
@@ -837,7 +862,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined; public SprayText[] sprays; public ChaseText[] cops; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; }
         /// <summary>A piece on a wall, as the server sends it. (0.8.10)</summary>
         [Serializable] public sealed class TagText
         {

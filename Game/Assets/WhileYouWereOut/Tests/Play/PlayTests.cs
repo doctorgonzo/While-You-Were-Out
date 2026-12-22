@@ -528,6 +528,93 @@ public sealed class PlayTests
         Object.Destroy(target);
     }
 
+    /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
+    static void SaveDrawing(string name, System.Action draw)
+    {
+        var target = new RenderTexture(1280, 720, 24);
+        DrawOver(target, draw);
+        var picture = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        RenderTexture.active = target;
+        picture.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+        RenderTexture.active = null;
+        string folder = System.Environment.GetEnvironmentVariable("WYWO_SHOTS");
+        if (!string.IsNullOrEmpty(folder)) System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name + ".png"), picture.EncodeToPNG());
+        Object.Destroy(picture);
+        Object.Destroy(target);
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator APhoneHasABookAndRingsWhereItIs()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && l.House.Loot.Any(t => Catalog.IsPhone(t.Id)), vanOutside: false);
+        var street = _game.Street;
+
+        // A ringing phone's heard from where it is.
+        var heard = PhoneBells.PhonesAt(street, street.NumberOf(_lot));
+        var phones = _lot.House.Loot.Where(t => Catalog.IsPhone(t.Id)).Select(t => _lot.View.transform.TransformPoint(t.Position.ToUnity())).ToList();
+        Assert.AreEqual(phones.Count, heard.Count);
+        for (int i = 0; i < heard.Count; i++) Assert.Less((heard[i] - phones[i]).magnitude, 0.1f, "the bell isn't where the phone is");
+
+        // The booth says what you can do there.
+        var people = Passersby.Open(street, null);
+        people.enabled = false; // there's no server
+        var booth = street.transform.InverseTransformPoint(street.Payphone.position);
+        Object.Destroy(_game.Walker.gameObject);
+        typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = booth + new Vector3(0, 0, 1.1f), Yaw = 180, Pitch = 5 } });
+        _game.Walker.Controls = hands.Read;
+        yield return Until(() => _game.Walker.Prompt != null, 3);
+        Assert.AreEqual("Use the phone", _game.Walker.Prompt);
+        var hear = typeof(Passersby).GetMethod("HearPhones", hidden);
+        hear.Invoke(people, new object[] { new OnlineHouse.PhoneText { rings = new[] { Phones.Booth } } });
+        yield return Until(() => _game.Walker.Prompt == "Answer the phone", 3);
+        Assert.AreEqual("Answer the phone", _game.Walker.Prompt);
+        hear.Invoke(people, new object[] { null });
+
+        // The book, full of every place on the street.
+        var listings = new[] { (Phones.Police, "Police"), (Phones.Bank, "The bank"), (Phones.Work, "Day work"), (Phones.TheMan, "The man"), (Phones.Booth, "Payphone, self storage") }
+            .Concat(Enumerable.Range(0, 120).Select(l => (l, Business.On(l) is { } shop ? $"{shop.Name}, {Phones.AddressOf(l)}" : Phones.AddressOf(l))))
+            .Select(l => new OnlineHouse.ListingText { to = l.Item1, name = l.Item2, number = Phones.NumberOf(l.Item1) }).ToArray();
+        var book = PhoneBook.Open(null, street, Phones.Booth);
+        typeof(PhoneBook).GetMethod("Show", hidden).Invoke(book, new object[] { listings });
+        var paint = typeof(DeskScreen).GetMethod("Paint", hidden);
+        void Painted()
+        {
+            // The window here is narrower than the picture, so it goes in the middle.
+            GUI.matrix *= Matrix4x4.Translate(new Vector3((1280 - Gui.Width) / 2, 0, 0));
+            paint.Invoke(book, null);
+        }
+        yield return null;
+        yield return null;
+        SaveDrawing("phone-book", Painted);
+        var pages = (ICollection)typeof(PhoneBook).GetField("_pages", hidden).GetValue(book);
+        Assert.Greater(pages.Count, 8);
+        typeof(PhoneBook).GetMethod("GoTo", hidden).Invoke(book, new object[] { 4 });
+        yield return null;
+        yield return null;
+        SaveDrawing("phone-book-streets", Painted);
+
+        // On a call, with somebody who's got a lot to say.
+        var stage = typeof(PhoneBook).GetField("_stage", hidden);
+        typeof(PhoneBook).GetField("_to", hidden).SetValue(book, listings[40]);
+        stage.SetValue(book, System.Enum.Parse(stage.FieldType, "Ringing"));
+        typeof(PhoneBook).GetMethod("Hear", hidden).Invoke(book, new object[] { new OnlineHouse.CallText { id = 7, state = "talking", person = true, calling = true, said = new[]
+        {
+            new OnlineHouse.SpokenText { n = 1, what = "call_yeah", voice = "b" }, new OnlineHouse.SpokenText { n = 2, what = "call_fridge", voice = "a", mine = true },
+            new OnlineHouse.SpokenText { n = 3, what = "call_who", voice = "b" }, new OnlineHouse.SpokenText { n = 4, what = "from_a_newer_server", voice = "b" },
+        } } });
+        Assert.AreEqual("Talking", stage.GetValue(book).ToString());
+        Assert.AreEqual(3, ((ICollection)typeof(PhoneBook).GetField("_said", hidden).GetValue(book)).Count);
+        yield return null;
+        yield return null;
+        SaveDrawing("phone-call", Painted);
+        Assert.IsTrue(book.Back());
+        Assert.IsTrue(book.Done, "Esc didn't hang up");
+        Object.Destroy(book.gameObject);
+        yield return null;
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator WithoutTheVanOutsideTheDoorStaysShut()
     {

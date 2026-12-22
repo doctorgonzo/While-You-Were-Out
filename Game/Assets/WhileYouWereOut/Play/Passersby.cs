@@ -243,6 +243,15 @@ namespace WhileYouWereOut.Play
             return best;
         }
 
+        /// <summary>The places near enough to hear with a phone ringing, as Phones numbers them.</summary>
+        public int[] Ringing { get; private set; } = Array.Empty<int>();
+        public bool Rings(int place) => Array.IndexOf(Ringing, place) >= 0;
+
+        /// <summary>The call you're on, or just were. Null if there isn't one.</summary>
+        public OnlineHouse.CallText Call { get; private set; }
+
+        internal void HearPhones(OnlineHouse.PhoneText phone) => (Ringing, Call) = (phone?.rings ?? Array.Empty<int>(), phone?.call is { } call && call.id != 0 ? call : null);
+
         /// <summary>You, while you're at home.</summary>
         public Homebody Resident { get; set; }
 
@@ -253,6 +262,7 @@ namespace WhileYouWereOut.Play
             passersby._street = street;
             passersby._home = home;
             street.Passersby = passersby;
+            if (home != null) PhoneBells.Open(passersby, street, home);
             return passersby;
         }
 
@@ -333,6 +343,7 @@ namespace WhileYouWereOut.Play
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
                 (Seat, Leash, Paid) = (heard.seat, heard.leash, heard.paid);
                 HearSaid(heard.said);
+                HearPhones(heard.phone);
                 if (_street.Murals) _street.Murals.Hear(heard.paint, heard.sprays);
                 if (_fined >= 0 && heard.fined > _fined)
                 {
@@ -373,6 +384,7 @@ namespace WhileYouWereOut.Play
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
             {
                 _wait = 2; // they fade out of sight until the server's back
+                if (this) HearPhones(null);
             }
             finally
             {

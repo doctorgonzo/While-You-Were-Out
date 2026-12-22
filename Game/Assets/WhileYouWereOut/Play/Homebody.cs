@@ -78,9 +78,8 @@ namespace WhileYouWereOut.Play
             return new Offered { Prompt = "Put the tape in", Use = PutIn };
         }
 
-        /// <summary>You've picked up the phone on the wall, to talk to the man or to anybody else.</summary>
-        public bool WantsCall { get; set; }
-        public bool WantsWork { get; set; }
+        /// <summary>You've picked up one of the phones, to call somebody or because it was ringing.</summary>
+        public bool WantsPhone { get; set; }
 
         /// <summary>You're reading what the alarm wrote down. Without a TV, that's all there is.</summary>
         public bool WantsLog { get; set; }
@@ -208,6 +207,9 @@ namespace WhileYouWereOut.Play
             if (!_job.Visiting && _broken.TryGetValue(target.Entity, out string key)) return OfferRepair(target.Entity, key);
             if (_job.ApplianceAt(target.Entity) is int appliance and >= 0) return OfferAppliance(appliance);
             var info = _job.Entities[target.Entity];
+            // With a burglar in the house too. That's what 911's for.
+            if (info.Kind == EntityKind.Loot && Catalog.IsPhone(_job.House.Loot[info.Index].Id) && _job.StateOf(EntityKind.Loot, info.Index) == LootState.Loose)
+                return new Offered { Prompt = _street.Passersby && _street.Passersby.Rings(_street.NumberOf(_street.Mine)) ? "Answer the phone" : "Use the phone", Use = () => WantsPhone = true };
             if (_job.Visiting || _job.HandsOff && info.Kind == EntityKind.Loot && _job.House.Loot[info.Index].IsSafe) return default;
             switch (info.Kind)
             {
@@ -219,7 +221,6 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Door when _job.Doors[info.Index].Kind == EdgeKind.FrontDoor && _job.StateOf(EntityKind.Door, info.Index) == DoorState.Shut && IsInsideOf(_job.Doors[info.Index]):
                     var door = _job.Doors[info.Index];
                     return new Offered { OtherPrompt = "Look through the peephole", Other = () => WantsLook = door };
-                case EntityKind.Loot when Catalog.IsPhone(_job.House.Loot[info.Index].Id): return new Offered { Prompt = "Call the man", Use = () => WantsCall = true, OtherPrompt = "Call the bank, or call in to work", Other = () => WantsWork = true };
                 case EntityKind.Loot when _job.House.Loot[info.Index].Id == "vcr": return OfferVcr();
                 case EntityKind.Loot when _job.House.Loot[info.Index].IsSafe:
                     var (prompt, turn) = Arranging.OfferSafe(info.Index, target.transform);

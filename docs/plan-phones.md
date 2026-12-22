@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested: the book, calls, lines, invites, the quarter, and 911. Nothing in the game uses it yet, so there's no screen, no ringing, and no sound. Cutting the line, dogs barking, and residents walking over to answer aren't built either.
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`). Still to build: seeing yourself in third person with the phone and its cord, cutting the line, and dogs barking at the bell. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -97,7 +97,7 @@
 ## How it's built
 
 - **The quarter:** loose change is kept next to your cash, in cents. With no quarter, a payphone breaks a dollar and you keep the other three. Every price stays in whole dollars.
-- **911:** the police take 40% of their usual time, and cutting the power doesn't stop them. It works without an alarm panel. It counts as real if there's a burglar in the house, or was one in the last three minutes. Otherwise it's $600, and they won't take your calls for 30 minutes.
+- **911:** the police take 60% of their usual time, and cutting the power doesn't stop them. It works without an alarm panel. It counts as real if there's a burglar in the house, or was one in the last three minutes. Otherwise it's $600, and they won't take your calls for 30 minutes.
 - **NPC houses:** whether anybody's in goes by the house, the day, and the hour, so calling back doesn't change it. It's the same person who's in there if you rob it (`Rules/Resident.cs`), so somebody picking up is a real warning. While a crewmate has them on the line, they walk to the phone and stay by it.
 - `Rules/Phones.cs` has the numbers, the lines, and the times. `Server/Phones.cs` runs the calls. `Tests/PhoneTests.cs` checks them.
 

@@ -5,7 +5,9 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
 - **Art (3D models and 2D art):** [brief 25](briefs/art-25-2026-12-22.md) is open, and it's short: an animation for petting a dog, and the ski mask.
+  Then [brief 26](briefs/art-26-2026-12-22.md): handsets, the phone book, and animations for phone calls.
 - **Sound:** [brief 22](briefs/sound-22-2026-12-22.md) is open: voice `b` redone, one new sound, and a second pass on a few animals if you want one.
+  Then [brief 23](briefs/sound-23-2026-12-22.md): phone bells, and everything that's said on a call.
 
 **Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
 furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti. Thank you, they look and sound great.
@@ -16,6 +18,7 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 26](briefs/art-26-2026-12-22.md) | 2026-12-22 | **Open** | Phone calls: handsets, the phone book, animations, and the phone box outside |
 | [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | **Open** | Petting a dog, and the ski mask |
 | No brief | 2026-12-22 | Finished | Graffiti: 25 pieces with the order they go on in, spray cans in ten colors, and seven animations |
 | No brief | 2026-12-22 | Finished | 18 animals with 45 coats, grass in four lengths, and eight pieces of pet furniture |
@@ -48,6 +51,7 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 23](briefs/sound-23-2026-12-22.md) | 2026-12-22 | **Open** | Phone calls: bells, and every line that's said on one |
 | [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | **Open** | Voice `b` redone, a bite, and a second pass on a few animals |
 | No brief | 2026-12-22 | Finished | Spray cans: shaking, spraying, running dry, and a neighbor shouting |
 | No brief | 2026-12-22 | Finished | Voice `a` redone, voice `c`, a hissed "shh", and 121 animal and grass sounds |

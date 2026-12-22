@@ -205,6 +205,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Loose change, in cents, and always less than a dollar. Payphones are all that take it.</summary>
         public int Change;
 
+        /// <summary>"$1,234", with the cents if there are any.</summary>
+        public string CashText => $"${Cash:n0}" + (Change > 0 ? $".{Change:00}" : "");
+
         public bool HasCoin(int cents) => Change >= cents || Cash > 0;
 
         /// <summary>Puts a coin in something, and breaks a dollar first if there isn't one. False, and nothing changes, if they're flat broke.</summary>

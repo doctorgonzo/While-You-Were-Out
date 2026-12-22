@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Play
         const int Rows = 14;
         const float RowHeight = 37, Wide = 1000;
 
-        static readonly Color Back = new Color(0.1f, 0.07f, 0.05f, 0.97f), Spine = new Color(0.1f, 0.1f, 0.11f), Paper = new Color(0.93f, 0.91f, 0.83f);
+        static readonly Color Behind = new Color(0.1f, 0.07f, 0.05f, 0.97f), Spine = new Color(0.1f, 0.1f, 0.11f), Paper = new Color(0.93f, 0.91f, 0.83f);
 
         List<OnlineHouse.Taped> _tapes;
         Action<List<OnlineHouse.Taped>> _changed;
@@ -88,7 +88,7 @@ namespace WhileYouWereOut.Play
 
         protected override void Draw(float w)
         {
-            Gui.Fill(new Rect(0, 0, w, 720), Back);
+            Gui.Fill(new Rect(0, 0, w, 720), Behind);
             Gui.Text(new Rect(Left, 40, 600, 40), "Your tapes", 28, Gui.Ink, bold: true);
             if (_tapes.Count == 0) Gui.Text(new Rect(0, 300, w, 40), "No tapes", 22, Gui.Ink, TextAnchor.MiddleCenter, true);
             foreach (var (tape, y) in Shown())

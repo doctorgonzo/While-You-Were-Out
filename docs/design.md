@@ -37,7 +37,8 @@
   never see it. It is there to catch cheaters and settle disputes.
 - A house can be robbed whether or not its owner is home (0.8.0). Until then, being home protected it.
   - Nothing tells the owner there's somebody in there. They find out from what they see and hear.
-  - If you come back during a break-in, you walk in on it. You can't call the police.
+  - If you come back during a break-in, you walk in on it. You can call 911 from a phone
+    in your house, and there's a fine if nobody's robbing it ([the plan for phones](plan-phones.md)).
     [Question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) has the details.
 - An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. When
   they arrive, two officers get out and search the house. Whoever they catch is busted: they lose their belt and the loot, and pay a fine.
