@@ -671,6 +671,39 @@ public sealed class PlayTests
         Shoot(player.Eyes, "line-far");
     }
 
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheClerkWalksOverAndPicksUpThePhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true && l.House.Business.Id == "grocery", vanOutside: true);
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        yield return Until(() => _game.Player, 10);
+        var (player, job) = (_game.Player, _game.BreakIn);
+        player.Controls = hands;
+        var shop = job.House.Business;
+        var till = shop.Shift.Path[0].ToUnity();
+        // In front of the counter, like anybody waiting to pay.
+        var spot = till + Quaternion.Euler(0, shop.Faces, 0) * Vector3.forward * 2.2f;
+        player.Motor.Teleport(spot);
+        player.Face(shop.Faces + 180, 5);
+        yield return Until(() => Vector3.Distance(job.Other.Position.ToUnity(), till) > 2.5f, 50);
+        Assert.Greater(Vector3.Distance(job.Other.Position.ToUnity(), till), 2.5f, "they never left the register");
+        job.HearClerkPhone(true);
+        yield return new WaitForSeconds(0.8f);
+        Assert.IsFalse(job.ClerkIsOnPhone, "they're not there yet");
+        Shoot(player.Eyes, "clerk-walking");
+        yield return Until(() => job.ClerkIsOnPhone, 12);
+        Assert.IsTrue(job.ClerkIsOnPhone, "nobody picked up");
+        yield return new WaitForSeconds(1.5f);
+        Assert.IsTrue(_game.View.OtherOnPhone, "it isn't at their ear");
+        Assert.Less(Vector3.Distance(job.Other.Position.ToUnity(), till), 0.05f, "they wandered off");
+        Shoot(player.Eyes, "clerk-phone");
+        job.HearClerkPhone(false);
+        yield return Until(() => Vector3.Distance(job.Other.Position.ToUnity(), till) > 1, 40);
+        Assert.IsTrue(!_game.View.OtherOnPhone && Vector3.Distance(job.Other.Position.ToUnity(), till) > 1, "they never went back to work");
+    }
+
     /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
     static void SaveDrawing(string name, System.Action draw)
     {

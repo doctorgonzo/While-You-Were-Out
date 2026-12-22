@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Shift
     {
-        const float Walk = 1.4f;
+        internal const float Walk = 1.4f;
 
         /// <summary>Where they go, as one path. It starts at the register, which is also where the phone is.</summary>
         public readonly Vector3[] Path;
@@ -46,6 +46,74 @@ namespace WhileYouWereOut.Rules
             float along = leg.from == leg.to ? 0 : Math.Clamp((time - leg.start) / leg.length, 0, 1);
             return (Vector3.Lerp(Path[leg.from], Path[leg.to], along), leg.yaw, Math.Min(leg.from, leg.to));
         }
+
+        /// <summary>How far along the path they are from the register at this time, in meters.</summary>
+        public float Along(float time)
+        {
+            var (at, _, behind) = At(time);
+            float far = (at - Path[behind]).Length();
+            for (int i = 0; i < behind; i++) far += (Path[i + 1] - Path[i]).Length();
+            return far;
+        }
+
+        /// <summary>The place that far along it, and which way it goes from there, away from the register.</summary>
+        public (Vector3 at, float yaw) Place(float along)
+        {
+            for (int i = 0; i + 1 < Path.Length; i++)
+            {
+                var way = Path[i + 1] - Path[i];
+                if (along <= way.Length() || i + 2 == Path.Length) return (Path[i] + way * Math.Clamp(along / way.Length(), 0, 1), HouseLayout.YawOf(way));
+                along -= way.Length();
+            }
+            return (Path[0], 0);
+        }
+
+        /// <summary>Seconds from when the phone starts to ring until they've picked it up, if it starts at this time.</summary>
+        public float Answers(float time) => Phones.Notices + Along(time) / Walk;
+    }
+
+    /// <summary>
+    /// A clerk seen from the street, who leaves off work to answer the phone and goes back to it after. They keep to the path, so they
+    /// never walk through a shelf. (0.8.11)
+    /// </summary>
+    public sealed class ClerkOnCall
+    {
+        bool _away;
+        float _along, _notice;
+
+        /// <summary>They've got it to their ear.</summary>
+        public bool Talking { get; private set; }
+
+        /// <summary>Where they are now, or null if it's shut. The phone's ringing in there or they're on it, for as long as it's wanted.</summary>
+        public EntityState? Run(Business shop, float hour, bool ringing, bool onIt, float dt)
+        {
+            Talking = false;
+            if (BreakIn.ClerkAt(shop, hour) is not { } usual)
+            {
+                _away = false;
+                return null;
+            }
+            bool wanted = ringing || onIt;
+            if (!_away && !wanted) return usual;
+            float work = shop.Shift.Along(BreakIn.ShiftTime(hour));
+            if (!_away) (_away, _along, _notice) = (true, onIt ? 0 : work, Phones.Notices); // already on it when we got here
+            if (wanted && (_notice -= dt) > 0) return new EntityState { Position = shop.Shift.Place(_along).at, Yaw = usual.Yaw };
+            float to = wanted ? 0 : work, step = Shift.Walk * (wanted ? 1 : 1.3f) * dt, off = to - _along;
+            if (Math.Abs(off) <= step)
+            {
+                _along = to;
+                if (wanted)
+                {
+                    Talking = onIt;
+                    return new EntityState { Position = shop.Shift.Path[0], Yaw = shop.Faces };
+                }
+                _away = false;
+                return usual;
+            }
+            _along += Math.Sign(off) * step;
+            var (at, yaw) = shop.Shift.Place(_along);
+            return new EntityState { Position = at, Yaw = off > 0 ? yaw : yaw + 180 };
+        }
     }
 
     /// <summary>
@@ -70,6 +138,34 @@ namespace WhileYouWereOut.Rules
         float _shiftAt, _dialed, _suspicion, _looksUntil, _looksToward;
         int _behind;
         bool _leftPost;
+
+        /// <summary>The clerk's phone is ringing, or they're on it, and it's down to the server whether it is.</summary>
+        public bool ClerkIsWanted => HasClerk && Time < _ringsTill;
+
+        /// <summary>They've got it to their ear.</summary>
+        public bool ClerkIsOnPhone => ClerkIsWanted && _pickedUp && !ClerkKnows && !IsOtherDown;
+
+        /// <summary>
+        /// The shop's phone is ringing, or somebody's on it. True once the clerk's at it, false while they're on their way, and null if
+        /// they've got something else on their mind. Asked again every so often for as long as it goes on.
+        /// </summary>
+        public bool? ClerkPhone()
+        {
+            if (!HasClerk || ClerkKnows || IsOtherDown || Over) return null;
+            _ringsTill = Time + 2;
+            return _pickedUp;
+        }
+
+        /// <summary>For the burglar's game, which only knows what it's told.</summary>
+        public void HearClerkPhone(bool wanted) => _ringsTill = wanted ? float.MaxValue : -1;
+
+        /// <summary>They were on the phone already when somebody walked in.</summary>
+        public void ClerkWasOnPhone()
+        {
+            if (!HasClerk) return;
+            (_behind, _leftPost, _pickedUp, _ringsTill) = (0, true, true, Time + 5);
+            States[OtherId] = new EntityState { Position = House.Business.Shift.Path[0], Yaw = House.Business.Faces };
+        }
 
         public static float ShiftTime(float hour) => hour / 24 * TownClock.DaySeconds;
 
@@ -157,14 +253,16 @@ namespace WhileYouWereOut.Rules
             }
 
             float yaw = clerk.Yaw;
-            if (_leftPost && HasLight && !ClerkKnows && clerk.Position == shop.Shift.Path[0]) (_leftPost, _shiftAt) = (false, 0); // back to work, and a shift starts at the register
-            if (ClerkKnows || !HasLight || _leftPost)
+            bool phone = ClerkIsWanted && !ClerkKnows;
+            _pickedUp &= phone;
+            if (_leftPost && !phone && HasLight && !ClerkKnows && clerk.Position == shop.Shift.Path[0]) (_leftPost, _shiftAt) = (false, 0); // back to work, and a shift starts at the register
+            if (ClerkKnows || !HasLight || _leftPost || phone)
             {
                 // Back to the register. In the dark they get a flashlight out, and on the phone they keep an eye on whoever it is.
                 _leftPost = true;
                 var post = shop.Shift.Path[_behind];
                 var way = post - clerk.Position;
-                float step = ClerkRuns * dt;
+                float step = (ClerkKnows || !HasLight ? ClerkRuns : Shift.Walk) * dt; // nobody runs to a phone
                 if (way.Length() > step)
                 {
                     clerk.Position += Vector3.Normalize(way) * step;
@@ -175,6 +273,12 @@ namespace WhileYouWereOut.Rules
                 {
                     clerk.Position = post;
                     if (_behind > 0) _behind--;
+                    else if (phone)
+                    {
+                        // They look straight ahead while they're on it, unless they hear something.
+                        _pickedUp = true;
+                        yaw = Time < _looksUntil ? _looksToward : shop.Faces;
+                    }
                     else if (!ClerkKnows) yaw = shop.Faces + 75 * MathF.Sin(Time * 0.9f);
                     else
                     {

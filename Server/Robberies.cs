@@ -268,7 +268,7 @@ public sealed partial class Robberies : BackgroundService
     }
 
     /// <summary>
-    /// The phone's ringing in a house that's being robbed, or somebody's on it. True once whoever lives there has picked up, false while
+    /// The phone's ringing in a place that's being robbed, or somebody's on it. True once whoever lives or works there has picked up, false while
     /// they're on their way, and null if nobody's going to. The dog barks at it for as long as it rings.
     /// </summary>
     public bool? ResidentPhone(int lot, bool ringing)
@@ -277,9 +277,12 @@ public sealed partial class Robberies : BackgroundService
         lock (job.Gate)
         {
             if (ringing) job.Referee.Job.PhoneRings();
-            return job.Referee.Job.ResidentPhone();
+            return job.Referee.Job.HasClerk ? job.Referee.Job.ClerkPhone() : job.Referee.Job.ResidentPhone();
         }
     }
+
+    /// <summary>Whether the clerk there is on a call, for when somebody walks in on it.</summary>
+    public Func<int, bool> IsClerkOnPhone = _ => false;
 
     readonly ConcurrentDictionary<int, DateTime> _lastRobbed = new();
 
@@ -579,6 +582,7 @@ public sealed partial class Robberies : BackgroundService
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
         job.Referee.Job.StartedAt = job.Started;
+        if (IsClerkOnPhone(lot)) job.Referee.Job.ClerkWasOnPhone();
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.

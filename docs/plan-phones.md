@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Dogs bark at the bell, and a burglar can cut the line, with a stand-in box. Still to build: clerks walking over to answer. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Dogs bark at the bell, and a burglar can cut the line, with a stand-in box. Clerks walk over to answer. Still to do: the cord's picture, once the art comes. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -46,7 +46,10 @@
 - It rings out loud for whoever's really there, for about 20 seconds. Then it rings out. An empty house and an ignored call sound the same.
 - Anybody in the house can answer, a burglar included. Anybody at all can answer a payphone.
 - Nobody's told who's calling.
-- Residents who are home and clerks in an open shop sometimes walk over and answer. Dogs bark at it.
+- Residents who are home and clerks in an open shop walk over and answer. Dogs bark at it.
+  - A clerk looks up after a second and a half and walks back to the register, where the phone is. The server picks up when they get there, so it takes as long as the walk.
+  - They stay there for the whole call, looking straight ahead unless they hear something, and they can still see you. If they catch on, they drop it and call the police.
+  - It's the same clerk for somebody shopping, robbing the place, or looking in from the street (`ClerkOnCall` and `ClerkPhone` in `Rules/Clerk.cs`).
   A dog stays where it is and barks at every ring. That wakes it for a minute, and it can't hear burglars over it, but it can still see them. Petting it quiets it for a few seconds.
   One that already knows about somebody doesn't care about the phone. A sleeping resident doesn't mind the barking, but the phone still wakes them.
   Anybody near enough to hear the phone hears the dog too, even one they can't see. They're never told where in the house it is.

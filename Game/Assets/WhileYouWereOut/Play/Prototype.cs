@@ -1360,6 +1360,7 @@ namespace WhileYouWereOut.Play
             BreakIn.StartHour ??= Hour;
             BreakIn.StartedAt = TownTime;
             BreakIn.StartShift();
+            if (Passersby && Passersby.IsClerkOnPhone(Street.NumberOf(lot))) BreakIn.ClerkWasOnPhone();
             if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed });
             View = lot.View;
             if (!_shopping)
@@ -1829,6 +1830,8 @@ namespace WhileYouWereOut.Play
             MindTheCall();
             if (BreakIn.Proving && Passersby && Passersby.Rings(Street.NumberOf(_robbing ?? Street.Mine))) BreakIn.PhoneRings(); // on a job, the server says what the dog does
             if (_atHome && !BreakIn.Over && RunHome()) return;
+            // There's no job on the server for shopping, so nobody else says it.
+            if (_shopping && Passersby) BreakIn.HearClerkPhone(Passersby.Rings(Street.NumberOf(_robbing)) || Passersby.IsClerkOnPhone(Street.NumberOf(_robbing)));
             if (_shopping && !BreakIn.Over && RunShopping()) return;
             if (_job != null && _robbing != null && !_shopping)
             {
@@ -2062,6 +2065,7 @@ namespace WhileYouWereOut.Play
             HearOther(now, seen);
             _shoving -= Time.deltaTime;
             string doing = _shoving > 0 ? "shove" : !BreakIn.Grabbed ? null : BreakIn.Visiting ? "held" : "grab_hold";
+            View.OtherOnPhone = BreakIn.ClerkIsOnPhone;
             View.ShowOther(BreakIn.OtherId, seen || dead ? _seenOther : new EntityState { State = (int)RobberFlags.Absent }, Time.deltaTime, doing);
             if (BreakIn.Spotted && !_wasSpotted || BreakIn.WasMade && !_wasMade) _spottedFor = 3;
             _wasMade = BreakIn.WasMade;

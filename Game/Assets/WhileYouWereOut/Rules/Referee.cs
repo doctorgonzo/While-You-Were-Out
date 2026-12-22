@@ -116,6 +116,7 @@ namespace WhileYouWereOut.Rules
         public string PilesNow() => (_toldPiles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account)) == "" ? "" : "piles " + _toldPiles + "\n";
 
         string _toldPiles = "";
+        bool _toldClerk;
         float _byLineAt = -1; // since when they've been at the phone box with something to cut it with
 
         bool Shows(EntityKind kind, int index) => kind != EntityKind.Robber && kind != EntityKind.Other && kind != EntityKind.Dog && !IsSecret(kind, index);
@@ -262,6 +263,8 @@ namespace WhileYouWereOut.Rules
                 _told = alarm;
                 reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}{(quiet && alarm.Item2 != null ? " quiet" : "")}\n"));
             }
+            // The clerk's phone. Their game walks the clerk over to it by itself. (0.8.11)
+            if (Job.ClerkIsWanted != _toldClerk) reply.Append((_toldClerk = Job.ClerkIsWanted) ? "clerk 1\n" : "clerk 0\n");
             if (Job.Robbers.Count > 1)
             {
                 // What this burglar did, their game knows. Just where everybody else is now.

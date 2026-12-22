@@ -119,6 +119,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>And who's on the phone.</summary>
         public HashSet<int> OnPhones;
+
+        /// <summary>Whether whoever lives or works here has the phone to their ear. (0.8.11)</summary>
+        public bool OtherOnPhone { get; set; }
         float _otherTime = TapeDeck.Interval;
 
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
@@ -2789,7 +2792,8 @@ namespace WhileYouWereOut.Play
         {
             _otherTime = time;
             if (_other) _other.Doing = doing;
-            if (_other && _other.Skin != null && _other.Skin.Contains("_clerk")) _other.InLeftHand = doing == null ? "price_gun" : null; // pricing the shelves, until something happens
+            if (_other) PutOnPhone(_other, OtherOnPhone);
+            if (_other && _other.Skin != null && _other.Skin.Contains("_clerk")) _other.InLeftHand = doing == null && !OtherOnPhone ? "price_gun" : null; // pricing the shelves, until something happens
             Show(id, state);
             _otherTime = TapeDeck.Interval;
         }

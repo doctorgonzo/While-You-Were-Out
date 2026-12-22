@@ -45,6 +45,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How long since it started ringing there, if there's a dog barking at it, or null.</summary>
         public float? DogHears(int place) => _next.TryGetValue(place, out float next) && _people.DogAt(place) != null ? Phones.RingEvery - (next - Time.unscaledTime) : (float?)null;
 
+        public bool Rings(int place) => _people.Rings(place);
+        public bool IsClerkOnPhone(int place) => _people.IsClerkOnPhone(place);
+
         /// <summary>A dog you can't see is only a noise from somewhere in the house.</summary>
         void BarkInside(int place)
         {
