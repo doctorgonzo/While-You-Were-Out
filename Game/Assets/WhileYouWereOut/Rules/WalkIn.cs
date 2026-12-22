@@ -69,7 +69,7 @@ namespace WhileYouWereOut.Rules
 
         // Crews: helping somebody up off the floor
 
-        public const float HelpTakes = 3, HelpReach = 1.6f;
+        public const float HelpTakes = 1, HelpReach = 1.6f;
 
         /// <summary>Whether they could be helping this one up: a crewmate, down on the floor, and right there.</summary>
         public bool CanHelp(int robber)

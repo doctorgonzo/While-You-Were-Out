@@ -1088,7 +1088,7 @@ public sealed class RulesTests
         var spot = new Vector3(7, 0, 7);
         job.MoveRobber(spot, 0, 0, 0, 0.05f);
         job.Me.Crew = 7;
-        job.HearDown(30);
+        job.HearDown(job.DownSeconds); // as long as a paint can does it
         Assert.That(job.IsDown);
         int mate = job.Join(spot + new Vector3(1, 0, 0), 0), rival = job.Join(spot + new Vector3(0, 0, 1), 0);
         job.Robbers[mate].Crew = 7;
@@ -1104,7 +1104,7 @@ public sealed class RulesTests
         Assert.That(job.TryHelpUp(0));
 
         job.Acting = 0;
-        Assert.That(job.IsDown, Is.False, "up long before the 30 seconds were up");
+        Assert.That(job.IsDown, Is.False, "up sooner than they'd have got up alone");
         Assert.That(job.CanHelp(mate), Is.False, "nobody to help now");
     }
 
