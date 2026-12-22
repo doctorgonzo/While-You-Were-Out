@@ -152,6 +152,15 @@ and only colors from `palette.png`. The importer sets them to point filtering wi
 
 After adding either, run *While You Were Out > Set Up Prototype*.
 
+## Graffiti
+
+- **The piece:** `Game/Assets/Models/graffiti/graffiti_<number>_<name>.png`, see-through around the paint, 2048 pixels at most. Never in a folder
+  called `art`, or it turns into a painting.
+- **The order it goes on in:** `graffiti/reveal/<the same name>_reveal.png`, in grays. The darkest goes on first.
+- **In the game:** each one needs a line in `Rules/Graffiti.cs` with its name, its size in units, and which of the ten cans it takes. New ones go
+  at the end, since saved pieces are kept by their place in the list.
+- **The can:** held like the saw, with its nozzle facing -X.
+
 ## Order to work in
 
 **1. Test set.** Floor tile, wall, corner post, doorway with door. Stop there and put them together

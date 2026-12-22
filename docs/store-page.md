@@ -51,6 +51,7 @@ While you're out, they'll be at yours. When you get home, there'll be a tape.
 - Real players live on Larceny Lane, and what you take from them is gone
 - Come home early and you might catch somebody holding your TV
 - Put a name on whoever keeps robbing you, and pin them to the cork board
+- Spray a snake on somebody's house, and see it on the news
 - Watch out for the man from the gas company, unless that's you
 - Buy a shop. People will rob that too
 - You can pet the dogs. Leave the snakes alone
@@ -82,7 +83,9 @@ The game's own page stays free, so nobody pays to play. Both pages are drafts un
 
 ## Before it goes public
 
+The line about spraying a snake is for the version after 0.8.9. Leave it out until that's up.
+
 1. **The $1.99 has to work first.** The server side is built (0.7.15); the Premium button needs that release, and it has to be tried once
    with a real purchase. A draft has a secret link that can be shared.
 2. **Done: one street won't hold everybody.** Since 0.7.16 the road carries on to new squares, and a game only builds the houses near it.
-3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10. None of them show crews, paint, weather, grass, or the new build screen, so the whole set needs taking again.
+3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10. None of them show crews, paint, graffiti, weather, grass, or the new build screen, so the whole set needs taking again.

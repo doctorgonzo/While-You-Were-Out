@@ -8,7 +8,7 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 - **Sound:** [brief 22](briefs/sound-22-2026-12-22.md) is open: voice `b` redone, one new sound, and a second pass on a few animals if you want one.
 
 **Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
-furniture, voice `c`, and the 121 animal and grass sounds. Thank you, they look and sound great.
+furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti. Thank you, they look and sound great.
 
 **For next time:** the `police_anims.fbx` in the last few zips isn't the same as the project's, so the project's was kept.
 

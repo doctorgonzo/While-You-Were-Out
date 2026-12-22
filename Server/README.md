@@ -200,8 +200,8 @@ ends it when the server ends, however that happens.
 For each account: how they sign in, a display name, and when the account was made. That's an account number from Discord or Google, or a
 fingerprint of the game's key. No email addresses or passwords. For each account, it also keeps its lot, the house as it is now, and the
 last version that was proved, which is the one neighbors see. Each break-in is kept too: who did it, the complete recording, and the tapes
-cut from it, which are all the owner gets to see. If they bought premium on itch.io, it keeps their itch account number, so one purchase unlocks one account. It keeps the outfits each player has picked, and what the burglar wore each time. Last, it keeps everyone's money, storage, tools and whether they own a drone, and which
-things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `data/game.db`, which git
+cut from it, which are all the owner gets to see. If they bought premium on itch.io, it keeps their itch account number, so one purchase unlocks one account. It keeps the outfits each player has picked, and what the burglar wore each time. Last, it keeps everyone's money, storage, tools and whether they own a drone, every piece of graffiti and who
+sprayed it, and which things they've photographed at each house. The photos themselves stay on the player's own PC. The database is `data/game.db`, which git
 ignores.
 
 ## Who runs it

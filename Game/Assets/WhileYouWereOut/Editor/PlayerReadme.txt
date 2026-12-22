@@ -16,7 +16,7 @@ GETTING STARTED
     Park your van outside a house, walk up to a door, and open it. You need the van there.
     Carry what you want to the van, and get out before the police find you.
     Drive to your storage unit, and sell it all over the phone.
-    Go home, and watch the tape of whoever robbed you.
+    Go home, and watch the tape of whoever robbed you. The paper on your doorstep has the rest.
   If you die on a job, you drop what you're carrying, tools included, and pay to get your van
   back. Your house is always kept.
 
@@ -33,6 +33,13 @@ PLAYING WITH FRIENDS
   Up to four of you can be a crew. Walk up to somebody and press R, give them your code from the
   crew screen (O), or use the board at the storage lot. You ride in the leader's van, rob the same
   house, and split the money evenly once it's unloaded and sold. Crewmates can't rob each other.
+
+SPRAY PAINT
+  The hardware store sells it, and one can does one piece. Put it on your belt, and switch tools to
+  get it out. Point it at a wall, press R to pick a piece, and hold the mouse until it's done.
+  Every piece on somebody's place cuts what they're paid for their nice things, and it stays until
+  they scrub it off. To get one off yours, walk up to it and hold E. Patrols will chase you if they
+  see you at it, and the front door camera is watching, so wear a ski mask.
 
 ANIMALS
   You can pet any dog that isn't a police dog, if it's calm. Cats, birds, and snakes come with
@@ -89,6 +96,7 @@ IF THE GAME BREAKS
 
 WHAT THE SERVER KNOWS ABOUT YOU
   An account number from Discord or Google, and a display name. No email address and no password.
-  Your house, your money, your outfits and voice, your crew, and the tapes of any break-ins.
+  Your house, your money, your outfits and voice, your crew, your graffiti, and the tapes of any
+  break-ins.
   On a server you signed in to with the game's own key: a fingerprint of that key, and the name
   you typed.

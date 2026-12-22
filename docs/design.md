@@ -61,6 +61,11 @@
   look around. A crewmate can walk in on a job that's already going.
 - It's one shared world (0.8.0). Every building is one real place, and stays how the last person left it. [The plan](plan-shared-world.md)
 - Up to four people can be a crew. They share a van and a house, and split the money evenly. [The rules](plan-crews.md)
+- Graffiti: any wall outside, whoever's it is, and inside on a job. One can does one piece.
+  - It stays on a player's place until they scrub it off by hand, for free. On places nobody lives, it lasts a day.
+  - It cuts what the owner's paid for nice things, and cuts more the richer they are.
+  - A patrol that sees somebody spraying gives chase, and there's a fine. [The numbers](#10-what-does-graffiti-cost)
+  - The news shows the piece and names the street. It never says whose house, or who did it.
 - Nothing ever hurts an animal. Dogs, pets, and wildlife can be put to sleep, distracted, petted, or run from.
 - Wild snakes warn people and then knock them down. Pet snakes never do.
 - Pets are company, and don't change how a break-in goes.
@@ -228,3 +233,20 @@ the one in storage is the stolen one. That's also the first one they sell.
 | Cork board, tape shelf | $20, $40 |
 | How long a name can be | 24 letters |
 | Tapes on the shelf | The newest 60 |
+
+### 10. What does graffiti cost?
+
+Built. Where it goes, how long it stays, and what it does to the owner are decided. The numbers are guesses:
+
+| What | Now |
+| --- | --- |
+| A can, at the hardware store | $15 |
+| Spraying one | 5 to 15 seconds, by size |
+| Going over somebody's | 1.6 times as long |
+| Most on one place, inside and out | 5 |
+| Scrubbing one off | 4 seconds |
+| Off the owner's nice-things pay, for each piece | 5%, 8%, 12%, or 16%, by how rich they are, and never more than 80% in all |
+| Getting caught by a patrol | $150 |
+
+Pieces on a shop somebody owns cost them too. Pieces inside, or by the owner, don't. A front door camera that sees who did it marks the
+house, but there's no tape. Ski masks work the same as ever.

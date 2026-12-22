@@ -8,7 +8,7 @@ Each one, where it goes. Grouped by how much work it is.
 
 - **phone_rotary_almond / avocado / brown / gold / orange**: color choices for the rotary phone in the build menu.
 - **mop_bucket, wet_floor_sign, shopping_basket**: shop props. A wet floor sign can sit on a slippery spot.
-- **garden_hose, satellite_dish, newspaper**: yard and roof dressing for houses.
+- **garden_hose, satellite_dish, newspaper**: yard and roof dressing for houses. Since then, a newspaper also turns up on your own doorstep, and you can read it.
 - **storm_drain, curb_driveway, guard_rail**: street dressing, put in by the street builder, not bought.
 - **drive_thru_speaker + wall_drive_thru**: a drive-thru window and speaker for the fast food shop kinds.
 - **store_shutter**: a roll-down shutter on shop fronts, down while the shop is closed.
