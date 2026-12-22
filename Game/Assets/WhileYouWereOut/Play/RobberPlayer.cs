@@ -515,6 +515,11 @@ namespace WhileYouWereOut.Play
                     hold = 0.6f;
                     use = () => _breakIn.TryDriveOff();
                 }
+                if (_breakIn.CanEmptyPockets)
+                {
+                    OtherPrompt = "Empty your pockets";
+                    if (other && _breakIn.TryEmptyPockets()) Sounds.Play("thud", transform.position);
+                }
             }
             else if (target && target.Entity == Usable.Tools && _breakIn.PileOf(target.Pile) is ToolPile pile && _breakIn.CanReachPile(pile))
             {

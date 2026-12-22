@@ -114,6 +114,8 @@ Use a small house first, then the biggest one on the street.
 | 7.10 | One gets arrested, then tries to go back in | "You got arrested. You're out of this one." The rest carry on | |
 | 7.11 | The leader presses [O] inside the house and ends the job | Everyone's out by the van. What's in the van counts, and what's in hands goes back | |
 | 7.12 | The leader tries to end it with the police there | "Not while the police are there." | |
+| 7.13 | Somebody loads the van, then gets arrested with more on them | What's in the van stays the crew's. What was on them goes back | |
+| 7.14 | Somebody with a jewelry box in their pocket presses [R] at the van, then the leader ends the job | It's in the van, and it counts | |
 
 ## 8. The owner's side
 

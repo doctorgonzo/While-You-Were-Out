@@ -705,8 +705,8 @@ namespace WhileYouWereOut.Rules
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe) return House.Loot[loot].Inside is LootDef box && IsStolen(House.Loot.IndexOf(box)); // wherever the safe went, it went too
             // Dying or getting busted loses the lot. The van gets searched, and what's in it goes back to the owner.
-            // Unless it's the crew's van, which is still there after one of them dies. (Crews)
-            if (Outcome == Outcome.Died && Me.VanKept) return state == LootState.InVan && Me.Took.Contains(loot);
+            // Unless it's the crew's van, which is still there after one of them dies or gets arrested. (Crews)
+            if (Outcome is Outcome.Died or Outcome.Busted && Me.VanKept) return state == LootState.InVan && Me.Took.Contains(loot);
             return Outcome != Outcome.Died && Outcome != Outcome.Busted && (state == LootState.InVan || state == LootState.Held || state == LootState.Pocketed) && Me.Took.Contains(loot);
         }
 
@@ -1282,6 +1282,19 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        IEnumerable<int> InPockets => Me.Took.Where(l => StateOf(EntityKind.Loot, l) == LootState.Pocketed);
+
+        public bool CanEmptyPockets => !Over && !Proving && !IsStuck && NearVan && InPockets.Any();
+
+        /// <summary>Everything small they've taken goes in the van, where it's safe from the dog, the owner and the police. In a crew, that makes it everybody's. (Crews)</summary>
+        public bool TryEmptyPockets()
+        {
+            if (!CanEmptyPockets) return false;
+            foreach (int loot in InPockets.ToList()) Set(EntityKind.Loot, loot, LootState.InVan);
+            Did?.Invoke("pockets");
+            return true;
+        }
+
         public bool TryDriveOff()
         {
             if (Over || !NearVan) return false;
@@ -1349,12 +1362,12 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>
         /// They're out of it without getting away, so nothing's in their hands any more. Dead, what they carried is on the floor. Otherwise
-        /// it's back where it was, and so is whatever they'd put in their van either way.
+        /// it's back where it was, and so is whatever they'd put in their van either way, unless it's the crew's.
         /// </summary>
         public void LetGo(bool dropped)
         {
             if (dropped) DropCarried();
-            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) is LootState.Held or LootState.Pocketed or LootState.InVan).ToList())
+            foreach (int loot in Me.Took.Where(l => StateOf(EntityKind.Loot, l) is var s && (s is LootState.Held or LootState.Pocketed || s == LootState.InVan && !Me.VanKept)).ToList())
             {
                 Held = loot;
                 PutBackOwn();

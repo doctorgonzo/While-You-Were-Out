@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Loot that's been in their hands, pockets or van. Only theirs counts as stolen by them.</summary>
         public readonly HashSet<int> Took = new HashSet<int>();
 
-        /// <summary>They died, but the van's their crew's, so what they'd put in it still counts. (Crews)</summary>
+        /// <summary>They died or got arrested, but the van's their crew's, so what they'd put in it still counts. (Crews)</summary>
         public bool VanKept;
 
         // How much the dog and the police want them, out of everybody in there, and how fast they were going last. (Step 3.3)

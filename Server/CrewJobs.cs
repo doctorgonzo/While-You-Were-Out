@@ -83,7 +83,7 @@ public sealed partial class Robberies
             crew.Died[job.Robber] = DateTime.UtcNow;
             job.Reply += $"van {CrewJob.BackAfter}\n";
         }
-        if (result.Outcome == Outcome.Busted) crew.Arrested[job.Robber] = true;
+        if (result.Outcome == Outcome.Busted) crew.Arrested[job.Robber] = result.Me.VanKept = true; // what they'd loaded is the crew's
         if (_jobs.Values.Any(j => j != job && !j.Ended && j.Crew == crew)) return back;
         // None of them are in there now. If the last one got away, that's the job done. If not, it waits for whoever can go back.
         bool somebody = back || crew.Died.Keys.Any(m => !crew.Arrested.ContainsKey(m)) || CrewOf(job.Robber).Any(m => !crew.Arrested.ContainsKey(m));

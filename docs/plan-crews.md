@@ -92,8 +92,8 @@
 - **When the leader ends it** (decided): what's in the van stays the crew's, and still only pays out once it's unloaded at storage. Anything in people's hands or pockets goes back in the house. The leader can't end it while the police are at the house, but can while they're on the way.
 - **Driving off is still a call-off** (unchanged): past 60 m for 20 seconds, nobody gets anything.
 - **How it's built** (`Server/CrewJobs.cs`): each crew has its own record on a break-in, so rival crews don't mix. What a dead crewmate had already loaded stays in the van. If they're all dead, the house waits 5 minutes for one of them to walk back in, unless the owner comes home first. The last one inside getting away finishes the job, even if somebody's still waiting at the van. Anybody who isn't in the crew and died in there stays locked out, even going in after somebody.
-- **Open:** what somebody who's arrested had already loaded in the van. For now it goes back to the owner, as before.
-- **Open:** pocketed things can't be put in the van, so they always go back when the leader ends the job, even if you're standing right by it.
+- **What somebody who's arrested had already loaded** (decided): the crew keeps it, same as when somebody dies. What's in their hands and pockets goes back.
+- **Pocketed things** (decided): [R] at the van empties your pockets into it, crewed or not. In a crew, that counts as the crew's, the same as anything else in there.
 
 ## Talking
 

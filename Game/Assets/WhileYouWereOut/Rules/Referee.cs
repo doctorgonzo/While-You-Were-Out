@@ -338,6 +338,7 @@ namespace WhileYouWereOut.Rules
                     return Job.PileOf(index) is ToolPile pile && !_solids.Hides(Job.States[Job.Me.Id].Position + Vector3.UnitY * BreakIn.EyeHeight, pile.Position + Vector3.UnitY * 0.15f, true, true) && Job.TryTakeTools(index);
                 case "shove": return Job.TryShove();
                 case "load": return Job.TryLoadVan();
+                case "pockets": return Job.TryEmptyPockets();
                 case "drive": return Job.TryDriveOff();
                 case "walk": return Job.TryWalkOff(); // off their property on foot (Step 4)
                 default: return false;

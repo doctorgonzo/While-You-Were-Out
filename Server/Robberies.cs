@@ -742,7 +742,7 @@ public sealed partial class Robberies : BackgroundService
         if (stolen.Count > 0 && job.Owner is { } insuredBy)
             (stolen, insured) = _houses.Insure(insuredBy, job.Shop == null ? Houses.Which.House : job.Shop.Opened ? Houses.Which.Opened : Houses.Which.Bought, stolen, job.Whose.Keys);
         if (insured.Count > 0) Terminal.Say("HEIST", $"lot {job.Lot}  ${insured.Sum(l => l.Value)} of that was a new player's, so it's insured and goes back");
-        Terminal.Say("HEIST", result.Outcome == Outcome.Busted ? $"lot {job.Lot} ◄ {job.RobberName} GOT BUSTED. Everything goes back ({took})"
+        Terminal.Say("HEIST", result.Outcome == Outcome.Busted ? $"lot {job.Lot} ◄ {job.RobberName} GOT BUSTED. {(stolen.Count > 0 ? $"The crew keeps the {stolen.Count} they'd loaded, and the rest" : "Everything")} goes back ({took})"
             : result.Outcome != Outcome.Escaped ? $"lot {job.Lot} ◄ {job.RobberName} DIED: {result.CauseOfDeath}. {(back ? $"What they had is on the floor, {stolen.Count} of theirs are in the crew van, and they can go back in" : "Everything goes back")} ({took})"
             : stolen.Count == 0 ? $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with nothing ({took})"
             : $"lot {job.Lot} ◄ {job.RobberName} GOT AWAY with ${stolen.Sum(l => l.Value)}: {Terminal.Short(string.Join(", ", stolen.Select(l => l.Name)), 80)} ({took})", Shade.Loud);
@@ -875,6 +875,7 @@ public sealed partial class Robberies : BackgroundService
         {
             _money.Bust(job.Robber, job.RobberName, result.Tools);
             Records?.WasBusted(job.Robber);
+            if (job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id); // they'd loaded it before that
             MightTalk(job);
         }
         else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured, job.Together.Id);

@@ -173,11 +173,33 @@ public sealed class CrewJobTests
     }
 
     [Test]
-    public void ThePoliceKeepTheLeaderFromEndingItAndWhoeverTheyArrestIsOut()
+    public void PocketsCanBeEmptiedIntoTheVanBeforeTheLeaderEndsIt()
     {
         using var server = new TestServer();
         var owner = server.Join("Owner");
         owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Ben");
+        var (amy, ben) = (crew[0], crew[1]);
+        var bens = ben.Rob(owner);
+        ServerTests.WalkIn(bens);
+        ServerTests.StealJewelry(bens);
+        Assert.That(bens.Send("pockets"), Has.Some.StartsWith("back "), "not from in the house");
+        Assert.That(bens.Walk(9.4f, 5.5f) && bens.Walk(9.4f, 4) && bens.Walk(8.5f, 1.8f) && bens.Walk(8.5f, -4.5f) && bens.Walk(5, -4.5f) && bens.Walk(5, -3.5f));
+        Assert.That(bens.Send("pockets"), Has.None.StartsWith("back "));
+        amy.Need("POST", "/crew/end");
+        Assert.That(InVan(amy), Is.EqualTo(1));
+        Assert.That(owner.Need("GET", "/house").GetProperty("house").GetString(), Does.Not.Contain("jewelry_box"));
+    }
+
+    [Test]
+    public void ThePoliceKeepTheLeaderFromEndingItAndWhoeverTheyArrestIsOut()
+    {
+        using var server = new TestServer();
+        var owner = server.Join("Owner");
+        var house = HouseFile.Read(ServerTests.House);
+        Catalog.Find("vcr").Place(house, new Vector3(8, 0, -4), 0);
+        house.Settle();
+        owner.MoveIn(HouseFile.Write(house));
         var crew = CrewOf(server, "Amy", "Ben");
         var (amy, ben) = (crew[0], crew[1]);
         server.Stop();
@@ -186,7 +208,16 @@ public sealed class CrewJobTests
         server.Start();
         foreach (var p in crew) p.IsAt("foot");
         var bens = ben.Rob(owner);
+        // He loads one thing, and has another in his pocket when they get him.
+        Assert.That(bens.Walk(7.4f, -4));
+        bens.Stay(1);
+        bens.Send($"take {HouseFile.Read(HouseFile.Write(house)).Loot.FindLastIndex(l => l.Id == "vcr")}");
+        Assert.That(bens.Walk(5, -4.5f, 1.5f) && bens.Walk(5, -3.5f, 1.5f));
+        bens.Send("load");
+        Assert.That(bens.Walk(5, -4.5f));
         ServerTests.WalkIn(bens);
+        ServerTests.StealJewelry(bens);
+        Assert.That(bens.Heard, Has.None.StartsWith("back "), "got both");
         var ends = new List<string>();
         for (int i = 0; i < 500 && !bens.Heard.Exists(l => l.StartsWith("over")); i++)
         {
@@ -198,6 +229,11 @@ public sealed class CrewJobTests
         Assert.That(bens.Heard, Has.None.StartsWith("van "));
         Assert.That(Refused(ben, owner.Lot), Does.Contain("You got arrested"));
         Assert.That(JobGoing(amy), "the rest carry on");
+        Assert.That(InVan(amy), Is.EqualTo(1), "with what he'd loaded, and not what was on him");
+        string left = owner.Need("GET", "/house").GetProperty("house").GetString();
+        int Vcrs(string text) => HouseFile.Read(text).Loot.Count(l => l.Id == "vcr");
+        Assert.That(Vcrs(left), Is.EqualTo(Vcrs(HouseFile.Write(house)) - 1), "it's gone from the owner's");
+        Assert.That(HouseFile.Read(left).Loot.Count(l => l.Id == "jewelry_box"), Is.EqualTo(house.Loot.Count(l => l.Id == "jewelry_box")), "and the jewelry isn't");
     }
 
     [Test]
