@@ -36,6 +36,10 @@ namespace WhileYouWereOut.Play
         /// <summary>The recording of a line in one of the voices, "chat_cops_a", or a click until there is one.</summary>
         public static string Voiced(string id, string voice) => Sounds.IsRecorded(id + "_" + voice) ? id + "_" + voice : "ui_click";
 
+        /// <summary>The one emote with a voice.</summary>
+        public const string Cheer = "emote_cheer";
+        public static string CheerIn(string voice) => "cheer_" + voice;
+
         static int _upOn = -9;
 
         /// <summary>The mouse is the wheel's. It's still true for the frame after, so whoever asks first doesn't matter.</summary>
@@ -68,6 +72,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!Keys.Down(Act.Wheel)) return;
                 (_up, _aim, _over) = (true, Vector2.zero, -1);
+                Sounds.PlayFlat("wheel_open");
             }
             if (!Keys.Held(Act.Wheel))
             {
@@ -81,7 +86,7 @@ namespace WhileYouWereOut.Play
             _aim = Vector2.ClampMagnitude(_aim, 1);
             int over = -1;
             if (_aim.magnitude > Dead) over = Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(_aim.x, _aim.y) * Mathf.Rad2Deg, 360) / 45) % 8 + (_aim.magnitude > Inner ? 0 : 8);
-            if (over != _over && over >= 0) Sounds.PlayFlat("ui_hover");
+            if (over != _over && over >= 0) Sounds.PlayFlat("wheel_tick");
             _over = over;
         }
 
@@ -89,7 +94,10 @@ namespace WhileYouWereOut.Play
         {
             if (Time.unscaledTime - _saidAt < BetweenLines) return;
             (_said, _saidAt) = (what.says, Time.unscaledTime);
-            Sounds.PlayFlat(Words(what.id) != null ? Voiced(what.id, Skins.Voice) : "ui_click");
+            string line = what.id == Cheer ? CheerIn(Skins.Voice) : what.id + "_" + Skins.Voice;
+            Sounds.PlayFlat(Sounds.IsRecorded(line) ? line : "wheel_pick");
+            if (what.id == "emote_slow_clap")
+                for (int i = 0; i < RobberBody.Claps; i++) Sounds.PlayFlat("clap", RobberBody.ClapAt(i));
             try
             {
                 await home.Say(what.id);

@@ -5,7 +5,7 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
 - **Art (3D models and 2D art):** [brief 23](briefs/art-23-2026-12-21.md) and [brief 24](briefs/art-24-2026-12-22.md) are open. 23 is emotes, getting helped up, a repair hammer, the looking-for-crew board, and the pictures for the wheel, compass, map and crew panel. 24 is riding in the van and a flagpole, and **it changes some of 23's pictures, so read its part 1 before you start on them.** Brief 22's sledgehammer and welding torch are in the game. Everything in brief 21, for dogs, is in the game. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
-- **Sound:** [brief 20](briefs/sound-20-2026-12-21.md) and [brief 21](briefs/sound-21-2026-12-22.md) are open. 20 is crews: quick-chat lines, the wheel, getting up, and repairs. 21 is the crew van, the map, and a flag, and **it says what to skip in 20, so read its part 1 first.** Briefs 1 to 19 have all been delivered and are in the game. Thank you, that was fast.
+- **Sound:** nothing is open. Briefs 1 to 21 have all been delivered and are in the project. `chat_shh` spells out S, H, H, and it stays that way on purpose: please don't fix it. Thank you, that was fast.
 
 ## Art
 
@@ -40,8 +40,8 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Open | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |
-| [Sound 20](briefs/sound-20-2026-12-21.md) | 2026-12-21 | Open | Crews: quick-chat lines in two voices, the crew radio, the wheel, getting up, and repairs |
+| [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Finished | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |
+| [Sound 20](briefs/sound-20-2026-12-21.md) | 2026-12-21 | Finished | Crews: quick-chat lines in two voices, the crew radio, the wheel, getting up, and repairs |
 | [Sound 19](briefs/sound-19-2026-12-21.md) | 2026-12-21 | Finished | The smoke machine: starting, running and stopping |
 | [Sound 18](briefs/sound-18-2026-12-21.md) | 2026-12-21 | Finished | Music that follows what's happening, four radio stations, and a music channel on the TV |
 | [Sound 17](briefs/sound-17-2026-12-20.md) | 2026-12-20 | Finished | Dogs: barking, growling, biting, sniffing, eating, snoring and paws |

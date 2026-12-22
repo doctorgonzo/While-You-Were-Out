@@ -167,8 +167,10 @@ namespace WhileYouWereOut.Play
                 {
                     _sayings.Add(saying);
                     Sounds.Play(TalkWheel.Voiced(said.what, said.voice), Over(saying));
+                    continue;
                 }
-                else if (_people.TryGetValue(said.key, out var person) && person.Body.gameObject.activeSelf) person.Body.Emote(said.what);
+                if (said.what == TalkWheel.Cheer) Sounds.Play(TalkWheel.CheerIn(said.voice), feet + Vector3.up * 1.6f);
+                if (_people.TryGetValue(said.key, out var person) && person.Body.gameObject.activeSelf) person.Body.Emote(said.what);
                 else Emoted?.Invoke(said.what, feet);
             }
         }

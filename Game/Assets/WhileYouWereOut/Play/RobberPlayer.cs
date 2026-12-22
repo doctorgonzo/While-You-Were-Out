@@ -339,6 +339,8 @@ namespace WhileYouWereOut.Play
                 Sounds.Play("body_fall", transform.position);
                 Jolt.Shake(0.12f);
             }
+            if (_breakIn.IsDown && !_down) WasHelped = false;
+            else if (_down && !_breakIn.IsDown && !_breakIn.Over) Sounds.PlayFlat(WasHelped ? "help_up" : "get_up");
             _down = _breakIn.IsDown;
             _strung = _breakIn.IsStrungUp;
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
@@ -418,6 +420,13 @@ namespace WhileYouWereOut.Play
 
         int _helping; // the crewmate the key's being held over
         float _helpedUntil;
+        float _nextNail;
+
+        /// <summary>A crewmate pulled you up, the last time you were on the floor.</summary>
+        public static bool WasHelped;
+
+        /// <summary>You've just pulled a crewmate up, and heard it.</summary>
+        public bool JustHelped => Time.time < _helpedUntil;
 
         Usable LookingAt(out RaycastHit hit)
         {
@@ -667,6 +676,11 @@ namespace WhileYouWereOut.Play
                 var offer = Home.Offer(target);
                 if (offer.Use != null) (Prompt, hold, use) = (offer.Prompt, offer.Hold, offer.Use);
                 else Note = offer.Prompt;
+                if (offer.Hold > 0 && input.UseHeld && Time.time >= _nextNail) // the only thing at home that's held is hammering
+                {
+                    _nextNail = Time.time + 0.5f;
+                    Sounds.PlayVaried("hammer_nail", target.transform.position);
+                }
                 OtherPrompt = offer.OtherPrompt;
                 if (other && offer.OtherPrompt != null) offer.Other();
             }
@@ -686,6 +700,7 @@ namespace WhileYouWereOut.Play
                 (Prompt, hold, use) = ("Hold to help them up", BreakIn.HelpTakes + 0.2f, () =>
                 {
                     _breakIn.SayHelping(mate, true);
+                    Sounds.PlayFlat("help_up");
                     _helpedUntil = Time.time + 1.5f; // until word gets back that they're up
                 });
                 if (!input.UseHeld) _helping = 0;

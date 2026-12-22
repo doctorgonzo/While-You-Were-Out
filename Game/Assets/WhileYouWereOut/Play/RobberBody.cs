@@ -603,7 +603,13 @@ namespace WhileYouWereOut.Play
         float _emoteFor;
 
         /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
-        public void Emote(string what) => (_emote, _emoteFor) = (what, 0);
+        public void Emote(string what) => (_emote, _emoteFor, _clapped) = (what, 0, 0);
+
+        /// <summary>A slow clap is this many, with the hands meeting this many seconds in.</summary>
+        public const int Claps = 4;
+        const float ClapEvery = 0.75f;
+        public static float ClapAt(int which) => (which + 0.5f) * ClapEvery;
+        int _clapped;
 
         static float EmoteLength(string what) => what switch { null => 0, "emote_countdown" or "emote_slow_clap" => 3, "emote_cheer" => 1.5f, _ => 1.4f };
 
@@ -618,6 +624,11 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (_hung > 0) _emote = null; // no hands free for it
+            if (_emote == "emote_slow_clap" && _clapped < Claps && t >= ClapAt(_clapped))
+            {
+                _clapped++;
+                Sounds.Play("clap", _rightHand.position);
+            }
             float much = _hung > 0 ? _hung : Mathf.SmoothStep(0, 1, Mathf.Min(t, length - t) / 0.22f);
             // From each shoulder: out to that side, up, and ahead, in meters.
             Vector3? right = null, left = null;
@@ -632,7 +643,7 @@ namespace WhileYouWereOut.Play
                 case "emote_shh": right = new Vector3(-0.17f, 0.07f, 0.22f); break;
                 case "emote_countdown": right = t < 2.6f ? new Vector3(0.1f, 0.32f + Mathf.Abs(Mathf.Sin(t * Mathf.PI)) * 0.12f, 0.24f) : new Vector3(0, 0, 0.7f); break; // a pump a second, then go
                 case "emote_cheer": right = left = new Vector3(0.12f, 0.52f + Mathf.Sin(t * 14) * 0.07f, 0.06f); break;
-                case "emote_slow_clap": right = left = new Vector3(-0.15f + (0.5f + 0.5f * Mathf.Cos(t * Mathf.PI * 2 / 0.75f)) * 0.2f, -0.08f, 0.36f); break;
+                case "emote_slow_clap": right = left = new Vector3(-0.15f + (0.5f + 0.5f * Mathf.Cos(t * Mathf.PI * 2 / ClapEvery)) * 0.2f, -0.08f, 0.36f); break;
             }
             if (right is { } r) Reach(_rightHand, new Vector3(r.x, r.y, r.z), 1);
             if (left is { } l) Reach(_leftHand, new Vector3(-l.x, l.y, l.z), -1);

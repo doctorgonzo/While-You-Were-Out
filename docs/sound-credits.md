@@ -234,3 +234,38 @@ and can go anywhere.
 | `cash_register_open` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
 | `cash_register_shut` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
 | `radio_metal` (KDTH 66.6, The Pit) | composed for While You Were Out; instruments from GeneralUser GS by S. Christian Collins |
+
+# Sound credits — sound briefs 20 and 21
+
+| Sound | Made from |
+| --- | --- |
+| `clap` | **scratch**: synth |
+| `crew_invite` | **scratch**: synth |
+| `crew_join` | **scratch**: synth |
+| `crew_leave` | **scratch**: synth |
+| `ping` | **scratch**: synth |
+| `card_pin` | **scratch**: synth |
+| `wheel_open` | **scratch**: synth |
+| `wheel_tick` | **scratch**: synth |
+| `wheel_pick` | **scratch**: synth |
+| `help_up` | **Sonniss**: InMotionAudio - Christmas Cracker: `OBJMisc_Cracker_Grab02_InMotionAudio_ChristmasCracker.wav`<br>InMotionAudio - Foley T-Shirt: `FOLYClth_ClothMovement29_InMotionAudio_FoleyT-Shirt.wav`<br>SoundBits - Vox Hominis - Human Effort Voices: `HMNBrth_Panting Male 02 04_SNDBTS_VH.wav` |
+| `get_up` | **Sonniss**: SoundBits - Vox Hominis - Human Effort Voices: `HMNBrth_Panting Male 02 04_SNDBTS_VH.wav`<br>InMotionAudio - Foley T-Shirt: `FOLYClth_ClothMovement24_InMotionAudio_FoleyT-Shirt.wav`<br>synth scuff |
+| `hammer_nail` | **scratch**: synth |
+| `repair_done` | **Sonniss**: 344 Audio - Haunting Ambiences Vol. 3: `WOODImpt_Wooden Hit, Dark, Heavy Hit, Vampire's Prison_344 Audio_Haunting Ambiences Vol 3.wav`<br>synth |
+| `van_back_door` | **Sonniss**: SoundBits - Cars - Mad Mustang Mercury: `VEHDoor_Car Foley Car Door Open and Close Exterior 04 Perspective A_SNDBTS_CRS-MMM.wav`<br>Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
+| `left_behind` | **scratch**: synth |
+| `left_behind_tick` | **scratch**: synth |
+| `job_off` | **scratch**: synth |
+| `take_the_wheel` | **Sonniss**: InMotionAudio - Foley T-Shirt: `FOLYClth_ClothMovement29_InMotionAudio_FoleyT-Shirt.wav`<br>synth |
+| `map_open` | **Sonniss**: Cinematic Sound Design - Paper Foley: `Encyclopedia Glossy Page Turn Muted.wav`<br>synth |
+| `map_close` | **scratch**: synth |
+| `ping_off` | **scratch**: synth |
+| `card_unpin` | **scratch**: synth |
+| `flag_flap_loop` | **scratch**: synth |
+| `flag_rope` | **scratch**: synth |
+
+# Sound credits — the voices in sound brief 20
+
+| Sound | Made from |
+| --- | --- |
+| `chat_*_a`, `chat_*_b`, `cheer_a`, `cheer_b` | Voices: Flite speech synthesizer, Carnegie Mellon University. Pitched, part whispered, and crunched |

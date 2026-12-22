@@ -27,8 +27,8 @@ namespace WhileYouWereOut.Play
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => _askedOn = -9;
 
-        /// <summary>Every frame. Quiet is for when a knock would be the wrong thing to hear, and canCancel is false where that key's for something else. Tell shows a line, and whether it's bad news.</summary>
-        public void Run(Passersby street, OnlineHouse home, bool canAnswer, bool quiet, bool canCancel, Action<string, bool> tell)
+        /// <summary>Every frame. CanCancel is false where that key's for something else. Tell shows a line, and whether it's bad news.</summary>
+        public void Run(Passersby street, OnlineHouse home, bool canAnswer, bool canCancel, Action<string, bool> tell)
         {
             if (home == null)
             {
@@ -39,7 +39,7 @@ namespace WhileYouWereOut.Play
             else if (Time.unscaledTime >= _nextAsk) AskServer(home);
 
             string from = _invite?.from;
-            if (from != null && from != _asking) Sounds.PlayFlat(quiet ? "ui_click" : "someone_outside");
+            if (from != null && from != _asking) Sounds.PlayFlat("crew_invite");
             _asking = from;
             if (!canAnswer || _answering || from == null && string.IsNullOrEmpty(_yesTo)) return;
             if (from != null) _askedOn = Time.frameCount;
@@ -59,6 +59,7 @@ namespace WhileYouWereOut.Play
                 if (came.Count > 0) tell($"You're in a crew with {string.Join(", ", came)}.", false);
                 else if (now.Count == 0 && went.Count > 0) tell("You're not in a crew any more.", false);
                 else if (went.Count > 0) tell($"{string.Join(", ", went)} left the crew.", false);
+                Sounds.PlayFlat(came.Count > 0 ? "crew_join" : "crew_leave");
             }
             _mates = now;
 
@@ -66,7 +67,7 @@ namespace WhileYouWereOut.Play
             foreach (var ping in street.Pings)
                 if (_pinged.Add(ping.name + ping.lot) && !ping.mine)
                 {
-                    Sounds.PlayFlat("ui_click");
+                    Sounds.PlayFlat("ping");
                     tell($"{ping.name} pointed out {Neighborhood.AddressOfLot(ping.lot)}", false);
                 }
             _pinged.RemoveWhere(p => !street.Pings.Any(up => up.name + up.lot == p));

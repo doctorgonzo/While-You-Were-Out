@@ -242,6 +242,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case "up":
                         Job.HearDown(0); // a crewmate got you up
+                        RobberPlayer.WasHelped = true;
                         break;
                     case "their":
                         Job.HearChange((EntityKind)Number(1), Number(2), StateText.Read(words, 3));

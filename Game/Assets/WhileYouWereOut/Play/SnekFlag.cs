@@ -75,6 +75,10 @@ namespace WhileYouWereOut.Play
             cloth.localPosition = new Vector3(PoleThick / 2, Middle, 0);
             var flag = cloth.gameObject.AddComponent<SnekFlag>();
             (flag._mesh, flag._points, flag._renderer) = (mesh, points, cloth.GetComponent<Renderer>());
+            // Loud enough to hear from the ground, and gone by the time you're down the street.
+            var flapping = Sounds.Loop("flag_flap_loop", pole, new Vector3(Wide / 2, Middle, 0));
+            (flapping.minDistance, flapping.maxDistance) = (6, 26);
+            flapping.Play();
             flag.Swap(); // real cloth, starting from the ripple's shape
         }
 
@@ -91,8 +95,15 @@ namespace WhileYouWereOut.Play
         Vector3[] _points;
         Renderer _renderer;
 
+        float _nextTap;
+
         void Update()
         {
+            if (Time.time >= _nextTap)
+            {
+                if (_nextTap > 0) Sounds.PlayVaried("flag_rope", transform.parent.position + Vector3.up * 3);
+                _nextTap = Time.time + Random.Range(4f, 13f);
+            }
             if (_cloth)
             {
                 Blow();

@@ -57,9 +57,9 @@ namespace WhileYouWereOut.Play
             ToolPictures.TakePeople(now.cards.Select(c => c.outfit));
         }
 
-        void Do(Func<System.Threading.Tasks.Task> what)
+        void Do(Func<System.Threading.Tasks.Task> what, string sound = "ui_click")
         {
-            Sounds.PlayFlat("ui_click");
+            Sounds.PlayFlat(sound);
             Ask(async () =>
             {
                 await what();
@@ -85,8 +85,8 @@ namespace WhileYouWereOut.Play
             });
             if (_now == null) return;
             var post = new Rect(Right - 230, 100, 230, 38);
-            if (_now.posted) AddStyled(post, "Take it down", "no", () => Do(() => Home.PostOnBoard(false)));
-            else if (!_now.inCrew || _now.leading) AddStyled(post, _now.inCrew ? "Post your crew" : "Post your card", "post", () => Do(() => Home.PostOnBoard(true)), true);
+            if (_now.posted) AddStyled(post, "Take it down", "no", () => Do(() => Home.PostOnBoard(false), "card_unpin"));
+            else if (!_now.inCrew || _now.leading) AddStyled(post, _now.inCrew ? "Post your crew" : "Post your card", "post", () => Do(() => Home.PostOnBoard(true), "card_pin"), true);
             for (int i = 0; i < Across * Down && _first * Across + i < _now.cards.Length; i++)
             {
                 var card = _now.cards[_first * Across + i];

@@ -169,8 +169,7 @@ namespace WhileYouWereOut.Play
 
         void Finish(string key)
         {
-            Sounds.Play("thud", _player ? _player.transform.position : transform.position);
-            Finish(() => _home.Repair(key), "Good as new", "coins");
+            Finish(() => _home.Repair(key), "Good as new", "repair_done");
         }
 
         async void Finish(Func<System.Threading.Tasks.Task> what, string said, string sound)

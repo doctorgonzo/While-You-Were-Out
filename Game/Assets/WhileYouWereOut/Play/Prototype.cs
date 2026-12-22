@@ -1120,8 +1120,12 @@ namespace WhileYouWereOut.Play
         void DrawLeash(float w)
         {
             int left = Passersby ? Passersby.Leash : 0;
-            if (left < 0 && _leash >= 0) Notify("The job's off. Nobody gets anything.", Tone.Bad);
-            if (left > 0 && _leash != left) Sounds.PlayFlat("ui_denied");
+            if (left < 0 && _leash >= 0)
+            {
+                Notify("The job's off. Nobody gets anything.", Tone.Bad);
+                Sounds.PlayFlat("job_off");
+            }
+            if (left > 0 && _leash != left) Sounds.PlayFlat(_leash <= 0 ? "left_behind" : "left_behind_tick");
             _leash = left;
             if (left <= 0) return;
             Gui.Text(new Rect(0, 176, w, 40), Passersby.Leader == null ? "Go back for your crew" : $"{Passersby.Leader.name}'s leaving without you", 30, Gui.Bad, TextAnchor.MiddleCenter, true);
@@ -1606,7 +1610,7 @@ namespace WhileYouWereOut.Play
             if (Walker) (Walker.Flies, Walker.Ghost) = (_admin?.Flies == true, _admin?.SeesIn == true);
             KeepWatch();
             if (Passersby) Passersby.OnJob = _robbing != null && !_shopping && Player;
-            _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Walker && !_atHome, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             _talk.Run(_home, CanTalk, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
@@ -1932,6 +1936,7 @@ namespace WhileYouWereOut.Play
 
             bool down = BreakIn.OtherIn && (now.State & (int)RobberFlags.Down) != 0;
             if (down && !_otherWasDown) Sounds.Play("body_fall", at - Vector3.up);
+            else if (!down && _otherWasDown && BreakIn.OtherIn && (now.State & (int)RobberFlags.Dead) == 0 && !Player.JustHelped) Sounds.Play("get_up", at - Vector3.up);
             _otherWasDown = down;
 
             // Only when they turn up out of nowhere, and close. Losing sight of them for a moment doesn't count.

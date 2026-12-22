@@ -898,7 +898,7 @@ namespace WhileYouWereOut.Play
             {
                 int got = await Home.Ride(seat);
                 if (!this || !_motor || !_street.Passersby || !_street.Passersby.CrewVan) return;
-                Sounds.PlayFlat("van_door");
+                Sounds.PlayFlat(DoorOf(got));
                 Destroy(_motor.gameObject);
                 _motor = null;
                 _flashlight.enabled = false;
@@ -951,9 +951,12 @@ namespace WhileYouWereOut.Play
             if (still) Prompt = "Get out";
             if (!putOut && !(still && input.Use)) return;
             if (!putOut) ClimbOut();
-            Sounds.PlayFlat("van_door");
+            Sounds.PlayFlat(DoorOf(Seat));
             StepOut(_rideAt, _rideRight);
         }
+
+        /// <summary>The first two seats are in the cab, and the rest are in the back.</summary>
+        static string DoorOf(int seat) => seat >= 2 ? "van_back_door" : "van_door";
 
         /// <summary>
         /// The server's put your van somewhere: home, because you've joined a crew, or right where the crew's was, because you lead now.
@@ -971,6 +974,7 @@ namespace WhileYouWereOut.Play
             Driving = true;
             _started = Time.time;
             _settled = false;
+            Sounds.PlayFlat("take_the_wheel");
             Tell("You're driving now.");
         }
 

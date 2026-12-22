@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
         static float Share(string name) => name switch
         {
-            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" => _surroundings,
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
             _ when IsStation(name) || name.StartsWith("music_") => _shows,
             _ => _noises,
@@ -129,6 +129,16 @@ namespace WhileYouWereOut.Play
             "radio_click" => 0.5f,
             "toilet_flush" => 0.5f,
             "microwave_ding" => 0.4f,
+            "crew_invite" or "left_behind" or "wheel_open" or "wheel_pick" or "ping_off" => 0.3f,
+            "crew_join" or "crew_leave" or "job_off" or "flag_rope" => 0.35f,
+            "left_behind_tick" => 0.25f, // there's a house to hear
+            "wheel_tick" => 0.16f,
+            "ping" => 0.4f,
+            "card_pin" or "card_unpin" or "map_open" or "map_close" or "flag_flap_loop" => 0.45f,
+            "cheer_a" => 0.5f, // as if it slipped out
+            "cheer_b" => 0.36f,
+            _ when name.StartsWith("chat_") => name.EndsWith("_b") || name.Contains("_b_") ? 0.5f : 0.7f, // the higher voice is recorded louder
+            "clap" or "help_up" or "get_up" or "take_the_wheel" or "repair_done" => 0.6f,
             _ => 0.7f,
         };
 
@@ -373,6 +383,17 @@ namespace WhileYouWereOut.Play
                 "coins" => Make(name, 0.4f, noise: 0.5f, tone: 3000, fade: 10, smooth: 0.1f),
                 "cash_register" => Make(name, 0.6f, noise: 0.25f, tone: 1500, fade: 5, smooth: 0.3f),
                 "panel_beep" => Make(name, 0.08f, noise: 0, tone: 2400, fade: 30, smooth: 0.2f),
+                "crew_invite" or "crew_join" or "ping" => Make(name, 0.4f, noise: 0, tone: 1050, fade: 8, smooth: 0.2f),
+                "crew_leave" or "ping_off" or "left_behind" or "job_off" => Make(name, 0.5f, noise: 0, tone: 330, fade: 7, smooth: 0.3f),
+                "wheel_open" or "wheel_pick" or "card_pin" or "card_unpin" => Make(name, 0.05f, noise: 0.5f, tone: 900, fade: 70, smooth: 0.3f),
+                "wheel_tick" or "left_behind_tick" => Make(name, 0.03f, noise: 0.3f, tone: 1200, fade: 90, smooth: 0.3f),
+                "map_open" or "map_close" => Make(name, 0.3f, noise: 0.5f, tone: 0, fade: 10, smooth: 0.2f),
+                "help_up" or "get_up" or "take_the_wheel" => Make(name, 0.4f, noise: 0.5f, tone: 0, fade: 8, smooth: 0.8f),
+                "van_back_door" => Make(name, 0.5f, noise: 0.35f, tone: 95, fade: 8, smooth: 0.85f),
+                "hammer_nail" or "repair_done" => Make(name, 0.15f, noise: 0.5f, tone: 420, fade: 30, smooth: 0.5f),
+                "clap" => Make(name, 0.1f, noise: 0.9f, tone: 0, fade: 45, smooth: 0.3f),
+                "flag_rope" => Make(name, 0.4f, noise: 0.05f, tone: 1100, fade: 12, smooth: 0.2f),
+                "flag_flap_loop" => Make(name, 4, noise: 0.15f, tone: 0, fade: 0, smooth: 0.95f),
                 "ui_hover" => Make(name, 0.03f, noise: 0.3f, tone: 1200, fade: 90, smooth: 0.3f),
                 "gasp" => Make(name, 0.4f, noise: 0.6f, tone: 0, fade: 8, smooth: 0.5f),
                 "proved" => Make(name, 1.2f, noise: 0, tone: 1320, fade: 3, smooth: 0.2f),

@@ -29,22 +29,23 @@ namespace WhileYouWereOut.Play
             else if (Keys.Down(Act.Map))
             {
                 MapUp = !MapUp;
-                Sounds.PlayFlat(MapUp ? "ui_click" : "ui_back");
+                Sounds.PlayFlat(MapUp ? "map_open" : "map_close");
             }
-            if (canPoint && street && eyes && home != null && InCrew(others) && Keys.Down(Act.Ping) && PointedAt(street, eyes) is { } lot) PointOut(home, street.NumberOf(lot), tell);
+            if (canPoint && street && eyes && home != null && InCrew(others) && Keys.Down(Act.Ping) && PointedAt(street, eyes) is { } lot) PointOut(others, home, street.NumberOf(lot), tell);
         }
 
         public bool Back()
         {
             if (!MapUp) return false;
             MapUp = false;
-            Sounds.PlayFlat("ui_back");
+            Sounds.PlayFlat("map_close");
             return true;
         }
 
-        static async void PointOut(OnlineHouse home, int lot, System.Action<string, bool> tell)
+        static async void PointOut(Passersby others, OnlineHouse home, int lot, System.Action<string, bool> tell)
         {
-            Sounds.PlayFlat("ui_click");
+            // Pointing at the same house again takes it back.
+            Sounds.PlayFlat(System.Array.Exists(others.Pings, p => p.mine && p.lot == lot) ? "ping_off" : "ping");
             try
             {
                 await home.PointOut(lot);
