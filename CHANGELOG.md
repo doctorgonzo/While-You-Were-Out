@@ -3,7 +3,7 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next
+## 0.8.11: Cops and phones
 
 - Your house, any shops you own, and self storage are on the compass, each with its own icon and how far it is.
 - The menu's street has other players on it. You aren't on it, and it never shows anybody on your own lot or on a job.
