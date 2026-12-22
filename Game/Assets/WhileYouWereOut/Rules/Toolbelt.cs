@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Toolbelt
     {
-        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch", SkiMask = "ski_mask";
+        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch", SkiMask = "ski_mask", Can = "spray_can";
         public const int Room = 6, MostOwned = 20; // of each, on the bench
 
         public static readonly Tool[] All =
@@ -46,6 +46,8 @@ namespace WhileYouWereOut.Rules
             new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
             // Not held, just worn: on the belt, it's on your face. Without one, whoever sees you can find you. (0.8)
             new Tool(SkiMask, "Ski mask", "Keeps your face off their tapes. Wear it or they'll find you", 30, 1, RobberFlags.None, "a ski mask", "ski masks"),
+            // The store takes a fifth off, so it's $15 there. (0.9)
+            new Tool(Can, "Spray paint", "One can, one piece. Any wall you can reach", 19, 1, RobberFlags.Saw | RobberFlags.Doorstop, "a can of spray paint", "cans of spray paint"),
         };
 
         /// <summary>

@@ -49,6 +49,61 @@ namespace WhileYouWereOut.Play
 
         public string Prompt { get; private set; }
         public string OtherPrompt { get; private set; }
+
+        /// <summary>What the can of spray paint would do, and how far along it is, or scrubbing one off. (0.9)</summary>
+        public string ToolPrompt { get; private set; }
+        public float HoldProgress { get; private set; }
+        SprayHands _hands;
+        bool _canOut;
+        float _noWall, _scrubbed, _nextRub;
+        long _scrubbing;
+
+        SprayCan Paint => _street.Murals ? _street.Murals.Can : null;
+        bool HasCan => Home != null && Toolbelt.Count(Home.Purse.Belt, Toolbelt.Can) > 0;
+
+        /// <summary>The can comes out on the wheel, and goes away by itself once they've had no wall in front of them for a while.</summary>
+        void MindTheCan(RobberInput input, float dt)
+        {
+            bool can = Paint != null && HasCan && !Aiming && !InUnit && !IsDown && !(Album && Album.Open);
+            if (_canOut && !can && !(Paint?.Painting ?? false)) _canOut = false;
+            if (!can || _canOut && (input.CrackHeld || Paint.Painting) || input.Next == 0 && input.Slot == 0) return;
+            (_canOut, _noWall) = (!_canOut, 0);
+            Sounds.PlayFlat(_canOut ? "spray_can_pickup" : "tool_switch");
+        }
+
+        /// <summary>True if the keys are for the paint just now, and nothing else.</summary>
+        bool Spray(RobberInput input, float dt)
+        {
+            if (!_canOut) return false;
+            bool busy = Paint.Run(input, Eyes, null, dt);
+            _noWall = busy ? 0 : _noWall + dt;
+            if (_noWall > 8) _canOut = false;
+            if (!busy) return false;
+            (ToolPrompt, HoldProgress) = (Paint.Prompt, Paint.Progress);
+            OtherPrompt = Paint.OtherPrompt;
+            return true;
+        }
+
+        /// <summary>Something on your own wall that you'd sooner wasn't there.</summary>
+        bool Scrub(RobberInput input, float dt)
+        {
+            if (_canOut || Paint?.ToScrub(Eyes) is not { } scrawl) return false;
+            Prompt = "Hold to scrub it off";
+            if (!input.UseHeld || scrawl.Id != _scrubbing) _scrubbed = 0;
+            _scrubbing = scrawl.Id;
+            if (!input.UseHeld) return true;
+            _scrubbed += dt;
+            HoldProgress = Mathf.Clamp01(_scrubbed / Graffiti.CleanTakes);
+            if (Time.time >= _nextRub)
+            {
+                _nextRub = Time.time + 0.4f;
+                Sounds.PlayVaried("grass_rustle", Eyes.transform.position + Eyes.transform.forward, 0.6f);
+            }
+            if (_scrubbed < Graffiti.CleanTakes) return true;
+            _scrubbed = 0;
+            Paint.Scrub(scrawl);
+            return true;
+        }
         public bool Dark { get; set; } = true;
 
         /// <summary>The hour on the town clock, for whether a shop's open.</summary>
@@ -91,8 +146,13 @@ namespace WhileYouWereOut.Play
         /// <summary>The crew board at storage.</summary>
         public BoardScreen Board { get; private set; }
 
+        /// <summary>The newspaper off your doorstep. (0.9)</summary>
+        public NewspaperScreen Paper { get; private set; }
+        Transform _paper;
+        float _nextPaper;
+
         /// <summary>Something on screen needs the pointer.</summary>
-        public bool HasScreen => Call || Packing || Desk || CrewUp || Board || Watching;
+        public bool HasScreen => Call || Packing || Desk || CrewUp || Board || Paper || Watching;
 
         /// <summary>Esc: closes whatever's open. False if nothing is, or it won't.</summary>
         public bool Back()
@@ -101,6 +161,7 @@ namespace WhileYouWereOut.Play
             else if (Desk) return Desk.PutAway();
             else if (CrewUp) CrewUp.Back();
             else if (Board) Board.Back();
+            else if (Paper) Paper.Back();
             else if (Packing) Packing.Back();
             else return false;
             return true;
@@ -112,6 +173,11 @@ namespace WhileYouWereOut.Play
         public string Looking { get; private set; }
         public string LookingDetail { get; private set; }
         bool _unloading, _held;
+
+        void OnDestroy()
+        {
+            if (_paper) Destroy(_paper.gameObject);
+        }
 
         // Casing a house
 
@@ -460,6 +526,11 @@ namespace WhileYouWereOut.Play
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
             if (Aiming && !Flying && Flashed && PhotoAge < FlashSeenFor) flags |= RobberFlags.Swinging;
+            if (_canOut)
+            {
+                flags |= Toolbelt.Find(Toolbelt.Can).Flag;
+                if (Paint?.Painting ?? false) flags |= RobberFlags.Swinging;
+            }
             spot.flags = (int)flags;
             spot.drone = _drone;
             if (!_drone) return;
@@ -482,12 +553,16 @@ namespace WhileYouWereOut.Play
                 _yaw = Mathf.Repeat(_yaw + look.Turn.x, 360);
                 _pitch = Mathf.Clamp(_pitch + look.Turn.y, -85, 85);
                 Eyes.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
-                Prompt = OtherPrompt = Looking = LookingDetail = null;
+                Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             }
             if (Wants != Wish.None || Watching) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
-            Prompt = OtherPrompt = Looking = LookingDetail = null;
+            Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+            HoldProgress = 0;
+            if (InVan || InUnit) _canOut = false;
+            if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
+            if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
             _outdoors.Hear(!InUnit, Dark, dt);
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
@@ -514,6 +589,13 @@ namespace WhileYouWereOut.Play
                 Destroy(Board.gameObject);
                 Board = null;
             }
+            if (Paper)
+            {
+                if (!Paper.Done) return;
+                Destroy(Paper.gameObject);
+                Paper = null;
+            }
+            if (Home != null && Time.time > _nextPaper) (_nextPaper, _paper) = (Time.time + 3, NewspaperScreen.Deliver(_street, _paper));
             if (CrewUp)
             {
                 if (!CrewUp.Done) return;
@@ -725,6 +807,7 @@ namespace WhileYouWereOut.Play
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Mathf.Lerp(_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight, 0.3f, _fallen), Quaternion.Euler(_pitch, _yaw, 70 * _fallen));
 
+            MindTheCan(input, dt);
             if (Photograph(input, dt) || down) return;
             bool pressed = input.CrackHeld && !_held; // once for each press
             _held = input.CrackHeld;
@@ -760,6 +843,13 @@ namespace WhileYouWereOut.Play
                     Looking = no;
                     return;
                 }
+            }
+            if (Spray(input, dt) || Scrub(input, dt)) return;
+            if (_paper && Vector3.Distance(Eyes.transform.position, _paper.position) < 2.6f && Vector3.Angle(Eyes.transform.forward, _paper.position - Eyes.transform.position) < 12)
+            {
+                Prompt = "Read the paper";
+                if (input.Use) Paper = NewspaperScreen.Open(Home);
+                return;
             }
             // Before the van, which could be right by the door.
             if (AimedOutside() is { } touching && OfferDoor(touching, input, them == 0 && pressed)) return;
@@ -819,6 +909,7 @@ namespace WhileYouWereOut.Play
                 if (input.Use) GoInUnit();
                 return;
             }
+            if (!_canOut && HasCan && Paint != null && Nearby != null && Paint.IsByWall(Eyes)) ToolPrompt = KeyCaps.Of(Act.NextTool) + "Spray paint";
             if (Nearby == null) return;
             bool hasDoor = Nearby.House.TryGetFrontDoor(out _, out _);
             bool atDoor = Vector3.ProjectOnPlane(here - Nearby.Doorstep, Vector3.up).magnitude < 1.8f;

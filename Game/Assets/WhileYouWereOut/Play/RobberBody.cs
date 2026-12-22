@@ -285,7 +285,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold",
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -515,6 +515,10 @@ namespace WhileYouWereOut.Play
                 pose = Had("knocked_down", pose);
                 return _downFor < FlatAt ? pose : Had("down_loop", pose);
             }
+            if (pose == "swing" && Toolbelt.InHand(flags)?.Id == Toolbelt.Can)
+            {
+                return (flags & RobberFlags.Crouched) != 0 ? Had("spray_paint_low", "crouch_idle") : Had("spray_paint", "idle");
+            }
             if (pose == "idle" || pose == "crouch_idle")
             {
                 if (_risingFor > 0) return Had(_rising, pose);
@@ -596,7 +600,8 @@ namespace WhileYouWereOut.Play
             _doingFor = Doing == _did ? _doingFor + time : 0;
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
-            bool free = !EmptyHanded && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
+            bool free = (!EmptyHanded || paint) && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             foreach (var tool in _tools)
             {

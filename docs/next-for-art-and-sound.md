@@ -17,6 +17,7 @@ furniture, voice `c`, and the 121 animal and grass sounds. Thank you, they look 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
 | [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | **Open** | Petting a dog, and the ski mask |
+| No brief | 2026-12-22 | Finished | Graffiti: 25 pieces with the order they go on in, spray cans in ten colors, and seven animations |
 | No brief | 2026-12-22 | Finished | 18 animals with 45 coats, grass in four lengths, and eight pieces of pet furniture |
 | [Art 24](briefs/art-24-2026-12-22.md) | 2026-12-22 | Finished | Riding in the crew van, its back windows, a flagpole, and changes to 23's pictures |
 | [Art 23](briefs/art-23-2026-12-21.md) | 2026-12-21 | Finished | Emotes, getting helped up, a repair hammer, the looking-for-crew board, and pictures for the wheel, compass, map and crew panel |
@@ -48,6 +49,7 @@ furniture, voice `c`, and the 121 animal and grass sounds. Thank you, they look 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
 | [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | **Open** | Voice `b` redone, a bite, and a second pass on a few animals |
+| No brief | 2026-12-22 | Finished | Spray cans: shaking, spraying, running dry, and a neighbor shouting |
 | No brief | 2026-12-22 | Finished | Voice `a` redone, voice `c`, a hissed "shh", and 121 animal and grass sounds |
 | [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Finished | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |
 | [Sound 20](briefs/sound-20-2026-12-21.md) | 2026-12-21 | Finished | Crews: quick-chat lines in two voices, the crew radio, the wheel, getting up, and repairs |

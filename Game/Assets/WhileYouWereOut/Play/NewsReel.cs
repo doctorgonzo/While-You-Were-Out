@@ -91,6 +91,36 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
+        static RenderTexture _wall;
+        static int _onWall = -1;
+
+        /// <summary>A still of something that's been sprayed on somebody's wall, with the station's lettering over it, onto Screen. (0.9)</summary>
+        public static bool ShowPiece(int piece, Texture overlay)
+        {
+            var picture = ModelSet.Current.Paint(Graffiti.Pieces[piece].Model);
+            if (!picture) return false;
+            if (!_screen) _screen = new RenderTexture(Wide, High, 0);
+            if (!_wall) (_wall, _onWall) = (new RenderTexture(Wide, High, 0), -1);
+            if (!_lettering) _lettering = new Material(Resources.Load<Shader>("Prototype/NewsOverlay"));
+            if (_onWall != piece || !_wall.IsCreated())
+            {
+                _onWall = piece;
+                var old = RenderTexture.active;
+                RenderTexture.active = _wall;
+                GL.PushMatrix();
+                GL.LoadPixelMatrix(0, Wide, High, 0);
+                GL.Clear(true, true, new Color(0.55f, 0.52f, 0.47f));
+                const float roomX = Wide * 0.86f, roomY = High * 0.66f;
+                float fit = Mathf.Min(roomX / picture.width, roomY / picture.height), wide = picture.width * fit, high = picture.height * fit;
+                Graphics.DrawTexture(new Rect((Wide - wide) / 2, High * 0.42f - high / 2, wide, high), picture);
+                GL.PopMatrix();
+                RenderTexture.active = old;
+            }
+            _lettering.SetTexture("_Overlay", overlay);
+            Graphics.Blit(_wall, _screen, _lettering);
+            return true;
+        }
+
         static void Build()
         {
             var job = new BreakIn(_clip.House) { StartHour = _clip.Hour };

@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
     /// Your house on the server, and the street it's on. Changes are sent as you make them. Anything the
     /// server hasn't got yet is also kept on this computer, so losing the connection can't lose work.
     /// </summary>
-    public sealed class OnlineHouse : IDisposable
+    public sealed class OnlineHouse : IDisposable, IPaintServer
     {
         /// <summary>Somebody else's lot: their house as it looks from outside, or an empty lot if they haven't proved one.</summary>
         public sealed class Neighbor
@@ -74,6 +74,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What your nice things add to a day's pay, and how long it's been since a robbery.</summary>
         public int NicePay { get; private set; }
+
+        /// <summary>What the graffiti on your place takes off that, every day. (0.9)</summary>
+        public int PaintCosts { get; private set; }
         public int CleanDays { get; private set; }
 
         /// <summary>The price on your head.</summary>
@@ -291,7 +294,7 @@ namespace WhileYouWereOut.Play
             Purse.ReadBought(money.bought);
             Toolbelt.Read(money.bench, Purse.Bench);
             Toolbelt.Read(money.belt, Purse.Belt);
-            (ShiftsLeft, NicePay, CleanDays, Bounty) = (money.shifts, money.nice, money.cleanDays, money.bounty);
+            (ShiftsLeft, NicePay, CleanDays, Bounty, PaintCosts) = (money.shifts, money.nice, money.cleanDays, money.bounty, money.paint);
             News = money.news ?? "";
             if (money.pay > 0) Paycheck = money.pay;
         }
@@ -411,6 +414,33 @@ namespace WhileYouWereOut.Play
             return heard;
         }
 
+        // Graffiti (0.9)
+
+        /// <summary>Everything on every wall you could see from where you are.</summary>
+        public async Task<(int version, List<Tag> tags)> ReadGraffiti()
+        {
+            var found = JsonUtility.FromJson<TagsText>(await _online.Ask(HttpMethod.Get, "/graffiti")) ?? new TagsText();
+            return (found.version, new List<Tag>(Array.FindAll(Array.ConvertAll(found.tags ?? Array.Empty<TagText>(), t => t.Read()), t => t != null)));
+        }
+
+        /// <summary>The can's going. Returns the piece as the server has it, and how many seconds it takes.</summary>
+        public async Task<(Tag tag, float takes)> StartGraffiti(Tag want)
+        {
+            var asked = new PaintAsked { lot = want.Lot, piece = want.Piece, x = want.At.X, y = want.At.Y, z = want.At.Z, yaw = want.Yaw };
+            var started = JsonUtility.FromJson<PaintStarted>(await _online.Ask(HttpMethod.Post, "/graffiti/start", JsonUtility.ToJson(asked)));
+            return (started.tag.Read() ?? want, started.takes);
+        }
+
+        public Task StopGraffiti() => _online.Ask(HttpMethod.Post, "/graffiti/stop");
+
+        public async Task<(Tag tag, long[] covered)> FinishGraffiti()
+        {
+            var done = JsonUtility.FromJson<PaintDone>(await _online.Ask(HttpMethod.Post, "/graffiti/done"));
+            return (done.tag.Read(), done.covered ?? Array.Empty<long>());
+        }
+
+        public Task CleanGraffiti(long id) => _online.Ask(HttpMethod.Post, "/graffiti/clean", JsonUtility.ToJson(new CleanAsked { id = id }));
+
         // Crews
 
         public async Task<CrewsText> ReadCrew() => JsonUtility.FromJson<CrewsText>(await _online.Ask(HttpMethod.Get, "/crew")) ?? new CrewsText();
@@ -463,11 +493,21 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The last few break-ins in the neighborhood, all on one line.</summary>
         /// <summary>The headlines, and which shop robbery's tape is on.</summary>
-        public async Task<(string headlines, long tape)> ReadNeighborhoodNews()
+        public async Task<(string headlines, long tape, int[] pieces)> ReadNeighborhoodNews()
         {
             var news = JsonUtility.FromJson<NewsText>(await _online.Ask(HttpMethod.Get, "/news"));
-            return ((news.news ?? "").Replace("\n", "   ---   "), news.tape);
+            return ((news.news ?? "").Replace("\n", "   ---   "), news.tape, Pictured(news));
         }
+
+        /// <summary>The same news, a line for each story.</summary>
+        public async Task<(string[] lines, int[] pieces)> ReadPaper()
+        {
+            var news = JsonUtility.FromJson<NewsText>(await _online.Ask(HttpMethod.Get, "/news"));
+            return ((news.news ?? "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries), Pictured(news));
+        }
+
+        /// <summary>The latest graffiti, by where each piece is in the list. The server counts from one.</summary>
+        static int[] Pictured(NewsText news) => Array.FindAll(Array.ConvertAll(news.pieces ?? Array.Empty<int>(), p => p - 1), p => p >= 0 && p < Graffiti.Pieces.Length);
 
         /// <summary>The tape on the news. It's only ever a shop's, and never says who it was.</summary>
         public async Task<Recorded> WatchNews(long id)
@@ -777,7 +817,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
@@ -793,7 +833,28 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined; public SprayText[] sprays; public ChaseText[] cops; }
+        /// <summary>A piece on a wall, as the server sends it. (0.9)</summary>
+        [Serializable] public sealed class TagText
+        {
+            public long id;
+            public int lot, piece;
+            public float x, y, z, yaw, scale;
+            public bool inside;
+
+            /// <summary>Null for one this version of the game hasn't got.</summary>
+            public Tag Read() => piece < 0 || piece >= Graffiti.Pieces.Length || scale <= 0 ? null
+                : new Tag { Id = id, Lot = lot, Piece = piece, At = new System.Numerics.Vector3(x, y, z), Yaw = yaw, Scale = scale, Inside = inside };
+        }
+        [Serializable] sealed class TagsText { public int version; public TagText[] tags; }
+        [Serializable] sealed class PaintAsked { public int lot, piece; public float x, y, z, yaw; }
+        [Serializable] sealed class PaintStarted { public float takes; public TagText tag; }
+        [Serializable] sealed class PaintDone { public TagText tag; public long[] covered; }
+        [Serializable] sealed class CleanAsked { public long id; }
+        /// <summary>Somebody near you with a can going, and how far along they are.</summary>
+        [Serializable] public sealed class SprayText { public int key; public TagText tag; public float so, takes; }
+        /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street.</summary>
+        [Serializable] public sealed class ChaseText { public int id, after; public float late, x, z, yaw, speed, leftX, leftZ, heading; public bool chasing, caught; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
         [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }
@@ -826,7 +887,7 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
-        [Serializable] sealed class NewsText { public string news; public long tape; }
+        [Serializable] sealed class NewsText { public string news; public long tape; public int[] pieces; }
         [Serializable] sealed class NewsTapeText { public string house, tapes, outfit, shop, outcome; public long at; public float hour; }
         [Serializable] sealed class FrontAnswer { public float rest; }
         [Serializable] sealed class LiveText { public float time, hour, police; public bool over, called; public string outcome, house, tapes, log; }

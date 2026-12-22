@@ -22,6 +22,13 @@ namespace WhileYouWereOut.Rules
             return FormattableString.Invariant($"{when}: ${things.Sum(t => t.worth):n0} GONE FROM ONE HOUSE. {best} STILL MISSING");
         }
 
+        /// <summary>Somebody's painted something. It says which street, but not whose wall. Where is a street's name, a shop's, or the storage lot. (0.9)</summary>
+        public static string Painted(float hoursAgo, string piece, string where, bool shop)
+        {
+            string when = hoursAgo < 1 ? "JUST IN" : hoursAgo < 24 ? "TODAY" : "THIS WEEK";
+            return $"{when}: \"{piece.ToUpperInvariant()}\" APPEARS ON {(shop ? "" : "A HOUSE ON ")}{where.ToUpperInvariant()}. {(shop ? "NOBODY SAW A THING" : "OWNER \"SPEECHLESS\"")}";
+        }
+
         /// <summary>A crew's job makes the news under the crew's name. Nobody in it is ever named. (Crews)</summary>
         static string CrewReport(string when, string outcome, string stolen, string crew)
         {

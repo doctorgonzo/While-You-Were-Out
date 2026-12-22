@@ -25,6 +25,12 @@ namespace WhileYouWereOut.Play
         /// <summary>For every other animal, named the same way. (0.8.9)</summary>
         public List<AnimationClip> CritterClips = new List<AnimationClip>();
 
+        /// <summary>Everything that can be sprayed on a wall, the order each one goes on in, and the mist. (0.9)</summary>
+        public List<Texture2D> Graffiti = new List<Texture2D>();
+
+        /// <summary>The one with this file name, or null.</summary>
+        public Texture2D Paint(string picture) => Graffiti.Find(p => p && p.name == picture);
+
         [System.NonSerialized] Dictionary<string, GameObject> _found;
 
         /// <summary>The model with this file name, or null if it hasn't been made yet.</summary>
@@ -32,7 +38,8 @@ namespace WhileYouWereOut.Play
         {
             _found ??= new Dictionary<string, GameObject>();
             if (_found.TryGetValue(model, out var known) && known) return known;
-            return _found[model] = All.Find(m => m && m.name == model);
+            string file = model == Rules.Toolbelt.Can ? "spray_can_red" : model; // it comes in ten colors, and this is the one on the shelf
+            return _found[model] = All.Find(m => m && m.name == file);
         }
 
         static ModelSet _current;

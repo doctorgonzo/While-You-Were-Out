@@ -212,6 +212,27 @@ public sealed partial class Robberies : BackgroundService
         var at = inside.States[robber.Id];
         return (job.Lot, at.Position.X, at.Position.Y, at.Position.Z, at.Yaw, at.State, job.Outfit);
     }
+
+    /// <summary>What's left on somebody's belt while they're on a job. (0.9)</summary>
+    public bool HasTool(long account, string tool) => OnTheirBelt(account, tool, false);
+    public bool UseTool(long account, string tool) => OnTheirBelt(account, tool, true);
+
+    bool OnTheirBelt(long account, string tool, bool use)
+    {
+        if (_jobs.Values.FirstOrDefault(j => j.Robber == account && !j.Ended && !j.Referee.Job.Proving) is not { } job) return false;
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            var tools = job.Referee.Job.Tools;
+            if (job.Ended || Toolbelt.Count(tools, tool) == 0) return false;
+            if (use) Toolbelt.Add(tools, tool, -1);
+            return true;
+        }
+    }
+
+    /// <summary>Filled in by Walls: the latest graffiti, for the news. (0.9)</summary>
+    public Func<int, List<(long at, string line, int piece)>> Painted = _ => [];
+
     public Metrics? Metrics;
     public Records? Records;
 
@@ -1010,12 +1031,14 @@ public sealed partial class Robberies : BackgroundService
         var found = _database.Run("SELECT at, outcome, stolen, crew FROM robberies WHERE at > $since ORDER BY id DESC LIMIT 5", command =>
         {
             using var row = command.ExecuteReader();
-            var lines = new List<string>();
-            while (row.Read()) lines.Add(Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2), row.GetString(3)));
+            var lines = new List<(long at, string line)>();
+            while (row.Read()) lines.Add((row.GetInt64(0), Newsroom.Report((Database.Now - row.GetInt64(0)) / 3600f, row.GetString(1), row.GetString(2), row.GetString(3))));
             return lines;
         }, ("$since", Database.Now - Newsroom.OldNews));
         long tape = _database.Run("SELECT COALESCE(MAX(id), 0) FROM news_tapes WHERE at > $since", c => Convert.ToInt64(c.ExecuteScalar()), ("$since", Database.Now - Newsroom.OldNews));
-        return Results.Ok(new { news = string.Join("\n", found), tape });
+        var painted = Painted(4);
+        found.AddRange(painted.Select(p => (p.at, p.line)));
+        return Results.Ok(new { news = string.Join("\n", found.OrderByDescending(f => f.at).Select(f => f.line)), tape, pieces = painted.Select(p => p.piece + 1) }); // 0 would be none
     }
 
     IResult List(HttpRequest request)

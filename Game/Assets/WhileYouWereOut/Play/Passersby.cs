@@ -74,6 +74,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Changes when a crewmate's unloaded the van and you've been paid your cut.</summary>
         public int Paid { get; private set; }
 
+        /// <summary>A patrol's caught you with a can of paint, and fined you for it. (0.9)</summary>
+        public Action Busted;
+        int _fined = -1;
+
         /// <summary>The server's moved your van: home, or to where the crew's is, which is yours now if the second's true.</summary>
         public Action<StreetPlayer.Pose, bool> VanPut;
         static int _moves; // the last of those
@@ -294,6 +298,14 @@ namespace WhileYouWereOut.Play
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
                 (Seat, Leash, Paid) = (heard.seat, heard.leash, heard.paid);
                 HearSaid(heard.said);
+                if (_street.Murals) _street.Murals.Hear(heard.paint, heard.sprays);
+                if (_fined >= 0 && heard.fined > _fined)
+                {
+                    if (_street.Murals) _street.Murals.Can.Stop(tell: false);
+                    Busted?.Invoke();
+                }
+                _fined = heard.fined;
+                _street.Life.Hear(heard.cops ?? Array.Empty<OnlineHouse.ChaseText>());
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {
                     _moves = put.moves;
@@ -488,6 +500,8 @@ namespace WhileYouWereOut.Play
             if (flashing && !person.Flashing) person.Body.Flash();
             person.Flashing = flashing;
             var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | RobberFlags.Down | (RobberFlags)Toolbelt.WornMask);
+            // A can of spray paint's the only thing anybody gets out on the street.
+            if (Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Doing = b.drone ? "fly_drone" : null;
             person.Body.Show(new EntityState
             {

@@ -281,3 +281,12 @@ None of these use the Sonniss bundle.
 | `parrot_talk_*` | Voices: Flite speech synthesizer, Carnegie Mellon University, filtered into a bird's voice |
 | Every other animal: `snake_*`, `cat_*`, `parrot_*`, `parakeet_*`, `cage_*`, `raccoon_*`, `opossum_*`, `skunk_*`, `squirrel_*`, `groundhog_*`, `rat_*`, `rabbit_*`, `toad_*`, `turtle_*`, `small_*`, `crow_*`, `songbird_*`, `pigeon_*`, `chicken_*`, `wings_*`, `bird_*` | Generated |
 | `grass_step_*`, `grass_rustle_*` | Generated |
+
+# Sound credits — spray paint, added after 0.8.9
+
+None of these use the Sonniss bundle.
+
+| Sound | Made from |
+| --- | --- |
+| `spray_*` | Generated |
+| `neighbor_shout` | Voice: Flite speech synthesizer, Carnegie Mellon University |

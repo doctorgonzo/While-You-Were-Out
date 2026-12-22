@@ -76,6 +76,8 @@ namespace WhileYouWereOut.Editor
                 .Where(p => p.Contains("/art/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             models.Skins = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.SkinFolder.TrimEnd('/'), ModelImport.Folder + "props_outside/van_skins" }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => !p.Contains("template")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
+            models.Graffiti = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder + "graffiti" }).Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             static IEnumerable<AnimationClip> Clips(string model) => AssetDatabase.LoadAllAssetsAtPath(ModelImport.Folder + "characters/" + model + ".fbx")
                 .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name);
             models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).Concat(Clips("clipboard_anims")).ToList();

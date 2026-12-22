@@ -450,8 +450,8 @@ namespace WhileYouWereOut.Play
         {
             try
             {
-                var (headlines, tape) = await _home.ReadNeighborhoodNews();
-                TvScreen.Headlines = headlines;
+                var (headlines, tape, pieces) = await _home.ReadNeighborhoodNews();
+                (TvScreen.Headlines, TvScreen.Painted) = (headlines, pieces);
                 if (tape != NewsReel.Showing) NewsReel.Put(tape, tape == 0 ? null : await _home.WatchNews(tape));
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -1010,6 +1010,13 @@ namespace WhileYouWereOut.Play
         {
             Street = Neighborhood.Open(mine, plan);
             Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
+            if (_home != null) Street.Murals = Murals.Open(Street, _home);
+            if (Passersby) Passersby.Busted = () =>
+            {
+                Sounds.PlayFlat("handcuffs");
+                Jolt.Flash(new Color(0.1f, 0.2f, 0.9f, 0.3f));
+                CountMoney(); // which says what it cost them
+            };
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
             if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
@@ -1387,6 +1394,7 @@ namespace WhileYouWereOut.Play
             Street.Meadow.Run(eyes, _standing);
             Street.Wildlife.Run(eyes, Walker, hour, rain, Time.deltaTime);
             HousePet.LookFrom(eyes.transform.position, _robbing != null && !BreakIn.Living, dark);
+            if (Street.Murals) Street.Murals.Eyes = eyes;
             Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);
             Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
@@ -1456,6 +1464,7 @@ namespace WhileYouWereOut.Play
             View.Robber.gameObject.SetActive(false);
             Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (Controls != null) Player.Controls = Controls;
+            if (Street && Street.Murals && (_robbing != null && !_shopping || BreakIn.Living)) (Player.Paint, Player.PaintOn) = (Street.Murals.Can, _robbing);
             Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
             _rivals.Clear();
@@ -2191,7 +2200,7 @@ namespace WhileYouWereOut.Play
                 if (!Walker.Flying) Hints.Row(w, 1, Act.Swing, "snap", Act.Light, Walker.Dark ? Walker.FlashOn ? "flash off" : "flash on" : null, Act.Photos, "roll");
                 return;
             }
-            if (Walker.Flying || Walker.Board) return; // the board has the whole screen
+            if (Walker.Flying || Walker.Board || Walker.Paper) return; // these have the whole screen
             Gui.Text(new Rect(w - 328, 22, 300, 30), TownClock.Show(Hour), 22, Gui.Ink, TextAnchor.UpperRight, true);
             if (Walker.Nearby != null) Gui.Text(new Rect(w - 628, 52, 600, 26), Walker.Nearby.Taped ? $"{Walker.Nearby.Label}, taped off by the police" : Walker.Nearby.IsMine ? Walker.Nearby.Label : Walker.Nearby.IsMyShop ? $"{Walker.Nearby.Label}, {Walker.Nearby.House.Business?.Hours(Hour) ?? "nothing built yet"}" : Walker.Nearby.Closed != null ? $"{Walker.Nearby.Label}, {Walker.Nearby.Closed}" : Walker.Nearby.CanRob ? $"{Walker.Nearby.Label}, {(Walker.Nearby.House.Business is { } shop ? shop.Hours(Hour) + ", " : "")}police in about {Minutes(Mathf.RoundToInt(Police.Average(Street.NumberOf(Walker.Nearby), Walker.Nearby.House.Business != null) * (_home?.Police ?? 1)) + (Walker.Nearby.Filmed.Count > 0 ? Walker.Nearby.Casing.Seconds(Walker.Nearby.Filmed) : 0))}{(Walker.Nearby.Insured ? ", just moved in, mostly insured" : "")}" : Walker.Nearby.Label + ", nothing to rob yet", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home != null) Gui.Text(new Rect(w - 328, 78, 300, 26), $"${_home.Purse.Cash:n0}" + (_home.Purse.Debt > 0 ? $"   owe ${_home.Purse.Debt:n0}" : ""), 17, Gui.Accent, TextAnchor.UpperRight, true);
@@ -2209,6 +2218,12 @@ namespace WhileYouWereOut.Play
             float y = Walker.InVan ? 600 : 400;
             if (Walker.Prompt != null) KeyCaps.Line(new Rect(0, y, w, 30), KeyCaps.Of(Act.Use) + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (Walker.OtherPrompt != null) KeyCaps.Line(new Rect(0, y + 28, w, 30), KeyCaps.Of(Act.Other) + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (Walker.ToolPrompt != null) KeyCaps.Line(new Rect(0, y + 56, w, 30), WithSwing(Walker.ToolPrompt), 20, Gui.Ink, TextAnchor.MiddleCenter, true);
+            if (Walker.HoldProgress > 0)
+            {
+                Gui.Fill(new Rect(w / 2 - 80, y + 92, 160, 5), new Color(0, 0, 0, 0.5f));
+                Gui.Fill(new Rect(w / 2 - 80, y + 92, 160 * Walker.HoldProgress, 5), Gui.Accent);
+            }
             bool casable = Walker.Nearby != null && !Walker.Nearby.IsMine && !Walker.Nearby.IsMyShop && !Walker.InVan;
             if (casable) Hints.Row(w, 1, Act.Camera, "case it", Act.Photos, "photos");
             else if (_help > 0 && !Walker.InVan) Hints.Row(w, Mathf.Clamp01(_help / 2), Act.Camera, "camera", Act.Photos, "photos", Act.Light, "headlamp", Act.Drone, Walker.HasDrone ? "drone" : null);

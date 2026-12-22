@@ -156,6 +156,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The other players out on the street, once there's a connection to hear them.</summary>
         public Passersby Passersby { get; set; }
 
+        /// <summary>What's been sprayed on every wall, or null when you're offline. (0.9)</summary>
+        public Murals Murals { get; set; }
+
         bool _gently; // being opened with only your own house up. KeepNear puts up the rest, a step a frame
 
         /// <summary>

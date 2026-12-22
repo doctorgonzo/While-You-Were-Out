@@ -30,11 +30,12 @@ public sealed class Cards(Database database, Accounts accounts)
 
     /// <summary>
     /// Whose houses are marked for this owner: everyone who robbed them with their face showing, on a tape they've watched or in
-    /// person, since they last got even. Their card number, by who they are, which never leaves the server. (0.8)
+    /// person, or painted it in front of a camera, since they last got even. Their card number, by who they are, which never leaves the server. (0.8)
     /// </summary>
     public Dictionary<long, int> Marked(long owner) => database.Run("""
         SELECT c.robber, c.number FROM cards c WHERE c.owner = $owner AND EXISTS (
-            SELECT 1 FROM robberies r WHERE r.owner = c.owner AND r.robber = c.robber AND r.face AND (r.seen OR r.met) AND r.at > c.evened)
+            SELECT 1 FROM robberies r WHERE r.owner = c.owner AND r.robber = c.robber AND r.face AND (r.seen OR r.met) AND r.at > c.evened
+            UNION ALL SELECT 1 FROM graffiti g WHERE g.owner = c.owner AND g.account = c.robber AND g.face AND g.at > c.evened)
         """, command =>
     {
         using var row = command.ExecuteReader();

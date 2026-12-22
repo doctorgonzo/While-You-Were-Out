@@ -26,6 +26,15 @@ namespace WhileYouWereOut.Editor
 
         void OnPreprocessTexture()
         {
+            if (assetPath.StartsWith(Folder + "graffiti/"))
+            {
+                // Seen from across the street as much as from up close, and see-through between the letters.
+                var paint = (TextureImporter)assetImporter;
+                bool order = assetPath.StartsWith(Folder + "graffiti/reveal/"); // numbers, and not a picture
+                (paint.mipmapEnabled, paint.wrapMode, paint.maxTextureSize, paint.anisoLevel) = (true, TextureWrapMode.Clamp, order ? 1024 : 2048, 4);
+                (paint.sRGBTexture, paint.alphaIsTransparency) = (!order, !order);
+                return;
+            }
             bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/floors/");
             if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder) && !paper) return;
             // Flat color swatches: blending or compressing them makes neighbors bleed into each other.

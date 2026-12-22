@@ -57,6 +57,45 @@ namespace WhileYouWereOut.Play
             foreach (var (id, seconds) in late) if (seconds > 0) _late[id] = seconds;
         }
 
+        // Officers who've seen somebody with a can of spray paint, as the server has them. (0.9)
+        sealed class Chase
+        {
+            public OnlineHouse.ChaseText Now;
+            public Vector3 At;
+            public float Yaw, Heard;
+            public bool Shouted;
+        }
+
+        readonly Dictionary<int, Chase> _chases = new Dictionary<int, Chase>();
+
+        public void Hear(OnlineHouse.ChaseText[] cops)
+        {
+            foreach (var cop in cops)
+            {
+                // Whoever a break-in held up is this game's own business, and may be later still.
+                if (cop.late > 0 && (!_late.TryGetValue(cop.id, out float late) || late < cop.late - 0.5f || _chases.ContainsKey(cop.id))) _late[cop.id] = cop.late;
+                if (!cop.chasing) continue;
+                if (!_chases.TryGetValue(cop.id, out var chase)) _chases[cop.id] = chase = new Chase { At = At(cop.x, cop.z), Yaw = cop.yaw };
+                (chase.Now, chase.Heard) = (cop, Time.unscaledTime);
+            }
+            foreach (int id in _chases.Keys.ToList())
+                if (!Array.Exists(cops, c => c.id == id && c.chasing) || Time.unscaledTime - _chases[id].Heard > 3) _chases.Remove(id);
+        }
+
+        /// <summary>Where one of them's got to, easing along between one piece of news and the next.</summary>
+        Vector3 Follow(Chase chase, float dt)
+        {
+            var to = At(chase.Now.x, chase.Now.z);
+            chase.At = Vector3.Distance(chase.At, to) > 6 ? to : Vector3.Lerp(chase.At, to, 1 - Mathf.Exp(-8 * dt));
+            chase.Yaw = Mathf.LerpAngle(chase.Yaw, chase.Now.yaw, 1 - Mathf.Exp(-10 * dt));
+            if (!chase.Shouted && chase.Now.after != 0)
+            {
+                chase.Shouted = true;
+                Sounds.Play("police_radio", transform.TransformPoint(chase.At) + Vector3.up * 1.4f);
+            }
+            return chase.At;
+        }
+
         /// <summary>Moves everyone on to where they are now. During a break-in, the police are wherever it says they are.</summary>
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
@@ -82,6 +121,11 @@ namespace WhileYouWereOut.Play
             {
                 bool caught = job?.CaughtBy is { } by && by.Id == officer.Id;
                 var them = job != null ? transform.InverseTransformPoint(job.States[job.Me.Id].Position.ToUnity()) : Vector3.zero; // whoever they've caught
+                if (job == null && _chases.TryGetValue(officer.Id, out var chase))
+                {
+                    ShowChase(officer, chase, dark, dt);
+                    continue;
+                }
                 if (officer.Kind == PatrolKind.OnFoot) ShowOfficer(_officers, officer, At(officer.X, officer.Z), caught ? them : (Vector3?)null, dark, dt);
                 else ShowCar(officer, caught ? them : (Vector3?)null, dark, dt);
             }
@@ -219,11 +263,40 @@ namespace WhileYouWereOut.Play
             (car.Red.enabled, car.Blue.enabled) = (caught != null && red, caught != null && !red);
             car.Headlights.enabled = dark;
             if (car.RoofLight) car.RoofLight.SetActive(caught != null);
-            if (caught == null) return;
+            if (caught == null)
+            {
+                if (car.Out != null)
+                {
+                    // Back behind the wheel.
+                    Destroy(car.Out.Body.gameObject);
+                    car.Out = null;
+                }
+                return;
+            }
             car.Out ??= Make(officer.Skin);
             var right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
             var beside = at + right * (Mathf.Sign(Vector3.Dot(caught.Value - at, right)) * 1.5f);
             ShowOfficer(car.Out, officer, beside, caught, dark, dt);
+        }
+
+        /// <summary>On foot after somebody, with the car, if they came in one, left where they got out of it with its lights going.</summary>
+        void ShowChase(Officer officer, Chase chase, bool dark, float dt)
+        {
+            var at = Follow(chase, dt);
+            Person person;
+            if (officer.Kind == PatrolKind.OnFoot) person = Find(_officers, officer.Id, officer.Skin);
+            else
+            {
+                if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(officer.Kind == PatrolKind.Car);
+                car.Root.SetLocalPositionAndRotation(At(chase.Now.leftX, chase.Now.leftZ), Quaternion.Euler(0, chase.Now.heading, 0));
+                bool red = Time.time * 3 % 1 < 0.5f;
+                (car.Red.enabled, car.Blue.enabled, car.Headlights.enabled) = (red, !red, dark);
+                if (car.RoofLight) car.RoofLight.SetActive(true);
+                person = car.Out ??= Make(officer.Skin);
+                if (!person.Body.gameObject.activeSelf) person.Body.gameObject.SetActive(true);
+            }
+            person.Body.Doing = chase.Now.caught ? "freeze_point" : null;
+            Show(person, at, chase.Yaw, dark ? RobberFlags.Light : 0, dt);
         }
 
         /// <summary>Somewhere a patrol car is, for your van to run into. (Issue 22)</summary>

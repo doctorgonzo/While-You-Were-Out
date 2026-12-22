@@ -11,8 +11,8 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class StorageYard : MonoBehaviour
     {
-        public const float HalfWidth = StorageLot.PavedHalf, FrontAt = Neighborhood.RoadHalf + HouseView.SidewalkWidth + 11; // how wide the forecourt is, and where the doors are
-        const float RowWidth = 12, RowDepth = 6.2f, RowHeight = 3.4f, DoorSize = 2.6f, DoorApart = 3, RollTime = 0.7f;
+        public const float HalfWidth = StorageLot.PavedHalf, FrontAt = StorageLot.FrontAt; // how wide the forecourt is, and where the doors are
+        const float RowWidth = StorageLot.RowHalf, RowDepth = StorageLot.RowDepth, RowHeight = StorageLot.RowHeight, DoorSize = 2.6f, DoorApart = 3, RollTime = 0.7f;
         const float Down = -40, RoomHalfWidth = 2.5f, RoomHalfDepth = 3, RoomHeight = 3;
         const float ShelfWidth = 2, ShelfDepth = 0.5f, RolledUp = 0.08f, HalfOpen = 0.5f;
         const int MostOfEach = 4, PiecesToABox = 25, MostBoxes = 6;

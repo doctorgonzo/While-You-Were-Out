@@ -211,6 +211,158 @@ public sealed class PlayTests
         Shoot(_game.Player.Eyes, "door-inside");
     }
 
+    /// <summary>Goes by the same rules as the real one, with nobody else about.</summary>
+    sealed class PretendServer : IPaintServer
+    {
+        public readonly List<Tag> Tags = new List<Tag>();
+        public int Stopped;
+        Tag _going;
+        long _last;
+        static System.Threading.Tasks.Task<T> Say<T>(T what) => System.Threading.Tasks.Task.FromResult(what);
+        public System.Threading.Tasks.Task<(int version, List<Tag> tags)> ReadGraffiti() => Say((1, Tags.ToList()));
+        public System.Threading.Tasks.Task<(Tag tag, float takes)> StartGraffiti(Tag want) => Say((_going = want, 3f));
+        public System.Threading.Tasks.Task StopGraffiti() => Say(++Stopped);
+        public System.Threading.Tasks.Task<(Tag tag, long[] covered)> FinishGraffiti()
+        {
+            var covered = Graffiti.Covers(_going, Tags).Select(t => t.Id).ToArray();
+            Tags.RemoveAll(t => covered.Contains(t.Id));
+            _going.Id = ++_last;
+            Tags.Add(_going);
+            return Say((_going, covered));
+        }
+        public System.Threading.Tasks.Task CleanGraffiti(long id) => Say(Tags.RemoveAll(t => t.Id == id));
+        public System.Threading.Tasks.Task RefreshPurse() => Say(0);
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator PaintGoesOnTheWall()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        _game.Walker.Controls = () => default;
+        var server = new PretendServer();
+        var murals = _game.Street.Murals = Murals.Open(_game.Street, server);
+        var eyes = new GameObject("Eyes").AddComponent<Camera>();
+        _made.Add(eyes.gameObject);
+        (eyes.fieldOfView, eyes.nearClipPlane) = (70, 0.05f);
+        murals.Hear(1, null);
+        Assert.AreEqual(25, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model)), "pieces without a picture");
+        Assert.AreEqual(25, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model + "_reveal")), "pieces that don't know what goes on first");
+        foreach (string color in Graffiti.Pieces.Select(p => p.Can).Distinct()) Assert.IsTrue(ModelSet.Current.Find("spray_can_" + color), color);
+
+        // The longest bare wall on the outside of the house, from every side.
+        Tag best = null;
+        for (int turn = 0; turn < 4; turn++)
+            for (int x = 0; x < 16; x++)
+                for (int z = 0; z < 16; z++)
+                {
+                    var way = Quaternion.Euler(0, turn * 90, 0) * Vector3.forward;
+                    var corner = new Vector3(x + (turn % 2 == 0 ? 0.5f : 0), 1.4f, z + (turn % 2 == 0 ? 0 : 0.5f)) + way * Graffiti.Face;
+                    if (Graffiti.Place(_lot.House, _game.Street.NumberOf(_lot), corner.ToRules(), turn * 90, 0) is { Inside: false } found && (best == null || found.Scale > best.Scale)) best = found;
+                }
+        Assert.IsNotNull(best, "not one wall to paint");
+        void Face(Tag tag, float back, float aside = 0)
+        {
+            var way = Quaternion.Euler(0, tag.Yaw, 0) * Vector3.forward;
+            var from = _lot.ToStreet(tag.At.ToUnity() + way * back + Vector3.Cross(Vector3.up, way) * aside);
+            from.y = 1.6f;
+            eyes.transform.position = from;
+            eyes.transform.LookAt(_lot.ToStreet(tag.At.ToUnity()));
+            murals.Eyes = eyes;
+        }
+
+        Face(best, 1.6f);
+        murals.Can.Piece = 0;
+        var can = SprayHands.Build(eyes.transform);
+        RobberInput held = default;
+        void Step()
+        {
+            murals.Can.Run(held, eyes, null, Time.deltaTime);
+            can.Run(true, murals.Can.Painting, murals.Can.Progress, murals.Can.Color, Time.deltaTime);
+        }
+        for (int i = 0; i < 30; i++, Step()) yield return null;
+        Assert.AreEqual("Hold to spray it", murals.Can.Prompt);
+        Shoot(eyes, "paint-before");
+        held.SwingHeld = true;
+        for (float end = Time.time + 1.8f; Time.time < end; Step()) yield return null;
+        Assert.IsTrue(murals.Can.Painting);
+        Shoot(eyes, "paint-half");
+        held.SwingHeld = false;
+        for (int i = 0; i < 3; i++, Step()) yield return null;
+        Assert.AreEqual(1, server.Stopped, "nobody told the server they'd let go");
+        Assert.IsEmpty(server.Tags);
+        held.SwingHeld = true;
+        for (float end = Time.time + 6; server.Tags.Count == 0 && Time.time < end; Step()) yield return null;
+        Assert.AreEqual(1, server.Tags.Count, "never finished");
+        held.SwingHeld = false;
+        can.gameObject.SetActive(false);
+        yield return new WaitForSeconds(0.6f);
+        Shoot(eyes, "paint-after");
+        Assert.AreEqual(1, Object.FindObjectsByType<MeshRenderer>().Count(r => r.name.StartsWith("Graffiti, ")), "it isn't up, or something else is");
+        Face(best, 7, 5);
+        yield return null;
+        Shoot(eyes, "paint-far");
+        _game.FixedHour = 23;
+        yield return new WaitForSeconds(0.6f);
+        Shoot(eyes, "paint-night");
+        _game.FixedHour = 12;
+
+        // What anybody else sees: somebody at it, on their feet and then kneeling.
+        var somebody = new GameObject("Somebody").AddComponent<RobberBody>();
+        _made.Add(somebody.gameObject);
+        somebody.EmptyHanded = true;
+        somebody.Build();
+        somebody.gameObject.SetActive(true);
+        var outward = Quaternion.Euler(0, best.Yaw, 0) * Vector3.forward;
+        var stand = _lot.ToStreet(new Vector3(best.At.X, 0, best.At.Z) + outward * 0.8f);
+        float facing = Quaternion.LookRotation(_lot.ToStreet(Vector3.zero) - _lot.ToStreet(outward)).eulerAngles.y;
+        Face(best, 3, 2);
+        foreach (var (name, flags) in new[] { ("paint-standing", RobberFlags.Swinging), ("paint-kneeling", RobberFlags.Swinging | RobberFlags.Crouched) })
+        {
+            for (float end = Time.time + 1.2f; Time.time < end;)
+            {
+                somebody.Show(new EntityState { Position = stand.ToRules(), Yaw = facing, State = (int)(flags | Toolbelt.Find(Toolbelt.Can).Flag) }, Time.deltaTime);
+                yield return null;
+            }
+            Assert.IsTrue(somebody.GetComponentsInChildren<Renderer>().Any(r => r.enabled && r.GetComponentsInParent<Transform>().Any(t => t.name.StartsWith("spray_can"))), "there's no can in their hand");
+            Shoot(eyes, name);
+        }
+        somebody.gameObject.SetActive(false);
+
+        // And on the news.
+        var clear = new Texture2D(1, 1);
+        clear.SetPixel(0, 0, Color.clear);
+        clear.Apply();
+        Assert.IsTrue(NewsReel.ShowPiece(7, clear), "the news has no picture of it");
+        if (System.Environment.GetEnvironmentVariable("WYWO_SHOTS") is { Length: > 0 } folder)
+        {
+            var tv = (RenderTexture)NewsReel.Screen;
+            var still = new Texture2D(tv.width, tv.height, TextureFormat.RGB24, false);
+            RenderTexture.active = tv;
+            still.ReadPixels(new Rect(0, 0, tv.width, tv.height), 0, 0);
+            RenderTexture.active = null;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "paint-news.png"), still.EncodeToPNG());
+        }
+
+        // One at storage, on the back of the row and on its end, and the paper on the step.
+        const float back = StorageLot.FrontAt + StorageLot.RowDepth;
+        foreach (var (at, yaw) in new[] { (new System.Numerics.Vector3(0, 1.5f, back), 0f), (new System.Numerics.Vector3(StorageLot.RowHalf, 1.5f, StorageLot.FrontAt + 3), 90f) })
+        {
+            var tag = Graffiti.Place(null, Graffiti.Storage, at, yaw, 7);
+            Assert.IsNotNull(tag, "nowhere to paint at storage");
+            tag.Id = 100 + (int)yaw;
+            murals.Put(tag, new long[0]);
+            var on = _game.Street.transform.TransformPoint(tag.At.ToUnity() - Vector3.right * StorageLot.Length / 2);
+            var way = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            eyes.transform.position = on + way * 3 + Vector3.Cross(Vector3.up, way) * 1.5f;
+            eyes.transform.LookAt(on);
+            yield return new WaitForSeconds(0.5f);
+            bool hit = Physics.Raycast(on + way, -way, out var wall, 2, 1 << Layers.Solid);
+            Debug.Log($"storage-wall: {(hit ? 1 - wall.distance : -99):0.00} ms off the {yaw} side");
+            Shoot(eyes, "paint-storage-" + (int)yaw);
+        }
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator WithoutTheVanOutsideTheDoorStaysShut()
     {

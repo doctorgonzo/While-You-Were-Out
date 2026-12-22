@@ -6,6 +6,9 @@ namespace WhileYouWereOut.Rules
         public const float Length = 28; // of road. It ends where the first house's plot begins
         public const int Doors = 8;
 
+        /// <summary>The row of units: where its front is, out from the middle of the road, and how big it is.</summary>
+        public const float FrontAt = Road.Edge + 11, RowHalf = 12, RowDepth = 6.2f, RowHeight = 3.4f;
+
         /// <summary>The forecourt, where vans can go: this far either side of the middle of the lot, and from the road back to the doors.</summary>
         public const float PavedHalf = 12, PavedBack = Road.Edge + 10.6f;
 

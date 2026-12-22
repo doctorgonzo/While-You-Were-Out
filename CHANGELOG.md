@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## Next: Graffiti
+
+- **Spray paint.** $15 a can at the hardware store, and one can does one piece. There are 25 to pick from. Hold it on a wall until it's done.
+- **Any wall.** Houses, shops, the back and ends of the storage row, and inside a place while you're robbing it. No van needed outside.
+- **Going over somebody.** Five pieces fit on one place. You can paint over what's there, but it takes longer.
+- **It costs them.** Every piece on somebody's place cuts what they're paid for their nice things, and the richer they are, the more it cuts.
+- **Scrubbing it off.** It stays on your house until you scrub it off by hand, which takes a few seconds. On places nobody lives, it's gone in about a day.
+- **Getting caught.** People nearby hear the can, front door cameras see you unless you're in a ski mask, and a patrol that spots you gives chase. It's a $150 fine.
+- **The news.** The latest pieces are on the TV news, and in the paper on your doorstep, which you can read now.
+
 ## 0.8.9: Walk right in
 
 - **Doors.** Walk up to a door and open it, and the job starts where you're standing. Your van has to be parked outside first. Open shops only

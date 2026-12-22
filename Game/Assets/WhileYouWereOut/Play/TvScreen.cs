@@ -31,6 +31,9 @@ namespace WhileYouWereOut.Play
         /// <summary>What's on the neighborhood news.</summary>
         public static string Headlines { get; set; } = "";
 
+        /// <summary>The latest graffiti, for the news to show a picture of. (0.9)</summary>
+        public static int[] Painted { get; set; } = System.Array.Empty<int>();
+
         public static TvScreen Add(Renderer screen, Transform body, int index)
         {
             var tv = screen.gameObject.AddComponent<TvScreen>();
@@ -120,10 +123,16 @@ namespace WhileYouWereOut.Play
             if (IsOnPhotos && Photo) return Live(Photo);
             var sheets = Sheets;
             int show = IsGame ? Game : IsOnCameras || IsOnPhotos ? Nothing : IsOnMusic ? Music : _show == NewsChannel ? News : _show, frame = (int)(Time.time * PerSecond);
-            if (show == News && NewsReel.Length > 0)
+            if (show == News && (NewsReel.Length > 0 || Painted.Length > 0))
             {
-                float at = Time.time % (AnchorTime + NewsReel.Length + Pause) - AnchorTime;
-                if (at >= 0 && Footage(at) is Material tape) return tape;
+                // The anchor, the tape, the anchor again, and then whatever's turned up on somebody's wall.
+                float reel = NewsReel.Length > 0 ? AnchorTime + NewsReel.Length + Pause : 0, wall = Painted.Length > 0 ? AnchorTime + WallTime : 0;
+                float at = Time.time % (reel + wall);
+                if (at < reel)
+                {
+                    if (at >= AnchorTime && Footage(at - AnchorTime) is Material tape) return tape;
+                }
+                else if (at - reel >= AnchorTime && Footage(-1, Painted[(int)(Time.time / (reel + wall)) % Painted.Length]) is Material piece) return piece;
             }
             bool drawn = sheets.Count == 0 || show >= News;
             if (!Shows.TryGetValue(show, out var material) || !material || !material.GetTexture("_EmissionMap"))
@@ -284,7 +293,7 @@ namespace WhileYouWereOut.Play
             SayMiddle("CALL THE MAN", 3, Paper);
         }
 
-        const float AnchorTime = 5, Pause = 1.5f, FootageRate = 15;
+        const float AnchorTime = 5, Pause = 1.5f, FootageRate = 15, WallTime = 5;
         static Material _footage;
         static Texture2D _lettering;
         static int _filmed = -1;
@@ -295,7 +304,7 @@ namespace WhileYouWereOut.Play
         /// The latest shop robbery caught on tape, between bits of the anchor. It's the real tape, at a real size, with the station's
         /// lettering over it in the same fat pixels as everything else on the news.
         /// </summary>
-        static Material Footage(float at)
+        static Material Footage(float at, int piece = -1)
         {
             if (!_footage)
             {
@@ -307,7 +316,8 @@ namespace WhileYouWereOut.Play
             int frame = (int)(Time.time * FootageRate), tick = (int)(Time.time * PerSecond);
             if (frame == _filmed && _footage.GetTexture("_EmissionMap")) return _footage; // every TV on the news shows the same moment
             System.Array.Clear(Pixels, 0, Pixels.Length);
-            if (tick % 6 < 4)
+            if (piece >= 0) Say("SPOTTED", 2, High - 8, Paper);
+            else if (tick % 6 < 4)
             {
                 Fill(2, High - 7, 3, 3, new Color32(220, 30, 30, 255));
                 Say("TAPE", 7, High - 8, Paper);
@@ -315,7 +325,7 @@ namespace WhileYouWereOut.Play
             Ticker(NewsWords, tick, 7); // thinner, so there's more of the tape
             _lettering.SetPixels32(Pixels);
             _lettering.Apply();
-            if (!NewsReel.Film(at, _lettering)) return null;
+            if (piece >= 0 ? !NewsReel.ShowPiece(piece, _lettering) : !NewsReel.Film(at, _lettering)) return null;
             _filmed = frame;
             _footage.SetTexture("_EmissionMap", NewsReel.Screen);
             return _footage;

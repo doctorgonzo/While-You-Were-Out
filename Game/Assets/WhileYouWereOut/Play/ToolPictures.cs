@@ -127,6 +127,7 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
                 Toolbelt.Steak => (Quaternion.Euler(-65, 0, 0) * Quaternion.Euler(0, 200, 0), -20),
                 Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
+                Toolbelt.Can => (Quaternion.Euler(0, 200, 0), -12),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
                 _ when Outfits.CanDrive(id) => (Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 122, 0), 0),
                 _ when piece => (Quaternion.Euler(Flatness(stand) < 0.2f ? -62 : -24, 0, 0) * Quaternion.Euler(0, 145, 0), 0),

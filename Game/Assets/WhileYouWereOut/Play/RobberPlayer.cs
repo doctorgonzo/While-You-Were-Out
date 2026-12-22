@@ -100,6 +100,12 @@ namespace WhileYouWereOut.Play
         public Homebody Home;
         bool _otherHeld;
 
+        /// <summary>Your spray paint, or null offline, and the lot you're on a job at. (0.9)</summary>
+        public SprayCan Paint;
+        public Neighborhood.Lot PaintOn;
+        bool Painting => Paint != null && Paint.Painting && Tool == Toolbelt.Can;
+        string _canColor;
+
         /// <summary>Crickets only sing at night.</summary>
         public bool Dark = true;
 
@@ -391,7 +397,7 @@ namespace WhileYouWereOut.Play
                 _lit += dt;
                 _light.intensity = _bright * (_lit < 0.02f ? 0.6f : _lit < 0.04f ? 0.1f : Mathf.Clamp01(_lit / 0.06f));
             }
-            if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0) flags |= RobberFlags.Swinging;
+            if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || Painting) flags |= RobberFlags.Swinging;
             flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
@@ -509,7 +515,12 @@ namespace WhileYouWereOut.Play
             WatchingPhotos = watching && tv.IsOnPhotos && tv.Photo;
             PhotoTurn = WatchingPhotos ? input.Next : 0;
             if (PhotoTurn != 0) input.Next = 0;
-            SwitchTools(input);
+            if (Tool == Toolbelt.Can && Paint != null && input.CrackHeld || Painting) _paintTurn = input.Next; // the wheel's going through the pieces
+            else
+            {
+                _paintTurn = 0;
+                SwitchTools(input);
+            }
             Snacking(input);
             SeeInTheDark();
             WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
@@ -697,6 +708,15 @@ namespace WhileYouWereOut.Play
                 OtherPrompt = offer.OtherPrompt;
                 if (other && offer.OtherPrompt != null) offer.Other();
             }
+            if (Home && !_breakIn.Visiting && _breakIn.Held < 0 && use == null && Paint?.ToScrub(Eyes) is { } scrawl)
+            {
+                (Prompt, hold, use) = ("Scrub it off", Graffiti.CleanTakes, () => Paint.Scrub(scrawl));
+                if (input.UseHeld && Time.time >= _nextNail)
+                {
+                    _nextNail = Time.time + NailEvery;
+                    Sounds.PlayVaried("grass_rustle", Eyes.transform.position + Eyes.transform.forward, 0.6f);
+                }
+            }
             if (Home && Home.Said != null) Note = Home.Said; // how fixing something went
 
             if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
@@ -811,6 +831,7 @@ namespace WhileYouWereOut.Play
 
             if (input.Drop && _breakIn.Held >= 0 && !Home) Drop();
 
+            if (Tool == Toolbelt.Can && Paint != null && PaintOn != null && !_breakIn.Living && _breakIn.CanSwing) Spray(input, dt);
             if (Tool == Toolbelt.Saw || Tool == Toolbelt.Torch) Saw(input, seen, dt);
             else StopSawing();
             if (Tool == Toolbelt.Picks) PickLock(input, target, dt);
@@ -835,6 +856,23 @@ namespace WhileYouWereOut.Play
                     else Hit();
                 }
             }
+        }
+
+        int _paintTurn;
+
+        void Spray(RobberInput input, float dt)
+        {
+            if (OtherPrompt != null || input.UseHeld) input.CrackHeld = false; // that key's already for something else here
+            input.SwingHeld &= !input.UseHeld;
+            input.Next = _paintTurn;
+            Paint.Run(input, Eyes, PaintOn, dt);
+            OtherPrompt ??= Paint.OtherPrompt;
+            ToolPrompt = Paint.Prompt ?? ToolPrompt;
+            if (Paint.Progress > 0) HoldProgress = Paint.Progress;
+            if (Paint.Color == _canColor) return;
+            _canColor = Paint.Color;
+            Destroy(_tools[Toolbelt.Can].gameObject);
+            _tools[Toolbelt.Can] = SprayHands.MakeCan(_canColor, _rightHand);
         }
 
         int _searching = -1;
@@ -1237,6 +1275,7 @@ namespace WhileYouWereOut.Play
                 right = new Vector3(0.18f, -0.2f, 0.44f + Mathf.Sin(_sawed * 14) * 0.09f);
                 (left, leftTurn) = (new Vector3(-0.2f, -0.08f, 0.56f), new Vector3(-55, 12, 0));
             }
+            else if (Painting) (right, rightTurn) = (SprayHands.Sweep(Paint.Progress), new Vector3(-4, 0, 0));
             else if (_picking >= 0)
             {
                 // One to turn it, and one to feel about inside.
@@ -1322,7 +1361,7 @@ namespace WhileYouWereOut.Play
             _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);
             // Leaned away from the fist, or it stands up in the middle of the view. Most of a swing is in the wrist.
             _tools[Toolbelt.Crowbar].localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
-            _tools[Toolbelt.Saw].localRotation = Quaternion.Euler(0, 78, 0);
+            _tools[Toolbelt.Saw].localRotation = _tools[Toolbelt.Can].localRotation = Quaternion.Euler(0, 78, 0);
             _tools[Toolbelt.Brick].SetLocalPositionAndRotation(new Vector3(-0.02f, 0.06f, 0.06f), Quaternion.Euler(-12, 14, 0));
             _tools[Toolbelt.Cutters].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.08f, 0.04f), Quaternion.Euler(40, -14, 0));
             _tools[Toolbelt.Picks].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.07f, 0.04f), Quaternion.Euler(55, -20, 0));

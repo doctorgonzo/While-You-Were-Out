@@ -57,6 +57,16 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Func<long, string, int> StillInLiveHouse = (_, _) => 0;
     public Func<long, string?> LiveHouse = _ => null;
 
+    /// <summary>Filled in by Walls: how many of other people's pieces show on their places. (0.9)</summary>
+    public Func<long, int> PaintOn = _ => 0;
+
+    /// <summary>What their nice things pay a day, and how much of that the graffiti's costing them.</summary>
+    (int nice, int lost) NicePay(long who, int clean)
+    {
+        int value = NiceThings.Value(Live(who)), nice = NiceThings.Pay(value, clean), lost = nice * Graffiti.CutPercent(value, PaintOn(who)) / 100;
+        return (nice - lost, lost);
+    }
+
     // Filled in by Robberies, from what Walkers knows.
     public Func<long, int, Business?> ShopNear = (_, _) => null; // the shop on that lot, if they're at its door
     public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false;
@@ -132,9 +142,11 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }, ("$now", Database.Now));
 
     /// <summary>What the game gets to see of it.</summary>
-    public object Show(long who, Wallet w, string news = "") => new
+    public object Show(long who, Wallet w, string news = "") => Show(who, w, news, NicePay(who, w.CleanDays));
+
+    object Show(long who, Wallet w, string news, (int nice, int lost) pay) => new
     {
-        nice = NiceThings.Pay(NiceThings.Value(Live(who)), w.CleanDays), w.CleanDays,
+        pay.nice, paint = pay.lost, w.CleanDays,
         w.Purse.Vault, w.Purse.Bank, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), crewVan = CrewHaulIn(who), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
@@ -143,7 +155,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     /// <summary>One day's pay, however long they've been away. A clean week pays its bonus the first time they look after it.</summary>
     void PayUp(long who, Wallet w)
     {
-        int value = NiceThings.Value(Live(who)), clean = w.CleanDays, nice = NiceThings.Pay(value, clean);
+        int clean = w.CleanDays;
+        var (nice, lost) = NicePay(who, clean);
         int weeks = w.CleanDay == 0 ? 0 : clean / NiceThings.BonusEvery - Math.Max(0, w.PayDay - w.CleanDay) / NiceThings.BonusEvery;
         int bonus = Math.Max(0, weeks) * NiceThings.BonusDays * nice;
         w.PayDay = Database.Today;
@@ -152,6 +165,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         w.Tell(nice > 0
             ? $"Payday: ${town.Paycheck:n0}, plus ${nice:n0} from your nice things ({clean} day{(clean == 1 ? "" : "s")} clean, x{NiceThings.Streak(clean):0.0})."
             : $"Payday: ${town.Paycheck:n0}. Nice things in your house would pay you every day.");
+        if (lost > 0) w.Tell($"The graffiti on your place cost you ${lost:n0} of that.");
         if (bonus > 0) w.Tell($"{clean} days without a robbery: ${bonus:n0} bonus!");
     }
 
@@ -677,6 +691,48 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             w.Purse.Belt.Clear();
             Save(robber, w);
             Terminal.Say("CASH", $"{name} paid ${paid} of a ${Shop.Fine} fine. {Sum(w)}");
+        }
+    }
+
+    /// <summary>Caught at something that's no reason to take their tools: just the fine.</summary>
+    public void FineFor(long who, string what)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            int paid = w.Purse.Pay(Shop.Fine), owed = Shop.Fine - paid;
+            w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
+            w.Tell($"The fine for {what} is ${Shop.Fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");
+            Save(who, w);
+            Terminal.Say("CASH", $"paid ${paid} of a ${Shop.Fine} fine for {what}. {Sum(w)}");
+        }
+    }
+
+    public void Tell(long who, string news)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            w.Tell(news);
+            Save(who, w);
+        }
+    }
+
+    /// <summary>On their belt, and not on a job, which has its own.</summary>
+    public bool Has(long who, string tool)
+    {
+        lock (database.Changing) return Toolbelt.Count(Load(who).Purse.Belt, tool) > 0;
+    }
+
+    public bool UseTool(long who, string tool)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            if (Toolbelt.Count(w.Purse.Belt, tool) == 0) return false;
+            Toolbelt.Add(w.Purse.Belt, tool, -1);
+            Save(who, w);
+            return true;
         }
     }
 
