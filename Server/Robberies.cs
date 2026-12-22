@@ -101,7 +101,7 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit)[] burglars, bool beeping, float sirens)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
         var lots = _jobs.Values.Where(j => !j.Ended).Select(j => j.Referee.Job).Concat(_live.Values.Select(l => l.job.Referee.Job)).Distinct();
@@ -111,7 +111,7 @@ public sealed partial class Robberies : BackgroundService
             int lot = _jobs.Values.Concat(_live.Values.Select(l => l.job)).First(j => j.Referee.Job == job).Lot;
             EntityState[] cops;
             float time;
-            (EntityState, string)[] burglars;
+            (EntityState, string, int)[] burglars;
             bool beeping;
             float sirens;
             lock (job)
@@ -124,7 +124,7 @@ public sealed partial class Robberies : BackgroundService
                 // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
                 var outfits = _jobs.Values.Where(j => !j.Ended && j.Referee.Job == job).ToDictionary(j => j.Referee.Robber, j => j.Outfit);
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
-                    .Select(r => (job.States[job.Robbers[r].Id], outfits[r])).ToArray();
+                    .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account))).ToArray();
             }
             if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens);
         }
@@ -172,6 +172,7 @@ public sealed partial class Robberies : BackgroundService
         walkers.HasDrone = money.HasDrone;
         walkers.CallOff = CallOff;
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
+        walkers.OwnLot = houses.LotOf;
         houses.IsBeingRobbed = IsBeingRobbed;
         houses.CanGoBack = CanGoBack;
         shops.TryGoIn = (account, lot) =>
@@ -564,6 +565,7 @@ public sealed partial class Robberies : BackgroundService
             job.Reports.Append(text).Append('\n');
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Elapsed;
             long began = Stopwatch.GetTimestamp();
+            foreach (var robber in job.Referee.Job.Robbers) robber.Can = _walkers.CanOf(robber.Account); // so the others see the right one
             job.Reply = job.Referee.Hear(text, left);
             // Every report gets a line of its own here, in place of the usual one for a request.
             Terminal.NoRequestLine(request.HttpContext);

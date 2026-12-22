@@ -291,14 +291,14 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null, bool shopping = false)
+        public void Rebuild(Lot lot, bool living = false, BreakIn showing = null, string burglar = null)
         {
             if (lot.View) Destroy(lot.View.gameObject);
             lot.View = null;
             if (_going == lot) StopGoing();
             CallOff(lot);
             lot.Watched = null;
-            lot.Job = showing ?? new BreakIn(lot.House, living: living, shopping: shopping);
+            lot.Job = showing ?? new BreakIn(lot.House, living: living);
             if (showing == null && !living) LeaveMarks(lot);
             (lot.Living, lot.Burglar) = (living, burglar);
             if (showing != null || MustStayUp(lot) || !_gently && Away(lot, _eyes) < PutUpWithin) PutUp(lot);
@@ -308,19 +308,19 @@ namespace WhileYouWereOut.Play
         /// The same as Rebuild, for a house that's right in front of somebody: the old one stays up while the new one's built out of sight,
         /// a bit each frame, and then they change places. False if the street's gone by then, or the lot's been given another house.
         /// </summary>
-        public Task<bool> Swap(Lot lot, HouseLayout house, bool living = false) => Swap(lot, house, living, false);
+        public Task<bool> Swap(Lot lot, HouseLayout house, bool living = false, bool shopping = false) => Swap(lot, house, living, shopping, false);
 
         /// <summary>The same, for the house you've just come out of. Nobody waits for it, and any police on their way there keep coming.</summary>
         public async void SwapBehind(Lot lot)
         {
             if (lot.View) lot.View.Vacate();
-            await Swap(lot, lot.House, false, true);
+            await Swap(lot, lot.House, false, false, true);
         }
 
-        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool behind)
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind)
         {
             CallOff(lot);
-            var job = new BreakIn(house, living: living);
+            var job = new BreakIn(house, living: living, shopping: shopping);
             var view = HouseView.Begin(job, onStreet: true);
             view.transform.SetParent(transform, false);
             view.transform.localPosition = Vector3.down * OutOfSight;

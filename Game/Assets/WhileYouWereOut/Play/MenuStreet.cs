@@ -21,6 +21,7 @@ namespace WhileYouWereOut.Play
         Rain _rain;
         Neighborhood _street;
         Neighborhood.Lot _at;
+        Passersby _others;
         TimeSpan _ahead;
         float _top, _since, _shown;
         Action _next;
@@ -36,13 +37,13 @@ namespace WhileYouWereOut.Play
             return menu;
         }
 
-        /// <summary>Fades to this street, from whichever was there. Without a plan it's the offline one.</summary>
-        public void Show(HouseLayout mine, OnlineHouse.StreetPlan plan, TimeSpan ahead, string van) => _next = () => Open(mine, plan, ahead, van);
+        /// <summary>Fades to this street, from whichever was there. Without a plan it's the offline one, and nobody else is on it.</summary>
+        public void Show(HouseLayout mine, OnlineHouse.StreetPlan plan, TimeSpan ahead, string van, Online online = null) => _next = () => Open(mine, plan, ahead, van, online);
 
         /// <summary>Fades back to the picture.</summary>
         public void Hide() => _next = () => { };
 
-        void Open(HouseLayout mine, OnlineHouse.StreetPlan plan, TimeSpan ahead, string van)
+        void Open(HouseLayout mine, OnlineHouse.StreetPlan plan, TimeSpan ahead, string van, Online online)
         {
             _ahead = ahead;
             _street = Neighborhood.Open(mine, plan, gently: true);
@@ -58,6 +59,7 @@ namespace WhileYouWereOut.Play
                 parked.SetLocalPositionAndRotation(_at.ToStreet(_at.House.Van.ToUnity()), Quaternion.Euler(0, _at.Yaw + 270, 0));
                 headlights.enabled = false;
             }
+            _others = online == null ? null : Passersby.Watch(_street, online);
             _since = 0;
         }
 
@@ -108,6 +110,7 @@ namespace WhileYouWereOut.Play
             _rain.Run(eyes, rain, Weather.WetAt(town), Sky.Light(hour));
             _street.Crews.Run(town, null, dt);
             _street.Life.Run(town, null, dark, dt);
+            if (_others) _others.Dark = dark;
             _street.KeepNear(eyes);
             _street.Look(eyes, dark);
             _street.StaffShops(hour, eyes, dt);
@@ -123,7 +126,7 @@ namespace WhileYouWereOut.Play
             if (_rain) DestroyImmediate(_rain.gameObject);
             _street.gameObject.SetActive(false);
             Destroy(_street.gameObject);
-            (_street, _at, _rain) = (null, null, null);
+            (_street, _at, _rain, _others) = (null, null, null, null);
         }
 
         void OnDestroy()

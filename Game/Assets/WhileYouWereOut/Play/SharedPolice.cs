@@ -72,6 +72,7 @@ namespace WhileYouWereOut.Play
                         else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
                     }
                     scene.Burglars[i].gameObject.SetActive(true);
+                    scene.Burglars[i].CanColor = Graffiti.CanFor(b.can);
                     Head(scene, scene.Burglars[i], new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state });
                 }
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);

@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class Passersby : MonoBehaviour
     {
-        const float SendEvery = 0.1f, Behind = 0.25f, GoneAfter = 3;
+        const float SendEvery = 0.1f, LookEvery = 0.4f, GoneAfter = 3;
         const string OnFoot = "foot", Indoors = "in";
         public const string Driving = "van", Riding = "ride";
 
@@ -47,6 +47,8 @@ namespace WhileYouWereOut.Play
         }
         Neighborhood _street;
         OnlineHouse _home;
+        Online _watching; // from the menu, where nobody's told you're there
+        float Behind => _watching != null ? 0.9f : 0.25f;
         float _wait;
         bool _asking;
 
@@ -254,10 +256,42 @@ namespace WhileYouWereOut.Play
             return passersby;
         }
 
+        /// <summary>Only looks, for the street behind the menu. (0.8.11)</summary>
+        public static Passersby Watch(Neighborhood street, Online online)
+        {
+            var passersby = Open(street, null);
+            passersby._watching = online;
+            return passersby;
+        }
+
+        async void Look()
+        {
+            _asking = true;
+            _wait = LookEvery;
+            try
+            {
+                var others = await OnlineHouse.Passing(_watching);
+                if (!this) return;
+                foreach (var other in others) Hear(other);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
+            {
+                _wait = 10; // the street's fine without them
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+
         void Update()
         {
             _wait -= Time.unscaledDeltaTime;
-            if (_wait <= 0 && !_asking) Ask();
+            if (_wait <= 0 && !_asking)
+            {
+                if (_watching != null) Look();
+                else Ask();
+            }
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             FollowMates(dt);
             _sayings.RemoveAll(s => Time.unscaledTime > s.Until);
@@ -288,6 +322,7 @@ namespace WhileYouWereOut.Play
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
                 spot.moves = _moves;
+                if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
@@ -503,6 +538,7 @@ namespace WhileYouWereOut.Play
             // A can of spray paint's the only thing anybody gets out on the street.
             if (Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Doing = b.drone ? "fly_drone" : null;
+            person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
@@ -530,7 +566,7 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Spot
         {
-            public int key, flags, moves, seat, driver;
+            public int key, flags, moves, seat, driver, can; // can is the piece their paint is for, and one more
             public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

@@ -47,6 +47,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The color of can the piece they've picked needs.</summary>
         public string Color => Graffiti.Pieces[(_mine?.Tag ?? _want)?.Piece ?? _piece].Can;
 
+        /// <summary>That piece as other games are told about it, so they see the same can.</summary>
+        public int Number => ((_mine?.Tag ?? _want)?.Piece ?? _piece) + 1;
+
         public void Dispose()
         {
             Stop(tell: false);

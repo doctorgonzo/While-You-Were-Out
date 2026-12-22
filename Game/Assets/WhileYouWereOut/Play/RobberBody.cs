@@ -81,6 +81,23 @@ namespace WhileYouWereOut.Play
         /// <summary>With nothing in hand, and no crowbar anywhere on them.</summary>
         public bool EmptyHanded { get; set; }
 
+        /// <summary>Which color their spray paint is, or null if nobody's said. (0.8.11)</summary>
+        public string CanColor { get; set; }
+        string _canIs;
+
+        /// <summary>Swaps the can in their hand for one in the right color.</summary>
+        void PickCan()
+        {
+            if (CanColor == null || CanColor == _canIs || !_tools.TryGetValue(Toolbelt.Can, out var old)) return;
+            _canIs = CanColor;
+            if (!ModelSet.Current.Find("spray_can_" + CanColor)) return;
+            var can = AddTool("spray_can_" + CanColor, old.transform.parent);
+            can.transform.SetLocalPositionAndRotation(old.transform.localPosition, old.transform.localRotation);
+            can.SetActive(false);
+            _tools[Toolbelt.Can] = can;
+            Destroy(old);
+        }
+
         /// <summary>The animation for something that isn't in what's recorded: grab_hold, held, shove or fly_drone. Null for nothing special.</summary>
         public string Doing { get; set; }
         string _did;
@@ -603,6 +620,7 @@ namespace WhileYouWereOut.Play
             bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
             bool free = (!EmptyHanded || paint) && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
+            if (inHand == Toolbelt.Can) PickCan();
             foreach (var tool in _tools)
             {
                 bool held = tool.Key == inHand;

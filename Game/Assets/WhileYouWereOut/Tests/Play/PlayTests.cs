@@ -325,6 +325,8 @@ public sealed class PlayTests
                 yield return null;
             }
             Assert.IsTrue(somebody.GetComponentsInChildren<Renderer>().Any(r => r.enabled && r.GetComponentsInParent<Transform>().Any(t => t.name.StartsWith("spray_can"))), "there's no can in their hand");
+            if (somebody.CanColor != null) Assert.IsTrue(somebody.GetComponentsInChildren<Transform>().Any(t => t.name.StartsWith("spray_can_green")), "it's the wrong color");
+            somebody.CanColor = "green";
             Shoot(eyes, name);
         }
         somebody.gameObject.SetActive(false);
@@ -495,8 +497,122 @@ public sealed class PlayTests
             Assert.IsNull(_game.Walker.OtherPrompt, "robbing it takes the van");
             hands.Now.Use = true;
         }
-        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 12);
+        float worst = 0;
+        yield return Until(() =>
+        {
+            worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+            return _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules());
+        }, 12);
+        Debug.Log($"shop: {worst * 1000:0} ms for the slowest frame going in");
         Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), "couldn't walk into the shop");
+        Assert.IsTrue(_game.BreakIn.Shopping, "it's a robbery");
+        hands.Now.Use = false;
+        hands.Now.Move.Direction = Vector2.down; // back out the way they came
+        worst = 0;
+        yield return Until(() =>
+        {
+            worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+            return _game.Walker;
+        }, 12);
+        Assert.IsTrue(_game.Walker, "couldn't walk out again");
+        hands.Now.Move.Direction = Vector2.zero;
+        for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end; worst = Mathf.Max(worst, Time.unscaledDeltaTime)) yield return null;
+        Debug.Log($"shop: {worst * 1000:0} ms for the slowest frame coming out");
+        Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
+    }
+
+    /// <summary>A pretend server has somebody walk past the house. They're on the menu's street, and nothing's asked but who's going by.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator PeopleGoByBehindTheMenu()
+    {
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        free.Start();
+        int port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        float along = 0, left = 0;
+        bool broken = false;
+        async void Serve()
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext one;
+                try
+                {
+                    one = await server.GetContextAsync();
+                }
+                catch (System.Exception)
+                {
+                    return; // it's over
+                }
+                asked.Enqueue(one.Request.HttpMethod + " " + one.Request.RawUrl);
+                double now = started.Elapsed.TotalSeconds;
+                string say = System.FormattableString.Invariant($"{{\"others\":[{{\"key\":7,\"name\":null,\"mate\":false,\"how\":\"foot\",\"time\":{now + 100},\"x\":{along + now % 8 - 4},\"y\":0,\"z\":{left},\"yaw\":90,\"flags\":{(int)Toolbelt.Find(Toolbelt.Can).Flag},\"outfit\":\"male_dad\",\"van\":\"van_skin_dave_and_son\",\"vanX\":{along + 60},\"vanZ\":0,\"vanYaw\":0,\"can\":13}}]}}");
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(broken ? "oops" : say);
+                one.Response.StatusCode = broken ? 500 : 200;
+                one.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                one.Response.Close();
+            }
+        }
+
+        var eyes = new GameObject("Eyes").AddComponent<Camera>();
+        _made.Add(eyes.gameObject);
+        var moon = new GameObject("Moon").AddComponent<Light>();
+        moon.type = LightType.Directional;
+        _made.Add(moon.gameObject);
+        var ahead = Enumerable.Range(0, 2000).Select(i => System.TimeSpan.FromMinutes(i)).First(a => Mathf.Abs(TownClock.HourAt(System.DateTime.UtcNow + a) - 12) < 0.5f);
+        var menu = MenuStreet.Behind(eyes, moon);
+        menu.Show(new HouseLayout(), null, ahead, Outfits.Van(null), new Online(new Servers.Entry { KnownAs = "a check", Address = $"http://localhost:{port}" }));
+        yield return Until(() => Object.FindAnyObjectByType<Neighborhood>(), 10);
+        var street = Object.FindAnyObjectByType<Neighborhood>();
+        Assert.IsTrue(street, "there's no street");
+        // On the near sidewalk, in front of whatever the menu's looking at.
+        yield return null;
+        var front = eyes.transform.position + Vector3.ProjectOnPlane(eyes.transform.forward, Vector3.up).normalized * 9;
+        (along, left) = Road.From(front.x, front.z);
+        Serve();
+        yield return Until(() => menu.Shown >= 1, 20);
+        Assert.AreEqual(1, menu.Shown, "it never faded in");
+        var others = Object.FindAnyObjectByType<Passersby>();
+        Assert.IsTrue(others, "nobody's looking for anybody");
+        RobberBody Body() => others.GetComponentsInChildren<RobberBody>().FirstOrDefault(b => b.gameObject.activeInHierarchy);
+        yield return Until(() => Body(), 10);
+        var body = Body();
+        Assert.IsTrue(body, "nobody went by");
+        Assert.Less(Vector3.ProjectOnPlane(body.transform.position - front, Vector3.up).magnitude, 6, "they aren't where the server said");
+        Assert.AreEqual("green", body.CanColor);
+        var was = body.transform.position;
+        float jump = 0, went = 0;
+        for (float end = Time.realtimeSinceStartup + 5; Time.realtimeSinceStartup < end;)
+        {
+            yield return null;
+            float step = Vector3.Distance(was, body.transform.position);
+            if (step < 4) jump = Mathf.Max(jump, step / Mathf.Max(Time.unscaledDeltaTime, 0.001f)); // unless it's them starting over
+            went += step;
+            was = body.transform.position;
+        }
+        Debug.Log($"menu: they went {went:0.0} m in 5 s, {jump:0.0} m/s at the fastest, asked {asked.Count} times");
+        Assert.Greater(went, 2, "they're standing still");
+        Shoot(eyes, "menu-passerby");
+        var can = body.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.enabled && r.GetComponentsInParent<Transform>().Any(t => t.name.StartsWith("spray_can_green")));
+        Assert.IsTrue(can, "the can isn't in their hand, or it's the wrong color");
+        var closer = new GameObject("Closer").AddComponent<Camera>();
+        _made.Add(closer.gameObject);
+        (closer.fieldOfView, closer.nearClipPlane) = (45, 0.05f);
+        var middle = body.transform.position + Vector3.up;
+        closer.transform.position = middle + Vector3.ProjectOnPlane(can.bounds.center - middle, Vector3.up).normalized * 2.2f + Vector3.up * 0.3f;
+        closer.transform.LookAt(middle);
+        Shoot(closer, "menu-can");
+        broken = true; // the street carries on without them
+        yield return Until(() => !Body(), 12);
+        Assert.IsFalse(Body(), "they're still there after the server went away");
+        Assert.AreEqual(1, menu.Shown);
+        Assert.That(asked, Is.All.EqualTo("GET /street/passing"));
+        server.Stop();
     }
 
     [UnityTest, Timeout(100000)]

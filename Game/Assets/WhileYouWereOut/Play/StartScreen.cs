@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Play
                 try
                 {
                     var (mine, plan, ahead) = await OnlineHouse.Peek(online);
-                    if (this && _looking == looking) _live.Show(mine, plan, ahead, online.Van);
+                    if (this && _looking == looking) _live.Show(mine, plan, ahead, online.Van, online);
                     return;
                 }
                 catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is FormatException || e is ArgumentException)

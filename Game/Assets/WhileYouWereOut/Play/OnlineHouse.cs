@@ -345,6 +345,10 @@ namespace WhileYouWereOut.Play
                 DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow);
         }
 
+        /// <summary>Who's going by your house, for the menu. It doesn't put you on the street. (0.8.11)</summary>
+        public static async Task<Passersby.Spot[]> Passing(Online online) =>
+            JsonUtility.FromJson<OthersText>(await online.Ask(HttpMethod.Get, "/street/passing"))?.others ?? Array.Empty<Passersby.Spot>();
+
         static StreetPlan ReadPlan(StreetText found)
         {
             var plan = new StreetPlan { Closed = found.closed ?? Array.Empty<ClosedText>() };
@@ -883,7 +887,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
         [Serializable] public sealed class PoliceText { public int lot; public float time, sirens; public bool beeping; public CopText[] cops; public BurglarText[] burglars; }
-        [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state; public string outfit; }
+        [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }

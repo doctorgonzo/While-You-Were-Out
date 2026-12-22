@@ -1221,13 +1221,30 @@ namespace WhileYouWereOut.Play
         StoreCounter _counter;
 
         /// <summary>In the front door like anybody else. Nothing's a job until you come back to rob it. (Issue 17, and 27 and 28)</summary>
-        void BeginShopping(Neighborhood.Lot lot)
+        async void BeginShopping(Neighborhood.Lot lot)
         {
-            var van = Walker.Parked;
+            var (walker, house) = (Walker, lot.House);
+            house.WalkIn();
+            _askingToRob = true;
+            bool up;
+            try
+            {
+                up = await Street.Swap(lot, house, shopping: true); // the street's own stays up in the meantime
+            }
+            finally
+            {
+                _askingToRob = false;
+            }
+            if (!this || !walker || Walker != walker) return;
+            if (!up)
+            {
+                house.Start = HouseLayout.Curb;
+                walker.NeverMind();
+                return;
+            }
+            var van = walker.Parked;
             _outside = lot.House;
             (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
-            lot.House.WalkIn();
-            Street.Rebuild(lot, shopping: true);
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(Walker.Feet) });
             (_parked, _help) = (van, 0);
             _lastAt = Player.transform.position;
@@ -1284,7 +1301,7 @@ namespace WhileYouWereOut.Play
             Street.Center(null);
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb;
-            Street.Rebuild(lot);
+            Street.SwapBehind(lot);
             GoWalking(null, here);
         }
 
@@ -1468,6 +1485,7 @@ namespace WhileYouWereOut.Play
             Player.CanWalkOff = _robbing != null && !_shopping && _first == null && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
             _rivals.Clear();
+            View.Cans = BreakIn.Cans;
             View.Wearing = BreakIn.Wearing; // rivals in their own clothes (Issue 34 gaps)
             if (id == null && !BreakIn.Living) Surveillance = Surveillance.Watch(BreakIn);
             else if (id != null)

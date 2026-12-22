@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** an idea, not scheduled, and nothing's built. Started 2026-12-22. **Wanted** means the user asked for it or said yes to it. **Suggested** means Claude's idea, not approved. **Open** needs the user's answer before anybody builds it.
+**Status:** designed with the user on 2026-12-22, and nothing's built yet. The rules below are theirs, and the lines are approved.
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -31,41 +31,80 @@
 - **It has to ring for whoever's really in the house.** A burglar inside should hear it, and it could give them away or cover their noise. The server has to run it, because the house is shared.
 - **On-screen text stays short.** An address, a couple of buttons, and that's it.
 
-## Open questions
+## The rules (decided 2026-12-22)
 
-**Calling**
-1. How do you pick who to call: a list of the street's addresses, a phone book, or typing a number?
-2. Does the other person see who's calling: a name, an address, "Payphone," or nothing?
-3. Can you call somebody who isn't at home, or does it only ring in the house?
-4. Does calling cost anything, like a quarter at the booth?
+**The phone book**
+- Every phone has one, and the booth's is chained up. It comes with the phone, so it can't be sold, stolen, or lost.
+- Using any phone opens it, and every call starts from it. That includes the bank, work, and the man, whose number is scribbled in the back.
+- Houses are listed by address and number, with no names. Shops, the bank, and work go by name. Payphones have listings of their own.
+- NPC houses are in it like any other.
+- A phone that's been stolen or sold is still listed. Calling it gets "out of service."
 
-**Recruiting**
-5. When they pick up, what do the two of you do: go straight to the crew invite, or trade set lines first?
-6. Can you call somebody who's already in a crew, and ask to join theirs?
+**Ringing**
+- One number rings one place. Calling a house never reaches somebody who's out, and only the payphone you called rings.
+- A house has one number. Every phone in it rings, and the first one picked up gets the call.
+- It rings out loud for whoever's really there, for about 20 seconds. Then it rings out. An empty house and an ignored call sound the same.
+- Anybody in the house can answer, a burglar included. Anybody at all can answer a payphone.
+- Nobody's told who's calling.
+- Residents who are home and clerks in an open shop sometimes walk over and answer. Dogs bark at it.
+- If nobody picked up, the same caller has to wait about a minute before ringing that number again. The server keeps count.
+- Calling from home is free. A payphone takes a quarter, and it's real money.
 
-**No answer**
-7. Is there an answering machine in every house, or is it something you buy?
-8. Are messages picked from set lines, or can people type? See above on abuse.
-9. Do NPC residents pick up, and what do they say?
+**On the call**
+- It's in third person, with the phone held to your ear. You can walk as far as the cord goes. It ends when either of you hangs up.
+- You talk in set lines, said out loud. There's no typing.
+- Either of you can press Invite, and the other gets the usual yes or no. It works for joining a crew that's already going.
+- Somebody who's killed or arrested in the middle of a call drops the phone. The line stays open for a moment, so the other one hears what happens next, and then it goes dead.
 
-**Mischief**
-10. What can you do to a homeowner: hang up on them, a prank line, or pretend to be the gas company before a job?
-11. Does a ringing phone distract people: the owner, a shop clerk, or a dog?
-12. Can a burglar inside pick up, or unplug the phone, or cut the line from outside?
+**911 and the phone line**
+- You can call 911 from your own home, for that house and nowhere else, and the police come faster than they do for the alarm. This changes an old rule: until now nobody could call the police themselves (`design.md` and `roadmap.md` both say so, and get fixed when this is built).
+- Calling it when nobody's robbing the place gets you a hefty fine, and you can't call it again for a while.
+- A burglar can cut the phone line from outside, and then nothing in that house can call out or ring. It doesn't touch the alarm.
 
-**Stopping it**
-13. Can people take the phone off the hook, block a caller, or both?
+**Later:** answering machines, as something you buy.
 
-## Suggested first version
+## The lines (approved 2026-12-22)
 
-Not approved. It's the smallest thing that does the main job:
+**You, on any call.** Three voices, `a`, `b`, and `c`, the same ones as the wheel.
 
-1. Any phone gets a list of the street's addresses that have one.
-2. Calling rings the phone in that house for about 20 seconds, and anybody in there hears it.
-3. If the owner's home, they can pick up. The caller can then send the crew invite that's already in the game.
-4. If nobody picks up, it rings out. An offline owner and one who just doesn't answer sound the same, so it's a hint and not proof.
-5. One call at a time, a wait between calls to the same house, and a way to take your phone off the hook.
+| | Line |
+|---|---|
+| Picking up | "Hello?" |
+| | "Yeah?" |
+| Business | "Wanna do a job?" |
+| | "I'm in." |
+| | "Not tonight." |
+| | "I've got a van." |
+| | "Nobody's home. I checked." |
+| | "Not on this line." |
+| Mischief | "Is your refrigerator running?" |
+| | "I know what you did." |
+| | "Gas company. Anybody home tonight?" |
+| | (heavy breathing) |
+| Either way | "Who is this?" |
+| | "Wrong number." |
+| | "Stop calling here." |
+| | "Bye." |
 
-Messages, pranks, NPCs, and cutting the line come after that.
+**Residents.** "Hello?" / "Who is this?" / "It's the middle of the night!" / "Not interested." / "I'm calling the cops." and a slammed phone.
 
-It would need one new sound, a ringing bell, and a server route for calls. No new models.
+**Clerks.** "Thanks for calling, we're open." / "You gonna buy something?"
+
+**911.** "911, what's your emergency?" / "Stay on the line. They're on their way."
+
+**The phone company.** "We're sorry. The number you have dialed is not in service."
+
+## Suggested, not approved
+
+- **The quarter:** you keep loose change next to your cash. A payphone takes a quarter from it, and if you haven't got one, it breaks a dollar and you keep the other three. Every price and everything already saved stays in whole dollars, and it still costs exactly 25 cents a call. 911 is free, as it was.
+- **911 without an alarm:** it works in a house that has no alarm panel. It's the poor man's alarm, but you have to be home and get to the phone.
+
+## Later: cutting the alarm
+
+The user likes a burglar being able to cut the alarm itself, but it needs thought first. It isn't part of phones.
+
+## What it needs
+
+- **Art:** a phone box on the outside of a house, whole and cut, a phone book, open and closed, and one on a chain for the booth. A handset apart from its phone for each kind of phone, a cord, and animations for picking up, talking, pacing, and hanging up.
+- **Sound:** a bell for a house phone, one for a payphone, a busy signal, "out of service," a coin, pages turning, and the lines.
+- **Server:** the listings, calls, who's near a ringing phone, the wait between calls, and invites from a call.

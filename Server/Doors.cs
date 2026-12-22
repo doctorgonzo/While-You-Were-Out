@@ -125,7 +125,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     {
         var path = context.Request.Path;
         bool frontDoor = path == "/" || IsSignIn(path) || path.StartsWithSegments("/me") || path.StartsWithSegments("/hello") || path.StartsWithSegments("/update") || path.StartsWithSegments("/server") ||
-            path.StartsWithSegments("/download") || path.StartsWithSegments("/report") || path.StartsWithSegments("/operator") || path.StartsWithSegments("/admin");
+            path.StartsWithSegments("/download") || path.StartsWithSegments("/report") || path.StartsWithSegments("/operator") || path.StartsWithSegments("/admin") || path == "/street/passing"; // the last is the menu's, and nobody at the menu's playing yet
         if (!frontDoor && accounts.WhoIs(context.Request) is { } who && !Sit(who))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;

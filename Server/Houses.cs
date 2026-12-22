@@ -260,6 +260,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>Their house, or a shop they own, which is null if they don't.</summary>
     public Row? Find(Account who, Which which) => which == Which.House ? Claim(who) : Of(who.Id, which);
 
+    /// <summary>Where their house is, or their empty lot. Null for somebody who's never seen the street.</summary>
+    public int? LotOf(long account) => database.Run("SELECT lot FROM houses WHERE account = $account", c => c.ExecuteScalar() is long lot ? (int?)lot : null, ("$account", account));
+
     Row? Of(long account, Which which = Which.House) => Rows("WHERE h.account = $account AND h.shop = $shop", ("$account", account), ("$shop", (int)which)).FirstOrDefault();
 
     public bool HasPhone(long account) => Of(account) is { } row && (row.House ?? "").Contains("\nitem " + Catalog.Phone + " ");

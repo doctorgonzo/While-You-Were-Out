@@ -129,6 +129,24 @@ public sealed class GraffitiTests
         foreach (var tool in Toolbelt.All.Where(t => t.Flag != RobberFlags.None)) Assert.That(Toolbelt.InHand(tool.Flag), Is.EqualTo(tool));
     }
 
+    [Test]
+    public void EverybodyInTheHouseIsToldWhatColorOfCanItIs()
+    {
+        var first = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        var at = first.Job.House.Start;
+        var other = first.Job.Robbers[new Referee(first, "", at, 0).Robber];
+        string move = FormattableString.Invariant($"move 0.1 {at.X} {at.Y} {at.Z} 0 0 0\n");
+        other.Can = 13;
+        Assert.That(first.Hear(move, 1), Does.Not.Contain("can 1 "), "it's still on their belt");
+        first.Job.States[other.Id].State |= (int)Toolbelt.Find(Toolbelt.Can).Flag;
+        Assert.That(first.Hear(move, 1), Does.Contain("can 1 13\n"));
+        Assert.That(first.Hear(move, 1), Does.Not.Contain("can 1 "), "once is enough");
+        other.Can = 1;
+        Assert.That(first.Hear(move, 1), Does.Contain("can 1 1\n"));
+        Assert.That(Graffiti.CanFor(13), Is.EqualTo("green"));
+        Assert.That(new[] { 0, -1, 26 }.Select(Graffiti.CanFor), Is.All.Null);
+    }
+
     static Officer Cop(float x, float z, float yaw) => new() { Id = 7, Kind = PatrolKind.OnFoot, X = x, Z = z, Yaw = yaw, Heading = yaw };
 
     [Test]

@@ -70,6 +70,7 @@ namespace WhileYouWereOut.Rules
         EntityState[] _seen;
         readonly Dictionary<int, EntityState> _toldRivals = new Dictionary<int, EntityState>();
         readonly Dictionary<int, string> _toldWearing = new Dictionary<int, string>();
+        readonly Dictionary<int, int> _toldCans = new Dictionary<int, int>();
 
         /// <summary>Somebody else comes into a house where a break-in's already going on.</summary>
         public Referee(Referee lot, string tools, Vector3 at, float yaw)
@@ -134,6 +135,7 @@ namespace WhileYouWereOut.Rules
                 {
                     // Somebody else has it now.
                     _toldWearing.Remove(slot);
+                    _toldCans.Remove(slot);
                     if (_toldMates.Remove(slot)) reply.Append("foe ").Append(slot).Append('\n');
                 }
                 _toldWho[slot] = r;
@@ -144,6 +146,13 @@ namespace WhileYouWereOut.Rules
                 {
                     _toldWearing[slot] = wears;
                     reply.Append("wears ").Append(slot).Append(' ').Append(wears).Append('\n');
+                }
+                // What color of paint they've got out. (0.8.11)
+                int can = Job.Robbers[r].Can;
+                if (can != 0 && Toolbelt.InHand((RobberFlags)now.State)?.Id == Toolbelt.Can && (!_toldCans.TryGetValue(slot, out int toldCan) || toldCan != can))
+                {
+                    _toldCans[slot] = can;
+                    reply.Append("can ").Append(slot).Append(' ').Append(can).Append('\n');
                 }
                 // Crewmates are told apart from rivals, once. (Crews)
                 int crew = Job.Robbers[r].Crew;

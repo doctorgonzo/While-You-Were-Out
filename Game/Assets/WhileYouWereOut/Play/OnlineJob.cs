@@ -227,12 +227,16 @@ namespace WhileYouWereOut.Play
                     case "wears":
                         if (words.Length > 2 && Number(1) > 0) Job.Wearing[Number(1)] = words[2]; // a rival's outfit (Issue 34 gaps)
                         break;
+                    case "can":
+                        if (words.Length > 2 && Number(1) > 0) Job.Cans[Number(1)] = Number(2); // and the color of their paint (0.8.11)
+                        break;
                     case "mate":
                         Job.Mates.Add(Number(1)); // one of the rivals isn't one (Crews)
                         break;
                     case "foe":
                         Job.Mates.Remove(Number(1)); // whoever that was has gone, and this is somebody else
                         Job.Wearing.Remove(Number(1));
+                        Job.Cans.Remove(Number(1));
                         break;
                     case "van":
                         _backAt = Time.realtimeSinceStartup + Number(1);

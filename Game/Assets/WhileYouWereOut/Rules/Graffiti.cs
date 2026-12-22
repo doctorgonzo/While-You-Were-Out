@@ -85,6 +85,9 @@ namespace WhileYouWereOut.Rules
             public Stretch(Vector3 from, Vector3 along, float length, float tall) => (From, Along, Length, Tall) = (from, along, length, tall);
         }
 
+        /// <summary>The color of can for a piece as games tell each other about it, one more than where it is in the list, or null.</summary>
+        public static string CanFor(int number) => number > 0 && number <= Pieces.Length ? Pieces[number - 1].Can : null;
+
         const float Margin = 0.12f;
 
         /// <summary>How long it takes to paint, with the can held down the whole time.</summary>

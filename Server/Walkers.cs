@@ -23,7 +23,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0)
     {
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome or Riding && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
@@ -33,6 +33,9 @@ public sealed partial class Walkers(Accounts accounts)
         public Vector2 At => Road.At(X, Z);
         public Vector2 VanAt => Road.At(VanX, VanZ);
         public Vector2 DroneAt => Road.At(DroneX, DroneZ);
+
+        /// <summary>The piece their can of paint's set to, and one more, or 0 if their game hasn't said. (0.8.11)</summary>
+        public int CanFor => Can > 0 && Can <= Graffiti.Pieces.Length ? Can : 0;
     }
 
     sealed class Person
@@ -72,6 +75,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, string> BeltOf = _ => "";
     public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
+    public Func<long, int?> OwnLot = _ => null; // whether they're in or not
 
     // Filled in by Crews: everybody else in their crew, and an invite waiting for them.
     public Func<long, IReadOnlyList<long>> MatesOf = _ => [];
@@ -161,6 +165,9 @@ public sealed partial class Walkers(Accounts accounts)
     /// <summary>The same, but only out on the street.</summary>
     public Vector2? FeetOnStreet(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter ? at.At : null;
 
+    /// <summary>What color of can they've got out, as the piece it's for and one more. (0.8.11)</summary>
+    public int CanOf(long account) => _people.TryGetValue(account, out var p) ? p.At?.CanFor ?? 0 : 0;
+
     /// <summary>On the map, if they're on foot.</summary>
     public Vector2? FeetOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot or Riding } at ? at.At : null;
 
@@ -175,7 +182,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
-    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit)[] burglars, bool beeping, float sirens)>> Police = () => [];
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens)>> Police = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
     public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -200,6 +207,7 @@ public sealed partial class Walkers(Accounts accounts)
     public void Map(WebApplication app)
     {
         app.MapPost("/street/here", Here);
+        app.MapGet("/street/passing", Passing);
         MapWheel(app);
     }
 
@@ -237,7 +245,7 @@ public sealed partial class Walkers(Accounts accounts)
         lock (me)
         {
             // Someone robbing a house left their van where it was. Their game hasn't got anything newer to say.
-            var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time } : given;
+            var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time, Can = given.Can } : given;
             if (_moved.TryGetValue(who.Id, out var moved)) spot = spot with { VanX = moved.x, VanZ = moved.z, VanYaw = moved.yaw, How = spot.How == Driving ? OnFoot : spot.How };
             if (job == null) me.JobAt = null;
             if (job != null && ownVan && spot.How != Driving && me.JobAt != job) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job.Value), job);
@@ -282,25 +290,13 @@ public sealed partial class Walkers(Accounts accounts)
             if (away <= FarthestSeen) near.Add((away, id, person, at, quiet));
         }
         if (near.Count > MostSeen) near.Sort((a, b) => a.away.CompareTo(b.away));
-        // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.
-        static float Cm(float meters) => MathF.Round(meters, 2);
-        static float Turn(float degrees) => MathF.Round(degrees, 1);
         var others = new List<object>();
         foreach (var (_, id, person, at, quiet) in near.Take(MostSeen))
-        {
-            others.Add(new
-            {
-                key = person.Key, name = mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mate = mates.Contains(id), how = quiet ? Indoors : at.How, seat = !quiet && at.How == Riding ? SeatOf(id) : 0, driver = at.How == Riding && LeaderOf(id) is { } drives ? KeyOf(drives) : 0, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
-                // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
-                outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
-                van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
-                drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
-            });
-        }
+            others.Add(Shown(id, person, at, quiet, mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mates.Contains(id)));
         // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
             .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
-                burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit }).ToArray() }).ToList();
+                burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can }).ToArray() }).ToList();
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (InThere(id, last)?.at ?? last) is var at
@@ -312,6 +308,50 @@ public sealed partial class Walkers(Accounts accounts)
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
             paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0 });
+    }
+
+    // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.
+    static float Cm(float meters) => MathF.Round(meters, 2);
+    static float Turn(float degrees) => MathF.Round(degrees, 1);
+
+    /// <summary>Somebody on the street, as everybody else's game is told about them.</summary>
+    object Shown(long id, Person person, Spot at, bool quiet, string? name, bool mate) => new
+    {
+        key = person.Key, name, mate, how = quiet ? Indoors : at.How, seat = !quiet && at.How == Riding ? SeatOf(id) : 0, driver = at.How == Riding && LeaderOf(id) is { } drives ? KeyOf(drives) : 0, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+        // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
+        outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
+        van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
+        drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
+        can = at.CanFor,
+    };
+
+    /// <summary>
+    /// Who's going by their house, for the street behind the menu, without putting them on it. Nobody's told who anybody is, or about
+    /// anyone who's on a job, or on their lot: the menu isn't a way to watch your place without being there. (0.8.11)
+    /// </summary>
+    IResult Passing(HttpRequest request)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        Terminal.NoRequestLine(request.HttpContext);
+        if (OwnLot(who.Id) is not { } lot) return Results.Ok(new { others = Array.Empty<object>() });
+        var (here, now) = (Road.Lot(lot).at, DateTime.UtcNow);
+        var near = new List<(float away, object shown)>();
+        foreach (var (id, person) in _people)
+        {
+            if (id == who.Id || person.At is not { How: OnFoot or Driving } at || now - person.Heard > GoneAfter || Inside(id) != null) continue;
+            var body = at.How == Driving ? at.VanAt : at.At;
+            if (at.How == OnFoot && IsOnLot(lot, body) || at.Drone && IsOnLot(lot, at.DroneAt)) continue;
+            float away = Vector2.Distance(body, here);
+            if (away <= FarthestSeen) near.Add((away, Shown(id, person, at, false, null, false)));
+        }
+        return Results.Ok(new { others = near.OrderBy(n => n.away).Take(MostSeen).Select(n => n.shown) });
+    }
+
+    static bool IsOnLot(int lot, Vector2 at)
+    {
+        var p = Road.InLot(lot, at.X, at.Y);
+        const float from = -HouseLayout.Yard, to = HouseLayout.LotSize + HouseLayout.Yard;
+        return p.X > from && p.X < to && p.Y > from && p.Y < to;
     }
 
     /// <summary>

@@ -116,7 +116,7 @@ public sealed class ServerTests
         {
             ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
             ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
-            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"),
+            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"),
         })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), server.Address + path);
@@ -211,6 +211,34 @@ public sealed class ServerTests
         one.IsAt("foot");
         var seen = two.Ask("POST", "/street/here", new { how = "foot", time = 1.0 }).text;
         Assert.That(seen, Does.Contain("female_mom").And.Not.Contain("burglar"), "the job outfit's for a job (issue 11)");
+    }
+
+    [Test]
+    public void TheMenuSeesWhoGoesByWithoutBeingOnTheStreet()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (one, two) = (server.Join("One"), server.Join("Secretname"));
+        var corner = Road.Lot(one.Lot).at;
+        float along = Road.From(corner.X, corner.Y).along;
+        void Stand(float x, float z) => two.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x, y = 0, z, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = 0, vanYaw = 0, can = 3 });
+        JsonElement[] Passing() => [.. one.Need("GET", "/street/passing").GetProperty("others").EnumerateArray()];
+
+        Assert.That(Passing(), Is.Empty);
+        Stand(along, 0);
+        var seen = Passing().Single();
+        Assert.That(seen.GetProperty("name").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(seen.GetProperty("can").GetInt32(), Is.EqualTo(3));
+        Assert.That(two.Need("POST", "/street/here", new { how = "foot", time = 1.0 }).GetProperty("others").GetArrayLength(), Is.Zero, "looking doesn't put anybody out there");
+        var middle = Road.OutOfLot(one.Lot, 8, -1);
+        Stand(Road.From(middle.X, middle.Y).along, Road.From(middle.X, middle.Y).left);
+        Assert.That(Passing(), Is.Empty, "it's not for seeing who's on your lawn");
+        Assert.That(System.Numerics.Vector2.Distance(Road.At(along + 1000, 0), corner), Is.LessThan(130), "the road comes back around, so how far along it is doesn't say");
+        Stand(Enumerable.Range(1, 200).Select(i => along + i * 20f).First(x => System.Numerics.Vector2.Distance(Road.At(x, 0), corner) > 200), 0);
+        Assert.That(Passing(), Is.Empty, "or who's across town");
+        Stand(along, 0);
+        two.Need("POST", "/street/3/rob");
+        Assert.That(Passing(), Is.Empty, "or who's on a job");
     }
 
     [Test]

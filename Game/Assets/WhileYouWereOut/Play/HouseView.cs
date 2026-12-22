@@ -113,6 +113,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>What the other burglars in here are wearing, by slot, once the server's said. (Issue 34 gaps)</summary>
         public Dictionary<int, string> Wearing;
+
+        /// <summary>And which piece each one's can of paint is for, and one more. (0.8.11)</summary>
+        public Dictionary<int, int> Cans;
         float _otherTime = TapeDeck.Interval;
 
         /// <summary>On a street, it makes only its own plot, and the van isn't there until it's called for.</summary>
@@ -2531,6 +2534,7 @@ namespace WhileYouWereOut.Play
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
                     rival.StrungUp = _ids.IsHanging(state, _now);
                     MindTheFloor(id, state, rival);
+                    rival.CanColor = Cans != null && Cans.TryGetValue(item.Info.Index, out int can) ? Graffiti.CanFor(can) : null;
                     if (in_) rival.Show(state, _otherTime);
                     break;
                 case EntityKind.Robber:
