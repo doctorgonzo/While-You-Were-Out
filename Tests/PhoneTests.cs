@@ -322,7 +322,7 @@ public sealed class PhoneTests
         one.Need("POST", "/phone/hangup");
         int home = lots.First(l => Residents.IsHome(l, today, hour));
         Assert.That(Dial(one, home), Is.EqualTo("ringing"));
-        Wait(() => Phone(one), p => State(p) == "talking" && Said(p).Contains("resident_hello"), 12, "nobody picked up");
+        Wait(() => Phone(one), p => State(p) == "talking" && Said(p).Contains("resident_hello"), 21, "nobody picked up");
         foreach (string answer in new[] { "resident_who", "resident_not_interested", "resident_cops" })
         {
             one.Need("POST", "/phone/say", new { what = "call_fridge" });

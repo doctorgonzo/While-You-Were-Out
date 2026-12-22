@@ -20,6 +20,7 @@ namespace WhileYouWereOut.Rules
         (float, float?) _toldOwnerAlarm;
         (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
         float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
+        bool _toldPhone;
         bool _justIn; // their game says nothing until it has the house up, and then it says everything since
         bool _dropped, _ownerHeld, _ownerDown, _toldMade, _ownerMade;
         int _toldBites, _toldCrowd = 1;
@@ -239,6 +240,8 @@ namespace WhileYouWereOut.Rules
             string owner = !Job.OtherIn || Job.HasClerk ? "gone" : Job.BurglarCanSee ? "seen " + StateText.Write(Job.Other) : Job.BurglarHears ? "heard " + StateText.Write(new EntityState { Position = Job.Other.Position }) : "quiet";
             if (owner != _toldBurglar.owner && (owner != "gone" || _toldBurglar.owner != null)) reply.Append("owner ").Append(owner).Append('\n');
             else owner = _toldBurglar.owner;
+            bool phone = Job.ResidentIsOnPhone && Job.BurglarCanSee;
+            if (phone != _toldPhone) reply.Append((_toldPhone = phone) ? "onphone 1\n" : "onphone 0\n");
             if (Job.Grabbed != _toldBurglar.held) reply.Append("grabbed ").Append(Job.Grabbed ? 1 : 0).Append('\n');
             if (Job.Spotted && !_toldBurglar.spotted) reply.Append("spotted\n");
             if (Job.Disarmed != _toldBurglar.disarmed) reply.Append("panel ").Append(Job.Disarmed ? 1 : 0).Append('\n');

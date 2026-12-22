@@ -65,6 +65,9 @@ namespace WhileYouWereOut.Rules
 
         public float Around { get; private set; }
 
+        DogMap _map;
+        readonly List<(Vector3 phone, Tile by)> _phones = new List<(Vector3, Tile)>(); // and where they'd stand to use it
+
         /// <summary>A day at home in this house, or null if there's nowhere in it to stand.</summary>
         public static AtHome Of(HouseLayout house)
         {
@@ -75,11 +78,19 @@ namespace WhileYouWereOut.Rules
         internal static AtHome Of(HouseLayout house, DogMap map)
         {
             if (!house.TryGetFrontDoor(out var door, out var outward)) return null;
-            var home = new AtHome();
+            var home = new AtHome { _map = map };
             var start = map.NodeAt(door.Center - outward * 0.6f);
             if (!map.CanStand(start)) return null;
             var reach = map.Reach(start);
             if (house.Furniture.Find(f => f.Id == "bed") is { } bed) home.Bed = (bed.Position + HouseLayout.Facing(bed.Yaw) * 0.3f + Vector3.UnitY * 0.5f, bed.Yaw);
+
+            foreach (var phone in house.Loot.Where(l => Catalog.IsPhone(l.Id)))
+            {
+                var by = reach.Keys.Where(t => house.IsInside(t.Center) && Math.Abs(t.Center.Y - phone.Position.Y) < 2.2f)
+                    .Select(t => (t, far: FlatTo(map.PointOf(t), phone.Position))).Where(s => s.far < BreakIn.OnThePhone && map.IsInReach(map.PointOf(s.t), phone.Position))
+                    .OrderBy(s => s.far).ThenBy(s => s.t.X).ThenBy(s => s.t.Z).Select(s => (Tile?)s.t).FirstOrDefault();
+                if (by is { } tile) home._phones.Add((phone.Position, tile));
+            }
 
             // By each thing worth going to, on the side they'd use it from.
             var stops = new List<(Tile tile, float yaw)>();
@@ -126,6 +137,104 @@ namespace WhileYouWereOut.Rules
                 if (l.start <= time) leg = l;
             return new EntityState { Position = Vector3.Lerp(leg.from, leg.to, Math.Clamp((time - leg.start) / leg.length, 0, 1)), Yaw = leg.yaw };
         }
+
+        static float FlatTo(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
+        /// <summary>Where their feet go when they get up from that, which is right there unless they're in bed.</summary>
+        internal Vector3 UpFrom(EntityState who) =>
+            BreakIn.IsAsleep(who) ? _map.PointOf(_map.NodeAt(new Vector3(who.Position.X, Bed.Value.at.Y - 0.5f, who.Position.Z))) : who.Position;
+
+        /// <summary>The way from one spot in the house to another, a corner at a time.</summary>
+        internal List<Vector3> Way(Vector3 from, Vector3 to)
+        {
+            var way = _map.IsClear(from, to) ? new List<Vector3>() : _map.Path(_map.NodeAt(from), _map.NodeAt(to), out _).Select(_map.PointOf).ToList();
+            way.Add(to);
+            return way;
+        }
+
+        /// <summary>The way to the nearest phone, and which way they face while they're on it. Null if there isn't one they can get to.</summary>
+        internal (List<Vector3> way, float yaw)? ToPhone(Vector3 from)
+        {
+            if (_phones.Count == 0) return null;
+            var (phone, by) = _phones.OrderBy(p => (p.phone - from).Length()).First();
+            var spot = _map.PointOf(by);
+            return (Way(from, spot), HouseLayout.YawOf(phone - spot));
+        }
+
+        /// <summary>Seconds from when the phone starts to ring until they've picked it up, if it starts at this hour. Null if they can't get to one.</summary>
+        public float? Answers(float hour)
+        {
+            var from = UpFrom(At(hour));
+            if (ToPhone(from) is not { } to) return null;
+            float far = 0;
+            foreach (var p in to.way) (far, from) = (far + (p - from).Length(), p);
+            return Phones.Notices + far / BreakIn.ResidentWalks;
+        }
+    }
+
+    /// <summary>
+    /// Somebody at home, seen from the street, who goes and answers the phone and then gets back to what they were doing. They get out
+    /// of bed for it, with a headlamp on. (0.8.11)
+    /// </summary>
+    public sealed class ResidentOnCall
+    {
+        public readonly AtHome Home;
+        List<Vector3> _way;
+        int _next;
+        Vector3 _at;
+        float _yaw, _faces, _notice;
+        bool _away, _toPhone;
+
+        public ResidentOnCall(AtHome home) => Home = home;
+
+        /// <summary>They've got it to their ear.</summary>
+        public bool Talking { get; private set; }
+
+        /// <summary>Where they are now. The phone's ringing in there or they're on it, for as long as it's wanted.</summary>
+        public EntityState Run(float hour, bool ringing, bool onIt, float dt)
+        {
+            Talking = false;
+            var usual = Home.At(hour);
+            bool wanted = ringing || onIt;
+            if (!_away && !wanted) return usual;
+            if (wanted && !_toPhone)
+            {
+                var from = _away ? _at : Home.UpFrom(usual);
+                if (Home.ToPhone(from) is not { } to) return usual;
+                if (!_away) (_at, _yaw, _notice) = (from, usual.Yaw, onIt ? 0 : Phones.Notices);
+                if (!_away && onIt) _at = to.way[to.way.Count - 1]; // already on it when we got here
+                (_away, _toPhone, _way, _next, _faces) = (true, true, to.way, 0, to.yaw);
+            }
+            if (wanted && (_notice -= dt) > 0) return BreakIn.IsAsleep(usual) && _next == 0 ? usual : Standing(hour);
+            if (!wanted && _toPhone) (_toPhone, _way, _next) = (false, Home.Way(_at, Home.UpFrom(usual)), 0);
+            float left = BreakIn.ResidentWalks * (wanted ? 1 : 1.2f) * dt;
+            if (wanted && _at == _way[_way.Count - 1]) _next = _way.Count;
+            while (left > 0 && _next < _way.Count)
+            {
+                var off = _way[_next] - _at;
+                float far = off.Length();
+                if (far > 0.01f) _yaw = HouseLayout.YawOf(off);
+                if (far <= left) (_at, _next) = (_way[_next], _next + 1);
+                else _at += off / far * left;
+                left -= far;
+            }
+            if (_next < _way.Count) return Standing(hour);
+            if (wanted)
+            {
+                (_yaw, Talking) = (_faces, onIt);
+                return Standing(hour);
+            }
+            var goal = Home.UpFrom(usual);
+            if ((goal - _at).Length() < 0.1f)
+            {
+                _away = false;
+                return usual;
+            }
+            (_way, _next) = (Home.Way(_at, goal), 0); // they'd have moved on by now, so that's where they go
+            return Standing(hour);
+        }
+
+        EntityState Standing(float hour) => new EntityState { Position = _at, Yaw = _yaw, State = (int)(Residents.IsBedtime(hour) ? RobberFlags.Light : 0) };
     }
 
     /// <summary>
@@ -137,7 +246,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>Flat out, but not knocked down, who'd be curled up as well.</summary>
         internal const RobberFlags Sleeping = RobberFlags.Down;
 
-        const float ResidentWalks = 1.4f, ResidentRuns = 3.3f, ResidentDials = 3, TakesALook = 14, NextDoor = 12, WakesTo = 0.4f, Certain = 0.5f, OpensDoor = 0.4f, OnThePhone = 1.5f, LongestLook = 14;
+        internal const float ResidentWalks = 1.4f, OnThePhone = 1.5f;
+        const float ResidentRuns = 3.3f, ResidentDials = 3, TakesALook = 14, NextDoor = 12, WakesTo = 0.4f, Certain = 0.5f, OpensDoor = 0.4f, LongestLook = 14;
 
         public static bool IsAsleep(EntityState who) => ((RobberFlags)who.State & (RobberFlags.Down | RobberFlags.Crouched)) == RobberFlags.Down;
 
@@ -194,6 +304,23 @@ namespace WhileYouWereOut.Rules
             _ringsTill = Time + 2;
             return _pickedUp;
         }
+
+        /// <summary>They were on the phone already when somebody broke in.</summary>
+        public void ResidentWasOnPhone()
+        {
+            if (!HasResident || !OtherIn) return;
+            Wake();
+            if (_atHome.ToPhone(Other.Position) is not { } to) return;
+            States[OtherId] = new EntityState { Position = to.way[to.way.Count - 1], Yaw = to.yaw };
+            (_pickedUp, _ringsTill) = (true, Time + 5);
+        }
+
+        /// <summary>They've got it to their ear, and don't know about anybody.</summary>
+        public bool ResidentIsOnPhone => _seenOnPhone || HasResident && OtherIn && _pickedUp && Time < _ringsTill && !ResidentKnows && !IsOtherDown;
+        bool _seenOnPhone;
+
+        /// <summary>For the burglar's game, which only knows what it's told.</summary>
+        public void HearResidentPhone(bool on) => _seenOnPhone = on;
 
         Vector3? PhoneToUse(Vector3 from)
         {

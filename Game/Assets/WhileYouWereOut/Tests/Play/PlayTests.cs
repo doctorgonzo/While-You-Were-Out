@@ -704,6 +704,71 @@ public sealed class PlayTests
         Assert.IsTrue(!_game.View.OtherOnPhone && Vector3.Distance(job.Other.Position.ToUnity(), till) > 1, "they never went back to work");
     }
 
+    /// <summary>Watched from outside: up out of a chair in the evening, and out of bed at night.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator SomebodyAtHomeWalksOverAndPicksUpThePhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        const float evening = 20, night = 2;
+        yield return OnTheStreet(new Hands(), l => l.House.Business?.IsOpenAt(12) == true, vanOutside: false);
+        var street = _game.Street;
+        int today = TownClock.DayAt(System.DateTime.UtcNow), looked = 0;
+        // What the server would say, by way of whoever's out on the street.
+        var people = Passersby.Open(street, null);
+        people.enabled = false; // there's no server
+        if (!street.Bells) street.Bells = people.gameObject.AddComponent<PhoneBells>();
+        typeof(PhoneBells).GetField("_people", hidden).SetValue(street.Bells, people);
+        typeof(PhoneBells).GetField("_street", hidden).SetValue(street.Bells, street);
+        void Phone(int[] rings, int[] onIt) => typeof(Passersby).GetMethod("HearPhones", hidden).Invoke(people, new object[] { new OnlineHouse.PhoneText { rings = rings, clerks = onIt } });
+        var none = new int[0];
+        street.ShowAll = true;
+        foreach (float hour in new[] { evening, night })
+        {
+            _game.FixedHour = hour;
+            var home = street.Lots.Where(l => l.View && l.Resident?.Answers(hour) > 4 && Residents.IsHome(street.NumberOf(l), today, hour)).OrderBy(l => l.Resident.Answers(hour)).FirstOrDefault();
+            if (home == null) continue; // nobody is, tonight
+            looked++;
+            int number = street.NumberOf(home);
+            float should = home.Resident.Answers(hour).Value;
+            RobberBody Body() => typeof(HouseView).GetField("_other", hidden).GetValue(home.View) as RobberBody;
+            Phone(none, none);
+            yield return new WaitForSeconds(0.5f);
+            var from = Body().transform.position;
+            Phone(new[] { number }, none);
+            yield return new WaitForSeconds(Phones.Notices + 1.2f);
+            Assert.Greater(Vector3.Distance(from, Body().transform.position), 0.5f, $"they never got up at {hour}");
+            Assert.IsNull(Body().OnPhone, "they aren't there yet");
+            var eyes = new GameObject("Window eyes").AddComponent<Camera>();
+            _made.Add(eyes.gameObject);
+            var lamp = eyes.gameObject.AddComponent<Light>();
+            void Watch(string name)
+            {
+                var body = Body().transform;
+                // From whichever side of them has a clear view.
+                var middle = body.position + Vector3.up * 1.2f;
+                var side = Enumerable.Range(0, 12).Select(i => Quaternion.Euler(0, body.eulerAngles.y + i * 30, 0) * Vector3.forward * 2 + Vector3.up * 0.3f)
+                    .OrderByDescending(d => Physics.SphereCast(middle, 0.1f, d.normalized, out var hit, d.magnitude, ~0, QueryTriggerInteraction.Ignore) ? hit.distance : d.magnitude).First();
+                float room = Physics.SphereCast(middle, 0.1f, side.normalized, out var wall, side.magnitude, ~0, QueryTriggerInteraction.Ignore) ? wall.distance : side.magnitude;
+                eyes.transform.position = middle + side.normalized * Mathf.Max(0.7f, room - 0.1f);
+                eyes.transform.LookAt(middle);
+                Shoot(eyes, name);
+            }
+            Watch(hour == night ? "resident-walking-night" : "resident-walking");
+            yield return new WaitForSeconds(should - Phones.Notices - 1.2f + 0.3f);
+            var spot = Body().transform.position;
+            Phone(none, new[] { number });
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsNotNull(Body().OnPhone, "it isn't at their ear");
+            Assert.Less(Vector3.Distance(spot, Body().transform.position), 0.1f, "they weren't at it when it was picked up");
+            Watch(hour == night ? "resident-phone-night" : "resident-phone");
+            Phone(none, none);
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsNull(Body().OnPhone, "they never put it down");
+            Assert.Greater(Vector3.Distance(spot, Body().transform.position), 0.5f, "they never went back");
+        }
+        if (looked == 0) Assert.Ignore("nobody with a phone is home on this street today");
+    }
+
     /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
     static void SaveDrawing(string name, System.Action draw)
     {

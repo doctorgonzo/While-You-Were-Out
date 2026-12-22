@@ -2094,7 +2094,7 @@ namespace WhileYouWereOut.Play
             HearOther(now, seen);
             _shoving -= Time.deltaTime;
             string doing = _shoving > 0 ? "shove" : !BreakIn.Grabbed ? null : BreakIn.Visiting ? "held" : "grab_hold";
-            View.OtherOnPhone = BreakIn.ClerkIsOnPhone;
+            View.OtherOnPhone = BreakIn.ClerkIsOnPhone || BreakIn.ResidentIsOnPhone;
             View.ShowOther(BreakIn.OtherId, seen || dead ? _seenOther : new EntityState { State = (int)RobberFlags.Absent }, Time.deltaTime, doing);
             if (BreakIn.Spotted && !_wasSpotted || BreakIn.WasMade && !_wasMade) _spottedFor = 3;
             _wasMade = BreakIn.WasMade;

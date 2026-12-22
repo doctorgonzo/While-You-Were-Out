@@ -278,6 +278,9 @@ namespace WhileYouWereOut.Play
                     case "grabbed":
                         Job.HearGrab(Number(1) == 1);
                         break;
+                    case "onphone":
+                        Job.HearResidentPhone(Number(1) == 1);
+                        break;
                     case "clerk":
                         Job.HearClerkPhone(Number(1) == 1);
                         break;

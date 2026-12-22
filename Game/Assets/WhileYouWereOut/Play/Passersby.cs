@@ -247,7 +247,7 @@ namespace WhileYouWereOut.Play
         public int[] Ringing { get; private set; } = Array.Empty<int>();
         public bool Rings(int place) => Array.IndexOf(Ringing, place) >= 0;
 
-        /// <summary>The clerk in there is on the phone.</summary>
+        /// <summary>The clerk in there is on the phone, or whoever lives there if it isn't a player.</summary>
         public bool IsClerkOnPhone(int place) => Array.IndexOf(_clerks, place) >= 0;
         int[] _clerks = Array.Empty<int>();
 

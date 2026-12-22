@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Dogs bark at the bell, and a burglar can cut the line, with a stand-in box. Clerks walk over to answer. Still to do: the cord's picture, once the art comes. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Dogs bark at the bell, and a burglar can cut the line, with a stand-in box. Clerks and residents walk over to answer. Still to do: the cord's picture, once the art comes. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -111,7 +111,7 @@
 
 - **The quarter:** loose change is kept next to your cash, in cents. With no quarter, a payphone breaks a dollar and you keep the other three. Every price stays in whole dollars.
 - **911:** the police take 60% of their usual time, and cutting the power doesn't stop them. It works without an alarm panel. It counts as real if there's a burglar in the house, or was one in the last three minutes. Otherwise it's $600, and they won't take your calls for 30 minutes.
-- **NPC houses:** whether anybody's in goes by the house, the day, and the hour, so calling back doesn't change it. It's the same person who's in there if you rob it (`Rules/Resident.cs`), so somebody picking up is a real warning. While a crewmate has them on the line, they walk to the phone and stay by it.
+- **NPC houses:** whether anybody's in goes by the house, the day, and the hour, so calling back doesn't change it. It's the same person who's in there if you rob it (`Rules/Resident.cs`), so somebody picking up is a real warning. They walk to the nearest phone, and stay by it for as long as somebody has them on the line. Anybody looking in from the street sees it too, and at night they get out of bed and put a headlamp on.
 - `Rules/Phones.cs` has the numbers, the lines, and the times. `Server/Phones.cs` runs the calls. `Tests/PhoneTests.cs` checks them.
 
 ## Later: cutting the alarm

@@ -281,7 +281,7 @@ public sealed partial class Robberies : BackgroundService
         }
     }
 
-    /// <summary>Whether the clerk there is on a call, for when somebody walks in on it.</summary>
+    /// <summary>Whether the clerk there is on a call, or whoever lives there if it isn't a player, for when somebody walks in on it.</summary>
     public Func<int, bool> IsClerkOnPhone = _ => false;
 
     readonly ConcurrentDictionary<int, DateTime> _lastRobbed = new();
@@ -587,6 +587,7 @@ public sealed partial class Robberies : BackgroundService
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
         if (!proving && owner == null && shop == null && Town.Residents && Residents.IsHome(lot, Town.Day, hour)) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
+        if (IsClerkOnPhone(lot)) job.Referee.Job.ResidentWasOnPhone();
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased };
         if (!proving) job.Referee.Job.Me.Crew = CrewNumber(who.Id); // the first one in, so crewmates who follow can help them up
         if (!proving)

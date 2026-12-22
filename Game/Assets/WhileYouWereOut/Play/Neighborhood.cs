@@ -27,6 +27,7 @@ namespace WhileYouWereOut.Play
         {
             public int Number;
             internal ClerkOnCall Clerk;
+            internal ResidentOnCall OnCall;
             public bool IsMine, CanRob, HasSign, Taped, Insured;
             /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
             public bool Crossed;
@@ -589,7 +590,9 @@ namespace WhileYouWereOut.Play
                 var shop = lot.House.Business;
                 lot.View.OtherSkin = shop?.ClerkOn(i) ?? Outfits.AtHome(Outfits.Resident(i), i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach
-                    ? shop != null ? (lot.Clerk ??= new ClerkOnCall()).Run(shop, hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : lot.Closed == null && Residents.IsHome(i, today, hour) ? lot.Resident?.At(hour) : null : null;
+                    ? shop != null ? (lot.Clerk ??= new ClerkOnCall()).Run(shop, hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : lot.Closed == null && Residents.IsHome(i, today, hour) && lot.Resident is { } home
+                        ? (lot.OnCall?.Home == home ? lot.OnCall : lot.OnCall = new ResidentOnCall(home)).Run(hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : (EntityState?)null : null;
+                if (clerk == null) lot.OnCall = null;
                 if (clerk is { } at)
                 {
                     // The shift is on the shop's own lot, but people are put where they are in the world, and the shop is somewhere down the street.
@@ -598,7 +601,7 @@ namespace WhileYouWereOut.Play
                     at.Yaw += view.eulerAngles.y;
                     clerk = at;
                 }
-                lot.View.OtherOnPhone = clerk != null && shop != null && lot.Clerk.Talking;
+                lot.View.OtherOnPhone = clerk != null && (shop != null ? lot.Clerk.Talking : lot.OnCall.Talking);
                 lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }
         }

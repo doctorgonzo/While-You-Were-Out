@@ -217,6 +217,99 @@ public sealed class ResidentTests
         Assert.That(job.StateOf(EntityKind.Loot, loot), Is.EqualTo(LootState.Loose));
     }
 
+    static bool HasPhone(int lot) => StandIns.For(lot).Loot.Any(l => Catalog.IsPhone(l.Id));
+
+    [Test]
+    public void TheyGetToThePhoneBeforeItStopsRinging()
+    {
+        float longest = 0;
+        int phones = 0;
+        foreach (int lot in Lots.Where(HasPhone))
+        {
+            phones++;
+            var home = AtHome.Of(StandIns.For(lot));
+            for (float hour = 0; hour < 24; hour += 0.13f)
+            {
+                Assert.That(home.Answers(hour), Is.Not.Null, $"lot {lot} can't get to the phone");
+                longest = Math.Max(longest, home.Answers(hour).Value);
+            }
+        }
+        TestContext.Out.WriteLine($"{phones} houses with a phone, {longest:0.0} s for the longest walk to one");
+        Assert.That(phones, Is.GreaterThan(10));
+        Assert.That(longest, Is.LessThan(Rules.Phones.RingsFor - 1));
+    }
+
+    [Test]
+    public void FromTheStreetTheyWalkOverStayOnItAndGoBackToWhatTheyWereDoing()
+    {
+        foreach (int lot in Lots.Where(HasPhone).Take(16))
+            foreach (float start in new[] { 2, 7.5f, 12.2f, 20.7f })
+            {
+                var home = AtHome.Of(StandIns.For(lot));
+                var phone = new ResidentOnCall(home);
+                float Hour(float t) => start + t / TownClock.DaySeconds * 24;
+                var last = phone.Run(start, false, false, Dt);
+                EntityState Step(float t, bool ringing, bool onIt)
+                {
+                    var now = phone.Run(Hour(t), ringing, onIt, Dt);
+                    // Getting in and out of bed is one step.
+                    if (BreakIn.IsAsleep(now) == BreakIn.IsAsleep(last)) Assert.That((now.Position - last.Position).Length(), Is.LessThan(1.8f * Dt + 0.11f), $"lot {lot} at {start} jumped, {t:0.0} s in");
+                    return last = now;
+                }
+                float should = home.Answers(start).Value, at = 0;
+                Vector3? before = null;
+                for (; at < should + 0.3f; at += Dt)
+                {
+                    Step(at, true, false);
+                    Assert.That(phone.Talking, Is.False, "nobody's put them through");
+                    if (at < Rules.Phones.Notices - 0.1f) before ??= last.Position;
+                    if (at < Rules.Phones.Notices - 0.1f) Assert.That(last.Position, Is.EqualTo(before), "it takes them a moment");
+                }
+                var spot = last.Position;
+                Assert.That(StandIns.For(lot).Loot.Where(l => Catalog.IsPhone(l.Id)).Min(l => new Vector2(l.Position.X - spot.X, l.Position.Z - spot.Z).Length()), Is.LessThan(1.5f), $"lot {lot} at {start}: they aren't at it when the server says they've picked up");
+                for (float end = at + 10; at < end; at += Dt) Assert.That((Step(at, false, true).Position, phone.Talking), Is.EqualTo((spot, true)), "they stay on it");
+                Assert.That(((RobberFlags)last.State & RobberFlags.Light) != 0, Is.EqualTo(Residents.IsBedtime(start)), "they put a headlamp on at night");
+                bool back = false;
+                for (float end = at + 90; at < end && !back; at += Dt) back = Step(at, false, false).Position == home.At(Hour(at)).Position && last.State == home.At(Hour(at)).State;
+                Assert.That((back, phone.Talking), Is.EqualTo((true, false)), $"lot {lot} at {start} never got back to it");
+
+                // Somebody who turns up while they're on it finds them there.
+                var late = new ResidentOnCall(home);
+                Assert.That((late.Run(start, false, true, Dt).Position, late.Talking), Is.EqualTo((spot, true)));
+            }
+    }
+
+    [Test]
+    public void SomebodyBreakingInMidCallFindsThemOnIt()
+    {
+        int lot = Lots.First(HasPhone);
+        var referee = new Referee(StandIns.For(lot), false, 2, policeTake: 100);
+        var job = referee.Job;
+        job.MoveIn(Temper.Calls);
+        Assert.That((job.ResidentAsleep, job.ResidentIsOnPhone), Is.EqualTo((true, false)));
+        job.ResidentWasOnPhone();
+        Assert.That((job.ResidentAsleep, job.ResidentIsOnPhone), Is.EqualTo((false, true)));
+        var spot = job.Other.Position;
+        Run(job, Curb, 8, () => { Assert.That(job.ResidentPhone(), Is.True); return false; });
+        Assert.That((job.Other.Position - spot).Length(), Is.LessThan(0.01f), "they stay on it");
+
+        // A burglar who can see them sees that, and only while they can.
+        string Told() => referee.Hear(FormattableString.Invariant($"move 0.05 {Curb.X} {Curb.Y} {Curb.Z} 0 0 0"), 1);
+        job.ResidentPhone();
+        Assert.That(Told(), Does.Not.Contain("onphone"), "not from out by the road");
+        var by = Enumerable.Range(0, 16).Select(i => spot + new Vector3(MathF.Cos(i * MathF.PI / 8), 0, MathF.Sin(i * MathF.PI / 8)) * 2).First(p => job.House.IsInside(p) && !job.House.Furniture.Any(f => (f.Position - p).Length() < 0.6f) && Look(p).Contains("onphone 1"));
+        Assert.That(by, Is.Not.EqualTo(default(Vector3)));
+        string Look(Vector3 from)
+        {
+            job.ResidentPhone();
+            job.States[job.Me.Id].Position = from;
+            return referee.Hear(FormattableString.Invariant($"move 0.05 {from.X} {from.Y} {from.Z} {HouseLayout.YawOf(spot - from)} 0 0"), 1);
+        }
+        var game = new BreakIn(StandIns.For(lot));
+        game.HearResidentPhone(true);
+        Assert.That(game.ResidentIsOnPhone);
+    }
+
     [Test]
     public void ACallKeepsThemOnThePhoneWhileSomebodyElseGoesIn()
     {
