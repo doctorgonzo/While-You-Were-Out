@@ -1080,6 +1080,44 @@ public sealed class PlayTests
         Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
     }
 
+    /// <summary>In a shop or at home, the street's still going on out there: your van where you left it, and whoever's sitting across the road.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheStreetIsStillThereFromInside([Values(true, false)] bool shop)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => !shop || l.House.Business?.IsOpenAt(12) == true, vanOutside: false, mine: shop ? null : StandIns.For(4));
+        var street = _game.Street;
+        List<Transform> Vans() => Object.FindObjectsByType<Transform>().Where(t => t.name == StreetPlayer.Yours).ToList();
+        int Cops() => street.Life.Patrols.Parked.Count(o => ((IDictionary)typeof(StreetLife).GetField("_cars", hidden).GetValue(street.Life)).Contains(o.Id));
+        street.Life.Park(new[] { street.NumberOf(_lot) });
+        yield return new WaitForSeconds(0.3f);
+        Assert.AreEqual(1, Cops(), "nobody's parked out there to begin with");
+        Assert.AreEqual(1, Vans().Count);
+        var parked = street.transform.InverseTransformPoint(Vans()[0].position);
+
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        hands.Now.Use = _game.Walker;
+        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 15);
+        hands.Now = default;
+        Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), "never got in");
+        Assert.AreEqual(shop, _game.BreakIn.Shopping);
+        yield return new WaitForSeconds(0.3f);
+        Assert.AreEqual(1, Cops(), "the police went when they stepped inside");
+        Assert.AreEqual(1, Vans().Count, "vans out there from inside");
+        Assert.Less(Vector3.Distance(parked, street.transform.InverseTransformPoint(Vans()[0].position)), 0.05f, "the van moved");
+
+        hands.Now.Move.Direction = Vector2.down;
+        yield return Until(() => _game.Walker, 12);
+        hands.Now = default;
+        Assert.IsTrue(_game.Walker, "couldn't walk out again");
+        yield return new WaitForSeconds(0.3f);
+        Assert.AreEqual(1, Cops());
+        Assert.AreEqual(1, Vans().Count, "vans after coming out");
+        Assert.Less(Vector3.Distance(parked, street.transform.InverseTransformPoint(Vans()[0].position)), 0.05f, "the van moved on the way out");
+    }
+
     /// <summary>The place they're standing outside of changes. It stays up until the new one's ready, and going in first still works.</summary>
     [UnityTest, Timeout(60000)]
     public IEnumerator AHouseThatChangesInFrontOfYouDoesntStopTheGame()

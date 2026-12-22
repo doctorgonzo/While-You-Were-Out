@@ -434,9 +434,10 @@ namespace WhileYouWereOut.Play
             if (_going == lot) StopGoing();
             if (lot.View)
             {
-                if (swap.Behind)
+                bool shop = swap.Job.Shopping || lot.Job.Shopping; // in or out, whoever's out front is still out there
+                if (swap.Behind || shop)
                     foreach (var car in lot.View.GetComponentsInChildren<PoliceCar>()) car.transform.SetParent(view.transform, false);
-                if (swap.Look != null && GetComponent<SharedPolice>() is { } police && police) police.Move(lot, view.transform);
+                if ((swap.Look != null || shop) && GetComponent<SharedPolice>() is { } police && police) police.Move(lot, view.transform);
                 Destroy(lot.View.gameObject);
             }
             lot.Watched = null;

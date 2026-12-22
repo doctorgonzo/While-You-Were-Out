@@ -9,6 +9,7 @@ What's new in each version, newest first. The plan for what comes next is in
 - Stepping into a yard with a dog in it doesn't start the job any more. The dog noticing you does. If your van isn't outside, it barks at you until you leave.
 - **Four voices to pick from:** a low man, a high man, a low woman, and a high woman. Each one is the same person on every line now.
 - **A house needs a front door, and now it says so.** Until there's one, the big button adds it, and the walls it can go on light up.
+- Step into a shop, and your van and the police stay out on the street where you can see them.
 - The note and the phone calls on your first night don't cover the things you're trying to click any more.
 - You yelp when a wild snake gets you, and parrots are easier to understand.
 

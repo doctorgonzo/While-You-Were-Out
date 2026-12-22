@@ -1088,7 +1088,7 @@ namespace WhileYouWereOut.Play
             if (Passersby) Passersby.Chased = HearChase;
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
-            if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
+            if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing && !_shopping || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
             GoWalking(null);
         }
 
@@ -1226,6 +1226,7 @@ namespace WhileYouWereOut.Play
         {
             if (Walker) Walker.PutVan(to, crews);
             else _parked = to;
+            if (_shopVan) _shopVan.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
             if (_atHome) _atHome.PutVan(to);
         }
 
@@ -1317,6 +1318,7 @@ namespace WhileYouWereOut.Play
         // Walking into a shop that's open, to buy something
 
         bool _shopping, _shopIn;
+        Transform _shopVan; // yours, wherever you left it, while you're in there
         StoreCounter _counter;
 
         /// <summary>In the front door like anybody else. Nothing's a job until you come back to rob it. (Issue 17, and 27 and 28)</summary>
@@ -1346,6 +1348,9 @@ namespace WhileYouWereOut.Play
             (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(Walker.Feet) });
             (_parked, _help) = (van, 0);
+            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
+            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            Physics.SyncTransforms();
             _lastAt = Player.transform.position;
         }
 
@@ -1393,6 +1398,7 @@ namespace WhileYouWereOut.Play
             var lot = _robbing;
             var here = new StreetPlayer.Pose { At = Street.transform.InverseTransformPoint(Player.transform.position), Yaw = Player.Yaw - Street.Turn, Pitch = Player.Pitch };
             (_shopping, _robbing) = (false, null);
+            Destroy(_shopVan.gameObject); // you've got the real one back
             StopFollowing();
             Destroy(Player.gameObject);
             if (Surveillance) Destroy(Surveillance.gameObject);
@@ -1441,6 +1447,7 @@ namespace WhileYouWereOut.Play
             bool drivesOn = DrivesOn;
             if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw };
             _shopping = false;
+            if (_shopVan) Destroy(_shopVan.gameObject);
             if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             lot.Filmed.Clear();
@@ -1505,7 +1512,7 @@ namespace WhileYouWereOut.Play
             if (!_rain) _rain = Rain.Make(transform);
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
-            Street.Life.Run(TownTime, _robbing != null ? BreakIn : null, dark, Time.deltaTime);
+            Street.Life.Run(TownTime, _robbing != null && !_shopping ? BreakIn : null, dark, Time.deltaTime);
             _standing.Clear();
             if (Walker && !Walker.InVan) _standing.Add(Walker.Feet);
             else if (Player) _standing.Add(Player.transform.position);
