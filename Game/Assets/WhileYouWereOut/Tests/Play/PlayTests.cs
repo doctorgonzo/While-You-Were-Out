@@ -711,6 +711,53 @@ public sealed class PlayTests
     }
 
     [UnityTest, Timeout(100000)]
+    public IEnumerator TheDogBarksAtARingingPhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        yield return OnTheStreet(new Hands(), l => l.House.Business == null && l.House.DogHome?.Id == Dogs.House, vanOutside: false);
+        var street = _game.Street;
+        var people = Passersby.Open(street, null);
+        people.enabled = false; // there's no server
+        if (!street.Bells)
+        {
+            // It's only there when you're online.
+            street.Bells = people.gameObject.AddComponent<PhoneBells>();
+            typeof(PhoneBells).GetField("_people", hidden).SetValue(street.Bells, people);
+            typeof(PhoneBells).GetField("_street", hidden).SetValue(street.Bells, street);
+        }
+        int place = street.NumberOf(_lot);
+        yield return Until(() => _lot.View.DogIsOut, 5);
+        Assert.IsTrue(_lot.View.DogIsOut, "there's no dog in the yard");
+        var dog = _lot.View.GetComponentInChildren<DogBody>();
+        Assert.AreNotEqual("bark", dog.Doing);
+        Assert.IsFalse(dog.Barks);
+        var hear = typeof(Passersby).GetMethod("HearPhones", hidden);
+        hear.Invoke(people, new object[] { new OnlineHouse.PhoneText { rings = new[] { place }, dogs = new[] { new OnlineHouse.DogText { place = place, coat = _lot.House.Dog.Coat } } } });
+        yield return Until(() => dog.Doing == "bark" || dog.Barks, 5);
+        Assert.IsTrue(dog.Doing == "bark" || dog.Barks, "it's just lying there");
+        yield return new WaitForSeconds(0.4f);
+        var at = dog.transform.position;
+        var eyes = _game.Walker.Eyes;
+        var (stood, looked) = (eyes.transform.position, eyes.transform.rotation);
+        // From wherever around it there's nothing in the way, as near to its face as that gets.
+        var chest = at + Vector3.up * 0.45f;
+        Assert.IsFalse(Physics.Raycast(chest, dog.transform.forward, 0.6f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore), "its head's in the wall");
+        var from = new[] { 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }.Select(turn => at + Quaternion.Euler(0, turn, 0) * dog.transform.forward * 2.6f + Vector3.up * 1.2f)
+            .Where(spot => !Physics.Linecast(chest, spot, 1 << Layers.Solid) && !Physics.CheckSphere(spot, 0.3f, 1 << Layers.Solid)).ToList();
+        Assert.IsNotEmpty(from, "there's no seeing it from anywhere");
+        eyes.transform.position = from[0];
+        eyes.transform.LookAt(at + Vector3.up * 0.35f);
+        Shoot(eyes, "dog-bell");
+        eyes.transform.SetPositionAndRotation(stood, looked);
+        yield return Until(() => dog.Doing != "bark" && !dog.Barks, 4);
+        Assert.IsTrue(dog.Doing != "bark" && !dog.Barks, "it never stops for breath");
+        hear.Invoke(people, new object[] { null });
+        yield return null;
+        yield return null;
+        Assert.IsNull(street.Bells.DogHears(place));
+    }
+
+    [UnityTest, Timeout(100000)]
     public IEnumerator WithoutTheVanOutsideTheDoorStaysShut()
     {
         var hands = new Hands();

@@ -111,6 +111,24 @@ public sealed class ResidentTests
         Assert.That(tried, Is.EqualTo(14));
     }
 
+    [Test]
+    public void TheyDontMindTheDogBarkingAtThePhone()
+    {
+        var house = WithABed();
+        Catalog.Find(Dogs.House).Place(house, new Vector3(-1, 0, -1), 0);
+        house.Settle();
+        var job = Job(house, 2, Temper.Calls);
+        Run(job, Curb, 0.1f);
+        bool barked = false;
+        Run(job, new Vector3(-60, 0, -60), 12, () =>
+        {
+            job.PhoneRings();
+            barked |= job.DogIs == DogMode.Barking;
+            return false;
+        });
+        Assert.That((barked, job.ResidentAsleep, job.ResidentKnows), Is.EqualTo((true, true, false)), "it's the phone that wakes them, not the dog");
+    }
+
     /// <summary>Right in front of them, with the lights on.</summary>
     static void GetSeen(BreakIn job)
     {

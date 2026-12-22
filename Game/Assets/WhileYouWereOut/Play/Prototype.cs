@@ -1827,6 +1827,7 @@ namespace WhileYouWereOut.Play
                 HangUp();
             }
             MindTheCall();
+            if (BreakIn.Proving && Passersby && Passersby.Rings(Street.NumberOf(_robbing ?? Street.Mine))) BreakIn.PhoneRings(); // on a job, the server says what the dog does
             if (_atHome && !BreakIn.Over && RunHome()) return;
             if (_shopping && !BreakIn.Over && RunShopping()) return;
             if (_job != null && _robbing != null && !_shopping)

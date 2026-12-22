@@ -47,6 +47,9 @@
 - Anybody in the house can answer, a burglar included. Anybody at all can answer a payphone.
 - Nobody's told who's calling.
 - Residents who are home and clerks in an open shop sometimes walk over and answer. Dogs bark at it.
+  A dog stays where it is and barks at every ring. That wakes it for a minute, and it can't hear burglars over it, but it can still see them. Petting it quiets it for a few seconds.
+  One that already knows about somebody doesn't care about the phone. A sleeping resident doesn't mind the barking, but the phone still wakes them.
+  Anybody near enough to hear the phone hears the dog too, even one they can't see. They're never told where in the house it is.
 - If nobody picked up, the same caller has to wait about a minute before ringing that number again. The server keeps count.
 - Calling from home is free. A payphone takes a quarter once somebody picks up, and it's real money. If nobody does, you get it back.
 

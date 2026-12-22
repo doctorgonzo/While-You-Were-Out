@@ -236,12 +236,16 @@ public sealed partial class Robberies : BackgroundService
 
     /// <summary>
     /// The phone's ringing in a house that's being robbed, or somebody's on it. True once whoever lives there has picked up, false while
-    /// they're on their way, and null if nobody's going to.
+    /// they're on their way, and null if nobody's going to. The dog barks at it for as long as it rings.
     /// </summary>
-    public bool? ResidentPhone(int lot)
+    public bool? ResidentPhone(int lot, bool ringing)
     {
         if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is not { } job) return null;
-        lock (job.Gate) return job.Referee.Job.ResidentPhone();
+        lock (job.Gate)
+        {
+            if (ringing) job.Referee.Job.PhoneRings();
+            return job.Referee.Job.ResidentPhone();
+        }
     }
 
     readonly ConcurrentDictionary<int, DateTime> _lastRobbed = new();

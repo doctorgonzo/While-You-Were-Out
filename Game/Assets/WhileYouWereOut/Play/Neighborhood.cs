@@ -135,6 +135,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The number on the house there, unless it's been given one.</summary>
         public static int AddressOf(int lot) => 100 + lot / 2 * 4 + (lot % 2 == 0 ? 1 : 2);
 
+        /// <summary>What's ringing around here, if you're online.</summary>
+        public PhoneBells Bells;
+
         public int NumberOf(Lot lot) => _lots.IndexOf(lot);
 
         /// <summary>What a photo of this lot is called on the roll. Anything that isn't a lot is the street.</summary>
@@ -560,7 +563,14 @@ namespace WhileYouWereOut.Play
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
                     var (dog, hidden) = day.At(BreakIn.ShiftTime(hour));
-                    lot.View.ShowDog(near && !hidden && lot.House.Business?.IsOpenAt(hour) != true ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt);
+                    // The phone's ringing in there. One that's on its way somewhere barks as it goes.
+                    bool barks = false;
+                    if (Bells && Bells.DogHears(i) is { } bell)
+                    {
+                        if ((DogMode)dog.State == DogMode.Walking) barks = Dogs.AtBell(bell) == DogMode.Barking;
+                        else dog.State = (int)Dogs.AtBell(bell);
+                    }
+                    lot.View.ShowDog(near && !hidden && lot.House.Business?.IsOpenAt(hour) != true ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt, barks: barks);
                 }
                 if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
                 var shop = lot.House.Business;

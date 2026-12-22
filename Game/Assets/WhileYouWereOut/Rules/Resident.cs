@@ -189,13 +189,13 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public bool? ResidentPhone()
         {
-            if (!HasResident || !OtherIn || ResidentKnows || Over || PhoneToUse() == null) return null;
+            if (!HasResident || !OtherIn || ResidentKnows || Over || PhoneToUse(Other.Position) == null) return null;
             if (ResidentAsleep) Wake();
             _ringsTill = Time + 2;
             return _pickedUp;
         }
 
-        Vector3? PhoneToUse()
+        Vector3? PhoneToUse(Vector3 from)
         {
             Vector3? best = null;
             for (int i = 0; i < House.Loot.Count; i++)
@@ -203,7 +203,7 @@ namespace WhileYouWereOut.Rules
                 if (!Catalog.IsPhone(House.Loot[i].Id) || StateOf(EntityKind.Loot, i) != LootState.Loose) continue;
                 var at = States[Id(EntityKind.Loot, i)].Position;
                 if ((at - House.Loot[i].Position).Length() > 0.3f) continue; // it's been ripped off the wall
-                if (best is not { } b || (at - Other.Position).Length() < (b - Other.Position).Length()) best = at;
+                if (best is not { } b || (at - from).Length() < (b - from).Length()) best = at;
             }
             return best;
         }
@@ -270,7 +270,7 @@ namespace WhileYouWereOut.Rules
             ref var them = ref States[OtherId];
             bool crouched = false;
             if (ResidentKnows) crouched = DealWithIt(ref them, dt);
-            else if (Time < _ringsTill && PhoneToUse() is { } phone)
+            else if (Time < _ringsTill && PhoneToUse(Other.Position) is { } phone)
             {
                 _pickedUp = Walk(ref them, phone, ResidentWalks, dt, OnThePhone);
                 if (_pickedUp) DogLegs.Face(ref them, HouseLayout.YawOf(phone - them.Position), dt);
@@ -331,7 +331,7 @@ namespace WhileYouWereOut.Rules
                 }
                 return Walk(ref them, _hidesAt.Value, ResidentRuns, dt, 0.5f);
             }
-            if (!_outside && PhoneToUse() is { } phone)
+            if (!_outside && PhoneToUse(Other.Position) is { } phone)
             {
                 if (!Walk(ref them, phone, ResidentRuns, dt, OnThePhone))
                 {
@@ -402,7 +402,7 @@ namespace WhileYouWereOut.Rules
             }
             Acting = was;
             if (!sees) _sure = Math.Max(0, _sure - dt);
-            if (!ResidentKnows && HasDog && IsDogHere && DogIs == DogMode.Barking) ResidentHears(Uproar, States[DogId].Position);
+            if (!ResidentKnows && HasDog && IsDogHere && DogIs == DogMode.Barking && DogThinks != DogMind.Bell) ResidentHears(Uproar, States[DogId].Position);
         }
     }
 }

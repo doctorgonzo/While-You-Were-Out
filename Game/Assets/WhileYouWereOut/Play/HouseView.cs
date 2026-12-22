@@ -2449,8 +2449,11 @@ namespace WhileYouWereOut.Play
         /// <summary>It's a recording, and whoever's playing it makes the noise.</summary>
         public bool DogIsMuted;
 
+        /// <summary>You can see it, or hear where it is.</summary>
+        public bool DogIsOut => _dog && _dog.gameObject.activeInHierarchy;
+
         /// <summary>The dog that lives here, this long after the last time.</summary>
-        public void ShowDog(EntityState state, float time, bool happy = false, bool petted = false)
+        public void ShowDog(EntityState state, float time, bool happy = false, bool petted = false, bool barks = false)
         {
             _petted = petted ? state : (EntityState?)null;
             bool here = (state.State & (int)RobberFlags.Absent) == 0 && _house.Dog != null;
@@ -2462,7 +2465,7 @@ namespace WhileYouWereOut.Play
             if (!_dog) return;
             if (_dog.gameObject.activeSelf != here) _dog.gameObject.SetActive(here);
             if (!here) return;
-            _dog.Happy = happy;
+            (_dog.Happy, _dog.Barks) = (happy, barks);
             _dog.Show(state.Position.ToUnity(), state.Yaw, (DogMode)(state.State & 15), time);
         }
 

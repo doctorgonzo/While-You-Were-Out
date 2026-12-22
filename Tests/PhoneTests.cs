@@ -273,6 +273,39 @@ public sealed class PhoneTests
     }
 
     [Test]
+    public void TheDogBarksAtItAndNobodysToldWhereItIs()
+    {
+        var server = new TestServer(null);
+        using var _ = server;
+        server.Join("Runs it");
+        var (one, two) = (server.Join("Caller"), server.Join("Called"));
+        one.MoveIn(House);
+        two.MoveIn(House + $"item {Dogs.House} 1.5 0 1.5 0\ndog dog_terrier_white Secret\n");
+        Home(one);
+        Home(two);
+        Assert.That(Dial(one, two.Lot), Is.EqualTo("ringing"));
+        string dogs = Phone(two).GetProperty("dogs").ToString();
+        Assert.That(dogs.Replace(" ", ""), Is.EqualTo($"[{{\"place\":{two.Lot},\"coat\":\"dog_terrier_white\"}}]"));
+        one.Need("POST", "/phone/hangup");
+        Assert.That(Dial(two, one.Lot), Is.EqualTo("ringing"));
+        Assert.That(Phone(one).GetProperty("dogs").GetArrayLength(), Is.Zero, "there isn't one here");
+        two.Need("POST", "/phone/hangup");
+
+        // On a job, whoever's in there hears it from the dog itself.
+        two.Need("POST", "/home", new { home = false });
+        two.IsAt("foot");
+        var burglar = server.Join("Burglar");
+        var job = burglar.Rob(two);
+        job.Send("move 0.1 7 0 -4.5 0 0 0");
+        var third = server.Join("Third");
+        third.MoveIn(House);
+        Home(third);
+        Assert.That(Dial(third, two.Lot), Is.EqualTo("ringing"));
+        Assert.That(Phone(burglar, "in").GetProperty("dogs").GetArrayLength(), Is.Zero);
+        Assert.That(job.Send("move 0.1 7 0 -4.5 0 0 0"), Has.Some.StartWith($"dog {(int)BreakIn.DogMind.Bell} "));
+    }
+
+    [Test]
     public void ResidentsPickUpAndDontPutUpWithMuch()
     {
         // In the evening, on a street that's long enough for somebody to be in whatever day it is.

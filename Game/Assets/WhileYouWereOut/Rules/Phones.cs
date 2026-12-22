@@ -20,6 +20,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>How long it rings before it gives up, and how long the same caller has to leave that number alone after.</summary>
         public const float RingsFor = 20, LeaveAlone = 60;
 
+        /// <summary>From the start of one ring to the start of the next.</summary>
+        public const float RingEvery = 4;
+
         /// <summary>After somebody's dropped the phone, the line stays open this long, and then it's dead.</summary>
         public const float LeftHanging = 5;
 
