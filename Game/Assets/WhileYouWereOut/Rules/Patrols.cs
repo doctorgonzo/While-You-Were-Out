@@ -38,7 +38,7 @@ namespace WhileYouWereOut.Rules
         const float Walking = 1.4f, Cruising = 5, Creeping = 4, Sidewalk = 4.75f, Lane = 1; // meters, and meters a second
 
         readonly int _perSide;
-        readonly Dictionary<long, (Officer officer, Route route, float starts)?> _rounds = new Dictionary<long, (Officer, Route, float)?>();
+        readonly Dictionary<long, List<(Officer officer, Route route, float starts)>> _rounds = new Dictionary<long, List<(Officer, Route, float)>>();
 
         /// <summary>For trying one out: only this kind, setting out at this time.</summary>
         public (PatrolKind kind, DateTime from)? Fixed;
@@ -46,7 +46,41 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whoever's sitting in a car outside somebody's house, on top of the ones going around. (docs/plan-cops.md)</summary>
         public IReadOnlyList<Officer> Parked = Array.Empty<Officer>();
 
+        /// <summary>The ones who've left their round for good, to answer a call.</summary>
+        public Func<int, bool> IsCalled = _ => false;
+
+        /// <summary>The ones with their hands full already, after somebody or following them, who can't go and answer one.</summary>
+        public Func<int, bool> IsBusy = _ => false;
+
+        /// <summary>Slots go by in shifts, and how bad each street's been is settled when one starts, so nobody's round changes under them.</summary>
+        public const int Shift = 3, Worst = 3;
+
+        public static long ShiftAt(DateTime utc) => (long)Math.Floor(utc.Ticks / (double)TimeSpan.TicksPerSecond / Slot / Shift);
+
+        /// <summary>When a shift starts, in Unix seconds.</summary>
+        public static long StartOf(long shift) => shift * Shift * Slot - DateTime.UnixEpoch.Ticks / TimeSpan.TicksPerSecond;
+
+        /// <summary>How many shifts back somebody still out there could have set out.</summary>
+        public int ShiftsBack => SlotsBack / Shift + 1;
+
+        /// <summary>How bad each street was when a shift started: a digit for each, from 0 to Worst. Whatever isn't here was quiet. The server says. (docs/plan-cops.md)</summary>
+        public void HearTrouble(IEnumerable<(long shift, string streets)> trouble)
+        {
+            var now = new Dictionary<long, string>();
+            foreach (var (shift, streets) in trouble) now[shift] = streets;
+            if (now.Count == _trouble.Count && now.All(t => _trouble.TryGetValue(t.Key, out var was) && was == t.Value)) return;
+            _trouble = now;
+            _rounds.Clear();
+        }
+
+        Dictionary<long, string> _trouble = new Dictionary<long, string>();
+
+        int TroubleOn(long slot, int street) =>
+            _trouble.TryGetValue((long)Math.Floor(slot / (double)Shift), out var streets) && street < streets.Length ? Math.Clamp(streets[street] - '0', 0, Worst) : 0;
+
         public int PerSide => _perSide;
+
+        int SlotsBack => 2 + (int)((Road.NorthEnd(_perSide) - Road.WestEnd + 2 * Road.OutOfSight) * 3 / Walking / Slot);
 
         public Patrols(int perSide) => _perSide = perSide;
 
@@ -69,17 +103,18 @@ namespace WhileYouWereOut.Rules
             }
             double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
             long slot = (long)Math.Floor(now / Slot);
-            int back = 2 + (int)((Road.NorthEnd(_perSide) - Road.WestEnd + 2 * Road.OutOfSight) * 3 / Walking / Slot);
-            for (long s = slot - back; s <= slot; s++)
+            for (long s = slot - SlotsBack; s <= slot; s++)
             {
                 if (!_rounds.TryGetValue(s, out var round))
                 {
                     if (_rounds.Count > 100) _rounds.Clear();
-                    _rounds[s] = round = Plan(s);
+                    _rounds[s] = round = PlanAll(s);
                 }
-                if (round is not { } going) continue;
-                float into = (float)(now - s * (double)Slot) - going.starts - (late?.Invoke(going.officer.Id) ?? 0);
-                if (into >= 0 && into < going.route.Lasts) yield return As(going.officer, going.route.At(into));
+                foreach (var going in round)
+                {
+                    float into = (float)(now - s * (double)Slot) - going.starts - (late?.Invoke(going.officer.Id) ?? 0);
+                    if (into >= 0 && into < going.route.Lasts && !IsCalled(going.officer.Id)) yield return As(going.officer, going.route.At(into));
+                }
             }
         }
 
@@ -90,6 +125,41 @@ namespace WhileYouWereOut.Rules
             who.Heading = Road.Turned(now.At.X, now.At.Y > 0 ? 270 : 90);
             return who;
         }
+
+        List<(Officer, Route, float)> PlanAll(long slot)
+        {
+            var all = new List<(Officer, Route, float)>();
+            if (Plan(slot) is { } usual) all.Add(usual);
+            for (int street = 0; street * Road.PerBlock < _perSide; street++)
+                if (TroubleOn(slot, street) is > 0 and var bad && SentTo(slot, street, bad) is { } extra) all.Add(extra);
+            return all;
+        }
+
+        const double SentEach = 0.22; // for how bad it's been, each slot
+
+        /// <summary>One more car, for a street that keeps getting robbed: it drives in, sits at the curb there a while, and drives on.</summary>
+        (Officer, Route, float)? SentTo(long slot, int street, int bad)
+        {
+            var luck = new Luck(slot * 1024 + street, 13);
+            if (luck.Next() > SentEach * bad) return null;
+            bool female = luck.Next() < 0.5, fromEast = luck.Next() < 0.5, marked = luck.Next() < 0.7;
+            string sex = female ? "female" : "male";
+            var officer = new Officer
+            {
+                Id = 1000000000 + (int)(slot % 1000000) * Most + street, Kind = marked ? PatrolKind.Car : PatrolKind.Unmarked,
+                Skin = marked ? $"{sex}_police_officer_{1 + luck.Next(3)}" : $"{sex}_detective_{1 + luck.Next(2)}",
+            };
+            float starts = luck.Next(0, Slot), east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight;
+            float near = fromEast ? east : west, far = fromEast ? west : east, side = fromEast ? 1 : -1;
+            int house = street * Road.PerBlock + luck.Next(Math.Min(Road.PerBlock, _perSide - street * Road.PerBlock));
+            float at = Road.PlotStart(house) + (side > 0 ? 17 : 5); // clear of where the vans park
+            var route = new Route(new Vector2(near, side * Lane)).Go(new Vector2(at + side * 7, side * Lane), Cruising).Go(new Vector2(at, side * Curbside), 2.5f)
+                .Stay(luck.Next(60, 150), fromEast ? 270 : 90).Go(new Vector2(at - side * 7, side * Lane), 2.5f).Go(new Vector2(far, side * Lane), Cruising);
+            return (officer, route, starts);
+        }
+
+        const int Most = 1024; // streets
+        const float Curbside = 3;
 
         (Officer, Route, float)? Plan(long slot)
         {
@@ -126,7 +196,7 @@ namespace WhileYouWereOut.Rules
                 for (int i = 0; i < _perSide; i++)
                 {
                     int house = eastward ? i : _perSide - 1 - i;
-                    if (luck.Next() > 0.45) continue;
+                    if (luck.Next() > 0.45 + 0.15 * TroubleOn(slot, house / Road.PerBlock)) continue;
                     route.Go(new Vector2(Road.PlotStart(house) + luck.Next(0.3f, 0.7f) * Road.Plot, z), Walking);
                     if (luck.Next() < 0.25) route.Stay(luck.Next(4, 7), eastward ? 90 : 270, "radio_talk");
                     else route.Stay(luck.Next(4, 8), z > 0 ? 0 : 180, "flashlight_aim");

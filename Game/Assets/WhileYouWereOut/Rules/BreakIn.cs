@@ -110,7 +110,7 @@ namespace WhileYouWereOut.Rules
             Robbers.Add(robber);
             States[robber.Id] = new EntityState { Position = at, Yaw = yaw };
             // The police are on their way already, and somebody else's racket gets them here sooner.
-            if (PoliceTake != null && AlarmAt >= 0 && PoliceAt < float.MaxValue && PoliceAt > Time) PoliceAt = Time + (PoliceAt - Time) * Noise(before) / Noise(Crowd);
+            if (PoliceTake != null && AlarmAt >= 0 && PoliceAt < float.MaxValue && PoliceAt > Time) ComeAt(Time + (PoliceAt - Time) * Noise(before) / Noise(Crowd));
             return Robbers.Count - 1;
         }
 
@@ -679,7 +679,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>What the server says about the alarm. Police is when they'll be here, or null if that's not known yet.</summary>
         public void HearAlarm(float at, float? police, bool quiet = false)
         {
-            (AlarmAt, PoliceAt) = (at, police ?? float.MaxValue);
+            (AlarmAt, PoliceAt, _sent) = (at, police ?? float.MaxValue, true); // whoever's coming was sent a while ago
             if (quiet) (_quietAt, _radioed) = (PoliceAt, true);
         }
 
@@ -814,6 +814,7 @@ namespace WhileYouWereOut.Rules
                 RunResident(world);
                 RunCover(world);
                 RunPatrols(world);
+                RunNeighbors(world);
                 // The dog and the police go after whoever's top of their list, which isn't always whoever's moving. (Step 3.3)
                 int mover = Acting;
                 Acting = Target(ref _dogOn, r => r.DogThreat);
@@ -941,7 +942,7 @@ namespace WhileYouWereOut.Rules
                 Note(now == 1 ? "The power went out" : "The power came back on");
                 _noticedInside &= now == 0;
                 // In time, if the panel hadn't got as far as calling.
-                if (now == 1 && !HasCalled) (AlarmAt, PoliceAt) = (-1, float.MaxValue);
+                if (now == 1 && !HasCalled) CallOffAlarm();
             }
             else if (now == 1 && House.Gears[gear].Kind == GearKind.Decoy) Note("Somebody fell for the decoy breaker box");
         }

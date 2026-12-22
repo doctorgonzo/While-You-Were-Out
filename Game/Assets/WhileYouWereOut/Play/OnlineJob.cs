@@ -276,6 +276,9 @@ namespace WhileYouWereOut.Play
                     case "bit":
                         Job.HearBite();
                         break;
+                    case "answer":
+                        Job.HearAnswer(Number(1), float.Parse(words[2], CultureInfo.InvariantCulture), Number(3) == 1);
+                        break;
                     case "loose":
                         Job.HearLooseDog(Number(1), StateText.Read(words, 2));
                         break;

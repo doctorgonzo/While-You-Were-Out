@@ -58,6 +58,7 @@ namespace WhileYouWereOut.Rules
             foreach (var one in _patrols.At(started.AddSeconds(Time), LateBy))
             {
                 var officer = one;
+                if (Answering is { } a && a.Id == officer.Id && Time >= a.Leaves) continue; // they're the ones on their way
                 if (IsAfterThem(officer.Id))
                 {
                     // Off their round until they've lost them and walked back to it.
@@ -99,7 +100,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>A cop who's here already calls the rest of them, if nobody has.</summary>
         void RadioItIn()
         {
-            if (PoliceTake is float take && Time + take + _policeLate < PoliceAt) (PoliceAt, _radioed) = (Time + take + _policeLate, true);
+            if (PoliceTake is float take) CallIn(Time + take + _policeLate);
         }
 
         /// <summary>The server says that one of them saw it. It'll have been the nearest.</summary>

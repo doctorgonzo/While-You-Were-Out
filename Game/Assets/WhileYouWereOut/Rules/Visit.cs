@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Rules
         int _toldBites, _toldCrowd = 1;
         BreakIn.DogMind _toldMind;
         bool _toldLooseSleeps;
-        bool _toldCopsGone, _toldBeat;
+        bool _toldCopsGone, _toldBeat, _toldAnswer;
         int _toldSaid;
 
         /// <summary>
@@ -164,7 +164,7 @@ namespace WhileYouWereOut.Rules
                 _toldOwner[id] = now;
                 reply.Append("is ").Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(now)).Append('\n');
             }
-            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && Job.Time >= Job.PoliceAt - Police.SirensFor ? Job.PoliceAt : (float?)null);
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && Job.Time >= Job.PoliceAt - Job.CarDrives ? Job.PoliceAt : (float?)null);
             if (alarm != _toldOwnerAlarm)
             {
                 _toldOwnerAlarm = alarm;
@@ -227,6 +227,11 @@ namespace WhileYouWereOut.Rules
             {
                 _toldSaid = Job.TimesSaid;
                 if (Job.Time < Job.Said.at + 2) reply.Append("csay ").Append(Job.Said.cop).Append(' ').Append((int)Job.Said.line).Append('\n');
+            }
+            if (Job.Answering is { } answer && !_toldAnswer && Job.Time >= answer.Leaves)
+            {
+                _toldAnswer = true;
+                reply.Append(FormattableString.Invariant($"answer {answer.Id} {answer.Leaves:0.##} {(answer.OtherWay ? 1 : 0)}\n"));
             }
             // And one who was only going by, till they've gone back to their round.
             if (Job.ChasedBy is { } after && (Job.BeatOut || _toldBeat))

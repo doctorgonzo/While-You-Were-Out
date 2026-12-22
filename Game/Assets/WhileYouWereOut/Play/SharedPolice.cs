@@ -20,7 +20,8 @@ namespace WhileYouWereOut.Play
             public readonly List<string> Wearing = new();
             public float Heard;
             public Neighborhood.Lot Lot;
-            public bool Beeping, Parked;
+            public bool Beeping, Parked, Quiet, OtherWay;
+            public int Number;
             public float Sirens = -1, NextBeep;
             public AudioSource Siren;
 
@@ -59,6 +60,7 @@ namespace WhileYouWereOut.Play
                 at.cops ??= System.Array.Empty<OnlineHouse.CopText>();
                 // On its way with the siren going, then parked out front. Neither, for a burglar out in the yard nobody's called about.
                 (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, at.sirens, at.cops.Length > (at.round != 0 ? 1 : 0)); // one off their round didn't come in this car
+                (scene.Quiet, scene.OtherWay, scene.Number) = (at.quiet, at.otherWay, at.lot);
                 scene.Car.gameObject.SetActive(scene.Parked || scene.Sirens >= 0);
                 var burglars = at.burglars ?? System.Array.Empty<OnlineHouse.BurglarText>();
                 for (int i = 0; i < burglars.Length; i++)
@@ -144,19 +146,26 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>The car coming down the street with its siren on, and the panel beeping inside, as their own game would have them.</summary>
+        static void Place(Scene scene, float left)
+        {
+            var at = Police.Coming(scene.Number, scene.Lot.House.Van, left * Police.Speed, scene.OtherWay, out float yaw);
+            scene.Car.SetLocalPositionAndRotation(at.ToUnity(), Quaternion.Euler(0, yaw, 0));
+        }
+
+        /// <summary>The car coming down the street, with its siren on if it was an alarm, and the panel beeping inside, as their own game would have them.</summary>
         void Run(Scene scene)
         {
             var van = scene.Lot.House.Van.ToUnity();
             if (scene.Sirens >= 0)
             {
                 scene.Sirens = Mathf.Max(0, scene.Sirens - Time.deltaTime);
-                scene.Car.SetLocalPositionAndRotation(van + Vector3.right * (6.5f + scene.Sirens * Police.Speed), Quaternion.Euler(0, 270, 0));
-                if (!scene.Siren.isPlaying) scene.Siren.Play();
+                Place(scene, scene.Sirens);
+                if (!scene.Quiet && !scene.Siren.isPlaying) scene.Siren.Play();
+                else if (scene.Quiet && scene.Siren.isPlaying) scene.Siren.Stop();
             }
             else
             {
-                scene.Car.SetLocalPositionAndRotation(van + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
+                Place(scene, 0);
                 if (scene.Siren.isPlaying) scene.Siren.Stop(); // pulled up: the siren goes off, the lights stay on
             }
             if (scene.Second)
@@ -194,7 +203,8 @@ namespace WhileYouWereOut.Play
                 if (!scene.Car || Time.time - scene.Heard > 4) _gone.Add(lot);
                 else
                 {
-                    if (scene.Car.gameObject.activeSelf) (scene.Red.enabled, scene.Blue.enabled) = (red, !red);
+                    bool dark = scene.Quiet && scene.Sirens > 0; // nobody's to know till they're there
+                    if (scene.Car.gameObject.activeSelf) (scene.Red.enabled, scene.Blue.enabled) = (red && !dark, !red && !dark);
                     Run(scene);
                     Glide(scene);
                 }

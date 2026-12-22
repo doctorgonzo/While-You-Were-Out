@@ -869,7 +869,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; }
         /// <summary>A piece on a wall, as the server sends it. (0.8.10)</summary>
         [Serializable] public sealed class TagText
         {
@@ -918,7 +918,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class SlotText { public int slot; }
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
-        [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping; public CopText[] cops; public BurglarText[] burglars; }
+        [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
         [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }

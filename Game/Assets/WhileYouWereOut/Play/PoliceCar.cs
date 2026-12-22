@@ -6,11 +6,12 @@ namespace WhileYouWereOut.Play
     /// <summary>The police on their way: a siren that gets louder, then lights, then a car pulling up behind the van.</summary>
     public sealed class PoliceCar : MonoBehaviour
     {
-        const float StopsShort = 6.5f; // behind the van
+        const float StopsShort = Police.StopsShort;
         const float StaysFor = 90; // parked out front, once the burglar's gone
 
         BreakIn _job;
         float _left, _parked; // after the job's over, it keeps its own time
+        float _drives; // how long it's in sight for, once the job's over
         bool _onStreet;
         Renderer[] _parts;
         float _loud;
@@ -34,7 +35,7 @@ namespace WhileYouWereOut.Play
         public static PoliceCar Follow(BreakIn job, Transform parent)
         {
             var car = Send(job, parent);
-            (car._onStreet, car._left) = (true, Mathf.Max(0, job.PoliceAt - job.Time));
+            (car._onStreet, car._left, car._drives) = (true, Mathf.Max(0, job.PoliceAt - job.Time), job.CarDrives);
             car.Update();
             return car;
         }
@@ -77,7 +78,7 @@ namespace WhileYouWereOut.Play
             if (_onStreet)
             {
                 // Out of sight until it would have been heard, and gone again after a while out front.
-                bool coming = left < Police.SirensFor;
+                bool coming = left < _drives;
                 foreach (var part in _parts ??= GetComponentsInChildren<Renderer>()) part.enabled = coming;
                 if (!coming) _siren.volume = 0;
                 else if (left > 0) _siren.volume = _loud;
@@ -85,8 +86,9 @@ namespace WhileYouWereOut.Play
                 if (left <= 0 && (_parked += Time.deltaTime) > StaysFor) Destroy(gameObject);
             }
             var van = _job.House.Van.ToUnity();
-            // In from one end of the street, on the van's side of the road.
-            transform.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + left * Police.Speed), Quaternion.Euler(0, 270, 0));
+            // Along the road, from whichever end it's coming.
+            var at = Police.Coming(_job.OnLot, _job.House.Van, left * Police.Speed, _job.Answering?.OtherWay == true, out float yaw);
+            transform.SetLocalPositionAndRotation(at.ToUnity(), Quaternion.Euler(0, yaw, 0));
             if (!_onStreet) ShowOfficers();
             if (_second || _job.CopsSent > BreakIn.Responders)
             {
@@ -94,7 +96,7 @@ namespace WhileYouWereOut.Play
                 SecondCar(ref _second, transform.parent, van, _secondLeft);
             }
             bool red = Time.time * 3 % 1 < 0.5f;
-            bool seen = (!_onStreet || left < Police.SirensFor) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
+            bool seen = (!_onStreet || left < _drives) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
             if (_quiet) _siren.volume = 0;
             (_red.enabled, _blue.enabled) = (red && seen, !red && seen);
             if (!_quiet && !_onStreet && !_job.Over && left > 0) _siren.volume = _loud;

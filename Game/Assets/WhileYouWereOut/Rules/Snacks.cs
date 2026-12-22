@@ -91,7 +91,7 @@ namespace WhileYouWereOut.Rules
             }
             if (effect.PoliceLate > 0)
             {
-                if (AlarmAt >= 0 && PoliceAt < float.MaxValue) PoliceAt += effect.PoliceLate;
+                if (AlarmAt >= 0 && PoliceAt < float.MaxValue) ComeAt(PoliceAt + effect.PoliceLate);
                 else _policeLate += effect.PoliceLate;
             }
             Did?.Invoke($"eat {Food.IndexOf(id)}");

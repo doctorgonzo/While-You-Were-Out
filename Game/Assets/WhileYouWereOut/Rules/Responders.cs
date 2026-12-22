@@ -306,6 +306,7 @@ namespace WhileYouWereOut.Rules
             if (Proving) return;
             bool anybody = Enumerable.Range(0, Robbers.Count).Any(IsStill);
             if (!anybody && !_idling) return;
+            SendNearest();
             if (!PoliceHere && Time >= PoliceAt) Arrive();
             if (!CopsAbout) return;
             MoreArrive();

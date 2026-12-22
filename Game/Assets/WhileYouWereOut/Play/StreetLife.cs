@@ -87,6 +87,19 @@ namespace WhileYouWereOut.Play
             Patrols.Parked = lots.Where(l => l >= 0 && l < Patrols.PerSide * 2).Select(Suspicion.Across).ToArray();
         }
 
+        HashSet<int> _called = new HashSet<int>();
+
+        /// <summary>Who's left their round to answer a call, and which streets get more of them. (docs/plan-cops.md)</summary>
+        public void Hear(int[] called, string[] trouble)
+        {
+            _called = new HashSet<int>(called ?? Array.Empty<int>());
+            Patrols.IsCalled = id => _called.Contains(id);
+            var streets = new List<(long, string)>();
+            foreach (string line in trouble ?? Array.Empty<string>())
+                if (line.Split(' ') is { Length: 2 } words && long.TryParse(words[0], out long shift)) streets.Add((shift, words[1]));
+            Patrols.HearTrouble(streets);
+        }
+
         /// <summary>One of them's close enough to say something, on foot or out of a car window.</summary>
         public bool IsNearCop(Vector3 world, float meters)
         {

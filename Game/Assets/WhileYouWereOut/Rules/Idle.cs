@@ -15,8 +15,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>Running with nobody in it, which the house needs because Over is about whoever's acting.</summary>
         bool _idling;
 
-        /// <summary>Still something going on that somebody walking in would walk into: the police on their way or still here.</summary>
-        public bool StillGoing => !PoliceGaveUp && PoliceAt < float.MaxValue || BeatOut;
+        /// <summary>Still something going on that somebody walking in would walk into: the police on their way or still here, or somebody next door calling them.</summary>
+        public bool StillGoing => !PoliceGaveUp && PoliceAt < float.MaxValue || BeatOut || NeighborCalling;
 
         /// <summary>Moves an empty house on, a short step at a time so nothing jumps through a wall.</summary>
         public void Idle(float seconds)
@@ -32,6 +32,7 @@ namespace WhileYouWereOut.Rules
                     Time += dt;
                     RunAppliances();
                     RunPatrols(dt);
+                    RunNeighbors(dt);
                     RunDog(0, dt);
                     RunLooseDog(dt);
                     RunCops(dt);

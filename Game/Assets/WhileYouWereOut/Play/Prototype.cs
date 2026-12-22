@@ -1360,7 +1360,7 @@ namespace WhileYouWereOut.Play
             BreakIn.StartHour ??= Hour;
             BreakIn.StartedAt = TownTime;
             BreakIn.StartShift();
-            if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), new Patrols(_perSide) { Fixed = Street.Life.Patrols.Fixed, Parked = Street.Life.Patrols.Parked });
+            if (_first == null) BreakIn.PutOnBeat(Street.NumberOf(lot), Street.Life.Patrols); // the same ones, which hear about whatever changes out there
             View = lot.View;
             if (!_shopping)
             {
@@ -1560,7 +1560,7 @@ namespace WhileYouWereOut.Play
                 Sounds.Play("alarm_beep", panel);
                 _nextBeep = BreakIn.Time + (BreakIn.Time - BreakIn.AlarmAt > Police.CallDelay - 6 ? 0.45f : 1);
             }
-            if (!_police && BreakIn.PoliceAt - BreakIn.Time < Police.SirensFor) _police = PoliceCar.Send(BreakIn, View.transform);
+            if (!_police && BreakIn.PoliceAt - BreakIn.Time < BreakIn.CarDrives) _police = PoliceCar.Send(BreakIn, View.transform);
         }
 
         /// <summary>Esc puts away whatever's open before it pauses. False if there's nothing to.</summary>

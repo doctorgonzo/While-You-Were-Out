@@ -21,8 +21,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody's cut it, tonight or before.</summary>
         public bool LineCut => Has(EntityKind.PhoneLine, 0) && StateOf(EntityKind.PhoneLine, 0) == FloorState.Cut;
 
-        /// <summary>The police are on their way without a siren, and nobody in there knows it. An alarm going off as well puts an end to that.</summary>
-        public bool QuietPolice => AlarmAt < 0 && PoliceAt < float.MaxValue && PoliceAt == _quietAt;
+        /// <summary>The police are on their way without a siren, and nobody in there knows it. An alarm going off as well puts an end to that. A clerk has no alarm, only a phone.</summary>
+        public bool QuietPolice => (AlarmAt < 0 || HasClerk) && PoliceAt < float.MaxValue && PoliceAt == _quietAt;
 
         /// <summary>Close enough to the box, while it's still in one piece, for anybody to see what they're up to.</summary>
         bool IsAtPhoneBox(Vector3 feet) => Has(EntityKind.PhoneLine, 0) && !LineCut && Flat(States[Id(EntityKind.PhoneLine, 0)].Position - feet).Length() < AtWork;
@@ -34,6 +34,7 @@ namespace WhileYouWereOut.Rules
             // Only whoever's keeping the time knows how it went.
             if (PoliceTake is not float take || LineLuck() >= LineReported) return;
             float at = Time + take * LineSlower;
+            _calledFor = Math.Min(_calledFor, at);
             if (at < PoliceAt) (PoliceAt, _quietAt, _radioed) = (at, at, true);
         }
     }

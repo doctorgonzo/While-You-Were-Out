@@ -103,7 +103,7 @@ public sealed partial class Robberies
                 Referee = new Referee(layout, false, hour, who.Tools, Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
             };
             job.Referee.Job.StartedAt = job.Started;
-            if (Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(_houses.PerSide()) { Parked = Parked });
+            PutOnStreet(job.Referee.Job, lot, _houses.PerSide(), hour);
             job.Whose = _houses.WhoseIn(owner, job.Referee.Job.House);
             _jobs[job.Id] = job;
             Terminal.Say("HEIST", $"lot {lot} ► {job.RobberName}, is breaking into {job.OwnerName}'s house{(disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);

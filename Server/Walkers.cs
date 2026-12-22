@@ -157,7 +157,7 @@ public sealed partial class Walkers(Accounts accounts)
     public (float x, float z, float yaw)? VanOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at ? (at.VanX, at.VanZ, at.VanYaw) : null;
 
     /// <summary>The graffiti, filled in by Walls: how often it's changed, who's painting near here, which police it's keeping, and how often somebody's been fined. (0.8.10)</summary>
-    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked);
+    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked, Func<int[]> LookingOut, Func<int[]> Called, Func<string[]> Trouble);
     public Painting? Paint;
 
     /// <summary>Told every time anybody says where they are.</summary>
@@ -199,7 +199,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
-    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round)>> Police = () => [];
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay)>> Police = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it. Their van will do, unless they have to be there themselves.</summary>
     public bool IsNear(long account, int lot, float meters, bool orVan = true) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -312,7 +312,7 @@ public sealed partial class Walkers(Accounts accounts)
             others.Add(Shown(id, person, at, quiet, mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mates.Contains(id)));
         // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
-            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
+            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can }).ToArray() }).ToList();
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
@@ -324,7 +324,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Paint?.Heat(who.Id) ?? 0, parked = Paint?.Parked(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Paint?.Heat(who.Id) ?? 0, parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

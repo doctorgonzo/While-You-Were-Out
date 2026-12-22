@@ -30,6 +30,9 @@ namespace WhileYouWereOut.Play
             /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
             public bool Crossed;
 
+            /// <summary>Whoever lives there is up, and at the window.</summary>
+            public bool LooksOut;
+
             /// <summary>Why you can't rob it for now, or null. The server has the last word.</summary>
             public string Closed => _closed == null || _opensAt == 0 ? _closed
                 : Time.unscaledTime >= _opensAt ? null : $"{_closed}, try again in {Mathf.CeilToInt((_opensAt - Time.unscaledTime) / 60)} min";
@@ -209,6 +212,12 @@ namespace WhileYouWereOut.Play
             street._gently = false;
             street.GrowWild();
             return street;
+        }
+
+        /// <summary>The houses with somebody at the window, looking at whatever's going on by them. (docs/plan-cops.md)</summary>
+        public void HearLooking(int[] lots)
+        {
+            for (int i = 0; i < _lots.Count; i++) _lots[i].LooksOut = lots != null && System.Array.IndexOf(lots, i) >= 0;
         }
 
         /// <summary>Turns on people's sprinklers, and notes whose houses look different by now.</summary>
@@ -545,7 +554,8 @@ namespace WhileYouWereOut.Play
             {
                 if (!lot.View) continue;
                 float away = Away(lot, here);
-                lot.View.SetLamps(dark, ShowAll || away < inside);
+                lot.View.SetLamps(dark, ShowAll || lot.LooksOut || away < inside);
+                lot.View.LightLookout(dark && lot.LooksOut && lot != _centered);
                 lot.View.ShowInside(ShowAll || away < things);
             }
         }
@@ -577,6 +587,7 @@ namespace WhileYouWereOut.Play
                 lot.View.OtherSkin = shop?.ClerkOn(i) ?? Outfits.AtHome(Outfits.Resident(i), i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach
                     ? shop != null ? BreakIn.ClerkAt(shop, hour) : lot.Closed == null && Residents.IsHome(i, today, hour) ? lot.Resident?.At(hour) : null : null;
+                if (lot.LooksOut && shop == null) clerk = new EntityState { Position = BreakIn.LookoutOf(lot.House), Yaw = 180 }; // straight at you
                 if (clerk is { } at)
                 {
                     // The shift is on the shop's own lot, but people are put where they are in the world, and the shop is somewhere down the street.

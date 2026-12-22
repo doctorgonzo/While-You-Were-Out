@@ -43,7 +43,7 @@
 - An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. When
   they arrive, two to four officers get out and search the house, more of them for a bigger crew. A cop going by who sees it radios it in and gives chase.
   Whoever they catch is busted: they lose their belt and the loot, and pay a fine that grows with the haul and their record ([the plan for cops](plan-cops.md)).
-  Everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
+  After an alarm, everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
 - Casing a house buys time. Each new thing photographed from outside adds some, up to a limit.
 - Out on the street you can see the other players and their vans, but nothing says who anyone is. The
   tapes don't say either.
@@ -66,6 +66,8 @@
 - Graffiti: any wall outside, whoever's it is, and inside on a job. One can does one piece.
   - It stays on a player's place until they scrub it off by hand, for free. On places nobody lives, it lasts a day.
   - It cuts what the owner's paid for nice things, and cuts more the richer they are.
+  - Neighbors who are home call the police about noise, or what they see out front. The police come quietly for a call, and with sirens for an alarm.
+  - Streets that keep getting robbed get more police. [plan-cops.md](plan-cops.md)
   - Patrols watch and follow anybody who looks wrong to them, and never touch them for it. [plan-cops.md](plan-cops.md)
   - A patrol that sees somebody spraying gives chase, and there's a fine. [The numbers](#10-what-does-graffiti-cost)
   - The news shows the piece and names the street. It never says whose house, or who did it.

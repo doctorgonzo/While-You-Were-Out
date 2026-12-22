@@ -24,6 +24,29 @@ namespace WhileYouWereOut.Rules
         public static int Average(int lot, bool shop = false) =>
             Business.On(lot) is { Id: Business.BankId } ? ToBanks : shop || Business.On(lot) != null ? ToShops : ToHouses;
 
+        /// <summary>
+        /// Where their car is with this far to go, measured the way the house on that lot is, and the way it's facing. It keeps to the road, bends
+        /// and all, and pulls in behind the van at the end. Coming the other way, it cuts across in front of the van. Lot -1 is a street that's never been said.
+        /// </summary>
+        public static Vector3 Coming(int lot, Vector3 van, float left, bool otherWay, out float yaw)
+        {
+            var spot = van + new Vector3(StopsShort, 0, 0);
+            yaw = otherWay ? 90 : 270;
+            if (left <= 0) return spot;
+            if (lot < 0) return spot + new Vector3(otherWay ? -left : left, 0, 0);
+            var stop = Road.OutOfLot(lot, spot.X, spot.Z);
+            var (along, side) = Road.From(stop.X, stop.Y);
+            int from = lot % 2 == 0 != otherWay ? 1 : -1; // which way along the street they're coming from. They drive on the right
+            float pulls = otherWay ? 4 : 12, k = Math.Clamp(1 - left / pulls, 0, 1);
+            var map = Road.At(along + from * left, from + (side - from) * k * k * (3 - 2 * k));
+            var at = Road.InLot(lot, map.X, map.Y);
+            yaw = (Road.Turned(along + from * left, from > 0 ? 270 : 90) - Road.Lot(lot).yaw + 720) % 360;
+            return new Vector3(at.X, van.Y, at.Y);
+        }
+
+        /// <summary>How far behind the van they stop.</summary>
+        public const float StopsShort = 6.5f;
+
         /// <summary>For one break-in. Chance is from 0 to 1.</summary>
         public static float Response(int lot, double chance, bool shop = false) => Average(lot, shop) * (6 + 2 * (float)chance) / 7;
     }

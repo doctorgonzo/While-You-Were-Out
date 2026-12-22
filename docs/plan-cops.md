@@ -176,7 +176,19 @@ A suggested order, each one playable by itself:
    - **Tools:** a saw, cutters, picks, sledgehammer, or torch in hand outdoors is a crime anywhere they can see you. Big loot already was.
    - **"Evening. Live around here?"** is a line on the screen, until there are voices.
    - **Not yet:** the crowbar only counts while it's swinging, since it's always in your hand on a job and can't be put away. A ski mask doesn't count, since nobody's shown wearing one until a job starts. Nobody's suspicious of a van, and once you're on a job, cops going by only care about crimes.
-5. **Who comes, and how:** neighbors, quiet arrivals, real patrols answering, and more cops where the crime is.
+5. **Who comes, and how:** neighbors, quiet arrivals, real patrols answering, and more cops where the crime is. How it's written (`Neighbors.cs`, `Dispatch.cs`, `Patrols.cs`, and `Server/Trouble.cs`):
+   - **Which neighbors:** next door on the same block, and straight across. Only houses that aren't a player's, a shop, or a hideout, and only with somebody home. Shops being robbed have no neighbors.
+   - **Hearing:** breaking glass carries about 30 m through their walls, half that in heavy rain. Prying and creeping don't carry that far. Awake at night it takes two smashes, asleep it takes three, and by day it takes four. It wears off, about one smash a minute.
+   - **Seeing:** 26 m from straight across, which is as far as the front door, and 18 m from next door. The 15 m suggested above stopped at the van. In the dark it's 8 m, so only a flashlight or the porch light gives you away. The van, fences, and walls hide you. They see nothing indoors or round the back.
+   - **What they'd report:** anything a cop would come running for, and a ski mask within 3 m of the front door. It takes 3 seconds to be sure.
+   - **When they look:** for 25 seconds after a noise, and for 6 seconds in a quarter of every 20 when nothing's happened.
+   - **Calling:** 8 seconds to get through, and then the police take a quarter longer than for an alarm.
+   - **The warning** is a light in their front window, with them standing in it. By day it's only them. Everybody on the street sees it.
+   - **Quiet:** 911 from anybody, a clerk, a cop on the radio, and a cut line. If an alarm's going too, they come with sirens.
+   - **The nearest patrol car** turns around 8 seconds after the call, and drives in at 11 m/s from wherever it was. It only goes if it beats the station. Only marked cars do it, and it doesn't go back to its round.
+   - **Where the crime is:** a break-in counts if something was taken or the police were called, once per house every 10 minutes, for 6 hours. Two on a street sends more cars, four sends more, and seven is the most. Each drives in, sits at the curb for 1 to 2.5 minutes, and drives on. Cops on foot stop there more too. It's settled every 15 minutes, so everybody's game has the same cops.
+   - **Measured:** over 12 hours, a quiet street gets a police car for 15 minutes, one with a little crime for 88, and the worst for 214. Other streets go up to 42, since the cars drive through them.
+   - **Not yet:** a curtain that moves, and any sound from next door.
 6. **The car chase.** The biggest piece by far. Nothing drives after anybody today, and it has to work for everybody else on the street too.
 7. **Cutting the alarm wire** (decided: it's a gamble, and it gets their attention). Its suggested details are in [plan-phones.md](plan-phones.md).
 

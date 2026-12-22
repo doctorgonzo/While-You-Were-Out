@@ -401,6 +401,22 @@ namespace WhileYouWereOut.Play
                 if (item.Works) item.Works.Near = near;
         }
 
+        Light _lookout;
+
+        /// <summary>The light somebody's put on to look out by. It lands on their front lawn, so it can be seen from over the road.</summary>
+        public void LightLookout(bool on)
+        {
+            if (!on && !_lookout) return;
+            if (!_lookout)
+            {
+                _lookout = new GameObject("Lookout light").AddComponent<Light>();
+                _lookout.transform.SetParent(transform, false);
+                _lookout.transform.localPosition = BreakIn.LookoutOf(_house).ToUnity() + new Vector3(0, 2.2f, -0.2f);
+                (_lookout.type, _lookout.range, _lookout.intensity, _lookout.color, _lookout.shadows) = (LightType.Point, 10, 10, new Color(1f, 0.85f, 0.6f), LightShadows.None);
+            }
+            _lookout.enabled = on;
+        }
+
         /// <summary>Lets somebody in by an open front door.</summary>
         public void LetIn()
         {

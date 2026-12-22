@@ -132,8 +132,7 @@ namespace WhileYouWereOut.Rules
         public void OtherRan()
         {
             if (Over || !OtherIn || Crowd < 2 || PoliceTake is not float take) return;
-            float at = Time + take * RanAndCalled / Noise(Crowd);
-            if (at < PoliceAt) (PoliceAt, _radioed) = (at, true);
+            CallIn(Time + take * RanAndCalled / Noise(Crowd));
             Write("The owner ran out and called the police");
         }
 
@@ -141,8 +140,7 @@ namespace WhileYouWereOut.Rules
         public void OtherCalled(float ofUsual, string said = "The owner called 911")
         {
             if (Over || PoliceTake is not float take) return;
-            float at = Time + take * ofUsual / Noise(Crowd);
-            if (at < PoliceAt) (PoliceAt, _radioed) = (at, true);
+            CallIn(Time + take * ofUsual / Noise(Crowd));
             Write(said);
         }
 
@@ -201,7 +199,7 @@ namespace WhileYouWereOut.Rules
         public bool OtherSetsPanel(bool home)
         {
             if (Over || !OtherIn || IsOtherDown || !House.HasAlarmPanel || !Powered || (House.AlarmPanel - Other.Position - Vector3.UnitY * EyeHeight).Length() > Reach + 0.3f) return false;
-            if (home && !HasCalled) (AlarmAt, PoliceAt) = (-1, float.MaxValue);
+            if (home && !HasCalled) CallOffAlarm();
             Disarmed = home;
             return true;
         }

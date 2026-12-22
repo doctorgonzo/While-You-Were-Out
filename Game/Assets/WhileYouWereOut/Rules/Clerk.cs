@@ -110,6 +110,7 @@ namespace WhileYouWereOut.Rules
             PatrolsHear(heard);
             DogHears(heard);
             ResidentHears(heard, States[Me.Id].Position);
+            NeighborsHear(heard, States[Me.Id].Position);
             if (!HasClerk || ClerkKnows || Over || IsOtherDown) return;
             if (heard >= Uproar || ClerkSees) ClerkCatchesOn("The clerk saw somebody");
             else if (Apart < Heard(heard))
@@ -200,7 +201,9 @@ namespace WhileYouWereOut.Rules
         {
             _clerkCalled = true;
             Write("The clerk called the police");
-            if (PoliceTake is float take && AlarmAt < 0) (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take + _policeLate));
+            if (PoliceTake is not float take || AlarmAt >= 0) return;
+            AlarmAt = Time;
+            CallIn(Time + take + _policeLate);
         }
     }
 }

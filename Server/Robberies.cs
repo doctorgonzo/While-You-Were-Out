@@ -101,9 +101,10 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
+        var looking = new List<int>();
         var lots = _jobs.Values.Where(j => !j.Ended).Select(j => j.Referee.Job).Concat(_live.Values.Select(l => l.job.Referee.Job)).Distinct();
         foreach (var job in lots)
         {
@@ -112,14 +113,17 @@ public sealed partial class Robberies : BackgroundService
             EntityState[] cops;
             float time;
             (EntityState, string, int)[] burglars;
-            bool beeping;
+            bool beeping, quiet, otherWay;
             float sirens;
             int round;
             lock (job)
             {
                 // The panel counting down, and then the police on their way: how long till they pull up, if they're near enough to hear.
                 beeping = job.AlarmAt >= 0 && !job.HasCalled;
-                sirens = !job.PoliceHere && !job.QuietPolice && job.PoliceAt - job.Time < Police.SirensFor ? Math.Max(0, job.PoliceAt - job.Time) : -1;
+                if (job.OnBeat is { } beat) Brief(beat);
+                sirens = job.CarIsComing ? Math.Max(0, job.PoliceAt - job.Time) : -1;
+                (quiet, otherWay) = (job.QuietPolice, job.Answering?.OtherWay == true);
+                looking.AddRange(job.LookingOut);
                 // Whoever left their round to come after them is last, and it's theirs that's stopped.
                 round = job.BeatOut ? job.ChasedBy!.Value.Id : 0;
                 cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i => job.Cops[i]).ToArray();
@@ -129,9 +133,14 @@ public sealed partial class Robberies : BackgroundService
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
                     .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account))).ToArray();
             }
-            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round);
+            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay);
         }
+        _lookingOut = [.. looking.Distinct()];
     }
+
+    /// <summary>The houses with a neighbor at the window, because of whatever's going on by them. Never changed, only swapped for another.</summary>
+    volatile int[] _lookingOut = [];
+    public int[] LookingOutNow() => _lookingOut;
 
     /// <summary>The house still going on this lot, caught up to now, or null once it's settled down.</summary>
     Job? StillGoingOn(int lot)
@@ -170,6 +179,7 @@ public sealed partial class Robberies : BackgroundService
         (_town, _shops, _hideouts, _scenes) = (town, shops, hideouts, scenes);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.Police = PoliceOut;
+        _trouble = new Trouble(database);
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended) || IsWaitingToGoBack(account);
         walkers.BeltOf = money.BeltOf;
         walkers.HasDrone = money.HasDrone;
@@ -356,6 +366,49 @@ public sealed partial class Robberies : BackgroundService
     public volatile Officer[] Parked = [];
 
     public bool WasJustRobbed(int lot) => _scenes.WasJustRobbed(lot);
+
+    readonly Trouble _trouble;
+
+    /// <summary>Patrol cars that have left their round to answer a call, and when. They don't go back to it.</summary>
+    readonly ConcurrentDictionary<int, DateTime> _called = new();
+    static readonly TimeSpan CalledFor = TimeSpan.FromHours(1); // long after their round would have been over
+
+    public int[] Called => [.. _called.Keys];
+    public (long shift, string streets)[] TroubleFor(Patrols patrols) => _trouble.For(patrols);
+
+    /// <summary>What every round out there goes by: who's parked, who's been called away, and which streets have been getting robbed.</summary>
+    public void Brief(Patrols patrols)
+    {
+        (patrols.Parked, patrols.IsCalled, patrols.IsBusy) = (Parked, _called.ContainsKey, IsBusy);
+        patrols.HearTrouble(_trouble.For(patrols));
+    }
+
+    /// <summary>Filled in by Walls: whether an officer's off their round, after somebody on the street.</summary>
+    public Func<int, bool> IsOnStreetChase = _ => false;
+
+    bool IsBusy(int officer) => IsOnStreetChase(officer) || _jobs.Values.Any(j => !j.Ended && j.Referee.Job is { BeatOut: true, ChasedBy: { } by } && by.Id == officer);
+
+    /// <summary>Puts a job on the street, with the police going by, and whoever's home next door and across the road.</summary>
+    void PutOnStreet(BreakIn job, int lot, int perSide, float hour)
+    {
+        job.PulledOff = id =>
+        {
+            foreach (var (old, at) in _called) if (DateTime.UtcNow - at > CalledFor) _called.TryRemove(old, out _);
+            _called[id] = DateTime.UtcNow;
+            Terminal.Say("HEIST", $"lot {lot}  a patrol car's answering, and it's nearer than the station");
+        };
+        if (Town.TestHour == null)
+        {
+            var patrols = new Patrols(perSide);
+            Brief(patrols);
+            job.PutOnBeat(lot, patrols);
+        }
+        if (!Town.Residents || job.House.Business != null) return;
+        // Only the ones that aren't anybody's. A player who's home can look out of their own window.
+        foreach (int by in BreakIn.LotsBy(lot))
+            if (by / 2 < perSide && Business.On(by) == null && _houses.OnLot(by) == null && _hideouts.On(by) == null && Residents.IsHome(by, Town.Day, hour))
+                job.LivesNear(lot, by, StandIns.For(by), Residents.IsBedtime(hour));
+    }
 
     bool IsBeingRobbed(int lot) => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && !j.Ended);
     bool IsIn(long account, int lot) => IsHome(account) && _lots.TryGetValue(account, out int at) && at == lot;
@@ -611,7 +664,7 @@ public sealed partial class Robberies : BackgroundService
         if (!proving && _scenes.HotFor(lot) is { } hot) job.Referee.Job.HearAlarm(0, Math.Max(1, hot.police));
         if (company != null) job.Referee.Job.GoUndercover(company);
         int perSide = _houses.PerSide();
-        if (!proving && Town.TestHour == null) job.Referee.Job.PutOnBeat(lot, new Patrols(perSide) { Parked = Parked });
+        if (!proving) PutOnStreet(job.Referee.Job, lot, perSide, hour);
         var loot = job.Referee.Job.House.Loot;
         if (owner is { Shop: null }) job.Whose = _houses.WhoseIn(owner.Account, job.Referee.Job.House);
         if (hideout != null)
@@ -890,6 +943,7 @@ public sealed partial class Robberies : BackgroundService
         // What comes back by itself is gone till then, and the alarm and the police carry on. A player's house only gets back what they buy. (Issue 34)
         bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && !l.InVault && !job.IsOurs && job.Hoard.Count == 0 && (job.Owner == null || job.Shop is { } sells && (!sells.Opened || l.Id == "cash_register"));
         _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
+        if (stolen.Count > 0 || result.HasCalled) _trouble.Add(job.Lot);
         if (last && job.Start.Length > 0) LeaveIt(job.Lot, Leftovers.Take(result, job.Start));
         if (last && result.Empty && (result.StillGoing || job.Crew is { Waits: true }) && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt, caughtWith);

@@ -256,7 +256,7 @@ namespace WhileYouWereOut.Rules
             string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
             if (piles != _toldPiles) reply.Append("piles ").Append(_toldPiles = piles).Append('\n');
             bool quiet = Job.QuietPolice; // nobody's told about those till they're nearly there, however well they know the place
-            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime && !quiet || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime && !quiet || Job.Time >= Job.PoliceAt - Job.CarDrives) ? Job.PoliceAt : (float?)null);
             if (alarm != _told)
             {
                 _told = alarm;

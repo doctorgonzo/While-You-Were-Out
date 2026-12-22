@@ -35,6 +35,11 @@ What's new in each version, newest first. The plan for what comes next is in
     Give them two reasons and they come along behind you. They never touch you for it, but you can't start a job with one there. Give them nothing, and they get bored.
   - **They know your record.** With one, they notice you sooner and from further off. With a bad one, there's sometimes a car across from your house.
   - A saw, wire cutters, lock picks, a sledgehammer, or a torch in your hand outside is enough for a cop to come after you.
+  - **Listen for how they come.** An alarm brings sirens. Anybody calling 911, a clerk, or a cop on the radio brings them quietly, with no lights till they pull up.
+  - **Neighbors call the police.** Next door and straight across the street, if somebody's home. Break enough glass and they'll hear it, asleep or not.
+    From across the street they can also see your front door and lawn, by day or in the light. A light coming on with somebody standing in the window is the only warning you get.
+  - **The nearest patrol car goes.** If there's one around the corner when the call goes out, it's there in about 20 seconds.
+  - **Crime brings cops.** Streets that keep getting robbed get more police cars, parked and driving. They clear off after 6 quiet hours.
   - **They make traps safe** instead of walking into them, and it slows them down. Those traps are ready again when they leave, and it's in your log.
 - A shop's name and hours don't sit on top of the "Open" prompt any more.
 
