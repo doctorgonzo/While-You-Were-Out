@@ -168,6 +168,8 @@ public sealed class ServerTests
         Stand(one, at, vanOff: 40);
         var (status, text) = one.Ask("POST", Where(at));
         Assert.That((status, text.Contains("need the van")), Is.EqualTo((400, true)), "no van, no robbery: " + text);
+        Stand(one, at, vanOff: 22);
+        Assert.That(one.Ask("POST", Where(at)).text, Does.Contain("need the van"), "next door isn't here");
         Stand(liar, at + outward * 30);
         Assert.That(liar.Need("POST", Where(at)).GetProperty("placed").GetBoolean(), Is.False, "they're nowhere near the door, so it's the curb for them");
         Stand(one, at);

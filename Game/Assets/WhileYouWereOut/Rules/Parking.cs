@@ -46,14 +46,19 @@ namespace WhileYouWereOut.Rules
             return (Road.OutOfLot(lot, spot.X, spot.Z), (Road.Lot(lot).yaw + 270) % 360);
         }
 
-        /// <summary>How far from the spot outside a house a van still counts as there: across the road, or next door if it's crowded.</summary>
-        public const float WithinReach = 25;
+        /// <summary>How far from the edge of a lot, yard and all, a van still counts as outside it. Across the road doesn't, and nor does next door.</summary>
+        public const float WithinReach = 5;
 
         /// <summary>What they're told if it isn't.</summary>
         public const string NoVan = "You need the van here. Park it outside first.";
 
         /// <summary>Nobody robs a place without the van outside to put things in.</summary>
-        public static bool IsOutside(int lot, Vector2 van) => Vector2.Distance(Outside(lot).at, van) < WithinReach;
+        public static bool IsOutside(int lot, Vector2 van)
+        {
+            var at = Road.InLot(lot, van.X, van.Y);
+            const float near = -HouseLayout.Yard, far = HouseLayout.LotSize + HouseLayout.Yard;
+            return Vector2.Distance(at, new Vector2(Math.Clamp(at.X, near, far), Math.Clamp(at.Y, near, far))) <= WithinReach;
+        }
 
         /// <summary>The spot given if nobody's in it, or the nearest one that's free. Along and left are along the road, like everything on the street.</summary>
         public static (float along, float left, float yaw) Near(float along, float left, float yaw, IReadOnlyList<(Vector2 at, float yaw)> others)

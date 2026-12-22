@@ -152,7 +152,7 @@ public sealed class PlayTests
     }
 
     /// <summary>The offline street at noon, on foot a few steps from somebody's front door, facing it.</summary>
-    IEnumerator OnTheStreet(Hands hands, System.Func<Neighborhood.Lot, bool> which, bool vanOutside)
+    IEnumerator OnTheStreet(Hands hands, System.Func<Neighborhood.Lot, bool> which, bool vanOutside, HouseLayout mine = null)
     {
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         void Call(string name, params object[] with) => typeof(Prototype).GetMethod(name, hidden).Invoke(_game, with);
@@ -161,16 +161,16 @@ public sealed class PlayTests
         yield return null;
         Call("ClearAway");
         _game.FixedHour = 12;
-        Call("OpenStreet", new HouseLayout(), null);
+        Call("OpenStreet", mine ?? new HouseLayout(), null);
         yield return null;
-        _lot = _game.Street.Lots.First(l => !l.IsMine && which(l) && l.House.TryGetFrontDoor(out _, out _));
+        _lot = _game.Street.Lots.First(l => l.IsMine == (mine != null) && which(l) && l.House.TryGetFrontDoor(out _, out _));
         _lot.House.TryGetFrontDoor(out var door, out _);
         _door = System.Array.FindIndex(_lot.Job.Doors.ToArray(), d => d.Kind == EdgeKind.FrontDoor);
         var step = _lot.Doorstep;
         var out_ = Vector3.ProjectOnPlane(step - _lot.ToStreet(door.Center.ToUnity()), Vector3.up).normalized;
         float yaw = Quaternion.LookRotation(-out_).eulerAngles.y;
         var (at, turned) = Parking.Outside(_game.Street.NumberOf(_lot));
-        var van = new StreetPlayer.Pose { At = new Vector3(at.X + (vanOutside ? 0 : 60), 0, at.Y), Yaw = turned };
+        var van = new StreetPlayer.Pose { At = new Vector3(at.X + (vanOutside ? 0 : Road.Plot), 0, at.Y), Yaw = turned };
         Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetField("_parked", hidden).SetValue(_game, van);
         Call("GoWalking", null, new StreetPlayer.Pose { At = step + out_ * 1.5f, Yaw = yaw, Pitch = 5 });
@@ -361,6 +361,24 @@ public sealed class PlayTests
             Debug.Log($"storage-wall: {(hit ? 1 - wall.distance : -99):0.00} ms off the {yaw} side");
             Shoot(eyes, "paint-storage-" + (int)yaw);
         }
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YourOwnDoorOpensLikeAnyOther()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => true, vanOutside: false, mine: StandIns.For(4));
+        Assert.IsNull(_game.Walker.Prompt, "there's nothing to say until they're at the door");
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt != null, 10);
+        hands.Now.Move.Direction = Vector2.zero;
+        Assert.AreEqual("Open", _game.Walker ? _game.Walker.Prompt : "walked in");
+        var stood = _lot.FromStreet(_game.Walker.Feet);
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player, 15);
+        Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
+        Assert.Less(Vector3.Distance(stood, _game.Player.transform.position), 0.3f, "they were moved");
+        Assert.AreNotEqual(0, _game.BreakIn.StateOf(EntityKind.Door, _door), "the door never opened");
     }
 
     [UnityTest, Timeout(100000)]

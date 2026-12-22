@@ -12,6 +12,8 @@ What's new in each version, newest first. The plan for what comes next is in
 - **Scrubbing it off.** It stays on your house until you scrub it off by hand, which takes a few seconds. On places nobody lives, it's gone in about a day.
 - **Getting caught.** People nearby hear the can, front door cameras see you unless you're in a ski mask, and a patrol that spots you gives chase. It's a $150 fine.
 - **The news.** The latest pieces are on the TV news, and in the paper on your doorstep, which you can read now.
+- Your own front door opens like any other: walk up and open it. There's no more "Go in".
+- Your van has to be within 5 meters of a place before you can rob it. Next door and across the road don't count.
 
 ## 0.8.9: Walk right in
 

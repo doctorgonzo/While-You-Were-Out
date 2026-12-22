@@ -832,6 +832,7 @@ namespace WhileYouWereOut.Play
             {
                 string no = Nearby.IsMine ? null : MayGoIn(Nearby);
                 if (Nearby.IsMine) Wants = Wish.Home;
+                else if (Nearby.IsMyShop && walkedIn) Wants = Wish.Shop; // somebody's had the door off
                 else if (no == null) GoIn(Nearby, IsOpenShop(Nearby), reaching: false);
                 if (Wants != Wish.None)
                 {
@@ -913,15 +914,10 @@ namespace WhileYouWereOut.Play
             if (Nearby == null) return;
             bool hasDoor = Nearby.House.TryGetFrontDoor(out _, out _);
             bool atDoor = Vector3.ProjectOnPlane(here - Nearby.Doorstep, Vector3.up).magnitude < 1.8f;
-            if (Nearby.IsMine && (atDoor || !hasDoor))
+            if (!hasDoor && (Nearby.IsMine || Nearby.IsMyShop))
             {
-                Prompt = hasDoor ? "Go in" : "Build";
-                if (input.Use) Wants = Wish.Home;
-            }
-            else if (Nearby.IsMyShop && (atDoor || !hasDoor))
-            {
-                Prompt = hasDoor ? "Go in" : "Build your shop";
-                if (input.Use) Wants = Wish.Shop;
+                Prompt = Nearby.IsMine ? "Build" : "Build your shop";
+                if (input.Use) Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
             }
             else if (Nearby.House.Business is { } shop && hasDoor && atDoor && !shop.IsOpenAt(Hour))
                 (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
@@ -970,6 +966,13 @@ namespace WhileYouWereOut.Play
             bool door = info.Kind == EntityKind.Door;
             if (!door && info.Kind is not (EntityKind.Window or EntityKind.Gear or EntityKind.Loot)) return false;
             bool open = IsOpenShop(Nearby), front = door && Nearby.Job.Doors[info.Index].Kind == EdgeKind.FrontDoor;
+            if (front && (Nearby.IsMine || Nearby.IsMyShop))
+            {
+                // Your own door's a door like any other.
+                Prompt = "Open";
+                if (input.Use) Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
+                return true;
+            }
             if (MayGoIn(Nearby, robbing: !front) is { } no)
             {
                 if (no == "") return false; // yours, or shut for now

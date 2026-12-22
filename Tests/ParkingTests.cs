@@ -52,6 +52,23 @@ public sealed class ParkingTests
     }
 
     [Test]
+    public void AVanOnlyCountsForTheHouseItsOutside()
+    {
+        for (int lot = 0; lot < 40; lot++)
+        {
+            var (at, _) = Parking.Outside(lot);
+            Assert.That(Parking.IsOutside(lot, at), $"right outside {lot}");
+            for (int other = 0; other < 40; other++)
+                if (other != lot) Assert.That(Parking.IsOutside(other, at), Is.False, $"outside {lot}, robbing {other}");
+        }
+        // Measured from the edge of the yard: anywhere along the front will do, and a bit past either end.
+        Assert.That(Parking.IsOutside(5, Road.OutOfLot(5, 18, -5.5f)));
+        Assert.That(Parking.IsOutside(5, Road.OutOfLot(5, 19 + 4.9f, 0)));
+        Assert.That(Parking.IsOutside(5, Road.OutOfLot(5, 19 + 5.1f, 0)), Is.False);
+        Assert.That(Parking.IsOutside(5, Road.OutOfLot(5, 4, -11.5f)), Is.False, "across the road");
+    }
+
+    [Test]
     public void TheStorageLotFillsUpBeforeAnybodysSentToTheRoad()
     {
         var parked = Fill(-14, 10, 180, 9);

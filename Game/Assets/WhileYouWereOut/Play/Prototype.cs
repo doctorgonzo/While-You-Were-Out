@@ -429,7 +429,7 @@ namespace WhileYouWereOut.Play
             {
                 var at = door.Center + outward * 1.2f;
                 // From wherever by the door they were standing, looking the way they were.
-                if (cameFrom is { } stood && mine.FromStreet(stood.At) is var here && Vector3.ProjectOnPlane(here - door.Center.ToUnity(), Vector3.up).magnitude < 2.4f && !_house.IsInside(here.ToRules()))
+                if (cameFrom is { } stood && mine.FromStreet(stood.At) is var here && Vector3.ProjectOnPlane(here - door.Center.ToUnity(), Vector3.up).magnitude < RobberPlayer.UseDistance + 0.6f && !_house.IsInside(here.ToRules()))
                     Player.CarryOn(here, stood.Yaw - mine.Yaw, stood.Pitch, lit, false);
                 else
                 {
