@@ -78,7 +78,7 @@ namespace WhileYouWereOut.Play
                 Try(gear, Shop.PieceOf(gear.Kind), gear.Mount.ToUnity() + Quaternion.Euler(0, gear.Yaw, 0) * Vector3.forward * 0.05f, new Vector3(0.26f, 0.32f, 0.12f), gear.Yaw);
             foreach (var hanging in House.Hangings.Where(h => h.Tile.Y == _story))
                 Try(hanging, Shop.PieceOf(hanging.Kind), MiddleOf(hanging), hanging.Kind == HangingKind.Piano ? Hanging.Piano.ToUnity() : new Vector3(0.6f, 0.4f, 0.4f), hanging.Yaw);
-            if (House.HasAlarmPanel && Here(House.AlarmPanel.Y)) Try("panel", "panel", House.AlarmPanel.ToUnity(), new Vector3(0.22f, 0.28f, 0.12f), House.AlarmPanelYaw);
+            if (House.HasAlarmPanel && Here(House.AlarmPanel.Y)) Try("panel", Shop.PanelOf(House), House.AlarmPanel.ToUnity(), new Vector3(0.22f, 0.28f, 0.12f), House.AlarmPanelYaw);
             foreach (var light in House.Lights.Where(l => Here(l.Y))) Try(light, "light", light.ToUnity(), Vector3.one * 0.4f, 0);
             float tall = WallsUp ? HouseLayout.StoryHeight : 1.2f;
             foreach (var edge in House.Edges.Where(e => e.Y == _story && !e.IsWall))

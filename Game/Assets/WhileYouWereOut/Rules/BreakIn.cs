@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat, Snare, PhoneLine }
+    public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat, Snare, PhoneLine, AlarmWire }
 
     [Flags]
     public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Checking = Filming, Absent = 1 << 30, Steak = 1 << 31 } // 15 to 28 are what's on the belt
@@ -269,6 +269,7 @@ namespace WhileYouWereOut.Rules
             }
             for (int i = 0; i < house.Snares.Count; i++) Add(EntityKind.Snare, i, house.Snares[i].Center); // after all of that, for the same reason
             if (house.PhoneBox() is { } phones) Add(EntityKind.PhoneLine, 0, phones.at, phones.yaw); // and this after those
+            if (house.AlarmBox() is { } alarm) Add(EntityKind.AlarmWire, 0, alarm.at, alarm.yaw); // and then this
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -672,7 +673,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Sets the alarm off, if there is one and it has power.</summary>
         void Trip()
         {
-            if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed) return;
+            if (PoliceTake is not float take || AlarmAt >= 0 || Proving || HasClerk || !House.HasAlarmPanel || !Armed || WireCut) return;
             (AlarmAt, PoliceAt) = (Time, Math.Min(PoliceAt, Time + take / Noise(Crowd) + _policeLate));
         }
 
@@ -949,7 +950,7 @@ namespace WhileYouWereOut.Rules
 
         public bool CanCut(EntityKind kind, int index) =>
             !Over && CanSwing && Toolbelt.Count(Tools, Toolbelt.Cutters) > 0 && Has(kind, index) && InReach(kind, index) &&
-            (kind == EntityKind.Tripwire || kind == EntityKind.Snare || kind == EntityKind.PhoneLine ? StateOf(kind, index) == 0 : (kind == EntityKind.Plate || kind == EntityKind.ElectricFloor || kind == EntityKind.Trapdoor) && (StateOf(kind, index) & FloorState.Cut) == 0);
+            (kind == EntityKind.Tripwire || kind == EntityKind.Snare || kind == EntityKind.PhoneLine || kind == EntityKind.AlarmWire ? StateOf(kind, index) == 0 : (kind == EntityKind.Plate || kind == EntityKind.ElectricFloor || kind == EntityKind.Trapdoor) && (StateOf(kind, index) & FloorState.Cut) == 0);
 
         /// <summary>Takes something on the floor out of the wiring for good. Cutting into a live floor is the last thing anyone does.</summary>
         public bool TryCut(EntityKind kind, int index)
@@ -959,6 +960,7 @@ namespace WhileYouWereOut.Rules
             Set(kind, index, StateOf(kind, index) | FloorState.Cut);
             Did?.Invoke($"cut {(int)kind} {index}");
             if (kind == EntityKind.PhoneLine) LineWasCut();
+            else if (kind == EntityKind.AlarmWire) WireWasCut();
             else if (live) Die("Electrocuted", "Electric floor hit someone");
             else RunWires(0);
             return true;

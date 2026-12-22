@@ -117,7 +117,7 @@ namespace WhileYouWereOut.Rules
 
         string _toldPiles = "";
         bool _toldClerk;
-        float _byLineAt = -1; // since when they've been at the phone box with something to cut it with
+        float _byLineAt = -1, _byWireAt = -1; // since when they've been at the phone box, or the alarm's, with something to cut it with
 
         bool Shows(EntityKind kind, int index) => kind != EntityKind.Robber && kind != EntityKind.Other && kind != EntityKind.Dog && !IsSecret(kind, index);
 
@@ -344,7 +344,7 @@ namespace WhileYouWereOut.Rules
                 case "pet": return Job.TryPet();
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
-                case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && ((EntityKind)Whole(1) != EntityKind.PhoneLine || _byLineAt >= 0 && Job.Time - _byLineAt >= BreakIn.LineTakes * 0.9f) && Job.TryCut((EntityKind)Whole(1), Whole(2));
+                case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && HasKnelt((EntityKind)Whole(1)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
                 case "plank": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryPlank((EntityKind)Whole(1), Whole(2));
                 case "lift": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryLift((EntityKind)Whole(1), Whole(2));
                 case "climb":
@@ -462,12 +462,21 @@ namespace WhileYouWereOut.Rules
             }
             if (!Job.CanCut(EntityKind.PhoneLine, 0)) _byLineAt = -1;
             else if (_byLineAt < 0) _byLineAt = Job.Time;
+            if (!Job.CanCut(EntityKind.AlarmWire, 0)) _byWireAt = -1;
+            else if (_byWireAt < 0) _byWireAt = Job.Time;
             for (int i = 0; i < _byApplianceAt.Length; i++)
             {
                 if (!Job.IsInReach(EntityKind.Appliance, i)) _byApplianceAt[i] = -1;
                 else if (_byApplianceAt[i] < 0) _byApplianceAt[i] = Job.Time;
             }
             return Job.Over || Math.Abs(y - to.Y) < 0.5f;
+        }
+
+        /// <summary>The boxes outside take a while to cut, and nothing else does.</summary>
+        bool HasKnelt(EntityKind kind)
+        {
+            float takes = BreakIn.CuttingTakes(kind), since = kind == EntityKind.AlarmWire ? _byWireAt : _byLineAt;
+            return takes <= 0 || since >= 0 && Job.Time - since >= takes * 0.9f;
         }
 
         /// <summary>Some things take a while, so they need to have been within reach for that long.</summary>

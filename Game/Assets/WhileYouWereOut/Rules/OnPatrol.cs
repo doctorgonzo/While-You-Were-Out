@@ -126,7 +126,7 @@ namespace WhileYouWereOut.Rules
                 // Whatever's really in hand, since the torch and sledgehammer share flags with the saw. (Issue 34 gaps)
                 string tool = Toolbelt.InHand(MyFlags)?.Id;
                 if (tool is Toolbelt.Picks or Toolbelt.Sledge && Doors.Any(d => Flat(d.Center - feet).Length() < AtWork)) return true;
-                if (tool == Toolbelt.Cutters && IsAtPhoneBox(feet)) return true;
+                if (tool == Toolbelt.Cutters && IsAtBox(feet)) return true;
                 return tool is Toolbelt.Saw or Toolbelt.Torch && Walls.Any(w => Flat(w.Center - feet).Length() < AtWork);
             }
         }

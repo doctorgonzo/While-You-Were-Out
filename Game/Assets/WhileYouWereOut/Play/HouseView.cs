@@ -1917,6 +1917,11 @@ namespace WhileYouWereOut.Play
                     (item.Whole, item.Broken) = (PhoneBox(root.transform, false), PhoneBox(root.transform, true));
                     break;
 
+                case EntityKind.AlarmWire:
+                    root.transform.SetLocalPositionAndRotation(breakIn.States[id].Position.ToUnity(), Quaternion.Euler(0, breakIn.States[id].Yaw, 0));
+                    (item.Whole, item.Broken) = (AlarmBox(root.transform, _house.IsMonitored, false), AlarmBox(root.transform, _house.IsMonitored, true));
+                    break;
+
                 case EntityKind.Hanging:
                     BuildHanging(item, _house.Hangings[info.Index]);
                     break;
@@ -2167,6 +2172,39 @@ namespace WhileYouWereOut.Play
             var wires = new[] { new Color(0.8f, 0.12f, 0.1f), new Color(0.1f, 0.55f, 0.2f), new Color(0.9f, 0.75f, 0.1f), new Color(0.15f, 0.3f, 0.8f) };
             for (int i = 0; i < wires.Length; i++)
                 Look.Box("Wire", box.transform, new Vector3(i * 0.03f - 0.045f, -0.08f, 0.13f), new Vector3(0.008f, 0.09f, 0.008f), wires[i], collides: false).transform.localRotation = Quaternion.Euler(-40, 0, i * 16 - 24);
+            return box;
+        }
+
+        /// <summary>
+        /// The alarm company's box, white where the phone company's is gray, with its pipe going up instead of down. One that's monitored
+        /// says so in red, with a lamp on top, and the lamp goes out when it's cut. (0.8.11)
+        /// </summary>
+        static GameObject AlarmBox(Transform parent, bool monitored, bool cut)
+        {
+            var box = new GameObject(cut ? "Cut" : "Whole");
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = Vector3.back * 0.06f; // against the wall
+            if (AddProp((monitored ? "alarm_box_monitored" : "alarm_box") + (cut ? "_cut" : ""), box.transform, Layers.Touchable)) return box;
+            var white = new Color(0.86f, 0.85f, 0.8f);
+            var black = new Color(0.07f, 0.07f, 0.08f);
+            var red = new Color(0.75f, 0.08f, 0.06f);
+            Look.Box("Box", box.transform, new Vector3(0, 0, 0.05f), new Vector3(0.26f, 0.22f, 0.1f), white, Layers.Touchable);
+            Look.Box("Pipe", box.transform, new Vector3(0, cut ? 0.36f : 0.31f, 0.03f), new Vector3(0.03f, cut ? 0.3f : 0.4f, 0.03f), white * 0.7f, collides: false);
+            if (monitored)
+            {
+                Look.Box("Lamp", box.transform, new Vector3(0.09f, 0.125f, 0.06f), new Vector3(0.035f, 0.03f, 0.035f), cut ? red * 0.25f : new Color(1, 0.15f, 0.1f), collides: false);
+                if (!cut) Look.Box("Sticker", box.transform, new Vector3(0, 0.02f, 0.109f), new Vector3(0.2f, 0.07f, 0.002f), red, collides: false);
+            }
+            if (!cut)
+            {
+                Look.Box("Lid", box.transform, new Vector3(0, 0, 0.103f), new Vector3(0.23f, 0.18f, 0.01f), white * 1.08f, collides: false);
+                return box;
+            }
+            Look.Box("Inside", box.transform, new Vector3(0, 0, 0.101f), new Vector3(0.23f, 0.18f, 0.004f), black, collides: false);
+            Look.Box("Lid", box.transform, new Vector3(0.18f, -0.03f, 0.14f), new Vector3(0.01f, 0.18f, 0.2f), white, collides: false).transform.localRotation = Quaternion.Euler(0, -25, -12);
+            var wires = new[] { red, black * 3, new Color(0.9f, 0.75f, 0.1f) };
+            for (int i = 0; i < wires.Length; i++)
+                Look.Box("Wire", box.transform, new Vector3(i * 0.04f - 0.04f, 0.05f, 0.13f), new Vector3(0.008f, 0.08f, 0.008f), wires[i], collides: false).transform.localRotation = Quaternion.Euler(40, 0, i * 20 - 20);
             return box;
         }
 
@@ -2689,6 +2727,7 @@ namespace WhileYouWereOut.Play
                     if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
                     break;
                 case EntityKind.PhoneLine:
+                case EntityKind.AlarmWire:
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
                     if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
                     break;

@@ -672,6 +672,54 @@ public sealed class PlayTests
     }
 
     [UnityTest, Timeout(100000)]
+    public IEnumerator YouKneelAtTheOtherBoxAndCutTheAlarmsWire()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && l.House.HasAlarmPanel && l.House.AlarmBox() != null, vanOutside: true);
+        Object.Destroy(_game.Walker.gameObject);
+        typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
+        yield return null;
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        yield return Until(() => _game.Player, 10);
+        var (player, job) = (_game.Player, _game.BreakIn);
+        player.Controls = hands;
+        job.Tools[Toolbelt.Cutters] = 1;
+        job.WireLuck = () => 0; // reported
+        var (at, yaw) = job.House.AlarmBox().Value;
+        var box = at.ToUnity();
+        var ahead = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        void Look(float back)
+        {
+            var feet = box + ahead * back;
+            player.Motor.Teleport(new Vector3(feet.x, 0, feet.z));
+            player.Face(yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
+        }
+        Look(1.1f);
+        typeof(RobberPlayer).GetMethod("Hold", hidden | System.Reflection.BindingFlags.Public).Invoke(player, new object[] { Toolbelt.Cutters });
+        yield return new WaitForSeconds(0.5f);
+        Shoot(player.Eyes, "wire-whole");
+        Assert.AreEqual("Hold to cut the alarm wire", player.ToolPrompt);
+        hands.Now.SwingHeld = true;
+        float began = Time.time;
+        yield return new WaitForSeconds(2);
+        Assert.IsTrue(!job.WireCut && player.Motor.Crouched && player.HoldProgress > 0.08f, "they aren't down at it");
+        Shoot(player.Eyes, "wire-cutting");
+        yield return Until(() => job.WireCut, 20);
+        Assert.IsTrue(job.WireCut, "it never came off");
+        Assert.Greater(Time.time - began, 14, "that was quick");
+        Assert.IsTrue(job.QuietPolice, "nobody's coming");
+        hands.Now.SwingHeld = false;
+        yield return new WaitForSeconds(0.5f);
+        Look(1.1f);
+        yield return new WaitForSeconds(0.3f);
+        Shoot(player.Eyes, "wire-cut");
+        Look(4);
+        yield return new WaitForSeconds(0.3f);
+        Shoot(player.Eyes, "wire-far");
+    }
+
+    [UnityTest, Timeout(100000)]
     public IEnumerator TheClerkWalksOverAndPicksUpThePhone()
     {
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

@@ -444,7 +444,8 @@ namespace WhileYouWereOut.Play
             _groups.Add(("Security", new[]
             {
                 new Tool { Name = "Camera", Pieces = new[] { "camera" }, Tip = $"Click a wall or a corner, then click what it should watch. Needs a breaker box. Up to {HouseLayout.MaxCameras - 1}", OnWalls = true, Preview = ShowCamera, Use = UseCamera },
-                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = AddPanel },
+                new Tool { Name = "Alarm panel", Pieces = new[] { "panel" }, Tip = "Calls the police when somebody breaks in. Click a wall. A house has one", OnWalls = true, Preview = () => ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)), Use = () => AddPanel(false) },
+                new Tool { Name = "Monitored alarm", Pieces = new[] { "panel_watched" }, Tip = "An alarm panel that also calls the police if somebody cuts its wire outside. Click a wall. A house has one", OnWalls = true, Preview = () => { ShowMounted(MountHeight, new Vector3(0.2f, 0.26f, 0.05f)); if (House.Business != null) _why = NoWire; }, Use = () => AddPanel(true) },
                 new Tool { Name = "Ceiling light", Pieces = new[] { "light" }, Tip = $"Click a floor tile. Up to {HouseLayout.MaxLights}", Preview = ShowTile, Use = AddLight },
                 GearTool("Flood light", "Lights up everything in front of it when something it's wired to goes off. Nobody can hide in it", GearKind.Floodlight),
                 GearTool("Strobe light", "Flashes when something it's wired to goes off", GearKind.Strobe),
@@ -1117,12 +1118,14 @@ namespace WhileYouWereOut.Play
             return away.magnitude > 0.4f && Vector3.Dot(away.normalized, Quaternion.Euler(0, _aiming.MountYaw, 0) * Vector3.forward) > 0.15f;
         }
 
-        void AddPanel()
+        const string NoWire = "A shop's alarm has no wire outside. Use a plain one";
+
+        void AddPanel(bool watched)
         {
-            if (!OnWall(MountHeight, out var at, out float yaw)) return;
+            if (watched && House.Business != null || !OnWall(MountHeight, out var at, out float yaw)) return;
             Change(() =>
             {
-                House.HasAlarmPanel = true;
+                (House.HasAlarmPanel, House.AlarmWatched) = (true, watched);
                 House.AlarmPanel = at.ToRules();
                 House.AlarmPanelYaw = yaw;
             });
@@ -1502,7 +1505,7 @@ namespace WhileYouWereOut.Play
             "Paint cans" => "paint_can",
             "Wire" => "wire_straight",
             "Camera" => "camera_indoor",
-            "Alarm panel" => "alarm_panel",
+            "Alarm panel" or "Monitored alarm" => "alarm_panel",
             "Ceiling light" => "ceiling_light",
             "Decoy breaker box" => "gear_breaker",
             _ => tool.Pieces?.FirstOrDefault(),

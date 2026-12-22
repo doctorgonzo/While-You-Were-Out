@@ -201,7 +201,7 @@ A suggested order, each one playable by itself:
    - **Turning the game off** counts as being caught, after 10 seconds. You can't unload or start a job while they're after you.
    - **Measured,** with a made-up driver in the game's own van from 22 starts: driven well, it got away 13 times. Driven a bit slowly or wide, it never did. That driver never turns around or turns off at a crossing, which you can.
    - **Not yet:** nobody's played it. There's no chase offline or on the first night. The cars drive through parked vans if they have to turn around next to one. There's no skidding, and their engine is the van's. What the police take from the van doesn't go back to whoever it was stolen from.
-7. **Cutting the alarm wire** (decided: it's a gamble, and it gets their attention). Its suggested details are in [plan-phones.md](plan-phones.md).
+7. **Cutting the alarm wire.** It's a gamble, and it gets their attention. How it's written is in [plan-phones.md](plan-phones.md#cutting-the-alarm).
 
 **What we already have:** police cars, unmarked cars, a wagon, dogs, cuffs, barricades, flashlights, radio chatter, sirens, chase music, and animations for "freeze," the radio, and the flashlight. There are tactical officer skins that nothing uses.
 

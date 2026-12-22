@@ -25,15 +25,22 @@ namespace WhileYouWereOut.Rules
         public bool QuietPolice => (AlarmAt < 0 || HasClerk) && PoliceAt < float.MaxValue && PoliceAt == _quietAt;
 
         /// <summary>Close enough to the box, while it's still in one piece, for anybody to see what they're up to.</summary>
-        bool IsAtPhoneBox(Vector3 feet) => Has(EntityKind.PhoneLine, 0) && !LineCut && Flat(States[Id(EntityKind.PhoneLine, 0)].Position - feet).Length() < AtWork;
+        bool IsAtBox(Vector3 feet) => IsAt(EntityKind.PhoneLine, feet) || IsAt(EntityKind.AlarmWire, feet);
+
+        bool IsAt(EntityKind box, Vector3 feet) => Has(box, 0) && StateOf(box, 0) != FloorState.Cut && Flat(States[Id(box, 0)].Position - feet).Length() < AtWork;
 
         void LineWasCut()
         {
             Write("The phone line went dead");
             Crime(3);
             // Only whoever's keeping the time knows how it went.
-            if (PoliceTake is not float take || LineLuck() >= LineReported) return;
-            float at = Time + take * LineSlower;
+            if (PoliceTake is float take && LineLuck() < LineReported) ComeQuietly(take * LineSlower);
+        }
+
+        /// <summary>Somebody's told the police, and nobody in there knows it.</summary>
+        void ComeQuietly(float after)
+        {
+            float at = Time + after;
             _calledFor = Math.Min(_calledFor, at);
             if (at < PoliceAt) (PoliceAt, _quietAt, _radioed) = (at, at, true);
         }

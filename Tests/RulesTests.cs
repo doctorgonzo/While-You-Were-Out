@@ -340,7 +340,7 @@ public sealed class RulesTests
         int rivals = BreakIn.MostRobbers - 1; // and then room for more burglars (issue 34)
         Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - rivals - 1 - 1), "the radios come after everything that was on the old tapes");
         Assert.That(job.Entities.Skip(job.Entities.Length - rivals - 1).Take(rivals).All(e => e.Kind == EntityKind.Robber), "and the other burglars after them");
-        Assert.That(job.Entities.Last().Kind, Is.EqualTo(EntityKind.PhoneLine), "and then the phone line");
+        Assert.That(job.Entities.Last().Kind, Is.EqualTo(EntityKind.PhoneLine), "and then the phone line, in a house with no alarm");
         Assert.That(job.Id(EntityKind.Appliance, radio), Is.GreaterThan(job.TreatId));
     }
 

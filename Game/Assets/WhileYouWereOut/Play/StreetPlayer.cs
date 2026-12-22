@@ -119,23 +119,26 @@ namespace WhileYouWereOut.Play
         float _mended;
         bool _mending;
 
-        /// <summary>Your own phone box, if somebody's cut the line. You're on the street as soon as you're out of the door, so it's fixed from here. (0.8.11)</summary>
-        bool MendLine(Usable touching, RobberInput input, float dt)
+        /// <summary>Your own phone box, or the alarm's, if somebody's cut it. You're on the street as soon as you're out of the door, so it's fixed from here. (0.8.11)</summary>
+        bool MendLine(Usable touching, RobberInput input, float dt) =>
+            MendBox(EntityKind.PhoneLine, Home?.CutLine, touching, input, dt) | MendBox(EntityKind.AlarmWire, Home?.CutWire, touching, input, dt); // both, so they both look right
+
+        bool MendBox(EntityKind box, string broken, Usable touching, RobberInput input, float dt)
         {
-            if (Nearby is not { IsMine: true } || !Nearby.View || !Nearby.Job.Has(EntityKind.PhoneLine, 0)) return false;
-            int id = Nearby.Job.Id(EntityKind.PhoneLine, 0), looks = Home?.CutLine != null ? FloorState.Cut : 0;
+            if (Nearby is not { IsMine: true } || !Nearby.View || !Nearby.Job.Has(box, 0)) return false;
+            int id = Nearby.Job.Id(box, 0), looks = broken != null ? FloorState.Cut : 0;
             if (Nearby.Job.States[id].State != looks)
             {
                 Nearby.Job.States[id].State = looks;
                 Nearby.View.Show(id, Nearby.Job.States[id]);
             }
             if (looks == 0 || !touching || touching.Entity != id) return false;
-            int cost = Leftovers.RepairCost(EntityKind.PhoneLine);
-            string what = Leftovers.RepairPrompt(EntityKind.PhoneLine);
+            int cost = Leftovers.RepairCost(box);
+            string what = Leftovers.RepairPrompt(box);
             bool can = Home.Purse.Cash >= cost;
             Prompt = _mending ? "Hammering..." : can ? $"{what}, ${cost}" : $"{what}: you need ${cost} for materials";
             if (!input.UseHeld || !can || _mending) _mended = 0;
-            else if ((HoldProgress = Mathf.Clamp01((_mended += dt) / Homebody.HammerFor)) >= 1) Mend(Home.CutLine);
+            else if ((HoldProgress = Mathf.Clamp01((_mended += dt) / Homebody.HammerFor)) >= 1) Mend(broken);
             return true;
         }
 

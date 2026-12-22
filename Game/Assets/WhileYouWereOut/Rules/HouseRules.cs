@@ -220,6 +220,8 @@ namespace WhileYouWereOut.Rules
             house.Loot.RemoveAll(l => l.Inside != null && !kept.Contains(l.Inside)); // goes with what it was in
             house.Cameras.RemoveAll(c => c.Smashable && !OnAWall(house, c.Mount, c.MountYaw) && !InACorner(house, c.Mount, c.MountYaw));
             house.HasAlarmPanel &= OnAWall(house, house.AlarmPanel, house.AlarmPanelYaw);
+            house.AlarmWatched &= house.HasAlarmPanel && house.Business == null; // a shop's has no wire outside to watch
+            house.AlarmBoxSeen = false; // nobody gets a box without the alarm
             foreach (var loot in house.Loot.Where(l => !l.OnWall && !l.InVault && l.Inside == null)) Drop(house, loot);
             house.Settle();
             house.Business = house.Business?.After(house);

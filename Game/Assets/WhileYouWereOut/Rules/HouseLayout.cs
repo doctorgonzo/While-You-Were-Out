@@ -293,6 +293,16 @@ namespace WhileYouWereOut.Rules
         public bool FrontOpen; // somebody's left the front door standing open
         public bool HasAlarmPanel;
 
+        /// <summary>It's the dearer kind of alarm, which calls the police whenever its wire's cut.</summary>
+        public bool AlarmWatched;
+
+        /// <summary>There's a box for the alarm's wire outside, in a house that's only for looking at. The panel itself may be out of sight.</summary>
+        public bool AlarmBoxSeen;
+
+        public bool HasAlarmWire => HasAlarmPanel || AlarmBoxSeen;
+
+        public bool IsMonitored => HasAlarmWire && AlarmWatched;
+
         /// <summary>What the dog looks like and what it's called. There's only a dog if it has somewhere to sleep.</summary>
         public DogDef Dog;
 
@@ -386,7 +396,22 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public (Vector3 at, float yaw)? PhoneBox()
         {
-            if (Business != null) return null;
+            return Business != null ? null : BoxSpot(null, 0);
+        }
+
+        /// <summary>
+        /// Where the alarm's wire comes in, found the same way, and well away from the phone's if there's room. Only a house with an alarm
+        /// panel has one, and a shop never does.
+        /// </summary>
+        public (Vector3 at, float yaw)? AlarmBox()
+        {
+            if (!HasAlarmWire || Business != null) return null;
+            var phones = PhoneBox()?.at;
+            return BoxSpot(phones, 4) ?? BoxSpot(phones, 1.2f);
+        }
+
+        (Vector3 at, float yaw)? BoxSpot(Vector3? other, float apart)
+        {
             var indoors = Enclosed();
             (Vector3 at, float yaw)? best = null;
             var least = (int.MaxValue, float.MaxValue, float.MaxValue);
@@ -396,7 +421,7 @@ namespace WhileYouWereOut.Rules
                 var outward = indoors.Contains(wall.Front) ? -wall.Normal : wall.Normal;
                 var at = wall.Center + outward * 0.16f + Vector3.UnitY * BoxHeight; // the middle of it. The wall's face is at 0.1
                 var order = (outward.Z < -0.5f ? 2 : outward.Z > 0.5f ? 1 : 0, at.Z, at.X);
-                if (order.CompareTo(least) >= 0 || !HasRoomOutside(at, outward, indoors)) continue;
+                if (order.CompareTo(least) >= 0 || other is { } phones && (at - phones).Length() < apart || !HasRoomOutside(at, outward, indoors)) continue;
                 (best, least) = ((at, YawOf(outward)), order);
             }
             return best;

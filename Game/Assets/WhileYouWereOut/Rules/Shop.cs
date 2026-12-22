@@ -45,7 +45,7 @@ namespace WhileYouWereOut.Rules
             ["gear_switch"] = ("Switch", 40), ["gear_timer"] = ("Timer", 60), ["gear_both"] = ("Only if all", 40), ["gear_not"] = ("Opposite", 40), ["gear_blackout"] = ("Blackout", 80), ["gear_breaker"] = ("Breaker box", 100), ["gear_decoy"] = ("Decoy breaker box", 50),
             ["gear_gas"] = ("Gas", 350), ["gear_smoke"] = ("Smoke machine", 250), ["gear_sensor"] = ("Motion sensor", 150), ["hang_piano"] = ("Falling piano", 500), ["hang_cans"] = ("Paint cans", 150),
             ["gear_floodlight"] = ("Floodlight", 90), ["gear_strobe"] = ("Strobe light", 70), ["gear_beacon"] = ("Beacon", 60), ["gear_searchlight"] = ("Searchlight", 180),
-            ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["light"] = ("Ceiling light", 20),
+            ["camera"] = ("Camera", 200), ["panel"] = ("Alarm panel", 100), ["panel_watched"] = ("Monitored alarm", 400), ["light"] = ("Ceiling light", 20),
         };
 
         static readonly Dictionary<string, int> Furniture = new Dictionary<string, int>
@@ -77,6 +77,8 @@ namespace WhileYouWereOut.Rules
             EdgeKind.Window => "window", EdgeKind.Doorway => "doorway", EdgeKind.Door => "door", EdgeKind.FrontDoor => "front_door",
             EdgeKind.LockedDoor => "locked_door", EdgeKind.SlamDoor => "slam_door", EdgeKind.SteelWall => "steel_wall", _ => "wall",
         };
+
+        public static string PanelOf(HouseLayout house) => house.AlarmWatched ? "panel_watched" : "panel";
 
         public static string PieceOf(FenceStyle style) => "fence_" + style.ToString().ToLowerInvariant();
 
@@ -119,7 +121,7 @@ namespace WhileYouWereOut.Rules
             Add("stairs", house.Stairs.Count);
             Add("light", house.Lights.Count);
             Add("camera", house.Cameras.Count(c => c.Smashable));
-            Add("panel", house.HasAlarmPanel ? 1 : 0);
+            if (house.HasAlarmPanel) Add(PanelOf(house));
             foreach (var e in house.Edges) Add(PieceOf(e.Kind));
             foreach (var f in house.Fences) Add(PieceOf(f.Style));
             foreach (var f in house.Furniture) Add(Catalog.Open(f.Id));

@@ -114,13 +114,18 @@
 - **NPC houses:** whether anybody's in goes by the house, the day, and the hour, so calling back doesn't change it. It's the same person who's in there if you rob it (`Rules/Resident.cs`), so somebody picking up is a real warning. They walk to the nearest phone, and stay by it for as long as somebody has them on the line. Anybody looking in from the street sees it too, and at night they get out of bed and put a headlamp on.
 - `Rules/Phones.cs` has the numbers, the lines, and the times. `Server/Phones.cs` runs the calls. `Tests/PhoneTests.cs` checks them.
 
-## Later: cutting the alarm
+## Cutting the alarm
 
-It isn't part of phones, and it comes after the rework of the police.
+It isn't part of phones, and it's the last step of the rework of the police ([plan-cops.md](plan-cops.md)). The odds, the time, the price, and never telling the burglar were all decided by the user on 2026-12-22. How it's written (`Rules/AlarmWire.cs`):
 
-**Decided (2026-12-22):** a burglar can cut the alarm's own wire, and it's a gamble, never the safe way in. Cutting it gets the police's attention.
-
-**Suggested, not approved:** it's on an outside wall, away from the phone box, and takes about 15 seconds of kneeling with cutters where the neighbors and patrols can see. It only stops the alarm: the traps, cameras, dogs, and lights keep working. An owner can buy something that calls the police the moment it's cut, and casing the place shows whether they have.
+- **The box** is white, on an outside wall, at least 4 m from the phone box if there's room. Every house with an alarm panel has one, and nothing else does, so it also gives away that there's an alarm. Shops don't have one.
+- **Cutting it** takes 15 seconds on your knees with cutters, where the neighbors and patrols can see. The server times it.
+- **What stops:** only the alarm. The traps, cameras, dogs, and lights keep working.
+- **The gamble:** half the time the police come, quietly, in their usual 60 to 80 seconds. The burglar is never told, even if they cased the place.
+- **Too late:** if the alarm's already going, cutting it in the first 10 seconds stops that call, the same as the breaker box. The coin flip still happens.
+- **A monitored alarm** is $400 instead of $100, and calls the police every time. A red sticker and a lamp on the box show it, and so does a photo of it.
+- **It stays cut** until the owner fixes it from the yard for $30, so the next burglar gets a dead alarm for free. The panel's log says "The alarm went dead." Houses that aren't a player's get fixed by themselves.
+- **Not yet:** the box is made of plain shapes until there are models for it (`alarm_box`, `alarm_box_cut`, `alarm_box_monitored`, and `alarm_box_monitored_cut`). Houses that aren't a player's never have the monitored kind.
 
 ## What it needs
 

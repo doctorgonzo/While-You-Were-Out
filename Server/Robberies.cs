@@ -251,32 +251,37 @@ public sealed partial class Robberies : BackgroundService
     /// Somebody's cut the phone line there, and nobody's fixed it. What's broken goes by where it was, so a box that's somewhere else since
     /// the owner moved things around is a new one.
     /// </summary>
-    public bool IsLineCut(int lot)
+    public bool IsLineCut(int lot) => IsCut(lot, EntityKind.PhoneLine);
+
+    /// <summary>The phone line, or the alarm's wire.</summary>
+    bool IsCut(int lot, EntityKind kind)
     {
         if (lot < 0) return false;
         if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } job)
-            lock (job.Gate) return job.Referee.Job.LineCut;
-        var cut = _scenes.DamageAt(lot).Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList();
-        return cut.Count > 0 && _houses.OnLot(lot) is { } row && (row.Live ?? row.House) is { } text && HouseFile.Read(text).PhoneBox() is { } box &&
-            cut.Contains(Leftovers.KeyOf(EntityKind.PhoneLine, new EntityState { Position = box.at }));
+            lock (job.Gate) return kind == EntityKind.PhoneLine ? job.Referee.Job.LineCut : job.Referee.Job.WireCut;
+        var cut = _scenes.DamageAt(lot).Keys.Where(k => Leftovers.KindOf(k) == kind).ToList();
+        return cut.Count > 0 && _houses.OnLot(lot) is { } row && (row.Live ?? row.House) is { } text && HouseFile.Read(text) is var house && (kind == EntityKind.PhoneLine ? house.PhoneBox() : house.AlarmBox()) is { } box &&
+            cut.Contains(Leftovers.KeyOf(kind, new EntityState { Position = box.at }));
     }
 
-    /// <summary>What's broken there that the owner could fix. Not a phone box that isn't there any more.</summary>
+    /// <summary>What's broken there that the owner could fix. Not a box that isn't there any more.</summary>
     Dictionary<string, EntityState> DamageTo(int lot)
     {
         var damage = _scenes.DamageAt(lot);
-        if (!IsLineCut(lot))
-            foreach (string key in damage.Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList()) damage.Remove(key);
+        foreach (string key in damage.Keys.Where(IsBox).ToList())
+            if (!IsCut(lot, Leftovers.KindOf(key))) damage.Remove(key);
         return damage;
     }
 
+    static bool IsBox(string key) => Leftovers.KindOf(key) is EntityKind.PhoneLine or EntityKind.AlarmWire;
+
     const float InTheYard = 30;
 
-    /// <summary>How the last one out left the place. The phone company fixes the line by itself where there's no player to do it.</summary>
+    /// <summary>How the last one out left the place. The phone company and the alarm company fix theirs by themselves where there's no player to do it.</summary>
     void LeaveIt(int lot, Dictionary<string, EntityState> left)
     {
         if (_houses.OnLot(lot) == null)
-            foreach (string key in left.Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList()) left.Remove(key);
+            foreach (string key in left.Keys.Where(IsBox).ToList()) left.Remove(key);
         _scenes.Leave(lot, left);
     }
 
@@ -476,8 +481,8 @@ public sealed partial class Robberies : BackgroundService
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (_houses.Find(who, Houses.Asked(shop, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
-        // The phone box is out in the yard, and out there you're on the street.
-        if (!IsIn(who.Id, row.Lot) && !(Leftovers.KindOf(given.Key ?? "") == EntityKind.PhoneLine && _walkers.IsNear(who.Id, row.Lot, InTheYard, orVan: false)))
+        // The boxes are out in the yard, and out there you're on the street.
+        if (!IsIn(who.Id, row.Lot) && !(IsBox(given.Key ?? "") && _walkers.IsNear(who.Id, row.Lot, InTheYard, orVan: false)))
             return Results.BadRequest("You have to be there for that.");
         if (IsBeingRobbed(row.Lot)) return Results.BadRequest("Not with somebody in here.");
         if (!_scenes.DamageAt(row.Lot).ContainsKey(given.Key ?? "")) return Results.BadRequest("That's not broken.");

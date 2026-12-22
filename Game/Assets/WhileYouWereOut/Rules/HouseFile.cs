@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru";
+        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru", WatchedAlarm = "alarmwatched", AlarmBox = "alarmbox";
 
         public static string Write(HouseLayout house)
         {
@@ -49,6 +49,8 @@ namespace WhileYouWereOut.Rules
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
             foreach (var l in house.Lights) Line("light", l);
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
+            if (house.IsMonitored) Line(WatchedAlarm);
+            if (house.AlarmBoxSeen) Line(AlarmBox);
             if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
             if (house.Paint.Any(p => p >= 0)) Line(PaintLine, house.Paint.Cast<object>().ToArray());
             foreach (var (paper, room) in house.Papers) Line(PaperLine, paper, room);
@@ -160,6 +162,8 @@ namespace WhileYouWereOut.Rules
                         house.DogSeen.Legs.Add(leg);
                         break;
                     case OpenDoors: house.DoorsSeenOpen = true; break;
+                    case WatchedAlarm: house.AlarmWatched = true; break;
+                    case AlarmBox: house.AlarmBoxSeen = true; break;
                     case DriveThru:
                         var window = Spot();
                         house.DriveThrus.Add((window.X, window.Z, window.Y, Word() == "x"));

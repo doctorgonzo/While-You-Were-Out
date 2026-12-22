@@ -23,6 +23,9 @@ What's new in each version, newest first. The plan for what comes next is in
   - **911.** Call it from your own home during a break-in and the police come faster than they do for the alarm. Call it for nothing and it's a $600 fine, and they won't take your calls for 30 minutes.
   - **Cut the line.** Every house has a phone box on an outside wall. Kneel there for 5 seconds with wire cutters, and nothing in that house can call out or ring until the owner fixes it for $30.
     One time in three, somebody reports it, and the police come with no siren. You aren't told which way it went. The alarm still works.
+- **Cut the alarm.** Any house with an alarm panel has a second box outside, a white one. Kneel there for 15 seconds with wire cutters and that alarm can't call anybody until the owner fixes it for $30.
+  It's a coin flip, though. Half the time the police come anyway, with no siren, and nobody tells you. Everything else in the house still works, traps included.
+  - For $300 more than a plain one, a monitored alarm calls them every single time. It has a red sticker and a light on the box, so have a look before you cut.
 - **The police aren't a joke any more.** They get to a house in 60 to 80 seconds, wherever it is, and you only hear the sirens for the last 10. Photos of a place buy you 20 seconds at most.
   - They're faster than you in a straight line, on the street too. Corners and doors slow them down, so use them.
   - With the police there, the van takes 2 seconds to start, and they can drag you out of it.

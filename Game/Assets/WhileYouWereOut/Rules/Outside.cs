@@ -140,6 +140,7 @@ namespace WhileYouWereOut.Rules
             shown.HasAlarmPanel = house.HasAlarmPanel && Seen(Tile.At(house.AlarmPanel + HouseLayout.Facing(house.AlarmPanelYaw) * 0.2f));
             shown.AlarmPanel = house.AlarmPanel;
             shown.AlarmPanelYaw = house.AlarmPanelYaw;
+            (shown.AlarmBoxSeen, shown.AlarmWatched) = (house.HasAlarmWire, house.AlarmWatched); // its box is out where anybody can look at it
             shown.Settle();
             // Neither does the dog's name, or where it goes when nobody can see it.
             (shown.Dog, shown.DogSeen) = (null, null);

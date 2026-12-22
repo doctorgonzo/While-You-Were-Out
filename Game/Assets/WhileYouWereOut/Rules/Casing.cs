@@ -48,6 +48,7 @@ namespace WhileYouWereOut.Rules
                 Add(door ? "door" : "window", e.Kind == EdgeKind.FrontDoor ? "front door" : door ? "door" : "window", e.Center + Vector3.UnitY * (door ? 1.1f : 1.5f), $"{e.X} {e.Z} {e.Y} {(e.AlongX ? 1 : 0)}", true);
             }
             if (_house.HasAlarmPanel) Add("panel", "alarm panel", _house.AlarmPanel + HouseLayout.Facing(_house.AlarmPanelYaw) * 0.1f, Place(_house.AlarmPanel));
+            if (_house.AlarmBox() is { } wire) Add("wire", _house.IsMonitored ? "monitored alarm box" : "alarm box", wire.at + HouseLayout.Facing(wire.yaw) * 0.1f, Place(wire.at));
             foreach (var c in _house.Cameras) Add("camera", "security camera", c.Mount + HouseLayout.Facing(c.MountYaw) * 0.1f, Place(c.Mount));
             foreach (var g in _house.Gears)
                 if (g.Kind == GearKind.Breaker || g.Kind == GearKind.Sensor) Add("box", g.Kind == GearKind.Breaker ? "breaker box" : "motion sensor", g.Mount + HouseLayout.Facing(g.Yaw) * 0.1f, $"{g.Tile.X} {g.Tile.Z} {g.Tile.Y}");
@@ -81,7 +82,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>As "the front door and 2 windows".</summary>
         public static string Describe(IEnumerable<Subject> subjects)
         {
-            var parts = subjects.GroupBy(s => s.Name).Select(g => g.Count() == 1 ? (g.Key == "front door" || g.Key == "alarm panel" || g.Key == "breaker box" ? "the " : "a ") + g.Key : $"{g.Count()} {g.Key}{(g.Key.EndsWith("x") ? "es" : "s")}").ToList();
+            var parts = subjects.GroupBy(s => s.Name).Select(g => g.Count() == 1 ? (g.Key == "front door" || g.Key == "alarm panel" || g.Key == "breaker box" || g.Key.EndsWith("alarm box") ? "the " : "a ") + g.Key : $"{g.Count()} {g.Key}{(g.Key.EndsWith("x") ? "es" : "s")}").ToList();
             return parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
         }
     }

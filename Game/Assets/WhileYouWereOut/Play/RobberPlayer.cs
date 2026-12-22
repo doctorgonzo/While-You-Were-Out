@@ -84,6 +84,7 @@ namespace WhileYouWereOut.Play
         int _picking = -1;
         bool _cuttingLine;
         float _lineCut;
+        EntityKind _cuts = EntityKind.PhoneLine; // or the alarm's wire
         float _picked;
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
@@ -1008,11 +1009,13 @@ namespace WhileYouWereOut.Play
             StopPicking();
         }
 
-        /// <summary>The phone box outside. You get down to it, and stay down until it's done or you let go. (0.8.11)</summary>
+        /// <summary>The phone box outside, or the alarm's. You get down to it, and stay down until it's done or you let go. (0.8.11)</summary>
         void CutLine(RobberInput input, Usable target, float dt)
         {
-            bool can = _breakIn.CanCut(EntityKind.PhoneLine, 0) && (_cuttingLine || target && target.Entity == _breakIn.Id(EntityKind.PhoneLine, 0));
-            if (can) ToolPrompt = "Hold to cut the phone line";
+            bool At(EntityKind box) => target && _breakIn.Has(box, 0) && target.Entity == _breakIn.Id(box, 0);
+            if (!_cuttingLine) _cuts = At(EntityKind.AlarmWire) ? EntityKind.AlarmWire : EntityKind.PhoneLine;
+            bool can = _breakIn.CanCut(_cuts, 0) && (_cuttingLine || At(_cuts));
+            if (can) ToolPrompt = _cuts == EntityKind.PhoneLine ? "Hold to cut the phone line" : "Hold to cut the alarm wire";
             if (!can || !input.SwingHeld || input.UseHeld)
             {
                 _cuttingLine = false;
@@ -1020,9 +1023,10 @@ namespace WhileYouWereOut.Play
             }
             if (!_cuttingLine) (_cuttingLine, _lineCut) = (true, 0);
             _lineCut += dt;
-            HoldProgress = Mathf.Clamp01(_lineCut / BreakIn.LineTakes);
-            if (_lineCut < BreakIn.LineTakes) return;
-            if (_breakIn.TryCut(EntityKind.PhoneLine, 0)) Sounds.Play("wire_cut", transform.position);
+            float takes = BreakIn.CuttingTakes(_cuts);
+            HoldProgress = Mathf.Clamp01(_lineCut / takes);
+            if (_lineCut < takes) return;
+            if (_breakIn.TryCut(_cuts, 0)) Sounds.Play("wire_cut", transform.position);
             _cuttingLine = false;
         }
 

@@ -40,7 +40,8 @@
   - If you come back during a break-in, you walk in on it. You can call 911 from a phone
     in your house, and there's a fine if nobody's robbing it ([the plan for phones](plan-phones.md)).
     [Question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) has the details.
-- An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. When
+- An alarm panel calls the police when it trips, unless the burglar cuts the power in time, cuts its wire outside, or never sets it off. Cutting
+  the wire is a gamble: half the time it brings the police quietly, and a monitored alarm always does ([the details](plan-phones.md)). When
   they arrive, two to four officers get out and search the house, more of them for a bigger crew. A cop going by who sees it radios it in and gives chase.
   Whoever they catch is busted: they lose their belt and the loot, and pay a fine that grows with the haul and their record ([the plan for cops](plan-cops.md)).
   After an alarm, everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
