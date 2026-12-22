@@ -1450,6 +1450,20 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>The corner under the house, with nothing else in it. The first night's note goes there, and while it's up it's a panel like the rest.</summary>
+        public Rect NoteSpot
+        {
+            get
+            {
+                float top = (Narrow ? MoneyBox.yMax : Side.yMax) + 8;
+                return new Rect(Side.x, top, SideWidth, 720 - Margin - top);
+            }
+        }
+        public bool HasNote;
+
+        /// <summary>Between the panels and above the tool, for whatever the man on the phone's saying.</summary>
+        public Rect TalkSpot => new Rect(Shelf.xMax + 12, StoryBar.yMax, Side.x - Shelf.xMax - 24, ToolBar.y - 10 - StoryBar.yMax);
+
         enum Kind { Plain, Tile, Tab, Main, Arrow, Swatch }
 
         readonly List<Rect> _panels = new List<Rect>();
@@ -1660,6 +1674,7 @@ namespace WhileYouWereOut.Play
 
             _panels.Add(MoneyBox);
             _panels.Add(ToolBar);
+            if (HasNote) _panels.Add(NoteSpot);
 
             // Right: the house, and proving it
             var side = Side;

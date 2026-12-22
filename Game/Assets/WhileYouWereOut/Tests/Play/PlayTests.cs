@@ -1550,6 +1550,36 @@ public sealed class PlayTests
         Assert.AreEqual("happy", _game.View.GetComponentInChildren<DogBody>().Doing, "it isn't happy about it");
     }
 
+    /// <summary>The first night's note and the man on the phone keep off everything there is to click. Nothing's saved.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator TheNoteStaysOffWhatYouClick()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var builder = Builder.Open();
+        _made.Add(builder.gameObject);
+        yield return new WaitForSeconds(1);
+        var first = (FirstNight)System.Activator.CreateInstance(typeof(FirstNight), hidden, null, new object[] { "a check", FirstNight.Stage.Build }, null);
+        first.StartBuilding(null);
+        for (int i = 0; i < 40; i++) first.Talk(0.1f);
+        var buttons = (IEnumerable)typeof(Builder).GetField("_buttons", hidden).GetValue(builder);
+        int seen = 0;
+        foreach (object button in buttons)
+        {
+            var area = (Rect)button.GetType().GetField("Area").GetValue(button);
+            Assert.IsFalse(area.Overlaps(builder.NoteSpot), $"the note's over what's at {area}");
+            Assert.IsFalse(area.Overlaps(builder.TalkSpot), $"he's talking over what's at {area}");
+            seen++;
+        }
+        Assert.Greater(seen, 10, "there was nothing to click");
+        foreach (var (name, house) in new[] { ("note", new HouseLayout()), ("note-done", Enumerable.Range(0, 60).Select(i => StandIns.For(i)).First(h => h.Cameras.Any(c => c.Smashable) && h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true }))) })
+            SaveDrawing(name, () =>
+            {
+                typeof(Builder).GetMethod("OnGUI", hidden).Invoke(builder, null);
+                first.DrawNote(house, builder.NoteSpot);
+                first.Draw(Gui.Width, builder.TalkSpot);
+            });
+    }
+
     /// <summary>Four to pick from, all of them recorded, and each the same person every time.</summary>
     [UnityTest, Timeout(60000)]
     public IEnumerator ThereAreFourVoicesToPickFrom()
@@ -1565,7 +1595,11 @@ public sealed class PlayTests
         var screen = OutfitScreen.Open(null);
         _made.Add(screen.gameObject);
         yield return new WaitForSeconds(1);
-        SaveDrawing("voices", () => typeof(OutfitScreen).GetMethod("OnGUI", hidden).Invoke(screen, null));
+        SaveDrawing("voices", () =>
+        {
+            GUI.matrix *= Matrix4x4.Translate(new Vector3((1280 - Gui.Width) / 2, 0, 0)); // the window's too narrow for all of it
+            typeof(OutfitScreen).GetMethod("OnGUI", hidden).Invoke(screen, null);
+        });
     }
 
     [UnityTest, Timeout(100000)]

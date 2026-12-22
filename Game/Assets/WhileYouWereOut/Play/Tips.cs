@@ -43,15 +43,9 @@ namespace WhileYouWereOut.Play
 
         const float Gap = 0.3f;
 
-        public void Draw(float w)
+        public void Draw(float w, Rect? room = null)
         {
-            if (_line == null) return;
-            float wide = Mathf.Min(w - 80, 860), shown = Mathf.Clamp01(_lineLeft * 3);
-            Gui.Fill(new Rect((w - wide) / 2, 536, wide, 62), new Color(0.03f, 0.03f, 0.05f, 0.72f * shown));
-            var (name, ink) = (Gui.Accent, Gui.Ink);
-            (name.a, ink.a) = (shown, shown);
-            Gui.Text(new Rect((w - wide) / 2 + 18, 541, 300, 20), "On the phone", 13, name, bold: true);
-            Gui.Text(new Rect((w - wide) / 2 + 18, 560, wide - 36, 30), _line, 18, ink);
+            if (_line != null) FirstNight.DrawLine(w, _line, Mathf.Clamp01(_lineLeft * 3), room);
         }
 
         // What there is to say, and when

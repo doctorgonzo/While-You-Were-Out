@@ -85,15 +85,30 @@ namespace WhileYouWereOut.Play
 
         public bool IsTalking => _line != null || _toSay.Count > 0;
 
-        public void Draw(float w)
+        public void Draw(float w, Rect? room = null)
         {
-            if (_line == null) return;
-            float wide = Mathf.Min(w - 80, 860), shown = Mathf.Clamp01(_lineLeft * 3);
-            Gui.Fill(new Rect((w - wide) / 2, 536, wide, 62), new Color(0.03f, 0.03f, 0.05f, 0.72f * shown));
+            if (_line != null) DrawLine(w, _line, Mathf.Clamp01(_lineLeft * 3), room);
+        }
+
+        /// <summary>What he's saying, along the bottom. With room given it keeps to that, on as many lines as it takes.</summary>
+        internal static void DrawLine(float w, string line, float shown, Rect? room)
+        {
+            float wide = Mathf.Min(w - 80, 860);
+            var box = new Rect((w - wide) / 2, 536, wide, 62);
+            float words = 30;
+            if (room is { } r)
+            {
+                wide = Mathf.Min(r.width, 860);
+                words = Gui.TallnessOf(line, wide - 36, 18) + 2;
+                box = new Rect(r.center.x - wide / 2, r.yMax - words - 32, wide, words + 32);
+            }
+            Gui.Fill(box, new Color(0.03f, 0.03f, 0.05f, 0.72f * shown));
             var (name, ink) = (Gui.Accent, Gui.Ink);
             (name.a, ink.a) = (shown, shown);
-            Gui.Text(new Rect((w - wide) / 2 + 18, 541, 300, 20), "On the phone", 13, name, bold: true);
-            Gui.Text(new Rect((w - wide) / 2 + 18, 560, wide - 36, 30), _line, 18, ink);
+            Gui.Text(new Rect(box.x + 18, box.y + 5, 300, 20), "On the phone", 13, name, bold: true);
+            var at = new Rect(box.x + 18, box.y + 24, wide - 36, words);
+            if (room == null) Gui.Text(at, line, 18, ink);
+            else Gui.Plain(at, line, 18, ink, wrap: true);
         }
 
         // Robbing somebody
@@ -147,36 +162,44 @@ namespace WhileYouWereOut.Play
             Say("So I left you a note on the fridge.");
         }
 
-        static (string what, string why, bool done)[] Wanted(HouseLayout h) => new[]
+        static (string what, string tab, string why, bool done)[] Wanted(HouseLayout h) => new[]
         {
-            ("A TV", "No TV, no tapes. Valuables", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
-            ("A camera", "Aimed at the good stuff. Security", h.Cameras.Any(c => c.Smashable)),
-            ("Something worth stealing", "They'll head straight for it. Valuables", h.Loot.Any(l => !Catalog.IsPhone(l.Id) && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
-            ("A pit", "Between the door and the loot. Traps", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Fills) > 0),
-            ("An alarm panel", "Calls the police. Security", h.HasAlarmPanel),
+            ("A TV", "Valuables", "No TV, no tapes", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
+            ("A camera", "Security", "Aimed at the good stuff", h.Cameras.Any(c => c.Smashable)),
+            ("Something worth stealing", "Valuables", "They'll head straight for it", h.Loot.Any(l => !Catalog.IsPhone(l.Id) && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
+            ("A pit", "Traps", "Between the door and the loot", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Fills) > 0),
+            ("An alarm panel", "Security", "Calls the police", h.HasAlarmPanel),
         };
 
-        /// <summary>The note on the fridge, with what's done crossed off.</summary>
-        public void DrawNote(HouseLayout house)
+        /// <summary>The note on the fridge, with which tab to look in and what's done crossed off. Why comes up when it's pointed at.</summary>
+        public void DrawNote(HouseLayout house, Rect paper)
         {
             if (At != Stage.Build) return;
             var wanted = Wanted(house);
             int done = wanted.Count(i => i.done);
             if (_ticked >= 0 && done > _ticked) Sounds.PlayFlat("pen_write");
             _ticked = done;
-            var paper = new Rect(182, 14, 372, 44 + done * 21 + (wanted.Length - done) * 37);
-            float y = paper.y + 32;
+            float row = Mathf.Min(24, (paper.height - 32) / wanted.Length), y = paper.y + 26;
+            paper.height = 32 + row * wanted.Length;
+            int size = row < 18 ? 13 : 15;
             Gui.Fill(new Rect(paper.x + 3, paper.y + 4, paper.width, paper.height), new Color(0, 0, 0, 0.3f));
             Gui.Fill(paper, new Color(0.97f, 0.9f, 0.55f));
-            Gui.Print(new Rect(paper.x + 14, paper.y + 7, 340, 22), done == wanted.Length ? "Now press Prove it: rob your own house and get out" : "Five things, before you go anywhere:", 15, TextAnchor.MiddleLeft);
+            Gui.Print(new Rect(paper.x + 12, paper.y + 4, paper.width - 24, 22), done == wanted.Length ? "Now press Prove it" : "Five things, before you go:", 15, TextAnchor.MiddleLeft);
             for (int i = 0; i < wanted.Length; i++)
             {
-                var (what, why, isDone) = wanted[i];
-                Gui.Print(new Rect(paper.x + 14, y, 340, 20), (isDone ? "x  " : "-  ") + what, 16, TextAnchor.MiddleLeft);
-                if (isDone) Gui.Fill(new Rect(paper.x + 12, y + 10, 24 + what.Length * 8.2f, 2), new Color(0.12f, 0.12f, 0.16f, 0.8f));
-                else Gui.Print(new Rect(paper.x + 34, y + 17, 336, 18), why, 12, TextAnchor.MiddleLeft);
-                y += isDone ? 21 : 37;
+                var (what, tab, why, isDone) = wanted[i];
+                var line = new Rect(paper.x + 12, y, paper.width - 24, row);
+                string said = (isDone ? "x  " : "-  ") + what;
+                Gui.Print(line, said, size, TextAnchor.MiddleLeft);
+                if (isDone) Gui.Fill(new Rect(line.x - 2, line.center.y, Gui.Measure(said, size).x + 6, 2), new Color(0.12f, 0.12f, 0.16f, 0.8f));
+                else
+                {
+                    Gui.Print(line, tab, size - 2, TextAnchor.MiddleRight);
+                    if (line.Contains(Gui.Pointer)) Gui.TipFor(line, why);
+                }
+                y += row;
             }
+            Gui.Tip();
         }
 
         /// <summary>The house has been proved. It's only time to go out if there'll be something to see afterwards.</summary>

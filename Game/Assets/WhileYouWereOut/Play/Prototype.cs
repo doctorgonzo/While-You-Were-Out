@@ -1746,6 +1746,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            if (Builder) Builder.HasNote = _first?.At == FirstNight.Stage.Build;
             if (_first != null && !_waitingEyes)
             {
                 if (!_paused) _first.Talk(Time.unscaledDeltaTime);
@@ -2291,12 +2292,13 @@ namespace WhileYouWereOut.Play
             else if (Walker) DrawStreet(w);
             else if (_atHome && !Lookout) DrawHome(w);
             else if (!Tapes && !Builder && !Lookout) DrawPlaying(w);
+            Rect? talk = Builder && !Builder.HasScreen ? Builder.TalkSpot : (Rect?)null; // out of the way of what's there to click
             if (_first != null && !_waitingEyes && !_paused)
             {
-                if (Builder) _first.DrawNote(Builder.House);
-                _first.Draw(w);
+                if (Builder && !Builder.HasScreen) _first.DrawNote(Builder.House, Builder.NoteSpot);
+                _first.Draw(w, talk);
             }
-            else if (_tips != null && !_waitingEyes && !_paused) _tips.Draw(w);
+            else if (_tips != null && !_waitingEyes && !_paused) _tips.Draw(w, talk);
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
             if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
             if (Walker || Player) DrawLeash(w);
