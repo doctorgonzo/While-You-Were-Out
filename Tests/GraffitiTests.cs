@@ -150,7 +150,7 @@ public sealed class GraffitiTests
     static Officer Cop(float x, float z, float yaw) => new() { Id = 7, Kind = PatrolKind.OnFoot, X = x, Z = z, Yaw = yaw, Heading = yaw };
 
     [Test]
-    public void ACopWhoSeesItRunsThemDownUnlessTheyRunToo()
+    public void ACopWhoSeesItRunsThemDownUnlessTheyGetOutOfSight()
     {
         var chases = new StreetChases();
         var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -180,13 +180,28 @@ public sealed class GraffitiTests
         painting = true;
         Run(0.6f);
         painting = false;
-        for (int i = 0; i < 400 && chases.Now.Any(c => !c.GoingBack); i++)
+        for (int i = 0; i < 400 && chases.Now.Any(c => !c.GoingBack && !c.Caught); i++)
         {
             them.Y += 0.6f; // a sprint
             Run(0.1f);
         }
-        Assert.That(caught, Is.EqualTo(1), "nobody catches somebody who keeps running");
-        Assert.That(chases.Now.All(c => c.GoingBack));
+        Assert.That(caught, Is.EqualTo(2), "running in a straight line isn't enough");
+
+        // Around the corners of a house, and out of sight.
+        chases = new StreetChases();
+        them = new Vector2(0, 15);
+        painting = true;
+        Run(0.6f);
+        painting = false;
+        bool House(Vector2 p) => p.X is > -20 and < -2 && p.Y is > 16 and < 34;
+        foreach (var corner in new[] { new Vector2(-1, 35), new Vector2(-21, 35), new Vector2(-21, 15), new Vector2(-1, 15), new Vector2(-1, 35), new Vector2(-21, 35), new Vector2(-21, 15) })
+            while (Vector2.Distance(them, corner) > 0.01f)
+            {
+                var way = corner - them;
+                them += way / way.Length() * MathF.Min(0.6f, way.Length());
+                Run(0.1f, House);
+            }
+        Assert.That(caught, Is.EqualTo(2), "corners are how you get away");
     }
 
     // On the server

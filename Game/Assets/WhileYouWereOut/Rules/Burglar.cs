@@ -140,7 +140,7 @@ namespace WhileYouWereOut.Rules
                 if (GoTo(Job.House.Start, Away))
                 {
                     if (Job.Held >= 0) Do("load");
-                    Wait(0.4f);
+                    Wait(Math.Max(0.4f, Job.VanTakes));
                     Do("drive");
                 }
                 else Wait(2);

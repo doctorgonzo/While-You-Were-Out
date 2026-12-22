@@ -16,6 +16,9 @@ What's new in each version, newest first. The plan for what comes next is in
   - You talk by picking from 16 lines, and you can ask whoever answers to crew up.
   - The man, the bank, and day work are in the book too. A payphone takes a quarter once somebody picks up, and it's real money.
   - **911.** Call it from your own home during a break-in and the police come faster than they do for the alarm. Call it for nothing and it's a $600 fine, and they won't take your calls for 30 minutes.
+- **The police aren't a joke any more.** They get to a house in 60 to 80 seconds, wherever it is, and you only hear the sirens for the last 10. Photos of a place buy you 20 seconds at most.
+  - They're faster than you in a straight line, on the street too. Corners and doors slow them down, so use them.
+  - With the police there, the van takes 2 seconds to start, and they can drag you out of it.
 - A shop's name and hours don't sit on top of the "Open" prompt any more.
 
 ## 0.8.10: Graffiti

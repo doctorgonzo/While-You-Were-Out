@@ -777,6 +777,7 @@ namespace WhileYouWereOut.Rules
             if (IsDown) flags |= RobberFlags.Down | RobberFlags.Crouched;
             if (MaskLeft > 0) flags |= RobberFlags.Masked;
             States[Me.Id] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags & ~Toolbelt.WornMask | Toolbelt.Worn(Tools) };
+            Me.ByVanAt = !NearVan ? -1 : Me.ByVanAt < 0 ? Me.Time : Me.ByVanAt;
             if (Visiting)
             {
                 Breathe(dt);
@@ -1299,9 +1300,19 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        const float HurriedStart = 2, UsualStart = 0.6f, JustPulledUp = 2.5f;
+
+        /// <summary>
+        /// Seconds to get the van going. With the police here it's long enough to be dragged out of it, and they don't stop for it.
+        /// (docs/plan-cops.md)
+        /// </summary>
+        public float VanTakes => PoliceHere && !PoliceGaveUp ? HurriedStart : UsualStart;
+
         public bool TryDriveOff()
         {
             if (Over || !NearVan) return false;
+            // A game can hear that they've pulled up a moment late, so whoever was leaving right then still gets to.
+            if (PoliceHere && !PoliceGaveUp && Time > _copsAt + JustPulledUp && (Me.ByVanAt < 0 || Me.Time - Me.ByVanAt < HurriedStart * 0.9f)) return false;
             Outcome = Outcome.Escaped;
             Did?.Invoke("drive");
             return true;

@@ -129,8 +129,8 @@ Built, with numbers that are guesses:
 
 - Photos are kept, so you can plan from them later, even in the middle of the job. They show the house as it was, and
   the owner may have moved things since.
-- Each door, window, security camera, alarm panel, breaker box and motion sensor on film is worth 6 seconds, up to a minute. One job uses it all up.
-- The police take between a minute and a half and three minutes, depending on the part of the street.
+- Each door, window, security camera, alarm panel, breaker box and motion sensor on film is worth 2 seconds, up to 20. One job uses it all up.
+- The police take 60 to 80 seconds to get to a house, wherever it is. The rest of what they do is in [plan-cops.md](plan-cops.md).
 - Drones cost $7,500, once, and are yours for good. They're loud, the battery lasts a minute, and they can't go inside.
   They're the way to see into upper floors.
 - Curtains block the view. Windows are a trade: light and looks against being watched.

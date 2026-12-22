@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Casing
     {
-        public const int SecondsEach = 6, MostSeconds = 60;
+        public const int SecondsEach = 2, MostSeconds = 20;
 
         /// <summary>The camera's zoom, from top to bottom, and its shape.</summary>
         public const float ZoomedView = 30, Aspect = 16 / 9f;

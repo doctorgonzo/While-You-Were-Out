@@ -22,7 +22,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>What they're thinking.</summary>
         public enum CopMind { Waiting, Cover, Circle, Search, Look, Check, Chase, Lost, Leave, Gone }
 
-        const float GetsOut = 1.1f, CopWalks = 2.1f, CopHurries = 3.9f, CopRuns = 5.8f, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
+        const float GetsOut = 1.1f, CopWalks = 2.1f, CopHurries = 3.9f, CopRuns = Stride.FlatOut, CuffReach = 0.85f, CopLooksFor = 2.2f, LostFor = 5;
         const float OpensFor = 0.5f, ForcesFor = 2.5f, CoversFor = 20, GivesUpAfter = 35, CopSure = 0.35f;
 
         /// <summary>Further than this from a cop and you're out of their sight.</summary>
@@ -56,6 +56,8 @@ namespace WhileYouWereOut.Rules
         Vector3 _lastKnown;
         readonly float[] _copMindAt = new float[Responders], _copSure = new float[Responders], _copBusyUntil = new float[Responders], _copLooksAt = new float[Responders];
         readonly float[] _copDetour = new float[Responders];
+        readonly Stride[] _copStride = new Stride[Responders];
+        readonly Vector2[] _copWay = new Vector2[Responders];
         readonly int[] _copDoor = { -1, -1 }, _copRoom = { -1, -1 }, _copLap = new int[Responders];
         readonly bool[] _copSees = new bool[Responders], _copHears = new bool[Responders];
         DogLegs[] _copLegs;
@@ -247,11 +249,13 @@ namespace WhileYouWereOut.Rules
             ref var them = ref Cops[cop];
             var me = States[Me.Id].Position;
             var legs = _copLegs[cop];
+            _copStride[cop].Went(_copWay[cop], dt);
             void Show(ref EntityState it, CopMode mode) => it.State = (int)mode;
 
             // A door in the way gets opened, or forced if it's locked, before anybody goes on.
             if (Time < _copBusyUntil[cop])
             {
+                _copWay[cop] = Vector2.Zero;
                 Show(ref them, _copDoor[cop] >= 0 && IsLocked(_copDoor[cop]) ? CopMode.Forcing : CopMode.Standing);
                 return;
             }
@@ -266,7 +270,9 @@ namespace WhileYouWereOut.Rules
             bool Go(ref EntityState it, Vector3 goal, float speed)
             {
                 var was = it.Position;
+                if (speed >= CopRuns) speed = _copStride[cop].Toward(_copWay[cop]);
                 bool there = legs.Go(ref it, goal, speed, dt);
+                _copWay[cop] = new Vector2(it.Position.X - was.X, it.Position.Z - was.Z);
                 if (!Solid.StopsWalking(was, it.Position, -1)) return there;
                 // Walked into a shut door. They stop at it and open it.
                 var mid = (was + it.Position) / 2;

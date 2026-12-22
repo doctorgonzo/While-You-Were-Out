@@ -11,8 +11,8 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class StreetChases
     {
-        // A burglar sprints at 6, so nobody gets caught who keeps running and doesn't run into anything.
-        const float Runs = 5.5f, WalksBack = 2.4f, Catches = 1.2f, SeesFor = 0.3f, GivesUpAfter = 45, LosesAt = 30, LosesSightFor = 6, StandsOver = 3, CatchUp = 0.35f;
+        // They're faster than a burglar in a straight line, and slow around corners. (docs/plan-cops.md)
+        const float WalksBack = 2.4f, Catches = 1.2f, SeesFor = 0.3f, GivesUpAfter = 45, LosesAt = 30, LosesSightFor = 6, StandsOver = 3, CatchUp = 0.35f;
         const float ByDay = 24, InBeam = 12, InDark = 5;
 
         public sealed class Chase
@@ -24,6 +24,8 @@ namespace WhileYouWereOut.Rules
             public float Yaw, Heading, Speed;
             public bool Caught, GoingBack;
             internal float For, Unseen, Standing;
+            internal Stride Stride;
+            internal Vector2 Way;
         }
 
         readonly List<Chase> _chases = new List<Chase>();
@@ -106,7 +108,10 @@ namespace WhileYouWereOut.Rules
                     caught(chase.After);
                     continue;
                 }
-                Step(chase, them, Runs, dt, isSolid);
+                var was = chase.At;
+                Step(chase, them, chase.Stride.Toward(chase.Way), dt, isSolid);
+                chase.Way = chase.At - was;
+                chase.Stride.Went(chase.Way, dt);
             }
         }
 

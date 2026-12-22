@@ -546,7 +546,7 @@ namespace WhileYouWereOut.Play
                 {
                     Prompt = _breakIn.KnownValue > 0 ? $"Drive off with ${_breakIn.KnownValue:n0}" : "Drive off with nothing";
                     if (_breakIn.LockedSafes.Any(i => _breakIn.House.Loot[i].IsSafe)) Prompt += " and whatever's in the safe";
-                    hold = 0.6f;
+                    hold = _breakIn.VanTakes;
                     use = () => _breakIn.TryDriveOff();
                 }
                 if (_breakIn.CanEmptyPockets)

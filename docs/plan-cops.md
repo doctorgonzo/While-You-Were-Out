@@ -1,0 +1,159 @@
+# Cops
+
+**Status:** designed with the user, 2026-12-22. Step 1, the quick fixes, is built and tested, and nobody has played it yet. Nothing else is built. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
+
+**The goal (decided):** you should be terrified of the cops. You should clench up when you see one on the street, even if you aren't doing anything wrong. They should turn up to a break-in much faster, and notice what's going on around them.
+
+## Why they aren't scary now
+
+Read out of the code on 2026-12-22, not measured in play.
+
+1. **You can drive off in the middle of a chase.** Walking off the lot is blocked while they're chasing you, but driving off isn't (`BreakIn.TryDriveOff`). Touch the van with a cop an arm's length behind you, and you got away clean.
+2. **They can't catch you.** You sprint at 6 m/s. They run at 5.8 at a break-in, and 5.5 on the street. Unless you're carrying something big (2.3), you can just keep running.
+3. **They take ages.** 105 to 150 seconds on average for a house, 85 for a shop, and 55 for a bank. Casing adds up to 60 more.
+4. **They tell you they're coming.** The siren starts 30 seconds out, every time. That isn't a threat, it's a timer to leave by.
+5. **They're blind to clues.** They go from the middle of one room to the middle of the next and sweep a flashlight. Open doors, broken windows, missing things, and your van parked in front of their car mean nothing to them. A flashlight finds you at 10 m, even in broad daylight.
+6. **They ignore you in the yard.** Until they've spotted you, anybody outside the house with empty hands is just somebody walking by, ski mask and all.
+7. **They forget.** 35 seconds without seeing you, and they go back to the car. Nobody remembers you a minute later.
+8. **On the street they're scenery.** They only react to graffiti, or to a break-in they can see. Nothing you wear, carry, or drive matters.
+9. **There aren't many.** At most one patrol sets out every five minutes, for the whole town, and only 60% of the time.
+10. **Getting caught is cheap.** $150, which is one day's pay, and your tools.
+
+One thing is wrong the other way: a patrol that sees you at a break-in, and has no dog, ends the job in 0.3 seconds. There's no shout and no chase, so there's no time to be scared. It's just over.
+
+## The idea
+
+Being scared comes from three things: **they notice you, you can't be sure what they'll do, and getting caught hurts.** Speed alone would only make them annoying.
+
+The rule that keeps it fair: **a cop always has a reason, and you can always see them getting interested.** Nobody gets busted out of nowhere.
+
+## 1. On the street
+
+**Decided:**
+
+- **They never touch an innocent person.** They watch you and follow you, and that's all, until they see a crime. No stops, and no searches.
+- **What's a crime on the street:** carrying big loot, or having a burglar tool in your hand. Graffiti and breaking in already are. A ski mask isn't, and neither is standing in somebody's yard.
+- **There are more of them where the crime is.** Quiet streets have few. Streets that keep getting robbed fill up, so players make their own problem.
+- **They're calm and cold.** They hardly raise their voices until they run. The politeness is what's scary.
+- **Day and night are different.** By day they see further, but being out is normal. At night they see less, but anybody out walking looks suspicious. Every part of town gets the same cops.
+- **With a bad record, a car sometimes parks across from your house** and watches. They never come in, and never take anything.
+
+**Suggested:** a cop's interest in you goes up and down, and you read it off their body, not off a meter.
+
+| Level | What you see |
+|---|---|
+| Passing | They walk on |
+| Watching | The head turns and stays on you. A car slows down |
+| Following | They leave their round. A flashlight on your back, or a car creeping along behind you. Maybe "Evening. Live around here?" as they go by |
+| Chasing | They saw a crime |
+
+- **Raises it:** a ski mask, being in a yard that isn't yours, hanging around or filming a house, crouching, running near them, being out late, being by a house that was just robbed, and a record.
+- **Lowers it:** walking, distance, and getting out of sight.
+- Being followed is the punishment. You can't pull a crowbar or start a job with one behind you, and shaking them off by running only makes it worse.
+- After following somebody for a while and seeing nothing, they lose interest, and leave them alone for some time.
+
+## 2. Who calls them, and how they come
+
+**Decided:**
+
+- **How they arrive depends on the call.** An alarm brings sirens. A 911 call, a cut wire, or a patrol comes in quiet. It can be learned.
+- **Neighbors call too,** on any house, alarm or not. They can hear you, and they can see you: smashing things, or going out the front door in a mask or with a TV.
+- **Neighbors don't see far.** Every house being a bit harder is fine. Mile-long cones of vision aren't.
+- **60 to 80 seconds to a house,** once they've been called. Casing still buys time, about 20 seconds of it at most.
+- **More cops for more burglars:** two for one burglar, and up to four for a full crew. They split up, so everybody has somebody to worry about.
+
+**Suggested:**
+
+- 45 seconds for a shop, and 30 for a bank. Sirens are heard for about the last 10 seconds, not 30.
+- **The nearest real patrol goes.** With a car around the corner, it's there in 20 seconds. That makes the cop you saw on the way in matter.
+- A neighbor's call is quiet, and slower than an alarm. You might see a light come on or a curtain move next door, and that's all the warning there is.
+- Only the houses next door and straight across can see you, to about 15 m by day and less at night, and never through a fence or a wall. It takes them a few seconds to be sure.
+- NPC houses can have somebody really home now, and awake or asleep (`Rules/Resident.cs`). Neighbors should go by that: an empty house next door sees nothing, and somebody asleep has to be woken up first. Residents already call 911, or run next door to have it called, and those calls come in quiet like any other.
+- What a neighbor sees depends on the dark, the rain, and how long you're out there. Noise depends on how loud it was, how often, and the hour.
+
+Things tied to the old times that have to be set again with them: the owner getting out and calling (50%), 15% for each extra burglar (a full crew would get about 40 to 55 seconds, and four cops), late police from snacks, and the server's own police speed setting.
+
+## 3. At the house
+
+**Decided:**
+
+- **They're cautious around traps.** They spot them and set them off safely, which slows them down. The game isn't about leading cops into traps, so one never catches a cop.
+- **The traps they set off rearm themselves as soon as they leave.** What a burglar tripped, cut, or broke stays that way until the owner fixes it, as now.
+- **You can shove a cop** and knock them down for a couple of seconds. It's a serious crime: a bigger fine, a worse record, and more cops on the way.
+- **One of a crew can draw them off,** so the rest get out with the loot. Making noise to distract them, and blocking doors to hold them up, aren't things to build for.
+
+**Suggested:**
+
+- **They read the scene.** An open door, a broken window, a light that's on, or a gap where the TV was tells them which way you went. A tidy burglar is harder to find.
+- **They find the van.** One of them looks it over first, and stays near it.
+- **They check where you'd hide:** behind doors, dark corners, and behind furniture, not just the middle of the room.
+- **They work together.** One flushes you out, and the other waits at the way out.
+- **They hear the house:** floorboards upstairs, and a dog barking at you.
+- **They see further in the light,** and anybody in the yard of a house they were called to is a suspect.
+- **They talk,** quietly. "Back door's open." "He's upstairs." It tells you what they know, which is scarier than silence and fairer too.
+- The owner's log says which traps the police set off.
+- A cop only leaves whoever they're after for somebody closer, louder, or carrying more, so drawing them off takes some nerve.
+
+## 4. The chase
+
+**Decided:**
+
+- **On foot they're faster than you, and bad at corners.** They win any straight line. You get away by cutting corners, going through windows, shutting doors, and hiding in the dark. Dropping what you're carrying is a real choice.
+- **The van isn't a safe spot.** Starting it takes a couple of seconds, and they can drag you out. If you make it, a police car chases you through the streets until you lose it.
+- **You're caught in the van by being boxed in and dragged out.** You can still bail out and run for it, but everything in the van is lost.
+- **Lose them and it's over.** Nobody watches for the van afterwards.
+
+**Suggested:**
+
+- A patrol that sees a break-in shouts, radios it in, and comes after you. That replaces the instant bust.
+- About 6.6 m/s for them, next to your 6, with wide turns and a moment lost at every window and door.
+- Losing them means breaking their line of sight and staying out of it while they search the area.
+- The van does 10 m/s, and so should they, or a little more. You lose them at the bends, which the town has plenty of.
+- No guns (decided earlier).
+
+## 5. Afterwards
+
+**Decided:**
+
+- **The fine scales** with what you stole and how often you've been caught.
+- **You get a record.** Cops get suspicious of you faster, and from further off. It fades while you stay clean, and a bust sends it right back up.
+- $150, plus a quarter of what the haul was worth, then half as much again for each bust on your record. New players' first bust stays at $150.
+- The record fades over about three days that you play. Days away don't count, or going offline would be the way to lie low.
+
+**Suggested:** you still lose your tools. Shoving a cop adds $150, and counts as an extra bust on your record.
+
+## Watch out for
+
+- **People who only want to go shopping.** Interest needs a reason, and has to wear off.
+- **Pushing crime onto somebody else's street.** If robbing a street fills it with cops, a player could do it to protect a neighbor's house or ruin a rival's plans. Probably fine, and maybe good.
+- **Cops clearing traps for free** (settled): the traps rearm when they leave, and calling 911 with no crime going on gets you the fine. While they're still in there, so are they.
+- **New players.** The first night should show a cop, and not ruin them.
+- **Other players using cops as a weapon.** Fun up to a point. 911 already has a fine for misuse.
+- **Neighbors make every house harder,** the easy ones included. New players start on those, so the first calls should be hard to set off.
+- **Fair on a bad connection.** The server decides who's caught, so the reach and the warning have to allow for lag.
+
+## How it'd be built
+
+Patrols are worked out from the clock, so everybody sees the same ones without being told. A cop who reacts to somebody has to be run by the server. Graffiti chases already do that (`StreetChases`): the officer steps out of their round, the server moves them, and the round waits. Watching, following, and responding patrols can all grow out of it.
+
+A suggested order, each one playable by itself:
+
+1. **Quick fixes:** no driving off mid-chase until there's a car chase (a couple of seconds to start it, and they can drag you out), cops who can catch you, and the new times. Small, and it changes the feel right away. How it's written:
+   - **The van** takes 2 seconds to start while the police are at the house, and 0.6 otherwise, as before. The server holds you to it (`BreakIn.VanTakes`).
+   - **Cops run at 6.6 m/s,** at a house and on the street. They need about 0.7 seconds to get going, and a sharp corner or a door costs them that again, which is 3 to 6 meters (`Stride`, in `Police.cs`).
+   - **Times:** 60 to 80 seconds for a house, about 45 for a shop, and about 30 for a bank. Sirens for the last 10. Casing is worth 2 seconds for each thing on film, up to 20.
+   - **911 (decided):** 60% of the usual, up from 40%, so 36 to 48 seconds.
+2. **The foot chase and the bust:** a shout and a chase in place of the instant bust, one kind of chase for the street and the house, the scaled fine, and the record.
+3. **The search:** clues, the van, hiding places, daylight, setting off traps, shoving, and more than two cops (`BreakIn.Responders` is fixed at two today).
+4. **Watching and following** on the street, and the new crimes.
+5. **Who comes, and how:** neighbors, quiet arrivals, real patrols answering, and more cops where the crime is.
+6. **The car chase.** The biggest piece by far. Nothing drives after anybody today, and it has to work for everybody else on the street too.
+7. **Cutting the alarm wire** (decided: it's a gamble, and it gets their attention). Its suggested details are in [plan-phones.md](plan-phones.md).
+
+**What we already have:** police cars, unmarked cars, a wagon, dogs, cuffs, barricades, flashlights, radio chatter, sirens, chase music, and animations for "freeze," the radio, and the flashlight. There are tactical officer skins that nothing uses.
+
+**What we'd need:** cops' voices, calm ones, which matter most. A head that turns to follow you, dragging somebody out of a van, disarming a trap, tires and an engine for a chase, and a neighbor's light or curtain.
+
+## Open questions
+
+None right now. Anything new goes here for the user to decide.

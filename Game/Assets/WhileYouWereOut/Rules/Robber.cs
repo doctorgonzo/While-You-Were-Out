@@ -62,6 +62,9 @@ namespace WhileYouWereOut.Rules
         public bool InGas, InSmoke;
         public float MaskLeft;
 
+        /// <summary>When they got to the van, by their own clock, or -1 if they aren't at it.</summary>
+        public float ByVanAt = -1;
+
         // From a fake safe. (Issue 38)
         public bool Glittered;
         public float MousetrapUntil = -1;

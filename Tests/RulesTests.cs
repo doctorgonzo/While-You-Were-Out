@@ -778,6 +778,76 @@ public sealed class RulesTests
         Assert.That(job.WalkedOff);
     }
 
+    // The rework of the police (docs/plan-cops.md)
+
+    [Test]
+    public void TheVanTakesAMomentToStartWithThePoliceThere()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        void Stand(Vector3 at, float seconds) { for (float t = 0; t < seconds; t += 0.05f) job.MoveRobber(at, 0, 0, 0, 0.05f); }
+        var away = job.House.Van + new Vector3(-12, 0, 0);
+        float usual = job.VanTakes;
+        job.HearAlarm(0, 3);
+        Stand(away, 8);
+        Assert.That(job.PoliceHere);
+        Assert.That(job.VanTakes, Is.GreaterThan(usual));
+        Stand(job.House.Van + new Vector3(-1, 0, 0), 1);
+        Assert.That(job.TryDriveOff(), Is.False, "still starting it");
+        Stand(away, 0.1f);
+        Stand(job.House.Van + new Vector3(-1, 0, 0), 1);
+        Assert.That(job.TryDriveOff(), Is.False, "walking off starts it over");
+        Stand(job.House.Van + new Vector3(-1, 0, 0), 1);
+        Assert.That(job.TryDriveOff());
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Escaped));
+    }
+
+    [Test]
+    public void ACopRightBehindYouDragsYouOutOfTheVan()
+    {
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 2, PoliceTake = 300 };
+        job.HearAlarm(0, 3);
+        var at = new Vector3(7, 0, 7);
+        for (float t = 0; t < 60 && !job.Chasing; t += 0.05f) job.MoveRobber(at, 0, 0, 0, 0.05f);
+        Assert.That(job.Chasing);
+        // At the van, with the cop two steps behind.
+        at = job.House.Van + new Vector3(0, 0, 1.3f);
+        job.Cops[0].Position = at + new Vector3(0, 0, 2);
+        for (float t = 0; t < 4 && !job.Over; t += 0.05f)
+        {
+            job.MoveRobber(at, 0, 0, 0, 0.05f);
+            job.TryDriveOff();
+        }
+        Assert.That((job.Outcome, job.CauseOfDeath), Is.EqualTo((Outcome.Busted, BreakIn.Cuffed)));
+    }
+
+    [Test]
+    public void AHouseGetsThePoliceInAboutAMinute()
+    {
+        for (int lot = 0; lot < 200; lot++)
+            foreach (double chance in new[] { 0, 0.5, 1 })
+            {
+                if (Business.On(lot) == null) Assert.That(Police.Response(lot, chance), Is.InRange(59.99f, 80.01f), $"lot {lot}");
+                Assert.That(Police.Response(lot, chance, true), Is.LessThan(60));
+            }
+    }
+
+    [Test]
+    public void ARunningCopBeatsYouInAStraightLineAndLosesAtACorner()
+    {
+        const float sprint = 6;
+        static float Ran(float seconds, Func<float, Vector2> way)
+        {
+            var stride = new Stride();
+            for (float t = 0; t < 5; t += 0.05f) stride.Went(way(0), 0.05f); // already up to speed
+            float far = 0;
+            for (float t = 0; t < seconds; t += 0.05f) { far += stride.Toward(way(t)) * 0.05f; stride.Went(way(t), 0.05f); }
+            return far;
+        }
+        Assert.That(Ran(5, _ => Vector2.UnitX), Is.GreaterThan(5 * sprint + 2));
+        Assert.That(Ran(3, _ => Vector2.UnitX) - Ran(3, t => t < 1 ? Vector2.UnitX : Vector2.UnitY), Is.InRange(3f, 6f), "meters lost at one corner");
+        Assert.That(Ran(3, t => t < 1 ? Vector2.UnitX : Vector2.UnitY), Is.LessThan(3 * sprint));
+    }
+
     // Issue 34, step 3.4: an empty house runs by itself
 
     [Test]

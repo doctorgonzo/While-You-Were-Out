@@ -67,7 +67,7 @@ namespace WhileYouWereOut.Rules
                 way.Reverse();
                 if (there) Follow(way, Run);
             }
-            Wait(0.3f);
+            Wait(Math.Max(0.3f, Job.VanTakes));
             if (!Job.Over && !Job.TryDriveOff()) Job.End(Outcome.Busted, "Busted"); // shut in until they came for him
             _deck.Watch();
             _deck.Finish();
