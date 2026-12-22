@@ -6,8 +6,8 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// The compass across the top, which is always there, and finding the rest of your crew: everybody's on the compass, a name over each of them, the houses they've
-    /// pointed out, and a map of the street on a key. (docs/plan-crews.md, stage 5)
+    /// The compass across the top, which is always there, with your own places on it, and finding the rest of your crew: everybody's on the
+    /// compass, a name over each of them, the houses they've pointed out, and a map of the street on a key. (docs/plan-crews.md, stage 5)
     /// </summary>
     public sealed class CrewFinder
     {
@@ -127,21 +127,34 @@ namespace WhileYouWereOut.Play
             // One full turn goes all the way across the picture, from north to north, and half of that shows.
             if (Gui.Picture("compass_strip") is { } dial)
                 GUI.DrawTextureWithTexCoords(strip, dial, new Rect(Mathf.Repeat((facing - street.Turn - Sees) / 360, 1), 0, Sees * 2 / 360, 1));
-            if (!others) return; // nobody to find
             var from = eyes.transform.position;
             var said = new List<float>(); // where there's a distance already, so they never run into each other
-            foreach (var ping in others.Pings)
-                if (ping.lot < street.Lots.Count) Mark(Over(street, street.Lots[ping.lot]), null);
-            foreach (var mate in others.Mates)
-                if (!others.IsWithYou(mate) && others.WhereIs(mate) is { } at) Mark(at, mate.name, others.SaidBy(mate));
+            // The nearest place is in front, and the crew's in front of all of them. Only what's ahead of you is on there, so the ends are for the crew.
+            var places = Places(street).Select(p => (p.icon, at: Bearing(p.at, out float off, out float away), off, away))
+                .Where(p => p.away > Arrived && Mathf.Abs(p.off) < Sees - 4).OrderByDescending(p => p.away).ToList();
+            foreach (var place in places) Gui.Draw(new Vector2(place.at, strip.center.y), PlaceSide, place.icon, Color.white);
+            if (others)
+            {
+                foreach (var ping in others.Pings)
+                    if (ping.lot < street.Lots.Count) Mark(Over(street, street.Lots[ping.lot]), null);
+                foreach (var mate in others.Mates)
+                    if (!others.IsWithYou(mate) && others.WhereIs(mate) is { } at) Mark(at, mate.name, others.SaidBy(mate));
+            }
+            for (int i = places.Count - 1; i >= 0; i--) SayHowFar(places[i].at, places[i].away);
 
-            void Mark(Vector3 at, string name, string says = null)
+            float Bearing(Vector3 at, out float off, out float away)
             {
                 var to = at - from;
                 to.y = 0;
-                float off = Mathf.DeltaAngle(facing, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                away = to.magnitude;
+                off = Mathf.DeltaAngle(facing, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                return strip.center.x + Mathf.Clamp(off / Sees, -1, 1) * (Across / 2 - 11);
+            }
+
+            void Mark(Vector3 at, string name, string says = null)
+            {
+                float x = Bearing(at, out float off, out float away);
                 bool behind = Mathf.Abs(off) > Sees;
-                float x = strip.center.x + Mathf.Clamp(off / Sees, -1, 1) * (Across / 2 - 11);
                 var middle = new Vector2(x, strip.center.y);
                 var ink = color;
                 if (behind) ink.a = 0.65f; // turn that way
@@ -153,13 +166,26 @@ namespace WhileYouWereOut.Play
                     Gui.Text(new Rect(x - 80, strip.yMax - 1, 160, 18), says, 13, color, TextAnchor.UpperCenter, true);
                     return;
                 }
+                SayHowFar(x, away);
+            }
+
+            void SayHowFar(float x, float away)
+            {
                 if (said.Any(there => Mathf.Abs(there - x) < 44)) return;
                 said.Add(x);
-                Gui.Text(new Rect(x - 40, strip.yMax - 1, 80, 16), Far(to.magnitude), 11, Gui.Dim, TextAnchor.UpperCenter);
+                Gui.Text(new Rect(x - 40, strip.yMax - 1, 80, 16), Far(away), 11, Gui.Dim, TextAnchor.UpperCenter);
             }
         }
 
-        const float PingSide = 26;
+        const float PingSide = 26, PlaceSide = 26, Arrived = 13; // meters from the middle of a place, where there's no more need to point
+
+        /// <summary>What's always on the compass: your house, any shops you own, and self storage. (0.8.11)</summary>
+        static IEnumerable<(string icon, Vector3 at)> Places(Neighborhood street)
+        {
+            if (street.Storage) yield return ("compass_storage", street.transform.TransformPoint(street.Storage.Outside));
+            foreach (var lot in street.Lots)
+                if (lot.IsMine || lot.IsMyShop) yield return (lot.IsMine ? "compass_home" : "compass_shop", Over(street, lot));
+        }
 
         /// <summary>A crewmate, with the first letter of their name where the face would be, which is what's at this spot.</summary>
         static void Pin(Vector2 face, float side, string name, Color color)

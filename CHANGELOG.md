@@ -3,6 +3,10 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## Next
+
+- Your house, any shops you own, and self storage are on the compass, each with its own icon and how far it is.
+
 ## 0.8.10: Graffiti
 
 - **Spray paint.** $15 a can at the hardware store, and one can does one piece. There are 25 to pick from. Hold it on a wall until it's done.

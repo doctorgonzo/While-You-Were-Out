@@ -381,6 +381,94 @@ public sealed class PlayTests
         Assert.AreNotEqual(0, _game.BreakIn.StateOf(EntityKind.Door, _door), "the door never opened");
     }
 
+    /// <summary>
+    /// Draws what goes on the screen over a picture. With no window Unity never calls OnGUI, so this starts and ends the drawing itself,
+    /// the way it does for OnGUI.
+    /// </summary>
+    static void DrawOver(RenderTexture picture, System.Action draw)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        void Call(string name, params object[] with) => typeof(GUIUtility).GetMethod(name, hidden).Invoke(null, with);
+        var (was, before) = (RenderTexture.active, Event.current);
+        var state = System.Activator.CreateInstance(typeof(GUIUtility).Assembly.GetType("UnityEngine.ObjectGUIState"));
+        RenderTexture.active = picture;
+        bool srgb = GL.sRGBWrite;
+        Call("BeginContainer", state);
+        GL.sRGBWrite = false; // as it is for OnGUI
+        try
+        {
+            Event.current = new Event { type = EventType.Repaint };
+            Gui.Begin();
+            // It goes by the size of the picture, in the monitor's own points.
+            float scale = picture.height / 720f / (float)typeof(GUIUtility).GetProperty("pixelsPerPoint", hidden | System.Reflection.BindingFlags.Public).GetValue(null);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            draw();
+        }
+        finally
+        {
+            Call("EndContainer");
+            GL.sRGBWrite = srgb;
+            Event.current = before;
+            ((System.IDisposable)state).Dispose();
+            RenderTexture.active = was;
+        }
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YourPlacesAreOnTheCompass()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: StandIns.For(4));
+        var street = _game.Street;
+        var home = _lot;
+        var shop = street.Lots.First(l => l.House.Business != null);
+        (shop.Neighbor ??= new OnlineHouse.Neighbor { House = shop.House }).IsMyShop = true;
+        Assert.IsTrue(street.Storage, "no storage on this street");
+        Vector3 Middle(Neighborhood.Lot lot) => street.transform.TransformPoint(lot.ToStreet(new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f)));
+
+        var eyes = new GameObject("Compass eyes").AddComponent<Camera>();
+        _made.Add(eyes.gameObject);
+        var from = Middle(home) + (street.transform.TransformPoint(home.Doorstep) - Middle(home)).normalized * 20;
+        from.y = street.transform.position.y + 1.7f;
+        var places = new (string name, Vector3 at, System.Func<Color32, bool> color)[]
+        {
+            ("home", Middle(home), c => c.r > c.g + 30 && c.b > c.g + 8),
+            ("shop", Middle(shop), c => c.g > c.r + 40 && c.g > c.b + 15),
+            ("storage", street.transform.TransformPoint(street.Storage.Outside), c => c.r > c.b + 60 && c.g > c.b + 40),
+        };
+        var finder = new CrewFinder();
+        foreach (var (name, at, color) in places)
+        {
+            var way = Vector3.ProjectOnPlane(at - from, Vector3.up);
+            foreach (bool away in new[] { false, true })
+            {
+                eyes.transform.SetPositionAndRotation(from, Quaternion.LookRotation(away ? -way : way));
+                yield return null;
+                var target = new RenderTexture(1920, 1080, 24);
+                eyes.targetTexture = target;
+                eyes.Render();
+                eyes.targetTexture = null;
+                DrawOver(target, () => finder.Draw(1280, street, null, eyes));
+                var picture = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                RenderTexture.active = null;
+                // The middle of the strip, which is 30 high and starts 8 down, when the screen's 720 high.
+                float one = target.height / 720f;
+                int found = 0;
+                for (int x = (int)(-14 * one); x < 14 * one; x++)
+                    for (int y = (int)(8 * one); y < 38 * one; y++)
+                        if (color(picture.GetPixel(target.width / 2 + x, target.height - 1 - y))) found++;
+                string folder = System.Environment.GetEnvironmentVariable("WYWO_SHOTS");
+                if (!string.IsNullOrEmpty(folder)) System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"compass-{name}{(away ? "-behind" : "")}.png"), picture.EncodeToPNG());
+                Object.Destroy(picture);
+                Object.Destroy(target);
+                Debug.Log($"compass {name}{(away ? " behind" : "")}: {found} of its color, {way.magnitude:0} m");
+                if (away) Assert.Less(found, 5, name + " is on there with your back to it");
+                else Assert.Greater(found, 20, name + " isn't on the compass");
+            }
+        }
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator WithoutTheVanOutsideTheDoorStaysShut()
     {
