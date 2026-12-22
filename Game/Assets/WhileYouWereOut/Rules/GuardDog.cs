@@ -297,7 +297,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>A phone's ringing in here. Said again every so often for as long as it is. A dog with nothing better to do barks at it.</summary>
         public void PhoneRings()
         {
-            if (!_dogOut || Over || !HasDog || !IsDogHere) return;
+            if (!_dogOut || Over || LineCut || !HasDog || !IsDogHere) return;
             Vector3? at = House.Loot.Any(l => Catalog.IsPhone(l.Id)) ? PhoneToUse(States[DogId].Position) : new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f); // a shop's is behind the counter
             if (at == null) return; // it's been ripped off the wall
             _bellTill = Time + 2;

@@ -175,7 +175,7 @@ namespace WhileYouWereOut.Rules
 
         // Making himself at home
 
-        bool HearsSirens => Job.Time >= Job.PoliceAt - Police.SirensFor;
+        bool HearsSirens => !Job.QuietPolice && Job.Time >= Job.PoliceAt - Police.SirensFor;
         bool HasHadEnough => Job.Over || Job.Time > 110 || HearsSirens || Job.Chasing;
 
         /// <summary>One thing after another, whichever's closest, with a couple of them carried off to the wrong room.</summary>

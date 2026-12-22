@@ -151,7 +151,7 @@ namespace WhileYouWereOut.Play
                 {
                     case "time": Job.HearTime(Number(1)); break;
                     case "is": Job.HearChange((EntityKind)Whole(1), Whole(2), StateText.Read(words, 3)); break;
-                    case "alarm": Job.HearAlarm(Number(1), Number(2) < 0 ? (float?)null : Number(2)); break;
+                    case "alarm": Job.HearAlarm(Number(1), Number(2) < 0 ? (float?)null : Number(2), words.Length > 3); break;
                     case "them": Job.HearOther(StateText.Read(words, 2), words[1] == "1"); break;
                     case "nobody": Job.HearOther(null, false); break;
                     case "hold": Job.HearGrab(words[1] == "1"); break;

@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Still to build: cutting the line, and dogs barking at the bell. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested. In the game there's now the book, dialing, ringing, answering, the lines, inviting, and 911 (`Play/PhoneBook.cs`, `Play/PhoneBells.cs`), and seeing yourself from behind with the phone to your ear (`Play/PhoneView.cs`), with a stand-in arm, handset, and cord until the art comes. Dogs bark at the bell, and a burglar can cut the line, with a stand-in box. Still to build: clerks walking over to answer. The art and sound are asked for in [art 26](briefs/art-26-2026-12-22.md) and [sound 23](briefs/sound-23-2026-12-22.md).
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -64,6 +64,12 @@
 - You can call 911 from your own home, for that house and nowhere else, and the police come faster than they do for the alarm. This changes an old rule: until now nobody could call the police themselves (`design.md` and `roadmap.md` both say so, and get fixed when this is built).
 - Calling it when nobody's robbing the place gets you a hefty fine, and you can't call it again for a while.
 - A burglar can cut the phone line from outside, and then nothing in that house can call out or ring. It doesn't touch the alarm.
+  - It takes a pair of wire cutters and 5 seconds on your knees at the box. A cop who sees you at it with cutters knows what you're doing.
+  - One time in three, the phone company reports it. The police take twice as long as usual, with no siren, and nobody's told they're coming until the last 10 seconds. If the alarm goes off, they come the usual way.
+  - A call that's going on drops at once. Somebody in there who tries 911 finds it dead, and then runs next door.
+  - It stays cut until the owner fixes it at the box, for $30. That's done from the street side, since stepping out of your door puts you there. The houses that aren't players' are fixed by the next job.
+  - Every house has a box, whether or not it has a phone. Shops and the bank don't have one.
+  - The game picks where the box goes from what can be seen outside: a side wall if there's room, then the back, then the front (`HouseLayout.PhoneBox`, `Rules/PhoneLine.cs`).
 
 **Later:** answering machines, as something you buy.
 

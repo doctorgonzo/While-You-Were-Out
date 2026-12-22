@@ -1893,6 +1893,11 @@ namespace WhileYouWereOut.Play
                     BuildGear(item, _house.Gears[info.Index]);
                     break;
 
+                case EntityKind.PhoneLine:
+                    root.transform.SetLocalPositionAndRotation(breakIn.States[id].Position.ToUnity(), Quaternion.Euler(0, breakIn.States[id].Yaw, 0));
+                    (item.Whole, item.Broken) = (PhoneBox(root.transform, false), PhoneBox(root.transform, true));
+                    break;
+
                 case EntityKind.Hanging:
                     BuildHanging(item, _house.Hangings[info.Index]);
                     break;
@@ -2119,6 +2124,31 @@ namespace WhileYouWereOut.Play
             ((BoxCollider)item.Colliders[0]).center = Vector3.down * Slab / 2;
             ((BoxCollider)item.Colliders[0]).size = new Vector3(1, Slab, 1);
             item.Body.gameObject.layer = Layers.Solid;
+        }
+
+        /// <summary>The phone company's box, with the cable coming out of the bottom of it. Cut, its cover hangs open and there are bare wires. (0.8.11)</summary>
+        static GameObject PhoneBox(Transform parent, bool cut)
+        {
+            var box = new GameObject(cut ? "Cut" : "Whole");
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = Vector3.back * 0.06f; // against the wall
+            if (AddProp(cut ? "phone_box_cut" : "phone_box", box.transform, Layers.Touchable)) return box;
+            var gray = new Color(0.55f, 0.56f, 0.54f);
+            var black = new Color(0.07f, 0.07f, 0.08f);
+            Look.Box("Box", box.transform, new Vector3(0, 0, 0.05f), new Vector3(0.2f, 0.3f, 0.1f), gray, Layers.Touchable);
+            Look.Box("Cable", box.transform, new Vector3(0, cut ? -0.19f : -0.4f, 0.03f), new Vector3(0.025f, cut ? 0.08f : 0.5f, 0.025f), black, collides: false);
+            if (!cut)
+            {
+                Look.Box("Lid", box.transform, new Vector3(0, 0.01f, 0.103f), new Vector3(0.17f, 0.24f, 0.01f), gray * 1.15f, collides: false);
+                return box;
+            }
+            Look.Box("Stub", box.transform, new Vector3(0, -0.5f, 0.03f), new Vector3(0.025f, 0.3f, 0.025f), black, collides: false);
+            Look.Box("Inside", box.transform, new Vector3(0, 0.01f, 0.101f), new Vector3(0.17f, 0.24f, 0.004f), black, collides: false);
+            Look.Box("Lid", box.transform, new Vector3(-0.15f, -0.03f, 0.14f), new Vector3(0.01f, 0.24f, 0.17f), gray * 1.15f, collides: false).transform.localRotation = Quaternion.Euler(0, 25, 12);
+            var wires = new[] { new Color(0.8f, 0.12f, 0.1f), new Color(0.1f, 0.55f, 0.2f), new Color(0.9f, 0.75f, 0.1f), new Color(0.15f, 0.3f, 0.8f) };
+            for (int i = 0; i < wires.Length; i++)
+                Look.Box("Wire", box.transform, new Vector3(i * 0.03f - 0.045f, -0.08f, 0.13f), new Vector3(0.008f, 0.09f, 0.008f), wires[i], collides: false).transform.localRotation = Quaternion.Euler(-40, 0, i * 16 - 24);
+            return box;
         }
 
         void BuildGear(Item item, Gear gear)
@@ -2636,6 +2666,10 @@ namespace WhileYouWereOut.Play
                     if (item.Extra) item.Extra.SetActive(wedged);
                     break;
                 case EntityKind.Tripwire:
+                    if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
+                    if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
+                    break;
+                case EntityKind.PhoneLine:
                     if (item.Whole.activeSelf != (state.State == 0)) item.Whole.SetActive(state.State == 0);
                     if (item.Broken.activeSelf != (state.State != 0)) item.Broken.SetActive(state.State != 0);
                     break;

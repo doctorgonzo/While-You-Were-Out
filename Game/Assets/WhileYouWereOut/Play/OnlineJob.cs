@@ -298,7 +298,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case "alarm":
                         float at = float.Parse(words[1], CultureInfo.InvariantCulture), police = float.Parse(words[2], CultureInfo.InvariantCulture);
-                        Job.HearAlarm(at, police < 0 ? (float?)null : police);
+                        Job.HearAlarm(at, police < 0 ? (float?)null : police, words.Length > 3 && words[3] == "quiet");
                         break;
                     case "worth":
                         Job.House.Loot[Number(1)].Value = Number(2);

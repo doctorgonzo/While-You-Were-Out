@@ -95,7 +95,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
     bool Works(int to)
     {
         if (to == Line.Booth) return true;
-        if (robberies.IsPhoneGone(to)) return false;
+        if (robberies.IsPhoneGone(to) || robberies.IsLineCut(to)) return false;
         var row = houses.OnLot(to);
         if (row != null ? row.Shop != null : Business.On(to) != null) return true; // it's behind the counter
         return row != null ? houses.HasPhone(row.Account) : StandIns.For(to).Loot.Any(l => Catalog.IsPhone(l.Id));
@@ -119,7 +119,9 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
     IResult Dial(HttpRequest request, CallIn given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (PlaceOf(who.Id) is not { } place || !IsPayphone(place) && !Works(place)) return Results.BadRequest("You're not by a phone.");
+        if (PlaceOf(who.Id) is not { } place) return Results.BadRequest("You're not by a phone.");
+        if (robberies.IsLineCut(place)) return Results.BadRequest("The line's dead. Somebody cut it outside.");
+        if (!IsPayphone(place) && !Works(place)) return Results.BadRequest("You're not by a phone.");
         lock (_gate)
         {
             Tidy();
@@ -293,6 +295,12 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             if (call.State == State.Over)
             {
                 if (now - call.Ended > OverFor) _calls.Remove(call.Id);
+                continue;
+            }
+            // Somebody's at the box outside with a pair of cutters. There's nothing left to hang up.
+            if (robberies.IsLineCut(call.Place) || robberies.IsLineCut(call.To))
+            {
+                End(call, "dead");
                 continue;
             }
             if (call.Dropped is { } dropped)
