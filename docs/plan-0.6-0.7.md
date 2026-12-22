@@ -1,5 +1,7 @@
 # The plan for the rest of 0.6 and all of 0.7
 
+**Status:** all of it's out. Kept for the reasons behind it. What comes next is in [the roadmap](roadmap.md).
+
 Written 2026-12-19, from where 0.6.0 left off. The [roadmap](roadmap.md) says what each version is for. This says what gets built,
 in what order, and what has to be decided first.
 

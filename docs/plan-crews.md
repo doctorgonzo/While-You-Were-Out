@@ -1,6 +1,6 @@
 # Crews
 
-**Status:** designed (2026-12-21), not built. The user made every call marked **decided**. Anything still marked **Open** needs their answer before it's built.
+**Status:** built, and out since 0.8.3, apart from voice chat, which is off the plan for now. [The four-player checklist](crews-checklist.md) is started and not finished. Designed 2026-12-21. The user made every call marked **decided**. Anything still marked **Open** needs their answer before it's built.
 
 **The goal:** robbing with friends should be as easy as forming a party in an MMO. You invite someone, they say yes, and from then on you can always see where they are, you go into the same house together, and you split what you get. Everything else about the game stays the same: one shared world, one clock, the same houses, and the same police.
 

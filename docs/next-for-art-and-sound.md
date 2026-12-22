@@ -4,13 +4,20 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** nothing is open. The animals, the grass, and the pet furniture are all in the game. One thing that would be welcome: an animation for petting a dog, for `burglar.fbx`, about 2.4 seconds. For now, crewmates borrow `help_up`. Briefs 23 and 24 have both been delivered and are in the project: the 15 animations, the finger add-ons, the van's back windows and jump seats, the hammer, the crew board, the flagpole, and all of the pictures. The fingers were a great idea. For next time: the `police_anims.fbx` that came with them isn't the same as the project's, so the project's was kept. Brief 22's sledgehammer and welding torch are in the game. Everything in brief 21, for dogs, is in the game. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
-- **Sound:** nothing is open. Briefs 1 to 21 have all been delivered and are in the project, and so are the redone lines for voice `a` and the hissed `chat_shh` for both voices. Voice `b` still has its first recordings for everything else, so the same treatment for those is welcome. Voice `c`, and all of the animal and grass sounds, are in as well. Thank you, that was fast.
+- **Art (3D models and 2D art):** [brief 25](briefs/art-25-2026-12-22.md) is open, and it's short: an animation for petting a dog, and the ski mask.
+- **Sound:** [brief 22](briefs/sound-22-2026-12-22.md) is open: voice `b` redone, one new sound, and a second pass on a few animals if you want one.
+
+**Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
+furniture, voice `c`, and the 121 animal and grass sounds. Thank you, they look and sound great.
+
+**For next time:** the `police_anims.fbx` in the last few zips isn't the same as the project's, so the project's was kept.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | **Open** | Petting a dog, and the ski mask |
+| No brief | 2026-12-22 | Finished | 18 animals with 45 coats, grass in four lengths, and eight pieces of pet furniture |
 | [Art 24](briefs/art-24-2026-12-22.md) | 2026-12-22 | Finished | Riding in the crew van, its back windows, a flagpole, and changes to 23's pictures |
 | [Art 23](briefs/art-23-2026-12-21.md) | 2026-12-21 | Finished | Emotes, getting helped up, a repair hammer, the looking-for-crew board, and pictures for the wheel, compass, map and crew panel |
 | [Art 22](briefs/art-22-2026-12-21.md) | 2026-12-21 | Finished | A sledgehammer and a welding torch |
@@ -40,6 +47,8 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | **Open** | Voice `b` redone, a bite, and a second pass on a few animals |
+| No brief | 2026-12-22 | Finished | Voice `a` redone, voice `c`, a hissed "shh", and 121 animal and grass sounds |
 | [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Finished | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |
 | [Sound 20](briefs/sound-20-2026-12-21.md) | 2026-12-21 | Finished | Crews: quick-chat lines in two voices, the crew radio, the wheel, getting up, and repairs |
 | [Sound 19](briefs/sound-19-2026-12-21.md) | 2026-12-21 | Finished | The smoke machine: starting, running and stopping |

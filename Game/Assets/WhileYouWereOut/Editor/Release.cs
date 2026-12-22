@@ -128,7 +128,7 @@ namespace WhileYouWereOut.Editor
             return null;
         }
 
-        /// <summary>Runs everything in the Tests folder, which takes about half a minute. Returns what failed, or null.</summary>
+        /// <summary>Runs everything in the Tests folder, which takes about four minutes. Returns what failed, or null.</summary>
         static string Test()
         {
             var start = new System.Diagnostics.ProcessStartInfo("dotnet", "test ../Tests -c Check --nologo -v q --logger \"console;verbosity=normal\"")

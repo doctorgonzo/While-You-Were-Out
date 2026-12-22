@@ -8,10 +8,43 @@ TO PLAY
   Windows may say it doesn't know this program, because it isn't signed. Choose "More info", then
   "Run anyway".
 
+GETTING STARTED
+  Your first night is a robbery, and the man on the phone talks you through it. After that you get
+  an empty lot, some cash, and a van. Then it goes around like this:
+    Build a house, and prove it by robbing it yourself. Nobody else can rob it until you have.
+    Look around the neighborhood. Photos of doors, windows, and alarms buy you time on a job.
+    Park your van outside a house, walk up to a door, and open it. You need the van there.
+    Carry what you want to the van, and get out before the police find you.
+    Drive to your storage unit, and sell it all over the phone.
+    Go home, and watch the tape of whoever robbed you.
+  If you die on a job, you drop what you're carrying, tools included, and pay to get your van
+  back. Your house is always kept.
+
+THE KEYS TO KNOW
+  W A S D  move          E  use                R  the other thing, on the prompt
+  Shift    run           Ctrl  crouch          Space  jump
+  Mouse    swing, throw, or take a photo       G  pick up or put down
+  F        headlamp      Q  drone              Tab, held  your photos
+  B        build, at home                      V and X  eat, and pick a snack
+  T, held  say something                       M  map            O  your crew
+  Crouching in the dark hides you. Running can be heard from a long way off.
+
+PLAYING WITH FRIENDS
+  Up to four of you can be a crew. Walk up to somebody and press R, give them your code from the
+  crew screen (O), or use the board at the storage lot. You ride in the leader's van, rob the same
+  house, and split the money evenly once it's unloaded and sold. Crewmates can't rob each other.
+
+ANIMALS
+  You can pet any dog that isn't a police dog, if it's calm. Cats, birds, and snakes come with
+  their beds, cages, and tanks, in the build menu. Out in the long grass, a snake that rears up
+  is asking you to back off. If you don't, it'll knock you down. Nothing here hurts an animal.
+
 SETTINGS AND KEYS
   Settings is at the bottom of the first screen, and on the pause screen (Esc, or Start on a
-  controller). Every key can be changed there. If the game is slow, set the detail to Low.
-  A controller works as soon as it's plugged in.
+  controller). Every key can be changed there. If the game is slow, set the detail to Low, which
+  also takes most of the cost out of the grass. Ultra is for a strong graphics card.
+  A controller works as soon as it's plugged in. Your character's voice is on the outfit screen.
+  Settings, Picture can also show your frame rate and how good your connection is.
 
 OTHER PEOPLE'S SERVERS
   Anybody can run a street of their own. To play on one, click the server's name at the bottom of
@@ -34,8 +67,8 @@ UPDATES
 
 WHAT'S IN THIS FOLDER, AND WHY
 {files}
-  The sounds were made from the Sonniss GDC Game Audio Bundle, which is royalty-free for use in
-  games.
+  Most of the sounds were made from the Sonniss GDC Game Audio Bundle, which is royalty-free for
+  use in games. The voices were made with Flite, a speech program from Carnegie Mellon University.
 
 WHAT THE GAME KEEPS ON YOUR COMPUTER
   In AppData\LocalLow\DefaultCompany\While You Were Out, in your user folder: your sign-in for
@@ -56,6 +89,6 @@ IF THE GAME BREAKS
 
 WHAT THE SERVER KNOWS ABOUT YOU
   An account number from Discord or Google, and a display name. No email address and no password.
-  Your house, your money, your outfits, and the tapes of any break-ins.
+  Your house, your money, your outfits and voice, your crew, and the tapes of any break-ins.
   On a server you signed in to with the game's own key: a fingerprint of that key, and the name
   you typed.

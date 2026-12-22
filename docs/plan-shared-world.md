@@ -1,5 +1,7 @@
 # Plan: one shared world, no instancing (issue 34)
 
+**Status:** built, and out in 0.8.0. Kept for the reasons behind it.
+
 **The goal:** nothing is instanced. Every building is one live place in the one world. Whoever is in it, whether burglars, the owner coming home or police, is in it together and sees the same things. Nobody gets "their own" robbery.
 
 ## Decided (2026-12-21)

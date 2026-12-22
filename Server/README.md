@@ -132,13 +132,13 @@ players ran on the same PC, and nothing went through the tunnel:
 
 Each game is only told about the 40 nearest people, and answers go out zipped.
 
-**The street runs out first.** Every account has a house on the one street, and every game builds all of it. In the editor, 32 lots take 3.5
-seconds, 74 take 5.7, and 160 take 12.8.
+Those numbers are from before 0.8.0, when every house became one shared place, so they need measuring again before a lot of people turn up.
+How many houses there are doesn't matter much anymore: since 0.7.16, a game only builds the ones nearby.
 
 ## Updates
 
-`release.ps1` at the top of the repository builds the game and the server's download, signs the game, puts both in
-`Server/data/updates`, and restarts the server. Every player's game asks `/update` when it starts, and fetches the new version if there is
+`release.ps1` at the top of the repository runs the tests, builds the game, signs it, puts it in `Server/data/updates`, and restarts the server. The server's
+download is packed separately, with *While You Were Out > Pack the Server* in Unity. Every player's game asks `/update` when it starts, and fetches the new version if there is
 one. `/update/` and a version number, for example `/update/0.6.4`, is the whole game as a zip, so that address is also a download link for
 someone new.
 

@@ -269,3 +269,15 @@ and can go anywhere.
 | Sound | Made from |
 | --- | --- |
 | `chat_*_a`, `chat_*_b`, `cheer_a`, `cheer_b` | Voices: Flite speech synthesizer, Carnegie Mellon University. Pitched, part whispered, and crunched |
+
+# Sound credits — voices, animals, and grass, added for 0.8.9
+
+None of these use the Sonniss bundle.
+
+| Sound | Made from |
+| --- | --- |
+| `chat_*_a` and `cheer_a` (redone), `chat_*_c`, `cheer_c` | Voices: Flite speech synthesizer, Carnegie Mellon University. Band-limited, crunched, and part whispered |
+| `chat_shh_*` | Generated: a shaped hiss |
+| `parrot_talk_*` | Voices: Flite speech synthesizer, Carnegie Mellon University, filtered into a bird's voice |
+| Every other animal: `snake_*`, `cat_*`, `parrot_*`, `parakeet_*`, `cage_*`, `raccoon_*`, `opossum_*`, `skunk_*`, `squirrel_*`, `groundhog_*`, `rat_*`, `rabbit_*`, `toad_*`, `turtle_*`, `small_*`, `crow_*`, `songbird_*`, `pigeon_*`, `chicken_*`, `wings_*`, `bird_*` | Generated |
+| `grass_step_*`, `grass_rustle_*` | Generated |

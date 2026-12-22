@@ -35,13 +35,12 @@
   - The alarm panel keeps a plain log of what happened and when, such as "2:14 AM, pit triggered".
 - The server always keeps a complete recording of every break-in, whatever the cameras saw. Players
   never see it. It is there to catch cheaters and settle disputes.
-- A house can be robbed only while its owner is out.
-  - Being home protects you, whatever you are doing in there. Go idle for a few minutes and the
-    house counts as empty.
+- A house can be robbed whether or not its owner is home (0.8.0). Until then, being home protected it.
+  - Nothing tells the owner there's somebody in there. They find out from what they see and hear.
   - If you come back during a break-in, you walk in on it. You can't call the police.
     [Question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) has the details.
-- An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. If
-  they're still there when the police arrive, they're busted: they lose their belt and the loot, and pay a fine.
+- An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. When
+  they arrive, two officers get out and search the house. Whoever they catch is busted: they lose their belt and the loot, and pay a fine.
   Everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
 - Casing a house buys time. Each new thing photographed from outside adds some, up to a limit.
 - Out on the street you can see the other players and their vans, but nothing says who anyone is. The
@@ -58,8 +57,14 @@
 - Everyone on a server lives in one real neighborhood. You walk around it in first person, and the other
   players' houses are right there. You can walk up to any of them unless something like a fence is in the
   way. There is no list of houses to pick from.
-- A robbery starts when you drive up to a house in your van and choose to start one. On foot you can only
-  look around.
+- A robbery starts when you walk up to a door and open it, with your van parked outside (0.8.9). Without the van there, you can only
+  look around. A crewmate can walk in on a job that's already going.
+- It's one shared world (0.8.0). Every building is one real place, and stays how the last person left it. [The plan](plan-shared-world.md)
+- Up to four people can be a crew. They share a van and a house, and split the money evenly. [The rules](plan-crews.md)
+- Nothing ever hurts an animal. Dogs, pets, and wildlife can be put to sleep, distracted, petted, or run from.
+- Wild snakes warn people and then knock them down. Pet snakes never do.
+- Pets are company, and don't change how a break-in goes.
+- Yards are always mown short, so grass can't hide a trap or anything that's been dropped.
 - The neighborhood has one clock for everyone, with day and night.
 - Every house has a strip of yard around its 16 x 16 tiles, and fences go there.
 - Lots nobody has taken have houses of ours on them, which can be cased and robbed. This is for now: 1.0
@@ -133,7 +138,7 @@ Not built, and not decided:
 - A porch light that the owner can turn on.
 
 ### 3. How does carrying loot work?
-Proposed:
+Built:
 
 | Size | Examples | Carrying it |
 | --- | --- | --- |
@@ -141,11 +146,12 @@ Proposed:
 | Medium | VCR, stereo, game console | One hand, so no tool in that hand |
 | Big | TV, large painting, safe | Both hands; slow, and no jumping |
 
-Also proposed: a vault still exists, for cash, as the big score deep in the house. Loot counts as
-stolen only once it leaves the house. If the burglar dies, it stays.
+There's a vault for cash, as the big score deep in the house. Loot counts as
+stolen only once it's in the van. If the burglar dies, what they had on them stays.
 
 ### 4. Who lives there?
-The original has a wife and two children who can be killed. It was its most argued-over feature.
+The original has a wife and two children who can be killed. It was its most argued-over feature. Here it's you, a dog if you want one, and
+now a cat, a bird, or a snake. None of them can be hurt.
 
 ### 5. How do cameras work?
 Can they be blinded or have their power cut, as well as smashed? Do they turn, see in the dark, or
@@ -158,7 +164,7 @@ tile of pit or electric floor is then a test of nerve, and two tiles in a row is
 needs a tool. Landing could make noise, so jumping has a cost.
 
 ### 7. What can you do when you come home mid-robbery?
-You walk in on them. Robberies can't start while you're home, unless you let the burglar in yourself because they're dressed as the gas company, but one that's going doesn't stop because you came back. Nothing tells you
+You walk in on them. Since 0.8.0 one can also start while you're home. Nothing tells you
 there's somebody in there. Calling the police yourself was considered, and the answer is no, at least for now.
 
 Decided and built:

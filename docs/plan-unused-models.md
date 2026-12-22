@@ -1,5 +1,7 @@
 # Getting the 43 unused models into the game
 
+**Status:** done, and out in 0.8.0.
+
 Each one, where it goes. Grouped by how much work it is.
 
 ## Easy: buy it, place it (catalog entries)

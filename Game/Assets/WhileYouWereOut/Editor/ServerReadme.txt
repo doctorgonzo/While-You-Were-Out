@@ -17,6 +17,10 @@ TO PLAY ON IT YOURSELF
   options on the pause screen: names over people's heads, whose house is whose, flying, and a
   list of players. From the list you can ban somebody, or give them premium for nothing.
 
+TO SAY SOMETHING TO EVERYBODY
+  Type it into the server's window and press Enter. It goes across every player's screen in huge
+  letters for 10 seconds. The window's title shows what you've typed so far.
+
 TO LET YOUR FRIENDS IN
   They add your server the same way, with one of the addresses the window shows:
 
@@ -90,11 +94,14 @@ KEEPING IT SAFE
   Use "list" in place of "newest" to see them all, or the name of the one you want. What was there
   before is kept, so you can change your mind. Everybody goes back to how they were that day.
 
+  Only one server can use a "data" folder at a time. A second one says so, and closes.
+
 WHAT'S IN THIS FOLDER, AND WHY
 {files}
 WHAT THE SERVER KEEPS
   In "data": for each player, a fingerprint of their key, the name they typed, their house,
-  their money and what they own, and a recording of every break-in. No email addresses and no
+  their money and what they own, their outfits and voice, their crew, and a recording of
+  every break-in. No email addresses and no
   passwords. operators.txt in there says who runs the server.
 
 WHAT IT SENDS, AND WHERE

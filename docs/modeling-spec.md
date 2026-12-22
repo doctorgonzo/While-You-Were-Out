@@ -164,4 +164,16 @@ stereo, a jewelry box, paintings, furniture, a crowbar, a brick, a saw.
 
 **4. Characters, after the test set.** The hands, then the burglar's body.
 
-**Wait on these** until the design is settled: traps, different wall materials, family, dogs.
+All of that is done. What's wanted now is always in [the newest brief](next-for-art-and-sound.md).
+
+## Animals
+
+- One FBX for each animal, with its own takes named `<animal>_rig|<take>`, material `character`, and coats in `Models/characters/skins` as
+  `<animal>_<coat>.png`. The pivot's on the ground, and the front faces +Z.
+- Every animal needs at least `idle`, `walk`, `run`, and `eat`. Say how far one time around `walk` and `run` goes, so its feet don't slide.
+- No animal ever gets hurt, so there are no takes for that.
+
+## Grass
+
+- Patches are 1 x 1 m and drawn hundreds at a time, so each one is a single mesh with the `palette` material, under 900 triangles.
+- `_patch` is for up close, `_a` and `_b` are thinner clumps for farther off, and `_patch_flat` is trodden down.

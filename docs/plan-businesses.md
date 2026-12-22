@@ -1,5 +1,7 @@
 # Twenty businesses
 
+**Status:** built. All 20 kinds of shop are on the street, since 0.7.25.
+
 The art for 17 new businesses landed on 2026-12-20 (`models_all(15)`, clerks in `Cmodels_all(7)`). With Thrifty Basket, Starlite and
 Buzzy's that's 20. **All four picks below were decided on 2026-12-20.** Every price, hour and value here is a placeholder.
 

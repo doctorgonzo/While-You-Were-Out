@@ -1,8 +1,11 @@
 # The road to 1.0
 
-Where the game is now: **0.6.3**. Casing, the police, the owner's side, walking in on burglars, things to do at home and grudges are out, and the rest of 0.6 comes next.
-[The plan for 0.6 and 0.7](plan-0.6-0.7.md) goes through it release by release. You can build and wire up a
-house, prove it, case your neighbors, rob them online, sell what you took, and watch the tapes of whoever robbed you.
+Where the game is now: **0.8.9**, in the middle of 0.8. Everything in 0.2 to 0.7 is out, apart from the store page and its trailer, and so are three things that
+weren't planned for 1.0: one shared world with no private copies of anything, crews of up to four, and shops you can own.
+
+What's left of 0.8 is the part that isn't code: getting 20 to 50 people in, and two weeks without a lost house. [The four-player checklist](crews-checklist.md) for
+crews is started and still has to be finished. Smaller things waiting their turn are [phone calls between houses](plan-phones.md) and better pictures for
+[the store page](store-page.md).
 
 **1.0 means:** strangers can buy it, build a house, get robbed while they're out, watch it happen, and
 want revenge. It stays up, and nobody loses a house to a bug.
@@ -85,17 +88,14 @@ What the first game never had.
   still around when it runs out, you're busted. **Built.**
 - Be in your own house, walk in on a burglar, and grab them. **Built.**
 - Fences, gates and hedges. **Built.**
-- Reasons to stay at home: appliances that work, hiding places, TV channels.
-- Hold a grudge against whoever robbed you.
+- Reasons to stay at home: appliances that work, hiding places, TV channels. **Built.**
+- Hold a grudge against whoever robbed you. **Built.**
 - Run your own server for your friends: one download, with sign-in that works without any setup. **Built.**
 - Signed updates, so a server somebody else runs can't hand players a different program. **Built.**
 
 **Done when:** someone spends ten minutes casing a house and enjoys it.
 **From your partner:** yard, street, van, drone, curtains.
-**Can wait:** more than one street. For now everyone lives on Larceny Lane. The idea for later is a real block,
-then a neighborhood, that grows with the number of people playing: a street starts with four blocks of 8 lots,
-with houses of ours on any that nobody has taken, and when they're all taken, a new street opens. Streets meet at real corners you drive around, with no loading
-between them, and you can drive to and rob any house in the whole neighborhood on that server.
+**More than one street:** built in 0.7.16. When every lot in the neighborhood is taken, the road carries on to another square just like it.
 
 ### 0.7: Looks and sounds like a game
 
@@ -104,6 +104,7 @@ between them, and you can drive to and rob any house in the whole neighborhood o
 - The tape room made special, since it's the moment people will show their friends. Export a tape as a
   video.
 - Runs well on an ordinary laptop. Big towers included.
+- **Built, all but the store page:** menus, keys, controllers, the first night, music, and tapes saved as videos.
 - The store page goes up, with a trailer made from real tapes. The earlier it's up, the more people
   are waiting at launch.
 
@@ -113,7 +114,7 @@ between them, and you can drive to and rob any house in the whole neighborhood o
 
 The first 20 to 50 players. From here, people have houses to lose, so we slow down:
 
-- Automated tests run before each release again, and every change to saved houses gets a rehearsal. Built: `test.ps1`, and every release runs it.
+- Automated tests run before each release again, and every change to saved houses gets a rehearsal. Built: `test.ps1`, and every release runs the same thing.
 - Backups, taken daily and actually restored once to prove it. Built for 0.7.9.
 - Reports of crashes and errors reach us without anyone having to write in. Built for 0.7.9.
 - Tuning from what players really do: which traps kill, what nobody buys, where people quit.
@@ -154,7 +155,7 @@ My pick comes first. None of these is settled until you say so.
 
 **Settled:** people sign in with Discord or Google (0.3). Dying isn't permanent, but it costs you (0.4). A new player starts with an empty lot and cash, and the way back from broke is a daily paycheck and boring day jobs (0.4). Everyone on a server lives in a neighborhood
 you can walk around, with no list of houses (0.3). People can run their own server for friends (later).
-There are no guns. Robberies can't start while the owner's home, unless the burglar gets let in wearing a utility uniform (0.7.8), but the owner can walk in on one, and there's no calling the police yourself (0.6). Guard dogs are in (0.7.7). The traps and tools are in
+There are no guns. A house can be robbed while its owner's home, and nobody tells them (0.8.0). There's no calling the police yourself (0.6). Guard dogs are in (0.7.7). The traps and tools are in
 [the list](traps-draft.md) (0.5). The police clock starts when the alarm trips, and cutting the power in time stops it. Getting busted
 costs your belt, your loot and a fine. Photos taken from outside buy more time. Drones are a luxury: they cost a lot, and not everyone has one (0.6).
 
@@ -189,7 +190,7 @@ The price doesn't stop second accounts, since anybody can play for free.
 
 ## Not in 1.0
 
-Bigger lots, shared houses, robbing in pairs, seasons, consoles, phones, player-made traps. All good
+Bigger lots, shared houses, voice chat, seasons, consoles, phones, player-made traps. All good
 ideas, and all wait.
 
 ## Version numbers

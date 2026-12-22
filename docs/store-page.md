@@ -35,13 +35,15 @@ While you're out, they'll be at yours. When you get home, there'll be a tape.
 - Build up to five stories, with pits, trapdoors, gas, electric floors and wiring to set them all off
 - Prove it can be beaten: before anybody else gets a try, you have to rob it yourself
 - Put up cameras, then watch what they caught on your own TV
-- Get a dog
+- Paint it, paper it, and get a dog, a cat, or a parrot that knows the word "burglar"
 
 **At everybody else's**
 
 - Case the place first, on foot, with a camera or by drone
+- Bring up to three friends. One van, one house, and an even split
 - Crowbars, bricks, lock picks, wire cutters, and a plank for the pits
-- You only get what you can carry to the van before the police come
+- You only get what you can carry to the van before the police come in after you
+- Wear a ski mask, or they'll know whose house to rob next
 - Sell it over the phone, or keep it in your storage unit and gloat
 
 **On the street**
@@ -51,12 +53,13 @@ While you're out, they'll be at yours. When you get home, there'll be a tape.
 - Put a name on whoever keeps robbing you, and pin them to the cork board
 - Watch out for the man from the gas company, unless that's you
 - Buy a shop. People will rob that too
+- You can pet the dogs. Leave the snakes alone
 
-No guns. Nobody's name is ever on the tape.
+No guns, and no animal ever gets hurt. Nobody's name is ever on the tape.
 
 **What it costs**
 
-Nothing. The whole game is free. $1.99 gets you every outfit, every paint job for your van, and the mohawks. None of it helps you rob
+Nothing. The whole game is free. $1.99 gets you every outfit, every paint job for your van, the hats, and the mohawks. None of it helps you rob
 anybody.
 
 **Good to know**
@@ -66,8 +69,8 @@ anybody.
 - Windows may say it doesn't know the program. Choose "More info", then "Run anyway"
 - Some of the burglars are ours, so there's always somebody out there. We won't tell you which
 - If it breaks, it tells us what broke, and never who you are. You can turn that off in Settings
-- There are two of us, and we use AI a lot: for the code, and to help make the models, the pictures and the sounds. The sounds start as real
-  recordings
+- There are two of us, and we use AI a lot: for the code, and to help make the models, the pictures and the sounds. Most of the sounds
+  start as real recordings
 
 Inspired by Jason Rohrer's *The Castle Doctrine*.
 
@@ -81,6 +84,5 @@ The game's own page stays free, so nobody pays to play. Both pages are drafts un
 
 1. **The $1.99 has to work first.** The server side is built (0.7.15); the Premium button needs that release, and it has to be tried once
    with a real purchase. A draft has a secret link that can be shared.
-2. **One street won't hold everybody.** They all start out on our server, which can take the players, but every game has to build every
-   house. See the plan for 0.7.15.
-3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10.
+2. **Done: one street won't hold everybody.** Since 0.7.16 the road carries on to new squares, and a game only builds the houses near it.
+3. **Pictures 2, 3, 4 and 6 are only 1280 x 720,** and all but the fifth are from before 0.7.10. None of them show crews, paint, weather, grass, or the new build screen, so the whole set needs taking again.

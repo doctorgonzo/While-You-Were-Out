@@ -3,6 +3,138 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.9: Walk right in
+
+- **Doors.** Walk up to a door and open it, and the job starts where you're standing. Your van has to be parked outside first. Open shops only
+  need a push.
+- **Animals.** Rabbits, squirrels, raccoons, skunks, birds, and more live around the street, and which ones you'll see depends on the hour. They
+  run when you get close, and nobody can hurt one.
+- **Snakes.** They live in the rough and long grass, never in yards. They rear up to warn you, and if you don't back off, they knock you down.
+- **Dogs.** You can pet any calm dog that isn't a police dog, even in the middle of robbing its house. It ignores you for as long as you're
+  petting it, and for a moment after.
+- **Pets.** Cats, parrots, parakeets, and snakes, in the build menu, each with somewhere to live. They're company, and don't change how a
+  break-in goes. Moving one somewhere else can change what it looks like.
+- **Grass.** Yards are mown, and the park and the woods aren't. It sways, leans away from you, and long grass stays trodden down for a while where
+  somebody's been.
+- **Voices.** There's a third voice, Female, on the outfit screen, better recordings for Low, and a proper "shh" for everybody.
+- "Sell everything" when you call the man.
+- New pictures for the wheel, the map, the compass, and the crew screen, seats in the back of the crew van, and new animations for
+  emotes and getting helped up.
+- Vans never end up parked inside each other.
+- Everybody in a crew is told about their cut right away. Somebody joining a job leaves the street at once, and moves smoothly inside.
+- Crews, the van, the wheel, the map, repairs, and the flag have their own sounds.
+
+## 0.8.8: Crews that keep going
+
+- Dying on a crew's job doesn't end it for you. You're back at the van in about 20 seconds, and can walk back in. Getting arrested does put you out
+  of it. The leader can call it off from the crew screen, and what's in the van stays the crew's.
+- Anybody who dies on a job drops their tools where they fell. They stay there until somebody takes them.
+- R at the van empties your pockets into it.
+- The compass is always on, crewed or not.
+- Pick your character's voice on the outfit screen. On a controller, hold D-pad up for the wheel.
+- The snare: it hangs whoever steps in it upside down by the ankle. Also a floodlight, a strobe, a beacon, and a searchlight, for wiring up.
+- 20 hats, with premium, and a fifth radio station.
+- Going home, leaving home, and leaving a robbery no longer freeze the game.
+- TVs and radios in houses nearby no longer go silent after a robbery.
+- Helping a crewmate up takes a second.
+
+## 0.8.7: One van, one crew
+
+- A crew rides in the leader's van, two in the cab and two in the back. What it steals goes in there too, and gets split when it's unloaded.
+- The wheel: hold T to say something or do an emote.
+- Starting a robbery no longer freezes the game.
+
+## 0.8.6: Finding each other
+
+- Name tags, a compass, a street map (M), and pings for your crew.
+- Keys are shown as pictures, with a lot less help text.
+- If you can point at it, you can use it. Things can be taken through a broken window. Peepholes only work from inside.
+
+## 0.8.5: The board
+
+- A board at the storage lot for finding a crew, and invites that reach you anywhere.
+- The game runs smoother during a robbery.
+
+## 0.8.4: Glass
+
+- Windows and vehicles reflect the sky and the street, and there's an Ultra detail setting.
+- The packing list scrolls, and Esc closes what's open before it pauses.
+- Settings can show your frame rate, ping, and connection. "Saving..." shows while something waits for your house.
+
+## 0.8.3: Crews
+
+- Rob houses with up to three friends. Ask somebody on the street, or share a code. Your haul is split evenly, the police come sooner for each of
+  you, and you can help each other up.
+- What a burglar breaks stays broken until you fix it, with a repair hammer and the price of materials.
+- The start screen is your real street, live.
+- Hang your own photos in frames. Everybody runs faster, and so do the dogs, the police, and our own burglars.
+- No step on snek: a poster for your wall, and a flag that's far too big, over the storage lot.
+- A countdown before the server restarts.
+
+## 0.8.2: Clouds
+
+- A sky with clouds that drift, colored for the hour. Stove coils that glow. Music while the game updates.
+
+## 0.8.1: Mirrors
+
+- Mirrors reflect, and a camera sees what's in one. Cameras fit into corners.
+
+## 0.8.0: One shared world
+
+- Nothing's a private copy anymore. Every house is one real place, and whoever's in there is in there together. What's stolen, smashed, or
+  taped off stays that way for the next person.
+- You can be robbed while you're home. You'll know from what you see and hear.
+- Walk off their property to end a job on foot. If the police are chasing you, they'll follow you into the street.
+- The ski mask. Without one your face is on their tape, and they can mark your house and take back half of it.
+- A sledgehammer for doors, and a welding torch for steel walls.
+- Nice things at home pay more, and it shows from the street.
+- After your first night, the man on the phone explains each new thing once.
+
+## 0.7.27 and 0.7.28: The street remembers
+
+- What's stolen from shops and houses nobody owns stays gone for a few hours. An alarm that's ringing is still ringing for the next burglar.
+- Several burglars can be in one house. Police wear cameras, and their footage makes the news.
+- Painted houses show their paint from the street.
+
+## 0.7.26: Decoys
+
+- Cardboard cutouts, fake valuables, and two fake safes. Gas leaks out of a room that's open to the outside.
+
+## 0.7.25: Snacks
+
+- 16 things to eat and drink from the shops, each with a short boost. Chips and hot dogs also keep a dog busy.
+- The last seven kinds of shop have opened, so there are 20 on the street.
+
+## 0.7.24: Smoke
+
+- The smoke machine: it fills a room, and the smoke moves when you do. Spiral stairs.
+- Walk into an open shop as a customer, and buy tools at the counter for less than over the phone.
+
+## 0.7.22 and 0.7.23: Open for business
+
+- Shops can be walked into while they're open. Your everyday clothes are for the street, and the robber's outfit is for jobs.
+- Vans bump into each other. A house keeps the windows and doors you left broken.
+
+## 0.7.21: The police get out
+
+- When the alarm goes, two officers get out of the car, search the house with flashlights, and come after you. Hide in the dark long enough and
+  they give up.
+
+## 0.7.20: Polish
+
+- 107 floors to choose from. Robberies hit harder, pay out better, and end better, with clearer words everywhere. Smashed windows throw glass, and doors
+  swing like doors.
+
+## 0.7.19: Paint, wallpaper, and floors
+
+- A new build screen, paint for every part of the house, and 200 wallpapers.
+- Radios that play, a music channel on the TV, and music that follows the break-in.
+
+## 0.7.18: Shops on every block
+
+- Ten new shops on the street, and 20 kinds you can build yourself.
+- Rob a shop on camera, and you might be on the TV news.
+
 ## 0.7.17: The clipboard
 
 - In a uniform, you've got a work order: the stove for the gas company, the fridge for the electric, the TV for the cable. The owner gets told

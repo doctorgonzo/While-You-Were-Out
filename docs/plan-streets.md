@@ -1,5 +1,7 @@
 # More than one street
 
+**Status:** built, and out in 0.7.16.
+
 Item 6 of 0.7.15. **All five picks below were decided on 2026-12-20, as written.** The numbers are still placeholders.
 
 ## Where it stands
