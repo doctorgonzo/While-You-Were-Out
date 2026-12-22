@@ -136,9 +136,12 @@ namespace WhileYouWereOut.Play
             "microwave" => "microwave_hum", "tv_crt" or "big_screen_tv" => "tv_murmur", "arcade_cabinet" => "arcade_game", _ => null,
         };
 
+        /// <summary>Whatever's in a house is put away while you're far from it, and that stops the sound. It starts again once it's back.</summary>
+        void OnEnable() => Refresh();
+
         void Refresh()
         {
-            bool heard = _on && _near && Loop != null;
+            bool heard = _on && _near && isActiveAndEnabled && Loop != null;
             if (heard && !_sound)
             {
                 (_sound, _playing) = (Sounds.Loop(Loop, transform, Vector3.up * _size.y / 2), Loop);
