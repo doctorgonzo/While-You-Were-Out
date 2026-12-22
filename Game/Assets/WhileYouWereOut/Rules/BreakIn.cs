@@ -790,6 +790,7 @@ namespace WhileYouWereOut.Rules
                 RunAppliances();
                 RunOther(speed, world);
                 RunClerk(world);
+                RunResident(world);
                 RunCover(world);
                 RunPatrols(world);
                 // The dog and the police go after whoever's top of their list, which isn't always whoever's moving. (Step 3.3)

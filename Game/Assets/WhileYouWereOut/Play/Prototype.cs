@@ -1414,7 +1414,7 @@ namespace WhileYouWereOut.Play
             if (Street.Murals) Street.Murals.Eyes = eyes;
             Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);
-            Street.StaffShops(hour, eyes.transform.position, Time.deltaTime);
+            Street.StaffShops(hour, TownClock.DayAt(TownTime), eyes.transform.position, Time.deltaTime);
             if (Passersby) Passersby.Dark = dark;
             if (Walker) (Walker.Dark, Walker.Hour) = (dark, hour);
             else if (Player) Player.Dark = dark;
@@ -2030,7 +2030,7 @@ namespace WhileYouWereOut.Play
             }
 
             bool down = BreakIn.OtherIn && (now.State & (int)RobberFlags.Down) != 0;
-            if (down && !_otherWasDown) Sounds.Play("body_fall", at - Vector3.up);
+            if (down && !_otherWasDown && !BreakIn.IsAsleep(now)) Sounds.Play("body_fall", at - Vector3.up);
             else if (!down && _otherWasDown && BreakIn.OtherIn && (now.State & (int)RobberFlags.Dead) == 0 && !Player.JustHelped) Sounds.Play("get_up", at - Vector3.up);
             _otherWasDown = down;
 
@@ -2233,7 +2233,8 @@ namespace WhileYouWereOut.Play
                 KeyCaps.Line(new Rect(0, 428, w, 30), Walker.LookingDetail, 17, Gui.Accent, TextAnchor.MiddleCenter);
             }
             if (!Walker.InVan) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
-            float y = Walker.InVan ? 600 : 400;
+            // Under whatever they're looking at, which now and then has something to press as well, like a shop's door.
+            float y = Walker.InVan ? 600 : Walker.Looking == null ? 400 : string.IsNullOrEmpty(Walker.LookingDetail) ? 430 : 458;
             if (Walker.Prompt != null) KeyCaps.Line(new Rect(0, y, w, 30), KeyCaps.Of(Act.Use) + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (Walker.OtherPrompt != null) KeyCaps.Line(new Rect(0, y + 28, w, 30), KeyCaps.Of(Act.Other) + Walker.OtherPrompt, 20, Gui.Accent, TextAnchor.MiddleCenter, true);
             if (Walker.ToolPrompt != null) KeyCaps.Line(new Rect(0, y + 56, w, 30), WithSwing(Walker.ToolPrompt), 20, Gui.Ink, TextAnchor.MiddleCenter, true);

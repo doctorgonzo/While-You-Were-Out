@@ -46,6 +46,12 @@ public sealed class Town
     /// <summary>The hour it is in town.</summary>
     public static float Hour => TestHour ?? TownClock.HourAt(DateTime.UtcNow);
 
+    /// <summary>Which day it is in town. With the clock stopped, it's the real one, so it doesn't move on in the middle of a test.</summary>
+    public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(DateTime.UtcNow);
+
+    /// <summary>Whether anybody's ever in when one of the houses we keep gets robbed. Off with the clock stopped, unless a test asks.</summary>
+    public static bool Residents { get; private set; } = true;
+
     public Town(IConfiguration settings)
     {
         int Whole(string name, int usual, int least, int most) => int.TryParse(settings[name], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Clamp(n, least, most) : usual;
@@ -58,6 +64,7 @@ public sealed class Town
         BurglarsHurry = settings["testBurglars"] == "true";
         TestBurglar = Whole("testBurglar", 0, 0, 5);
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
+        Residents = TestHour == null || settings["testResidents"] == "true";
         Watch = settings["watch"] is "true" or "True";
         LockPremium = settings["lockPremium"] is "true" or "True";
         bool others = Ready(settings, "discord") || Ready(settings, "google");

@@ -142,6 +142,25 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         return Results.NoContent();
     }
 
+    /// <summary>
+    /// The same, on the phone with them. If they've got a crew and whoever's asking hasn't, it's to be let into theirs. Null if it's been
+    /// asked, or why it can't be.
+    /// </summary>
+    public string? AskByPhone(Account who, long them)
+    {
+        if (Busy(who.Id) is { } busy) return busy;
+        lock (_gate)
+        {
+            Tidy();
+            bool joining = _crewOf.TryGetValue(them, out long theirs) && !_crewOf.ContainsKey(who.Id);
+            if (_crewOf.TryGetValue(who.Id, out long mine) && theirs != 0) return mine == theirs ? "They're already in your crew." : "They're already in a crew.";
+            if (joining && _crews[theirs].Members.Count >= Most) return "Their crew's full.";
+            if (Ask(who.Id, them, "phone", joining) is { } why) return why;
+        }
+        Terminal.Say("CREW", $"{Terminal.Name(who)} asked {accounts.Logged(them)} to crew up, on the phone");
+        return null;
+    }
+
     /// <summary>Puts the question to them, or says why it can't. Called with the gate held.</summary>
     string? Ask(long from, long to, string how, bool joining)
     {

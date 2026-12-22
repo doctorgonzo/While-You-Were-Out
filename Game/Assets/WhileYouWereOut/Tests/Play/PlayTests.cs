@@ -472,6 +472,63 @@ public sealed class PlayTests
     }
 
     [UnityTest, Timeout(100000)]
+    public IEnumerator SomebodysHomeInTheHousesThatArentAnybodys()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        const float evening = 20, night = 2;
+        yield return OnTheStreet(new Hands(), l => l.House.Business?.IsOpenAt(12) == true, vanOutside: false);
+        var street = _game.Street;
+        int today = TownClock.DayAt(System.DateTime.UtcNow);
+        var other = typeof(HouseView).GetField("_other", hidden);
+        bool Shown(Neighborhood.Lot lot) => other.GetValue(lot.View) is RobberBody body && body && body.gameObject.activeInHierarchy;
+        foreach (float hour in new[] { evening, night })
+        {
+            _game.FixedHour = hour;
+            var lots = street.Lots.Where(l => l.View && l.Resident != null).ToList();
+            var home = lots.FirstOrDefault(l => Residents.IsHome(street.NumberOf(l), today, hour) && l.House.Furniture.Any(f => f.Id == "bed"));
+            if (home == null) continue; // nobody is, tonight
+            var eyes = new GameObject("Window eyes").AddComponent<Camera>();
+            _made.Add(eyes.gameObject);
+            var state = home.Resident.At(hour);
+            // Close enough for them to be drawn, and from up over their shoulder.
+            var body = home.View.transform.TransformPoint(state.Position.ToUnity());
+            Physics.SyncTransforms();
+            eyes.transform.position = body + (hour == night ? home.View.transform.TransformDirection(HouseLayout.Facing(state.Yaw).ToUnity()) * 1.4f + Vector3.up * 1.6f : new Vector3(0.9f, 1.5f, 0.9f));
+            eyes.transform.LookAt(body + Vector3.up * (hour == night ? 0.1f : 1));
+            street.ShowAll = true;
+            yield return new WaitForSeconds(1);
+            Assert.IsTrue(Shown(home), $"nobody's home at {hour}");
+            foreach (var empty in lots.Where(l => !Residents.IsHome(street.NumberOf(l), today, hour))) Assert.IsFalse(Shown(empty), "there's somebody in an empty house");
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            _made.Add(lamp.gameObject);
+            lamp.transform.position = eyes.transform.position;
+            Shoot(eyes, hour == night ? "resident-asleep" : "resident-up");
+        }
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator AShopsNameAndWhatToPressDontSitOnTopOfEachOther()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true, vanOutside: true);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        Assert.IsTrue(_game.Walker && _game.Walker.Looking != null, "the shop's name isn't up");
+        hands.Now.Move.Direction = Vector2.zero;
+        var target = new RenderTexture(1280, 720, 24);
+        DrawOver(target, () => typeof(Prototype).GetMethod("DrawStreet", hidden).Invoke(_game, new object[] { 1280f }));
+        var picture = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        RenderTexture.active = target;
+        picture.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+        RenderTexture.active = null;
+        string folder = System.Environment.GetEnvironmentVariable("WYWO_SHOTS");
+        if (!string.IsNullOrEmpty(folder)) System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "shop-prompt.png"), picture.EncodeToPNG());
+        Object.Destroy(picture);
+        Object.Destroy(target);
+    }
+
+    [UnityTest, Timeout(100000)]
     public IEnumerator WithoutTheVanOutsideTheDoorStaysShut()
     {
         var hands = new Hands();

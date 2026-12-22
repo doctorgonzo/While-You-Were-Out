@@ -67,13 +67,14 @@ namespace WhileYouWereOut.Play
 
         const float FlatAt = 1.6f; // this far into falling over they're on their back. After that they'd get up by themselves
         const float RisesFor = 1;
+        bool _asleep; // in bed, so nobody saw them fall over
         float _downFor, _risingFor;
         string _rising;
 
         /// <summary>Keeps count of how long they've been on the floor, or getting up off it.</summary>
         void MindTheFloor(bool down, bool gone, float time)
         {
-            if (down) (_downFor, _risingFor) = (StrungUp ? FlatAt : _downFor + time, 0);
+            if (down) (_downFor, _risingFor) = (StrungUp || _asleep ? FlatAt : _downFor + time, 0);
             else if (_downFor > 0) (_downFor, _risingFor, _rising) = (0, gone ? 0 : time, Helped ? "helped_up" : "get_up");
             else if (_risingFor > 0 && (_risingFor += time) > RisesFor) _risingFor = 0;
         }
@@ -630,6 +631,7 @@ namespace WhileYouWereOut.Play
             if (_crowbar) _crowbar.SetActive(free && !other && (!_uniform || (flags & RobberFlags.Swinging) != 0)); // nobody reads a meter with a crowbar
             Wear(state.State, !free ? null : other ? inHand : Toolbelt.Crowbar);
 
+            _asleep = BreakIn.IsAsleep(state) && !_dead;
             MindTheFloor((flags & RobberFlags.Down) != 0 && !_dead, jumped || _dead, time);
             if (_downFor > 0) _emote = null;
             string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
@@ -727,27 +729,33 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Hanging by the ankles, the arms go past their head, toward the floor.</summary>
+        /// <summary>Hanging by the ankles, the arms go past their head, toward the floor. Asleep, they're down by their sides.</summary>
         void HangArms()
         {
-            if (_dead || _hung <= 0 || !_leftHand || !_rightHand) return;
+            if (_dead || _hung <= 0 && !_asleep || !_leftHand || !_rightHand) return;
+            if (_asleep)
+            {
+                Reach(_rightHand, new Vector3(0.1f, -0.02f, 0.56f), 1, 1);
+                Reach(_leftHand, new Vector3(-0.1f, -0.02f, 0.56f), -1, 1);
+                return;
+            }
             // From each shoulder: out to that side, up, and ahead, in meters.
             float sway = Mathf.Sin(Time.time * 3.1f) * 0.1f;
-            Reach(_rightHand, new Vector3(0.14f, 0.6f, 0.08f + sway), 1);
-            Reach(_leftHand, new Vector3(-0.14f, 0.6f, 0.08f - sway), -1);
+            Reach(_rightHand, new Vector3(0.14f, 0.6f, 0.08f + sway), 1, _hung);
+            Reach(_leftHand, new Vector3(-0.14f, 0.6f, 0.08f - sway), -1, _hung);
 
-            void Reach(Transform hand, Vector3 from, int side)
+            void Reach(Transform hand, Vector3 from, int side, float much)
             {
                 Transform fore = hand.parent, upper = fore ? fore.parent : null;
                 if (!upper) return;
-                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, _hung);
+                Vector3 shoulder = upper.position, target = Vector3.Lerp(hand.position, shoulder + transform.rotation * from * Size, much);
                 float a = Vector3.Distance(shoulder, fore.position), b = Vector3.Distance(fore.position, hand.position);
                 if (a < 0.01f || b < 0.01f) return;
                 var to = target - shoulder;
                 float far = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.005f);
                 var way = to.normalized;
                 // The elbow goes down and a little out.
-                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), _hung);
+                var down = Vector3.Lerp((fore.position - shoulder).normalized, transform.rotation * new Vector3(side * 0.5f, -1, -0.2f), much);
                 var bend = Vector3.ProjectOnPlane(down, way).normalized;
                 float along = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
                 var elbow = shoulder + (way * along + bend * Mathf.Sqrt(1 - along * along)) * a;

@@ -10,6 +10,9 @@ namespace WhileYouWereOut.Rules
 
         public static float HourAt(DateTime utc) => (float)(utc.Ticks / (double)TimeSpan.TicksPerSecond % DaySeconds / DaySeconds * 24);
 
+        /// <summary>Which day it is in town. They're an hour long, so there are a lot of them.</summary>
+        public static int DayAt(DateTime utc) => (int)(utc.Ticks / TimeSpan.TicksPerSecond / DaySeconds % 1_000_000);
+
         public static string Show(float hour)
         {
             int minutes = (int)((hour % 24 + 24) % 24 * 60), h = minutes / 60;

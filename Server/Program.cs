@@ -91,6 +91,7 @@ builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
 builder.Services.AddSingleton<Walls>();
+builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddSingleton<Frames>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
@@ -148,6 +149,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
     app.Services.GetRequiredService<Robberies>().CrewNumber = account => (int)(crews.Of(account)?.Id ?? 0);
 }
 app.Services.GetRequiredService<Walls>().Map(app);
+app.Services.GetRequiredService<WhileYouWereOut.Server.Phones>().Map(app);
 app.Services.GetRequiredService<Robberies>().Painted = app.Services.GetRequiredService<Walls>().News;
 app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Shops>().Map(app);

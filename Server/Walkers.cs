@@ -87,6 +87,10 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, int> PaidOf = _ => 0;
     public Func<long, string?> NameOf = _ => null;
 
+    /// <summary>Filled in by Phones: what's ringing near these ears, and the call they're on.</summary>
+    public Func<long, Vector2, object?> PhoneFor = (_, _) => null;
+    public string VoiceOf(long account) => _people.TryGetValue(account, out var p) ? p.Voice : "";
+
     // The crew van. Seats and the leash are Crews' business too.
     public Func<long, long?> LeaderOf = _ => null;
     public Func<long, int> SeatOf = _ => 0, LeashOf = _ => 0;
@@ -307,7 +311,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0 });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

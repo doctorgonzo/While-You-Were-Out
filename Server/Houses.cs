@@ -265,7 +265,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     Row? Of(long account, Which which = Which.House) => Rows("WHERE h.account = $account AND h.shop = $shop", ("$account", account), ("$shop", (int)which)).FirstOrDefault();
 
-    public bool HasPhone(long account) => Of(account) is { } row && (row.House ?? "").Contains("\nitem " + Catalog.Phone + " ");
+    public bool HasPhone(long account) => Of(account) is { } row && (row.House ?? "").Split('\n').Any(l => l.StartsWith("item ") && Catalog.IsPhone(l.Split(' ')[1]));
 
     /// <summary>They've turned the alarm panel to home or away. It stays like that, whether they remembered or not.</summary>
     public void SetPanel(long account, bool home) =>

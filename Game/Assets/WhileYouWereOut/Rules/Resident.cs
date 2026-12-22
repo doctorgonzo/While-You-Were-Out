@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>What somebody does when they find a burglar in their house.</summary>
+    public enum Temper { Calls, Hides, Fights }
+
+    /// <summary>
+    /// Whoever lives in the houses that aren't a player's. When they're in, what kind of person they are, and where they are at any
+    /// hour all come from the lot and the town clock, so anybody watching from the street sees the same thing a burglar will.
+    /// </summary>
+    public static class Residents
+    {
+        /// <summary>They're in bed between these.</summary>
+        public const float BedAt = 23, UpAt = 7;
+
+        /// <summary>When they come home, and when they go out.</summary>
+        const float HomeAt = 18, OutAt = 8;
+
+        public static bool IsBedtime(float hour) => hour >= BedAt || hour < UpAt;
+
+        /// <summary>
+        /// Whether there's anybody in, on this day in town. Two in five are at night, and one in five in the daytime. A night goes on past midnight.
+        /// </summary>
+        public static bool IsHome(int lot, int day, float hour)
+        {
+            bool night = hour < OutAt || hour >= HomeAt;
+            if (hour < OutAt) day--;
+            return new Luck((lot + 1L) * 100003 + day, night ? 41ul : 42ul).Next() < (night ? 0.4 : 0.2);
+        }
+
+        /// <summary>Most of them call. It's always the same person, so it can be learned.</summary>
+        public static Temper TemperOf(int lot)
+        {
+            double roll = new Luck(lot + 1, 43).Next();
+            return roll < 0.6 ? Temper.Calls : roll < 0.8 ? Temper.Hides : Temper.Fights;
+        }
+    }
+
+    /// <summary>
+    /// What somebody does around their own house while they're up: a while on the couch, a while at the stove, and around again. It goes
+    /// by the town clock, like a shift in a shop.
+    /// </summary>
+    public sealed class AtHome
+    {
+        const float Walk = 1.3f;
+        const int MostStops = 6;
+
+        /// <summary>What people stand around at.</summary>
+        static readonly HashSet<string> Draws = new HashSet<string>
+        {
+            "couch", "armchair", "tv_stand", "big_screen_tv", "stove", "fridge", "counter", "counter_sink", "dining_table", "desk", "bookshelf", "dresser", "stereo_system", "washing_machine",
+        };
+
+        readonly List<(Vector3 from, Vector3 to, float yaw, float start, float length)> _legs = new List<(Vector3, Vector3, float, float, float)>();
+
+        /// <summary>Where they go, for somewhere to run to.</summary>
+        public readonly List<Vector3> Stops = new List<Vector3>();
+
+        /// <summary>Where they sleep, up on the bed, and which way they lie. Null in a house without one.</summary>
+        public (Vector3 at, float yaw)? Bed { get; private set; }
+
+        public float Around { get; private set; }
+
+        /// <summary>A day at home in this house, or null if there's nowhere in it to stand.</summary>
+        public static AtHome Of(HouseLayout house)
+        {
+            var job = new BreakIn(house);
+            return Of(house, job.WaysAround());
+        }
+
+        internal static AtHome Of(HouseLayout house, DogMap map)
+        {
+            if (!house.TryGetFrontDoor(out var door, out var outward)) return null;
+            var home = new AtHome();
+            var start = map.NodeAt(door.Center - outward * 0.6f);
+            if (!map.CanStand(start)) return null;
+            var reach = map.Reach(start);
+            if (house.Furniture.Find(f => f.Id == "bed") is { } bed) home.Bed = (bed.Position + HouseLayout.Facing(bed.Yaw) * 0.3f + Vector3.UnitY * 0.5f, bed.Yaw);
+
+            // By each thing worth going to, on the side they'd use it from.
+            var stops = new List<(Tile tile, float yaw)>();
+            foreach (var thing in house.Furniture.Where(f => Draws.Contains(f.Id)))
+            {
+                var by = map.NodeAt(thing.Position + HouseLayout.Facing(thing.Yaw) * (thing.Box.Z / 2 + 0.4f));
+                if (!reach.ContainsKey(by) || !house.IsInside(by.Center) || stops.Any(s => s.tile.Equals(by))) continue;
+                stops.Add((by, HouseLayout.YawOf(thing.Position - map.PointOf(by))));
+                if (stops.Count == MostStops) break;
+            }
+            if (stops.Count == 0) stops.Add((start, HouseLayout.YawOf(-outward)));
+
+            var luck = new Luck(stops.Count * 7919 + reach.Count, 44);
+            var (here, from) = (map.PointOf(stops[0].tile), stops[0].tile);
+            for (int i = 0; i < stops.Count; i++)
+            {
+                float stay = luck.Next(14, 40);
+                home._legs.Add((here, here, stops[i].yaw, home.Around, stay));
+                home.Stops.Add(here);
+                home.Around += stay;
+                if (stops.Count == 1) break;
+                var to = stops[(i + 1) % stops.Count].tile;
+                foreach (var tile in map.Path(from, to, out _))
+                {
+                    var p = map.PointOf(tile);
+                    float far = (p - here).Length();
+                    if (far < 0.05f) continue;
+                    home._legs.Add((here, p, HouseLayout.YawOf(p - here), home.Around, far / Walk));
+                    home.Around += far / Walk;
+                    here = p;
+                }
+                from = to;
+            }
+            return home;
+        }
+
+        /// <summary>Where they are when nothing's the matter. In bed, they're lying down.</summary>
+        public EntityState At(float hour)
+        {
+            if (Residents.IsBedtime(hour) && Bed is { } bed) return new EntityState { Position = bed.at, Yaw = bed.yaw, State = (int)BreakIn.Sleeping };
+            float time = BreakIn.ShiftTime(hour) % Around;
+            var leg = _legs[0];
+            foreach (var l in _legs)
+                if (l.start <= time) leg = l;
+            return new EntityState { Position = Vector3.Lerp(leg.from, leg.to, Math.Clamp((time - leg.start) / leg.length, 0, 1)), Yaw = leg.yaw };
+        }
+    }
+
+    /// <summary>
+    /// Somebody who isn't a player, at home. Only a server has one: to the burglar's game it's an owner like any other, and it hears about
+    /// them the same way, no sooner than it could see or hear them.
+    /// </summary>
+    public sealed partial class BreakIn
+    {
+        /// <summary>Flat out, but not knocked down, who'd be curled up as well.</summary>
+        internal const RobberFlags Sleeping = RobberFlags.Down;
+
+        const float ResidentWalks = 1.4f, ResidentRuns = 3.3f, ResidentDials = 3, TakesALook = 14, NextDoor = 12, WakesTo = 0.4f, Certain = 0.5f, OpensDoor = 0.4f, OnThePhone = 1.5f, LongestLook = 14;
+
+        public static bool IsAsleep(EntityState who) => ((RobberFlags)who.State & (RobberFlags.Down | RobberFlags.Crouched)) == RobberFlags.Down;
+
+        /// <summary>Somebody who lives here is in, or was when it started.</summary>
+        public bool HasResident { get; private set; }
+
+        /// <summary>They know there's a burglar.</summary>
+        public bool ResidentKnows { get; private set; }
+
+        public bool ResidentAsleep => HasResident && OtherIn && IsAsleep(Other);
+
+        /// <summary>What they did to the house that the burglars' games haven't heard about.</summary>
+        internal readonly HashSet<int> ResidentDid = new HashSet<int>();
+
+        /// <summary>They've just grabbed somebody, who dropped what they were carrying.</summary>
+        internal bool ResidentGrabbed;
+
+        AtHome _atHome;
+        DogLegs _homeLegs;
+        Temper _temper;
+        float _looksTill, _sure, _residentDialed, _neighborAt = -1, _doorTill, _ringsTill = -1;
+        int _homeDoor = -1, _after;
+        bool _residentCalled, _pickedUp, _outside;
+        Vector3 _heardAt;
+        Vector3? _hidesAt;
+
+        internal DogMap WaysAround() => new DogMap(this, Solid, false) { ThroughDoors = true };
+
+        float HourNow => ((StartHour ?? 2) + Time * 24 / TownClock.DaySeconds) % 24;
+
+        /// <summary>Somebody's in when the break-in starts, wherever they'd be at this hour. The alarm's off, since they'd only set it off themselves.</summary>
+        public void MoveIn(Temper temper)
+        {
+            if (Proving || House.Business != null || AtHome.Of(House) is not { } home) return;
+            (HasResident, _atHome, _temper, Disarmed) = (true, home, temper, Disarmed || House.HasAlarmPanel);
+            _homeLegs = new DogLegs(this, WaysAround());
+            States[OtherId] = home.At(HourNow);
+            KeepLying();
+        }
+
+        void KeepLying()
+        {
+            if (IsAsleep(Other)) _otherDownUntil = Time + 1;
+        }
+
+        /// <summary>
+        /// The phone's ringing, or somebody's on it. True once they've got to it and picked up, false while they're on their way, and
+        /// null if nobody's coming. Asked again every so often for as long as it goes on.
+        /// </summary>
+        public bool? ResidentPhone()
+        {
+            if (!HasResident || !OtherIn || ResidentKnows || Over || PhoneToUse() == null) return null;
+            if (ResidentAsleep) Wake();
+            _ringsTill = Time + 2;
+            return _pickedUp;
+        }
+
+        Vector3? PhoneToUse()
+        {
+            Vector3? best = null;
+            for (int i = 0; i < House.Loot.Count; i++)
+            {
+                if (!Catalog.IsPhone(House.Loot[i].Id) || StateOf(EntityKind.Loot, i) != LootState.Loose) continue;
+                var at = States[Id(EntityKind.Loot, i)].Position;
+                if ((at - House.Loot[i].Position).Length() > 0.3f) continue; // it's been ripped off the wall
+                if (best is not { } b || (at - Other.Position).Length() < (b - Other.Position).Length()) best = at;
+            }
+            return best;
+        }
+
+        void Wake()
+        {
+            ref var them = ref States[OtherId];
+            if (!IsAsleep(them)) return;
+            var map = _homeLegs.Map;
+            them.Position = map.PointOf(map.NodeAt(new Vector3(them.Position.X, _atHome.Bed.Value.at.Y - 0.5f, them.Position.Z)));
+            them.State = 0;
+            _otherDownUntil = 0;
+            _homeLegs.Forget();
+        }
+
+        /// <summary>Something that made a noise this many meters off.</summary>
+        void ResidentHears(float loud, Vector3 at)
+        {
+            if (!HasResident || !OtherIn || ResidentKnows || IsOtherDown && !ResidentAsleep) return;
+            var off = at - Other.Position;
+            if (new Vector3(off.X, off.Y * 1.6f, off.Z).Length() > Heard(loud) * (ResidentAsleep ? WakesTo : 0.8f)) return;
+            Wake();
+            (_heardAt, _looksTill) = (at, Time + TakesALook);
+        }
+
+        /// <summary>They've found whoever's acting right now, and won't be told it was the cat.</summary>
+        void ResidentCatchesOn(string how)
+        {
+            Wake();
+            Spotted = true;
+            _after = Acting;
+            if (ResidentKnows) return;
+            (ResidentKnows, _pickedUp) = (true, false);
+            _homeLegs.Forget();
+            Write(how);
+        }
+
+        void RunResident(float dt)
+        {
+            if (!HasResident) return;
+            if (_neighborAt >= 0 && Time >= _neighborAt && !_residentCalled)
+            {
+                _residentCalled = true;
+                OtherCalled(1, "A neighbor called 911");
+            }
+            if (!OtherIn) return;
+            KeepLying();
+            UseTheirSenses(dt);
+            if (IsOtherDown && !ResidentAsleep)
+            {
+                _residentDialed = 0; // they dropped the phone
+                return;
+            }
+            if (Grabbed || ResidentAsleep) return;
+
+            if (Time < _doorTill) return;
+            if (_homeDoor >= 0)
+            {
+                Set(EntityKind.Door, _homeDoor, DoorState.Open);
+                ResidentDid.Add(Id(EntityKind.Door, _homeDoor));
+                _homeDoor = -1;
+                _homeLegs.Forget();
+            }
+            ref var them = ref States[OtherId];
+            bool crouched = false;
+            if (ResidentKnows) crouched = DealWithIt(ref them, dt);
+            else if (Time < _ringsTill && PhoneToUse() is { } phone)
+            {
+                _pickedUp = Walk(ref them, phone, ResidentWalks, dt, OnThePhone);
+                if (_pickedUp) DogLegs.Face(ref them, HouseLayout.YawOf(phone - them.Position), dt);
+            }
+            else if (Time < _looksTill)
+            {
+                _pickedUp = false;
+                if (Walk(ref them, _heardAt, ResidentWalks, dt, 1)) them.Yaw += 80 * MathF.Cos(Time * 1.3f) * dt; // a good look around
+            }
+            else
+            {
+                _pickedUp = false;
+                var usual = _atHome.At(HourNow);
+                bool bed = IsAsleep(usual);
+                var goal = bed ? _homeLegs.Map.PointOf(_homeLegs.Map.NodeAt(usual.Position - Vector3.UnitY * 0.5f)) : usual.Position;
+                if (!bed && (goal - them.Position).Length() < 0.2f || Walk(ref them, goal, ResidentWalks * 1.2f, dt, 0.1f))
+                {
+                    if (bed || (usual.Position - them.Position).Length() < 0.5f) them = usual;
+                    KeepLying();
+                    if (bed) return;
+                }
+            }
+            if (!OtherIn) return; // out the front door
+            // A flashlight, when there's nothing else to see by. Whoever's hiding leaves it off.
+            var lit = !crouched && (!HasLight || Residents.IsBedtime(HourNow)) ? RobberFlags.Light : 0;
+            them.State = (int)(lit | (crouched ? RobberFlags.Crouched : 0));
+        }
+
+        /// <summary>They know. True if they're keeping down.</summary>
+        bool DealWithIt(ref EntityState them, float dt)
+        {
+            var burglar = _after < Robbers.Count ? Robbers[_after] : null;
+            bool there = burglar is { Left: false, Outcome: Outcome.InProgress };
+            // Nobody takes on more than one of them, or tries twice.
+            if (_temper == Temper.Fights && there && Crowd == 1 && _shovedAt < 0)
+            {
+                Walk(ref them, States[burglar.Id].Position, ResidentRuns, dt, 0.9f);
+                int was = Acting;
+                Acting = _after;
+                var before = (EntityState[])States.Clone();
+                if (AreClose(GrabReach) && OtherGrabs())
+                {
+                    ResidentGrabbed = true;
+                    for (int i = 0; i < House.Loot.Count; i++)
+                        if (before[Id(EntityKind.Loot, i)].State != States[Id(EntityKind.Loot, i)].State) ResidentDid.Add(Id(EntityKind.Loot, i));
+                    Write("The owner grabbed somebody");
+                }
+                Acting = was;
+                return false;
+            }
+            if (_temper == Temper.Hides || _residentCalled)
+            {
+                if (_hidesAt == null)
+                {
+                    // As far from the burglar as there is to go.
+                    var from = burglar != null ? States[burglar.Id].Position : them.Position;
+                    _hidesAt = _atHome.Stops.OrderByDescending(s => (s - from).LengthSquared()).First();
+                }
+                return Walk(ref them, _hidesAt.Value, ResidentRuns, dt, 0.5f);
+            }
+            if (!_outside && PhoneToUse() is { } phone)
+            {
+                if (!Walk(ref them, phone, ResidentRuns, dt, OnThePhone))
+                {
+                    _residentDialed = 0;
+                    return false;
+                }
+                if (burglar != null) DogLegs.Face(ref them, HouseLayout.YawOf(States[burglar.Id].Position - them.Position), dt);
+                if ((_residentDialed += dt) < ResidentDials) return false;
+                _residentCalled = true;
+                OtherCalled(1);
+                return false;
+            }
+            // No phone, so out the front and over to the neighbors'.
+            _outside = true;
+            if (!House.TryGetFrontDoor(out var door, out var outward)) return false;
+            if (!Walk(ref them, door.Center + outward * 1.4f, ResidentRuns, dt, 0.4f)) return false;
+            Write("The owner ran next door");
+            _neighborAt = Time + NextDoor;
+            OtherLeaves();
+            return false;
+        }
+
+        /// <summary>Goes toward a place, and opens whatever door's in the way. True once they're this close, or as close as they can get.</summary>
+        bool Walk(ref EntityState them, Vector3 goal, float speed, float dt, float near)
+        {
+            var off = goal - them.Position;
+            if (Flat(off).Length() < near && Math.Abs(off.Y) < 2.2f && !Solid.Hides(them.Position + Vector3.UnitY, new Vector3(goal.X, them.Position.Y + 1, goal.Z), true, true)) return true;
+            var was = them.Position;
+            bool there = _homeLegs.Go(ref them, goal, speed, dt);
+            _otherLoud = Math.Max(_otherLoud - 25 * dt, Loudness((them.Position - was).Length() / Math.Max(dt, 0.001f), 0));
+            if (!Solid.StopsWalking(was, them.Position, -1)) return there;
+            var mid = (was + them.Position) / 2;
+            float nearest = 1.2f;
+            for (int d = 0; d < Doors.Count; d++)
+            {
+                float far = Flat(Doors[d].Center - mid).Length();
+                if (!IsOpen(d) && far < nearest && Math.Abs(Doors[d].Center.Y - mid.Y) < 2) (_homeDoor, nearest) = (d, far);
+            }
+            them.Position = was;
+            if (_homeDoor >= 0) _doorTill = Time + OpensDoor;
+            return false;
+        }
+
+        /// <summary>What they can see and hear of everybody who's in there.</summary>
+        void UseTheirSenses(float dt)
+        {
+            if (IsOtherDown && !ResidentAsleep) return;
+            int was = Acting;
+            bool sees = false;
+            for (int i = 0; i < Robbers.Count; i++)
+            {
+                var them = Robbers[i];
+                if (them.Left || them.Outcome != Outcome.InProgress) continue;
+                Acting = i;
+                var at = States[them.Id].Position;
+                if (!ResidentKnows) ResidentHears(Math.Max(Loudness(them.Speed, MyFlags), IsSwingingCrowbar ? Clank : 0), at);
+                if (ResidentAsleep || !House.IsInside(at)) continue;
+                if (AreClose(BumpReach))
+                {
+                    ResidentCatchesOn("The owner walked into somebody");
+                    continue;
+                }
+                var way = at - Other.Position;
+                if (IsHidden || way.Length() > LongestLook || Vector3.Dot(Flat(way) / Math.Max(0.01f, Flat(way).Length()), HouseLayout.Facing(Other.Yaw)) < 0.45f || !HasClearView(Other, States[them.Id])) continue;
+                sees = true;
+                if (ResidentKnows) (Spotted, _after) = (true, _temper == Temper.Fights ? _after : i);
+                else if ((_sure += dt) >= Certain) ResidentCatchesOn("The owner saw somebody");
+            }
+            Acting = was;
+            if (!sees) _sure = Math.Max(0, _sure - dt);
+            if (!ResidentKnows && HasDog && IsDogHere && DogIs == DogMode.Barking) ResidentHears(Uproar, States[DogId].Position);
+        }
+    }
+}

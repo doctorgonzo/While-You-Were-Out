@@ -116,7 +116,7 @@ public sealed class ServerTests
         {
             ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
             ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
-            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"),
+            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"), ("GET", "/phone/book"), ("POST", "/phone/call"), ("POST", "/phone/answer"), ("POST", "/phone/say"), ("POST", "/phone/invite"), ("POST", "/phone/hangup"),
         })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), server.Address + path);

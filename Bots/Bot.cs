@@ -403,6 +403,8 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         _took = -1;
     }
 
+    DateTime? _heldSince; // when somebody who lives there grabbed them
+
     int LootState(int i) => _model!.StateOf(EntityKind.Loot, i);
 
     async Task Robbing(CancellationToken stop)
@@ -415,8 +417,13 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
             await Task.Delay(130, stop);
             lines.Clear();
             Think(lines);
-            float speed = _doing is Doing.Leaving or Doing.Helping || _cops.Count > 0 ? 5f : 3f;
-            if (_model!.HasBothHandsFull || HandsFull) speed = 2.4f; // the server allows 2.6 with something big
+            if (_heldSince is { } held && (DateTime.UtcNow - held).TotalSeconds > 1.6)
+            {
+                lines.Add("shove"); // whoever lives there, who won't let go otherwise
+                _heldSince = DateTime.UtcNow.AddSeconds(5);
+            }
+            float speed = _heldSince != null ? 0 : _doing is Doing.Leaving or Doing.Helping || _cops.Count > 0 ? 5f : 3f;
+            if (speed > 0 && (_model!.HasBothHandsFull || HandsFull)) speed = 2.4f; // the server allows 2.6 with something big
             for (int i = 0; i < 2; i++)
             {
                 if (Order != Order.Freeze && _doing != Doing.Helping || _doing == Doing.Helping && _helpingSince < 0) Step(speed);
@@ -633,7 +640,7 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     void Done()
     {
         foreach (var key in Claimed.Keys.Where(k => k.job == _jobKey && Claimed[k] == Name).ToList()) Claimed.TryRemove(key, out _);
-        (_job, _driving, _model) = (null, false, null);
+        (_job, _driving, _model, _heldSince) = (null, false, null, null);
         _trail.Clear();
         _trailAt = 0;
     }
@@ -647,6 +654,10 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         {
             case "back":
                 (_in, _route) = (new Vector3(Num(words[1]), Num(words[2]), Num(words[3])), null);
+                break;
+            case "grabbed" when words.Length > 1:
+                _heldSince = words[1] == "1" ? DateTime.UtcNow : null;
+                if (_heldSince != null) Say("somebody's got hold of them");
                 break;
             case "up":
                 Say("back on their feet");

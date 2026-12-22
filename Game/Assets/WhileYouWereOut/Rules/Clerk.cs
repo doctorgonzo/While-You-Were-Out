@@ -109,6 +109,7 @@ namespace WhileYouWereOut.Rules
             _crimeAt = Time;
             PatrolsHear(heard);
             DogHears(heard);
+            ResidentHears(heard, States[Me.Id].Position);
             if (!HasClerk || ClerkKnows || Over || IsOtherDown) return;
             if (heard >= Uproar || ClerkSees) ClerkCatchesOn("The clerk saw somebody");
             else if (Apart < Heard(heard))

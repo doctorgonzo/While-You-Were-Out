@@ -188,6 +188,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>The same for the burglar. The house can also change because of something the owner did.</summary>
         void TellBurglar(StringBuilder reply)
         {
+            foreach (int id in Job.ResidentDid) _ownersDoing.Add(id);
+            Job.ResidentDid.Clear();
+            _dropped |= Job.ResidentGrabbed;
+            Job.ResidentGrabbed = false;
             if (_dropped) reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
             _dropped = false;
             if (Job.WasMade && !_toldMade)

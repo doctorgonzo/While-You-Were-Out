@@ -137,6 +137,15 @@ namespace WhileYouWereOut.Rules
             Write("The owner ran out and called the police");
         }
 
+        /// <summary>The owner's in here and got to a phone. It takes this much of the usual time, however many are in on it, and whatever the alarm's up to.</summary>
+        public void OtherCalled(float ofUsual, string said = "The owner called 911")
+        {
+            if (Over || PoliceTake is not float take) return;
+            float at = Time + take * ofUsual / Noise(Crowd);
+            if (at < PoliceAt) (PoliceAt, _radioed) = (at, true);
+            Write(said);
+        }
+
         public void OtherLeaves()
         {
             States[OtherId] = Gone;
@@ -240,6 +249,7 @@ namespace WhileYouWereOut.Rules
             BlowCover();
             Spotted = true; // it's a hard thing to miss
             if (HasClerk) ClerkCatchesOn("Somebody shoved the clerk");
+            if (HasResident) ResidentCatchesOn("Somebody shoved the owner");
             Did?.Invoke("shove");
             return true;
         }
@@ -343,7 +353,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Walking into somebody in the dark is one way to find them.</summary>
         void Bump()
         {
-            if (!Spotted && OtherIn && !HasClerk && AreClose(BumpReach)) Spotted = true;
+            if (!Spotted && OtherIn && !HasClerk && !HasResident && !IsAsleep(Other) && AreClose(BumpReach)) Spotted = true;
         }
 
         /// <summary>The part of each step that's about the two of them.</summary>

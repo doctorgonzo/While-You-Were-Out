@@ -202,6 +202,20 @@ namespace WhileYouWereOut.Rules
 
         public int Cash => Vault + Bank;
 
+        /// <summary>Loose change, in cents, and always less than a dollar. Payphones are all that take it.</summary>
+        public int Change;
+
+        public bool HasCoin(int cents) => Change >= cents || Cash > 0;
+
+        /// <summary>Puts a coin in something, and breaks a dollar first if there isn't one. False, and nothing changes, if they're flat broke.</summary>
+        public bool PayCoin(int cents)
+        {
+            if (!HasCoin(cents)) return false;
+            if (Change < cents) Change += 100 * Pay(1);
+            Change -= cents;
+            return true;
+        }
+
         public int Stored(string id) => Storage.TryGetValue(id, out int count) ? count : 0;
 
         public void Store(string id, int more)

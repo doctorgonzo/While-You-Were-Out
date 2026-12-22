@@ -1,6 +1,6 @@
 # Phone calls
 
-**Status:** designed with the user on 2026-12-22, and nothing's built yet. The rules below are theirs, and the lines are approved.
+**Status:** designed with the user on 2026-12-22, and the rules and lines below are approved. The server side is built and tested: the book, calls, lines, invites, the quarter, and 911. Nothing in the game uses it yet, so there's no screen, no ringing, and no sound. Cutting the line, dogs barking, and residents walking over to answer aren't built either.
 
 **The goal:** pick up any phone, call any address that has one, and if a real person answers, crew up with them right there. Messing with homeowners is the bonus, not the point.
 
@@ -15,7 +15,7 @@
 
 ## What's already there
 
-- **Phones in houses:** everybody starts with a wall phone, and there are five rotary desk phones to buy (`Catalog.IsPhone`). They can be stolen, so a house can really have no phone. NPC houses have them too.
+- **Phones in houses:** everybody starts with a wall phone, and there are five rotary desk phones to buy (`Catalog.IsPhone`). They can be stolen, so a house can really have no phone. NPC houses have one on the wall now too.
 - **The wall phone** opens a call to the fence, who the prompt calls "the man" (`Homebody`, `FenceCall`).
 - **The phone booth** is by the storage lot (`Neighborhood.Payphone`), and calls the bank or work (`StreetPlayer`). There's a third phone inside the storage unit.
 - **Sounds:** picking up, dialing, ringing at the other end, and hanging up are recorded. There's no bell for a phone ringing in the room.
@@ -48,7 +48,7 @@
 - Nobody's told who's calling.
 - Residents who are home and clerks in an open shop sometimes walk over and answer. Dogs bark at it.
 - If nobody picked up, the same caller has to wait about a minute before ringing that number again. The server keeps count.
-- Calling from home is free. A payphone takes a quarter, and it's real money.
+- Calling from home is free. A payphone takes a quarter once somebody picks up, and it's real money. If nobody does, you get it back.
 
 **On the call**
 - It's in third person, with the phone held to your ear. You can walk as far as the cord goes. It ends when either of you hangs up.
@@ -94,14 +94,20 @@
 
 **The phone company.** "We're sorry. The number you have dialed is not in service."
 
-## Suggested, not approved
+## How it's built
 
-- **The quarter:** you keep loose change next to your cash. A payphone takes a quarter from it, and if you haven't got one, it breaks a dollar and you keep the other three. Every price and everything already saved stays in whole dollars, and it still costs exactly 25 cents a call. 911 is free, as it was.
-- **911 without an alarm:** it works in a house that has no alarm panel. It's the poor man's alarm, but you have to be home and get to the phone.
+- **The quarter:** loose change is kept next to your cash, in cents. With no quarter, a payphone breaks a dollar and you keep the other three. Every price stays in whole dollars.
+- **911:** the police take 40% of their usual time, and cutting the power doesn't stop them. It works without an alarm panel. It counts as real if there's a burglar in the house, or was one in the last three minutes. Otherwise it's $600, and they won't take your calls for 30 minutes.
+- **NPC houses:** whether anybody's in goes by the house, the day, and the hour, so calling back doesn't change it. It's the same person who's in there if you rob it (`Rules/Resident.cs`), so somebody picking up is a real warning. While a crewmate has them on the line, they walk to the phone and stay by it.
+- `Rules/Phones.cs` has the numbers, the lines, and the times. `Server/Phones.cs` runs the calls. `Tests/PhoneTests.cs` checks them.
 
 ## Later: cutting the alarm
 
-The user likes a burglar being able to cut the alarm itself, but it needs thought first. It isn't part of phones.
+It isn't part of phones, and it comes after the rework of the police.
+
+**Decided (2026-12-22):** a burglar can cut the alarm's own wire, and it's a gamble, never the safe way in. Cutting it gets the police's attention.
+
+**Suggested, not approved:** it's on an outside wall, away from the phone box, and takes about 15 seconds of kneeling with cutters where the neighbors and patrols can see. It only stops the alarm: the traps, cameras, dogs, and lights keep working. An owner can buy something that calls the police the moment it's cut, and casing the place shows whether they have.
 
 ## What it needs
 

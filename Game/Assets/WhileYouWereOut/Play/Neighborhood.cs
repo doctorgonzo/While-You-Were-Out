@@ -51,13 +51,17 @@ namespace WhileYouWereOut.Play
             public HouseLayout House
             {
                 get => _house;
-                set => (_house, _round) = (value, null);
+                set => (_house, _round, _resident) = (value, null, null);
             }
             HouseLayout _house;
             DogRound _round;
 
             /// <summary>What the dog here gets up to, as far as anybody out here can tell. Null if there's none.</summary>
             public DogRound DogsDay => House == null || House.DogSeen == null && House.DogHome == null ? null : _round ??= House.DogSeen ?? BreakIn.RoundOf(House);
+            /// <summary>Whoever lives in one of ours, and what they get up to at home. Null for anybody else's place, and for a shop.</summary>
+            public AtHome Resident => Neighbor != null || IsMine || House?.Business != null || House == null ? null : _resident ??= AtHome.Of(House);
+            AtHome _resident;
+
             public HouseView View; // null while it's too far off to be put up
             public BreakIn Job;
             public bool Living; // what it was last put up with
@@ -543,8 +547,8 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Whoever's at work in the shops, for anyone looking in.</summary>
-        public void StaffShops(float hour, Vector3 eyes, float dt)
+        /// <summary>Whoever's at work in the shops, and at home in the houses that aren't anybody's, for anyone looking in.</summary>
+        public void StaffShops(float hour, int today, Vector3 eyes, float dt)
         {
             var here = transform.InverseTransformPoint(eyes);
             for (int i = 0; i < _lots.Count; i++)
@@ -558,9 +562,11 @@ namespace WhileYouWereOut.Play
                     var (dog, hidden) = day.At(BreakIn.ShiftTime(hour));
                     lot.View.ShowDog(near && !hidden && lot.House.Business?.IsOpenAt(hour) != true ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt);
                 }
-                if (lot.House.Business is not { } shop || lot == _centered || lot.Watched != null) continue;
-                lot.View.OtherSkin = shop.ClerkOn(i);
-                var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach ? BreakIn.ClerkAt(shop, hour) : null;
+                if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
+                var shop = lot.House.Business;
+                lot.View.OtherSkin = shop?.ClerkOn(i) ?? Outfits.AtHome(Outfits.Resident(i), i);
+                var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach
+                    ? shop != null ? BreakIn.ClerkAt(shop, hour) : lot.Closed == null && Residents.IsHome(i, today, hour) ? lot.Resident?.At(hour) : null : null;
                 if (clerk is { } at)
                 {
                     // The shift is on the shop's own lot, but people are put where they are in the world, and the shop is somewhere down the street.

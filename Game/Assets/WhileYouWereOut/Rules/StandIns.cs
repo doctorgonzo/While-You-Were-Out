@@ -23,7 +23,9 @@ namespace WhileYouWereOut.Rules
             if (Business.On(lot) is { } business) return business.Layout();
             int house = Enumerable.Range(0, lot).Count(l => Business.On(l) == null);
             var found = All[house % All.Count]();
-            return house / All.Count % 2 == 0 ? found : Flipped(found);
+            if (house / All.Count % 2 != 0) found = Flipped(found);
+            HangPhone(found); // they're in the phone book too
+            return found;
         }
 
         /// <summary>For the tests. Hears about anything in one of these that didn't fit where it was put, and so isn't there.</summary>
