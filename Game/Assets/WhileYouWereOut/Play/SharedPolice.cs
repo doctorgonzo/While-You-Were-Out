@@ -181,7 +181,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Forget(int lot)
+        public void Forget(int lot)
         {
             if (!_scenes.TryGetValue(lot, out var scene)) return;
             if (scene.Car) Destroy(scene.Car.gameObject);

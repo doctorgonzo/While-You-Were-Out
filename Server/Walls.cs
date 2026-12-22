@@ -84,6 +84,12 @@ public sealed class Walls
         walkers.Moved = Tick;
     }
 
+    /// <summary>How far behind an officer is on their round.</summary>
+    public float LateBy(int officer)
+    {
+        lock (_chases) return _chases.LateBy(officer);
+    }
+
     /// <summary>The streets that keep getting robbed, a line for each shift, for everybody's rounds to come out the same.</summary>
     string[] Bad()
     {
@@ -126,7 +132,8 @@ public sealed class Walls
     static bool InReach((Vector2 at, float y, int? job) body, Tag tag) =>
         Vector2.Distance(body.at, Graffiti.OnMap(tag.Lot, tag.At)) < tag.Width / 2 + Graffiti.Reach + 1 && Math.Abs(tag.At.Y - 1.4f - body.y) < 2 && (body.job == null || body.job == tag.Lot);
 
-    bool IsSolid(Vector2 at)
+    /// <summary>Whether there's a building on this spot of the map.</summary>
+    public bool IsSolid(Vector2 at)
     {
         var (along, left) = Road.From(at.X, at.Y);
         if (StorageLot.Contains(at.X, at.Y)) return Math.Abs(at.X + StorageLot.Length / 2) < StorageLot.RowHalf && at.Y > StorageLot.FrontAt && at.Y < StorageLot.FrontAt + StorageLot.RowDepth;

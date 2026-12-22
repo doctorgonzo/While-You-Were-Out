@@ -1,0 +1,225 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// The police after somebody's van, from when they drive off with them there until they're lost or caught. Everybody on the street is told
+/// about the same cars. (docs/plan-cops.md)
+/// </summary>
+public sealed class Pursuits
+{
+    sealed class Pursuit
+    {
+        public required CarChase Chase;
+        public required long Who; // whoever has the van, which a crew can hand over
+        public required int Lot, Cash; // where it started, and what they took of it in cash
+        public required (bool counts, bool alone) Job; // whether it went down as one they'd got away with
+        public int Haul; // what the police have had off them
+        public bool Settled;
+        public DateTime Ran = DateTime.UtcNow;
+        public Quarry Last;
+    }
+
+    public readonly record struct Quarry(bool Driving, bool Gone, Vector2 Van, float VanYaw, Vector2? Feet);
+
+    const float Seen = 150, SeenLeaving = 90; // meters
+    const float PatrolWithin = 300, NotOnTop = 60, NobodyWithin = 75; // of the van, and of anybody at all
+
+    readonly Lock _gate = new(); // over _going. Nothing's asked of a job or a purse while it's held
+    readonly List<Pursuit> _going = [];
+    readonly ConcurrentQueue<Pursuit> _new = new();
+    readonly ConcurrentDictionary<long, (int n, string how)> _told = new();
+    readonly ConcurrentDictionary<long, bool> _wanted = new(); // whoever has a van they're after. Money asks with its own lock held, so this one needs none
+    readonly Walkers _walkers;
+    readonly Walls _walls;
+    readonly Money _money;
+    readonly Accounts _accounts;
+    readonly Houses _houses;
+    readonly Robberies _robberies;
+    int _ids;
+
+    public Pursuits(Walkers walkers, Walls walls, Money money, Accounts accounts, Houses houses, Robberies robberies)
+    {
+        (_walkers, _walls, _money, _accounts, _houses, _robberies) = (walkers, walls, money, accounts, houses, robberies);
+        robberies.DroveOff = Begin;
+        robberies.Every = Tick; // or nobody'd be left to notice that the last one's gone
+        money.IsWanted = _wanted.ContainsKey;
+        var followed = robberies.IsFollowed;
+        robberies.IsFollowed = account => followed(account) || IsWanted(account); // no hiding in somebody's house, and calling it a job
+        var moved = walkers.Moved;
+        walkers.Moved = () =>
+        {
+            moved();
+            Tick();
+        };
+        walkers.Pursuit = new Walkers.Chasing(CarsNear, Told, IsWanted);
+    }
+
+    void Begin(long who, int lot, (Vector2 at, float yaw, float wait, int officer)? car, int cash, (bool, bool) job)
+    {
+        var chase = new CarChase(1 + _walkers.RidingWith(who).Count);
+        if (car is { } first)
+        {
+            if (first.officer != 0) _robberies.CallAway(first.officer);
+            chase.Join(NextId(), first.at, first.yaw, first.wait);
+        }
+        _wanted[who] = true;
+        _new.Enqueue(new Pursuit { Chase = chase, Who = who, Lot = lot, Cash = cash, Job = job });
+        Terminal.Say("HEIST", $"lot {lot}  the police are after {_accounts.Logged(who)}'s van", Shade.Loud);
+    }
+
+    int NextId() => Interlocked.Increment(ref _ids);
+
+    bool IsIn(Pursuit p, long account) => p.Who == account || _walkers.SeatOf(account) > 0 && _walkers.LeaderOf(account) == p.Who;
+
+    /// <summary>The police are after them, or the van they're in.</summary>
+    public bool IsWanted(long account) => _wanted.ContainsKey(account) || _walkers.SeatOf(account) > 0 && _walkers.LeaderOf(account) is { } driver && _wanted.ContainsKey(driver);
+
+    /// <summary>Everybody's game says where it is several times a second, and that's what keeps this moving.</summary>
+    void Tick()
+    {
+        if (_new.IsEmpty && _going.Count == 0) return;
+        List<Action>? after = null;
+        lock (_gate)
+        {
+            while (_new.TryDequeue(out var added))
+            {
+                foreach (var old in _going.Where(p => p.Who == added.Who && !p.Chase.Over)) added.Chase.Take(old.Chase); // two jobs in one night, and the same cars
+                _going.RemoveAll(p => p.Chase.Done || p.Who == added.Who && !p.Chase.Over);
+                _going.Add(added);
+            }
+            var now = DateTime.UtcNow;
+            foreach (var p in _going.ToList())
+            {
+                float dt = (float)(now - p.Ran).TotalSeconds;
+                if (dt < 0.045f) continue; // everybody's game asks, and it doesn't take that many
+                p.Ran = now;
+                if (!p.Chase.Over && _walkers.LeaderOf(p.Who) is { } leads && leads != p.Who && _walkers.SeatOf(p.Who) > 0)
+                {
+                    _wanted.TryRemove(p.Who, out _);
+                    _wanted[p.Who = leads] = true;
+                }
+                bool had = p.Chase.HasVan;
+                if (_walkers.QuarryOf(p.Who) is { } q) p.Last = q;
+                else p.Last = p.Last with { Gone = true };
+                var them = new CarChase.Quarry { Driving = p.Last.Driving, Gone = p.Last.Gone, Van = p.Last.Van, VanYaw = p.Last.VanYaw, Feet = p.Last.Feet };
+                // A short step at a time, or a car would go through things.
+                for (float left = Math.Min(dt, 0.5f); left > 0.001f; left -= 0.1f)
+                    p.Chase.Run(Math.Min(left, 0.1f), Patrols.IsDark(Town.Hour), them, _walls.IsSolid, More, at => _walkers.IsAnybodyNear(at, SeenLeaving));
+                if (p.Chase.HasVan && !had && !p.Chase.Over) (after ??= []).Add(() => TakeVan(p));
+                if (p.Chase.Over && !p.Settled)
+                {
+                    p.Settled = true;
+                    (after ??= []).Add(() => Settle(p));
+                }
+                if (p.Chase.Done) _going.Remove(p);
+            }
+        }
+        if (after == null) return;
+        foreach (var what in after) what(); // only once it's settled can they unload
+    }
+
+    /// <summary>The nearest patrol car, or if there isn't one, somebody from the station: up ahead, where nobody can see it turn up.</summary>
+    (int, Vector2, float)? More(Vector2 van, int way)
+    {
+        int perSide = _houses.PerSide();
+        float along = Road.From(van.X, van.Y).along;
+        if (Town.TestHour == null)
+        {
+            var patrols = new Patrols(perSide);
+            _robberies.Brief(patrols);
+            var near = patrols.At(DateTime.UtcNow, _walls.LateBy).Where(o => o.Kind == PatrolKind.Car && o.Id >= 0 && !_robberies.IsBusy(o.Id))
+                .Select(o => (o, far: ShortWay.Far(Road.From(o.X, o.Z).along, along))).Where(o => o.far is > NotOnTop and < PatrolWithin).OrderBy(o => o.far).ToList();
+            if (near.Count > 0)
+            {
+                var (officer, _) = near[0];
+                _robberies.CallAway(officer.Id);
+                return (NextId(), new Vector2(officer.X, officer.Z), officer.Heading);
+            }
+        }
+        foreach (int side in new[] { way, -way })
+            for (float off = 150; off <= 330; off += 30)
+            {
+                float from = along + side * off;
+                if (from < Road.WestEnd + 5 || from > Road.NorthEnd(perSide) - 5) break;
+                var at = Road.At(from, side); // on the right, coming this way
+                if (!_walkers.IsAnybodyNear(at, NobodyWithin)) return (NextId(), at, Road.Turned(from, side > 0 ? 270 : 90));
+            }
+        return null;
+    }
+
+    void Say(long who, string how) => _told.AddOrUpdate(who, _ => (1, how), (_, was) => (was.n + 1, how));
+
+    /// <summary>They got to it with nobody at the wheel. Anybody who'd stayed in it is caught.</summary>
+    void TakeVan(Pursuit p)
+    {
+        p.Haul += _money.SeizeVan(p.Who, p.Cash);
+        p.Cash = 0;
+        Say(p.Who, "van");
+        foreach (long rider in _walkers.RidingWith(p.Who)) Bust(p, rider, 1);
+    }
+
+    void Settle(Pursuit p)
+    {
+        try
+        {
+            Reckon(p);
+        }
+        finally
+        {
+            _wanted.TryRemove(p.Who, out _);
+        }
+    }
+
+    /// <summary>What it cost them, if they were caught.</summary>
+    void Reckon(Pursuit p)
+    {
+        string name = _accounts.Logged(p.Who);
+        if (p.Chase.End == CarChase.Ending.Lost)
+        {
+            Say(p.Who, "lost");
+            foreach (long rider in _walkers.RidingWith(p.Who)) Say(rider, "lost");
+            Terminal.Say("HEIST", $"lot {p.Lot}  {name} lost the police{(p.Chase.HasVan ? ", but not the van" : "")}", Shade.Loud);
+            return;
+        }
+        var riders = _walkers.RidingWith(p.Who);
+        bool had = p.Chase.HasVan;
+        if (!had) p.Haul += _money.SeizeVan(p.Who, p.Cash);
+        List<long> all = had ? [p.Who] : [p.Who, .. riders];
+        foreach (long who in all) Bust(p, who, all.Count);
+        Terminal.Say("HEIST", $"lot {p.Lot}  {name} {(p.Chase.End == CarChase.Ending.InVan ? "was dragged out of the van" : "was caught on foot")}", Shade.Loud);
+    }
+
+    void Bust(Pursuit p, long who, int among)
+    {
+        _money.BustOnRoad(who, _accounts.Logged(who), p.Haul / among, _robberies.Records?.Of(who).Busted == 0);
+        _robberies.Records?.WasBusted(who);
+        if (p.Job.counts && who == p.Who) _robberies.Records?.DidNotGetAway(who, p.Job.alone);
+        Say(who, "busted");
+    }
+
+    // What the games hear
+
+    object CarsNear(Vector2 here)
+    {
+        lock (_gate)
+            return _going.SelectMany(p => p.Chase.Cars.Where(c => Vector2.Distance(c.At, here) < Seen).Select(c => new
+            {
+                id = c.Id, lot = p.Lot, x = MathF.Round(c.At.X, 2), z = MathF.Round(c.At.Y, 2), yaw = MathF.Round(c.Yaw, 1), speed = MathF.Round(c.Speed, 1), after = p.Chase.Over ? 0 : _walkers.KeyOf(p.Who),
+                siren = !p.Chase.Over && p.Chase.Started, isOut = c.Cop != CarChase.CopIs.InCar, copX = MathF.Round(c.CopAt.X, 2), copZ = MathF.Round(c.CopAt.Y, 2), copYaw = MathF.Round(c.CopYaw, 1), copSpeed = MathF.Round(c.CopSpeed, 1), holds = c.Holds,
+            })).ToArray();
+    }
+
+    /// <summary>Whether they're after this one, whether they can see them, and the last thing that came of it, with a number that's new each time.</summary>
+    object? Told(long account)
+    {
+        var (n, how) = _told.GetValueOrDefault(account);
+        lock (_gate)
+        {
+            var on = _going.Find(p => !p.Chase.Over && IsIn(p, account));
+            return on == null && n == 0 ? null : new { on = on != null, seen = on?.Chase.IsBlind == false, n, how = how ?? "" };
+        }
+    }
+}

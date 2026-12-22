@@ -327,7 +327,7 @@ namespace WhileYouWereOut.Rules
             return far <= reach && !Hidden(from, at, isSolid);
         }
 
-        static bool Hidden(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid)
+        internal static bool Hidden(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid)
         {
             int steps = Math.Max(2, (int)(Vector2.Distance(from, to) / 0.4f));
             for (int i = 1; i < steps; i++)
@@ -335,21 +335,26 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
-        /// <summary>Straight at them, or along whatever's in the way.</summary>
         static void Step(Chase chase, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
         {
-            var way = to - chase.At;
-            float far = way.Length(), step = Math.Min(far, speed * dt);
             chase.Speed = speed;
+            Walk(ref chase.At, ref chase.Yaw, to, speed, dt, isSolid);
+        }
+
+        /// <summary>Straight at them, or along whatever's in the way.</summary>
+        internal static void Walk(ref Vector2 at, ref float yaw, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
+        {
+            var way = to - at;
+            float far = way.Length(), step = Math.Min(far, speed * dt);
             if (far < 0.01f) return;
             way /= far;
             foreach (float turn in new[] { 0f, 35, -35, 70, -70, 100, -100 })
             {
                 float r = turn * MathF.PI / 180;
                 var turned = new Vector2(way.X * MathF.Cos(r) - way.Y * MathF.Sin(r), way.X * MathF.Sin(r) + way.Y * MathF.Cos(r));
-                if (isSolid(chase.At + turned * (step + 0.5f))) continue;
-                chase.At += turned * step;
-                chase.Yaw = MathF.Atan2(turned.X, turned.Y) * 180 / MathF.PI;
+                if (isSolid(at + turned * (step + 0.5f))) continue;
+                at += turned * step;
+                yaw = MathF.Atan2(turned.X, turned.Y) * 180 / MathF.PI;
                 return;
             }
         }

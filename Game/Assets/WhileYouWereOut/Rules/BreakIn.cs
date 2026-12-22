@@ -1335,6 +1335,7 @@ namespace WhileYouWereOut.Rules
             if (Over || !NearVan) return false;
             // A game can hear that they've pulled up a moment late, so whoever was leaving right then still gets to.
             if (CopsAbout && Time > (PoliceHere && !PoliceGaveUp ? _copsAt : ChasedAt) + JustPulledUp && (Me.ByVanAt < 0 || Me.Time - Me.ByVanAt < HurriedStart * 0.9f)) return false;
+            Pursued = IsVanHeard;
             Outcome = Outcome.Escaped;
             Did?.Invoke("drive");
             return true;

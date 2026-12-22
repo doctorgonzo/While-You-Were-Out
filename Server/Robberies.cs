@@ -386,7 +386,16 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Filled in by Walls: whether an officer's off their round, after somebody on the street.</summary>
     public Func<int, bool> IsOnStreetChase = _ => false;
 
-    bool IsBusy(int officer) => IsOnStreetChase(officer) || _jobs.Values.Any(j => !j.Ended && j.Referee.Job is { BeatOut: true, ChasedBy: { } by } && by.Id == officer);
+    /// <summary>One that's gone after a van, and won't be back on its round.</summary>
+    public void CallAway(int officer) => _called[officer] = DateTime.UtcNow;
+
+    /// <summary>Filled in by Pursuits: done every few seconds, whether anybody's playing or not.</summary>
+    public Action Every = () => { };
+
+    /// <summary>Filled in by Pursuits: somebody's driven off with the police after them. Cash is what they took of it.</summary>
+    public Action<long, int, (Vector2 at, float yaw, float wait, int officer)?, int, (bool counts, bool alone)> DroveOff = (_, _, _, _, _) => { };
+
+    public bool IsBusy(int officer) => IsOnStreetChase(officer) || _jobs.Values.Any(j => !j.Ended && j.Referee.Job is { BeatOut: true, ChasedBy: { } by } && by.Id == officer);
 
     /// <summary>Puts a job on the street, with the police going by, and whoever's home next door and across the road.</summary>
     void PutOnStreet(BreakIn job, int lot, int perSide, float hour)
@@ -899,6 +908,10 @@ public sealed partial class Robberies : BackgroundService
         }
         var result = job.Referee.Job;
         Tell(job);
+        // Whoever has the van is who they're after. The rest of a crew go in it, or on foot.
+        bool pursued = result.Pursued && !job.IsOurs && (LeaderOf(job.Robber) ?? job.Robber) == job.Robber;
+        var after = pursued ? result.CarAfterThem() : null;
+        if (pursued) result.AllGoAfterThem();
         string took = $"{result.Time:0.0}s inside, put back {job.Referee.Refusals} times";
         if (result.Proving)
         {
@@ -947,6 +960,12 @@ public sealed partial class Robberies : BackgroundService
         if (last && job.Start.Length > 0) LeaveIt(job.Lot, Leftovers.Take(result, job.Start));
         if (last && result.Empty && (result.StillGoing || job.Crew is { Waits: true }) && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt, caughtWith);
+        if (pursued)
+        {
+            (Vector2, float, float, int)? car = after is { } a ? (Road.OutOfLot(job.Lot, a.at.X, a.at.Z), (a.yaw + Road.Lot(job.Lot).yaw) % 360, a.wait, a.officer) : null;
+            bool alone = job.Shares.Count <= 1;
+            DroveOff(job.Robber, job.Lot, car, alone ? stolen.Where(l => l.InVault).Sum(l => l.Value) : 0, (stolen.Count + insured.Count > 0, alone));
+        }
         if (job.Owner is not { } owner)
         {
             if (stolen.Count > 0 && !job.IsOurs) TakeFromOurs(job, stolen);
@@ -1309,6 +1328,7 @@ public sealed partial class Robberies : BackgroundService
 
     void Tick(int tick, CancellationToken stopping)
     {
+        Every();
         _walkers.Tidy();
         if (tick % 6 == 0 || _town.BurglarsHurry) SendSomebody(stopping);
         // Once a minute, so a quiet window still shows it's alive.

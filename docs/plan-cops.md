@@ -189,7 +189,18 @@ A suggested order, each one playable by itself:
    - **Where the crime is:** a break-in counts if something was taken or the police were called, once per house every 10 minutes, for 6 hours. Two on a street sends more cars, four sends more, and seven is the most. Each drives in, sits at the curb for 1 to 2.5 minutes, and drives on. Cops on foot stop there more too. It's settled every 15 minutes, so everybody's game has the same cops.
    - **Measured:** over 12 hours, a quiet street gets a police car for 15 minutes, one with a little crime for 88, and the worst for 214. Other streets go up to 42, since the cars drive through them.
    - **Not yet:** a curtain that moves, and any sound from next door.
-6. **The car chase.** The biggest piece by far. Nothing drives after anybody today, and it has to work for everybody else on the street too.
+6. **The car chase.** The biggest piece by far, since nothing drove after anybody before, and it has to work for everybody else on the street too. How it's written (`CarChase.cs`, `ShortWay.cs`, `Getaway.cs`, `Server/Pursuits.cs`, and `Play/Pursuers.cs`):
+   - **When it starts:** you drive off, and one of them is chasing you or within 18 m of the van. If they're all somewhere deep in the house and don't know you're there, it's a clean getaway. There's no fade and no score screen: you're at the wheel.
+   - **Who comes:** the car that was parked out front, once somebody's run back to it (1 to 7 seconds). If the only cop there was on foot, or your crew's still inside, it's another car.
+   - **How they drive:** 10.9 m/s to your 10, down to 5 in a bend, and 12.8 for a burst once they're within 9 m. They take the shortest way, over the spots where the road crosses itself.
+   - **The second car** comes 10 seconds in: the nearest patrol car, or one from the station that turns up where nobody's looking. It comes from in front and stops across the road for up to 7 seconds. There's room to squeeze by at either end. Three or more people in the van get a third car.
+   - **Losing them:** 3.5 seconds out of everybody's sight. They see 85 m along the road by day and 60 m at night, but not around a bend. They keep going the way you were headed, and guess. "Out of sight" is on the screen while it's working.
+   - **Boxed in:** nearly stopped for a second with one of them within 8 m. A cop gets out, runs to your door, and pulls for 1.5 seconds. Drive off before that and they have to run back to their car.
+   - **Bailing out:** they get everything in the van once they reach it, and come after you on foot. Lose them first, and it's still yours. Going indoors saves you, but not the van.
+   - **What it costs:** everything in the van, the job's cash, your tools, and the usual fine for all of it. Everybody still in the van gets busted, and they share the haul for the fine. The job stops counting as one you got away with.
+   - **Turning the game off** counts as being caught, after 10 seconds. You can't unload or start a job while they're after you.
+   - **Measured,** with a made-up driver in the game's own van from 22 starts: driven well, it got away 13 times. Driven a bit slowly or wide, it never did. That driver never turns around or turns off at a crossing, which you can.
+   - **Not yet:** nobody's played it. There's no chase offline or on the first night. The cars drive through parked vans if they have to turn around next to one. There's no skidding, and their engine is the van's. What the police take from the van doesn't go back to whoever it was stolen from.
 7. **Cutting the alarm wire** (decided: it's a gamble, and it gets their attention). Its suggested details are in [plan-phones.md](plan-phones.md).
 
 **What we already have:** police cars, unmarked cars, a wagon, dogs, cuffs, barricades, flashlights, radio chatter, sirens, chase music, and animations for "freeze," the radio, and the flashlight. There are tactical officer skins that nothing uses.

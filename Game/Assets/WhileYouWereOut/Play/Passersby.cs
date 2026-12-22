@@ -80,6 +80,24 @@ namespace WhileYouWereOut.Play
         public Action Busted;
         int _fined = -1;
 
+        /// <summary>The police are after your van, or the one you're in, and whether any of them can see it.</summary>
+        public bool Wanted { get; private set; }
+        public bool InTheirSight { get; private set; }
+
+        /// <summary>What's become of that: "on" when it starts, and then "lost", "van" or "busted".</summary>
+        public Action<string> Chased;
+        int _chased = -1;
+
+        void HearChase(OnlineHouse.WantedText chase)
+        {
+            bool was = Wanted;
+            (Wanted, InTheirSight) = (chase?.on == true, chase?.seen == true);
+            if (Wanted && !was) Chased?.Invoke("on");
+            int n = chase?.n ?? 0;
+            if (_chased >= 0 && n > _chased) Chased?.Invoke(chase.how);
+            _chased = n;
+        }
+
         /// <summary>The server's moved your van: home, or to where the crew's is, which is yours now if the second's true.</summary>
         public Action<StreetPlayer.Pose, bool> VanPut;
         static int _moves; // the last of those
@@ -373,6 +391,10 @@ namespace WhileYouWereOut.Play
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
+                _street.Life.HearPursuit(heard.cars);
+                foreach (var car in heard.cars ?? Array.Empty<OnlineHouse.CarText>())
+                    if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
+                HearChase(heard.chase);
                 if (_street.OutOfDate is { } lot)
                 {
                     if (lot.IsMine)

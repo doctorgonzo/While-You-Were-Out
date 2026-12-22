@@ -25,6 +25,9 @@ public sealed class Records(Database database)
     public void GotAway(long account, bool alone) => Add(account, 1, alone ? 1 : 0, 0);
     public void WasBusted(long account) => Add(account, 0, 0, 1);
 
+    /// <summary>They'd got away, until the police caught up with the van.</summary>
+    public void DidNotGetAway(long account, bool alone) => Add(account, -1, alone ? -1 : 0, 0);
+
     void Add(long account, int jobs, int solo, int busted)
     {
         lock (database.Changing)

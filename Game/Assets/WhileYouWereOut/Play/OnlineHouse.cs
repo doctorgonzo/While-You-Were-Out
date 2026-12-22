@@ -869,7 +869,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public WantedText chase; }
         /// <summary>A piece on a wall, as the server sends it. (0.8.10)</summary>
         [Serializable] public sealed class TagText
         {
@@ -891,6 +891,10 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class SprayText { public int key; public TagText tag; public float so, takes; }
         /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street. Calm is only following somebody, and watching is looking at that spot.</summary>
         [Serializable] public sealed class ChaseText { public int id, after; public float late, x, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
+        /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over.</summary>
+        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copZ, copYaw, copSpeed; public bool siren, isOut, holds; }
+        /// <summary>Whether they're after you, and the last thing that came of it: "lost", "van" or "busted". N is different for every one.</summary>
+        [Serializable] public sealed class WantedText { public bool on, seen; public int n; public string how; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
         [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }

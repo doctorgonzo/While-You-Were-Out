@@ -160,6 +160,19 @@ public sealed partial class Walkers(Accounts accounts)
     public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked, Func<int[]> LookingOut, Func<int[]> Called, Func<string[]> Trouble);
     public Painting? Paint;
 
+    /// <summary>The police after somebody's van, filled in by Pursuits: the cars near here, how it stands for this one, and whether it's them.</summary>
+    public sealed record Chasing(Func<Vector2, object> Cars, Func<long, object?> Told, Func<long, bool> IsWanted);
+    public Chasing? Pursuit;
+
+    /// <summary>Where somebody and their van are, for the police. Null if they've never been heard from.</summary>
+    public Pursuits.Quarry? QuarryOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at
+        ? new(at.How == Driving, !IsHeard(account), at.VanAt, at.VanYaw, at.How == OnFoot ? at.At : null) : null;
+
+    /// <summary>Everybody else who's in their van.</summary>
+    public List<long> RidingWith(long account) => [.. _people.Keys.Where(id => id != account && SeatOf(id) > 0 && LeaderOf(id) == account)];
+
+    public bool IsAnybodyNear(Vector2 at, float meters) => _people.Values.Any(p => p is { Out: true, At: { } spot } && Vector2.Distance(spot.How == Driving ? spot.VanAt : spot.At, at) < meters);
+
     /// <summary>Told every time anybody says where they are.</summary>
     public Action Moved = () => { };
 
@@ -324,7 +337,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Paint?.Heat(who.Id) ?? 0, parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), chase = Pursuit?.Told(who.Id), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

@@ -1056,11 +1056,42 @@ namespace WhileYouWereOut.Play
                 Jolt.Flash(new Color(0.1f, 0.2f, 0.9f, 0.3f));
                 CountMoney(); // which says what it cost them
             };
+            if (Passersby) Passersby.Chased = HearChase;
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
             if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
             GoWalking(null);
         }
+
+        /// <summary>How it's going with the police who came after your van. (docs/plan-cops.md)</summary>
+        void HearChase(string how)
+        {
+            switch (how)
+            {
+                case "on":
+                    Notify("Lose them.", Tone.Bad);
+                    break;
+                case "lost":
+                    Notify("You lost them.", Tone.Good);
+                    Score.Sting("music_sirens_gone");
+                    break;
+                case "van":
+                    Notify("They've got your van.", Tone.Bad);
+                    CountMoney();
+                    break;
+                case "busted":
+                    if (Walker) Walker.DragOut();
+                    Sounds.PlayFlat("handcuffs", 1.4f);
+                    Sounds.PlayFlat("busted");
+                    Score.Sting("music_busted");
+                    Jolt.Flash(new Color(0.1f, 0.2f, 0.9f, 0.3f));
+                    CountMoney(); // which says what it cost them
+                    break;
+            }
+        }
+
+        /// <summary>They drove off with the police right there, and it's not over. Only the server can send anybody after them, and only after whoever has the van.</summary>
+        bool DrivesOn => BreakIn.Pursued && _home != null && _first == null && _robbing != null && !(Passersby && Passersby.Leader != null);
 
         /// <summary>Out on the street: in the van outside a house, or on foot, at your own door if nowhere else.</summary>
         void GoWalking(Neighborhood.Lot drivingFrom, StreetPlayer.Pose? at = null)
@@ -1377,6 +1408,7 @@ namespace WhileYouWereOut.Play
         void EndRobbery()
         {
             var lot = _robbing;
+            bool drivesOn = DrivesOn;
             if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw };
             _shopping = false;
             if (_counter) Destroy(_counter.gameObject);
@@ -1400,7 +1432,8 @@ namespace WhileYouWereOut.Play
             Street.Life.HeldUp(job.Lateness);
             Street.SwapBehind(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
-            if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View) PoliceCar.Follow(job, lot.View.transform);
+            // If they're after the van, that's the same car, and the server has it.
+            if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View && !drivesOn) PoliceCar.Follow(job, lot.View.transform);
             bool rides = Passersby && Passersby.Leader != null; // whoever isn't leading a crew has no van here, so they're left standing by the crew's
             var van = new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
             if (back && !rides)
@@ -1653,6 +1686,7 @@ namespace WhileYouWereOut.Play
             if (_visit != null) return Score.Mood.Chase;
             if (Builder) return Score.Mood.Home;
             if (_atHome) return ApplianceView.AnyPlaying ? Score.Mood.Off : Score.Mood.Home;
+            if (Walker && Passersby && Passersby.Wanted) return Score.Mood.Chase;
             if (Walker) return Walker.InVan ? Score.Mood.Off : Walker.Aiming || Walker.Flying ? Score.Mood.Casing : Score.Mood.Street;
             if (job == null || job.Over) return _mood;
             if (job.Chasing || job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
@@ -1914,7 +1948,7 @@ namespace WhileYouWereOut.Play
                 {
                     Sounds.PlayFlat("van_door");
                     Sounds.PlayFlat("van_drive_off", 0.6f);
-                    if (BreakIn.Outcome == Outcome.Escaped && BreakIn.StolenValue > 0) Sounds.PlayFlat("music_job", EndBeats.Music);
+                    if (BreakIn.Outcome == Outcome.Escaped && BreakIn.StolenValue > 0 && !DrivesOn) Sounds.PlayFlat("music_job", EndBeats.Music);
                 }
             }
             _ended += Time.deltaTime;
@@ -1925,6 +1959,12 @@ namespace WhileYouWereOut.Play
                 int haul = BreakIn.StolenValue;
                 EndRobbery();
                 Notify(haul > 0 ? $"Got away with ${haul:n0}." : "Got away.", haul > 0 ? Tone.Good : Tone.Info);
+                return;
+            }
+            // The same with the police behind them, except that they're at the wheel.
+            if (DrivesOn)
+            {
+                if (_job == null || _job.Settled) EndRobbery();
                 return;
             }
             if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
@@ -2227,6 +2267,7 @@ namespace WhileYouWereOut.Play
             if (_noticeLeft > 0 && !_waitingEyes && _notice != null) DrawNotice(w);
             if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
             if (Walker || Player) DrawLeash(w);
+            if (Walker && Passersby && Passersby.Wanted && !Passersby.InTheirSight) Gui.Text(new Rect(0, 140, w, 36), "Out of sight", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (SeesCompass) _finder.Draw(w, Street, SeesCrew ? Passersby : null, CrewEyes);
             if (SeesCrew)
             {

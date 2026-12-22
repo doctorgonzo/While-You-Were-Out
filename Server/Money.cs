@@ -71,7 +71,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     // Filled in by Robberies, from what Walkers knows.
     public Func<long, int, Business?> ShopNear = (_, _) => null; // the shop on that lot, if they're at its door
-    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false;
+    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false, IsWanted = _ => false;
 
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
@@ -254,6 +254,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     break;
                 case "unload":
                     if (!IsVanAtStorage(who.Id)) return Results.BadRequest("The van has to be at the storage lot.");
+                    if (IsWanted(who.Id)) return Results.BadRequest("Not with the police after you.");
                     purse.Unload();
                     Save(who.Id, w); // the cuts below load their own wallets, this one included
                     SplitCrewHaul(who.Id);
@@ -702,6 +703,39 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             Save(robber, w);
             Terminal.Say("CASH", $"{name} paid ${paid} of a ${fine} fine, with {w.Busts} on their record. {Sum(w)}");
         }
+    }
+
+    /// <summary>
+    /// The police have their van, with everything in it: theirs, their crew's, and as much of the cash as they've still got. Returns what it was worth.
+    /// (docs/plan-cops.md)
+    /// </summary>
+    public int SeizeVan(long who, int cash)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            int took = Math.Min(Math.Max(0, cash), w.Purse.Vault), worth = took;
+            foreach (var (id, count) in w.Purse.Van)
+            {
+                worth += Shop.WorthOf(id) * count;
+                cards.Gone(id, who, count);
+            }
+            w.Purse.Van.Clear();
+            w.Purse.Vault -= took;
+            CrewHaulTable();
+            worth += database.Run("SELECT COALESCE(SUM(worth), 0) FROM crew_haul WHERE leader = $leader", c => (int)(long)c.ExecuteScalar()!, ("$leader", who));
+            database.Run("DELETE FROM crew_haul WHERE leader = $leader", c => c.ExecuteNonQuery(), ("$leader", who));
+            if (worth > 0) w.Tell($"The police kept everything in your van{(took > 0 ? $", and ${took:n0} in cash" : "")}.");
+            Save(who, w);
+            Terminal.Say("CASH", $"the police emptied {accounts.Logged(who)}'s van: ${worth:n0}. {Sum(w)}");
+            return worth;
+        }
+    }
+
+    /// <summary>Caught out on the road, with whatever's on their belt.</summary>
+    public void BustOnRoad(long who, string name, int haul, bool first)
+    {
+        lock (database.Changing) Bust(who, name, new Dictionary<string, int>(Load(who).Purse.Belt), haul, first, false);
     }
 
     /// <summary>Caught at something that's no reason to take their tools: just the fine.</summary>

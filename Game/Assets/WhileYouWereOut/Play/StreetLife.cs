@@ -7,7 +7,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>The people on the street who aren't players: police on their rounds, and kids out playing. Where they are comes from the clock.</summary>
-    public sealed class StreetLife : MonoBehaviour
+    public sealed partial class StreetLife : MonoBehaviour
     {
         const float Ground = -0.03f, Stride = 1.5f;
 
@@ -186,6 +186,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves everyone on to where they are now. During a break-in, the police are wherever it says they are.</summary>
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
+            RunPursuit(dark, dt);
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
                     if (!_looks.ContainsKey(id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
@@ -426,7 +427,7 @@ namespace WhileYouWereOut.Play
                 var near = car.Root.InverseTransformPoint(p);
                 if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.4f) return true;
             }
-            return false;
+            return PursuerIsAt(p);
         }
 
         Car MakeCar(bool marked)

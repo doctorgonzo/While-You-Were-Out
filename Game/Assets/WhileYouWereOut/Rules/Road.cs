@@ -45,7 +45,7 @@ namespace WhileYouWereOut.Rules
         const float NorthZ = Back + 2;
 
         /// <summary>More than anybody will ever need: 2,048 lots.</summary>
-        const int MostSquares = 64;
+        public const int MostSquares = 64;
 
         readonly struct Leg
         {

@@ -615,6 +615,7 @@ namespace WhileYouWereOut.Play
             HoldProgress = 0;
             if (InVan || InUnit) _canOut = false;
             MindTheCops();
+            HearThemOut();
             if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
             if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
             _outdoors.Hear(!InUnit, Dark, dt);
@@ -1365,6 +1366,34 @@ namespace WhileYouWereOut.Play
                 return;
             }
             StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+        }
+
+        /// <summary>A cop's got the door open. Out you come, onto the ground.</summary>
+        public void DragOut()
+        {
+            if (InVan)
+            {
+                Sounds.PlayFlat(DoorOf(Seat));
+                var (van, right) = Riding ? (_rideAt, _rideRight) : (_van.position, _van.right);
+                if (Riding) ClimbOut();
+                _speed = 0;
+                _headlights.enabled = false;
+                StepOut(van, right);
+            }
+            if (!_motor) return;
+            (_downUntil, _bitAt) = (Time.time + DownFor, Time.time);
+            Sounds.Play("body_fall", Feet);
+            Jolt.Shake(0.12f);
+        }
+
+        bool _told;
+
+        /// <summary>What they say at the window. They're never in a hurry. (docs/plan-cops.md)</summary>
+        void HearThemOut()
+        {
+            bool near = _street.Passersby && _street.Passersby.Wanted && InVan && _street.Life.IsPulledOver(Feet, 7);
+            if (near && !_told) Tell("\"Step out of the van.\"");
+            _told = near;
         }
 
         /// <summary>The rest of the crew may have put things in your van since you last heard.</summary>

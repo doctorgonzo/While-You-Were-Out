@@ -69,6 +69,7 @@
   - Neighbors who are home call the police about noise, or what they see out front. The police come quietly for a call, and with sirens for an alarm.
   - Streets that keep getting robbed get more police. [plan-cops.md](plan-cops.md)
   - Patrols watch and follow anybody who looks wrong to them, and never touch them for it. [plan-cops.md](plan-cops.md)
+  - Driving off with the police there starts a car chase that everybody on the street sees. Get caught, and everything in the van is gone. [plan-cops.md](plan-cops.md)
   - A patrol that sees somebody spraying gives chase, and there's a fine. [The numbers](#10-what-does-graffiti-cost)
   - The news shows the piece and names the street. It never says whose house, or who did it.
 - Nothing ever hurts an animal. Dogs, pets, and wildlife can be put to sleep, distracted, petted, or run from.
