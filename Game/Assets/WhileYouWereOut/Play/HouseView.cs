@@ -150,8 +150,9 @@ namespace WhileYouWereOut.Play
             BuildFloors();
             yield return null;
             BuildStairs();
-            BuildWalls();
+            foreach (var _ in BuildWalls()) yield return null;
             Repaint();
+            yield return null;
             LayFloorings();
             yield return null;
             _parent = _inside;
@@ -165,16 +166,17 @@ namespace WhileYouWereOut.Play
                 if (id % 12 == 11) yield return null;
             }
             _parent = transform;
-            Merge();
+            yield return null;
+            foreach (var _ in Merge()) yield return null;
             Physics.SyncTransforms();
         }
 
         Merged _merged; // null while building, when it's all made again at every change
 
         /// <summary>Makes a few big pieces of the house itself. Whatever can move, break or be carried off is left alone.</summary>
-        void Merge()
+        IEnumerable<int> Merge()
         {
-            if (Building) return;
+            if (Building) yield break;
             var loose = new HashSet<Transform> { _inside };
             foreach (var item in _items)
             {
@@ -183,7 +185,7 @@ namespace WhileYouWereOut.Play
                     if (part) loose.Add(part);
             }
             _merged = gameObject.AddComponent<Merged>();
-            _merged.TakeIn(loose);
+            foreach (int story in _merged.TakeIn(loose)) yield return story;
         }
 
         /// <summary>While building, leaves only what's on the story being worked on and the one below.</summary>
@@ -847,12 +849,17 @@ namespace WhileYouWereOut.Play
             if (model) AddModel(model, root, Vector3.zero, TrimColor);
         }
 
-        void BuildWalls()
+        const int WallsAStep = 24;
+
+        /// <summary>A few walls at a time, with a chance to stop for a moment after each few.</summary>
+        IEnumerable<int> BuildWalls()
         {
             var enclosed = _house.Enclosed();
             var paper = Wallpapers(enclosed);
+            int built = 0;
             foreach (var edge in _house.Edges.Where(e => Shown(e.Y)))
             {
+                if (built++ % WallsAStep == WallsAStep - 1) yield return built;
                 var piece = EdgeRoot(edge, edge.Kind.ToString());
                 if (edge.IsWall) _walls[(edge.X, edge.Z, edge.Y, edge.AlongX)] = piece;
                 if (HeightOn(edge.Y) < 1 && Model("wall_cap") is { } cap)
@@ -926,6 +933,7 @@ namespace WhileYouWereOut.Play
             {
                 bool straight = at.Value.Count == 2 && at.Value.Aggregate(Vector2Int.zero, (a, b) => a + b) == Vector2Int.zero;
                 if (straight) continue;
+                if (built++ % (WallsAStep * 2) == 0) yield return built;
                 var post = Root("Post", new Vector3(at.Key.x, at.Key.y * Story, at.Key.z), 0);
                 post.localScale = new Vector3(1, HeightOn(at.Key.y), 1);
                 var box = Look.Box("Post", post, Vector3.up * Story / 2, new Vector3(Post, Story, Post), TrimColor);

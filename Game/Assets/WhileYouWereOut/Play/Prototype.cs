@@ -1023,8 +1023,7 @@ namespace WhileYouWereOut.Play
                     var job = await _home.Rob(Street.NumberOf(lot), walker.Knocking == lot, walker.WalkingIn);
                     if (!this || !walker || Walker != walker) return;
                     id = job.id;
-                    lot.House = job.house;
-                    Street.Rebuild(lot);
+                    if (!await Street.Swap(lot, job.house) || !this || !walker || Walker != walker) return;
                     lot.Job.StartHour = job.hour;
                     Toolbelt.Read(job.tools, lot.Job.Tools);
                     _cased = job.cased;

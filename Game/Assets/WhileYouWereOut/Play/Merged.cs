@@ -16,8 +16,8 @@ namespace WhileYouWereOut.Play
         readonly Dictionary<int, List<MeshRenderer>> _stories = new Dictionary<int, List<MeshRenderer>>();
         readonly Dictionary<int, List<GameObject>> _made = new Dictionary<int, List<GameObject>>();
 
-        /// <summary>Takes in everything under here that's showing and solid, except what's under any of these.</summary>
-        public void TakeIn(HashSet<Transform> except)
+        /// <summary>Takes in everything under here that's showing and solid, except what's under any of these. A story at a time.</summary>
+        public IEnumerable<int> TakeIn(HashSet<Transform> except)
         {
             var found = new List<MeshRenderer>();
             void Search(Transform at)
@@ -31,6 +31,7 @@ namespace WhileYouWereOut.Play
             {
                 _stories[story.Key] = story.ToList();
                 Make(story.Key);
+                yield return story.Key;
             }
         }
 

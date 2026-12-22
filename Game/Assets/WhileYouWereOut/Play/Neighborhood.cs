@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using WhileYouWereOut.Rules;
 
@@ -297,6 +299,44 @@ namespace WhileYouWereOut.Play
             if (showing != null || MustStayUp(lot) || !_gently && Away(lot, _eyes) < PutUpWithin) PutUp(lot);
         }
 
+        /// <summary>
+        /// The same as Rebuild, for a house that's right in front of somebody: the old one stays up while the new one's built out of sight,
+        /// a bit each frame, and then they change places. False if the street's gone by then.
+        /// </summary>
+        public async Task<bool> Swap(Lot lot, HouseLayout house)
+        {
+            var job = new BreakIn(house);
+            var view = HouseView.Begin(job, onStreet: true);
+            view.transform.SetParent(transform, false);
+            view.transform.localPosition = Vector3.down * OutOfSight;
+            var steps = view.Steps(job);
+            while (Work(steps, SwapFrame))
+            {
+                await Awaitable.NextFrameAsync();
+                if (!this || !view) return false;
+            }
+            if (_going == lot) StopGoing();
+            if (lot.View) Destroy(lot.View.gameObject);
+            lot.Watched = null;
+            (lot.House, lot.Job, lot.Living, lot.Burglar) = (house, job, false, null);
+            LeaveMarks(lot);
+            view.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
+            Finish(lot, view);
+            return true;
+        }
+
+        const float OutOfSight = 300, SwapFrame = 8, NearFrame = 4; // meters, then milliseconds of building in one frame
+
+        /// <summary>Builds for about this long, and always at least one step. False once there's nothing left to do.</summary>
+        static bool Work(System.Collections.IEnumerator steps, float milliseconds)
+        {
+            long began = Stopwatch.GetTimestamp();
+            do
+                if (!steps.MoveNext()) return false;
+            while ((Stopwatch.GetTimestamp() - began) * 1000f / Stopwatch.Frequency < milliseconds);
+            return true;
+        }
+
         /// <summary>Puts up a house that's been left out because it was too far off. Does nothing if it's up.</summary>
         public void PutUp(Lot lot)
         {
@@ -353,7 +393,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
-        /// Puts up the nearest house that's missing, if it's close enough, and takes down any that are far off. One a frame, so driving
+        /// Puts up the nearest house that's missing, if it's close enough, and takes down any that are far off. A bit each frame, so driving
         /// along never stops for long. The whole street goes up when it all has to be seen.
         /// </summary>
         public void KeepNear(Vector3 eyes)
@@ -364,7 +404,7 @@ namespace WhileYouWereOut.Play
                 if (_goingFor != _going.Job || _going.View || Away(_going, _eyes) > TakeDownPast && !MustStayUp(_going)) StopGoing();
                 else
                 {
-                    if (!_goingSteps.MoveNext())
+                    if (!Work(_goingSteps, NearFrame))
                     {
                         Finish(_going, _goingView);
                         (_going, _goingView, _goingSteps, _goingFor) = (null, null, null, null);
