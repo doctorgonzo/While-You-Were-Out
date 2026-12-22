@@ -1001,6 +1001,7 @@ public sealed class ServerTests
         var player = server.Join("Owner");
         var (status, said) = player.Ask("PUT", "/house", new { house = House + "\nsecretthing 1 2 3" });
         Assert.That((status, said), Is.EqualTo((400, "\"The server can't read this house. If your game is up to date, that's a bug worth reporting.\"")));
+        for (int i = 0; i < 50 && !server.Said.Contains("secretthing"); i++) Thread.Sleep(100); // the window is written a moment later
         Assert.That(server.Said, Does.Contain("secretthing"), "but the window says which line it was");
 
         server.Sql("DROP TABLE money");
