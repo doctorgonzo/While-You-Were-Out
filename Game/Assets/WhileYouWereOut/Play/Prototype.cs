@@ -2272,7 +2272,7 @@ namespace WhileYouWereOut.Play
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
-            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !Busy)) Add("Crew", "outfits", () =>
+            if (_first == null && _home != null && (Walker ? Walker.CanOpenCrew : _atHome && _visit == null && !Busy)) Add("Crew", "crew", () =>
             {
                 SetPaused(false);
                 if (Walker) Walker.OpenCrew();
