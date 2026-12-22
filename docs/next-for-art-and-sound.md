@@ -4,13 +4,14 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** [brief 23](briefs/art-23-2026-12-21.md) is open: emotes, getting helped up, a repair hammer, the looking-for-crew board, and the pictures for the wheel, compass, map and crew panel. Brief 22's sledgehammer and welding torch are in the game. Everything in brief 21, for dogs, is in the game. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
-- **Sound:** [brief 18](briefs/sound-18-2026-12-21.md), [brief 19](briefs/sound-19-2026-12-21.md) and [brief 20](briefs/sound-20-2026-12-21.md) are open: a lot more music, the smoke machine, and crews (quick-chat lines, the crew radio, the wheel, getting up, and repairs). Briefs 1 to 17 have all been delivered and are in the game. Thank you, that was fast.
+- **Art (3D models and 2D art):** [brief 23](briefs/art-23-2026-12-21.md) and [brief 24](briefs/art-24-2026-12-22.md) are open. 23 is emotes, getting helped up, a repair hammer, the looking-for-crew board, and the pictures for the wheel, compass, map and crew panel. 24 is riding in the van and a flagpole, and **it changes some of 23's pictures, so read its part 1 before you start on them.** Brief 22's sledgehammer and welding torch are in the game. Everything in brief 21, for dogs, is in the game. Brief 20, the payphone stand, is no longer needed: your `phone_booth` is better, and it takes its place. Everything up to brief 19 has been delivered and is in the game, and so are the blocky people, their 40 skins, and the belt, strap, headlamp and mask that fit them. The clerks' uniforms go out with the next version, and the burger place and the food are in the project, waiting for their turn. Thank you, they look great.
+- **Sound:** [brief 20](briefs/sound-20-2026-12-21.md) and [brief 21](briefs/sound-21-2026-12-22.md) are open. 20 is crews: quick-chat lines, the wheel, getting up, and repairs. 21 is the crew van, the map, and a flag, and **it says what to skip in 20, so read its part 1 first.** Briefs 1 to 19 have all been delivered and are in the game. Thank you, that was fast.
 
 ## Art
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 24](briefs/art-24-2026-12-22.md) | 2026-12-22 | Open | Riding in the crew van, its back windows, a flagpole, and changes to 23's pictures |
 | [Art 23](briefs/art-23-2026-12-21.md) | 2026-12-21 | Open | Emotes, getting helped up, a repair hammer, the looking-for-crew board, and pictures for the wheel, compass, map and crew panel |
 | [Art 22](briefs/art-22-2026-12-21.md) | 2026-12-21 | Finished | A sledgehammer and a welding torch |
 | [Art 21](briefs/art-21-2026-12-20.md) | 2026-12-20 | Finished | What the dogs need: a bed, a drugged steak, a Beware of Dog sign, and three animations |
@@ -39,9 +40,10 @@ More than one brief can be open in a list. Do the lowest number first. They don'
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Sound 21](briefs/sound-21-2026-12-22.md) | 2026-12-22 | Open | The crew van, being left behind, the map, the crew board, a flag, and changes to 20 |
 | [Sound 20](briefs/sound-20-2026-12-21.md) | 2026-12-21 | Open | Crews: quick-chat lines in two voices, the crew radio, the wheel, getting up, and repairs |
-| [Sound 19](briefs/sound-19-2026-12-21.md) | 2026-12-21 | Open | The smoke machine: starting, running and stopping |
-| [Sound 18](briefs/sound-18-2026-12-21.md) | 2026-12-21 | Open | Music that follows what's happening, four radio stations, and a music channel on the TV |
+| [Sound 19](briefs/sound-19-2026-12-21.md) | 2026-12-21 | Finished | The smoke machine: starting, running and stopping |
+| [Sound 18](briefs/sound-18-2026-12-21.md) | 2026-12-21 | Finished | Music that follows what's happening, four radio stations, and a music channel on the TV |
 | [Sound 17](briefs/sound-17-2026-12-20.md) | 2026-12-20 | Finished | Dogs: barking, growling, biting, sniffing, eating, snoring and paws |
 | [Sound 16](briefs/sound-16-2026-12-20.md) | 2026-12-20 | Finished | A police radio, handcuffs, and kids laughing |
 | [Sound 15](briefs/sound-15-2026-12-20.md) | 2026-12-20 | Finished | A cash register's drawer, opening and shutting |
