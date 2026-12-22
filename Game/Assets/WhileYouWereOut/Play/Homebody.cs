@@ -26,6 +26,14 @@ namespace WhileYouWereOut.Play
         BreakIn _job;
         RobberPlayer _player;
         StreetPlayer.Pose _van;
+
+        /// <summary>The server's put your van somewhere else.</summary>
+        public void PutVan(StreetPlayer.Pose to)
+        {
+            _van = to;
+            var van = transform.Find(StreetPlayer.Yours);
+            if (van) van.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
+        }
         bool _asking;
 
         /// <summary>There's something on tape. It doesn't say what, or whether it's new.</summary>

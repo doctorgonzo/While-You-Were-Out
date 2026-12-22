@@ -287,6 +287,7 @@ namespace WhileYouWereOut.Play
             (Purse.HasDrone, Purse.HasDisguise) = (money.drone, money.disguise);
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
+            CrewHaul = money.crewVan;
             Purse.ReadBought(money.bought);
             Toolbelt.Read(money.bench, Purse.Bench);
             Toolbelt.Read(money.belt, Purse.Belt);
@@ -428,6 +429,14 @@ namespace WhileYouWereOut.Play
         public Task PostOnBoard(bool up) => TellCrew("board", new UpText { up = up });
         public Task AskFromBoard(int card) => TellCrew("ask", new CardAsked { card = card });
         public Task JoinCrew(string code) => TellCrew("join", new CodeText { code = code });
+        /// <summary>Gets in the crew van, up front (1) or in the back (2), or out of it (0). Returns the seat they got.</summary>
+        public async Task<int> Ride(int seat) =>
+            JsonUtility.FromJson<RideText>(await _online.Ask(HttpMethod.Post, "/crew/ride", JsonUtility.ToJson(new RideText { seat = seat }))).seat;
+        [Serializable] sealed class RideText { public int seat; }
+
+        /// <summary>How many of the crew's things are in your van, to be fenced and split when it's unloaded.</summary>
+        public int CrewHaul { get; private set; }
+
         public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
@@ -749,7 +758,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, bank, debt, shifts, nice, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }
@@ -764,9 +773,11 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash; public PutText put; }
+        /// <summary>Where the server's put your van, and the number it goes by.</summary>
+        [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
-        [Serializable] public sealed class MateText { public int key, job; public string name, how; public float x, y, z, vanX, vanZ; public int home; }
+        [Serializable] public sealed class MateText { public int key, job; public bool leads; public string name, how, van; public float x, y, z, vanX, vanZ; public int home; }
         /// <summary>A house somebody in your crew has pointed out.</summary>
         [Serializable] public sealed class PingText { public string name; public int lot; public bool mine; }
         [Serializable] sealed class PingAsked { public int lot; }

@@ -126,7 +126,7 @@ namespace WhileYouWereOut.Play
                 bool away = string.IsNullOrEmpty(mate.how);
                 Gui.Fill(new Rect(28, y + 7, 10, 10), away ? Gui.Palette.Faint : color);
                 Gui.Text(new Rect(46, y, 320, 24), mate.name, 17, away ? Gui.Dim : Gui.Ink, TextAnchor.MiddleLeft, true);
-                if (street.WhereIs(mate) is { } at) Gui.Text(new Rect(54 + Gui.Measure(mate.name, 17, true).x, y, 120, 24), CrewFinder.Far(Vector3.Distance(at, you)), 13, Gui.Dim, TextAnchor.MiddleLeft);
+                if (!street.IsWithYou(mate) && street.WhereIs(mate) is { } at) Gui.Text(new Rect(54 + Gui.Measure(mate.name, 17, true).x, y, 120, 24), CrewFinder.Far(Vector3.Distance(at, you)), 13, Gui.Dim, TextAnchor.MiddleLeft);
                 y += 26;
             }
         }

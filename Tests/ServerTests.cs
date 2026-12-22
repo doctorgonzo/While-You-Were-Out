@@ -534,7 +534,7 @@ public sealed class ServerTests
         Assert.That(ben.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty, "nobody keeps anything from a crew job");
         Assert.That(owner.Need("GET", "/news").GetProperty("news").GetString(), Does.Contain("AMY'S CREW STRIKE AGAIN"), "the news has the crew's name, nobody's own");
         Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "it's in the leader's van, though Amy sat this one out");
-        ben.Need("POST", "/money", new { what = "unload", amount = 1 });
+        Assert.That(ben.Ask("POST", "/money", new { what = "unload", amount = 1 }).status, Is.EqualTo(400), "his own van's at home");
         Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "only the leader's van unloads the crew's haul");
 
         Street(amy, vanX: -10); // at the storage lot, as everybody's been all along
@@ -555,6 +555,68 @@ public sealed class ServerTests
         Assert.That(metrics.GetProperty("joinedBy").GetProperty("code").GetInt32(), Is.EqualTo(1));
         Assert.That(metrics.GetProperty("jobs").GetProperty("crew").GetInt32(), Is.EqualTo(1));
         Assert.That(metrics.GetProperty("payPerPersonPerHour").GetProperty("crew").GetDouble(), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void ALeaderWhoDrivesOffFromAJobEndsItAndNobodyGetsAnything()
+    {
+        using var server = new TestServer();
+        var (owner, amy, ben, cal) = (server.Join("Owner"), server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
+        owner.MoveIn(House);
+        string code = amy.Need("GET", "/crew").GetProperty("code").GetString();
+        foreach (var p in new[] { ben, cal }) p.Need("POST", "/crew/join", new { code });
+        var (at, _) = Road.Lot(owner.Lot);
+        float here = Road.From(at.X, at.Y).along, away = here + 90;
+        int Leash(Player p, string how, float x) => CrewVanTests.Here(p, how, x).GetProperty("leash").GetInt32();
+        Leash(amy, "van", here);
+
+        var first = ben.Rob(owner);
+        WalkIn(first);
+        var second = cal.Rob(owner);
+        StealJewelry(first);
+        GetAway(first);
+        Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1));
+        int bank = cal.Need("GET", "/money").GetProperty("bank").GetInt32();
+
+        second.Stay(0.2f);
+        Assert.That(Leash(amy, "van", here), Is.Zero);
+        Assert.That(Leash(amy, "van", away), Is.InRange(18, 20));
+        Assert.That(Leash(ben, "foot", here), Is.InRange(18, 20), "everybody's warned");
+        Assert.That(Leash(amy, "van", here), Is.Zero, "back in time");
+        Leash(amy, "van", away);
+        Assert.That(Leash(amy, "foot", away), Is.GreaterThan(0), "getting out doesn't stop it");
+        int left = 1;
+        for (var waited = Stopwatch.StartNew(); left > 0 && waited.Elapsed.TotalSeconds < 25; Thread.Sleep(200))
+        {
+            left = Leash(amy, "foot", away);
+            if (left > 1) second.Stay(0.1f);
+        }
+        Assert.That(left, Is.EqualTo(-1));
+        Assert.That(cal.Ask("POST", second.Path, new { number = second.Number + 1, text = "" }).text, Does.Contain("The van left without you"));
+        Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.Zero, "not even what was in the van already");
+        Assert.That(cal.Need("GET", "/money").GetProperty("bank").GetInt32(), Is.EqualTo(bank), "and Cal isn't billed for it");
+    }
+
+    [Test]
+    public void TheHaulGoesWithTheVanWhenSomebodyElseLeads()
+    {
+        using var server = new TestServer();
+        var (owner, amy, ben, cal) = (server.Join("Owner"), server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
+        owner.MoveIn(House);
+        string code = amy.Need("GET", "/crew").GetProperty("code").GetString();
+        foreach (var p in new[] { ben, cal }) p.Need("POST", "/crew/join", new { code });
+        CrewVanTests.Here(amy, "foot", -10);
+        var burglar = cal.Rob(owner);
+        WalkIn(burglar);
+        StealJewelry(burglar);
+        GetAway(burglar);
+        CrewVanTests.Here(ben, "foot", -10);
+        amy.Need("POST", "/crew/leave");
+        Assert.That(amy.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.Zero);
+        Assert.That(ben.Need("GET", "/money").GetProperty("crewVan").GetInt32(), Is.EqualTo(1));
+        CrewVanTests.Here(ben, "foot", -10);
+        ben.Need("POST", "/money", new { what = "unload", amount = 1 });
+        foreach (var p in new[] { amy, ben, cal }) Assert.That(p.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain("Your cut"), "whoever was in on it still gets theirs");
     }
 
     /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>

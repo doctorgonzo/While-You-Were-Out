@@ -100,8 +100,8 @@ namespace WhileYouWereOut.Play
             var from = eyes.transform.position;
             foreach (var mate in others.Mates)
             {
-                if (others.WhereIs(mate) is not { } feet) continue;
-                bool drives = mate.how == Passersby.Driving;
+                if (others.IsWithYou(mate) || others.WhereIs(mate) is not { } feet) continue;
+                bool drives = mate.how == Passersby.Driving || mate.how == Passersby.Riding;
                 var over = feet + Vector3.up * (drives ? 2.7f : 2.05f);
                 float away = Vector3.Distance(from, over);
                 if (away > FarthestTag || away > ThroughWalls && Physics.Linecast(from, over, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
@@ -144,7 +144,7 @@ namespace WhileYouWereOut.Play
             foreach (var ping in others.Pings)
                 if (ping.lot < street.Lots.Count) Mark(Over(street, street.Lots[ping.lot]), null);
             foreach (var mate in others.Mates)
-                if (others.WhereIs(mate) is { } at) Mark(at, mate.name);
+                if (!others.IsWithYou(mate) && others.WhereIs(mate) is { } at) Mark(at, mate.name);
 
             void Mark(Vector3 at, string name)
             {

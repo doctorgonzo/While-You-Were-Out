@@ -32,6 +32,12 @@ namespace WhileYouWereOut.Play
 
         public Camera Eyes { get; private set; }
         public bool Driving { get; private set; }
+
+        /// <summary>Which seat of the crew van you're in, with somebody else driving: 1 is up front, and 2 and 3 are in the back. 0 isn't in it.</summary>
+        public int Seat { get; private set; }
+        public bool Riding => Seat > 0;
+        public bool InVan => Driving || Riding;
+        public Transform OwnVan => _van;
         public Wish Wants { get; private set; }
 
         /// <summary>The house to rob, once that's what's wanted.</summary>
@@ -75,7 +81,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Your crew, over the street.</summary>
         public CrewScreen CrewUp { get; private set; }
 
-        public bool CanOpenCrew => Home != null && !Driving && !Flying && !Aiming && !HasScreen;
+        public bool CanOpenCrew => Home != null && !InVan && !Flying && !Aiming && !HasScreen;
         public void OpenCrew()
         {
             if (CanOpenCrew) CrewUp = CrewScreen.Open(Home);
@@ -146,7 +152,7 @@ namespace WhileYouWereOut.Play
             if (!_drone)
             {
                 Battery = Mathf.Min(1, Battery + dt / ChargeSeconds);
-                if (!input.Drone || Driving || InUnit || Aiming || !_motor.Grounded || _street.Storage.IsOpening) return;
+                if (!input.Drone || InVan || InUnit || Aiming || !_motor.Grounded || _street.Storage.IsOpening) return;
                 if (!HasDrone) Tell($"You don't have a drone. The man on the phone sells them, for ${Shop.DronePrice:n0}.");
                 else if (Battery < EnoughToFly) Tell("The drone's still charging.");
                 else Launch();
@@ -363,10 +369,18 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Shows or hides somebody at the wheel.</summary>
-        public static void SetDriver(Transform van, bool driving, string skin = null)
+        public static void SetDriver(Transform van, bool driving, string skin = null) => SetSeat(van, 0, driving, skin);
+
+        // The cab's floor, the driver on the left, and then the two in the back.
+        static readonly Vector3[] SeatsAt = { new Vector3(-0.42f, 0.55f, 0.8f), new Vector3(0.42f, 0.55f, 0.8f), new Vector3(-0.42f, 0.55f, -0.7f), new Vector3(0.42f, 0.55f, -0.7f) };
+
+        /// <summary>Shows or hides somebody in one of the seats. 0 is the driver's.</summary>
+        public static void SetSeat(Transform van, int seat, bool driving, string skin = null)
         {
+            if (seat < 0 || seat >= SeatsAt.Length) return;
+            string who = seat == 0 ? "Driver" : seat == 1 ? "Rider 1" : seat == 2 ? "Rider 2" : "Rider 3";
             skin ??= Skins.AtHome; // you, in your own clothes, until you're on a job (Issue 11)
-            var driver = van.Find("Driver");
+            var driver = van.Find(who);
             if (driver && driving && driver.GetComponent<RobberBody>() is { } was && was.Skin != skin)
             {
                 driver.name = "Got changed";
@@ -376,10 +390,10 @@ namespace WhileYouWereOut.Play
             if (!driver)
             {
                 if (!driving) return;
-                var body = new GameObject("Driver").AddComponent<RobberBody>();
+                var body = new GameObject(who).AddComponent<RobberBody>();
                 driver = body.transform;
                 driver.SetParent(van, false);
-                driver.localPosition = new Vector3(-0.42f, 0.55f, 0.8f); // the cab's floor, on the left
+                driver.localPosition = SeatsAt[seat];
                 body.Build(skin);
                 if (!body.Sit())
                 {
@@ -397,19 +411,20 @@ namespace WhileYouWereOut.Play
             _motor = RobberMotor.Create(at);
             _motor.transform.SetParent(transform, true);
             Driving = false;
+            Seat = 0;
             if (_van) SetDriver(_van, false);
             _pitch = 0;
         }
 
         /// <summary>Where you're standing, or sitting.</summary>
         public Vector3 VanAt => _van.position;
-        public Vector3 Feet => _motor ? _motor.transform.position : _van.position;
+        public Vector3 Feet => _motor ? _motor.transform.position : Riding ? _rideAt : _van.position;
 
         /// <summary>Fills in where you and your van are, for the other people on the street.</summary>
         public void Describe(Passersby.Spot spot)
         {
             var at = Feet;
-            spot.how = Driving ? "van" : InUnit ? "in" : "foot";
+            spot.how = Riding ? Passersby.Riding : Driving ? "van" : InUnit ? "in" : "foot";
             (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (at.x, at.y, at.z, Driving ? _vanYaw : _yaw, Driving ? 0 : _pitch);
             (spot.vanX, spot.vanZ, spot.vanYaw) = (_van.position.x, _van.position.z, _vanYaw);
             var flags = RobberFlags.None;
@@ -481,15 +496,16 @@ namespace WhileYouWereOut.Play
                 Destroy(Packing.gameObject);
                 Packing = null;
             }
-            bool soaked = !Driving && !InUnit && _street.IsSprayed(Feet);
+            bool soaked = !InVan && !InUnit && _street.IsSprayed(Feet);
             if (soaked && Wet < Front.WetFor - 1) Sounds.PlayFlat("lens_wet");
             Wet = soaked ? Front.WetFor : Mathf.Max(0, Wet - dt);
             LookAtPhotos(input);
             RunDrone(input, dt);
-            if (Driving) Drive(input, dt);
+            if (Riding) Ride(input, dt);
+            else if (Driving) Drive(input, dt);
             else if (Flying) Fly(input, dt);
             else Walk(input, dt);
-            float rain = Driving || InUnit || Rain.IsCovered ? 0 : Rain.Now;
+            float rain = InVan || InUnit || Rain.IsCovered ? 0 : Rain.Now;
             if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
             if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt, rain);
         }
@@ -662,12 +678,28 @@ namespace WhileYouWereOut.Play
                 if (pressed && !_asking) AskToCrewUp(them);
             }
 
+            if (ByCrewVan(here, input)) return;
+            // A crewmate's job is everybody's. The leader picks the house, and whoever walks in is in on it. (Crews)
+            if (Nearby != null && _street.Passersby is { } others && others && others.Mates != null && System.Array.Exists(others.Mates, m => m.job == _street.NumberOf(Nearby) + 1))
+            {
+                Prompt = "Join the job";
+                if (input.Use) (Target, WalkingIn, Wants) = (Nearby, false, Wish.Rob);
+                return;
+            }
+
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
             if (byVan)
             {
+                var leader = _street.Passersby ? _street.Passersby.Leader : null;
+                if (leader != null)
+                {
+                    Looking = $"{leader.name} drives";
+                    LookingDetail = "Yours waits at home";
+                    return;
+                }
                 Prompt = "Get in the van";
-                int loaded = Home?.Purse.InVan ?? 0;
+                int loaded = Home == null ? 0 : Home.Purse.InVan + Home.CrewHaul;
                 if (them == 0 && loaded > 0 && storage.Contains(_van.position))
                 {
                     OtherPrompt = $"Unload the van ({loaded} {(loaded == 1 ? "thing" : "things")})";
@@ -813,11 +845,12 @@ namespace WhileYouWereOut.Play
             _unloading = true;
             try
             {
-                int count = Home.Purse.InVan;
+                int count = Home.Purse.InVan + Home.CrewHaul, had = Home.Purse.Cash;
+                bool crews = Home.CrewHaul > 0; // that's sold on the spot, and split
                 await Home.MoveMoney("unload", null, 1);
                 if (!this) return;
                 for (int i = 0; i < Mathf.Min(count, 5); i++) Sounds.PlayFlat("storage_drop", i * 0.35f);
-                Tell($"It's all in your unit, number {_street.Storage.Number}.");
+                Tell(crews ? $"Sold. Your cut's ${Home.Purse.Cash - had:n0}." : $"It's all in your unit, number {_street.Storage.Number}.");
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
@@ -837,6 +870,108 @@ namespace WhileYouWereOut.Play
             if (_strideLeft > 0) return;
             _strideLeft = RobberPlayer.Stride(_motor.Speed, _motor.Crouched);
             Sounds.PlayVaried(RobberPlayer.Underfoot(_motor.transform.position), _motor.transform.position, _motor.Crouched ? 0.3f : 1);
+        }
+
+        // Riding in the crew van (docs/plan-crews.md, stage 6)
+
+        Vector3 _rideAt, _rideRight = Vector3.right;
+        float _askedRide = -10;
+        bool _climbing;
+
+        /// <summary>By a door of the crew van: up front, or the back.</summary>
+        bool ByCrewVan(Vector3 here, RobberInput input)
+        {
+            var van = Home != null && _street.Passersby ? _street.Passersby.CrewVan : null;
+            if (!van) return false;
+            var to = van.InverseTransformPoint(here);
+            if (Mathf.Abs(to.x) > VanHalfWidth + 1.3f || Mathf.Abs(to.z) > VanHalfLength + 1.3f || !_street.Passersby.CrewVanStill) return false;
+            bool back = to.z < -0.8f;
+            Prompt = back ? "Get in the back" : "Ride up front";
+            if (input.Use && !_climbing) ClimbIn(back ? 2 : 1);
+            return true;
+        }
+
+        async void ClimbIn(int seat)
+        {
+            _climbing = true;
+            try
+            {
+                int got = await Home.Ride(seat);
+                if (!this || !_motor || !_street.Passersby || !_street.Passersby.CrewVan) return;
+                Sounds.PlayFlat("van_door");
+                Destroy(_motor.gameObject);
+                _motor = null;
+                _flashlight.enabled = false;
+                (Seat, _askedRide) = (got, Time.unscaledTime);
+                _rideAt = _street.Passersby.CrewVan.position;
+                _settled = false;
+                (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0);
+                (_yaw, _pitch) = (_street.Passersby.CrewVan.eulerAngles.y, 14);
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Tell(Online.Explain(e));
+            }
+            finally
+            {
+                _climbing = false;
+            }
+        }
+
+        async void ClimbOut()
+        {
+            try
+            {
+                await Home.Ride(0);
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                // The server hears it from where they are next.
+            }
+        }
+
+        /// <summary>The same view as whoever's driving, except that you can look around.</summary>
+        void Ride(RobberInput input, float dt)
+        {
+            var others = _street.Passersby;
+            var van = others ? others.CrewVan : null;
+            bool putOut = !van || others.Seat == 0 && Time.unscaledTime - _askedRide > 1.5f; // the crew's over, or the van's gone
+            if (van)
+            {
+                float turned = _settled ? Mathf.DeltaAngle(_chaseYaw, van.eulerAngles.y) : 0;
+                (_rideAt, _rideRight, _chaseYaw) = (van.position, van.right, van.eulerAngles.y);
+                _yaw = Mathf.Repeat(_yaw + turned + input.Turn.x, 360);
+                _pitch = Mathf.Clamp(_pitch + input.Turn.y, -5, 50);
+                if (!_settled) _chaseFar = ChaseFar(0);
+                _settled = true;
+                Chase(dt, _rideAt, 0, Quaternion.Euler(_pitch, _yaw, 0));
+                Nearby = _street.LotBeside(_rideAt);
+            }
+            bool still = van && others.CrewVanStill;
+            if (still) Prompt = "Get out";
+            if (!putOut && !(still && input.Use)) return;
+            if (!putOut) ClimbOut();
+            Sounds.PlayFlat("van_door");
+            StepOut(_rideAt, _rideRight);
+        }
+
+        /// <summary>
+        /// The server's put your van somewhere: home, because you've joined a crew, or right where the crew's was, because you lead now.
+        /// If you were riding in that, you've got the wheel.
+        /// </summary>
+        public void PutVan(Pose to, bool crews)
+        {
+            bool drives = Riding && crews;
+            if (Driving) StepOut(_van.position, _van.right);
+            _speed = 0;
+            Move(to.At, to.Yaw);
+            _headlights.enabled = false;
+            if (!drives) return;
+            Seat = 0;
+            Driving = true;
+            _started = Time.time;
+            _settled = false;
+            Tell("You're driving now.");
         }
 
         // Driving
@@ -878,7 +1013,7 @@ namespace WhileYouWereOut.Play
             _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
             if (!_settled) _chaseFar = ChaseFar(0);
             _settled = true;
-            Chase(dt);
+            Chase(dt, _van.position, _speed, Quaternion.Euler(14, _chaseYaw, 0));
 
             if (input.Light) Retune();
             if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), KeyCaps.Of(Act.Light) + "next station");
@@ -891,18 +1026,8 @@ namespace WhileYouWereOut.Play
                 _speed = 0;
                 Sounds.PlayFlat("van_door");
                 _headlights.enabled = false;
-                Eyes.fieldOfView = Unzoomed;
-                Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
-                var (far, left) = Road.From(_van.position.x, _van.position.z);
-                _yaw = Road.Turned(far, left > 0 ? 0 : 180);
-                if (left > Neighborhood.RoadHalf)
-                {
-                    // In front of the storage units. Out of whichever side is nearer the road.
-                    var side = _van.right * (VanHalfWidth + 0.8f);
-                    StandAt(_van.position + (side.z > 0 ? -side : side) + Vector3.up * 0.02f);
-                    return;
-                }
-                StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+                StepOut(_van.position, _van.right);
+                if (_street.Storage.Contains(_van.position)) CountHaul();
                 return;
             }
             if (Nearby == null || Nearby.IsMine || !Nearby.CanRob) return;
@@ -911,6 +1036,37 @@ namespace WhileYouWereOut.Play
             bool rob = Controls != null ? input.CrackHeld : input.CrackHeld && Keys.Down(Act.Other);
             if (!rob) return;
             (Target, WalkingIn, Wants) = (Nearby, false, Wish.Rob);
+        }
+
+        /// <summary>Out of a van, onto the sidewalk.</summary>
+        void StepOut(Vector3 van, Vector3 right)
+        {
+            Eyes.fieldOfView = Unzoomed;
+            Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
+            var (far, left) = Road.From(van.x, van.z);
+            _yaw = Road.Turned(far, left > 0 ? 0 : 180);
+            if (left > Neighborhood.RoadHalf)
+            {
+                // In front of the storage units. Out of whichever side is nearer the road.
+                var side = right * (VanHalfWidth + 0.8f);
+                StandAt(van + (side.z > 0 ? -side : side) + Vector3.up * 0.02f);
+                return;
+            }
+            StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+        }
+
+        /// <summary>The rest of the crew may have put things in your van since you last heard.</summary>
+        async void CountHaul()
+        {
+            if (Home == null || !_street.Passersby || !(_street.Passersby.Mates?.Length > 0)) return;
+            try
+            {
+                await Home.RefreshPurse();
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                // It asks again next time.
+            }
         }
 
         const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f;
@@ -925,18 +1081,17 @@ namespace WhileYouWereOut.Play
         /// Behind the van, but never through a house or a wall: it comes in to whatever's in the way, and backs out again slowly once
         /// it's clear. Getting in, it eases there from where your eyes were.
         /// </summary>
-        void Chase(float dt)
+        void Chase(float dt, Vector3 van, float speed, Quaternion look)
         {
-            var look = Quaternion.Euler(14, _chaseYaw, 0);
-            var middle = _van.position + Vector3.up * 1.7f;
+            var middle = van + Vector3.up * 1.7f;
             var back = -(look * Vector3.forward);
-            float want = ChaseFar(_speed), far = want;
+            float want = ChaseFar(speed), far = want;
             // From behind the van's own back end, so it doesn't find the van.
             if (Physics.SphereCast(middle + back * ChaseFrom, 0.3f, back, out var hit, want - ChaseFrom, Layers.SightMask, QueryTriggerInteraction.Ignore))
                 far = ChaseFrom + hit.distance;
             _chaseFar = far < _chaseFar ? far : Mathf.MoveTowards(_chaseFar, far, ChaseBack * dt);
             var at = middle + back * _chaseFar;
-            float fov = Unzoomed + ChaseWider * Mathf.Clamp01(_speed / TopSpeed);
+            float fov = Unzoomed + ChaseWider * Mathf.Clamp01(speed / TopSpeed);
             _climbIn = Mathf.Min(1, _climbIn + dt / ClimbInTime);
             float k = Mathf.SmoothStep(0, 1, _climbIn);
             Eyes.transform.SetPositionAndRotation(Vector3.Lerp(_cameFrom, at, k), Quaternion.Slerp(_cameTurn, look, k));

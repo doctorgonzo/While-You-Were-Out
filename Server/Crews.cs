@@ -50,6 +50,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         app.MapPost("/crew/color", Recolor);
         MapBoard(app);
         MapPings(app);
+        MapVan(app);
     }
 
     // What everything else asks
@@ -353,6 +354,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             _posted.Remove(account);
             if (crew.Members.Count >= Most) _posted.Remove(crew.Leader);
             _lastOn[account] = DateTime.UtcNow;
+            SendVanHome(account);
             Save(crew);
             Terminal.Say("CREW", $"{accounts.Logged(account)} joined {Named(crew)} ({crew.Members.Count} of {Most})");
             Metrics?.Note("joined", how, people: crew.Members.Count);
@@ -378,12 +380,15 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         bool led = crew.Leader == account;
         crew.Members.Remove(account);
         _posted.Remove(account);
+        _seats.Remove(account);
         Terminal.Say("CREW", $"{accounts.Logged(account)} {how} {Named(crew)}");
         if (crew.Members.Count <= 1)
         {
             foreach (long last in crew.Members)
             {
                 _crewOf.Remove(last);
+                _seats.Remove(last);
+                if (led && !doors.IsOn(account)) HandOver(account, last); // they stopped playing, and somebody has to unload it
                 _posted.Remove(last); // that card was the crew's
             }
             _crews.Remove(id);
@@ -391,7 +396,11 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             Terminal.Say("CREW", $"{Named(crew)} broke up");
             return;
         }
-        if (led) Terminal.Say("CREW", $"{accounts.Logged(crew.Leader)} leads {Named(crew)} now");
+        if (led)
+        {
+            Terminal.Say("CREW", $"{accounts.Logged(crew.Leader)} leads {Named(crew)} now");
+            HandOver(account, crew.Leader);
+        }
         Save(crew);
     }
 
@@ -402,6 +411,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         var now = DateTime.UtcNow;
         if (now - _tidied < TimeSpan.FromSeconds(3)) return;
         _tidied = now;
+        MindTheWheel();
         foreach (var gone in _invites.Values.Where(i => i.Until < now).ToList()) _invites.Remove(gone.To);
         foreach (long account in _crewOf.Keys.Union(_posted.Keys).ToList())
         {

@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     {
         const float SendEvery = 0.1f, Behind = 0.25f, GoneAfter = 3;
         const string OnFoot = "foot", Indoors = "in";
-        public const string Driving = "van";
+        public const string Driving = "van", Riding = "ride";
 
         /// <summary>In their own house, where they can be seen if somebody's looking in.</summary>
         public const string AtHome = "home";
@@ -52,6 +52,52 @@ namespace WhileYouWereOut.Play
         public OnlineHouse.MateText[] Mates { get; private set; }
         public int CrewColor { get; private set; }
 
+        /// <summary>Who leads your crew, or null if that's you or you aren't in one.</summary>
+        public OnlineHouse.MateText Leader => Mates?.FirstOrDefault(m => m.leads);
+
+        /// <summary>The seat of the crew van the server has you in, or 0.</summary>
+        public int Seat { get; private set; }
+
+        /// <summary>Seconds left for a leader who's driven off from a job to go back, 0 if they haven't, or -1 for a moment after it's called off.</summary>
+        public int Leash { get; private set; }
+
+        /// <summary>The server's moved your van: home, or to where the crew's is, which is yours now if the second's true.</summary>
+        public Action<StreetPlayer.Pose, bool> VanPut;
+        static int _moves; // the last of those
+
+        Person LeadersPerson => Leader is { } leader && _people.TryGetValue(leader.key, out var person) && person.Heard.Count > 0 ? person : null;
+
+        /// <summary>The crew van, if it's somebody else's and near enough to be drawn.</summary>
+        public Transform CrewVan => LeadersPerson?.Van;
+        public bool CrewVanStill => LeadersPerson?.VanStill > 0.3f;
+
+        /// <summary>Whether they're in the same van as you.</summary>
+        public bool IsWithYou(OnlineHouse.MateText mate) => You && (You.Riding && (mate.leads && mate.how == Driving || mate.how == Riding) || You.Driving && mate.how == Riding);
+
+        HashSet<(Transform van, int seat)> _taken = new HashSet<(Transform, int)>(), _wereTaken = new HashSet<(Transform, int)>();
+
+        /// <summary>Puts everybody who's riding in their seats, you included.</summary>
+        void SeatRiders()
+        {
+            (_taken, _wereTaken) = (_wereTaken, _taken);
+            _taken.Clear();
+            foreach (var person in _people.Values)
+            {
+                if (person.Heard.Count == 0 || person.Heard[person.Heard.Count - 1] is not { how: Riding, seat: > 0 } spot) continue;
+                var van = _people.TryGetValue(spot.driver, out var driver) ? driver.Van : You && spot.mate && Leader == null ? You.OwnVan : null; // yours, if nobody else has it
+                if (van) Sit(van, spot.seat, Outfits.Worn(spot.outfit));
+            }
+            if (You && You.Riding && CrewVan) Sit(CrewVan, You.Seat, null);
+            foreach (var (van, seat) in _wereTaken)
+                if (van && !_taken.Contains((van, seat))) StreetPlayer.SetSeat(van, seat, false);
+
+            void Sit(Transform van, int seat, string skin)
+            {
+                StreetPlayer.SetSeat(van, seat, true, skin);
+                _taken.Add((van, seat));
+            }
+        }
+
         /// <summary>The houses your crew's pointed out.</summary>
         public OnlineHouse.PingText[] Pings { get; private set; } = Array.Empty<OnlineHouse.PingText>();
 
@@ -73,6 +119,7 @@ namespace WhileYouWereOut.Play
         public Vector3? WhereIs(OnlineHouse.MateText mate)
         {
             if (string.IsNullOrEmpty(mate.how)) return null;
+            if (mate.how == Riding && (CrewVan ? CrewVan : Leader == null && You ? You.OwnVan : null) is { } van && van) return van.position;
             if (_people.TryGetValue(mate.key, out var person) && person.Heard.Count > 0) // right where they're drawn
             {
                 if (person.Body.gameObject.activeSelf) return person.Feet;
@@ -140,6 +187,7 @@ namespace WhileYouWereOut.Play
                     _people.Remove(key);
                 }
             }
+            SeatRiders();
         }
 
         async void Ask()
@@ -155,10 +203,17 @@ namespace WhileYouWereOut.Play
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
+                spot.moves = _moves;
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
                 foreach (var other in heard.others) Hear(other);
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
+                (Seat, Leash) = (heard.seat, heard.leash);
+                if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
+                {
+                    _moves = put.moves;
+                    VanPut?.Invoke(new StreetPlayer.Pose { At = OnStreet(put.x, 0, put.z), Yaw = put.yaw }, put.crews);
+                }
                 (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
@@ -360,7 +415,7 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Spot
         {
-            public int key, flags;
+            public int key, flags, moves, seat, driver;
             public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

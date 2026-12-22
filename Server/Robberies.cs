@@ -41,6 +41,7 @@ public sealed partial class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
+        public string? Why; // if it was called off
         public int Cased; // seconds of police time from casing
         public List<long> Shares = []; // whoever was in their crew when the job started, who split what it gets (crews)
         public List<long> CasedBy = []; // whose photos went into it: theirs, and their crewmates' (crews)
@@ -167,6 +168,7 @@ public sealed partial class Robberies : BackgroundService
         walkers.IsBusy = account => IsHome(account) || _watching.TryGetValue(account, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(5) || _jobs.Values.Any(j => j.Owner == account && j.OwnerIn) || _jobs.Values.Any(j => j.Robber == account && !j.Ended);
         walkers.BeltOf = money.BeltOf;
         walkers.HasDrone = money.HasDrone;
+        walkers.CallOff = CallOff;
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
         houses.IsBeingRobbed = IsBeingRobbed;
         shops.TryGoIn = (account, lot) =>
@@ -476,7 +478,7 @@ public sealed partial class Robberies : BackgroundService
         {
             job.Referee.Use();
             if (given.Number == job.Number) return Results.Ok(new { reply = job.Reply });
-            if (given.Number != job.Number + 1 || job.Ended) return Results.BadRequest("That's over.");
+            if (given.Number != job.Number + 1 || job.Ended) return Results.BadRequest(job.Why ?? "That's over.");
             job.Number = given.Number;
             job.Heard = DateTime.UtcNow;
             if (job.OwnerIn && (job.Heard - job.OwnerHeard).TotalSeconds > OwnerGoneQuiet) Out(job, "'s game went quiet, so they're out of the house");
@@ -593,6 +595,18 @@ public sealed partial class Robberies : BackgroundService
     void Drop(long account)
     {
         foreach (var job in _jobs.Values.Where(j => j.Robber == account)) Abandon(job, !NeverStarted(job));
+    }
+
+    /// <summary>The leader drove off and didn't come back. It's over for everybody, as if the server had stopped it, and nobody gets anything. (Crews)</summary>
+    void CallOff(IReadOnlyList<long> members)
+    {
+        var on = _jobs.Values.Where(j => members.Contains(j.Robber) && !j.Ended && !j.Referee.Job.Proving).ToList();
+        foreach (var job in on)
+        {
+            job.Why = "The van left without you.";
+            Abandon(job, theirDoing: false);
+        }
+        _money.VoidHaul(on.Select(j => j.Together.Id).Distinct());
     }
 
     /// <summary>Walking out counts as dying, unless it was the server that stopped.</summary>
@@ -804,7 +818,7 @@ public sealed partial class Robberies : BackgroundService
             Records?.WasBusted(job.Robber);
             MightTalk(job);
         }
-        else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured);
+        else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured, job.Together.Id);
         else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
         else if (theirDoing) _money.ChargeForDying(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Escaped) _money.ComeBack(job.Robber, result.Tools);
@@ -1083,6 +1097,8 @@ public sealed partial class Robberies : BackgroundService
 /// <summary>One break-in, however many were in on it. (Issue 34, step 3.5)</summary>
 sealed class Incident
 {
+    public readonly string Id = Guid.NewGuid().ToString("N");
+
     /// <summary>The owner's tape for it, once the first one out has made it.</summary>
     public long Tape;
 }

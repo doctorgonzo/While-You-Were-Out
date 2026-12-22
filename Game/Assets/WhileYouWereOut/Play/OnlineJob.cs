@@ -143,11 +143,15 @@ namespace WhileYouWereOut.Play
             if (_closing.IsCancellationRequested) return;
             Job.End(Outcome.Died, why);
             WasCut = true;
+            WasLeft = why.StartsWith("The van left");
             Settled = true;
         }
 
         /// <summary>It ended because the server went away, so nothing was taken.</summary>
         public bool WasCut { get; private set; }
+
+        /// <summary>The crew's leader drove off with the van, so it's over and nobody gets anything.</summary>
+        public bool WasLeft { get; private set; }
 
         /// <summary>Keeps trying for a while. The number lets the server spot something it has already heard.</summary>
         async Task<string> Tell(string news)

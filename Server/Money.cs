@@ -496,24 +496,40 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     {
         if (_crewHaulReady) return;
         database.Run("CREATE TABLE IF NOT EXISTS crew_haul (id INTEGER PRIMARY KEY, leader INTEGER NOT NULL, what TEXT NOT NULL, worth INTEGER NOT NULL, shares TEXT NOT NULL)", c => c.ExecuteNonQuery());
+        if (database.Run("SELECT COUNT(*) FROM pragma_table_info('crew_haul') WHERE name = 'incident'", c => (long)c.ExecuteScalar()!) == 0)
+            database.Run("ALTER TABLE crew_haul ADD COLUMN incident TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
         _crewHaulReady = true;
     }
 
-    public void GainForCrew(long robber, long leader, IReadOnlyList<long> shares, IReadOnlyList<LootDef> stolen, IReadOnlyList<LootDef> insured)
+    public void GainForCrew(long robber, long leader, IReadOnlyList<long> shares, IReadOnlyList<LootDef> stolen, IReadOnlyList<LootDef> insured, string incident)
     {
         if (stolen.Count + insured.Count == 0) return;
         lock (database.Changing)
         {
             CrewHaulTable();
             foreach (var item in stolen)
-                database.Run("INSERT INTO crew_haul (leader, what, worth, shares) VALUES ($leader, $what, $worth, $shares)", c => c.ExecuteNonQuery(),
-                    ("$leader", leader), ("$what", item.Name), ("$worth", item.InVault ? item.Value : Shop.WorthOf(item.Id)), ("$shares", string.Join(",", shares)));
+                database.Run("INSERT INTO crew_haul (leader, what, worth, shares, incident) VALUES ($leader, $what, $worth, $shares, $incident)", c => c.ExecuteNonQuery(),
+                    ("$leader", leader), ("$what", item.Name), ("$worth", item.InVault ? item.Value : Shop.WorthOf(item.Id)), ("$shares", string.Join(",", shares)), ("$incident", incident));
             var w = Load(robber);
             if (stolen.Count > 0) w.Tell(robber == leader ? "The crew's haul is in your van. Unload it at storage, and it gets fenced and split evenly."
                 : "What you took is in the crew van. It gets fenced and split evenly when it's unloaded at storage.");
             if (insured.Count > 0) w.Tell($"They've only just moved in, so some of it was insured and went back: {string.Join(", ", insured.Select(l => l.InVault ? $"${l.Value:n0} in cash" : "the " + l.Name.ToLowerInvariant()))}.");
             Save(robber, w);
         }
+    }
+
+    /// <summary>The crew van's somebody else's now, and so is unloading it. Who gets a cut stays the same.</summary>
+    public void HandHaul(long from, long to)
+    {
+        CrewHaulTable();
+        database.Run("UPDATE crew_haul SET leader = $to WHERE leader = $from", c => c.ExecuteNonQuery(), ("$from", from), ("$to", to));
+    }
+
+    /// <summary>The leader drove off in the middle of a job, so what's in the van from it is nobody's. (Crews)</summary>
+    public void VoidHaul(IEnumerable<string> incidents)
+    {
+        CrewHaulTable();
+        foreach (string incident in incidents) database.Run("DELETE FROM crew_haul WHERE incident = $incident", c => c.ExecuteNonQuery(), ("$incident", incident));
     }
 
     /// <summary>How many things of the crew's are in their van.</summary>

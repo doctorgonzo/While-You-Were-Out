@@ -223,6 +223,8 @@ public sealed class Body(Player who, string path, Vector3 at)
     float _yaw;
 
     public Vector3 At { get; private set; } = at;
+    public string Path => path;
+    public int Number => _number;
     public List<string> Heard { get; } = [];
 
     public List<string> Send(params string[] lines)

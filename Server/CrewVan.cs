@@ -1,0 +1,149 @@
+using System.Numerics;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// The crew van, which is the leader's. Only the leader drives it, one rides up front, and two in the back. Everybody else's own van
+/// waits at home. It goes to whoever leads next, with what's in it, and a leader who drives off from a job ends it for everybody.
+/// (docs/plan-crews.md, stage 6)
+/// </summary>
+public sealed partial class Crews
+{
+    const int Seats = 3; // besides the driver's: 1 is up front, and 2 and 3 are in the back
+    const float DoorReach = 6, LeashMeters = 60;
+    const int LeashSeconds = 20;
+    static readonly TimeSpan CalledOffFor = TimeSpan.FromSeconds(5);
+    readonly Dictionary<long, int> _seats = [];
+    readonly Dictionary<long, DateTime> _ranOff = [], _calledOff = []; // by crew
+
+    void MapVan(WebApplication app)
+    {
+        app.MapPost("/crew/ride", Ride);
+        walkers.LeaderOf = account => Of(account)?.Leader;
+        walkers.SeatOf = SeatOf;
+        walkers.LeashOf = LeashOf;
+    }
+
+    sealed record RideIn(int Seat);
+
+    /// <summary>Gets in at the door they're by: 1 for up front, or 2 for the back. If it's taken they get another. 0 gets out.</summary>
+    IResult Ride(HttpRequest request, RideIn given)
+    {
+        if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        if (given.Seat <= 0)
+        {
+            lock (_gate) _seats.Remove(who.Id);
+            return Results.Ok(new { seat = 0 });
+        }
+        if (Of(who.Id) is not { } crew) return Results.BadRequest("You're not in a crew.");
+        if (crew.Leader == who.Id) return Results.BadRequest("You're the one who drives.");
+        if (money.IsOnJob(who.Id)) return Results.BadRequest("Not in the middle of a job.");
+        if (walkers.VanOf(crew.Leader) is not { } van || walkers.FeetOf(who.Id) is not { } feet || Vector2.Distance(Road.At(van.x, van.z), feet) > DoorReach) return Results.BadRequest("The van's not here.");
+        lock (_gate)
+        {
+            var taken = crew.Members.Where(m => m != who.Id).Select(m => _seats.GetValueOrDefault(m)).ToHashSet();
+            int[] order = given.Seat == 1 ? [1, 2, 3] : [2, 3, 1];
+            int seat = order.FirstOrDefault(s => !taken.Contains(s));
+            if (seat is 0 or > Seats) return Results.BadRequest("There's no room.");
+            _seats[who.Id] = seat;
+            return Results.Ok(new { seat });
+        }
+    }
+
+    /// <summary>Which seat of the crew van they're in, or 0.</summary>
+    int SeatOf(long account)
+    {
+        lock (_gate) return _seats.TryGetValue(account, out int seat) && _crewOf.TryGetValue(account, out long id) && _crews[id].Leader != account ? seat : 0;
+    }
+
+    /// <summary>They've joined somebody, so their own van waits at home.</summary>
+    void SendVanHome(long account)
+    {
+        int lot = database.Run("SELECT lot FROM houses WHERE account = $account", c => c.ExecuteScalar() is long at ? (int)at : -1, ("$account", account));
+        if (lot < 0) return;
+        var spot = new HouseLayout().Van; // where every house has it
+        var map = Road.OutOfLot(lot, spot.X, spot.Z);
+        var (along, left) = Road.From(map.X, map.Y);
+        walkers.MoveVan(account, along, left, (Road.Lot(lot).yaw + 270) % 360);
+    }
+
+    /// <summary>Somebody else leads now, so the van's theirs, right where it is, with everything in it. Called with the gate held.</summary>
+    void HandOver(long from, long to)
+    {
+        _seats.Remove(to);
+        _seats.Remove(from);
+        money.HandHaul(from, to);
+        if (walkers.VanOf(from) is not { } van) return;
+        walkers.MoveVan(to, van.x, van.z, van.yaw, crews: true);
+        SendVanHome(from);
+        Terminal.Say("CREW", $"{accounts.Logged(to)} has the crew van now");
+    }
+
+    /// <summary>
+    /// A leader whose game went quiet at the wheel. The van stops where it is and the next one leads, and they're still in the crew if
+    /// they come back. Called with the gate held.
+    /// </summary>
+    void MindTheWheel()
+    {
+        foreach (var crew in _crews.Values)
+        {
+            long gone = crew.Leader;
+            if (crew.Members.Count < 2 || !walkers.LeftTheWheel(gone)) continue;
+            // To somebody who's there, if anybody is.
+            int next = crew.Members.FindIndex(1, m => walkers.IsHeard(m));
+            if (next < 0) continue;
+            long now = crew.Members[next];
+            crew.Members.RemoveAt(next);
+            crew.Members.Remove(gone);
+            crew.Members.Insert(0, now);
+            crew.Members.Add(gone);
+            _posted.Remove(gone);
+            HandOver(gone, now);
+            Save(crew);
+            Terminal.Say("CREW", $"{accounts.Logged(gone)} dropped out at the wheel, so {accounts.Logged(now)} leads {Named(crew)}");
+        }
+    }
+
+    /// <summary>
+    /// How many seconds a leader who's driven off from the crew's job has to come back, 0 if they haven't, or -1 for a moment after
+    /// it's been called off. Everybody in the crew is told the same.
+    /// </summary>
+    int LeashOf(long account)
+    {
+        if (Of(account) is not { } crew) return 0;
+        long[] members;
+        lock (_gate) members = [.. crew.Members];
+        if (members.Length < 2) return 0;
+        var now = DateTime.UtcNow;
+        var lots = members.Select(m => walkers.Inside(m)?.Lot).OfType<int>().Distinct().ToList();
+        bool far = lots.Count > 0 && walkers.VanOf(members[0]) is { } van && lots.All(l => Vector2.Distance(Road.At(van.x, van.z), Road.Lot(l).at) > LeashMeters);
+        lock (_gate)
+        {
+            if (_calledOff.TryGetValue(crew.Id, out var off))
+            {
+                if (now - off < CalledOffFor) return -1;
+                _calledOff.Remove(crew.Id);
+            }
+            if (!far)
+            {
+                _ranOff.Remove(crew.Id);
+                return 0;
+            }
+            if (!_ranOff.TryGetValue(crew.Id, out var since))
+            {
+                // It has to be driven off to start. Getting out once it's far away doesn't stop it, though.
+                if (!walkers.IsAtTheWheel(members[0])) return 0;
+                _ranOff[crew.Id] = since = now;
+            }
+            int left = LeashSeconds - (int)(now - since).TotalSeconds;
+            if (left > 0) return left;
+            _ranOff.Remove(crew.Id);
+            _calledOff[crew.Id] = now;
+        }
+        Terminal.Say("CREW", $"{accounts.Logged(members[0])} drove off without the crew, so the job's off and nobody gets anything", Shade.Loud);
+        Metrics?.Note("leash");
+        walkers.CallOff(members);
+        return -1;
+    }
+}
