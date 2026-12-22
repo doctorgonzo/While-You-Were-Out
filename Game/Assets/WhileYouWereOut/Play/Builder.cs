@@ -129,7 +129,7 @@ namespace WhileYouWereOut.Play
 
         // Saving
 
-        static string PathOf(int slot) => Path.Combine(Application.persistentDataPath, $"house-{slot + 1}.txt");
+        static string PathOf(int slot) => Path.Combine(Servers.Folder, $"house-{slot + 1}.txt");
 
         void LoadSlot(int slot)
         {

@@ -29,14 +29,37 @@ namespace WhileYouWereOut.Play
             /// <summary>Goes in front of the names of files kept for an account here, so two servers' accounts never share one.</summary>
             public string Prefix => BuiltIn ? "" : Short(KnownAs) + "-";
             // The editor keeps its own, so it can be one player and a built game on the same PC another. They share persistentDataPath.
-            public string TokenPath => Path.Combine(Application.persistentDataPath, (Application.isEditor ? "editor-" : "") + (BuiltIn ? "signin.txt" : $"signin-{Short(KnownAs)}.txt"));
+            public string TokenPath => Path.Combine(Folder, (Application.isEditor ? "editor-" : "") + (BuiltIn ? "signin.txt" : $"signin-{Short(KnownAs)}.txt"));
         }
 
-        static string ListPath => Path.Combine(Application.persistentDataPath, "servers.txt");
-        static string KeyPath => Path.Combine(Application.persistentDataPath, "key.txt");
+        static string ListPath => Path.Combine(Folder, "servers.txt");
+        static string KeyPath => Path.Combine(Folder, "key.txt");
 
-        /// <summary>The folder key.txt is in.</summary>
-        public static string Folder => Application.persistentDataPath;
+        /// <summary>The folder key.txt is in, and everything else the game keeps.</summary>
+        public static string Folder => _folder ??= FindFolder();
+        static string _folder;
+
+        /// <summary>
+        /// Who this window's playing as, for testing with several on one computer: started with "-as Amy", it keeps everything in
+        /// a folder of its own, so it's somebody else. Only on a test server on this computer. Otherwise null.
+        /// </summary>
+        public static string PlayingAs { get; } = FindPlayingAs();
+
+        static string FindPlayingAs()
+        {
+            string[] said = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(said, "-as");
+            if (Application.isEditor || at < 0 || at + 1 >= said.Length || !said[at + 1].All(char.IsLetterOrDigit)) return null;
+            return Uri.TryCreate(Environment.GetEnvironmentVariable("WYWO_SERVER"), UriKind.Absolute, out var server) && server.IsLoopback ? said[at + 1] : null;
+        }
+
+        static string FindFolder()
+        {
+            if (PlayingAs == null) return Application.persistentDataPath;
+            string own = Path.Combine(Application.persistentDataPath, "testers", PlayingAs);
+            Directory.CreateDirectory(own);
+            return own;
+        }
 
         static Entry BuiltIn()
         {

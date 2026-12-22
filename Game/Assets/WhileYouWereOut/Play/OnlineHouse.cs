@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
             _unsentPath = PathOf(false, false);
         }
 
-        string PathOf(bool shop, bool opened) => Path.Combine(Application.persistentDataPath, $"unsent-{(opened ? "opened-" : shop ? "shop-" : "")}{_online.At.Prefix}{_online.Id}.txt");
+        string PathOf(bool shop, bool opened) => Path.Combine(Servers.Folder, $"unsent-{(opened ? "opened-" : shop ? "shop-" : "")}{_online.At.Prefix}{_online.Id}.txt");
 
         /// <summary>You're at your shop, so everything here that's about your house is about that.</summary>
         public bool AtShop { get; private set; }

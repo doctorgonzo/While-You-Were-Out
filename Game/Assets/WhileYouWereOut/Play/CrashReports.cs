@@ -49,7 +49,7 @@ namespace WhileYouWereOut.Play
         {
             // A test run with no window has nothing to draw on, and says so over and over.
             if (Application.isEditor || Application.isBatchMode && Environment.GetEnvironmentVariable("WYWO_SERVER") == null) return;
-            Start(Online.Server, Application.persistentDataPath, Application.version);
+            Start(Online.Server, Servers.Folder, Application.version);
             if (!_on) return;
             Application.logMessageReceivedThreaded += Hear;
             Application.quitting += Stop;

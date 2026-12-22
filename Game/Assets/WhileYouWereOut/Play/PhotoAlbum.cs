@@ -29,7 +29,7 @@ namespace WhileYouWereOut.Play
         public int Count => _photos.Count;
         public Texture2D Picture => Open && _photos.Count > 0 ? _picture : null;
 
-        static string Root(string who) => Path.Combine(Application.persistentDataPath, "photos", who);
+        static string Root(string who) => Path.Combine(Servers.Folder, "photos", who);
         static string FolderOf(string who, int lot) => Path.Combine(Root(who), "lot-" + lot);
         string PathOf((int Lot, string Name) p) => Path.Combine(FolderOf(_who, p.Lot), p.Name + ".jpg");
 

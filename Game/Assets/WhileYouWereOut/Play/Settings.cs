@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Something was changed. Whatever goes by a setting looks again.</summary>
         public static event Action Changed;
 
-        static string File => Path.Combine(Application.persistentDataPath, "settings.txt");
+        static string File => Path.Combine(Servers.Folder, "settings.txt");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
@@ -153,10 +153,11 @@ namespace WhileYouWereOut.Play
             }
             // A window is three quarters of the screen. Full screen is the whole of it, without taking the screen over, so other windows still work.
             var screen = Screen.currentResolution;
-            var wanted = Windowed ? (screen.width * 3 / 4, screen.height * 3 / 4, true) : (Display.main.systemWidth, Display.main.systemHeight, false);
+            var wanted = Servers.PlayingAs != null ? (screen.width / 2, screen.height / 2, true) // so four fit
+                : Windowed ? (screen.width * 3 / 4, screen.height * 3 / 4, true) : (Display.main.systemWidth, Display.main.systemHeight, false);
             if (wanted == _window) return;
             _window = wanted;
-            Screen.SetResolution(wanted.Item1, wanted.Item2, Windowed ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow);
+            Screen.SetResolution(wanted.Item1, wanted.Item2, wanted.Item3 ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow);
         }
     }
 }
