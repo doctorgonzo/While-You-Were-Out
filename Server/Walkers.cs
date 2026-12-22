@@ -148,7 +148,7 @@ public sealed partial class Walkers(Accounts accounts)
 
     public (float x, float z, float yaw)? VanOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at ? (at.VanX, at.VanZ, at.VanYaw) : null;
 
-    /// <summary>The graffiti, filled in by Walls: how often it's changed, who's painting near here, which police it's keeping, and how often somebody's been fined. (0.9)</summary>
+    /// <summary>The graffiti, filled in by Walls: how often it's changed, who's painting near here, which police it's keeping, and how often somebody's been fined. (0.8.10)</summary>
     public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined);
     public Painting? Paint;
 

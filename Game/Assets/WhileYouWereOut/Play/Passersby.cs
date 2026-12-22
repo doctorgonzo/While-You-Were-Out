@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Changes when a crewmate's unloaded the van and you've been paid your cut.</summary>
         public int Paid { get; private set; }
 
-        /// <summary>A patrol's caught you with a can of paint, and fined you for it. (0.9)</summary>
+        /// <summary>A patrol's caught you with a can of paint, and fined you for it. (0.8.10)</summary>
         public Action Busted;
         int _fined = -1;
 

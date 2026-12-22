@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Rules
 {
     /// <summary>
     /// Police on their rounds who see somebody painting a wall, and run after them. The rest of their round waits until they're back.
-    /// Whoever runs the street moves this along, and everybody's told where they've got to. (0.9)
+    /// Whoever runs the street moves this along, and everybody's told where they've got to. (0.8.10)
     /// </summary>
     public sealed class StreetChases
     {

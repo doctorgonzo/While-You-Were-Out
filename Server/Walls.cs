@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Server;
 
 /// <summary>
 /// What's been sprayed on every wall, who's spraying one now, and the police who saw them. It stays on a player's place until they scrub it
-/// off, and anywhere else for a day. Nobody's ever told who did it, unless a camera got their face. (0.9)
+/// off, and anywhere else for a day. Nobody's ever told who did it, unless a camera got their face. (0.8.10)
 /// </summary>
 public sealed class Walls
 {

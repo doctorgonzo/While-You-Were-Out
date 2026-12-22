@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         /// <summary>For every other animal, named the same way. (0.8.9)</summary>
         public List<AnimationClip> CritterClips = new List<AnimationClip>();
 
-        /// <summary>Everything that can be sprayed on a wall, the order each one goes on in, and the mist. (0.9)</summary>
+        /// <summary>Everything that can be sprayed on a wall, the order each one goes on in, and the mist. (0.8.10)</summary>
         public List<Texture2D> Graffiti = new List<Texture2D>();
 
         /// <summary>The one with this file name, or null.</summary>

@@ -57,7 +57,7 @@
 - Everyone on a server lives in one real neighborhood. You walk around it in first person, and the other
   players' houses are right there. You can walk up to any of them unless something like a fence is in the
   way. There is no list of houses to pick from.
-- A robbery starts when you walk up to a door and open it, with your van parked outside (0.8.9). Without the van there, you can only
+- A robbery starts when you walk up to a door and open it, with your van parked within 5 m of the lot (0.8.10). Without the van there, you can only
   look around. A crewmate can walk in on a job that's already going.
 - It's one shared world (0.8.0). Every building is one real place, and stays how the last person left it. [The plan](plan-shared-world.md)
 - Up to four people can be a crew. They share a van and a house, and split the money evenly. [The rules](plan-crews.md)

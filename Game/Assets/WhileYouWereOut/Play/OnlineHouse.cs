@@ -75,7 +75,7 @@ namespace WhileYouWereOut.Play
         /// <summary>What your nice things add to a day's pay, and how long it's been since a robbery.</summary>
         public int NicePay { get; private set; }
 
-        /// <summary>What the graffiti on your place takes off that, every day. (0.9)</summary>
+        /// <summary>What the graffiti on your place takes off that, every day. (0.8.10)</summary>
         public int PaintCosts { get; private set; }
         public int CleanDays { get; private set; }
 
@@ -414,7 +414,7 @@ namespace WhileYouWereOut.Play
             return heard;
         }
 
-        // Graffiti (0.9)
+        // Graffiti (0.8.10)
 
         /// <summary>Everything on every wall you could see from where you are.</summary>
         public async Task<(int version, List<Tag> tags)> ReadGraffiti()
@@ -834,7 +834,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined; public SprayText[] sprays; public ChaseText[] cops; }
-        /// <summary>A piece on a wall, as the server sends it. (0.9)</summary>
+        /// <summary>A piece on a wall, as the server sends it. (0.8.10)</summary>
         [Serializable] public sealed class TagText
         {
             public long id;

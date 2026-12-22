@@ -213,7 +213,7 @@ public sealed partial class Robberies : BackgroundService
         return (job.Lot, at.Position.X, at.Position.Y, at.Position.Z, at.Yaw, at.State, job.Outfit);
     }
 
-    /// <summary>What's left on somebody's belt while they're on a job. (0.9)</summary>
+    /// <summary>What's left on somebody's belt while they're on a job. (0.8.10)</summary>
     public bool HasTool(long account, string tool) => OnTheirBelt(account, tool, false);
     public bool UseTool(long account, string tool) => OnTheirBelt(account, tool, true);
 
@@ -230,7 +230,7 @@ public sealed partial class Robberies : BackgroundService
         }
     }
 
-    /// <summary>Filled in by Walls: the latest graffiti, for the news. (0.9)</summary>
+    /// <summary>Filled in by Walls: the latest graffiti, for the news. (0.8.10)</summary>
     public Func<int, List<(long at, string line, int piece)>> Painted = _ => [];
 
     public Metrics? Metrics;

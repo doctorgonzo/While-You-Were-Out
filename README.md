@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.8.9.** It's free, it's for Windows, and it isn't finished. It updates itself.
+**Version 0.8.10.** It's free, it's for Windows, and it isn't finished. It updates itself.
 
 ## The game
 
@@ -22,7 +22,7 @@ Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.or
 - **Get robbed.** Come home to a tape of whoever did it. Pin them to a cork board, take back what glows, and rob them right back if they forgot
   their ski mask.
 - **Leave your mark.** A can of spray paint does one piece, on almost any wall. It costs the owner every day until they scrub it off, and it makes
-  the news. A patrol that sees you at it will chase you. *(Built, and out in the next version.)*
+  the news. A patrol that sees you at it will chase you.
 - **Bring friends.** Crews of up to four ride in one van, rob one house together, and split the money evenly. There's a wheel for talking, a map,
   and a compass.
 - **Live there.** Real neighbors, shops you can walk into or own, weather, patrols, five radio stations, and lawns that sway. Rabbits, raccoons, and

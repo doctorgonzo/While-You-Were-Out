@@ -83,8 +83,6 @@ The game's own page stays free, so nobody pays to play. Both pages are drafts un
 
 ## Before it goes public
 
-The line about spraying a snake is for the version after 0.8.9. Leave it out until that's up.
-
 1. **The $1.99 has to work first.** The server side is built (0.7.15); the Premium button needs that release, and it has to be tried once
    with a real purchase. A draft has a secret link that can be shared.
 2. **Done: one street won't hold everybody.** Since 0.7.16 the road carries on to new squares, and a game only builds the houses near it.

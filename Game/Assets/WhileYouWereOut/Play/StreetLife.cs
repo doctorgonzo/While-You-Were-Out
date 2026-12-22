@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Play
             foreach (var (id, seconds) in late) if (seconds > 0) _late[id] = seconds;
         }
 
-        // Officers who've seen somebody with a can of spray paint, as the server has them. (0.9)
+        // Officers who've seen somebody with a can of spray paint, as the server has them. (0.8.10)
         sealed class Chase
         {
             public OnlineHouse.ChaseText Now;

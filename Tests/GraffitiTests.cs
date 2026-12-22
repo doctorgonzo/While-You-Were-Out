@@ -5,7 +5,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
-/// <summary>Spray paint: where it goes, how long it lasts, what it costs the owner, and who comes running. (0.9)</summary>
+/// <summary>Spray paint: where it goes, how long it lasts, what it costs the owner, and who comes running. (0.8.10)</summary>
 public sealed class GraffitiTests
 {
     static int Of(string name) => Array.FindIndex(Graffiti.Pieces, p => p.Name == name);

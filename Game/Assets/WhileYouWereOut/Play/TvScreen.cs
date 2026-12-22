@@ -31,7 +31,7 @@ namespace WhileYouWereOut.Play
         /// <summary>What's on the neighborhood news.</summary>
         public static string Headlines { get; set; } = "";
 
-        /// <summary>The latest graffiti, for the news to show a picture of. (0.9)</summary>
+        /// <summary>The latest graffiti, for the news to show a picture of. (0.8.10)</summary>
         public static int[] Painted { get; set; } = System.Array.Empty<int>();
 
         public static TvScreen Add(Renderer screen, Transform body, int index)

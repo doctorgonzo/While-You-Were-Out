@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Rules
             new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
             // Not held, just worn: on the belt, it's on your face. Without one, whoever sees you can find you. (0.8)
             new Tool(SkiMask, "Ski mask", "Keeps your face off their tapes. Wear it or they'll find you", 30, 1, RobberFlags.None, "a ski mask", "ski masks"),
-            // The store takes a fifth off, so it's $15 there. (0.9)
+            // The store takes a fifth off, so it's $15 there. (0.8.10)
             new Tool(Can, "Spray paint", "One can, one piece. Any wall you can reach", 19, 1, RobberFlags.Saw | RobberFlags.Doorstop, "a can of spray paint", "cans of spray paint"),
         };
 

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>Your own hands out on the street, which are only ever seen with a can of spray paint in one of them. (0.9)</summary>
+    /// <summary>Your own hands out on the street, which are only ever seen with a can of spray paint in one of them. (0.8.10)</summary>
     public sealed class SprayHands : MonoBehaviour
     {
         static readonly Vector3 Rests = new Vector3(0.24f, -0.26f, 0.42f), Away = Vector3.down * 0.5f;

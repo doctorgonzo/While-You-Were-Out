@@ -50,7 +50,7 @@ namespace WhileYouWereOut.Play
         public string Prompt { get; private set; }
         public string OtherPrompt { get; private set; }
 
-        /// <summary>What the can of spray paint would do, and how far along it is, or scrubbing one off. (0.9)</summary>
+        /// <summary>What the can of spray paint would do, and how far along it is, or scrubbing one off. (0.8.10)</summary>
         public string ToolPrompt { get; private set; }
         public float HoldProgress { get; private set; }
         SprayHands _hands;
@@ -146,7 +146,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The crew board at storage.</summary>
         public BoardScreen Board { get; private set; }
 
-        /// <summary>The newspaper off your doorstep. (0.9)</summary>
+        /// <summary>The newspaper off your doorstep. (0.8.10)</summary>
         public NewspaperScreen Paper { get; private set; }
         Transform _paper;
         float _nextPaper;

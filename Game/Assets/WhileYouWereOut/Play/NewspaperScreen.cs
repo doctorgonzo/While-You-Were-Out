@@ -5,7 +5,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>The paper on your doorstep, up close: the week's break-ins, and a picture of whatever's been sprayed on somebody's wall. (0.9)</summary>
+    /// <summary>The paper on your doorstep, up close: the week's break-ins, and a picture of whatever's been sprayed on somebody's wall. (0.8.10)</summary>
     public sealed class NewspaperScreen : DeskScreen
     {
         const float Wide = 760, Tall = 600, Top = 40, Margin = 34;

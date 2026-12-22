@@ -28,7 +28,7 @@ public sealed class Database
                 at INTEGER NOT NULL, hour REAL NOT NULL, outcome TEXT NOT NULL, house TEXT NOT NULL, log TEXT NOT NULL, stolen TEXT NOT NULL,
                 tapes BLOB NOT NULL, reports BLOB NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
             CREATE INDEX IF NOT EXISTS robberies_by_owner ON robberies (owner, id);
-            -- What's painted on every wall. Lot -1 is the storage lot, and owner is null anywhere nobody owns. (0.9)
+            -- What's painted on every wall. Lot -1 is the storage lot, and owner is null anywhere nobody owns. (0.8.10)
             CREATE TABLE IF NOT EXISTS graffiti (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, lot INTEGER NOT NULL, piece INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL, scale REAL NOT NULL,
                 inside INTEGER NOT NULL, account INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, owner INTEGER REFERENCES accounts (id) ON DELETE CASCADE,

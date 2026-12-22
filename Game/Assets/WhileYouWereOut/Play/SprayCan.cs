@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// Your own can of spray paint. Point it at a wall to see where the piece would go, and hold it there until it's done. It works the same
-    /// on the street and on a job, and the server has the last word on all of it. (0.9)
+    /// on the street and on a job, and the server has the last word on all of it. (0.8.10)
     /// </summary>
     public sealed class SprayCan : IDisposable
     {

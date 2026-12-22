@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    /// <summary>Something that can be sprayed on a wall, at its real size in meters. (0.9)</summary>
+    /// <summary>Something that can be sprayed on a wall, at its real size in meters. (0.8.10)</summary>
     public sealed class Piece
     {
         public readonly string Model, Name, Can;
@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Rules
     }
 
 #pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
-    /// <summary>Which walls take paint, what fits where, and what it costs whoever lives there. (0.9)</summary>
+    /// <summary>Which walls take paint, what fits where, and what it costs whoever lives there. (0.8.10)</summary>
     public static class Graffiti
     {
         /// <summary>For the storage lot, which nobody owns and isn't a lot like the others.</summary>

@@ -131,7 +131,7 @@ namespace WhileYouWereOut.Play
         }
     }
 
-    /// <summary>Everything that's been sprayed on the street, as the server has it, and whoever else is spraying something right now. (0.9)</summary>
+    /// <summary>Everything that's been sprayed on the street, as the server has it, and whoever else is spraying something right now. (0.8.10)</summary>
     public sealed class Murals : MonoBehaviour
     {
         const float LookEvery = 0.25f, Far = 90;

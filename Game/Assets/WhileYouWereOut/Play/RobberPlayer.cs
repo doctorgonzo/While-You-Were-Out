@@ -100,7 +100,7 @@ namespace WhileYouWereOut.Play
         public Homebody Home;
         bool _otherHeld;
 
-        /// <summary>Your spray paint, or null offline, and the lot you're on a job at. (0.9)</summary>
+        /// <summary>Your spray paint, or null offline, and the lot you're on a job at. (0.8.10)</summary>
         public SprayCan Paint;
         public Neighborhood.Lot PaintOn;
         bool Painting => Paint != null && Paint.Painting && Tool == Toolbelt.Can;

@@ -3,7 +3,7 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next: Graffiti
+## 0.8.10: Graffiti
 
 - **Spray paint.** $15 a can at the hardware store, and one can does one piece. There are 25 to pick from. Hold it on a wall until it's done.
 - **Any wall.** Houses, shops, the back and ends of the storage row, and inside a place while you're robbing it. No van needed outside.

@@ -57,7 +57,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Func<long, string, int> StillInLiveHouse = (_, _) => 0;
     public Func<long, string?> LiveHouse = _ => null;
 
-    /// <summary>Filled in by Walls: how many of other people's pieces show on their places. (0.9)</summary>
+    /// <summary>Filled in by Walls: how many of other people's pieces show on their places. (0.8.10)</summary>
     public Func<long, int> PaintOn = _ => 0;
 
     /// <summary>What their nice things pay a day, and how much of that the graffiti's costing them.</summary>

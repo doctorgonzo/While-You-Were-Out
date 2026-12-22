@@ -94,7 +94,7 @@ namespace WhileYouWereOut.Play
         static RenderTexture _wall;
         static int _onWall = -1;
 
-        /// <summary>A still of something that's been sprayed on somebody's wall, with the station's lettering over it, onto Screen. (0.9)</summary>
+        /// <summary>A still of something that's been sprayed on somebody's wall, with the station's lettering over it, onto Screen. (0.8.10)</summary>
         public static bool ShowPiece(int piece, Texture overlay)
         {
             var picture = ModelSet.Current.Paint(Graffiti.Pieces[piece].Model);
