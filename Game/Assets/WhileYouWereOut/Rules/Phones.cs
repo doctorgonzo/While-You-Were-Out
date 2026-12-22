@@ -23,6 +23,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>From the start of one ring to the start of the next.</summary>
         public const float RingEvery = 4;
 
+        /// <summary>Seconds before somebody at work looks up and heads for it.</summary>
+        public const float Notices = 1.5f;
+
         /// <summary>After somebody's dropped the phone, the line stays open this long, and then it's dead.</summary>
         public const float LeftHanging = 5;
 

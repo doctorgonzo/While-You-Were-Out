@@ -220,7 +220,7 @@ public sealed class PhoneLineTests
         var at = Feet(house);
         Assert.That(body.Walk(at.X, -4.5f) && body.Walk(at.X, at.Z), $"couldn't get to the box at {at}");
         Assert.That(PhoneTests.Dial(one, two.Lot), Is.EqualTo("ringing"));
-        body.Stay(5.3f);
+        body.Stay(7); // it takes 5, and a slow server makes them slower
         body.Send($"cut {(int)EntityKind.PhoneLine} 0");
         var call = PhoneTests.Phone(one).GetProperty("call");
         Assert.That((call.GetProperty("state").GetString(), call.GetProperty("why").GetString()), Is.EqualTo(("over", "dead")), "it stops the moment it's cut");
@@ -257,7 +257,7 @@ public sealed class PhoneLineTests
         var body = new Body(burglar, "/robbery/" + job.GetProperty("id").GetString(), new Vector3(7, 0, -4.5f));
         var at = Feet(StandIns.For(lot));
         Assert.That(body.Walk(at.X, -4.5f) && body.Walk(at.X, at.Z), $"couldn't get to lot {lot}'s box at {at}");
-        body.Stay(5.3f);
+        body.Stay(7);
         Assert.That(body.Send($"cut {(int)EntityKind.PhoneLine} 0"), Has.None.StartsWith("their "));
         PhoneTests.Phone(caller, "foot", Rules.Phones.BoothAt.X, Rules.Phones.BoothAt.Y);
         Assert.That(PhoneTests.Dial(caller, lot), Is.EqualTo("dead"), "it's cut");

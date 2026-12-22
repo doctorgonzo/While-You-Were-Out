@@ -8,11 +8,14 @@ What's new in each version, newest first. The plan for what comes next is in
 - Your house, any shops you own, and self storage are on the compass, each with its own icon and how far it is.
 - The menu's street has other players on it. You aren't on it, and it never shows anybody on your own lot or on a job.
 - Walking into a shop, or out of one, no longer freezes the game while it loads.
+- Somebody breaking in while you're home no longer freezes the game, or puts you at your front door for a moment. Both gave them away.
 - Everybody sees the right color of spray can in your hand.
 - **Somebody might be home.** The houses that aren't players' have people in them now: about two in five at night, and one in five in the daytime. You can see them through the windows.
   They sleep from 11 to 7, and noise wakes them. If they catch you, most call 911, some hide, and a few grab you. Take the phone first, and they have to run next door.
 - **Call anybody.** Every phone has a phone book now, with every house, shop, and payphone in it. Pick a number and call it. No names on the houses, and nobody's told who's calling.
   - The phone really rings at the other end, and whoever's there can answer it, burglars included. So can anybody who's near a ringing payphone.
+  - Somebody at home gets up and walks over to the phone, out of bed if it's the middle of the night. Watch through the window and you'll see them go. They're still on it if you break in.
+  - In an open shop, the clerk walks over to the register, picks up, and stays on until you're done. They still see whatever's in front of them, so call while a friend works the back.
   - A dog barks at every ring, and you can hear it from outside. It wakes the dog up, and it can't hear you over the noise, but it can still see you.
   - On a call you see yourself from behind with the phone to your ear, and you can walk as far as the cord goes. Anybody near you sees it too.
   - You talk by picking from 16 lines, and you can ask whoever answers to crew up.

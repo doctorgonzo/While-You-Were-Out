@@ -671,6 +671,104 @@ public sealed class PlayTests
         Shoot(player.Eyes, "line-far");
     }
 
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheClerkWalksOverAndPicksUpThePhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true && l.House.Business.Id == "grocery", vanOutside: true);
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        yield return Until(() => _game.Player, 10);
+        var (player, job) = (_game.Player, _game.BreakIn);
+        player.Controls = hands;
+        var shop = job.House.Business;
+        var till = shop.Shift.Path[0].ToUnity();
+        // In front of the counter, like anybody waiting to pay.
+        var spot = till + Quaternion.Euler(0, shop.Faces, 0) * Vector3.forward * 2.2f;
+        player.Motor.Teleport(spot);
+        player.Face(shop.Faces + 180, 5);
+        yield return Until(() => Vector3.Distance(job.Other.Position.ToUnity(), till) > 2.5f, 50);
+        Assert.Greater(Vector3.Distance(job.Other.Position.ToUnity(), till), 2.5f, "they never left the register");
+        job.HearClerkPhone(true);
+        yield return new WaitForSeconds(0.8f);
+        Assert.IsFalse(job.ClerkIsOnPhone, "they're not there yet");
+        Shoot(player.Eyes, "clerk-walking");
+        yield return Until(() => job.ClerkIsOnPhone, 12);
+        Assert.IsTrue(job.ClerkIsOnPhone, "nobody picked up");
+        yield return new WaitForSeconds(1.5f);
+        Assert.IsTrue(_game.View.OtherOnPhone, "it isn't at their ear");
+        Assert.Less(Vector3.Distance(job.Other.Position.ToUnity(), till), 0.05f, "they wandered off");
+        Shoot(player.Eyes, "clerk-phone");
+        job.HearClerkPhone(false);
+        yield return Until(() => Vector3.Distance(job.Other.Position.ToUnity(), till) > 1, 40);
+        Assert.IsTrue(!_game.View.OtherOnPhone && Vector3.Distance(job.Other.Position.ToUnity(), till) > 1, "they never went back to work");
+    }
+
+    /// <summary>Watched from outside: up out of a chair in the evening, and out of bed at night.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator SomebodyAtHomeWalksOverAndPicksUpThePhone()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        const float evening = 20, night = 2;
+        yield return OnTheStreet(new Hands(), l => l.House.Business?.IsOpenAt(12) == true, vanOutside: false);
+        var street = _game.Street;
+        int today = TownClock.DayAt(System.DateTime.UtcNow), looked = 0;
+        // What the server would say, by way of whoever's out on the street.
+        var people = Passersby.Open(street, null);
+        people.enabled = false; // there's no server
+        if (!street.Bells) street.Bells = people.gameObject.AddComponent<PhoneBells>();
+        typeof(PhoneBells).GetField("_people", hidden).SetValue(street.Bells, people);
+        typeof(PhoneBells).GetField("_street", hidden).SetValue(street.Bells, street);
+        void Phone(int[] rings, int[] onIt) => typeof(Passersby).GetMethod("HearPhones", hidden).Invoke(people, new object[] { new OnlineHouse.PhoneText { rings = rings, clerks = onIt } });
+        var none = new int[0];
+        street.ShowAll = true;
+        foreach (float hour in new[] { evening, night })
+        {
+            _game.FixedHour = hour;
+            var home = street.Lots.Where(l => l.View && l.Resident?.Answers(hour) > 4 && Residents.IsHome(street.NumberOf(l), today, hour)).OrderBy(l => l.Resident.Answers(hour)).FirstOrDefault();
+            if (home == null) continue; // nobody is, tonight
+            looked++;
+            int number = street.NumberOf(home);
+            float should = home.Resident.Answers(hour).Value;
+            RobberBody Body() => typeof(HouseView).GetField("_other", hidden).GetValue(home.View) as RobberBody;
+            Phone(none, none);
+            yield return new WaitForSeconds(0.5f);
+            var from = Body().transform.position;
+            Phone(new[] { number }, none);
+            yield return new WaitForSeconds(Phones.Notices + 1.2f);
+            Assert.Greater(Vector3.Distance(from, Body().transform.position), 0.5f, $"they never got up at {hour}");
+            Assert.IsNull(Body().OnPhone, "they aren't there yet");
+            var eyes = new GameObject("Window eyes").AddComponent<Camera>();
+            _made.Add(eyes.gameObject);
+            var lamp = eyes.gameObject.AddComponent<Light>();
+            void Watch(string name)
+            {
+                var body = Body().transform;
+                // From whichever side of them has a clear view.
+                var middle = body.position + Vector3.up * 1.2f;
+                var side = Enumerable.Range(0, 12).Select(i => Quaternion.Euler(0, body.eulerAngles.y + i * 30, 0) * Vector3.forward * 2 + Vector3.up * 0.3f)
+                    .OrderByDescending(d => Physics.SphereCast(middle, 0.1f, d.normalized, out var hit, d.magnitude, ~0, QueryTriggerInteraction.Ignore) ? hit.distance : d.magnitude).First();
+                float room = Physics.SphereCast(middle, 0.1f, side.normalized, out var wall, side.magnitude, ~0, QueryTriggerInteraction.Ignore) ? wall.distance : side.magnitude;
+                eyes.transform.position = middle + side.normalized * Mathf.Max(0.7f, room - 0.1f);
+                eyes.transform.LookAt(middle);
+                Shoot(eyes, name);
+            }
+            Watch(hour == night ? "resident-walking-night" : "resident-walking");
+            yield return new WaitForSeconds(should - Phones.Notices - 1.2f + 0.3f);
+            var spot = Body().transform.position;
+            Phone(none, new[] { number });
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsNotNull(Body().OnPhone, "it isn't at their ear");
+            Assert.Less(Vector3.Distance(spot, Body().transform.position), 0.1f, "they weren't at it when it was picked up");
+            Watch(hour == night ? "resident-phone-night" : "resident-phone");
+            Phone(none, none);
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsNull(Body().OnPhone, "they never put it down");
+            Assert.Greater(Vector3.Distance(spot, Body().transform.position), 0.5f, "they never went back");
+        }
+        if (looked == 0) Assert.Ignore("nobody with a phone is home on this street today");
+    }
+
     /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
     static void SaveDrawing(string name, System.Action draw)
     {
@@ -854,6 +952,128 @@ public sealed class PlayTests
         Debug.Log($"shop: {worst * 1000:0} ms for the slowest frame coming out");
         Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
     }
+
+    /// <summary>
+    /// A pretend server lets a burglar in while they're walking around at home. Nothing on the screen may say so: no freeze, no jump,
+    /// and the server hears every step from where it was told they were.
+    /// </summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator SomebodyBreakingInWhileYoureHomeDoesntShow([Values(1, 2, 3, 4)] int time) // it depends on when each frame lands
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        free.Start();
+        int port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<(string what, string said)>();
+        Referee referee = null; // made beforehand, so that making it doesn't count as a slow frame
+        string house = null;
+        double heard = 0, came = 0, waited = 0;
+        float first = 0; // seconds of steps in the first thing their game says
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        async void Serve()
+        {
+            while (server.IsListening)
+            {
+                System.Net.HttpListenerContext one;
+                try
+                {
+                    one = await server.GetContextAsync();
+                }
+                catch (System.Exception)
+                {
+                    return; // it's over
+                }
+                if (!server.IsListening) return; // that was somebody hanging up as it closed
+                string path = one.Request.Url.AbsolutePath, said = new System.IO.StreamReader(one.Request.InputStream).ReadToEnd(), say = null;
+                asked.Enqueue((one.Request.HttpMethod + " " + path, said));
+                double now = clock.Elapsed.TotalSeconds;
+                if (path == "/walkin" && one.Request.HttpMethod == "POST")
+                {
+                    float At(string name) => float.Parse(one.Request.QueryString[name], System.Globalization.CultureInfo.InvariantCulture);
+                    string state = referee.WalkIn(new System.Numerics.Vector3(At("x"), At("y"), At("z")), At("yaw"));
+                    heard = came = now;
+                    say = JsonUtility.ToJson(new WalkedIn { house = house, state = state, outfit = "male_dad", hour = 12 });
+                }
+                else if (path == "/walkin/say")
+                {
+                    var report = JsonUtility.FromJson<Said>(said);
+                    string reply = referee.HearOwner(report.text, (float)(now - heard), out _);
+                    heard = now;
+                    float told = report.text.Split('\n').Where(l => l.StartsWith("move ")).Sum(l => float.Parse(l.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture));
+                    if (report.number == 1) (first, waited) = (told, now - came);
+                    if (reply.StartsWith("back"))
+                    {
+                        _putBack++;
+                        Debug.Log($"put back: report {report.number} had {told:0.00} s of steps, {now - came:0.00} s after they came, and the server has them at {referee.Job.Other.Position}\n{report.text}");
+                    }
+                    say = JsonUtility.ToJson(new Replied { reply = reply });
+                }
+                if (!server.IsListening) return;
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(say ?? "{}");
+                one.Response.StatusCode = say == null ? 500 : 200;
+                one.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                one.Response.Close();
+            }
+        }
+
+        _putBack = 0;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => true, vanOutside: false, mine: StandIns.For(4));
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt != null, 10);
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 15);
+        hands.Now.Use = false;
+        Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
+        yield return new WaitForSeconds(0.5f); // away from the door
+        hands.Now.Move.Direction = Vector2.zero;
+        yield return new WaitForSeconds(1);
+
+        house = HouseFile.Write(_game.BreakIn.House);
+        referee = new Referee(HouseFile.Read(house), false, 12);
+        Serve();
+        var home = new OnlineHouse(new Online(new Servers.Entry { KnownAs = "a check", Address = $"http://localhost:{port}" }));
+        typeof(OnlineHouse).GetProperty("House").SetValue(home, _game.BreakIn.House);
+        typeof(Prototype).GetField("_home", hidden).SetValue(_game, home);
+        var (living, was, yaw) = (_game.BreakIn, _game.Player.transform.position, _game.Player.Yaw);
+        float worst = 0, jump = 0;
+        hands.Now.Move.Direction = Vector2.down; // on their feet while it happens
+        typeof(Prototype).GetMethod("LetThemIn", hidden).Invoke(_game, null);
+        bool swapped = false;
+        for (float end = Time.realtimeSinceStartup + 12, after = float.MaxValue; Time.realtimeSinceStartup < Mathf.Min(end, after);)
+        {
+            yield return null;
+            if (!_game.Player) continue;
+            worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+            var at = _game.Player.transform.position;
+            jump = Mathf.Max(jump, Vector3.Distance(was, at) - 7 * Mathf.Max(Time.deltaTime, Time.unscaledDeltaTime));
+            was = at;
+            if (Time.realtimeSinceStartup > end - 11.6f) hands.Now.Move.Direction = Vector2.zero;
+            if (swapped || _game.BreakIn == living) continue;
+            swapped = true;
+            after = Time.realtimeSinceStartup + 2;
+        }
+        Debug.Log($"broken in on: {worst * 1000:0} ms for the slowest frame, {jump:0.00} m further than anybody walks in one, put back {_putBack} times, {first:0.00} s of steps in the first {waited:0.00}");
+        typeof(Prototype).GetField("_home", hidden).SetValue(_game, null);
+        Assert.IsTrue(swapped, "the burglar never came: " + string.Join(", ", asked.Select(a => a.what)));
+        Assert.IsTrue(_game.BreakIn.Visiting, "they aren't in it with them");
+        Assert.Less(jump, 0.3f, "they were moved");
+        Assert.Greater(first, waited * 0.6f, "the steps they took while the house went up never got there");
+        Assert.AreEqual(0, _putBack, "the server didn't believe where they'd walked");
+        Assert.Less(Mathf.Abs(Mathf.DeltaAngle(yaw, _game.Player.Yaw)), 1, "they were turned around");
+        Assert.IsTrue(asked.Any(a => a.what == "POST /walkin/say" && a.said.Contains("move ")), "the server never heard a step");
+        server.Stop();
+    }
+
+    int _putBack;
+
+    [System.Serializable] sealed class WalkedIn { public string house, state, outfit, company; public float hour; public bool disarmed; }
+    [System.Serializable] sealed class Said { public int number; public string text; }
+    [System.Serializable] sealed class Replied { public string reply; }
 
     /// <summary>A pretend server has somebody walk past the house. They're on the menu's street, and nothing's asked but who's going by.</summary>
     [UnityTest, Timeout(60000)]

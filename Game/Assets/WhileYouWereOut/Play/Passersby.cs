@@ -265,6 +265,10 @@ namespace WhileYouWereOut.Play
         public int[] Ringing { get; private set; } = Array.Empty<int>();
         public bool Rings(int place) => Array.IndexOf(Ringing, place) >= 0;
 
+        /// <summary>The clerk in there is on the phone, or whoever lives there if it isn't a player.</summary>
+        public bool IsClerkOnPhone(int place) => Array.IndexOf(_clerks, place) >= 0;
+        int[] _clerks = Array.Empty<int>();
+
         /// <summary>The coat of the dog that's barking at the phone there, or null.</summary>
         public string DogAt(int place) => Array.Find(_dogs, d => d.place == place)?.coat;
         OnlineHouse.DogText[] _dogs = Array.Empty<OnlineHouse.DogText>();
@@ -272,7 +276,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The call you're on, or just were. Null if there isn't one.</summary>
         public OnlineHouse.CallText Call { get; private set; }
 
-        internal void HearPhones(OnlineHouse.PhoneText phone) => (Ringing, _dogs, Call) = (phone?.rings ?? Array.Empty<int>(), phone?.dogs ?? Array.Empty<OnlineHouse.DogText>(), phone?.call is { } call && call.id != 0 ? call : null);
+        internal void HearPhones(OnlineHouse.PhoneText phone) => (Ringing, _clerks, _dogs, Call) = (phone?.rings ?? Array.Empty<int>(), phone?.clerks ?? Array.Empty<int>(), phone?.dogs ?? Array.Empty<OnlineHouse.DogText>(), phone?.call is { } call && call.id != 0 ? call : null);
 
         /// <summary>You, while you're at home.</summary>
         public Homebody Resident { get; set; }

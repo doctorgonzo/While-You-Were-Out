@@ -26,6 +26,8 @@ namespace WhileYouWereOut.Play
         public sealed class Lot
         {
             public int Number;
+            internal ClerkOnCall Clerk;
+            internal ResidentOnCall OnCall;
             public bool IsMine, CanRob, HasSign, Taped, Insured;
             /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
             public bool Crossed;
@@ -333,7 +335,19 @@ namespace WhileYouWereOut.Play
             await Swap(lot, lot.House, false, false, true);
         }
 
-        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind)
+        /// <summary>
+        /// Builds the house a lot's about to become, for somebody who's still walking around in the one that's there. It takes its place at
+        /// FinishSwap. False if it was called off first.
+        /// </summary>
+        public Task<bool> GetReady(Lot lot, HouseLayout house, bool living) => Swap(lot, house, living, false, false, wait: true);
+
+        /// <summary>It isn't wanted after all.</summary>
+        public void NeverMind(Lot lot, HouseLayout house)
+        {
+            if (_swaps.TryGetValue(lot, out var swap) && swap.House == house) CallOff(lot);
+        }
+
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false)
         {
             CallOff(lot);
             var job = new BreakIn(house, living: living, shopping: shopping);
@@ -347,7 +361,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return false;
                 if (swap.Done || !swap.View) return swap.Done;
             }
-            Trade(lot, swap);
+            if (!wait) Trade(lot, swap);
             return true;
         }
 
@@ -586,7 +600,9 @@ namespace WhileYouWereOut.Play
                 var shop = lot.House.Business;
                 lot.View.OtherSkin = shop?.ClerkOn(i) ?? Outfits.AtHome(Outfits.Resident(i), i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach
-                    ? shop != null ? BreakIn.ClerkAt(shop, hour) : lot.Closed == null && Residents.IsHome(i, today, hour) ? lot.Resident?.At(hour) : null : null;
+                    ? shop != null ? (lot.Clerk ??= new ClerkOnCall()).Run(shop, hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : lot.Closed == null && Residents.IsHome(i, today, hour) && lot.Resident is { } home
+                        ? (lot.OnCall?.Home == home ? lot.OnCall : lot.OnCall = new ResidentOnCall(home)).Run(hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : (EntityState?)null : null;
+                if (clerk == null) lot.OnCall = null;
                 if (lot.LooksOut && shop == null) clerk = new EntityState { Position = BreakIn.LookoutOf(lot.House), Yaw = 180 }; // straight at you
                 if (clerk is { } at)
                 {
@@ -596,6 +612,7 @@ namespace WhileYouWereOut.Play
                     at.Yaw += view.eulerAngles.y;
                     clerk = at;
                 }
+                lot.View.OtherOnPhone = clerk != null && (shop != null ? lot.Clerk.Talking : !lot.LooksOut && lot.OnCall != null && lot.OnCall.Talking); // at the window, they may not be anywhere else
                 lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }
         }

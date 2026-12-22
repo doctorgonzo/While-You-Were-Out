@@ -20,6 +20,8 @@ namespace WhileYouWereOut.Rules
         (float, float?) _toldOwnerAlarm;
         (bool held, bool spotted, bool disarmed, string owner) _toldBurglar;
         float _ownerTime, _ownerStride, _ownerAir, _ownerGround, _plateNews;
+        bool _toldPhone;
+        bool _justIn; // their game says nothing until it has the house up, and then it says everything since
         bool _dropped, _ownerHeld, _ownerDown, _toldMade, _ownerMade;
         int _toldBites, _toldCrowd = 1;
         BreakIn.DogMind _toldMind;
@@ -41,6 +43,7 @@ namespace WhileYouWereOut.Rules
             _toldOwner = new EntityState?[Job.States.Length];
             _toldOwnerAlarm = (-1, null);
             (_ownerTime, _ownerStride, _ownerAir, _ownerGround, _ownerHeld, _ownerDown) = (SavedTime, Slack, 0, 0, false, false);
+            _justIn = true;
             return "back " + StateText.Write(Job.Other) + "\n" + TellOwner(null);
         }
 
@@ -68,7 +71,8 @@ namespace WhileYouWereOut.Rules
         {
             Use();
             died = null;
-            _ownerTime = Math.Min(_ownerTime + elapsed, SavedTime);
+            _ownerTime = Math.Min(_ownerTime + elapsed, _justIn ? Math.Max(elapsed, 0) + SavedTime : SavedTime);
+            _justIn = false;
             bool ok = true;
             foreach (var line in report.Split('\n'))
             {
@@ -254,6 +258,8 @@ namespace WhileYouWereOut.Rules
             string owner = !Job.OtherIn || Job.HasClerk ? "gone" : Job.BurglarCanSee ? "seen " + StateText.Write(Job.Other) : Job.BurglarHears ? "heard " + StateText.Write(new EntityState { Position = Job.Other.Position }) : "quiet";
             if (owner != _toldBurglar.owner && (owner != "gone" || _toldBurglar.owner != null)) reply.Append("owner ").Append(owner).Append('\n');
             else owner = _toldBurglar.owner;
+            bool phone = Job.ResidentIsOnPhone && Job.BurglarCanSee;
+            if (phone != _toldPhone) reply.Append((_toldPhone = phone) ? "onphone 1\n" : "onphone 0\n");
             if (Job.Grabbed != _toldBurglar.held) reply.Append("grabbed ").Append(Job.Grabbed ? 1 : 0).Append('\n');
             if (Job.Spotted && !_toldBurglar.spotted) reply.Append("spotted\n");
             if (Job.Disarmed != _toldBurglar.disarmed) reply.Append("panel ").Append(Job.Disarmed ? 1 : 0).Append('\n');

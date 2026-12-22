@@ -41,11 +41,13 @@ namespace WhileYouWereOut.Play
         /// <summary>It's over and nobody's told you so. The house is yours again.</summary>
         public event Action Ended;
 
-        public Visit(Online online, BreakIn job, string state)
+        /// <summary>Since is what you did between asking to be in on it and now, from Footsteps.</summary>
+        public Visit(Online online, BreakIn job, string state, string since = null)
         {
             (_online, Job) = (online, job);
             job.Visiting = true;
             Read(state);
+            _news.Append(since); // after that, because being put where you started forgets any steps
             job.TheirDoing.Clear(); // that was all before you got here
             job.Moved = Moved;
             job.Did = Did;
@@ -84,8 +86,48 @@ namespace WhileYouWereOut.Play
             var me = Job.States[Job.Me.Id];
             _flags = me.State;
             if (_sinceStep < 0.00001f) return;
-            _news.Append(FormattableString.Invariant($"move {_sinceStep:0.######} {me.Position.X:0.####} {me.Position.Y:0.####} {me.Position.Z:0.####} {me.Yaw:0.#} {me.Pitch:0.#} {me.State}\n"));
+            _news.Append(Move(_sinceStep, me));
             _sinceStep = 0;
+        }
+
+        static string Move(float took, EntityState me) =>
+            FormattableString.Invariant($"move {took:0.######} {me.Position.X:0.####} {me.Position.Y:0.####} {me.Position.Z:0.####} {me.Yaw:0.#} {me.Pitch:0.#} {me.State}\n");
+
+        /// <summary>
+        /// Where you go while the house with the burglar in it is still being built. The server has you in there from the moment it was
+        /// asked, so it has to hear how you got to where you are, or it'd put you back.
+        /// </summary>
+        public sealed class Footsteps
+        {
+            readonly BreakIn _job;
+            readonly StringBuilder _steps = new StringBuilder();
+            float _since;
+
+            public Footsteps(BreakIn job)
+            {
+                _job = job;
+                job.Moved = Moved;
+            }
+
+            void Moved(float dt)
+            {
+                _since += dt;
+                if (_since >= StepTime) Write();
+            }
+
+            void Write()
+            {
+                if (_since >= 0.00001f) _steps.Append(Move(_since, _job.States[_job.Me.Id]));
+                _since = 0;
+            }
+
+            /// <summary>Stops listening, and says where you've been.</summary>
+            public string Stop()
+            {
+                _job.Moved = null;
+                Write();
+                return _steps.ToString();
+            }
         }
 
         void Did(string what)

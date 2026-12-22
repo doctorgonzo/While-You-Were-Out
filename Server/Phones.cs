@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Money money, Robberies robberies, Crews crews)
 {
-    const float BoothReach = 3, BoothCord = 6, HeardFor = 45; // meters
+    const float BoothReach = 3, BoothCord = 6, HeardFor = 45, SeenFor = 90; // meters
     const int MostSaid = 8;
     static readonly TimeSpan BetweenLines = TimeSpan.FromSeconds(1), OverFor = TimeSpan.FromSeconds(3);
 
@@ -56,6 +56,10 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         app.MapPost("/phone/invite", Invite);
         app.MapPost("/phone/hangup", HangUp);
         walkers.PhoneFor = Near;
+        robberies.IsClerkOnPhone = lot =>
+        {
+            lock (_gate) return _calls.Values.Any(c => c.To == lot && c is { State: State.Talking, Npc: "clerk" or "resident", Dropped: null });
+        };
     }
 
     // The book
@@ -135,6 +139,13 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         if (IsPayphone(place) && !money.HasQuarter(who.Id)) return Broke();
         if (!Works(given.To)) return Results.Ok(new { id = 0, state = "dead" });
         var picksUp = PicksUp(given.To);
+        // They take as long as it takes to walk over, which anybody at the window can see them do.
+        float? walk = picksUp switch
+        {
+            "clerk" => ShopAt(given.To)?.Shift?.Answers(BreakIn.ShiftTime(Town.Hour)),
+            "resident" => AtHome.Of(StandIns.For(given.To))?.Answers(Town.Hour),
+            _ => null,
+        };
         string? dog = DogAt(given.To);
         lock (_gate)
         {
@@ -144,7 +155,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             // Somebody's on it, at either end, or it's ringing for somebody else.
             if (_calls.Values.Any(c => c.State != State.Over && (c.To == given.To || c.Place == given.To))) return Results.Ok(new { id = 0, state = "busy" });
             var call = new Call { Id = _next++, From = who.Id, Place = place, To = given.To, Dog = dog };
-            if (picksUp is { } npc) (call.Npc, call.PicksUp) = (npc, now.AddSeconds(4 + 5 * Random.Shared.NextDouble()));
+            if (picksUp is { } npc) (call.Npc, call.PicksUp) = (npc, now.AddSeconds(walk ?? 4 + 5 * Random.Shared.NextDouble()));
             _calls[call.Id] = call;
             Terminal.Say("PHONE", $"{Terminal.Name(who)} is calling {(given.To == Line.Booth ? "the payphone" : "lot " + given.To)}");
             return Results.Ok(new { id = call.Id, state = "ringing" });
@@ -157,11 +168,12 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
     string? PicksUp(int to)
     {
         if (to < 0 || robberies.IsJobOn(to)) return null;
-        var row = houses.OnLot(to);
         float hour = Town.Hour;
-        if ((row != null ? row.Shop : Business.On(to)) is { } shop) return shop.IsOpenAt(hour) ? "clerk" : null;
-        return row == null && Residents.IsHome(to, Town.Day, hour) ? "resident" : null;
+        if (ShopAt(to) is { } shop) return shop.IsOpenAt(hour) ? "clerk" : null;
+        return houses.OnLot(to) == null && Residents.IsHome(to, Town.Day, hour) ? "resident" : null;
     }
+
+    Business? ShopAt(int to) => to < 0 ? null : houses.OnLot(to) is { } row ? row.Shop : Business.On(to);
 
     /// <summary>What kind of dog lives there, or null.</summary>
     string? DogAt(int to)
@@ -320,12 +332,12 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
                 }
                 continue;
             }
-            // Somebody's robbing the place it's ringing in, so whoever lives there has to really get to the phone, and stay on it.
+            // Somebody's robbing the place it's ringing in, so whoever lives or works there has to really get to the phone, and stay on it.
             if (call.With == null && call.To >= 0 && robberies.IsJobOn(call.To))
             {
                 bool? there = robberies.ResidentPhone(call.To, call.State == State.Ringing);
-                if (call.State == State.Ringing) (call.Npc, call.PicksUp) = (there == true ? "resident" : null, there == true ? now : (DateTime?)null);
-                else if (there != true && call.Npc == "resident")
+                if (call.State == State.Ringing) (call.Npc, call.PicksUp) = (there == true ? ShopAt(call.To) != null ? "clerk" : "resident" : null, there == true ? now : (DateTime?)null);
+                else if (there == null && call.Npc is ("resident" or "clerk"))
                 {
                     call.Dropped = (0, now); // they've got other things on their mind
                     Hear(call, "dropped", 0);
@@ -366,10 +378,12 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             Tidy();
             var rings = _calls.Values.Where(c => c.State == State.Ringing && Vector2.Distance(ears, WhereIs(c.To)) < HeardFor).Select(c => c.To).ToArray();
             var mine = _calls.Values.Where(c => c.Has(account)).MaxBy(c => c.Id);
-            if (rings.Length == 0 && mine == null) return null;
+            // Where there's a clerk on it, or somebody at home who isn't a player, for anybody who can see in.
+            var clerks = _calls.Values.Where(c => c is { State: State.Talking, Npc: "clerk" or "resident", Dropped: null } && Vector2.Distance(ears, WhereIs(c.To)) < SeenFor).Select(c => c.To).ToArray();
+            if (rings.Length == 0 && mine == null && clerks.Length == 0) return null;
             return new
             {
-                rings,
+                rings, clerks,
                 // Anybody near enough to hear the phone hears the dog, but they're not told where in there it is. On a job, whoever's on it is told more.
                 dogs = _calls.Values.Where(c => c.Dog != null && rings.Contains(c.To) && !robberies.IsJobOn(c.To)).Select(c => new { place = c.To, coat = c.Dog }).ToArray(),
                 call = mine == null ? null : new

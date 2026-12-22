@@ -282,6 +282,9 @@ namespace WhileYouWereOut.Rules
             return path;
         }
 
+        /// <summary>Nothing between somebody standing here and something over there, at chest height.</summary>
+        public bool IsInReach(Vector3 feet, Vector3 thing) => !_solids.Hides(feet + Vector3.UnitY, new Vector3(thing.X, feet.Y + 1, thing.Z), true, true);
+
         /// <summary>True if it could run straight there.</summary>
         public bool IsClear(Vector3 a, Vector3 b)
         {
