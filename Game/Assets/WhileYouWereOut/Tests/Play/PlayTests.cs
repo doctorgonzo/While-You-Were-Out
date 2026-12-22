@@ -1580,6 +1580,50 @@ public sealed class PlayTests
             });
     }
 
+    /// <summary>A house with no front door says so where the big button is, and that button's all it takes to get one. Nothing's saved.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator AMissingFrontDoorIsHardToMiss()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var builder = Builder.Open();
+        _made.Add(builder.gameObject);
+        var sun = new GameObject("Sun").AddComponent<Light>(); // as bright as it is in the game
+        _made.Add(sun.gameObject);
+        (sun.type, sun.color, sun.intensity) = (LightType.Directional, new Color(1f, 0.96f, 0.88f), 1);
+        sun.transform.rotation = Quaternion.Euler(48, 35, 0);
+        object Get(string name) => typeof(Builder).GetField(name, hidden).GetValue(builder);
+        void Do(string name) => typeof(Builder).GetMethod(name, hidden).Invoke(builder, null);
+        List<string> Labels() => ((IEnumerable)Get("_buttons")).Cast<object>().Select(b => (string)b.GetType().GetField("Label").GetValue(b)).ToList();
+        var house = StandIns.Starters[0].house;
+        var door = house.Edges.Single(e => e.Kind == EdgeKind.FrontDoor);
+        void Live(HouseLayout h)
+        {
+            typeof(Builder).GetProperty("House").GetSetMethod(true).Invoke(builder, new object[] { h });
+            Do("Rebuild");
+        }
+        Live(house);
+        yield return new WaitForSeconds(0.5f);
+        CollectionAssert.Contains(Labels(), "Prove it");
+        CollectionAssert.DoesNotContain(Labels(), "Add front door");
+        house.Edges.Remove(door);
+        house.Edges.Add(new Edge(door.X, door.Z, door.AlongX, EdgeKind.Wall, door.Y));
+        Live(house);
+        yield return new WaitForSeconds(0.5f);
+        CollectionAssert.Contains(Labels(), "Add front door");
+        CollectionAssert.DoesNotContain(Labels(), "Prove it");
+        void Picture(string name)
+        {
+            Shoot((Camera)Get("_eyes"), name);
+            SaveDrawing(name + "-panels", () => Do("OnGUI"));
+        }
+        Picture("door-missing");
+        Do("PickFrontDoor");
+        yield return new WaitForSeconds(0.5f);
+        object tool = Get("_tool");
+        Assert.AreEqual("Front door", tool.GetType().GetField("Name").GetValue(tool));
+        Picture("door-picked");
+    }
+
     /// <summary>Four to pick from, all of them recorded, and each the same person every time.</summary>
     [UnityTest, Timeout(60000)]
     public IEnumerator ThereAreFourVoicesToPickFrom()

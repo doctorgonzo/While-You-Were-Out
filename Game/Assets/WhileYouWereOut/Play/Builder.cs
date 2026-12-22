@@ -43,7 +43,7 @@ namespace WhileYouWereOut.Play
         {
             public Rect Area;
             public string Label;
-            public bool On, Faded;
+            public bool On, Faded, Needed;
             public bool Keeps; // can be pressed with something in hand
             public Action Press;
             public Kind Kind;
@@ -336,6 +336,21 @@ namespace WhileYouWereOut.Play
             if (_view && (puttingBack || WallsUp != _builtUp)) Rebuild();
         }
 
+        /// <summary>There's a house, and no way into it yet. Nothing else matters until there is.</summary>
+        bool NeedsDoor => House.Rooms.Count > 0 && !House.TryGetFrontDoor(out _, out _) && FrontDoor != null;
+
+        Tool FrontDoor => _groups.SelectMany(g => g.tools).FirstOrDefault(t => t.Name == "Front door");
+
+        /// <summary>Straight to it, wherever they were.</summary>
+        void PickFrontDoor()
+        {
+            var door = FrontDoor;
+            _group = _groups.FindIndex(g => g.tools.Contains(door));
+            _scroll = 0;
+            Pick(door);
+            GoTo(0);
+        }
+
         /// <summary>You can't hang something on a wall that's been cut off at the knees.</summary>
         bool WallsUp => _tallWalls || _tool != null && _tool.OnWalls;
         bool _builtUp;
@@ -350,6 +365,7 @@ namespace WhileYouWereOut.Play
             _groups.Add(("Building", new[]
             {
                 new Tool { Name = "Room", Pieces = new[] { "floor", "wall" }, Tip = "Drag out a room: floor, with walls around it", Drags = true, Preview = ShowTiles, Use = () => { AddFloor(); AddWallsAround(); } },
+                EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
                 new Tool { Name = "Floor", Pieces = new[] { "floor" }, Tip = "Drag out some floor", Drags = true, Preview = ShowTiles, Use = AddFloor },
                 new Tool { Name = "Wall", Pieces = new[] { "wall" }, Tip = "Drag along the grid lines", Drags = true, Preview = ShowWalls, Use = () => { foreach (var e in DraggedWalls()) AddEdge(e, false); } },
                 new Tool { Name = "Steel wall", Pieces = new[] { "steel_wall" }, Tip = "Drag along the grid lines. Looks like any wall, until somebody tries to saw through it", Drags = true, Preview = ShowWalls,
@@ -359,7 +375,6 @@ namespace WhileYouWereOut.Play
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Locked door", "Click a grid line. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
-                EdgeTool("Front door", "Click an outside wall on the ground floor. A house has one", EdgeKind.FrontDoor),
                 new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = () => ShowStairs(false), Use = () => AddStairs(false) },
                 new Tool { Name = "Spiral stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs a square of four floor tiles", Preview = () => ShowStairs(true), Use = () => AddStairs(true) },
                 EraseTool(),
@@ -1292,6 +1307,15 @@ namespace WhileYouWereOut.Play
         void ShowPlans()
         {
             foreach (var t in _floating.Where(t => t.Y == _story)) Block(t.Center.ToUnity() + Vector3.up * 0.04f, new Vector3(0.96f, 0.1f, 0.96f), Wrong);
+            if (_story == 0 && _tool.Name == "Front door" && NeedsDoor)
+                foreach (var e in HouseRules.DoorSpots(House))
+                {
+                    ShowEdge(e);
+                    // And a bright strip along the top, which is most of what there is to see from up here.
+                    var top = e.Center.ToUnity() + Vector3.up * ((WallsUp ? HouseLayout.StoryHeight : 1.2f) + 0.12f);
+                    var half = (e.AlongX ? Vector3.right : Vector3.forward) * 0.44f;
+                    Line(top - half, top + half, new Color(0.03f, 0.36f, 0.1f), 0.24f); // dark, because a glow comes out two and a half times as bright
+                }
             foreach (var w in House.Wires.Where(w => w.From.Tile.Y == _story || w.To.Tile.Y == _story))
             {
                 Vector3 from = EndOf(w.From), to = EndOf(w.To);
@@ -1492,7 +1516,7 @@ namespace WhileYouWereOut.Play
             "Drive-thru window" => "wall_drive_thru",
             "Doorway" or "Door" => "doorway_plain",
             "Locked door" => "deadbolt",
-            "Front door" => "door_mat",
+            "Front door" => "wall_brick_doorway",
             "Slamming door" => "slam_door_panel",
             "Stairs" => "stairs_straight",
             "Spiral stairs" => "stairs_spiral",
@@ -1607,7 +1631,7 @@ namespace WhileYouWereOut.Play
                 _buttons.Add(new Button
                 {
                     Area = new Rect(Margin, top + (i - _tabScroll) * (tab + 2), tab, tab), Label = _groups[group].name, Kind = Kind.Tab, On = group == _group, Model = GroupModel(group),
-                    Icon = GroupIcon(_groups[group].name),
+                    Icon = GroupIcon(_groups[group].name), Needed = NeedsDoor && _groups[group].tools.Contains(FrontDoor),
                     Press = () =>
                     {
                         _group = group;
@@ -1647,7 +1671,7 @@ namespace WhileYouWereOut.Play
                 {
                     Area = new Rect(grid.x + at % columns * (across + gap), grid.y + at / columns * (down + gap), across, down),
                     Label = tool.Label ?? tool.Name, Kind = swatches ? Kind.Swatch : Kind.Tile, Model = ModelOf(tool), Icon = IconOf(tool), On = tool == _tool || tool.On?.Invoke() == true,
-                    Price = price, Stored = stored, CantPay = _home != null && price > _home.Purse.Cash && stored == 0, Swatch = tool.Swatch, Paper = tool.Paper,
+                    Price = price, Stored = stored, CantPay = _home != null && price > _home.Purse.Cash && stored == 0, Swatch = tool.Swatch, Paper = tool.Paper, Needed = tool.Name == "Front door" && NeedsDoor,
                     Press = tool.Now != null ? () => Change(tool.Now) : (Action)(() => Pick(tool)),
                 });
             }
@@ -1683,7 +1707,8 @@ namespace WhileYouWereOut.Play
             float wide = side.width - 20, halfWide = (wide - 6) / 2;
             y = side.y + 39 + 226;
             bool shop = House.Business != null;
-            Add(new Rect(x, y, wide, 52), House.Proved ? "Proved" : "Prove it", () =>
+            if (NeedsDoor) Add(new Rect(x, y, wide, 52), House.Edges.Any(e => e.Kind == EdgeKind.FrontDoor) ? "Move front door" : "Add front door", PickFrontDoor, Kind.Main, icon: "doors", both: true);
+            else Add(new Rect(x, y, wide, 52), House.Proved ? "Proved" : "Prove it", () =>
             {
                 Save();
                 Wants = Wish.Prove;
@@ -1920,7 +1945,15 @@ namespace WhileYouWereOut.Play
                 GUI.color = old;
             }
             else Gui.Plain(inside, b.Label.Substring(0, 1), 20, b.On ? Gui.Palette.Ink : Gui.Palette.Dim, TextAnchor.MiddleCenter, true);
+            if (b.Needed) Need(new Rect(area.xMax - 17, area.y + 3, 14, 15), "!");
             if (over) Gui.TipFor(b.Area, b.Label);
+        }
+
+        /// <summary>A red tag on what the house can't do without.</summary>
+        static void Need(Rect at, string text)
+        {
+            Gui.Fill(at, Gui.Palette.Red);
+            Gui.Plain(at, text, 11, Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
         }
 
         void DrawSwatch(Button b, Gui.Look look)
@@ -1961,6 +1994,11 @@ namespace WhileYouWereOut.Play
                 var badge = new Rect(frame.xMax - 24, frame.y + 2, 22, 16);
                 Gui.Fill(badge, Gui.Palette.Green);
                 Gui.Plain(badge, b.Stored > 9 ? "9+" : b.Stored.ToString(), 11, Gui.Palette.Bg, TextAnchor.MiddleCenter, true);
+            }
+            if (b.Needed)
+            {
+                Gui.Outline(a, Gui.Palette.Red, 2);
+                Need(new Rect(frame.x, frame.y, frame.width, 16), "NEEDED");
             }
             int size = 13;
             while (size > 9 && Gui.TallnessOf(b.Label, a.width - 8, size, true) > 32) size--;

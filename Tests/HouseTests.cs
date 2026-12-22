@@ -95,6 +95,24 @@ public sealed class HouseTests
     public void AStarterCanBeProvedAsItComes()
     {
         foreach (var (name, _, house) in StandIns.Starters) Assert.That(HouseRules.Problems(house), Is.Empty, name);
+        // Without its front door that's the first thing it says, and everywhere it lights up for one is somewhere one works.
+        foreach (var (name, _, house) in StandIns.Starters)
+        {
+            var door = house.Edges.Single(e => e.Kind == EdgeKind.FrontDoor);
+            house.Edges.Remove(door);
+            house.Edges.Add(new Edge(door.X, door.Z, door.AlongX, EdgeKind.Wall, door.Y));
+            Assert.That(HouseRules.Problems(house)[0], Does.StartWith("There's no front door"), name);
+            var spots = HouseRules.DoorSpots(house).ToList();
+            Assert.That(spots.Any(s => s.SamePlace(door)), Is.True, name);
+            foreach (var spot in spots)
+            {
+                house.Edges.Remove(spot);
+                house.Edges.Add(new Edge(spot.X, spot.Z, spot.AlongX, EdgeKind.FrontDoor, spot.Y));
+                Assert.That(house.TryGetFrontDoor(out _, out _), Is.True, $"{name}, {spot.Center}");
+                house.Edges.RemoveAt(house.Edges.Count - 1);
+                house.Edges.Add(spot);
+            }
+        }
     }
 
     [TestCaseSource(nameof(OurHouses))]

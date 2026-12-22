@@ -28,6 +28,10 @@ namespace WhileYouWereOut.Rules
             return problems;
         }
 
+        /// <summary>Everywhere on the ground floor a front door could go: what's between a room and the yard.</summary>
+        public static IEnumerable<Edge> DoorSpots(HouseLayout house) =>
+            house.Edges.Where(e => e.Y == 0 && e.Kind != EdgeKind.FrontDoor && house.Rooms.Contains(e.Front) != house.Rooms.Contains(e.Back));
+
         /// <summary>True if there's a camera with nothing to run it. The one by the front door has its own power.</summary>
         public static bool CamerasAreDead(HouseLayout house) => house.Cameras.Any(c => c.Smashable) && house.Gears.All(g => g.Kind != GearKind.Breaker);
 
