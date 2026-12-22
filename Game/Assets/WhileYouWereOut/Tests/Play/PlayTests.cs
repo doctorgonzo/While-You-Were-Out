@@ -1001,6 +1001,69 @@ public sealed class PlayTests
         Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
     }
 
+    /// <summary>The place they're standing outside of changes. It stays up until the new one's ready, and going in first still works.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator AHouseThatChangesInFrontOfYouDoesntStopTheGame()
+    {
+        yield return OnTheStreet(new Hands(), l => l.House.Business == null, vanOutside: false);
+        var street = _game.Street;
+        yield return Until(() => street.IsUpWithin(60), 20);
+        yield return new WaitForSeconds(1);
+        _lot.Neighbor = new OnlineHouse.Neighbor { Look = 1 };
+        (_lot.Look, _lot.NewestLook) = (1, 2);
+        Assert.AreSame(_lot, street.OutOfDate);
+        var police = SharedPolice.For(street);
+        void Parked() => police.Hear(new[] { new OnlineHouse.PoliceText { lot = street.NumberOf(_lot), sirens = -1, cops = new[] { new OnlineHouse.CopText { x = 7, z = -2 } } } });
+        Parked();
+        GameObject Car() => _lot.View.GetComponentsInChildren<Transform>().Select(t => t.gameObject).FirstOrDefault(g => g.name == "Police car (shared)");
+        var car = Car();
+        Assert.IsNotNull(car, "there's no police car out front");
+
+        string other = HouseFile.Write(StandIns.For(street.NumberOf(_lot) + 7));
+        HouseLayout next = HouseFile.Read(other), last = HouseFile.Read(other);
+        var (was, from) = (_lot.View, _game.Walker.transform.position);
+        yield return null;
+        yield return null;
+        float worst = 0;
+        int frames = 0;
+        street.Renew(_lot, next, 2);
+        Assert.IsNull(street.OutOfDate, "it'd be fetched again while it's going up");
+        for (float end = Time.realtimeSinceStartup + 15; _lot.House != next && Time.realtimeSinceStartup < end; frames++)
+        {
+            Assert.IsTrue(was && _lot.View == was, "the old one went before the new one was ready");
+            yield return null;
+            worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+        }
+        yield return null;
+        worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+        Debug.Log($"changed house: {worst * 1000:0} ms for the slowest frame, over {frames} frames");
+        Assert.AreSame(next, _lot.House, "it never changed");
+        Assert.IsTrue(_lot.View && _lot.View != was && !was, "the old one's still there");
+        Assert.AreEqual(2, _lot.Look);
+        Assert.IsNull(street.OutOfDate);
+        Assert.Greater(frames, 2, "it went up all at once");
+        Assert.AreSame(car, Car(), "the police car went with the old house");
+        Assert.Less(Vector3.Distance(from, _game.Walker.transform.position), 1, "they were moved");
+
+        // The same thing all in one go, to compare it with.
+        yield return new WaitForSeconds(0.5f);
+        street.Rebuild(_lot);
+        yield return null;
+        Debug.Log($"changed house, all at once: {Time.unscaledDeltaTime * 1000:0} ms");
+
+        // Somebody on their way in calls it off, and it's still out of date once they're done.
+        yield return new WaitForSeconds(0.5f);
+        _lot.NewestLook = 3;
+        street.Renew(_lot, last, 3);
+        yield return null;
+        var goingIn = street.Swap(_lot, next);
+        Assert.IsNull(street.OutOfDate, "it'd be rebuilt under somebody on their way in");
+        yield return Until(() => goingIn.IsCompleted, 15);
+        Assert.IsTrue(goingIn.IsCompleted && goingIn.Result, "they never got in");
+        Assert.AreSame(next, _lot.House);
+        Assert.AreSame(_lot, street.OutOfDate, "nobody would ever fetch the newest one");
+    }
+
     /// <summary>
     /// A pretend server lets a burglar in while they're walking around at home. Nothing on the screen may say so: no freeze, no jump,
     /// and the server hears every step from where it was told they were.

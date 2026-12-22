@@ -407,16 +407,14 @@ namespace WhileYouWereOut.Play
                         await _home.Refresh();
                         bool taped = (await _home.LookAgain(_street.NumberOf(lot))).taped;
                         if (!this || _street.OutOfDate != lot) return;
-                        lot.Becomes(_home.House, newest);
                         lot.Taped = taped;
-                        _street.Rebuild(lot);
+                        _street.Renew(lot, _home.House, newest);
                         return;
                     }
                     var (look, house, isTaped, insured) = await _home.LookAgain(_street.NumberOf(lot));
                     if (!this || _street.OutOfDate != lot) return; // you're in there by now
-                    lot.Becomes(house ?? new HouseLayout(), look);
                     (lot.Insured, lot.Taped, lot.CanRob) = (insured, isTaped, house != null && !isTaped && !lot.IsMyShop);
-                    _street.Rebuild(lot);
+                    _street.Renew(lot, house ?? new HouseLayout(), look);
                 }
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
