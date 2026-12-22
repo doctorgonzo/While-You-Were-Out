@@ -28,6 +28,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         public int InsuredInVault => !IsInsured ? 0 : Math.Clamp(Fresh - Purse.Bank, 0, Purse.Vault);
         public string News = "";
         public long PoliceDeafUntil; // since they called 911 for nothing
+        public int Busts, BustDays; // their record, and how many days they've played since the last one
 
         /// <summary>How many days it's been since anything was stolen, or since the house first went live.</summary>
         public int CleanDays => CleanDay == 0 ? 0 : Math.Max(0, Database.Today - CleanDay);
@@ -86,7 +87,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
@@ -100,6 +101,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             (w.Purse.HasDrone, w.Purse.HasDisguise) = (row.GetBoolean(18), row.GetBoolean(19));
             w.Purse.ReadBought(row.GetString(20));
             (w.InsuredUntil, w.Fresh, w.Purse.Change, w.PoliceDeafUntil) = (row.GetInt64(21), row.GetInt32(22), row.GetInt32(23), row.GetInt64(24));
+            (w.Busts, w.BustDays) = (row.GetInt32(25), row.GetInt32(26));
             return w;
         }, ("$account", who));
         if (found == null)
@@ -126,12 +128,12 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     void Write(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought, $insuredUntil, $fresh, $change, $policeDeaf)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought, $insuredUntil, $fresh, $change, $policeDeaf, $busts, $bustDays)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
         ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()),
         ("$bench", Toolbelt.Write(w.Purse.Bench)), ("$belt", Toolbelt.Write(w.Purse.Belt)),
-        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone), ("$disguise", w.Purse.HasDisguise), ("$bought", w.Purse.WriteBought()), ("$insuredUntil", w.InsuredUntil), ("$fresh", w.Fresh), ("$change", w.Purse.Change), ("$policeDeaf", w.PoliceDeafUntil));
+        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$drone", w.Purse.HasDrone), ("$disguise", w.Purse.HasDisguise), ("$bought", w.Purse.WriteBought()), ("$insuredUntil", w.InsuredUntil), ("$fresh", w.Fresh), ("$change", w.Purse.Change), ("$policeDeaf", w.PoliceDeafUntil), ("$busts", w.Busts), ("$bustDays", w.BustDays));
 
     /// <summary>Everybody who's still insured.</summary>
     public HashSet<long> Insured() => database.Run("SELECT account FROM money WHERE insured_until > $now", c =>
@@ -161,6 +163,12 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         int weeks = w.CleanDay == 0 ? 0 : clean / NiceThings.BonusEvery - Math.Max(0, w.PayDay - w.CleanDay) / NiceThings.BonusEvery;
         int bonus = Math.Max(0, weeks) * NiceThings.BonusDays * nice;
         w.PayDay = Database.Today;
+        // Only the days they play count.
+        if (w.Busts > 0 && ++w.BustDays >= Shop.RecordFades)
+        {
+            (w.Busts, w.BustDays) = (0, 0);
+            w.Tell("Your record's clean again.");
+        }
         w.Purse.Earn(town.Paycheck + nice + bonus);
         // What the nice things are worth to them, spelled out: it's the whole reason to keep them. (0.8)
         w.Tell(nice > 0
@@ -680,18 +688,19 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>For still being there when the police came. They keep the tools, but the van comes back with everything from before in it.</summary>
-    public void Bust(long robber, string name, Dictionary<string, int> left)
+    public void Bust(long robber, string name, Dictionary<string, int> left, int haul, bool first)
     {
         lock (database.Changing)
         {
             var w = Load(robber);
-            int paid = w.Purse.Pay(Shop.Fine), owed = Shop.Fine - paid;
+            int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first), paid = w.Purse.Pay(fine), owed = fine - paid;
+            (w.Busts, w.BustDays) = (w.Busts + 1, 0);
             w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
-            w.Tell($"Busted. The fine is ${Shop.Fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");
+            w.Tell($"Busted. The fine is ${fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}. It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
             if (left.Count > 0) w.Tell($"The police kept {Toolbelt.Describe(left)}.");
             w.Purse.Belt.Clear();
             Save(robber, w);
-            Terminal.Say("CASH", $"{name} paid ${paid} of a ${Shop.Fine} fine. {Sum(w)}");
+            Terminal.Say("CASH", $"{name} paid ${paid} of a ${fine} fine, with {w.Busts} on their record. {Sum(w)}");
         }
     }
 

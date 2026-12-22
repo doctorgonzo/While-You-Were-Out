@@ -6,12 +6,12 @@ using System.Numerics;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>
-    /// Police who happen to be passing during a break-in. They know nothing about it until they see it, and then it's over on the
-    /// spot. Being out on the street isn't a crime. Being in somebody's house is, and so is carrying a TV over the lawn.
+    /// Police who happen to be passing during a break-in. They know nothing about it until they see it, and then they shout,
+    /// radio it in, and come after whoever it was. Being out on the street isn't a crime. Being in somebody's house is, and so is carrying a TV over the lawn.
     /// </summary>
     public sealed partial class BreakIn
     {
-        public const string CaughtInTheAct = "Caught in the act";
+        public const string CaughtInTheAct = "Caught in the act"; // before they gave chase, and still on old tapes
 
         const float SeesFor = 0.3f, ListensFor = 6; // seconds it takes to be sure, and that a noise is worth
         const float FarthestSeen = 24, SeenInBeam = 12, SeenInDark = 4, Indoors = 12, AtWork = 1.7f;
@@ -58,7 +58,13 @@ namespace WhileYouWereOut.Rules
             foreach (var one in _patrols.At(started.AddSeconds(Time), LateBy))
             {
                 var officer = one;
-                if (_listens.TryGetValue(officer.Id, out var heard) && Time < heard.until)
+                if (IsAfterThem(officer.Id))
+                {
+                    // Off their round until they've lost them and walked back to it.
+                    _late[officer.Id] = LateBy(officer.Id) + dt;
+                    officer.Speed = 0;
+                }
+                else if (_listens.TryGetValue(officer.Id, out var heard) && Time < heard.until)
                 {
                     _late[officer.Id] = LateBy(officer.Id) + dt; // the rest of the round waits
                     (officer.Yaw, officer.Speed, officer.Listening, officer.Doing) = (heard.toward, 0, true, "flashlight_aim");
@@ -72,7 +78,7 @@ namespace WhileYouWereOut.Rules
                 }
                 _officers.Add(officer);
             }
-            int by = IsCrime ? _officers.FindIndex(o => (LetGoBy?.Id != o.Id || LooseDogSleeps) && Sees(o)) : -1;
+            int by = IsCrime ? _officers.FindIndex(o => !IsAfterThem(o.Id) && (LetGoBy?.Id != o.Id || LooseDogSleeps) && Sees(o)) : -1;
             _seenFor = by < 0 ? 0 : _seenFor + dt;
             // Only whoever's keeping the time can say so. Anyone else hears it from them.
             if (by < 0 || _seenFor < SeesFor || PoliceTake == null) return;
@@ -81,9 +87,19 @@ namespace WhileYouWereOut.Rules
                 CopSetsDogOn(_officers[by]);
                 return;
             }
-            CaughtBy = _officers[by];
-            (Outcome, CauseOfDeath) = (Outcome.Busted, CaughtInTheAct);
-            Write("A cop going by saw them");
+            if (BeatOut) return; // there's one after them already
+            ComeAfter(_officers[by]);
+            _copOn = Acting; // it's this one they saw
+            Write("A cop going by saw them and came after them");
+            RadioItIn();
+        }
+
+        bool IsAfterThem(int officer) => BeatOut && ChasedBy?.Id == officer;
+
+        /// <summary>A cop who's here already calls the rest of them, if nobody has.</summary>
+        void RadioItIn()
+        {
+            if (PoliceTake is float take && Time + take + _policeLate < PoliceAt) (PoliceAt, _radioed) = (Time + take + _policeLate, true);
         }
 
         /// <summary>The server says that one of them saw it. It'll have been the nearest.</summary>

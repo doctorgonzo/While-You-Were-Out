@@ -1610,7 +1610,7 @@ namespace WhileYouWereOut.Play
             if (_atHome) return ApplianceView.AnyPlaying ? Score.Mood.Off : Score.Mood.Home;
             if (Walker) return Walker.InVan ? Score.Mood.Off : Walker.Aiming || Walker.Flying ? Score.Mood.Casing : Score.Mood.Street;
             if (job == null || job.Over) return _mood;
-            if (job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
+            if (job.Chasing || job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
                 || job.OtherIn && job.Spotted && !job.HasClerk || job.ClerkKnows) return Score.Mood.Chase;
             if (job.AlarmAt >= 0 || job.HasCalled || job.PoliceAt < float.MaxValue || job.DogThinks == BreakIn.DogMind.Warn
                 || job.Officers.Any(o => o.Listening)) return Score.Mood.Alarm;
@@ -1880,7 +1880,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (BreakIn.CaughtBy is { } cop) LookAtThem(cop);
-            else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.OrderBy(c => (c.Position - BreakIn.States[BreakIn.Me.Id].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
+            else if (BreakIn.CauseOfDeath == BreakIn.Cuffed && View) LookAt(View.transform.TransformPoint(BreakIn.Cops.Where((_, i) => BreakIn.IsCopOut(i)).DefaultIfEmpty(BreakIn.Cops[0]).OrderBy(c => (c.Position - BreakIn.States[BreakIn.Me.Id].Position).LengthSquared()).First().Position.ToUnity() + Vector3.up * 1.5f));
             if (BreakIn.Outcome == Outcome.Escaped && !BreakIn.Proving && BreakIn.StolenValue > 0)
             {
                 // A tick for each bit of the total as it counts up.
@@ -2569,7 +2569,7 @@ namespace WhileYouWereOut.Play
                 if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : _job is { WasEnded: true } ? "The job's over" : "Got away";
-                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? $"The crew keeps what's in the van. It's a ${Shop.Fine} fine." : $"Everything you took goes back, and it's a ${Shop.Fine} fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
+                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? $"The crew keeps what's in the van, and you get a fine." : $"Everything you took goes back, and you get a fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
                 if (_job != null && !cut && !BreakIn.Proving && BreakIn.Outcome == Outcome.Died && BreakIn.Tools.Count > 0) detail += " Your tools are on the floor in there.";
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
                     detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the {Arranging.NameOf(BreakIn.House.Loot[BreakIn.LockedSafes.First(i => BreakIn.Contents(i).Any(c => BreakIn.House.Loot[c].Value > 0))])}." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
@@ -2583,7 +2583,7 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Proving)
             {
                 bool hidden = BreakIn.IsHidden;
-                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
+                string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.BeatOut && BreakIn.Time - BreakIn.ChasedAt < 4 ? "\"Police. Stay where you are.\"" : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
                 if (BreakIn.Undercover && how != "They can see you")
                     how = BreakIn.Checking ? "Checking. They think you're working" : BreakIn.Doubting ? "They're wondering what you're doing in here" : how;
                 if (how != null) Gui.Text(new Rect(0, 210, w, 30), how, 20, how == "Hidden" || BreakIn.Undercover && how != "They can see you" && !BreakIn.Doubting ? Gui.Dim : Gui.Bad, TextAnchor.MiddleCenter, true);

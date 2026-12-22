@@ -82,6 +82,34 @@ namespace WhileYouWereOut.Play
                 if (!Array.Exists(cops, c => c.id == id && c.chasing) || Time.unscaledTime - _chases[id].Heard > 3) _chases.Remove(id);
         }
 
+        // Whoever's off their round at somebody else's break-in, which is where they're shown instead. (docs/plan-cops.md)
+        readonly HashSet<int> _away = new HashSet<int>();
+        float _awayHeard;
+
+        public void Away(OnlineHouse.PoliceText[] police)
+        {
+            _away.Clear();
+            _awayHeard = Time.unscaledTime;
+            foreach (var at in police ?? Array.Empty<OnlineHouse.PoliceText>()) if (at.round != 0) _away.Add(at.round);
+        }
+
+        BreakIn.CopMind _beatWas = BreakIn.CopMind.Gone;
+
+        /// <summary>One who was going by, after you: wherever the break-in has them, with their car left where they got out of it.</summary>
+        void ShowBeat(Officer officer, BreakIn job, bool dark, float dt)
+        {
+            var cop = job.Cops[BreakIn.Beat];
+            var mode = (CopMode)cop.State;
+            var person = ShowOnFoot(officer, transform.InverseTransformPoint(cop.Position.ToUnity()), cop.Yaw - _street.Turn, PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
+                dark || job.House.IsInside(cop.Position), dt);
+            var mind = job.CopThinks[BreakIn.Beat];
+            if (mind != _beatWas && mind is BreakIn.CopMind.Waiting or BreakIn.CopMind.Lost) Sounds.Play("police_radio", person.Last + Vector3.up * 1.4f);
+            _beatWas = mind;
+            if (mode != CopMode.Cuffing || !job.Over || person.Cuffed) return;
+            person.Cuffed = true;
+            Sounds.PlayFlat("handcuffs", 1.4f);
+        }
+
         /// <summary>Where one of them's got to, easing along between one piece of news and the next.</summary>
         Vector3 Follow(Chase chase, float dt)
         {
@@ -102,10 +130,17 @@ namespace WhileYouWereOut.Play
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
                     if ((_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+            if (Time.unscaledTime - _awayHeard > 3) _away.Clear();
+            if (job == null) foreach (int id in _away) _late[id] = (_late.TryGetValue(id, out float late) ? late : 0) + dt;
+            if (job is not { BeatOut: true }) _beatWas = BreakIn.CopMind.Gone;
             var police = _police;
             police.Clear();
             if (job != null) police.AddRange(job.Officers);
-            else police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
+            else
+            {
+                police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
+                if (_away.Count > 0) police.RemoveAll(o => o.Kind == PatrolKind.OnFoot && _away.Contains(o.Id));
+            }
             _here.Clear();
             foreach (var o in police) if (o.Kind == PatrolKind.OnFoot) _here.Add(o.Id);
             Clear(_officers);
@@ -124,6 +159,11 @@ namespace WhileYouWereOut.Play
                 if (job == null && _chases.TryGetValue(officer.Id, out var chase))
                 {
                     ShowChase(officer, chase, dark, dt);
+                    continue;
+                }
+                if (job is { BeatOut: true } && job.ChasedBy?.Id == officer.Id)
+                {
+                    ShowBeat(officer, job, dark, dt);
                     continue;
                 }
                 if (officer.Kind == PatrolKind.OnFoot) ShowOfficer(_officers, officer, At(officer.X, officer.Z), caught ? them : (Vector3?)null, dark, dt);
@@ -283,20 +323,26 @@ namespace WhileYouWereOut.Play
         void ShowChase(Officer officer, Chase chase, bool dark, float dt)
         {
             var at = Follow(chase, dt);
+            ShowOnFoot(officer, at, chase.Yaw, chase.Now.caught ? "freeze_point" : null, At(chase.Now.leftX, chase.Now.leftZ), chase.Now.heading, dark, dt);
+        }
+
+        Person ShowOnFoot(Officer officer, Vector3 at, float yaw, string doing, Vector3 left, float heading, bool dark, float dt)
+        {
             Person person;
             if (officer.Kind == PatrolKind.OnFoot) person = Find(_officers, officer.Id, officer.Skin);
             else
             {
                 if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(officer.Kind == PatrolKind.Car);
-                car.Root.SetLocalPositionAndRotation(At(chase.Now.leftX, chase.Now.leftZ), Quaternion.Euler(0, chase.Now.heading, 0));
+                car.Root.SetLocalPositionAndRotation(left, Quaternion.Euler(0, heading, 0));
                 bool red = Time.time * 3 % 1 < 0.5f;
                 (car.Red.enabled, car.Blue.enabled, car.Headlights.enabled) = (red, !red, dark);
                 if (car.RoofLight) car.RoofLight.SetActive(true);
                 person = car.Out ??= Make(officer.Skin);
                 if (!person.Body.gameObject.activeSelf) person.Body.gameObject.SetActive(true);
             }
-            person.Body.Doing = chase.Now.caught ? "freeze_point" : null;
-            Show(person, at, chase.Yaw, dark ? RobberFlags.Light : 0, dt);
+            person.Body.Doing = doing;
+            Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt);
+            return person;
         }
 
         /// <summary>Somewhere a patrol car is, for your van to run into. (Issue 22)</summary>

@@ -679,6 +679,12 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
                 // The server refused something, and this is how it all really is.
                 if (_model!.Has((EntityKind)Whole(1), Whole(2))) _model.Correct((EntityKind)Whole(1), Whole(2), StateText.Read(words, 3));
                 break;
+            case "beat" when words.Length > 6:
+                // One who was only going by. They come after the ones who were called.
+                var beat = (BreakIn.CopMind)Whole(2) == BreakIn.CopMind.Gone ? new Vector3(0, -1000, 0) : StateText.Read(words, 6).Position;
+                while (_cops.Count <= BreakIn.Beat) _cops.Add(new Vector3(0, -1000, 0));
+                _cops[BreakIn.Beat] = beat;
+                break;
             case "cop" when words.Length > 6:
                 // Where each one is now. Only how many and where matters to a bot.
                 var cop = StateText.Read(words, 6).Position;

@@ -43,6 +43,7 @@ namespace WhileYouWereOut.Play
         public void Hear(OnlineHouse.PoliceText[] police)
         {
             float now = Time.time;
+            _street.Life.Away(police);
             foreach (var at in police ?? System.Array.Empty<OnlineHouse.PoliceText>())
             {
                 if (at.lot < 0 || at.lot >= _street.Lots.Count) continue;
@@ -56,7 +57,7 @@ namespace WhileYouWereOut.Play
                 scene.Heard = now;
                 at.cops ??= System.Array.Empty<OnlineHouse.CopText>();
                 // On its way with the siren going, then parked out front. Neither, for a burglar out in the yard nobody's called about.
-                (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, at.sirens, at.cops.Length > 0);
+                (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, at.sirens, at.cops.Length > (at.round != 0 ? 1 : 0)); // one off their round didn't come in this car
                 scene.Car.gameObject.SetActive(scene.Parked || scene.Sirens >= 0);
                 var burglars = at.burglars ?? System.Array.Empty<OnlineHouse.BurglarText>();
                 for (int i = 0; i < burglars.Length; i++)

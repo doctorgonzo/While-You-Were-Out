@@ -33,8 +33,8 @@ namespace WhileYouWereOut.Rules
             float load = (Held >= 0 ? 0.5f : 0) + me.Took.Count * 0.25f;
             float dog = HasDog ? Closeness(States[DogId].Position, at, DogNotices) * 2 : 0;
             float cops = 0;
-            if (PoliceHere)
-                foreach (var cop in Cops) cops = Math.Max(cops, Closeness(cop.Position, at, CopsNotice) * 2);
+            for (int cop = 0; cop < MostCops; cop++)
+                if (IsHere(cop)) cops = Math.Max(cops, Closeness(Cops[cop].Position, at, CopsNotice) * 2);
             me.DogThreat += dt * (noise + load + dog);
             me.CopThreat += dt * (noise + load + cops);
         }

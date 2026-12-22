@@ -129,7 +129,7 @@ namespace WhileYouWereOut.Rules
                 if (plan.Count == 0 && changes == 0 && !_who.MessesAbout) LookAround(map);
                 foreach (int loot in plan)
                 {
-                    if (Job.Over || _who.ScaresEasily && Job.AlarmAt >= 0 && took > 0) break;
+                    if (Job.Over || Job.Chasing || _who.ScaresEasily && Job.AlarmAt >= 0 && took > 0) break;
                     if (!Grab(loot)) break;
                     took++;
                 }
@@ -176,7 +176,7 @@ namespace WhileYouWereOut.Rules
         // Making himself at home
 
         bool HearsSirens => Job.Time >= Job.PoliceAt - Police.SirensFor;
-        bool HasHadEnough => Job.Over || Job.Time > 110 || HearsSirens;
+        bool HasHadEnough => Job.Over || Job.Time > 110 || HearsSirens || Job.Chasing;
 
         /// <summary>One thing after another, whichever's closest, with a couple of them carried off to the wrong room.</summary>
         void MessAbout()

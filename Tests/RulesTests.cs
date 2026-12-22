@@ -820,6 +820,91 @@ public sealed class RulesTests
         Assert.That((job.Outcome, job.CauseOfDeath), Is.EqualTo((Outcome.Busted, BreakIn.Cuffed)));
     }
 
+    /// <summary>Somebody swinging a crowbar out front until a cop going by comes after them.</summary>
+    static (BreakIn job, Vector3 at) SeenByAPatrol(PatrolKind kind)
+    {
+        var from = new DateTime(2026, 1, 5, 3, 0, 0, DateTimeKind.Utc);
+        var job = new BreakIn(OneRoom(dog: false)) { StartHour = 12, PoliceTake = 60, StartedAt = from };
+        job.PutOnBeat(0, new Patrols(4) { Fixed = (kind, from) });
+        var at = new Vector3(7, 0, -1.5f);
+        for (float t = 0; t < 900 && !job.BeatOut && !job.Over; t += 0.05f) job.MoveRobber(at, 180, 0, RobberFlags.Swinging, 0.05f);
+        return (job, at);
+    }
+
+    [TestCase(PatrolKind.OnFoot)]
+    [TestCase(PatrolKind.Car)]
+    public void ACopGoingByComesAfterYouAndHasToCatchYou(PatrolKind kind)
+    {
+        var (job, at) = SeenByAPatrol(kind);
+        if (job.LetGoBy != null) Assert.Ignore("this one has a dog");
+        Assert.That(job.BeatOut, "somebody came by and saw it");
+        Assert.That((job.Over, job.PoliceHere, job.HasCalled), Is.EqualTo((false, false, true)), "it isn't over, and they radioed it in");
+        Assert.That(job.PoliceAt, Is.EqualTo(job.Time + 60).Within(0.1f));
+        Assert.That(job.VanTakes, Is.GreaterThan(1), "long enough to be dragged out of it");
+        Assert.That(job.TryWalkOff(), Is.False);
+        float seen = job.Time;
+        for (float t = 0; t < 30 && !job.Over; t += 0.05f) job.MoveRobber(at, 180, 0, 0, 0.05f);
+        Assert.That((job.Outcome, job.CauseOfDeath), Is.EqualTo((Outcome.Busted, BreakIn.Cuffed)));
+        Assert.That(job.Time - seen, Is.InRange(0.6f, 15), "a hand on them, and not from across the street");
+        Assert.That(job.PoliceHere, Is.False, "before the others got here");
+    }
+
+    [Test]
+    public void ACopWhoLosesYouWaitsForTheOthersAndThenGoesBackToTheirRound()
+    {
+        var (job, _) = SeenByAPatrol(PatrolKind.Car);
+        Assert.That(job.BeatOut);
+        var round = job.Officers.Single(o => o.Id == job.ChasedBy.Value.Id);
+        // Gone, as far as anybody can tell.
+        var away = new Vector3(3.4f, 0, 60);
+        bool both = false;
+        for (float t = 0; t < 400 && job.CopsAbout; t += 0.05f)
+        {
+            job.MoveRobber(away, 0, 0, 0, 0.05f);
+            both |= job.PoliceHere && job.BeatOut;
+        }
+        Assert.That(both, "they were still looking when the car got here");
+        Assert.That((job.CopsAbout, job.PoliceGaveUp, job.Over), Is.EqualTo((false, true, false)));
+        Assert.That(job.Lateness[round.Id], Is.GreaterThan(60), "their round waited for them");
+        var now = job.Officers.Single(o => o.Id == round.Id);
+        Assert.That(new Vector2(now.X - round.X, now.Z - round.Z).Length(), Is.LessThan(8), "and carries on from where they left it");
+        Assert.That(job.TryWalkOff());
+    }
+
+    [Test]
+    public void TheBurglarsGameHearsAboutTheCopWhoWasGoingBy()
+    {
+        var (job, at) = SeenByAPatrol(PatrolKind.Car);
+        // Their own game is in the same place at the same time, and doesn't decide anything itself.
+        var theirs = new BreakIn(OneRoom(dog: false)) { StartHour = 12, StartedAt = job.StartedAt };
+        theirs.PutOnBeat(0, new Patrols(4) { Fixed = (PatrolKind.Car, job.StartedAt.Value) });
+        while (theirs.Time < job.Time) theirs.MoveRobber(at, 180, 0, RobberFlags.Swinging, 0.05f);
+        Assert.That(theirs.BeatOut, Is.False);
+        void Tell() => theirs.HearBeat(job.ChasedBy.Value.Id, job.CopThinks[BreakIn.Beat], job.Cops[BreakIn.Beat], job.CopGoal[BreakIn.Beat]);
+        Tell();
+        Assert.That((theirs.BeatOut, theirs.Chasing), Is.EqualTo((true, true)));
+        for (int i = 0; i < 40 && !job.Over; i++)
+        {
+            job.MoveRobber(at, 180, 0, 0, 0.05f);
+            theirs.MoveRobber(at, 180, 0, 0, 0.05f);
+            if (i % 4 == 0) Tell();
+        }
+        Assert.That((theirs.Cops[BreakIn.Beat].Position - job.Cops[BreakIn.Beat].Position).Length(), Is.LessThan(2.5f));
+        Assert.That(theirs.Over, Is.False, "only the server says who got caught");
+        theirs.HearBeat(job.ChasedBy.Value.Id, BreakIn.CopMind.Gone, job.Cops[BreakIn.Beat], default);
+        Assert.That(theirs.BeatOut, Is.False);
+    }
+
+    [TestCase(0, 0, 0, true, 150)]
+    [TestCase(8000, 0, 0, true, 150, TestName = "TheFirstBustIsAlwaysTheSame")]
+    [TestCase(1000, 0, 0, false, 400)]
+    [TestCase(1000, 1, 0, false, 600)]
+    [TestCase(1000, 2, 0, false, 800)]
+    [TestCase(0, 3, 1, false, 300)]
+    [TestCase(1000, 5, 3, false, 400)]
+    public void ABustCostsMoreForABigHaulAndABadRecord(int haul, int record, int days, bool first, int fine) =>
+        Assert.That(Shop.BustFine(haul, record, days, first), Is.EqualTo(fine));
+
     [Test]
     public void AHouseGetsThePoliceInAboutAMinute()
     {

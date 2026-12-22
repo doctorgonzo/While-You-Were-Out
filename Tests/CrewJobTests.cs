@@ -237,6 +237,44 @@ public sealed class CrewJobTests
     }
 
     [Test]
+    public void ABustIsFinedByTheHaulAndTheRecordWhichFadesOverThreeDaysPlayed()
+    {
+        using var server = new TestServer();
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(ServerTests.House);
+        robber.Need("GET", "/money");
+        robber.Need("POST", "/crew/board", new { up = true });
+        robber.Need("GET", "/crew/board"); // makes the table of who's been busted
+        server.Stop();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped) VALUES ($0, '', $1, $2, 0)", owner.Lot, now, now + 15);
+        server.Sql("INSERT OR REPLACE INTO records VALUES ($0, 0, 0, 1)", robber.Id);
+        server.Sql("UPDATE money SET busts = 1 WHERE account = $0", robber.Id);
+        server.Start();
+        long Wallet(string what) => (long)server.Sql($"SELECT {what} FROM money WHERE account = $0", robber.Id)[0][0];
+        long before = Wallet("vault + bank");
+        robber.IsAt("foot");
+        var burglar = robber.Rob(owner);
+        ServerTests.WalkIn(burglar);
+        ServerTests.StealJewelry(burglar);
+        for (int i = 0; i < 500 && !burglar.Heard.Exists(l => l.StartsWith("over")); i++) burglar.Stay(0.1f);
+        Assert.That(burglar.Heard, Has.Some.StartsWith("over Busted"));
+        int jewelry = HouseFile.Read(ServerTests.House).Loot.First(l => l.Id == "jewelry_box").Value;
+        Assert.That(jewelry, Is.GreaterThan(0));
+        Assert.That(before - Wallet("vault + bank"), Is.EqualTo(Shop.BustFine(jewelry, 1, 0, false)));
+        Assert.That((Wallet("busts"), Wallet("bust_days")), Is.EqualTo((2L, 0L)));
+
+        // Three days they play, and it's gone. Days away aren't any of them.
+        for (int day = 1; day <= 3; day++)
+        {
+            server.Sql("UPDATE money SET pay_day = pay_day - 9 WHERE account = $0", robber.Id);
+            string news = robber.Need("GET", "/money").GetProperty("news").GetString();
+            Assert.That((Wallet("busts"), Wallet("bust_days")), Is.EqualTo(day < 3 ? (2L, (long)day) : (0L, 0L)));
+            Assert.That(news.Contains("record's clean"), Is.EqualTo(day == 3));
+        }
+    }
+
+    [Test]
     public void WhatALoneBurglarHadIsOnTheFloorForWhoeversStillInThere()
     {
         using var server = new TestServer();

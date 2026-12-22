@@ -85,7 +85,7 @@ public sealed class Database
 
         // How long a new player is insured for, and how much of their starting cash is left. Nobody from before this is.
         // Whether they own a drone and a uniform, the price on a burglar's head, and how a house's last bad night is going: what it was worth before, what's gone, and since when.
-        foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone", "disguise", "insured_until", "fresh", "change", "police_deaf" })
+        foreach (string column in new[] { "bounty", "hit_worth", "hit_lost", "hit_at", "taped_until", "drone", "disguise", "insured_until", "fresh", "change", "police_deaf", "busts", "bust_days" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('money') WHERE name = '{column}'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE money ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
         // Who's on which card at whose house, and what each break-in gave away. A card of 0 is nobody knows, and -1 hasn't been worked out yet.

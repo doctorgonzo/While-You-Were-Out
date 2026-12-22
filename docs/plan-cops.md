@@ -1,6 +1,6 @@
 # Cops
 
-**Status:** designed with the user, 2026-12-22. Step 1, the quick fixes, is built and tested, and nobody has played it yet. Nothing else is built. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
+**Status:** designed with the user, 2026-12-22. Steps 1 and 2, the quick fixes and the foot chase, are built and tested, and nobody has played them yet. Nothing else is built. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
 
 **The goal (decided):** you should be terrified of the cops. You should clench up when you see one on the street, even if you aren't doing anything wrong. They should turn up to a break-in much faster, and notice what's going on around them.
 
@@ -143,7 +143,15 @@ A suggested order, each one playable by itself:
    - **Cops run at 6.6 m/s,** at a house and on the street. They need about 0.7 seconds to get going, and a sharp corner or a door costs them that again, which is 3 to 6 meters (`Stride`, in `Police.cs`).
    - **Times:** 60 to 80 seconds for a house, about 45 for a shop, and about 30 for a bank. Sirens for the last 10. Casing is worth 2 seconds for each thing on film, up to 20.
    - **911 (decided):** 60% of the usual, up from 40%, so 36 to 48 seconds.
-2. **The foot chase and the bust:** a shout and a chase in place of the instant bust, one kind of chase for the street and the house, the scaled fine, and the record.
+2. **The foot chase and the bust:** a shout and a chase in place of the instant bust, one kind of chase for the street and the house, the scaled fine, and the record. How it's written:
+   - **A patrol that sees a break-in** stands for 0.6 seconds, or 1.1 to get out of a car, then runs. They're a third cop next to the two who get called (`BreakIn.Beat`, in `Responders.cs`), so they search, cuff, and lose people the same way.
+   - **They radio it in,** and keep looking until the car gets there. If everybody loses you, they walk back and carry on with their round.
+   - **Only one patrol chases at a time.** One with a dog still sends the dog first.
+   - **A cop who's running after you outdoors** can see you to 24 m, dark or not. It was 10 to 14, so they'd have lost you right away.
+   - **The fine** (`Shop.BustFine`) counts what's on you, and what's in the van unless it's the crew's, which they keep. Your own things don't count.
+   - **The record** counts for a third less each day you play. A new bust starts the three days over with the old ones still on it. After three clean days it's empty.
+   - **The shout** is a line on the screen and a police radio, until there are voices.
+   - **Not yet:** a record making cops suspicious sooner. That needs step 4.
 3. **The search:** clues, the van, hiding places, daylight, setting off traps, shoving, and more than two cops (`BreakIn.Responders` is fixed at two today).
 4. **Watching and following** on the street, and the new crimes.
 5. **Who comes, and how:** neighbors, quiet arrivals, real patrols answering, and more cops where the crime is.

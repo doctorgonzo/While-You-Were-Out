@@ -19,6 +19,10 @@ What's new in each version, newest first. The plan for what comes next is in
 - **The police aren't a joke any more.** They get to a house in 60 to 80 seconds, wherever it is, and you only hear the sirens for the last 10. Photos of a place buy you 20 seconds at most.
   - They're faster than you in a straight line, on the street too. Corners and doors slow them down, so use them.
   - With the police there, the van takes 2 seconds to start, and they can drag you out of it.
+  - A cop going by who sees you at it doesn't end the job on the spot any more. They radio it in and come after you, and they have to catch you.
+  - Out in the open, being in the dark doesn't lose them. Get something between you.
+  - **Getting caught costs more.** $150, plus a quarter of what you had on you and in the van, then half as much again for each bust on your record. Your first bust is always $150.
+    Your record fades over three days you play. Another bust brings it all back.
 - A shop's name and hours don't sit on top of the "Open" prompt any more.
 
 ## 0.8.10: Graffiti

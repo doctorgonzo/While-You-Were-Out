@@ -10,7 +10,14 @@ namespace WhileYouWereOut.Rules
     {
         public const int StartingCash = 5000, Paycheck = 150;
         public const int HospitalPercent = 10, ImpoundFee = 250;
-        public const int Fine = 150; // for getting busted
+        public const int Fine = 150; // for getting busted the first time, or for painting
+        public const int FineShare = 4; // and one part in this many of what the haul was worth
+        public const int RecordFades = 3; // days they play without another bust, till it's gone
+
+        /// <summary>What a bust costs: half as much again for each one on their record, which counts for less every day they stay out of trouble. (docs/plan-cops.md)</summary>
+        public static int BustFine(int haul, int record, int cleanDays, bool first) =>
+            first ? Fine : (int)Math.Round((Fine + Math.Max(0, haul) / FineShare) * (1 + 0.5 * record * Math.Clamp(RecordFades - cleanDays, 0, RecordFades) / RecordFades));
+
         public const int OwnHospital = 25; // for getting caught in your own traps
         public const int InsuredDays = 3; // how long a new player's starting cash, and what they buy, is no good to a burglar
         public const string Returned = " (insured)"; // goes after the name of something a burglar took that went straight back

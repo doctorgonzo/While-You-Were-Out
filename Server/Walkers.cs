@@ -186,7 +186,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped)>> Fronts = () => [];
 
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
-    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens)>> Police = () => [];
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round)>> Police = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
     public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -299,7 +299,7 @@ public sealed partial class Walkers(Accounts accounts)
             others.Add(Shown(id, person, at, quiet, mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mates.Contains(id)));
         // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
-            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
+            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can }).ToArray() }).ToList();
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.

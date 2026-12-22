@@ -435,7 +435,7 @@ namespace WhileYouWereOut.Rules
         {
             LetGo(officer);
             Write("A cop going by let a police dog go");
-            if (PoliceTake is float take && Time + take + _policeLate < PoliceAt) (PoliceAt, _radioed) = (Time + take + _policeLate, true);
+            RadioItIn();
         }
 
         void RunLooseDog(float dt)

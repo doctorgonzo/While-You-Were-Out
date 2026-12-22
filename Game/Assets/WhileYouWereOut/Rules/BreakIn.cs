@@ -717,6 +717,17 @@ namespace WhileYouWereOut.Rules
 
         public IEnumerable<int> Contents(int safe) => Contents(House.Loot[safe]);
 
+        /// <summary>What's on somebody who's just been busted, and in their van if it was theirs, before any of it goes back. Their own things don't count.</summary>
+        public int CaughtWith
+        {
+            get
+            {
+                bool Has(int i) => StateOf(EntityKind.Loot, i) is var s && (s == LootState.InSafe ? House.Loot[i].Inside is LootDef box && Has(House.Loot.IndexOf(box))
+                    : Me.Took.Contains(i) && (s is LootState.Held or LootState.Pocketed || s == LootState.InVan && !Me.VanKept));
+                return Enumerable.Range(0, House.Loot.Count).Where(i => !House.Loot[i].Yours && Has(i)).Sum(i => House.Loot[i].Value);
+            }
+        }
+
         /// <summary>Safes and microwaves being taken away without anyone knowing what's in them.</summary>
         public IEnumerable<int> LockedSafes =>
             Enumerable.Range(0, House.Loot.Count).Where(IsLockedSafe);
@@ -1303,16 +1314,16 @@ namespace WhileYouWereOut.Rules
         const float HurriedStart = 2, UsualStart = 0.6f, JustPulledUp = 2.5f;
 
         /// <summary>
-        /// Seconds to get the van going. With the police here it's long enough to be dragged out of it, and they don't stop for it.
+        /// Seconds to get the van going. With police about it's long enough to be dragged out of it, and they don't stop for it.
         /// (docs/plan-cops.md)
         /// </summary>
-        public float VanTakes => PoliceHere && !PoliceGaveUp ? HurriedStart : UsualStart;
+        public float VanTakes => CopsAbout ? HurriedStart : UsualStart;
 
         public bool TryDriveOff()
         {
             if (Over || !NearVan) return false;
             // A game can hear that they've pulled up a moment late, so whoever was leaving right then still gets to.
-            if (PoliceHere && !PoliceGaveUp && Time > _copsAt + JustPulledUp && (Me.ByVanAt < 0 || Me.Time - Me.ByVanAt < HurriedStart * 0.9f)) return false;
+            if (CopsAbout && Time > (PoliceHere && !PoliceGaveUp ? _copsAt : ChasedAt) + JustPulledUp && (Me.ByVanAt < 0 || Me.Time - Me.ByVanAt < HurriedStart * 0.9f)) return false;
             Outcome = Outcome.Escaped;
             Did?.Invoke("drive");
             return true;

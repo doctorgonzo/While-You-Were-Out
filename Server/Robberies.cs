@@ -101,7 +101,7 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
         var lots = _jobs.Values.Where(j => !j.Ended).Select(j => j.Referee.Job).Concat(_live.Values.Select(l => l.job.Referee.Job)).Distinct();
@@ -114,19 +114,22 @@ public sealed partial class Robberies : BackgroundService
             (EntityState, string, int)[] burglars;
             bool beeping;
             float sirens;
+            int round;
             lock (job)
             {
                 // The panel counting down, and then the police on their way: how long till they pull up, if they're near enough to hear.
                 beeping = job.AlarmAt >= 0 && !job.HasCalled;
                 sirens = !job.PoliceHere && job.PoliceAt - job.Time < Police.SirensFor ? Math.Max(0, job.PoliceAt - job.Time) : -1;
-                cops = !job.PoliceHere ? [] : Enumerable.Range(0, BreakIn.Responders).Where(i => job.CopThinks[i] is not (BreakIn.CopMind.Waiting or BreakIn.CopMind.Gone)).Select(i => job.Cops[i]).ToArray();
+                // Whoever left their round to come after them is last, and it's theirs that's stopped.
+                round = job.BeatOut ? job.ChasedBy!.Value.Id : 0;
+                cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i => job.Cops[i]).ToArray();
                 time = job.Time;
                 // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
                 var outfits = _jobs.Values.Where(j => !j.Ended && j.Referee.Job == job).ToDictionary(j => j.Referee.Robber, j => j.Outfit);
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
                     .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account))).ToArray();
             }
-            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens);
+            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round);
         }
     }
 
@@ -765,6 +768,7 @@ public sealed partial class Robberies : BackgroundService
         job.Ended = true;
         if (!job.Referee.Job.Proving) _lastRobbed[job.Lot] = DateTime.UtcNow;
         bool back = OutOfCrewJob(job, theirDoing);
+        int caughtWith = job.Referee.Job.Outcome == Outcome.Busted ? job.Referee.Job.CaughtWith : 0; // before it goes back
         // Or whoever's still in there finds it hanging in the air, with nobody holding it.
         if (!back && !job.Referee.Job.Proving && job.Referee.Job.Outcome is Outcome.Died or Outcome.Busted) job.Referee.Job.LetGo(dropped: theirDoing && job.Referee.Job.Outcome == Outcome.Died);
         // What was on their belt is on the floor for whoever wants it. A new player's is only for them: dying at a friend's isn't a way to hand it over.
@@ -839,7 +843,7 @@ public sealed partial class Robberies : BackgroundService
         _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
         if (last && job.Start.Length > 0) _scenes.Leave(job.Lot, Leftovers.Take(result, job.Start));
         if (last && result.Empty && (result.StillGoing || job.Crew is { Waits: true }) && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
-        if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt);
+        if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt, caughtWith);
         if (job.Owner is not { } owner)
         {
             if (stolen.Count > 0 && !job.IsOurs) TakeFromOurs(job, stolen);
@@ -948,7 +952,7 @@ public sealed partial class Robberies : BackgroundService
     }
 
     /// <summary>What it means for the burglar: the loot, the tools, and the bills.</summary>
-    void Settle(Job job, List<LootDef> stolen, List<LootDef> insured, bool theirDoing, Dictionary<string, int> belt)
+    void Settle(Job job, List<LootDef> stolen, List<LootDef> insured, bool theirDoing, Dictionary<string, int> belt, int caughtWith)
     {
         var result = job.Referee.Job;
         if (theirDoing && job.Cased > 0)
@@ -956,7 +960,7 @@ public sealed partial class Robberies : BackgroundService
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Busted)
         {
-            _money.Bust(job.Robber, job.RobberName, result.Tools);
+            _money.Bust(job.Robber, job.RobberName, result.Tools, caughtWith, Records?.Of(job.Robber).Busted == 0);
             Records?.WasBusted(job.Robber);
             if (job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id); // they'd loaded it before that
             MightTalk(job);

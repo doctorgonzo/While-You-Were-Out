@@ -105,6 +105,15 @@ namespace WhileYouWereOut.Play
         }
 
 
+        public static string Doing(CopMode mode) => mode switch
+        {
+            CopMode.Radio => "radio_talk",
+            CopMode.Looking => "flashlight_aim",
+            CopMode.Cuffing => "freeze_point",
+            CopMode.Forcing => "shove",
+            _ => null,
+        };
+
         /// <summary>The two who got out: where the break-in has them, doing what it says they're doing.</summary>
         void ShowOfficers()
         {
@@ -128,14 +137,7 @@ namespace WhileYouWereOut.Play
                 bool out_ = mode != CopMode.InCar;
                 if (body.gameObject.activeSelf != out_) body.gameObject.SetActive(out_);
                 if (!out_) continue;
-                body.Doing = mode switch
-                {
-                    CopMode.Radio => "radio_talk",
-                    CopMode.Looking => "flashlight_aim",
-                    CopMode.Cuffing => "freeze_point",
-                    CopMode.Forcing => "shove",
-                    _ => null,
-                };
+                body.Doing = Doing(mode);
                 bool dark = Patrols.IsDark(hour) || _job.House.IsInside(state.Position);
                 body.InLeftHand = mode == CopMode.Looking && !dark ? "police_notepad" : null; // taking notes, in daylight
                 var flags = dark ? RobberFlags.Light : RobberFlags.None;

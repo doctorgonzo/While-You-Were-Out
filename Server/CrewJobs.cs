@@ -109,7 +109,7 @@ public sealed partial class Robberies
             {
                 if (!crew.IsOpen) continue;
                 var house = lead.Referee.Job;
-                if (house.PoliceHere && !house.PoliceGaveUp)
+                if (house.CopsAbout)
                 {
                     police = true;
                     continue;

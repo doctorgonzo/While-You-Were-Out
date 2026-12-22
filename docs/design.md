@@ -41,7 +41,8 @@
     in your house, and there's a fine if nobody's robbing it ([the plan for phones](plan-phones.md)).
     [Question 7](#7-what-can-you-do-when-you-come-home-mid-robbery) has the details.
 - An alarm panel calls the police when it trips, unless the burglar cuts the power in time or never sets it off. When
-  they arrive, two officers get out and search the house. Whoever they catch is busted: they lose their belt and the loot, and pay a fine.
+  they arrive, two officers get out and search the house. A cop going by who sees it radios it in and gives chase.
+  Whoever they catch is busted: they lose their belt and the loot, and pay a fine that grows with the haul and their record ([the plan for cops](plan-cops.md)).
   Everyone hears the sirens near the end, but only someone who cased the house sees a countdown.
 - Casing a house buys time. Each new thing photographed from outside adds some, up to a limit.
 - Out on the street you can see the other players and their vans, but nothing says who anyone is. The

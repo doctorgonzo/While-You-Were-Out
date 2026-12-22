@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Rules
         bool _idling;
 
         /// <summary>Still something going on that somebody walking in would walk into: the police on their way or still here.</summary>
-        public bool StillGoing => !PoliceGaveUp && PoliceAt < float.MaxValue;
+        public bool StillGoing => !PoliceGaveUp && PoliceAt < float.MaxValue || BeatOut;
 
         /// <summary>Moves an empty house on, a short step at a time so nothing jumps through a wall.</summary>
         public void Idle(float seconds)
