@@ -623,6 +623,54 @@ public sealed class PlayTests
         Assert.IsTrue(!player.OnPhone && player.Motor.Tether == null && !Object.FindAnyObjectByType<PhoneView>(), "they're still on it");
     }
 
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YouKneelAtTheBoxOutsideAndCutThePhoneLine()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && l.House.PhoneBox() != null, vanOutside: true);
+        Object.Destroy(_game.Walker.gameObject);
+        typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
+        yield return null;
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        yield return Until(() => _game.Player, 10);
+        var (player, job) = (_game.Player, _game.BreakIn);
+        player.Controls = hands;
+        job.Tools[Toolbelt.Cutters] = 1;
+        job.LineLuck = () => 0; // reported
+        var (at, yaw) = job.House.PhoneBox().Value;
+        var box = at.ToUnity();
+        var ahead = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        void Look(float back)
+        {
+            var feet = box + ahead * back;
+            player.Motor.Teleport(new Vector3(feet.x, 0, feet.z));
+            player.Face(yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
+        }
+        Look(1.1f);
+        typeof(RobberPlayer).GetMethod("Hold", hidden | System.Reflection.BindingFlags.Public).Invoke(player, new object[] { Toolbelt.Cutters });
+        yield return new WaitForSeconds(0.5f);
+        Shoot(player.Eyes, "line-whole");
+        Assert.AreEqual("Hold to cut the phone line", player.ToolPrompt);
+        hands.Now.SwingHeld = true;
+        float began = Time.time;
+        yield return new WaitForSeconds(2);
+        Assert.IsTrue(!job.LineCut && player.Motor.Crouched && player.HoldProgress > 0.2f, "they aren't down at it");
+        Shoot(player.Eyes, "line-cutting");
+        yield return Until(() => job.LineCut, 8);
+        Assert.IsTrue(job.LineCut, "it never came off");
+        Assert.Greater(Time.time - began, 4.5f, "that was quick");
+        Assert.IsTrue(job.QuietPolice, "nobody's coming");
+        hands.Now.SwingHeld = false;
+        yield return new WaitForSeconds(0.5f);
+        Look(1.1f);
+        yield return new WaitForSeconds(0.3f);
+        Shoot(player.Eyes, "line-cut");
+        Look(4);
+        yield return new WaitForSeconds(0.3f);
+        Shoot(player.Eyes, "line-far");
+    }
+
     /// <summary>Draws it into a picture 1280 by 720, and saves it if somebody's asked for pictures.</summary>
     static void SaveDrawing(string name, System.Action draw)
     {

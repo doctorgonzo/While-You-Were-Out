@@ -191,9 +191,9 @@ public sealed partial class Walkers(Accounts accounts)
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
     public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens)>> Police = () => [];
 
-    /// <summary>Whether somebody's out on the street and close enough to a house to see it.</summary>
-    public bool IsNear(long account, int lot, float meters) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
-        Math.Min(Vector2.Distance(at.At, Road.Lot(lot).at), Vector2.Distance(at.VanAt, Road.Lot(lot).at)) < meters;
+    /// <summary>Whether somebody's out on the street and close enough to a house to see it. Their van will do, unless they have to be there themselves.</summary>
+    public bool IsNear(long account, int lot, float meters, bool orVan = true) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
+        (Vector2.Distance(at.At, Road.Lot(lot).at) < meters || orVan && Vector2.Distance(at.VanAt, Road.Lot(lot).at) < meters);
 
     /// <summary>Whoever's out on the street nearest this one, for testing on this PC. (Crews, stage 2)</summary>
     public long? NearestTo(long account)

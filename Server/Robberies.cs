@@ -118,7 +118,7 @@ public sealed partial class Robberies : BackgroundService
             {
                 // The panel counting down, and then the police on their way: how long till they pull up, if they're near enough to hear.
                 beeping = job.AlarmAt >= 0 && !job.HasCalled;
-                sirens = !job.PoliceHere && job.PoliceAt - job.Time < Police.SirensFor ? Math.Max(0, job.PoliceAt - job.Time) : -1;
+                sirens = !job.PoliceHere && !job.QuietPolice && job.PoliceAt - job.Time < Police.SirensFor ? Math.Max(0, job.PoliceAt - job.Time) : -1;
                 cops = !job.PoliceHere ? [] : Enumerable.Range(0, BreakIn.Responders).Where(i => job.CopThinks[i] is not (BreakIn.CopMind.Waiting or BreakIn.CopMind.Gone)).Select(i => job.Cops[i]).ToArray();
                 time = job.Time;
                 // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
@@ -142,7 +142,7 @@ public sealed partial class Robberies : BackgroundService
             if (!house.StillGoing && !live.job.Together.Crews.Values.Any(c => c.Waits) || !house.Empty)
             {
                 // Settled down: what the police left behind is how the next one finds it.
-                if (house.Empty && live.job.Start.Length > 0) _scenes.Leave(lot, Leftovers.Take(house, live.job.Start));
+                if (house.Empty && live.job.Start.Length > 0) LeaveIt(lot, Leftovers.Take(house, live.job.Start));
                 _live.TryRemove(lot, out _);
                 return null;
             }
@@ -232,6 +232,39 @@ public sealed partial class Robberies : BackgroundService
             var phones = Enumerable.Range(0, house.House.Loot.Count).Where(i => Catalog.IsPhone(house.House.Loot[i].Id)).ToList();
             return phones.Count > 0 && phones.All(i => house.StateOf(EntityKind.Loot, i) is LootState.Held or LootState.Pocketed or LootState.InVan);
         }
+    }
+
+    /// <summary>
+    /// Somebody's cut the phone line there, and nobody's fixed it. What's broken goes by where it was, so a box that's somewhere else since
+    /// the owner moved things around is a new one.
+    /// </summary>
+    public bool IsLineCut(int lot)
+    {
+        if (lot < 0) return false;
+        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } job)
+            lock (job.Gate) return job.Referee.Job.LineCut;
+        var cut = _scenes.DamageAt(lot).Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList();
+        return cut.Count > 0 && _houses.OnLot(lot) is { } row && (row.Live ?? row.House) is { } text && HouseFile.Read(text).PhoneBox() is { } box &&
+            cut.Contains(Leftovers.KeyOf(EntityKind.PhoneLine, new EntityState { Position = box.at }));
+    }
+
+    /// <summary>What's broken there that the owner could fix. Not a phone box that isn't there any more.</summary>
+    Dictionary<string, EntityState> DamageTo(int lot)
+    {
+        var damage = _scenes.DamageAt(lot);
+        if (!IsLineCut(lot))
+            foreach (string key in damage.Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList()) damage.Remove(key);
+        return damage;
+    }
+
+    const float InTheYard = 30;
+
+    /// <summary>How the last one out left the place. The phone company fixes the line by itself where there's no player to do it.</summary>
+    void LeaveIt(int lot, Dictionary<string, EntityState> left)
+    {
+        if (_houses.OnLot(lot) == null)
+            foreach (string key in left.Keys.Where(k => Leftovers.KindOf(k) == EntityKind.PhoneLine).ToList()) left.Remove(key);
+        _scenes.Leave(lot, left);
     }
 
     /// <summary>
@@ -354,7 +387,7 @@ public sealed partial class Robberies : BackgroundService
             bool inside = burglar && was && !shop && _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn) is { } broke && (broke.OwnerWasHome = true);
             string? company = burglar && was ? _jobs.Values.FirstOrDefault(j => j.Lot == row.Lot && j.Owner == who.Id && !j.Ended && !j.OwnerIn)?.Referee.Job is { Undercover: true } job ? job.Company : null : null;
             // What's broken, so their own house looks it, and they can fix it.
-            string damage = given.Home && IsIn(who.Id, row.Lot) ? Leftovers.Write(_scenes.DamageAt(row.Lot)) : "";
+            string damage = given.Home && IsIn(who.Id, row.Lot) ? Leftovers.Write(DamageTo(row.Lot)) : "";
             string piles = given.Home && IsIn(who.Id, row.Lot) ? ToolPile.Write(ToolPile.Read(_scenes.ToolsAt(row.Lot)), who.Id) : "";
             return Results.Ok(new { burglar, company, inside, robbed = row.Robbed, outside = given.Home ? _walkers.CountOutside(row.Lot, who.Id) : 0, damage, piles });
         }
@@ -367,7 +400,9 @@ public sealed partial class Robberies : BackgroundService
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (_houses.Find(who, Houses.Asked(shop, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
-        if (!IsIn(who.Id, row.Lot)) return Results.BadRequest("You have to be there for that.");
+        // The phone box is out in the yard, and out there you're on the street.
+        if (!IsIn(who.Id, row.Lot) && !(Leftovers.KindOf(given.Key ?? "") == EntityKind.PhoneLine && _walkers.IsNear(who.Id, row.Lot, InTheYard, orVan: false)))
+            return Results.BadRequest("You have to be there for that.");
         if (IsBeingRobbed(row.Lot)) return Results.BadRequest("Not with somebody in here.");
         if (!_scenes.DamageAt(row.Lot).ContainsKey(given.Key ?? "")) return Results.BadRequest("That's not broken.");
         int cost = Leftovers.RepairCost(Leftovers.KindOf(given.Key!));
@@ -841,7 +876,7 @@ public sealed partial class Robberies : BackgroundService
         // What comes back by itself is gone till then, and the alarm and the police carry on. A player's house only gets back what they buy. (Issue 34)
         bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && !l.InVault && !job.IsOurs && job.Hoard.Count == 0 && (job.Owner == null || job.Shop is { } sells && (!sells.Opened || l.Id == "cash_register"));
         _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
-        if (last && job.Start.Length > 0) _scenes.Leave(job.Lot, Leftovers.Take(result, job.Start));
+        if (last && job.Start.Length > 0) LeaveIt(job.Lot, Leftovers.Take(result, job.Start));
         if (last && result.Empty && (result.StillGoing || job.Crew is { Waits: true }) && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt);
         if (job.Owner is not { } owner)

@@ -379,6 +379,55 @@ namespace WhileYouWereOut.Rules
             return new HashSet<Tile>(Rooms.Where(t => !outside.Contains(t)));
         }
 
+        /// <summary>
+        /// Where the phone line comes in: a box on the outside of the house, down low, and which way it faces. The phone company picked the
+        /// spot, so nobody has to build one. On a side wall if there's room, as near the street as it goes. It only goes by what anybody
+        /// can see from outside, so everybody's game puts it in the same place. A shop hasn't got one. Null if there's no room anywhere.
+        /// </summary>
+        public (Vector3 at, float yaw)? PhoneBox()
+        {
+            if (Business != null) return null;
+            var indoors = Enclosed();
+            (Vector3 at, float yaw)? best = null;
+            var least = (int.MaxValue, float.MaxValue, float.MaxValue);
+            foreach (var wall in Edges)
+            {
+                if (!wall.IsWall || wall.Y != 0 || indoors.Contains(wall.Front) == indoors.Contains(wall.Back)) continue;
+                var outward = indoors.Contains(wall.Front) ? -wall.Normal : wall.Normal;
+                var at = wall.Center + outward * 0.16f + Vector3.UnitY * BoxHeight; // the middle of it. The wall's face is at 0.1
+                var order = (outward.Z < -0.5f ? 2 : outward.Z > 0.5f ? 1 : 0, at.Z, at.X);
+                if (order.CompareTo(least) >= 0 || !HasRoomOutside(at, outward, indoors)) continue;
+                (best, least) = ((at, YawOf(outward)), order);
+            }
+            return best;
+        }
+
+        const float BoxHeight = 0.9f;
+
+        /// <summary>Nothing else is on this bit of the outside wall, or standing in front of it.</summary>
+        bool HasRoomOutside(Vector3 at, Vector3 outward, HashSet<Tile> indoors)
+        {
+            var feet = new Vector3(at.X, 0, at.Z) + outward * 0.4f;
+            bool Near(Vector3 thing, Vector3 facing)
+            {
+                var off = thing + facing * 0.2f - at;
+                return Math.Abs(off.Y) < 0.9f && off.X * off.X + off.Z * off.Z < 0.6f * 0.6f && !indoors.Contains(Tile.At(thing + facing * 0.2f));
+            }
+            var tile = Tile.At(feet);
+            if (Stairs.Any(s => s.Tiles.Any(t => t.X == tile.X && t.Z == tile.Z)) || Pits.Contains(tile) || Trapdoors.Contains(tile)) return false;
+            if (Gears.Any(g => Near(g.Mount, Facing(g.Yaw))) || Cameras.Any(c => Near(c.Mount, Facing(c.MountYaw)))) return false;
+            if (Loot.Any(l => !l.InVault && l.Inside == null && Near(l.Position, l.OnWall ? Facing(l.Yaw) : Vector3.Zero))) return false;
+            foreach (var f in Furniture)
+            {
+                var kind = Catalog.Find(f.Id);
+                bool hung = kind.OnWall || kind.OnWindow;
+                if (kind.Flat || f.Position.Y > 1.5f || indoors.Contains(Tile.At(f.Position + (hung ? Facing(f.Yaw) * 0.2f : Vector3.Zero)))) continue;
+                var half = HouseRules.Footprint(f.Box, f.Yaw);
+                if (Math.Abs(f.Position.X - feet.X) < half.X + 0.35f && Math.Abs(f.Position.Z - feet.Z) < half.Z + 0.35f) return false;
+            }
+            return true;
+        }
+
         /// <summary>True if a fence is allowed on this line.</summary>
         public static bool InYard(Edge e)
         {

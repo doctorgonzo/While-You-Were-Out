@@ -15,6 +15,7 @@ namespace WhileYouWereOut.Play
             EntityKind.SafeDoor => "vault_open",
             EntityKind.Appliance when Appliance.IsCutout(job.KindOf(info.Index).Id) => "cutout_fall",
             EntityKind.Wall => "saw_through",
+            EntityKind.PhoneLine => "wire_cut",
             EntityKind.Gear when job.House.Gears[info.Index].LooksLikeBreaker => now == 1 ? "power_off" : "power_on",
             EntityKind.Gear when job.House.Gears[info.Index].ByHand => "switch_flip",
             EntityKind.Loot => now == LootState.Loose ? "thud" : "take",

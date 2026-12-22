@@ -19,7 +19,7 @@ namespace WhileYouWereOut.Play
         readonly RobberBody[] _cops = new RobberBody[BreakIn.Responders];
         readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.Responders];
         readonly float[] _stride = new float[BreakIn.Responders];
-        bool _cuffed;
+        bool _cuffed, _quiet;
         Transform _wagon; // comes for whoever got cuffed (docs/plan-unused-models.md)
         float _wagonLeft = WagonTakes;
         const float WagonTakes = 8, WagonBehind = 7;
@@ -58,6 +58,7 @@ namespace WhileYouWereOut.Play
             car._blue = Lamp(0.45f, new Color(0.1f, 0.2f, 1));
             car._siren = Sounds.Loop("siren", car.transform, Vector3.up * 1.5f);
             car._loud = car._siren.volume;
+            car._quiet = job.QuietPolice;
             (car._siren.minDistance, car._siren.maxDistance, car._siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
             car.Update();
             car._siren.Play();
@@ -66,6 +67,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            _quiet &= _onStreet || _job.QuietPolice; // until something in there goes off after all
             if (!_onStreet) _left = Mathf.Max(0, _job.PoliceAt - _job.Time);
             else _left = Mathf.Max(0, _left - Time.deltaTime);
             float left = _left;
@@ -84,8 +86,10 @@ namespace WhileYouWereOut.Play
             transform.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + left * Police.Speed), Quaternion.Euler(0, 270, 0));
             if (!_onStreet) ShowOfficers();
             bool red = Time.time * 3 % 1 < 0.5f;
-            bool seen = !_onStreet || left < Police.SirensFor;
+            bool seen = (!_onStreet || left < Police.SirensFor) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
+            if (_quiet) _siren.volume = 0;
             (_red.enabled, _blue.enabled) = (red && seen, !red && seen);
+            if (!_quiet && !_onStreet && !_job.Over && left > 0) _siren.volume = _loud;
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
             if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon(van);
         }

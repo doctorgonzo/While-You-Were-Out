@@ -1657,7 +1657,7 @@ namespace WhileYouWereOut.Play
             if (job == null || job.Over) return _mood;
             if (job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
                 || job.OtherIn && job.Spotted && !job.HasClerk || job.ClerkKnows) return Score.Mood.Chase;
-            if (job.AlarmAt >= 0 || job.HasCalled || job.PoliceAt < float.MaxValue || job.DogThinks == BreakIn.DogMind.Warn
+            if (job.AlarmAt >= 0 || (job.HasCalled || job.PoliceAt < float.MaxValue) && (!job.QuietPolice || job.PoliceHere) || job.DogThinks == BreakIn.DogMind.Warn
                 || job.Officers.Any(o => o.Listening)) return Score.Mood.Alarm;
             return Score.Mood.Inside;
         }

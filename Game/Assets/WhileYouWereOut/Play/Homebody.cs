@@ -127,7 +127,7 @@ namespace WhileYouWereOut.Play
 
         // Fixing what a burglar broke
 
-        const float HammerFor = 2.5f;
+        internal const float HammerFor = 2.5f;
         bool _fixing;
         EntityState[] _built; // how everything was before anybody broke anything
         Dictionary<int, string> _broken = new Dictionary<int, string>(); // entity to its leftover key

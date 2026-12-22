@@ -104,6 +104,50 @@ namespace WhileYouWereOut.Play
             Paint.Scrub(scrawl);
             return true;
         }
+
+        float _mended;
+        bool _mending;
+
+        /// <summary>Your own phone box, if somebody's cut the line. You're on the street as soon as you're out of the door, so it's fixed from here. (0.8.11)</summary>
+        bool MendLine(Usable touching, RobberInput input, float dt)
+        {
+            if (Nearby is not { IsMine: true } || !Nearby.View || !Nearby.Job.Has(EntityKind.PhoneLine, 0)) return false;
+            int id = Nearby.Job.Id(EntityKind.PhoneLine, 0), looks = Home?.CutLine != null ? FloorState.Cut : 0;
+            if (Nearby.Job.States[id].State != looks)
+            {
+                Nearby.Job.States[id].State = looks;
+                Nearby.View.Show(id, Nearby.Job.States[id]);
+            }
+            if (looks == 0 || !touching || touching.Entity != id) return false;
+            int cost = Leftovers.RepairCost(EntityKind.PhoneLine);
+            string what = Leftovers.RepairPrompt(EntityKind.PhoneLine);
+            bool can = Home.Purse.Cash >= cost;
+            Prompt = _mending ? "Hammering..." : can ? $"{what}, ${cost}" : $"{what}: you need ${cost} for materials";
+            if (!input.UseHeld || !can || _mending) _mended = 0;
+            else if ((HoldProgress = Mathf.Clamp01((_mended += dt) / Homebody.HammerFor)) >= 1) Mend(Home.CutLine);
+            return true;
+        }
+
+        async void Mend(string key)
+        {
+            _mending = true;
+            try
+            {
+                await Home.Repair(key);
+                if (!this) return;
+                Tell("Good as new");
+                Sounds.PlayFlat("repair_done");
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Tell(Online.Explain(e));
+            }
+            finally
+            {
+                _mending = false;
+            }
+        }
+
         public bool Dark { get; set; } = true;
 
         /// <summary>The hour on the town clock, for whether a shop's open.</summary>
@@ -872,7 +916,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             // Before the van, which could be right by the door.
-            if (AimedOutside() is { } touching && OfferDoor(touching, input, them == 0 && pressed)) return;
+            var touching = AimedOutside();
+            if (MendLine(touching, input, dt) || touching && OfferDoor(touching, input, them == 0 && pressed)) return;
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;

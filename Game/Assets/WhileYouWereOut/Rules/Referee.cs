@@ -116,6 +116,7 @@ namespace WhileYouWereOut.Rules
         public string PilesNow() => (_toldPiles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account)) == "" ? "" : "piles " + _toldPiles + "\n";
 
         string _toldPiles = "";
+        float _byLineAt = -1; // since when they've been at the phone box with something to cut it with
 
         bool Shows(EntityKind kind, int index) => kind != EntityKind.Robber && kind != EntityKind.Other && kind != EntityKind.Dog && !IsSecret(kind, index);
 
@@ -254,11 +255,12 @@ namespace WhileYouWereOut.Rules
             TellBurglar(reply);
             string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
             if (piles != _toldPiles) reply.Append("piles ").Append(_toldPiles = piles).Append('\n');
-            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
+            bool quiet = Job.QuietPolice; // nobody's told about those till they're nearly there, however well they know the place
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime && !quiet || Job.Time >= Job.PoliceAt - Police.SirensFor) ? Job.PoliceAt : (float?)null);
             if (alarm != _told)
             {
                 _told = alarm;
-                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}\n"));
+                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}{(quiet && alarm.Item2 != null ? " quiet" : "")}\n"));
             }
             if (Job.Robbers.Count > 1)
             {
@@ -339,7 +341,7 @@ namespace WhileYouWereOut.Rules
                 case "pet": return Job.TryPet();
                 case "wear": return Job.TryWear();
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
-                case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
+                case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && ((EntityKind)Whole(1) != EntityKind.PhoneLine || _byLineAt >= 0 && Job.Time - _byLineAt >= BreakIn.LineTakes * 0.9f) && Job.TryCut((EntityKind)Whole(1), Whole(2));
                 case "plank": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryPlank((EntityKind)Whole(1), Whole(2));
                 case "lift": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryLift((EntityKind)Whole(1), Whole(2));
                 case "climb":
@@ -454,6 +456,8 @@ namespace WhileYouWereOut.Rules
                 if (!Job.IsInReach(EntityKind.Door, i)) _byDoorAt[i] = -1;
                 else if (_byDoorAt[i] < 0) _byDoorAt[i] = Job.Time;
             }
+            if (!Job.CanCut(EntityKind.PhoneLine, 0)) _byLineAt = -1;
+            else if (_byLineAt < 0) _byLineAt = Job.Time;
             for (int i = 0; i < _byApplianceAt.Length; i++)
             {
                 if (!Job.IsInReach(EntityKind.Appliance, i)) _byApplianceAt[i] = -1;

@@ -405,6 +405,7 @@ namespace WhileYouWereOut.Play
             BrokeIn = answer.inside; // somebody broke in while you were home (Issue 34, step 4)
             if ((answer.damage ?? "") != _damageText) (_damageText, Damage) = (answer.damage ?? "", Leftovers.ReadLines(answer.damage));
             Piles = answer.piles ?? "";
+            if (home && !AtShop) CutLine = System.Linq.Enumerable.FirstOrDefault(Damage.Keys, k => Leftovers.KindOf(k) == EntityKind.PhoneLine);
             return (answer.burglar, answer.robbed != _robbed);
         }
 
@@ -585,12 +586,16 @@ namespace WhileYouWereOut.Play
         /// <summary>What a burglar broke here and nobody's fixed, by where it was. Up to date as of the last time you said you were home.</summary>
         public IReadOnlyDictionary<string, EntityState> Damage { get; private set; } = new Dictionary<string, EntityState>();
 
+        /// <summary>Your phone line, if somebody's cut it, for /repair. As of the last time you were home, and it still counts once you're out in the yard. (0.8.11)</summary>
+        public string CutLine { get; private set; }
+
         /// <summary>Fixes one broken thing, and pays for the materials. Throws Refused if there isn't the cash, or it isn't broken.</summary>
         public async Task Repair(string key)
         {
             await _online.Ask(HttpMethod.Post, "/repair" + ForShop, JsonUtility.ToJson(new RepairText { key = key }));
             var left = new Dictionary<string, EntityState>(Damage);
             left.Remove(key);
+            if (key == CutLine) CutLine = null;
             (Damage, _damageText) = (left, Leftovers.Write(left));
             await RefreshPurse();
         }

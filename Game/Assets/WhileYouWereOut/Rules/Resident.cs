@@ -189,7 +189,7 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public bool? ResidentPhone()
         {
-            if (!HasResident || !OtherIn || ResidentKnows || Over || PhoneToUse(Other.Position) == null) return null;
+            if (!HasResident || !OtherIn || ResidentKnows || Over || LineCut || PhoneToUse(Other.Position) == null) return null;
             if (ResidentAsleep) Wake();
             _ringsTill = Time + 2;
             return _pickedUp;
@@ -331,7 +331,7 @@ namespace WhileYouWereOut.Rules
                 }
                 return Walk(ref them, _hidesAt.Value, ResidentRuns, dt, 0.5f);
             }
-            if (!_outside && PhoneToUse(Other.Position) is { } phone)
+            if (!_outside && !_foundItDead && PhoneToUse(Other.Position) is { } phone)
             {
                 if (!Walk(ref them, phone, ResidentRuns, dt, OnThePhone))
                 {
@@ -340,6 +340,12 @@ namespace WhileYouWereOut.Rules
                 }
                 if (burglar != null) DogLegs.Face(ref them, HouseLayout.YawOf(States[burglar.Id].Position - them.Position), dt);
                 if ((_residentDialed += dt) < ResidentDials) return false;
+                if (LineCut)
+                {
+                    _foundItDead = true; // so it's next door for them
+                    Write("The owner's phone was dead");
+                    return false;
+                }
                 _residentCalled = true;
                 OtherCalled(1);
                 return false;

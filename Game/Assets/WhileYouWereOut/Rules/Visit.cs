@@ -167,7 +167,7 @@ namespace WhileYouWereOut.Rules
             if (alarm != _toldOwnerAlarm)
             {
                 _toldOwnerAlarm = alarm;
-                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}\n"));
+                reply.Append(FormattableString.Invariant($"alarm {alarm.Item1} {alarm.Item2 ?? -1}{(Job.QuietPolice && alarm.Item2 != null ? " quiet" : "")}\n"));
             }
             if (died != null) reply.Append("died ").Append(died).Append('\n');
             bool dead = Job.Over && Job.Outcome == Outcome.Died;

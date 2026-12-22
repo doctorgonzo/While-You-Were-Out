@@ -36,6 +36,8 @@ namespace WhileYouWereOut.Rules
                     return now.State == FloorState.Spent;
                 case EntityKind.Snare:
                     return now.State is FloorState.Spent or FloorState.Cut;
+                case EntityKind.PhoneLine:
+                    return now.State == FloorState.Cut;
                 case EntityKind.Gear:
                     return job.House.Gears[index].ByHand && now.State != start.State;
                 default:
@@ -54,7 +56,7 @@ namespace WhileYouWereOut.Rules
         public static bool IsDamage(string key, EntityState state) => KindOf(key) switch
         {
             EntityKind.Door => state.State == DoorState.Smashed,
-            EntityKind.Window or EntityKind.Wall or EntityKind.Camera or EntityKind.SafeDoor or EntityKind.Hanging or EntityKind.Trapdoor => true,
+            EntityKind.Window or EntityKind.Wall or EntityKind.Camera or EntityKind.SafeDoor or EntityKind.Hanging or EntityKind.Trapdoor or EntityKind.PhoneLine => true,
             _ => false,
         };
 
@@ -68,6 +70,7 @@ namespace WhileYouWereOut.Rules
             EntityKind.SafeDoor => 50,
             EntityKind.Hanging => 25,
             EntityKind.Trapdoor => 15,
+            EntityKind.PhoneLine => 30,
             _ => 0,
         };
 
@@ -81,6 +84,7 @@ namespace WhileYouWereOut.Rules
             EntityKind.SafeDoor => "Fix the safe's lock",
             EntityKind.Hanging => "Hang it back up",
             EntityKind.Trapdoor => "Reset the trapdoor",
+            EntityKind.PhoneLine => "Fix the phone line",
             _ => "Fix it",
         };
 

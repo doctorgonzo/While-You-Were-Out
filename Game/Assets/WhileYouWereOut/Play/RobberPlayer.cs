@@ -82,6 +82,8 @@ namespace WhileYouWereOut.Play
         AudioSource _saw, _picks, _torchLoop;
         readonly HashSet<int> _steel = new HashSet<int>(); // walls that turned out to be
         int _picking = -1;
+        bool _cuttingLine;
+        float _lineCut;
         float _picked;
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
@@ -375,6 +377,7 @@ namespace WhileYouWereOut.Play
             _strung = _breakIn.IsStrungUp;
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
             if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
+            if (_cuttingLine) input.Move = new MoveInput { Crouch = true }; // on your knees
             // Over quickly and slowing as it lands; back up slowly and steadily.
             _roll = _down ? Mathf.Lerp(_roll, _strung ? 180 : 70, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_roll, 0, 110 * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
@@ -413,7 +416,7 @@ namespace WhileYouWereOut.Play
                 _lit += dt;
                 _light.intensity = _bright * (_lit < 0.02f ? 0.6f : _lit < 0.04f ? 0.1f : Mathf.Clamp01(_lit / 0.06f));
             }
-            if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || Painting) flags |= RobberFlags.Swinging;
+            if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || _cuttingLine || Painting) flags |= RobberFlags.Swinging;
             flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
@@ -425,6 +428,7 @@ namespace WhileYouWereOut.Play
                 if (Home) Home.Arranging.Clear();
                 StopSawing();
                 StopPicking();
+                _cuttingLine = false;
                 _holdTime = _crackTime = _swingLeft = HoldProgress = 0;
                 if (_wheel.isPlaying) _wheel.Stop();
                 if (caught && _climb < 0 && !_breakIn.Over)
@@ -859,6 +863,8 @@ namespace WhileYouWereOut.Play
             else StopSawing();
             if (Tool == Toolbelt.Picks) PickLock(input, target, dt);
             else StopPicking();
+            if (Tool == Toolbelt.Cutters) CutLine(input, target, dt);
+            else _cuttingLine = false;
             if (Tool == Toolbelt.Sledge) Smash(input, target, dt);
             else StopSmashing();
             if (Tool == Toolbelt.Cutters || Tool == Toolbelt.Plank || Tool == Toolbelt.Doorstop || Tool == Toolbelt.Mask) UseOnce(input, floor);
@@ -990,6 +996,24 @@ namespace WhileYouWereOut.Play
             if (_picked < _breakIn.PickTakes) return;
             if (_breakIn.TryPick(door)) Sounds.Play("lock_open", target.transform.position);
             StopPicking();
+        }
+
+        /// <summary>The phone box outside. You get down to it, and stay down until it's done or you let go. (0.8.11)</summary>
+        void CutLine(RobberInput input, Usable target, float dt)
+        {
+            bool can = _breakIn.CanCut(EntityKind.PhoneLine, 0) && (_cuttingLine || target && target.Entity == _breakIn.Id(EntityKind.PhoneLine, 0));
+            if (can) ToolPrompt = "Hold to cut the phone line";
+            if (!can || !input.SwingHeld || input.UseHeld)
+            {
+                _cuttingLine = false;
+                return;
+            }
+            if (!_cuttingLine) (_cuttingLine, _lineCut) = (true, 0);
+            _lineCut += dt;
+            HoldProgress = Mathf.Clamp01(_lineCut / BreakIn.LineTakes);
+            if (_lineCut < BreakIn.LineTakes) return;
+            if (_breakIn.TryCut(EntityKind.PhoneLine, 0)) Sounds.Play("wire_cut", transform.position);
+            _cuttingLine = false;
         }
 
         /// <summary>A few good swings and the door's off its hinges.</summary>
