@@ -58,6 +58,117 @@ namespace WhileYouWereOut.Rules
     }
 
     /// <summary>
+    /// A dog on its own property, for somebody out on the street with no job on. It's calm, and it can be petted. It puts up with being
+    /// walked up to, but not with somebody running at it or making for the house. (0.8.12)
+    /// </summary>
+    public sealed class DogOutside
+    {
+        public const float Reach = 2.2f, Patience = 6;
+        const float SitsFor = 3.5f, LikesYouFor = 1.5f, Sees = 9, SeesLow = 4.5f, SeesAsleep = 0.6f, Forgets = 3, Hurries = 2;
+
+        public readonly DogRound Round;
+        public DogOutside(DogRound round) => Round = round;
+
+        /// <summary>Where it is and what it's up to.</summary>
+        public EntityState State;
+
+        /// <summary>It's somewhere it can be seen from out here.</summary>
+        public bool IsHere { get; private set; }
+
+        public bool Petted => _petting > 0;
+
+        /// <summary>It's noticed somebody who shouldn't be there, and it isn't having it.</summary>
+        public bool Barks { get; private set; }
+
+        /// <summary>How long it's still fine with somebody walking up to it.</summary>
+        public float PatienceLeft { get; private set; } = Patience;
+
+        public bool IsAsleep => (DogMode)State.State == DogMode.Asleep;
+
+        Vector3 _them;
+        float _clock, _petting, _likesYou, _sure, _gone;
+        bool _started, _seen, _late; // it stopped for somebody, and it's still catching up with its day
+
+        /// <summary>The next moment of its day. Time is what second of the day it is, and here is false when nobody can see it anyway.</summary>
+        public EntityState Run(float time, bool here, float dt)
+        {
+            (_petting, _likesYou) = (Math.Max(0, _petting - dt), _petting > 0 ? LikesYouFor : Math.Max(0, _likesYou - dt));
+            if (!_seen)
+            {
+                // Whoever it was is out of sight, or out on the road.
+                (_sure, PatienceLeft) = (Math.Max(0, _sure - dt * 0.5f), Math.Min(Patience, PatienceLeft + dt * 0.5f));
+                if (Barks && (_gone += dt) > Forgets) (Barks, _sure) = (false, 0);
+            }
+            _seen = false;
+            if (!_started) _clock = time;
+            bool stays = _started && (Petted || Barks) && !IsAsleep;
+            if (stays) _late = true;
+            else if (_late)
+            {
+                float behind = Round.Between(_clock, time), step = Hurries * dt;
+                if (behind <= step || behind > Round.Around - 5) (_clock, _late) = (time, false);
+                else _clock += step;
+            }
+            else _clock = time;
+            var (now, hidden) = Round.At(_clock);
+            IsHere = here && !hidden;
+            if (!IsHere) (Barks, _petting) = (false, 0);
+            if (stays && IsHere)
+            {
+                DogLegs.Face(ref State, HouseLayout.YawOf(_them - State.Position), dt);
+                State.State = (int)(Petted ? DogMode.Sitting : DogMode.Barking);
+            }
+            else if (_late && _started)
+            {
+                (State.Position, State.State) = (now.Position, now.State);
+                DogLegs.Face(ref State, now.Yaw, dt);
+            }
+            else State = now;
+            _started = true;
+            return State;
+        }
+
+        /// <summary>Whether it lets somebody standing here pet it.</summary>
+        public bool CanPet(Vector3 me) => IsHere && !Barks && (State.Position - me).Length() < Reach;
+
+        public bool TryPet(Vector3 me)
+        {
+            if (!CanPet(me)) return false;
+            (_them, _petting, _sure, PatienceLeft) = (me, SitsFor, 0, Patience);
+            return true;
+        }
+
+        /// <summary>
+        /// True once it's made up its mind about somebody on its property, as fast as it would in the middle of a job. Friendly is
+        /// walking up to it, looking at it. Clear is whether there's nothing in the way, and is only asked when that's all that's left.
+        /// </summary>
+        public bool Notices(Vector3 me, bool low, bool friendly, Func<bool> clear, float dt)
+        {
+            var way = me - State.Position;
+            float flat = new Vector2(way.X, way.Z).Length(), far = new Vector3(way.X, way.Y * 1.6f, way.Z).Length();
+            bool sees = IsHere && DogMap.IsOnProperty(me) && far < (IsAsleep ? SeesAsleep : low ? SeesLow : Sees) &&
+                (IsAsleep || Barks || flat < 0.9f || Vector3.Dot(new Vector3(way.X, 0, way.Z) / flat, HouseLayout.Facing(State.Yaw)) > 0.25f) && clear();
+            _seen = sees;
+            if (Barks)
+            {
+                if (sees) (_them, _gone) = (me, 0);
+                return true;
+            }
+            if (Petted || _likesYou > 0) return false;
+            if (sees && friendly && PatienceLeft > 0)
+            {
+                PatienceLeft -= dt;
+                return false;
+            }
+            if (sees) _sure += dt * (flat < 3 ? 3 : 1.3f);
+            return _sure > 0.5f;
+        }
+
+        /// <summary>It's noticed them, and there's no job to start over it, so it stands there and says so until they've gone.</summary>
+        public void Bark(Vector3 at) => (Barks, _them, _gone, _petting) = (true, at, 0, 0);
+    }
+
+    /// <summary>
     /// Everywhere a dog could go right now. It keeps to its own property, it can't open doors or gates, and it knows where every plate,
     /// wire and pit is. A police dog has the street too, and whoever let it go gets the gate for it.
     /// </summary>
@@ -406,6 +517,9 @@ namespace WhileYouWereOut.Rules
             var at = Vector3.Lerp(leg.From, leg.To, length <= 0 ? 1 : Math.Clamp((time - leg.Start) / length, 0, 1));
             return (new EntityState { Position = at, Yaw = leg.Yaw, State = (int)leg.Mode }, leg.Hidden);
         }
+
+        /// <summary>How long it takes to get around to somewhere from somewhere else, both in seconds of its day.</summary>
+        public float Between(float from, float to) => Around <= 0 ? 0 : ((to - from) % Around + Around) % Around;
 
         internal static DogRound Of(HouseLayout house, DogMap map)
         {

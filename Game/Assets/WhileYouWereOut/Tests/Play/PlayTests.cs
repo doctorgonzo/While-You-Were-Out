@@ -904,6 +904,85 @@ public sealed class PlayTests
         yield return null;
     }
 
+    /// <summary>Walked up to, it's petted with no job on. Turned away from, it notices them: a job if the van's outside, and barking if not.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator AnybodysDogCanBePettedFromTheStreet([Values(false, true)] bool vanOutside)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && l.CanRob && l.House.DogHome?.Id == Dogs.House, vanOutside);
+        // Some time of day when it's up.
+        bool Up(float h) => new[] { 0, 10, 20 }.All(s => _lot.DogsDay.At(BreakIn.ShiftTime(h) + s) is var (it, inside) && !inside && (DogMode)it.State != DogMode.Asleep && !_lot.House.IsInside(it.Position));
+        float hour = Enumerable.Range(0, 2400).Select(i => i / 100f).FirstOrDefault(Up);
+        Assert.IsTrue(Up(hour), "it's never up");
+        _game.FixedHour = hour;
+        yield return Until(() => _lot.View && _lot.View.DogIsOut, 5);
+        yield return null;
+        var walker = _game.Walker;
+        var motor = (RobberMotor)typeof(StreetPlayer).GetField("_motor", hidden).GetValue(walker);
+        void Look(Vector3 at)
+        {
+            var turn = Quaternion.LookRotation(at - walker.Eyes.transform.position).eulerAngles;
+            typeof(StreetPlayer).GetField("_yaw", hidden).SetValue(walker, turn.y);
+            typeof(StreetPlayer).GetField("_pitch", hidden).SetValue(walker, Mathf.DeltaAngle(0, turn.x));
+        }
+        Vector3 Dog() => _lot.ToStreet(_lot.Dog.State.Position.ToUnity());
+        // Somewhere with room to stand that it's looking at.
+        var facing = Quaternion.Euler(0, _lot.Yaw + _lot.Dog.State.Yaw, 0);
+        var spot = Enumerable.Range(0, 9).Select(i => Dog() + facing * Quaternion.Euler(0, (i + 1) / 2 * 15 * (i % 2 == 0 ? 1 : -1), 0) * Vector3.forward * 1.5f + Vector3.up * 0.05f)
+            .Where(p => !Physics.CheckCapsule(p + Vector3.up * 0.45f, p + Vector3.up * 1.5f, 0.3f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)).Cast<Vector3?>().FirstOrDefault();
+        Assert.IsNotNull(spot, "there's nowhere to stand");
+        motor.Teleport(spot.Value);
+        for (int i = 0; i < 5; i++)
+        {
+            yield return null;
+            Look(Dog() + Vector3.up * 0.5f);
+        }
+        yield return null;
+        Assert.AreEqual("Pet the dog", walker.Prompt);
+        yield return new WaitForSeconds(2);
+        Assert.IsTrue(walker && _game.Walker == walker && walker.Prompt == "Pet the dog", "it wasn't fine with being walked up to");
+        hands.Now.Use = true;
+        yield return null;
+        yield return null;
+        hands.Now.Use = false;
+        Assert.IsTrue(_lot.Dog.Petted, "it wasn't petted");
+        var lamp = new GameObject("Lamp").AddComponent<Light>();
+        _made.Add(lamp.gameObject);
+        (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, 6, 4);
+        lamp.transform.position = walker.Eyes.transform.position + Vector3.up * 0.4f;
+        yield return new WaitForSeconds(1);
+        var palm = walker.Eyes.GetComponentInChildren<PettingHand>().GetComponentsInChildren<Transform>().First(t => t.name == "LeftHand");
+        Vector2 onScreen = walker.Eyes.WorldToViewportPoint(palm.position), head = walker.Eyes.WorldToViewportPoint((Vector3)typeof(StreetPlayer).GetMethod("HeadOf", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { _lot }));
+        Assert.Less(Vector2.Distance(onScreen, head), 0.15f, $"the hand's at {onScreen}, and its head's at {head}");
+        Shoot(walker.Eyes, "dog-petted" + (vanOutside ? "-van" : ""));
+        yield return new WaitForSeconds(1.8f);
+        Assert.IsTrue(walker && _game.Walker == walker, "petting it started a job");
+        Shoot(walker.Eyes, "dog-after" + (vanOutside ? "-van" : ""));
+
+        // Nobody gets to turn their back on it and carry on to the house.
+        for (float end = Time.realtimeSinceStartup + 8; Time.realtimeSinceStartup < end && walker && _game.Walker == walker && !_lot.Dog.Barks;) // both gone counts as the same
+        {
+            Look(walker.Eyes.transform.position + (walker.Eyes.transform.position - Dog()));
+            yield return null;
+        }
+        if (vanOutside)
+        {
+            yield return Until(() => _game.Player, 10);
+            Assert.IsTrue(_game.Player && !_game.BreakIn.Living, "the job never started");
+            yield break;
+        }
+        Assert.IsTrue(_lot.Dog.Barks, "it never noticed them");
+        Look(Dog() + Vector3.up * 0.5f);
+        yield return new WaitForSeconds(1);
+        Assert.AreNotEqual("Pet the dog", walker.Prompt, "only calm dogs");
+        Shoot(walker.Eyes, "dog-barking");
+        Assert.IsTrue(walker && _game.Walker == walker);
+        motor.Teleport(_lot.ToStreet(new Vector3(HouseLayout.LotSize / 2f, 0, -HouseLayout.Yard - 1.5f)));
+        yield return Until(() => !_lot.Dog.Barks, 6);
+        Assert.IsFalse(_lot.Dog.Barks, "it never let it go");
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator TheDogBarksAtARingingPhone()
     {

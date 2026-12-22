@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Play
             return hands;
         }
 
-        static Transform Hand(string name, Transform parent, Vector3 at)
+        internal static Transform Hand(string name, Transform parent, Vector3 at)
         {
             var hand = new GameObject(name).transform;
             hand.SetParent(parent, false);
@@ -68,6 +68,66 @@ namespace WhileYouWereOut.Play
             _right.localRotation = Quaternion.Euler(painting ? -4 : -10, 0, 0);
             if (_rig) (_rig.RightGrip, _rig.LeftGrip) = (0.9f, 0.25f);
             if (!isOut && transform.localPosition == Away) gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary>The hand you pet a dog with, out on the street.</summary>
+    public sealed class PettingHand : MonoBehaviour
+    {
+        const float Takes = 2.4f;
+        static readonly Vector3 Rests = new Vector3(-0.24f, -0.28f, 0.42f), Away = Vector3.down * 0.5f;
+        Transform _left;
+        FpRig _rig;
+        float _petting; // seconds left
+
+        public bool IsOut => _petting > 0;
+
+        /// <summary>It's only just started, and the view's still turning to the dog.</summary>
+        public bool IsNew => _petting > Takes - 0.7f;
+
+        public static PettingHand Build(Transform eyes)
+        {
+            var hand = new GameObject("Petting hand").AddComponent<PettingHand>();
+            hand.transform.SetParent(eyes, false);
+            hand.transform.localPosition = Away;
+            // Lined up from the middle, the same as the ones on a job, or it's too high to reach the dog.
+            var right = SprayHands.Hand("hand_right", hand.transform, Vector3.zero);
+            hand._left = SprayHands.Hand("hand_left", hand.transform, Vector3.zero);
+            hand._rig = FpRig.Build(hand.transform, right, hand._left);
+            if (hand._rig)
+                foreach (var each in new[] { right, hand._left })
+                    foreach (Transform old in each) Destroy(old.gameObject);
+            right.localPosition = Vector3.down * 2; // the other one's got nothing to do
+            hand._left.localPosition = Rests;
+            foreach (var part in hand.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            hand.gameObject.SetActive(false);
+            return hand;
+        }
+
+        public void Begin()
+        {
+            _petting = Takes;
+            gameObject.SetActive(true);
+        }
+
+        /// <summary>Flat on its head, and back along its neck. Null when there's no dog there any more.</summary>
+        public void Run(Vector3? head, float dt)
+        {
+            if (!gameObject.activeSelf) return;
+            _petting = head == null ? 0 : Mathf.Max(0, _petting - dt);
+            var (to, turn) = (Rests, new Vector3(-10, 0, 0));
+            if (_petting > 0)
+            {
+                float stroke = Mathf.Sin((Takes - _petting) * 7);
+                to = Vector3.ClampMagnitude(transform.InverseTransformPoint(head.Value), 0.85f) + new Vector3(0.09f, 0.24f, 0) + new Vector3(0, 0.05f, -0.02f) * stroke;
+                turn = new Vector3(18 + stroke * 8, 8, 0);
+            }
+            float part = 1 - Mathf.Exp(-14 * dt);
+            transform.localPosition = Vector3.MoveTowards(transform.localPosition, _petting > 0.25f ? Vector3.zero : Away, 3 * dt);
+            _left.localPosition = Vector3.Lerp(_left.localPosition, to, part);
+            _left.localRotation = Quaternion.Slerp(_left.localRotation, Quaternion.Euler(turn), part);
+            if (_rig) _rig.LeftGrip = 0.08f;
+            if (_petting <= 0 && transform.localPosition == Away) gameObject.SetActive(false);
         }
     }
 }

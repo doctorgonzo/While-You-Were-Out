@@ -884,6 +884,7 @@ namespace WhileYouWereOut.Play
                 _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
             }
             Footsteps(dt);
+            KeepPetting(here, dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Mathf.Lerp(_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight, 0.3f, _fallen), Quaternion.Euler(_pitch, _yaw, 70 * _fallen));
 
             MindTheCan(input, dt);
@@ -907,7 +908,7 @@ namespace WhileYouWereOut.Play
             }
 
             if (ByCrewVan(here, input)) return;
-            if (Nearby != null && !_motor.Flies && (walkedIn || IsGuarded(Nearby, here)) && Time.time > _nextWalkIn)
+            if (Nearby != null && !_motor.Flies && (MindTheDog(here, input, dt) || walkedIn) && Time.time > _nextWalkIn)
             {
                 string no = Nearby.IsMine ? null : MayGoIn(Nearby);
                 if (Nearby.IsMine) Wants = Wish.Home;
@@ -934,6 +935,7 @@ namespace WhileYouWereOut.Play
             // Before the van, which could be right by the door.
             var touching = AimedOutside();
             if (MendLine(touching, input, dt) || touching && OfferDoor(touching, input, them == 0 && pressed)) return;
+            if (OfferDog(here, input)) return;
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
@@ -1075,16 +1077,62 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
-        /// A yard with a dog loose in it. Nobody gets to stroll past that before the job's begun, so there it begins as they step in.
+        /// A dog loose in the yard doesn't let anybody stroll past it. True once it's noticed them and there's a job to begin over it.
+        /// With no job to be had, it stands there and barks. Walking up to it to pet it is fine.
         /// </summary>
-        bool IsGuarded(Neighborhood.Lot lot, Vector3 here)
+        bool MindTheDog(Vector3 here, RobberInput input, float dt)
         {
-            if (lot.IsMine || here.y > 1) return false;
-            var at = lot.FromStreet(here).ToRules();
-            const float yard = HouseLayout.Yard, far = HouseLayout.LotSize + yard;
-            if (at.X < -yard || at.Z < -yard || at.X > far || at.Z > far) return false;
-            var house = lot.House;
-            return house.DogSeen != null && house.DogSeen.Legs.Any(l => !l.Hidden && !house.IsInside(l.From));
+            if (Nearby.IsMine || !Nearby.View || here.y > 1 || Nearby.Dog is not { } dog || Nearby.House.IsInside(dog.State.Position)) return false;
+            var way = HeadOf(Nearby) - Eyes.transform.position;
+            bool friendly = !input.Move.Sprint && Vector3.Angle(Vector3.ProjectOnPlane(Eyes.transform.forward, Vector3.up), Vector3.ProjectOnPlane(way, Vector3.up)) < 35;
+            var me = Nearby.FromStreet(here).ToRules();
+            if (!dog.Notices(me, _motor.Crouched, friendly, () => !Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore), dt)) return false;
+            if (MayGoIn(Nearby) == null && Time.time > _nextWalkIn) return true;
+            if (!dog.Barks) dog.Bark(me);
+            return false;
+        }
+
+        PettingHand _petting;
+        Neighborhood.Lot _petted;
+
+        /// <summary>The top of the dog's head, about.</summary>
+        static Vector3 HeadOf(Neighborhood.Lot lot)
+        {
+            var dog = lot.Dog.State;
+            float small = Dogs.BodyOf(lot.House.Dog?.Coat ?? Dogs.Plain.Coat) == "dog_terrier" ? 0.5f : 1;
+            return lot.ToStreet(dog.Position.ToUnity() + Quaternion.Euler(0, dog.Yaw, 0) * Vector3.forward * 0.28f * small + Vector3.up * (lot.Dog.IsAsleep ? 0.35f : 0.75f) * small);
+        }
+
+        /// <summary>Any calm dog that's in reach, over the fence too. (0.8.12)</summary>
+        bool OfferDog(Vector3 here, RobberInput input)
+        {
+            var lot = _street.LotBeside(here);
+            if (_canOut || lot == null || !lot.View || lot.Dog is not { } dog || !dog.CanPet(lot.FromStreet(here).ToRules())) return false;
+            var way = HeadOf(lot) - Eyes.transform.position;
+            if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
+            if (_petting && _petting.IsOut) return true;
+            Prompt = "Pet " + (lot.IsMine && lot.House.Dog != null ? lot.House.Dog.Name : "the dog");
+            if (!input.Use || !dog.TryPet(lot.FromStreet(here).ToRules())) return true;
+            if (!_petting) _petting = PettingHand.Build(Eyes.transform);
+            _petting.Begin();
+            _petted = lot;
+            Sounds.Play("dog_pet", way + Eyes.transform.position);
+            if (!dog.IsAsleep) Sounds.Play("dog_happy", way + Eyes.transform.position); // let it sleep
+            return true;
+        }
+
+        /// <summary>The hand on its head, and the view turning to it at first.</summary>
+        void KeepPetting(Vector3 here, float dt)
+        {
+            if (!_petting) return;
+            bool there = _petted != null && _petted.View && _petted.Dog is { } dog && dog.CanPet(_petted.FromStreet(here).ToRules());
+            if (there && _petting.IsNew)
+            {
+                var to = Quaternion.LookRotation(HeadOf(_petted) - Eyes.transform.position).eulerAngles;
+                float ease = 1 - Mathf.Exp(-7 * dt);
+                (_yaw, _pitch) = (Mathf.Repeat(Mathf.LerpAngle(_yaw, to.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(_pitch, to.x, ease), -85, 85));
+            }
+            _petting.Run(there ? HeadOf(_petted) : (Vector3?)null, dt);
         }
 
         bool _asking;

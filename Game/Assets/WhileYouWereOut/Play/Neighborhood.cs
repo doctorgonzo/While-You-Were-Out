@@ -28,6 +28,8 @@ namespace WhileYouWereOut.Play
             public int Number;
             internal ClerkOnCall Clerk;
             internal ResidentOnCall OnCall;
+            /// <summary>The dog here, as anybody out on the street finds it. Null if there's none, or it isn't up.</summary>
+            public DogOutside Dog { get; internal set; }
             public bool IsMine, CanRob, HasSign, Taped, Insured;
             /// <summary>The police have been since the last burglar, and nobody's opened the front door since. It doesn't stop anybody. (Issue 34)</summary>
             public bool Crossed;
@@ -620,15 +622,16 @@ namespace WhileYouWereOut.Play
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
-                    var (dog, hidden) = day.At(BreakIn.ShiftTime(hour));
+                    if (lot.Dog?.Round != day) lot.Dog = new DogOutside(day);
+                    var dog = lot.Dog.Run(BreakIn.ShiftTime(hour), near && lot.House.Business?.IsOpenAt(hour) != true, dt);
                     // The phone's ringing in there. One that's on its way somewhere barks as it goes.
                     bool barks = false;
-                    if (Bells && Bells.DogHears(i) is { } bell)
+                    if (Bells && !lot.Dog.Petted && !lot.Dog.Barks && Bells.DogHears(i) is { } bell)
                     {
                         if ((DogMode)dog.State == DogMode.Walking) barks = Dogs.AtBell(bell) == DogMode.Barking;
                         else dog.State = (int)Dogs.AtBell(bell);
                     }
-                    lot.View.ShowDog(near && !hidden && lot.House.Business?.IsOpenAt(hour) != true ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt, barks: barks);
+                    lot.View.ShowDog(lot.Dog.IsHere ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt, happy: lot.Dog.Petted, barks: barks);
                 }
                 if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
                 var shop = lot.House.Business;
