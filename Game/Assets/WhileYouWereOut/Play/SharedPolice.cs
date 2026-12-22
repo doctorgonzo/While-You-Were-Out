@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using WhileYouWereOut.Rules;
 
@@ -160,6 +161,15 @@ namespace WhileYouWereOut.Play
                 Sounds.Play("alarm_beep", scene.Lot.View.transform.TransformPoint(scene.Lot.House.AlarmPanel.ToUnity()));
                 scene.NextBeep = Time.time + 1;
             }
+        }
+
+        /// <summary>The house there is being replaced by a newer one. Whoever's out front stays where they are.</summary>
+        public void Move(Neighborhood.Lot lot, Transform to)
+        {
+            if (!_scenes.TryGetValue(_street.NumberOf(lot), out var scene)) return;
+            if (scene.Car) scene.Car.SetParent(to, false);
+            foreach (var body in scene.Cops.Concat(scene.Burglars))
+                if (body) body.transform.SetParent(to, false);
         }
 
         void Forget(int lot)

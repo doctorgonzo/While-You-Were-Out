@@ -235,14 +235,21 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>A house that's changed since it was put up here, or null. If it's yours, that wasn't you.</summary>
-        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.Watched == null && l.NewestLook > l.Look);
+        /// <summary>
+        /// A house that's changed since it was put up here, or null. If it's yours, that wasn't you. One that's being built already is left
+        /// alone, or somebody on their way in there would never get in.
+        /// </summary>
+        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.Watched == null && l.NewestLook > l.Look && !_swaps.ContainsKey(l));
 
         /// <summary>Has every neighbor's house fetched again, because how much of them we're given has changed.</summary>
         public void MarkAllStale()
         {
             foreach (var lot in _lots)
-                if (lot.Neighbor != null && lot != _centered) lot.Look = -1;
+            {
+                if (lot.Neighbor == null || lot == _centered) continue;
+                lot.Look = -1;
+                if (_swaps.TryGetValue(lot, out var swap) && swap.Look != null) swap.Look = -1; // it's from before, too
+            }
         }
 
         /// <summary>The break-in that was being shown here is over. The house goes back up as it is now.</summary>
@@ -327,6 +334,30 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
+        /// The house here has changed, maybe right in front of somebody. The old one stays up until the new one's ready. If they go in
+        /// first, it's called off, and it's still out of date once they're out again.
+        /// </summary>
+        public async void Renew(Lot lot, HouseLayout house, int look)
+        {
+            if (lot.View)
+            {
+                await Swap(lot, house, false, false, false, look: look);
+                return;
+            }
+            lot.Becomes(house, look);
+            if (MustStayUp(lot))
+            {
+                Rebuild(lot);
+                return;
+            }
+            // KeepNear puts it up, a bit each frame.
+            if (_going == lot) StopGoing();
+            lot.Job = new BreakIn(house);
+            (lot.Living, lot.Burglar) = (false, null);
+            LeaveMarks(lot);
+        }
+
+        /// <summary>
         /// Builds the house a lot's about to become, for somebody who's still walking around in the one that's there. It takes its place at
         /// FinishSwap. False if it was called off first.
         /// </summary>
@@ -338,14 +369,14 @@ namespace WhileYouWereOut.Play
             if (_swaps.TryGetValue(lot, out var swap) && swap.House == house) CallOff(lot);
         }
 
-        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false)
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false, int? look = null)
         {
             CallOff(lot);
             var job = new BreakIn(house, living: living, shopping: shopping);
             var view = HouseView.Begin(job, onStreet: true);
             view.transform.SetParent(transform, false);
             view.transform.localPosition = Vector3.down * OutOfSight;
-            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind };
+            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind, Look = look };
             while (Work(swap.Steps, SwapFrame))
             {
                 await Awaitable.NextFrameAsync();
@@ -364,6 +395,7 @@ namespace WhileYouWereOut.Play
             public HouseView View; // null once it's been called off
             public System.Collections.IEnumerator Steps;
             public bool Living, Behind, Done;
+            public int? Look; // which version of a neighbor's house it is, when that's why it's going up
         }
 
         readonly Dictionary<Lot, Swapping> _swaps = new Dictionary<Lot, Swapping>(); // one to a lot, and the latest wins
@@ -393,9 +425,11 @@ namespace WhileYouWereOut.Play
             {
                 if (swap.Behind)
                     foreach (var car in lot.View.GetComponentsInChildren<PoliceCar>()) car.transform.SetParent(view.transform, false);
+                if (swap.Look != null && GetComponent<SharedPolice>() is { } police && police) police.Move(lot, view.transform);
                 Destroy(lot.View.gameObject);
             }
             lot.Watched = null;
+            if (swap.Look is { } look) lot.Becomes(swap.House, look);
             (lot.House, lot.Job, lot.Living, lot.Burglar) = (swap.House, swap.Job, swap.Living, null);
             if (!swap.Living) LeaveMarks(lot);
             view.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
