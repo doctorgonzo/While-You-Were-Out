@@ -4,12 +4,11 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** [brief 25](briefs/art-25-2026-12-22.md) is open, and it's short: an animation for petting a dog, and the ski mask.
-  Then [brief 26](briefs/art-26-2026-12-22.md): handsets, the phone book, and animations for phone calls.
+- **Art (3D models and 2D art):** nothing's open.
 - **Sound:** [brief 23](briefs/sound-23-2026-12-22.md) is open: phone bells, and everything that's said on a call.
 
 **Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
-furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti. Thank you, they look and sound great.
+furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti, and the alarm boxes. Thank you, they look and sound great.
 
 **For next time:** the `police_anims.fbx` in the last few zips isn't the same as the project's, so the project's was kept.
 
@@ -17,8 +16,8 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 26](briefs/art-26-2026-12-22.md) | 2026-12-22 | **Open** | Phone calls: handsets, the phone book, animations, and the phone box outside |
-| [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | **Open** | Petting a dog, and the ski mask |
+| [Art 26](briefs/art-26-2026-12-22.md) | 2026-12-22 | Finished | Phone calls: handsets, the phone book, animations, and the phone box outside |
+| [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | Finished | Petting a dog, and the ski mask |
 | No brief | 2026-12-22 | Finished | Graffiti: 25 pieces with the order they go on in, spray cans in ten colors, and seven animations |
 | No brief | 2026-12-22 | Finished | 18 animals with 45 coats, grass in four lengths, and eight pieces of pet furniture |
 | [Art 24](briefs/art-24-2026-12-22.md) | 2026-12-22 | Finished | Riding in the crew van, its back windows, a flagpole, and changes to 23's pictures |

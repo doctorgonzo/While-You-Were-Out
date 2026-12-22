@@ -73,7 +73,7 @@ namespace WhileYouWereOut.Editor
             }
             models.All = ModelImport.SetUp();
             models.Art = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder.TrimEnd('/') }).Select(AssetDatabase.GUIDToAssetPath)
-                .Where(p => p.Contains("/art/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
+                .Where(p => p.Contains("/art/") || p.Contains("/props_phone/")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             models.Skins = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.SkinFolder.TrimEnd('/'), ModelImport.Folder + "props_outside/van_skins" }).Select(AssetDatabase.GUIDToAssetPath)
                 .Where(p => !p.Contains("template")).OrderBy(p => p).Select(AssetDatabase.LoadAssetAtPath<Texture2D>).ToList();
             models.Graffiti = AssetDatabase.FindAssets("t:Texture2D", new[] { ModelImport.Folder + "graffiti" }).Select(AssetDatabase.GUIDToAssetPath)

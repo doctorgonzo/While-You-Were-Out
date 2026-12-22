@@ -282,6 +282,7 @@ namespace WhileYouWereOut.Play
             phone.position = Phone;
             phone.localRotation = FromWall(1);
             PhoneBody = phone;
+            Put("phone_book_chained", phone, new Vector3(0, -0.355f, -0.1f));
             if (Put("payphone", phone, new Vector3(0, 0, -0.1f))) return;
             Box("Case", phone, Vector3.zero, new Vector3(0.4f, 0.7f, 0.2f), new Color(0.12f, 0.13f, 0.16f), false);
             Box("Plate", phone, new Vector3(0.06f, 0.02f, 0.105f), new Vector3(0.22f, 0.5f, 0.01f), Steel * 1.3f, false);

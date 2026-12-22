@@ -21,6 +21,9 @@ namespace WhileYouWereOut.Editor
         const string Materials = "Assets/WhileYouWereOut/Materials/"; // not in Folder, which gets replaced
         static string PathOf(string material) => Materials + material + ".mat";
         static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas", "character", "van_skin" };
+        // On one model each, so the rest don't get a slot they'd never use.
+        static readonly Dictionary<string, string> Extra = new Dictionary<string, string> { ["phone_book"] = "phone_book_cover" };
+        const string PhoneFolder = Folder + "props_phone/";
         const string PlainVan = Folder + "props_outside/van_skins/van_skin_dave_and_son.png";
         public const string SkinFolder = Folder + "characters/skins/";
 
@@ -49,7 +52,7 @@ namespace WhileYouWereOut.Editor
         {
             if (!assetPath.StartsWith(Folder)) return;
             var importer = (ModelImporter)assetImporter;
-            UseSharedMaterials(importer);
+            UseSharedMaterials(importer, assetPath);
             // The game makes a few big pieces out of these, which it can only do if it can read them.
             if (Merges.Any(f => assetPath.StartsWith(Folder + f))) importer.isReadable = true;
         }
@@ -145,9 +148,11 @@ namespace WhileYouWereOut.Editor
             if (!EditorApplication.isPlayingOrWillChangePlaymode) PrototypeSetup.SetUp();
         }
 
-        static void UseSharedMaterials(ModelImporter importer)
+        static IEnumerable<string> MaterialsFor(string model) => Extra.TryGetValue(Path.GetFileNameWithoutExtension(model), out var extra) ? Shared.Append(extra) : Shared;
+
+        static void UseSharedMaterials(ModelImporter importer, string model)
         {
-            foreach (var name in Shared)
+            foreach (var name in MaterialsFor(model))
             {
                 var material = AssetDatabase.LoadAssetAtPath<Material>(PathOf(name));
                 if (material) importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), material);
@@ -186,12 +191,14 @@ namespace WhileYouWereOut.Editor
 
             Make("character", m => m.SetFloat("_Smoothness", 0.1f));
             Make("van_skin", m => m.SetFloat("_Smoothness", 0.3f));
+            Make("phone_book_cover", m => m.SetFloat("_Smoothness", 0.05f));
 
-            foreach (var name in new[] { "palette", "palette_glass", "character", "van_skin" })
+            foreach (var name in new[] { "palette", "palette_glass", "character", "van_skin", "phone_book_cover" })
             {
                 // People are on a palette of their own, so that they can change clothes.
                 var picture = name == "character" ? AssetDatabase.LoadAssetAtPath<Texture2D>(SkinFolder + Skins.Burglar + ".png")
-                    : name == "van_skin" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PlainVan) : palette;
+                    : name == "van_skin" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PlainVan)
+                    : name == "phone_book_cover" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PhoneFolder + "phone_book_cover.png") : palette;
                 var material = AssetDatabase.LoadAssetAtPath<Material>(PathOf(name));
                 if (material.mainTexture == picture) continue;
                 material.mainTexture = picture;
@@ -204,9 +211,9 @@ namespace WhileYouWereOut.Editor
                          .Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p))
             {
                 if (!(AssetImporter.GetAtPath(path) is ModelImporter importer)) continue;
-                if (importer.GetExternalObjectMap().Values.Count(m => m) < Shared.Length)
+                if (importer.GetExternalObjectMap().Values.Count(m => m) < MaterialsFor(path).Count())
                 {
-                    UseSharedMaterials(importer);
+                    UseSharedMaterials(importer, path);
                     importer.SaveAndReimport();
                 }
                 models.Add(AssetDatabase.LoadAssetAtPath<GameObject>(path));

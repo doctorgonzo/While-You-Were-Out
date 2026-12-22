@@ -12,6 +12,9 @@ namespace WhileYouWereOut.Play
         public List<GameObject> All = new List<GameObject>();
         public List<Texture2D> Art = new List<Texture2D>();
 
+        /// <summary>The one with this file name, or null.</summary>
+        public Texture2D Drawing(string picture) => Art.Find(a => a && a.name == picture);
+
         /// <summary>For people and for vans.</summary>
         public List<Texture2D> Skins = new List<Texture2D>();
         public List<AnimationClip> BurglarClips = new List<AnimationClip>();

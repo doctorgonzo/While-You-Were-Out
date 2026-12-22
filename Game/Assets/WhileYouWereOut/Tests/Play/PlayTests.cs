@@ -1662,6 +1662,152 @@ public sealed class PlayTests
         Picture("door-picked");
     }
 
+    /// <summary>Everything from art briefs 25 and 26 that somebody wears, holds, or does, in a row, with pictures.</summary>
+    [UnityTest, Timeout(60000)]
+    public IEnumerator PeopleUseWhatTheyWereGiven()
+    {
+        var set = ModelSet.Current;
+        foreach (string model in new[]
+                 {
+                     "handset_wall", "handset_payphone", "handset_rotary_almond", "handset_rotary_avocado", "handset_rotary_brown", "handset_rotary_gold", "handset_rotary_orange", "phone_book", "phone_book_open",
+                     "phone_book_chained", "phone_box", "phone_box_cut", "alarm_box", "alarm_box_cut", "alarm_box_monitored", "alarm_box_monitored_cut", "ski_mask", "ski_mask_worn",
+                 }) Assert.IsTrue(set.Find(model), model);
+        foreach (string picture in new[] { "phone_cord", "phone_cord_steel", "phone_book_page", "phone_book_cover" }) Assert.IsTrue(set.Drawing(picture), picture);
+        Assert.IsTrue(set.Find("phone_book").GetComponentInChildren<Renderer>().sharedMaterials.Any(m => m && m.mainTexture && m.mainTexture.name == "phone_book_cover"), "there's nothing on the cover");
+        foreach (string take in new[] { "pet_dog", "phone_pick_up", "phone_talk", "phone_listen", "phone_walk", "phone_hang_up", "sleep" }) Assert.IsTrue(set.BurglarClips.Any(c => c.name.EndsWith("|" + take)), take);
+
+        var studio = new GameObject("Studio").transform;
+        GameObject Put(string model, Vector3 at, Quaternion turn)
+        {
+            var thing = Object.Instantiate(set.Find(model), studio);
+            thing.transform.SetLocalPositionAndRotation(at, turn);
+            return thing;
+        }
+        _made.Add(studio.gameObject);
+        studio.position = new Vector3(0, 400, 0);
+        Look.Box("Floor", studio, new Vector3(0, -0.05f, 0), new Vector3(30, 0.1f, 30), new Color(0.55f, 0.52f, 0.48f));
+        var sun = new GameObject("Sun").AddComponent<Light>();
+        sun.transform.SetParent(studio, false);
+        (sun.type, sun.intensity, sun.transform.rotation) = (LightType.Directional, 1.2f, Quaternion.Euler(40, 200, 0));
+        var eyes = new GameObject("Studio eyes").AddComponent<Camera>();
+        eyes.transform.SetParent(studio, false);
+        (eyes.clearFlags, eyes.backgroundColor, eyes.fieldOfView) = (CameraClearFlags.SolidColor, new Color(0.35f, 0.4f, 0.45f), 40);
+
+        var people = new List<(RobberBody body, float x, RobberFlags state)>();
+        RobberBody Add(string skin, float x, RobberFlags state = 0)
+        {
+            var body = new GameObject("Somebody").AddComponent<RobberBody>();
+            body.transform.SetParent(studio, false);
+            (body.InHouse, body.EmptyHanded) = (true, true);
+            body.Build(skin);
+            body.gameObject.SetActive(true);
+            people.Add((body, x, state));
+            return body;
+        }
+        IEnumerator Go(float time)
+        {
+            for (float end = Time.time + time; Time.time < end;)
+            {
+                foreach (var (body, x, state) in people) body.Show(new EntityState { Position = new System.Numerics.Vector3(x, 0, 0), State = (int)state }, Time.deltaTime);
+                yield return null;
+            }
+        }
+        void From(Vector3 at, Vector3 to, string name)
+        {
+            eyes.transform.localPosition = at;
+            eyes.transform.LookAt(studio.TransformPoint(to));
+            Shoot(eyes, name);
+        }
+        void Clear()
+        {
+            foreach (var (body, _, _) in people) Object.Destroy(body.gameObject);
+            people.Clear();
+        }
+        Transform Part(RobberBody body, string name) => body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name.StartsWith(name));
+
+        // The ski mask, on either of them, with their face showing, over a hat, and under a gas mask.
+        string male = Outfits.Job.First(o => o.StartsWith("male_burglar")), female = Outfits.Job.First(o => o.StartsWith("female_burglar"));
+        var masked = Add(male, -1.2f);
+        Add(female, -0.6f);
+        var bare = Add(male + Outfits.Bare, 0);
+        var hat = Add(male + "+hat_cowboy", 0.6f);
+        Add(male, 1.2f, RobberFlags.Masked);
+        var spiked = Add(male + "+" + Outfits.Mohawks[0], 1.8f);
+        var shown = Add(ToolPictures.ForJob(male, "hat_cowboy"), 2.4f);
+        yield return Go(0.5f);
+        Assert.IsTrue(Part(masked, "ski_mask_worn"), "they've no mask on");
+        Assert.IsTrue(Part(hat, "ski_mask_worn") && Part(spiked, "ski_mask_worn"), "a hat keeps the mask off");
+        Assert.IsFalse(Part(hat, "hat_cowboy") || Part(spiked, "Mohawk"), "it's sticking out of the mask");
+        Assert.IsFalse(Part(bare, "ski_mask_worn") || Part(shown, "ski_mask_worn"), "there's one mask too many");
+        Assert.IsTrue(Part(shown, "hat_cowboy"), "you can't see the hat you're picking");
+        From(new Vector3(0.6f, 1.75f, 3.6f), new Vector3(0.6f, 1.6f, 0), "art-masks");
+        From(new Vector3(-2.6f, 1.9f, -1.6f), new Vector3(-0.5f, 1.6f, 0), "art-masks-behind");
+        Clear();
+
+        // On the phone, picking up, talking and listening, and hanging up. The cords go to where each one's phone would be.
+        var phones = new[] { ("handset_rotary_gold", "phone_rotary_gold"), ("handset_wall", "phone_wall"), (PhoneCord.Payphone, "payphone") };
+        var callers = new List<RobberBody>();
+        for (int i = 0; i < phones.Length; i++)
+        {
+            var (handset, model) = phones[i];
+            var phone = Put(model, new Vector3(i * 1.4f - 0.9f, 1.4f, 0.7f), Quaternion.Euler(0, 180, 0));
+            foreach (var part in phone.GetComponentsInChildren<Transform>()) if (part.name.EndsWith("_receiver")) part.gameObject.SetActive(false);
+            var start = phone.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "cord_start");
+            Assert.IsNotNull(start, model + " has nowhere for the cord");
+            var body = Add(i == 1 ? female + Outfits.Bare : male + Outfits.Bare, i * 1.4f - 1.4f);
+            (body.OnPhone, body.Talking) = (handset, i == 0);
+            PhoneCord.Hang(body, start.position, i == 2);
+            callers.Add(body);
+        }
+        yield return Go(1.6f);
+        foreach (var body in callers)
+        {
+            var head = Part(body, "Head").position + Vector3.up * 0.08f;
+            var handset = Part(body, "handset_");
+            Assert.IsNotNull(handset, "there's nothing in their hand");
+            Debug.Log($"handset: {Vector3.Distance(handset.position, head):0.00} m from the middle of the head, up {handset.up}, facing {body.transform.InverseTransformDirection(handset.forward)}");
+            Assert.Less(Vector3.Distance(handset.position, head), 0.3f, "it isn't at their ear");
+            Assert.Greater(handset.up.y, 0.5f, "the earpiece isn't at the top");
+            Assert.Less(body.transform.InverseTransformDirection(handset.forward).x, -0.5f, "it's facing away from their head");
+        }
+        From(new Vector3(0.6f, 1.7f, 3.4f), new Vector3(0, 1.3f, 0), "art-phones");
+        From(new Vector3(1.4f, 1.8f, -2.6f), new Vector3(0, 1.4f, 0), "art-phones-behind");
+        From(new Vector3(-0.6f, 1.6f, 1.3f), new Vector3(-1.2f, 1.5f, 0), "art-phone-close");
+        foreach (var body in callers) body.OnPhone = null;
+        yield return Go(0.3f);
+        From(new Vector3(0.6f, 1.7f, 3.4f), new Vector3(0, 1.3f, 0), "art-phones-hanging-up");
+        yield return Go(0.5f);
+        foreach (var body in callers) Assert.IsFalse(Part(body, "handset_"), "it's still in their hand");
+        Clear();
+
+        // Petting a dog, and the fingers that were on sideways.
+        var petting = Add(male + Outfits.Bare, -1.5f);
+        petting.Petting = true;
+        var pointing = Add(male + Outfits.Bare, 0);
+        var thumb = Add(male + Outfits.Bare, 1.2f);
+        yield return Go(0.4f);
+        pointing.Emote("emote_point");
+        thumb.Emote("emote_thumbs_up");
+        yield return Go(0.7f);
+        Assert.IsTrue(Part(pointing, "hand_fingers_1") && Part(thumb, "hand_thumb"), "there's a finger missing");
+        From(new Vector3(-0.4f, 1.5f, 3.6f), new Vector3(-0.2f, 1, 0), "art-pet-and-fingers");
+        From(new Vector3(2.9f, 1.5f, 1.6f), new Vector3(0.4f, 1.2f, 0.2f), "art-fingers-side");
+        Clear();
+
+        // The books, and all the boxes, with the lamp on the one that's watched.
+        float along = -1.6f;
+        foreach (string model in new[] { "phone_book", "phone_book_open", "phone_book_chained", "phone_box", "phone_box_cut", "alarm_box", "alarm_box_cut", "alarm_box_monitored", "alarm_box_monitored_cut" })
+        {
+            bool flat = model == "phone_book" || model == "phone_book_open";
+            Put(model, new Vector3(along, flat ? 1 : 1.3f, 5), Quaternion.Euler(flat ? 50 : 0, 0, 0));
+            along += model == "phone_book" ? 0.45f : 0.38f;
+        }
+        From(new Vector3(0, 1.4f, 7.6f), new Vector3(0, 1.15f, 5), "art-books-and-boxes");
+        SaveDrawing("art-shut-book", () => typeof(PhoneBook).GetMethod("DrawShut", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { new Rect(412, 60, 456, 580) }));
+        ToolPictures.Take();
+        SaveDrawing("art-mask-picture", () => ToolPictures.Draw(new Rect(440, 160, 400, 400), Toolbelt.SkiMask));
+    }
+
     /// <summary>Four to pick from, all of them recorded, and each the same person every time.</summary>
     [UnityTest, Timeout(60000)]
     public IEnumerator ThereAreFourVoicesToPickFrom()

@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Play
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
-        bool _dead, _sitting, _burglar, _uniform, _hat;
+        bool _dead, _sitting, _burglar, _uniform, _hat, _knit;
 
         /// <summary>Hanging in a snare, upside down.</summary>
         public bool StrungUp { get; set; }
@@ -61,6 +61,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Whoever got them up off the floor was a crewmate, as far as anybody can tell.</summary>
         public bool Helped { get; set; }
+
+        /// <summary>There's a dog in front of them, and it's having a good day.</summary>
+        public bool Petting { get; set; }
 
         /// <summary>Somebody in their crew is on the floor in front of them.</summary>
         public bool Helping { get; set; }
@@ -167,9 +170,13 @@ namespace WhileYouWereOut.Play
             return handset;
         }
 
+        /// <summary>How a handset sits in the hand in the phone_ takes. The hand's a quarter turn from it.</summary>
+        static readonly Quaternion InHand = Quaternion.LookRotation(Vector3.left, Vector3.forward);
+
         /// <summary>Until there's a take for it, the arm goes up to their right ear over whatever else they're doing.</summary>
         void HoldPhone()
         {
+            if (_phoneTake && _handset) _handset.transform.SetLocalPositionAndRotation(Vector3.zero, InHand);
             if (_phoneTake || _toEar <= 0 || !_rightHand || !_head) return;
             float much = Mathf.SmoothStep(0, 1, _toEar);
             var head = _head.rotation;
@@ -217,7 +224,8 @@ namespace WhileYouWereOut.Play
             {
                 var body = Instantiate(model, transform);
                 body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                Skins.Dress(body, skin);
+                bool knit = WearsSkiMask(skin);
+                Skins.Dress(body, knit ? skin + Outfits.Bare : skin);
                 foreach (var part in body.GetComponentsInChildren<SkinnedMeshRenderer>()) part.updateWhenOffscreen = true;
                 var tool = _toolSpot = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
                 FindBones(body);
@@ -231,12 +239,19 @@ namespace WhileYouWereOut.Play
                 if (head)
                 {
                     _headlamp = AddHeadlamp(head);
+                    if (knit)
+                    {
+                        AddTool("ski_mask_worn", head);
+                        _headlamp.localScale *= 1.1f; // around the outside of it
+                        _knit = true;
+                    }
                     if (skin.Contains("_worker")) AddWorkGear(body, head, skin, "hard_hat", "safety_vest");
                     if (skin.Contains("_clerk")) AddWorkGear(body, head, skin, ClerkHat(skin), "clerk_apron");
                     if (_police) AddWorkGear(body, head, skin, skin.Contains("_detective_") ? "fedora" : "police_cap", skin.Contains("_detective_") ? "" : "shoulder_radio");
                     if (_police) AddPoliceGear(body, skin);
-                    AddMohawk(head, Outfits.Split(skin).hair);
-                    _hat = Outfits.IsHat(Outfits.Split(skin).hair);
+                    string hair = knit ? "" : Outfits.Split(skin).hair;
+                    AddMohawk(head, hair);
+                    _hat = Outfits.IsHat(hair);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
@@ -276,6 +291,12 @@ namespace WhileYouWereOut.Play
             Flashlight(_light);
             gameObject.SetActive(false);
         }
+
+        /// <summary>
+        /// Everybody in a burglar's outfit has their ski mask on, unless it says their face is showing. It goes over their hat or their
+        /// mohawk, so neither one shows. (0.8.12)
+        /// </summary>
+        static bool WearsSkiMask(string skin) => skin.Contains("burglar") && !skin.EndsWith(Outfits.Bare) && ModelSet.Current.Find("ski_mask_worn");
 
         /// <summary>Finds the places for tools to hang, while they're standing still.</summary>
         void AddBelt(GameObject body)
@@ -382,7 +403,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep",
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -606,6 +627,7 @@ namespace WhileYouWereOut.Play
 
         string PoseFor(RobberFlags flags, float speed, float height)
         {
+            if (_asleep && _poses.ContainsKey("sleep")) return "sleep";
             string pose = UsualPose(flags, speed, height);
             if (pose == "shocked" && (flags & RobberFlags.Dead) == 0)
             {
@@ -619,6 +641,7 @@ namespace WhileYouWereOut.Play
             if (pose == "idle" || pose == "crouch_idle")
             {
                 if (_risingFor > 0) return Had(_rising, pose);
+                if (Petting) return Had("pet_dog", Had("help_up", pose));
                 if (Helping) return Had("help_up", pose);
             }
             if (pose != "idle" && pose != "walk" && pose != "crouch_idle") return pose;
@@ -692,7 +715,8 @@ namespace WhileYouWereOut.Play
                 // Nobody sits around at home in a headlamp. It goes up over a mask, so it doesn't cover an eye.
                 bool worn = (_burglar || _light.enabled && !_police) && !_hat; // there's no room for it with a hat on
                 if (_headlamp.gameObject.activeSelf != worn) _headlamp.gameObject.SetActive(worn);
-                _headlamp.localPosition = new Vector3(0, (flags & RobberFlags.Masked) != 0 ? 0.165f : LampHeight, (flags & RobberFlags.Masked) != 0 ? 0.02f : 0.01f);
+                bool over = _knit || (flags & RobberFlags.Masked) != 0;
+                _headlamp.localPosition = new Vector3(0, over ? 0.165f : LampHeight, _knit ? -0.01f : over ? 0.02f : 0.01f);
             }
             if (_torch) _torch.SetActive(_light.enabled);
             if (_camera) _camera.SetActive((flags & RobberFlags.Filming) != 0);
@@ -700,7 +724,7 @@ namespace WhileYouWereOut.Play
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
             bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
-            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && _emote == null && !Helping && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && _emote == null && !Helping && !Petting && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             if (inHand == Toolbelt.Can) PickCan();
             foreach (var tool in _tools)
@@ -836,6 +860,7 @@ namespace WhileYouWereOut.Play
             if (_dead || _hung <= 0 && !_asleep || !_leftHand || !_rightHand) return;
             if (_asleep)
             {
+                if (_poses.ContainsKey("sleep")) return; // they've found somewhere to put them
                 Reach(_rightHand, new Vector3(0.1f, -0.02f, 0.56f), 1, 1);
                 Reach(_leftHand, new Vector3(-0.1f, -0.02f, 0.56f), -1, 1);
                 return;

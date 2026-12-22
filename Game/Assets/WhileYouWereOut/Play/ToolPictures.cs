@@ -22,7 +22,10 @@ namespace WhileYouWereOut.Play
         public static void Take() => Take(Toolbelt.Every.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone).Append(Shop.Disguise));
 
         /// <summary>People, in what they can wear. Not from OnGUI.</summary>
-        public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => Outfits.Join(s, jobHair))));
+        public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => ForJob(s, jobHair))));
+
+        /// <summary>What they rob in, for a picture. A ski mask would cover whatever's on their head, so with something to show it's off.</summary>
+        public static string ForJob(string skin, string hair) => Outfits.Join(skin, hair) + (hair != "" ? Outfits.Bare : "");
 
         /// <summary>People, by exactly what they've got on. Not from OnGUI.</summary>
         public static void TakePeople(IEnumerable<string> outfits) => Take(outfits.Where(o => !string.IsNullOrEmpty(o)).Distinct());
@@ -126,7 +129,7 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Cutters => (Quaternion.Euler(0, 180, 0), -35),
                 Toolbelt.Doorstop => (Quaternion.Euler(-15, 125, 0), -20),
                 Toolbelt.Steak => (Quaternion.Euler(-65, 0, 0) * Quaternion.Euler(0, 200, 0), -20),
-                Toolbelt.Mask => (Quaternion.Euler(0, 160, 0), 0),
+                Toolbelt.Mask or Toolbelt.SkiMask => (Quaternion.Euler(0, 160, 0), 0),
                 Toolbelt.Can => (Quaternion.Euler(0, 200, 0), -12),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
                 _ when Outfits.CanDrive(id) => (Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 122, 0), 0),

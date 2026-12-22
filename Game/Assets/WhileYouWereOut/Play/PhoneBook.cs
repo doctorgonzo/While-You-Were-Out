@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Play
         const float Wide = 880, Tall = 580, Top = 60, Margin = 24, Row = 29, TabWide = 146, TabTall = 32;
         const float LineTall = 32, LinesWide = 330, LinesTop = 250;
         const int Rows = 16, MostTabs = 16, Heard = 3; // the last is how many lines of the call are up at once
-        const float LostAfter = 4, NoteFor = 4, HeardFor = 7, BetweenLines = 1.1f, TalksFor = 2, PutsDownAfter = 3;
+        const float OpensIn = 0.4f, LostAfter = 4, NoteFor = 4, HeardFor = 7, BetweenLines = 1.1f, TalksFor = 2, PutsDownAfter = 3;
         static readonly (int from, int count)[] Sets = { (0, 8), (8, 4), (12, 4) }; // business, mischief, and the rest
         static readonly Color Paper = new Color(0.93f, 0.9f, 0.8f), Ink = new Color(0.13f, 0.12f, 0.12f), Faded = new Color(0.45f, 0.42f, 0.37f),
             Cover = new Color(0.62f, 0.48f, 0.13f), Pen = new Color(0.12f, 0.2f, 0.55f), Red = new Color(0.68f, 0.1f, 0.1f);
@@ -42,7 +42,7 @@ namespace WhileYouWereOut.Play
         OnlineHouse.ListingText _to; // null if they called you
         int _id, _heardUpTo;
         string _why = "", _note = "";
-        float _noteAt = -99, _lastHeard;
+        float _noteAt = -99, _lastHeard, _openedAt;
         AudioSource _ringing; // what you hear while it rings at the other end
         bool _person, _paid, _dropped;
         readonly List<(string words, bool mine, float at)> _said = new List<(string, bool, float)>();
@@ -93,6 +93,7 @@ namespace WhileYouWereOut.Play
         void Read()
         {
             if (Home == null) return; // only while it's being checked
+            _openedAt = Time.unscaledTime;
             Ask(async () =>
             {
                 var book = await Home.ReadPhoneBook();
@@ -146,6 +147,9 @@ namespace WhileYouWereOut.Play
         {
             if (_stage == Stage.Book && _pages != null) GoTo(_leftOpen + by * 2);
         }
+
+        /// <summary>Lying shut in front of you, for as long as it takes to open it.</summary>
+        bool IsShut => Home != null && (_pages == null || Time.unscaledTime - _openedAt < OpensIn);
 
         static Rect Book => new Rect((Gui.Width - Wide - TabWide) / 2, Top, Wide, Tall);
         static Rect PageAt(int side) => new Rect(Book.x + side * Wide / 2 + (side == 0 ? Margin : Margin * 0.8f), Book.y + 26, Wide / 2 - Margin * 1.8f, Tall - 52);
@@ -439,7 +443,7 @@ namespace WhileYouWereOut.Play
             if (_stage == Stage.Book)
             {
                 AddStyled(new Rect(Book.x, 662, 130, 40), "Back", "go_out", () => Back());
-                if (_pages == null) return;
+                if (_pages == null || IsShut) return;
                 if (_leftOpen > 0) AddStyled(new Rect(Book.xMax - 230, 662, 110, 40), "Previous", null, () => GoTo(_leftOpen - 2));
                 if (_leftOpen < LastSpread) AddStyled(new Rect(Book.xMax - 110, 662, 110, 40), "Next", null, () => GoTo(_leftOpen + 2));
                 for (int i = 0; i < _tabs.Count; i++)
@@ -476,6 +480,11 @@ namespace WhileYouWereOut.Play
         void DrawBook()
         {
             var book = Book;
+            if (IsShut)
+            {
+                DrawShut(new Rect(book.center.x - Tall * 11 / 28, book.y, Tall * 11 / 14, Tall));
+                return;
+            }
             int open = 0;
             for (int i = 0; i < _tabs.Count; i++) if (_tabs[i].page <= _leftOpen + 1) open = i;
             for (int i = 0; i < _tabs.Count; i++)
@@ -488,6 +497,8 @@ namespace WhileYouWereOut.Play
             Gui.Shadow(book);
             Gui.Fill(new Rect(book.x - 7, book.y - 7, book.width + 14, book.height + 14), Cover);
             Gui.Fill(book, Paper);
+            if (ModelSet.Current.Drawing("phone_book_page") is { } paper && paper)
+                foreach (float x in new[] { book.x, book.center.x }) GUI.DrawTexture(new Rect(x, book.y, Wide / 2, Tall), paper);
             for (int i = 0; i < 6; i++) // where it folds
             {
                 var shade = new Color(0, 0, 0, 0.13f - i * 0.02f);
@@ -502,6 +513,13 @@ namespace WhileYouWereOut.Play
                 for (int row = 0; row < page.Count; row++) DrawEntry(RowAt(side, row), page[row], mine);
                 Gui.Plain(new Rect(PageAt(side).x, book.yMax - 34, PageAt(side).width, 20), (_leftOpen + side + 1).ToString(), 13, Faded, side == 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
             }
+        }
+
+        static void DrawShut(Rect book)
+        {
+            Gui.Shadow(book);
+            Gui.Fill(book, Cover);
+            if (ModelSet.Current.Drawing("phone_book_cover") is { } cover && cover) GUI.DrawTexture(book, cover);
         }
 
         static void DrawEntry(Rect at, Entry entry, int mine)

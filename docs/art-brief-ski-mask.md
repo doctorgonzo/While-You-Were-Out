@@ -1,6 +1,6 @@
 # Art brief: ski mask
 
-**Status:** placeholder in the game since 0.8.0 (`Game/Assets/WhileYouWereOut/Resources/Tools/ski_mask.png`, hand-drawn at 192×192). Replace it with a real model.
+**Status:** done, for 0.8.12. The model, the one that's worn, and the game's icon are all in.
 
 ## What it is
 A $30 tool in the robber's shop. If you wear it on a job, the homeowner's tapes don't catch your face, so they can't mark you for getting even. Without it, your face is on the replay and the victim gets a red X on your door.

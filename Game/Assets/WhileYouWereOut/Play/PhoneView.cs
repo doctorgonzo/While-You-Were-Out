@@ -126,7 +126,7 @@ namespace WhileYouWereOut.Play
     public sealed class PhoneCord : MonoBehaviour
     {
         public const string Payphone = "handset_payphone", Wall = "handset_wall";
-        const int Turns = 34, PerTurn = 8, Straight = 24;
+        const int Turns = 34, PerTurn = 8, Straight = 32;
         const float Coil = 0.011f, Relaxed = 1.3f, SteelLength = 1.4f, Farthest = 8;
 
         RobberBody _body;
@@ -134,6 +134,35 @@ namespace WhileYouWereOut.Play
         bool _steel;
         LineRenderer _line;
         Vector3[] _points;
+        bool _drawn; // the turns are in the picture, so the line doesn't have to do them
+
+        static readonly Dictionary<string, Texture2D> Sideways = new Dictionary<string, Texture2D>();
+
+        /// <summary>One of the cord pictures, turned to run along a line, or null. They repeat from top to bottom, and a line's go from left to right.</summary>
+        static Texture2D Along(string picture)
+        {
+            if (Sideways.TryGetValue(picture, out var had) && had) return had;
+            var upright = ModelSet.Current.Drawing(picture);
+            if (!upright) return null;
+            var copy = RenderTexture.GetTemporary(upright.width, upright.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var before = RenderTexture.active;
+            Graphics.Blit(upright, copy);
+            RenderTexture.active = copy;
+            var read = new Texture2D(upright.width, upright.height, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, upright.width, upright.height), 0, 0);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(copy);
+            var from = read.GetPixels32();
+            Destroy(read);
+            int wide = upright.width, tall = upright.height;
+            var to = new Color32[from.Length];
+            for (int y = 0; y < tall; y++)
+                for (int x = 0; x < wide; x++) to[x * tall + y] = from[y * wide + x];
+            var turned = new Texture2D(tall, wide, TextureFormat.RGBA32, true) { name = picture, wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 };
+            turned.SetPixels32(to);
+            turned.Apply(true, true);
+            return Sideways[picture] = turned;
+        }
 
         public static PhoneCord Hang(RobberBody body, Vector3 at, bool steel)
         {
@@ -144,7 +173,17 @@ namespace WhileYouWereOut.Play
             line.useWorldSpace = true;
             line.sharedMaterial = Look.Material(steel ? new Color(0.5f, 0.52f, 0.55f) : RobberBody.HandsetColor(body.OnPhone) * 0.85f);
             line.widthMultiplier = steel ? 0.014f : 0.006f;
-            line.positionCount = steel ? Straight + 1 : Turns * PerTurn + 1;
+            if (Along(steel ? "phone_cord_steel" : "phone_cord") is { } picture && picture)
+            {
+                cord._drawn = true;
+                var tint = steel ? new Color(0.75f, 0.77f, 0.8f) : Color.Lerp(RobberBody.HandsetColor(body.OnPhone), Color.white, 0.1f);
+                line.material = new Material(Look.Material(tint, "Glass")) { mainTexture = picture };
+                line.material.SetFloat("_Smoothness", 0.3f);
+                line.textureMode = LineTextureMode.Stretch; // pulled farther, the turns spread out
+                line.widthMultiplier = steel ? 0.018f : 0.03f;
+                line.textureScale = new Vector2((steel ? SteelLength : Relaxed) / (line.widthMultiplier * picture.width / picture.height), 1);
+            }
+            line.positionCount = steel || cord._drawn ? Straight + 1 : Turns * PerTurn + 1;
             cord._points = new Vector3[line.positionCount];
             line.enabled = false;
             return cord;
@@ -184,7 +223,7 @@ namespace WhileYouWereOut.Play
                 float t = i / (float)(_points.Length - 1);
                 var p = Vector3.Lerp(_at, to, t) + Vector3.down * (4 * t * (1 - t) * sag);
                 p.y = Mathf.Max(p.y, floor);
-                if (!_steel)
+                if (!_steel && !_drawn)
                 {
                     float turn = i * 2 * Mathf.PI / PerTurn;
                     p += (side * Mathf.Cos(turn) + up * Mathf.Sin(turn)) * Coil;

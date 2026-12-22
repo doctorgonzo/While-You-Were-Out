@@ -435,6 +435,7 @@ namespace WhileYouWereOut.Play
                 // The door's propped open, for good.
                 if (built.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "phone_booth_door") is { } door)
                     door.RotateAround(door.position, Vector3.up, 100);
+                if (HouseView.Model("phone_book_chained") is { } book && book) HouseView.AddModel(book, Payphone, new Vector3(0, 0.99f, -0.46f), Color.black);
             }
             else HouseView.AddModel(HouseView.Model("payphone"), Payphone, new Vector3(0, 1.45f, -0.5f), Color.gray);
             var lamp = new GameObject("Lamp").AddComponent<Light>();

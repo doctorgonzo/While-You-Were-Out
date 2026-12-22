@@ -59,7 +59,7 @@ namespace WhileYouWereOut.Play
                 yield return (i == 0 ? "" : Outfits.Hats[i - 1], new Rect(Gui.Width / 2 - (across * (wide + gap) - gap) / 2 + i % across * (wide + gap), 132 + i / across * (tall + gap), wide, tall));
         }
 
-        string HatOn(string hat) => Outfits.Join(Outfits.Split(_hatsForJob ? _job : _home).skin, hat);
+        string HatOn(string hat) => _hatsForJob ? ToolPictures.ForJob(Outfits.Split(_job).skin, hat) : Outfits.Join(Outfits.Split(_home).skin, hat);
 
         void TakeHats() => ToolPictures.TakeHeads(Hats().Select(h => HatOn(h.hat)));
 
@@ -276,7 +276,7 @@ namespace WhileYouWereOut.Play
             {
                 var (skin, hair) = Outfits.Split(job ? _job : _home);
                 Gui.Button(area, "", on: id == skin);
-                ToolPictures.Draw(new Rect(area.center.x - area.height / 2 + 3, area.y + 3, area.height - 6, area.height - 6), Outfits.Join(id, hair));
+                ToolPictures.Draw(new Rect(area.center.x - area.height / 2 + 3, area.y + 3, area.height - 6, area.height - 6), job ? ToolPictures.ForJob(id, hair) : Outfits.Join(id, hair));
                 if (IsShut(id, job)) Shut(area);
             }
             foreach (var (hair, job, area) in Hair())

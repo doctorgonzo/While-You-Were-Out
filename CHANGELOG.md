@@ -11,6 +11,12 @@ What's new in each version, newest first. The plan for what comes next is in
 - **A house needs a front door, and now it says so.** Until there's one, the big button adds it, and the walls it can go on light up.
 - Step into a shop, and your van and the police stay out on the street where you can see them.
 - Crew has its own icon on the pause screen.
+- **A real ski mask,** with a pom, three crooked holes, and the price tag still on it. It goes on for a job, over your hat or your mohawk. Leave it home, and they show.
+- People really use the phone now: they pick it up, talk, listen, walk with it, and hang it up. The phones, the cords, and the phone book all got new models and pictures too.
+- The phone boxes and alarm boxes outside houses are real models, and a monitored alarm's lamp glows until somebody cuts it.
+- Your crew sees you reach down and pet the dog. People asleep in bed look like they're asleep.
+- Pointing, the countdown, the shush, and the thumbs up have their fingers on straight.
+- The game has a new icon.
 - The note and the phone calls on your first night don't cover the things you're trying to click any more.
 - You yelp when a wild snake gets you, and parrots are easier to understand.
 

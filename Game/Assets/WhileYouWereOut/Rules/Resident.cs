@@ -82,7 +82,7 @@ namespace WhileYouWereOut.Rules
             var start = map.NodeAt(door.Center - outward * 0.6f);
             if (!map.CanStand(start)) return null;
             var reach = map.Reach(start);
-            if (house.Furniture.Find(f => f.Id == "bed") is { } bed) home.Bed = (bed.Position + HouseLayout.Facing(bed.Yaw) * 0.3f + Vector3.UnitY * 0.5f, bed.Yaw);
+            if (house.Furniture.Find(f => f.Id == "bed") is { } bed) home.Bed = (bed.Position + Vector3.UnitY * 0.5f, bed.Yaw); // their hips are in the middle, so they fit between the ends
 
             foreach (var phone in house.Loot.Where(l => Catalog.IsPhone(l.Id)))
             {

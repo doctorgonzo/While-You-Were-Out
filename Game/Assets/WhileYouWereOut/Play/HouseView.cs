@@ -2184,7 +2184,12 @@ namespace WhileYouWereOut.Play
             var box = new GameObject(cut ? "Cut" : "Whole");
             box.transform.SetParent(parent, false);
             box.transform.localPosition = Vector3.back * 0.06f; // against the wall
-            if (AddProp((monitored ? "alarm_box_monitored" : "alarm_box") + (cut ? "_cut" : ""), box.transform, Layers.Touchable)) return box;
+            if (AddProp((monitored ? "alarm_box_monitored" : "alarm_box") + (cut ? "_cut" : ""), box.transform, Layers.Touchable) is { } made && made)
+            {
+                var lamp = made.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name == "alarm_box_monitored_lamp");
+                if (lamp) lamp.sharedMaterial = Look.Material(new Color(0.75f, 0.05f, 0.03f), "Glow");
+                return box;
+            }
             var white = new Color(0.86f, 0.85f, 0.8f);
             var black = new Color(0.07f, 0.07f, 0.08f);
             var red = new Color(0.75f, 0.08f, 0.06f);
@@ -2566,8 +2571,9 @@ namespace WhileYouWereOut.Play
             bool Over(EntityState up, EntityState floored) => (up.State & (down | out_)) == 0 && (floored.State & down) != 0 && (floored.State & out_) == 0 &&
                 (floored.Position - up.Position).ToUnity() is var to && to.magnitude < BreakIn.HelpReach && Vector3.Angle(Quaternion.Euler(0, up.Yaw, 0) * Vector3.forward, new Vector3(to.x, 0, to.z)) < 50;
             bool isDown = (state.State & down) != 0, helped = false;
-            body.Helping = !isDown && (state.State & out_) == 0 && _petted is { } dog && (dog.Position - state.Position).ToUnity() is var toDog && toDog.magnitude < 2.2f &&
-                Vector3.Angle(Quaternion.Euler(0, state.Yaw, 0) * Vector3.forward, new Vector3(toDog.x, 0, toDog.z)) < 40; // bending down to pet it looks much the same
+            body.Helping = false;
+            body.Petting = !isDown && (state.State & out_) == 0 && _petted is { } dog && (dog.Position - state.Position).ToUnity() is var toDog && toDog.magnitude < 2.2f &&
+                Vector3.Angle(Quaternion.Euler(0, state.Yaw, 0) * Vector3.forward, new Vector3(toDog.x, 0, toDog.z)) < 40;
             if (isDown) _floored.Add(id);
             else _floored.Remove(id);
             if (_floored.Count == 0) return;
