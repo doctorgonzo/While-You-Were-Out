@@ -4,7 +4,7 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** nothing's open.
+- **Art (3D models and 2D art):** [brief 27](briefs/art-27-2026-12-23.md) is open: diving out of the way of a van.
 - **Sound:** [brief 23](briefs/sound-23-2026-12-22.md) is open: phone bells, and everything that's said on a call.
 
 **Everything before those has been delivered and is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
@@ -16,6 +16,7 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| [Art 27](briefs/art-27-2026-12-23.md) | 2026-12-23 | Open | Four animations for diving out of the way of a van |
 | [Art 26](briefs/art-26-2026-12-22.md) | 2026-12-22 | Finished | Phone calls: handsets, the phone book, animations, and the phone box outside |
 | [Art 25](briefs/art-25-2026-12-22.md) | 2026-12-22 | Finished | Petting a dog, and the ski mask |
 | No brief | 2026-12-22 | Finished | Graffiti: 25 pieces with the order they go on in, spray cans in ten colors, and seven animations |
