@@ -50,6 +50,42 @@ public sealed class BreakInTests
     }
 
     [Test]
+    public void ABodyIsOnTheFloorWhereTheyDied()
+    {
+        Assert.IsNull(_job.Body, "they're still alive");
+        Stand(8.5f, 10.5f, -2.5f, RobberFlags.Airborne);
+        Assert.AreEqual(new Vector3(8.5f, 0, 10.5f), _job.Body, "over the pit, where their tools end up, and not down in it");
+    }
+
+    [Test]
+    public void GivingUpLeavesNoBody()
+    {
+        Stand(8.5f, 2.5f);
+        _job.Abandon();
+        Assert.AreEqual(Outcome.Died, _job.Outcome);
+        Assert.IsNull(_job.Body);
+    }
+
+    [Test]
+    public void DyingWhileProvingYourOwnHouseLeavesNoBody()
+    {
+        _job = new BreakIn(DemoHouse.Create(), proving: true);
+        Stand(8.5f, 10.5f, -2.5f, RobberFlags.Airborne);
+        Assert.AreEqual(Outcome.Died, _job.Outcome);
+        Assert.IsNull(_job.Body);
+    }
+
+    [Test]
+    public void YouAreOnlyBackAtABodyOnItsOwnFloor()
+    {
+        var body = new Vector3(5, 3, 5);
+        Assert.IsTrue(BreakIn.IsAtBody(body, new Vector3(6, 4.6f, 5)));
+        Assert.IsFalse(BreakIn.IsAtBody(body, new Vector3(5, 1.6f, 5)), "right under it");
+        Assert.IsFalse(BreakIn.IsAtBody(body, new Vector3(5, 7.6f, 5)), "right over it");
+        Assert.IsFalse(BreakIn.IsAtBody(body, new Vector3(8, 4.6f, 5)), "across the room");
+    }
+
+    [Test]
     public void HandsHoldOneBigOrMediumThingButPocketsAreFree()
     {
         StandBy(Vcr);

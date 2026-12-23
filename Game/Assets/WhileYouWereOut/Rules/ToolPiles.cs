@@ -72,12 +72,28 @@ namespace WhileYouWereOut.Rules
             PilesChanged++;
         }
 
+        /// <summary>The floor where they died, which is where their things are, or null if they didn't. Giving up isn't dying, and nor is dying while proving your own house.</summary>
+        public Vector3? Body => Outcome != Outcome.Died || Proving || CauseOfDeath == GaveUp ? (Vector3?)null : UnderMe;
+
+        Vector3 UnderMe
+        {
+            get
+            {
+                var at = States[Me.Id].Position;
+                return new Vector3(at.X, HouseLayout.StoryOf(at.Y) * HouseLayout.StoryHeight, at.Z);
+            }
+        }
+
+        /// <summary>Whether somebody whose eyes are here has got back to a body: right by it, and on the same floor.</summary>
+        public static bool IsAtBody(Vector3 body, Vector3 eyes) =>
+            new Vector2(eyes.X - body.X, eyes.Z - body.Z).Length() < 2 && eyes.Y > body.Y && eyes.Y < body.Y + HouseLayout.StoryHeight;
+
         /// <summary>They died, and everything on their belt is scattered on the floor around them. only is who can have it, or 0 for anybody.</summary>
         public void DropTools(long only)
         {
             if (Tools.Count == 0) return;
             var me = States[Me.Id];
-            var feet = new Vector3(me.Position.X, HouseLayout.StoryOf(me.Position.Y) * HouseLayout.StoryHeight, me.Position.Z);
+            var feet = UnderMe;
             // Outward from them in a spiral, the way seeds sit in a sunflower, each pointing away from the middle.
             var around = Enumerable.Range(0, 40).Select(i => feet + HouseLayout.Facing(me.Yaw + i * 137.5f) * (0.6f * MathF.Sqrt(i + 0.6f))).ToArray();
             foreach (var tool in Toolbelt.Every)

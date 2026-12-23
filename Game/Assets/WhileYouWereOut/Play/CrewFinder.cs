@@ -20,11 +20,26 @@ namespace WhileYouWereOut.Play
 
         public bool MapUp { get; private set; }
 
+        // Where you last died: which lot, the spot on it, and whose street it was. It's a number because the street's made again now and then.
+        (int lot, System.Numerics.Vector3 at, OnlineHouse home)? _body;
+
+        /// <summary>You died here, so the compass points back to it until you've been.</summary>
+        public void LeaveBody(int lot, System.Numerics.Vector3 at, OnlineHouse home) => _body = (lot, at, home);
+
+        void LookForBody(Neighborhood street, OnlineHouse home, Camera eyes)
+        {
+            if (!(_body is { } body)) return;
+            if (body.home != home) _body = null; // that was on another server
+            else if (street && eyes && body.lot < street.Lots.Count
+                && BreakIn.IsAtBody(body.at, street.Lots[body.lot].FromStreet(street.transform.InverseTransformPoint(eyes.transform.position)).ToRules())) _body = null;
+        }
+
         static bool InCrew(Passersby street) => street && street.Mates != null && street.Mates.Length > 0;
 
         /// <summary>Every frame. The street's how the houses are found, and canPoint is false where there's nothing to point at.</summary>
         public void Run(Neighborhood street, Passersby others, OnlineHouse home, Camera eyes, bool canMap, bool canPoint, System.Action<string, bool> tell)
         {
+            LookForBody(street, home, eyes);
             if (!canMap || !street) MapUp = false;
             else if (Keys.Down(Act.Map))
             {
@@ -87,7 +102,8 @@ namespace WhileYouWereOut.Play
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
             if (inCrew) DrawTags(w, street, others, eyes, color);
-            DrawCompass(w, street, inCrew ? others : null, eyes, color);
+            DrawCompass(w, street, inCrew ? others : null, eyes, color,
+                _body is { } body && body.lot < street.Lots.Count ? street.transform.TransformPoint(street.Lots[body.lot].ToStreet(body.at.ToUnity())) : (Vector3?)null);
             if (MapUp) DrawMap(w, street, others, eyes);
         }
 
@@ -120,7 +136,7 @@ namespace WhileYouWereOut.Play
             if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24 + up, 400, 24), says, size, color, TextAnchor.LowerCenter, true);
         }
 
-        static void DrawCompass(float w, Neighborhood street, Passersby others, Camera eyes, Color color)
+        static void DrawCompass(float w, Neighborhood street, Passersby others, Camera eyes, Color color, Vector3? body)
         {
             var strip = new Rect(w / 2 - Across / 2, Top, Across, High);
             float facing = eyes.transform.eulerAngles.y;
@@ -133,6 +149,15 @@ namespace WhileYouWereOut.Play
             var places = Places(street).Select(p => (p.icon, at: Bearing(p.at, out float off, out float away), off, away))
                 .Where(p => p.away > Arrived && Mathf.Abs(p.off) < Sees - 4).OrderByDescending(p => p.away).ToList();
             foreach (var place in places) Gui.Draw(new Vector2(place.at, strip.center.y), PlaceSide, place.icon, Color.white);
+            if (body is { } dead)
+            {
+                // It stays at the end of the strip when it's behind you, the same as the crew.
+                float x = Bearing(dead, out float off, out float away);
+                var ink = Gui.Bad;
+                if (Mathf.Abs(off) > Sees) ink.a = 0.65f;
+                Gui.Text(new Rect(x - 15, strip.y, 30, strip.height), "X", 24, ink, TextAnchor.MiddleCenter, true);
+                SayHowFar(x, away);
+            }
             if (others)
             {
                 foreach (var ping in others.Pings)

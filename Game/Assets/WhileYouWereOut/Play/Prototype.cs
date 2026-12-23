@@ -1466,6 +1466,8 @@ namespace WhileYouWereOut.Play
             var job = BreakIn;
             // The street carries on from the break-in: the windows and doors as they left them, and the police wherever they'd got to. (Issue 13)
             if (!job.Proving) Street.Mark(lot, job);
+            // Losing the server ends it the same way, but nothing's left in there.
+            if (job.Body is { } body && !(_job is { WasCut: true })) _finder.LeaveBody(Street.NumberOf(lot), body, _home);
             Street.Life.HeldUp(job.Lateness);
             Street.SwapBehind(lot);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)

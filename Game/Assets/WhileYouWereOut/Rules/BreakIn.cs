@@ -1367,10 +1367,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>In the log of a house that didn't have to do anything about it.</summary>
         public const string JustLeft = "Whoever it was has gone";
 
+        const string GaveUp = "Gave up";
+
         /// <summary>The robber is gone, and left everything behind.</summary>
         public void Abandon()
         {
-            if (!Over) Die("Gave up", JustLeft);
+            if (!Over) Die(GaveUp, JustLeft);
         }
 
         /// <summary>
