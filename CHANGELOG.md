@@ -3,7 +3,7 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next
+## 0.8.13: Everybody on the same page
 
 - When the server restarts, the game closes itself at the end of the countdown.
 - **Everybody plays the newest version.** A game that missed a release says so, closes, and updates when you open it again.
