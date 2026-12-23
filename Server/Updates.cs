@@ -28,9 +28,14 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
         app.MapGet("/update/{version}", (string version, HttpContext context) =>
         {
             if (!IsVersion().IsMatch(version) || !File.Exists(Zip(version))) return Results.NotFound();
-            Terminal.Say("PATCH", $"sending version {version} ({Terminal.Size(new FileInfo(Zip(version)).Length)}) to {Terminal.From(context)}", Shade.Loud);
+            // A game that has most of it already only asks for the parts it doesn't.
+            var parts = context.Request.GetTypedHeaders().Range?.Ranges;
+            string what = parts is { Count: 1 } && parts.First() is { From: { } first, To: { } last } && last >= first ? $"{Terminal.Size(last - first + 1)} of version {version}" : $"version {version} ({Terminal.Size(new FileInfo(Zip(version)).Length)})";
+            Terminal.Say("PATCH", $"sending {what} to {Terminal.From(context)}", Shade.Loud);
             return Results.File(Zip(version), "application/zip", $"While You Were Out {version}.zip", enableRangeProcessing: true);
         });
+        // What's in it, so they know which parts those are. It's signed too, so it goes out just as it is.
+        app.MapGet("/update/{version}/files", (string version) => IsVersion().IsMatch(version) && File.Exists(Files(version)) ? Results.File(Files(version), "text/plain; charset=utf-8") : Results.NotFound());
         // The server program itself, for anyone who'd like a street of their own.
         app.MapGet("/server", () => NewestServer() is { } version ? Results.Ok(new { version }) : Results.NotFound());
         app.MapGet("/download/server", () => NewestServer() is { } version
@@ -41,6 +46,7 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
     public bool NewestIsSigned => Newest() is { } latest && Signed.IsOurs(latest.Version, latest.Sha256, latest.Size, latest.Signature ?? "");
 
     string Zip(string version) => Path.Combine(_folder, version + ".zip");
+    string Files(string version) => Path.Combine(_folder, version + ".files");
     string ServerZip => Path.Combine(_folder, "server.zip");
 
     Latest? Newest()
@@ -130,6 +136,7 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
                 Terminal.Say("WARN", $"updates     version {latest.Version} arrived damaged. It'll try again later", Shade.Warn);
                 return;
             }
+            await FetchFiles(from, latest.Version, stopping);
             // The zip goes first, so the server never names a version it can't hand over.
             File.Move(part, Zip(latest.Version), true);
             string named = Path.Combine(_folder, "latest.json");
@@ -152,6 +159,19 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
         if (server?.Version == null || !IsVersion().IsMatch(server.Version) || Version.Parse(server.Version) <= Version.Parse(mine) || _toldAbout == server.Version) return;
         _toldAbout = server.Version;
         Terminal.Say("SYS", $"updates     THIS SERVER IS VERSION {mine}, AND {server.Version} IS OUT. Get it from {from}/download/server, and put your data folder beside the new one", Shade.Warn);
+    }
+
+    /// <summary>The list of what's in it. Players can do without: they'd only have to download all of it.</summary>
+    async Task FetchFiles(string from, string version, CancellationToken stopping)
+    {
+        try
+        {
+            string list = await http.GetStringAsync($"{from}/update/{version}/files", stopping);
+            if (FileList.Read(list, version) != null) await File.WriteAllTextAsync(Files(version), list, stopping);
+        }
+        catch (HttpRequestException)
+        {
+        }
     }
 
     [GeneratedRegex(@"\A\d{1,4}(\.\d{1,4}){1,3}\z")] private static partial Regex IsVersion();

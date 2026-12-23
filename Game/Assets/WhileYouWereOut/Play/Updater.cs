@@ -13,7 +13,7 @@ using UnityEngine;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// Gets newer versions of the game from the server it plays on. It downloads the new game, checks it, and
+    /// Gets newer versions of the game from the server it plays on. It downloads what's new in it, checks it, and
     /// leaves a small script to swap it in once this one has closed. Only a Windows build can do it.
     /// Whoever runs the server can't slip in a program of their own: a version has to carry our signature, for
     /// exactly the file that arrives, or the game won't touch it.
@@ -86,8 +86,16 @@ namespace WhileYouWereOut.Play
                 if (Directory.Exists(work)) Directory.Delete(work, true);
                 Directory.CreateDirectory(work);
                 string zip = Path.Combine(work, "game.zip");
-                await Download(zip);
-                await Task.Run(() => Unpack(zip, Path.Combine(work, "new")));
+                string fresh = Path.Combine(work, "new");
+                // Off the main thread: there, every little piece waits for the next frame, and a 15-second download takes over four minutes.
+                await Task.Run(async () =>
+                {
+                    if (await Patch(game, fresh)) return;
+                    if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                    Progress = 0;
+                    await Download(zip);
+                    Unpack(zip, fresh);
+                });
                 File.WriteAllText(Path.Combine(work, "update.cmd"), Script);
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                     $"/c \"\"{Path.Combine(work, "update.cmd")}\" \"{Path.Combine(work, "new")}\" \"{game}\" {me} \"{(Application.isBatchMode ? "-batchmode -nographics" : "")}\"\"")
@@ -101,6 +109,24 @@ namespace WhileYouWereOut.Play
             {
                 throw new Failed("The update didn't work: " + e.Message);
             }
+        }
+
+        /// <summary>Fetches only what's changed. False if that can't be done, because the server has no list of what's in the new version, or something didn't match.</summary>
+        async Task<bool> Patch(string game, string folder)
+        {
+            string at = $"{_server}/update/{_latest.version}";
+            using var reply = await _http.GetAsync(at + "/files", _closing.Token);
+            if (!reply.IsSuccessStatusCode || !(Rules.FileList.Read(await reply.Content.ReadAsStringAsync(), _latest.version) is { } list)) return false;
+            try
+            {
+                await Patcher.Build(_http, at, list, game, folder, p => Progress = p, _closing.Token);
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+            CheckIsGame(folder);
+            return true;
         }
 
         async Task Download(string zip)
@@ -127,8 +153,12 @@ namespace WhileYouWereOut.Play
             using (var file = File.OpenRead(zip))
                 if (string.Concat(sha.ComputeHash(file).Select(b => b.ToString("x2"))) != _latest.sha256) throw new Failed("The download was damaged. Try again.");
             ZipFile.ExtractToDirectory(zip, folder);
-            // Everything's in one folder in the zip. Put it at the top.
-            string inner = Path.Combine(folder, "While You Were Out");
+            CheckIsGame(folder);
+        }
+
+        static void CheckIsGame(string folder)
+        {
+            string inner = Path.Combine(folder, "While You Were Out"); // everything's in one folder in the zip
             if (!File.Exists(Path.Combine(inner, Exe)) || !Directory.Exists(Path.Combine(inner, Data))) throw new Failed("The update isn't this game.");
         }
 

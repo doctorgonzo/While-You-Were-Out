@@ -1,0 +1,162 @@
+using System.IO.Compression;
+using System.Net;
+using NUnit.Framework;
+using WhileYouWereOut.Play;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Tests;
+
+/// <summary>Getting a new version by fetching only what changed, from the real server.</summary>
+[TestFixture]
+public sealed class UpdateTests
+{
+    const string Version = "9.9.9";
+    string _folder, _old, _new, _into, _updates, _zip;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _folder = Path.Combine(Path.GetTempPath(), "wywo-tests", Guid.NewGuid().ToString("N"));
+        (_old, _new, _into, _updates) = (Path.Combine(_folder, "old"), Path.Combine(_folder, "source", "While You Were Out"), Path.Combine(_folder, "into"), Path.Combine(_folder, "updates"));
+        _zip = Path.Combine(_updates, Version + ".zip");
+        Directory.CreateDirectory(_updates);
+        // Noise, so it doesn't pack any smaller. Every third big one changes, and they're far enough apart to be fetched on their own.
+        for (int i = 0; i < 12; i++)
+        {
+            Write(_old, $"Data/big{i:00}", Noise(i, 1_500_000));
+            Write(_new, $"Data/big{i:00}", Noise(i % 3 == 1 ? 100 + i : i, 1_500_000));
+        }
+        Write(_old, "Data/gone", Noise(50, 1000));
+        Write(_new, "Data/deeper/added here", Noise(51, 1000));
+        Write(_old, "Data/same size", new byte[5000]);
+        Write(_new, "Data/same size", Enumerable.Repeat((byte)1, 5000).ToArray());
+        Write(_old, "README.txt", Noise(52, 700));
+        Write(_new, "README.txt", Noise(52, 900));
+        Write(_new, "empty", []);
+        ZipFile.CreateFromDirectory(_new, _zip, CompressionLevel.Optimal, true);
+    }
+
+    [TearDown]
+    public void TearDown() => Directory.Delete(_folder, true);
+
+    static byte[] Noise(int seed, int size)
+    {
+        var bytes = new byte[size];
+        new Random(seed).NextBytes(bytes);
+        return bytes;
+    }
+
+    static void Write(string folder, string path, byte[] bytes)
+    {
+        string at = Path.Combine(folder, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(at));
+        File.WriteAllBytes(at, bytes);
+    }
+
+    TestServer Serve()
+    {
+        File.WriteAllText(Path.Combine(_updates, "latest.json"), $"{{\"version\":\"{Version}\",\"sha256\":\"{new string('0', 64)}\",\"size\":{new FileInfo(_zip).Length}}}");
+        return new TestServer(null, "--updates", _updates);
+    }
+
+    Task<long> Build(TestServer server, FileList list, HttpClient http = null) =>
+        Patcher.Build(http ?? server.Http, $"{server.Address}/update/{Version}", list, _old, _into, p => Assert.That(p, Is.InRange(0, 1)), default);
+
+    void IsAllThere()
+    {
+        string made = Path.Combine(_into, "While You Were Out");
+        string[] In(string folder) => Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f)).Order().ToArray();
+        Assert.That(In(made), Is.EqualTo(In(_new)));
+        foreach (string file in In(_new)) Assert.That(File.ReadAllBytes(Path.Combine(made, file)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(_new, file))), file);
+    }
+
+    sealed class Counting() : DelegatingHandler(new HttpClientHandler())
+    {
+        public int Asked;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken token)
+        {
+            Asked++;
+            return base.SendAsync(ask, token);
+        }
+    }
+
+    [Test]
+    public async Task AnUpdateOnlyFetchesWhatChanged()
+    {
+        var list = FileList.Parse(FileList.Make(Version, _zip).Words()); // as it comes out the other end
+        Assert.That((list.Version, list.Files.Count), Is.EqualTo((Version, 16)));
+        using var server = Serve();
+        var counting = new Counting();
+        using var http = new HttpClient(counting);
+        long got = await Build(server, list, http);
+        IsAllThere();
+        Assert.That(counting.Asked, Is.InRange(1, Patcher.MostRequests));
+        // Four big ones changed, and a few little things.
+        Assert.That(got, Is.LessThan(new FileInfo(_zip).Length * 0.5));
+        Assert.That(server.Said, Does.Contain($"of version {Version} to"));
+    }
+
+    [Test]
+    public async Task AFewSmallChangesAreASmallDownload()
+    {
+        Directory.Delete(_old, true);
+        ZipFile.ExtractToDirectory(_zip, _folder + "/had");
+        _old = Path.Combine(_folder, "had", "While You Were Out");
+        var list = FileList.Make(Version, _zip);
+        using var server = Serve();
+        Assert.That(await Build(server, list), Is.Zero, "they had it all");
+        IsAllThere();
+
+        // One's damaged and one's missing.
+        Directory.Delete(_into, true);
+        Write(_old, "Data/same size", Enumerable.Repeat((byte)2, 5000).ToArray());
+        File.Delete(Path.Combine(_old, "README.txt"));
+        Assert.That(await Build(server, list), Is.InRange(1, 10_000));
+        IsAllThere();
+    }
+
+    [Test]
+    public void AnUpdateThatDoesntMatchItsListIsRefused()
+    {
+        var list = FileList.Make(Version, _zip);
+        // Whoever runs the server swaps something in, in the right place.
+        var changed = list.Files.Single(f => f.Path.EndsWith("big01"));
+        using (var zip = File.Open(_zip, FileMode.Open))
+        {
+            zip.Position = changed.At + changed.Packed / 2;
+            zip.Write(Noise(7, 100));
+        }
+        using var server = Serve();
+        Assert.ThrowsAsync<InvalidDataException>(() => Build(server, list));
+    }
+
+    [Test]
+    public void OnlyAListWeSignedCounts()
+    {
+        string words = FileList.Make(Version, _zip).Words();
+        foreach (string signature in new[] { "", "not base64!", Convert.ToBase64String(new byte[384]) }) Assert.That(FileList.Read(signature + "\n" + words, Version), Is.Null);
+        foreach (string text in new[] { null, "", words }) Assert.That(FileList.Read(text, Version), Is.Null);
+
+        // Even one that was signed can't put anything outside the game's folder.
+        foreach (string path in new[] { "../out", "While You Were Out/../../out", "While You Were Out/a\\..\\..\\out", "C:/out", "While You Were Out//out", "While You Were Out/C:out", "Elsewhere/out" })
+            Assert.Throws<FormatException>(() => FileList.Parse($"While You Were Out files\n{Version}\n{new string('0', 64)} 1 1 1 stored {path}\n"), path);
+    }
+
+    [Test]
+    public async Task TheListIsHandedOutAndDoesntCountAsADownload()
+    {
+        using var server = Serve();
+        async Task<(HttpStatusCode, string)> Ask(string path)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + path);
+            ask.Headers.Add("CF-Connecting-IP", "203.0.113.9"); // from outside, where there are limits
+            using var reply = await server.Http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead);
+            return (reply.StatusCode, path.EndsWith("/files") ? await reply.Content.ReadAsStringAsync() : "");
+        }
+        Assert.That((await Ask($"/update/{Version}/files")).Item1, Is.EqualTo(HttpStatusCode.NotFound), "a version from before there were lists");
+        File.WriteAllText(Path.Combine(_updates, Version + ".files"), "the list\n");
+        for (int i = 0; i < 70; i++) Assert.That(await Ask($"/update/{Version}/files"), Is.EqualTo((HttpStatusCode.OK, "the list\n")));
+        for (int i = 0; i < 100; i++) Assert.That((await Ask($"/update/{Version}")).Item1, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await Ask($"/update/{Version}")).Item1, Is.EqualTo(HttpStatusCode.TooManyRequests));
+    }
+}

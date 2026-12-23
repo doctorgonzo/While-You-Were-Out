@@ -14,8 +14,8 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     // A game in the middle of everything sends about 25 requests a second. One address can be a whole household.
     const int FromAPlayer = 60, FromAnAddress = 240, HeavyFromAnAddress = 10;
 
-    // Signing in and fetching the game aren't done often, and one's 70 MB.
-    const int SignInsAMinute = 20, DownloadsAnHour = 20;
+    // Signing in and fetching the game aren't done often, and one's 150 MB. A game fetches one in up to five parts.
+    const int SignInsAMinute = 20, DownloadsAnHour = 100;
 
     static readonly TimeSpan SeatLasts = TimeSpan.FromSeconds(60);
 
@@ -69,7 +69,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     static bool IsHeavy(HttpRequest request) => request.Path.Value is "/street" or "/house" or "/tapes" or "/grudges" or "/prove" or "/shops" or "/news" or "/operator/people" || request.Path.StartsWithSegments("/tapes") || request.Path.StartsWithSegments("/news");
 
     static bool IsSignIn(PathString path) => path.StartsWithSegments("/signin") || path.StartsWithSegments("/session");
-    static bool IsDownload(PathString path) => path.StartsWithSegments("/update", out var rest) && rest.HasValue || path.StartsWithSegments("/download");
+    static bool IsDownload(PathString path) => path.StartsWithSegments("/update", out var rest) && rest.HasValue && !rest.Value.EndsWith("/files") || path.StartsWithSegments("/download");
 
     // How old
 

@@ -52,15 +52,17 @@ namespace WhileYouWereOut.Editor
         /// <summary>The key that signs every release. It stays on this PC, outside the repository.</summary>
         static string KeyPath => Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "WhileYouWereOut-secrets", "update-key.xml");
 
-        /// <summary>Our signature on one version, or null if it can't be made, or doesn't check against the key the game carries.</summary>
-        static string Sign(string version, string hash, long size)
+        /// <summary>Our signature on one version, or on its list of files, or null if it can't be made, or doesn't check against the key the game carries.</summary>
+        static string Sign(string version, string hash, long size) => Sign(Rules.Signed.Words(version, hash, size));
+
+        static string Sign(byte[] words)
         {
             try
             {
                 using var key = new RSACryptoServiceProvider();
                 key.FromXmlString(File.ReadAllText(KeyPath));
-                string signature = System.Convert.ToBase64String(key.SignData(Rules.Signed.Words(version, hash, size), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
-                return Rules.Signed.IsOurs(version, hash, size, signature) ? signature : null;
+                string signature = System.Convert.ToBase64String(key.SignData(words, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+                return Rules.Signed.IsOurs(words, signature) ? signature : null;
             }
             catch (System.Exception e) when (e is IOException || e is CryptographicException || e is System.FormatException)
             {
@@ -231,8 +233,13 @@ namespace WhileYouWereOut.Editor
             using (var file = File.OpenRead(zip))
                 hash = string.Concat(sha.ComputeHash(file).Select(b => b.ToString("x2")));
 
-            // The zip goes first, so the server never names a version it can't hand over.
+            // What's in it, so a game that's nearly the same only fetches what changed.
+            string words = Rules.FileList.Make(version, zip).Words(), listed = Sign(System.Text.Encoding.UTF8.GetBytes(words)) + "\n" + words;
+            if (Rules.FileList.Read(listed, version) == null) return "failed: the list of what's in the update doesn't check out";
+
+            // These go first, so the server never names a version it can't hand over.
             Directory.CreateDirectory(updates);
+            File.WriteAllText(Path.Combine(updates, version + ".files"), listed);
             File.Copy(zip, Path.Combine(updates, version + ".zip"));
             string latest = Path.Combine(updates, "latest.json");
             long size = new FileInfo(zip).Length;

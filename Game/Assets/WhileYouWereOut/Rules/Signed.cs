@@ -17,14 +17,17 @@ namespace WhileYouWereOut.Rules
         /// <summary>What gets signed: which version it is, and exactly which file.</summary>
         public static byte[] Words(string version, string sha256, long size) => Encoding.UTF8.GetBytes($"While You Were Out\n{version}\n{sha256}\n{size}");
 
-        public static bool IsOurs(string version, string sha256, long size, string signature)
+        public static bool IsOurs(string version, string sha256, long size, string signature) =>
+            version != null && sha256 != null && IsOurs(Words(version, sha256, size), signature);
+
+        public static bool IsOurs(byte[] words, string signature)
         {
-            if (string.IsNullOrEmpty(signature) || version == null || sha256 == null) return false;
+            if (string.IsNullOrEmpty(signature)) return false;
             try
             {
                 using var key = RSA.Create();
                 key.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String(Modulus), Exponent = Convert.FromBase64String(Exponent) });
-                return key.VerifyData(Words(version, sha256, size), Convert.FromBase64String(signature), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                return key.VerifyData(words, Convert.FromBase64String(signature), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             }
             catch (Exception e) when (e is FormatException || e is CryptographicException)
             {
