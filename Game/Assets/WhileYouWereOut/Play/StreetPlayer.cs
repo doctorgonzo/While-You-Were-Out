@@ -1053,10 +1053,13 @@ namespace WhileYouWereOut.Play
             bool door = info.Kind == EntityKind.Door;
             if (!door && info.Kind is not (EntityKind.Window or EntityKind.Gear or EntityKind.Loot)) return false;
             bool open = IsOpenShop(Nearby), front = door && Nearby.Job.Doors[info.Index].Kind == EdgeKind.FrontDoor;
+            // One that's standing open already only has to be walked through. Using it would shut it.
+            bool ajar = door && (Nearby.Job.IsOpen(info.Index) || front && Nearby.House.FrontOpen);
+            string way = ajar ? "Go in" : "Open";
             if (front && (Nearby.IsMine || Nearby.IsMyShop))
             {
                 // Your own door's a door like any other.
-                Prompt = "Open";
+                Prompt = way;
                 if (input.Use) Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
                 return true;
             }
@@ -1068,11 +1071,11 @@ namespace WhileYouWereOut.Play
             }
             if (Nearby.House.Business is { } shop) (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
             // Going in the front of a shop that's open is only shopping, so robbing it is something else to ask for. (Issue 17)
-            Prompt = door ? "Open" : info.Kind == EntityKind.Window ? "Break in" : "Get to work";
+            Prompt = door ? way : info.Kind == EntityKind.Window ? "Break in" : "Get to work";
             if (OtherPrompt == null && front && open && MayGoIn(Nearby, robbing: true) == null) OtherPrompt = "Rob it";
             else if (OtherPrompt == null && front && Nearby.House.Business == null && Nearby.Neighbor != null && Home?.Purse.HasDisguise == true && Hour >= Rules.BreakIn.CallsFrom && Hour < Rules.BreakIn.CallsUntil) OtherPrompt = "Knock, in uniform";
             else pressed = false;
-            if (input.Use) GoIn(Nearby, front && open, reaching: true);
+            if (input.Use) GoIn(Nearby, front && open, reaching: !ajar);
             else if (pressed) GoIn(Nearby, false, reaching: true, knocking: !open);
             return true;
         }
