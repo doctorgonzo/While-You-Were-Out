@@ -3,6 +3,11 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.17: Keep your cool
+
+- **A frame limit,** under Picture in the settings: 30, 60, 120, or none. Fewer frames keep a laptop cooler and quieter.
+- **Whoever runs the server has an admin panel** for trying things out, on ~ or from the pause screen: the time of day, cops, people, dogs, tools, and money.
+
 ## 0.8.16: Watch where you're going
 
 - **People are solid now.** You slide around cops, neighbors, dogs, and other players instead of walking through them. If somebody's blocking the way, lean on them for a moment and you'll squeeze by.

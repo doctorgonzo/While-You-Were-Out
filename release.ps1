@@ -1,7 +1,8 @@
 # Hands the game's next version to players. Builds it, puts it on this PC's server, where everyone's game
 # finds it the next time it starts, and restarts the server so the two match.
 # Raise the version first, in Unity's Player Settings: a version that's already out is refused.
-param([switch]$NoPause)
+# Everything's tested first. -SkipTests leaves that out, this once, and needs the Unity editor closed.
+param([switch]$NoPause, [switch]$SkipTests)
 $host.UI.RawUI.WindowTitle = 'While You Were Out release'
 $game = Join-Path $PSScriptRoot 'Game'
 function Finish($text, $color, $code) {
@@ -14,6 +15,8 @@ function Finish($text, $color, $code) {
 Set-Location $game
 $status = (& unity command editor status --result-only --timeout 30 2>$null | Out-String)
 if ($status -match '"playMode":\s*"(?!stopped)') { Finish 'Stop playing in the Unity editor first.' Red 1 }
+if ($SkipTests -and $status -match '"status":\s*"ready"') { Finish 'Close the Unity editor first. -SkipTests only works without it.' Red 1 }
+$env:WYWO_SKIP_TESTS = if ($SkipTests) { '1' } else { $null }
 if ($status -match '"status":\s*"ready"') {
     Write-Host 'Building in the open Unity editor. It will be busy for a few minutes.'
     $answer = (& unity command script eval --timeout 1800 --result-only --code 'return WhileYouWereOut.Editor.Release.Build();' 2>&1 | Out-String).Trim().Trim('"')

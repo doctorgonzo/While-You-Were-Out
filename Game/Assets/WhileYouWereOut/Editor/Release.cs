@@ -201,7 +201,9 @@ namespace WhileYouWereOut.Editor
             if (!System.Version.TryParse(version, out _)) return $"failed: the version, {version}, has to be numbers and dots";
             if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
             if (Sign(version, new string('0', 64), 1) == null) return "failed: the key that signs updates isn't in WhileYouWereOut-secrets, or isn't the one the game checks against";
-            if (Test() is string broken) return "failed: " + broken;
+            // release.ps1 -SkipTests asks for this, for that one time.
+            if (System.Environment.GetEnvironmentVariable("WYWO_SKIP_TESTS") == "1") Debug.LogWarning("Release: the tests were skipped.");
+            else if (Test() is string broken) return "failed: " + broken;
 
             PrototypeSetup.SetUp();
             string game = $"{Folder}/{Name}";
