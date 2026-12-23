@@ -324,12 +324,32 @@ namespace WhileYouWereOut.Rules
 
         bool IsGate(Tile a, Tile b) => !_police && a.Y == 0 && _gates.Contains((Math.Max(a.X, b.X), Math.Max(a.Z, b.Z), a.X == b.X));
 
+        /// <summary>
+        /// Either side of the bottom step, where people get on when the stairs start right up against a wall. The burglar can, and
+        /// without it nobody could follow them up.
+        /// </summary>
+        IEnumerable<Tile> BesideFoot(Stairs s)
+        {
+            if (!ThroughDoors || s.Spiral) yield break;
+            var (x, z) = s.Up(0);
+            yield return new Tile(s.Foot.X + z, s.Foot.Z + x, s.Foot.Y);
+            yield return new Tile(s.Foot.X - z, s.Foot.Z - x, s.Foot.Y);
+        }
+
+        /// <summary>A cop on foot, and not a dog or somebody who lives there.</summary>
+        public bool Jumps => _police && ThroughDoors;
+
+        /// <summary>True for a cop who's halfway over a pit, and had better keep going.</summary>
+        public bool IsMidJump(Vector3 at) => Jumps && _holes.Contains(Tile.At(at)) && !_steps.ContainsKey(Tile.At(at));
+
         IEnumerable<Tile> Next(Tile t)
         {
             if (_steps.TryGetValue(t, out var on))
             {
                 var flight = on.stairs.Tiles.ToList();
                 yield return on.step == 0 ? on.stairs.Entry : flight[on.step - 1];
+                if (on.step == 0)
+                    foreach (var side in BesideFoot(on.stairs)) yield return side;
                 yield return on.step == Stairs.Length - 1 ? on.stairs.Exit : flight[on.step + 1];
                 yield break;
             }
@@ -341,11 +361,14 @@ namespace WhileYouWereOut.Rules
                 var n = new Tile(t.X + dx, t.Z + dz, t.Y);
                 if (_steps.TryGetValue(n, out var foot))
                 {
-                    if (foot.step == 0 && foot.stairs.Entry.Equals(t)) yield return n;
+                    if (foot.step == 0 && (foot.stairs.Entry.Equals(t) || BesideFoot(foot.stairs).Contains(t))) yield return n;
                     continue;
                 }
                 // The open space over a flight is only a way down by its top step, which is above.
                 if (t.Y > 0 && !_floors.Contains(n) && _steps.ContainsKey(new Tile(n.X, n.Z, t.Y - 1))) continue;
+                // One tile of hole can be jumped, the same as the burglar can. Two in a row can't.
+                var over = new Tile(n.X + dx, n.Z + dz, n.Y);
+                if (Jumps && _holes.Contains(n) && !_steps.ContainsKey(over)) yield return over;
                 yield return n;
             }
         }
@@ -409,7 +432,20 @@ namespace WhileYouWereOut.Rules
                 if (!CanStand(t) || _steps.ContainsKey(t) || IsGate(last, t)) return false;
                 last = t;
             }
-            return SqueezesBy(a, b) && !_solids.StopsWalking(a, b, -1, ThroughDoors);
+            return SqueezesBy(a, b) && !_solids.StopsWalking(a, b, -1, ThroughDoors) && HasShoulderRoom(a, b);
+        }
+
+        const float Shoulder = 0.25f;
+
+        /// <summary>Whether a grown cop can cut across there without a shoulder going through a wall. If not, they go by the middle of the floor.</summary>
+        bool HasShoulderRoom(Vector3 a, Vector3 b)
+        {
+            if (!Jumps) return true;
+            var way = b - a;
+            float far = way.Length();
+            if (far < 0.3f) return true;
+            var side = new Vector3(-way.Z, 0, way.X) / far * Shoulder;
+            return !_solids.StopsWalking(a + side, b + side, -1, true) && !_solids.StopsWalking(a - side, b - side, -1, true);
         }
     }
 
@@ -423,6 +459,7 @@ namespace WhileYouWereOut.Rules
         readonly List<Vector3> _way = new List<Vector3>();
         int _next;
         float _thinksAt = -1;
+        Vector3 _for;
 
         /// <summary>False if there's something in the way that it can't get around.</summary>
         public bool Reaches { get; private set; } = true;
@@ -435,9 +472,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>Goes toward a place. True once it's as near as it's going to get.</summary>
         public bool Go(ref EntityState dog, Vector3 target, float speed, float dt)
         {
-            if (_job.Time >= _thinksAt || _thinksAt > _job.Time + 1)
+            // A cop who gets to where somebody was a moment ago doesn't stand there. Until then they run on, which is how anybody gets away from one.
+            bool moved = Map.Jumps && _next >= _way.Count && _job.Time >= _thinksAt - ThinksEvery + 0.1f && (target - _for).Length() > 0.5f;
+            if ((moved || _job.Time >= _thinksAt || _thinksAt > _job.Time + 1) && !(_next < _way.Count && Map.IsMidJump(dog.Position)))
             {
                 Think(dog.Position, target);
+                _for = target;
                 _thinksAt = _job.Time + ThinksEvery;
             }
             float left = speed * dt;

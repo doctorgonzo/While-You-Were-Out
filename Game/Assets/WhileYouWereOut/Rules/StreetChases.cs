@@ -40,7 +40,11 @@ namespace WhileYouWereOut.Rules
             internal float For, Unseen, Standing;
             internal Stride Stride;
             internal Vector2 Way;
+            internal readonly WayRound Around = new WayRound();
         }
+
+        /// <summary>Whether there's a fence between two spots near each other that they'd have to go around. Filled in by whoever has the houses.</summary>
+        public Func<Vector2, Vector2, bool> IsFenced = (_, _) => false;
 
         readonly List<Chase> _chases = new List<Chase>();
         readonly Dictionary<int, float> _late = new Dictionary<int, float>();
@@ -335,14 +339,14 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
-        static void Step(Chase chase, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
+        void Step(Chase chase, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
         {
             chase.Speed = speed;
-            Walk(ref chase.At, ref chase.Yaw, to, speed, dt, isSolid);
+            Walk(ref chase.At, ref chase.Yaw, chase.Around.Toward(chase.At, to, dt, isSolid, IsFenced), speed, dt, isSolid, IsFenced);
         }
 
         /// <summary>Straight at them, or along whatever's in the way.</summary>
-        internal static void Walk(ref Vector2 at, ref float yaw, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
+        internal static void Walk(ref Vector2 at, ref float yaw, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid, Func<Vector2, Vector2, bool> isFenced)
         {
             var way = to - at;
             float far = way.Length(), step = Math.Min(far, speed * dt);
@@ -352,7 +356,7 @@ namespace WhileYouWereOut.Rules
             {
                 float r = turn * MathF.PI / 180;
                 var turned = new Vector2(way.X * MathF.Cos(r) - way.Y * MathF.Sin(r), way.X * MathF.Sin(r) + way.Y * MathF.Cos(r));
-                if (isSolid(at + turned * (step + 0.5f))) continue;
+                if (isSolid(at + turned * (step + 0.5f)) || isFenced(at, at + turned * (step + 0.15f))) continue;
                 at += turned * step;
                 yaw = MathF.Atan2(turned.X, turned.Y) * 180 / MathF.PI;
                 return;

@@ -59,7 +59,7 @@ public sealed class Pursuits
 
     void Begin(long who, int lot, (Vector2 at, float yaw, float wait, int officer)? car, int cash, (bool, bool) job)
     {
-        var chase = new CarChase(1 + _walkers.RidingWith(who).Count);
+        var chase = new CarChase(1 + _walkers.RidingWith(who).Count) { IsFenced = _walls.IsFenced };
         if (car is { } first)
         {
             if (first.officer != 0) _robberies.CallAway(first.officer);

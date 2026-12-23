@@ -144,6 +144,9 @@ public sealed class Walls
         return LayoutOf(lot)?.IsInside(new Vector3(p.X, 0.5f, p.Y)) == true;
     }
 
+    /// <summary>Whether there's a fence between two spots near each other that's too high to hop.</summary>
+    public bool IsFenced(Vector2 a, Vector2 b) => Fence.IsInTheWay(a, b, LayoutOf);
+
     // What the games hear
 
     IResult List(HttpRequest request)
@@ -341,6 +344,7 @@ public sealed class Walls
             if (_patrols?.PerSide != _side) _patrols = new Patrols(_side);
             _robberies.Brief(_patrols);
             var officers = Town.TestCop is { } still ? [still] : _patrols.At(utc, _chases.LateBy).ToList();
+            _chases.IsFenced = IsFenced;
             _chases.Run(utc, Patrols.IsDark(Town.Hour), officers, painting, account => _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
                 account => (caught ??= []).Add(account), walking, account => LooksOf(account, facts[account]));
             _chasing = [.. _chases.Now.Select(c => c.Officer)];

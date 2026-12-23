@@ -126,7 +126,13 @@ public sealed partial class Robberies : BackgroundService
                 looking.AddRange(job.LookingOut);
                 // Whoever left their round to come after them is last, and it's theirs that's stopped.
                 round = job.BeatOut ? job.ChasedBy!.Value.Id : 0;
-                cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i => job.Cops[i]).ToArray();
+                cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i =>
+                {
+                    // Off the ground while they're jumping a pit. Nobody watching knows there is one.
+                    var cop = job.Cops[i];
+                    cop.Position.Y += job.JumpOf(i);
+                    return cop;
+                }).ToArray();
                 time = job.Time;
                 // Everybody in on it, indoors too: the house's walls hide them from the street, and its windows don't. (Step 4)
                 var outfits = _jobs.Values.Where(j => !j.Ended && j.Referee.Job == job).ToDictionary(j => j.Referee.Robber, j => j.Outfit);

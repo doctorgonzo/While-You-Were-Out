@@ -150,7 +150,7 @@ namespace WhileYouWereOut.Play
         {
             var cop = job.Cops[BreakIn.Beat];
             var mode = (CopMode)cop.State;
-            var person = ShowOnFoot(officer, transform.InverseTransformPoint(cop.Position.ToUnity()), cop.Yaw - _street.Turn, PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
+            var person = ShowOnFoot(officer, transform.InverseTransformPoint(cop.Position.ToUnity() + Vector3.up * job.JumpOf(BreakIn.Beat)), cop.Yaw - _street.Turn, PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
                 dark || job.House.IsInside(cop.Position), dt, mode == CopMode.Down);
             var mind = job.CopThinks[BreakIn.Beat];
             if (mind != _beatWas && mind is BreakIn.CopMind.Waiting or BreakIn.CopMind.Lost) Sounds.Play("police_radio", person.Last + Vector3.up * 1.4f);
@@ -329,6 +329,12 @@ namespace WhileYouWereOut.Play
         void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt)
         {
             var world = transform.TransformPoint(at);
+            // Over a picket fence, if that's where they're running.
+            if (_street.LotAt(at) is { House: { } house } lot)
+            {
+                var (before, here) = (transform.InverseTransformPoint(person.Last), Road.InLot(_street.NumberOf(lot), at.x, at.z));
+                world += Vector3.up * Fence.HopAt(house, here, here - Road.InLot(_street.NumberOf(lot), before.x, before.z));
+            }
             person.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = 16, State = (int)flags }, dt); // looking where they're going
             float moved = Vector3.Distance(world, person.Last);
             person.Last = world;

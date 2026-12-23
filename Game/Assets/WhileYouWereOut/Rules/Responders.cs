@@ -399,9 +399,12 @@ namespace WhileYouWereOut.Rules
             {
                 var was = it.Position;
                 if (speed >= CopRuns) speed = _copStride[cop].Toward(_copWay[cop]);
+                if (WaitsBehind(cop)) speed = 0;
+                else if (IsBehindAnother(cop)) speed *= 0.5f;
                 bool there = legs.Go(ref it, goal, speed, dt);
                 _copWay[cop] = new Vector2(it.Position.X - was.X, it.Position.Z - was.Z);
-                if (!Solid.StopsWalking(was, it.Position, -1))
+                // Up off the floor a little: on the last of the stairs they're level with the top of the wall below, and not in it.
+                if (!Solid.StopsWalking(was + Vector3.UnitY * 0.2f, it.Position + Vector3.UnitY * 0.2f, -1))
                 {
                     var onto = Tile.At(it.Position);
                     int trap = onto.Equals(Tile.At(was)) ? -1 : TrapOn(onto);
@@ -554,7 +557,7 @@ namespace WhileYouWereOut.Rules
                     else
                     {
                         // A hand on them, and a moment to shove it off. Running doesn't: they run too.
-                        if (Me.Speed > 1) Go(ref them, me, off > CuffReach * 0.7f ? CopRuns : Math.Min(Me.Speed, CopRuns - 0.1f));
+                        if (Me.Speed > 1 || legs.Map.IsMidJump(them.Position)) Go(ref them, me, off > CuffReach * 0.7f ? CopRuns : Math.Min(Me.Speed, CopRuns - 0.1f));
                         else _copWay[cop] = Vector2.Zero;
                         DogLegs.Face(ref them, HouseLayout.YawOf(me - them.Position), dt);
                         Show(ref them, CopMode.Cuffing);
@@ -566,6 +569,13 @@ namespace WhileYouWereOut.Rules
                         break;
                     }
                     bool atLast = Go(ref them, Me.LastKnown, CopRuns);
+                    if (atLast && !legs.Reaches && Me.CopSees[cop])
+                    {
+                        // Over a pit, say, with no way around. They stay right there and keep their eyes on them.
+                        DogLegs.Face(ref them, HouseLayout.YawOf(me - them.Position), dt);
+                        Show(ref them, CopMode.Standing);
+                        break;
+                    }
                     Show(ref them, CopMode.Running);
                     // As near as they can get, and still not near enough: through a window, say. They go another way.
                     if (atLast && Time > Me.KnownAt + 1) CopThink(cop, CopMind.Lost);
@@ -597,6 +607,53 @@ namespace WhileYouWereOut.Rules
                     Show(ref them, CopMode.InCar);
                     break;
             }
+        }
+
+        /// <summary>How far off the floor one of them is, for a game to draw. It's only over a pit that they jump.</summary>
+        public float JumpOf(int cop)
+        {
+            if (_copLegs == null || cop >= _copLegs.Length || !_copLegs[cop].Map.IsMidJump(Cops[cop].Position)) return 0;
+            var at = Cops[cop].Position;
+            var way = HouseLayout.Facing(Cops[cop].Yaw);
+            float over = Math.Abs(way.X) > Math.Abs(way.Z) ? at.X - MathF.Floor(at.X) : at.Z - MathF.Floor(at.Z);
+            return 0.35f * MathF.Sin(over * MathF.PI);
+        }
+
+        const float OnHeels = 0.8f;
+
+        /// <summary>Another of them who's after the same burglar is nearer, and there's no room for two on the same spot.</summary>
+        bool WaitsBehind(int cop)
+        {
+            if (CopThinks[cop] != CopMind.Chase || _copLegs[cop].Map.IsMidJump(Cops[cop].Position)) return false;
+            var at = Cops[cop].Position;
+            for (int i = 0; i < MostCops; i++)
+            {
+                if (i == cop || !IsCopOut(i) || CopThinks[i] != CopMind.Chase || Robbers.Count > 1 && _copAfter[i] != _copAfter[cop]) continue;
+                var other = Cops[i].Position;
+                if (Math.Abs(other.Y - at.Y) > 1 || Flat(other - at).Length() > 0.5f) continue;
+                float nearer = Flat(Me.LastKnown - at).Length() - Flat(Me.LastKnown - other).Length();
+                if ((nearer > 0.02f || nearer > -0.02f && i < cop) && !Solid.StopsWalking(at, other, -1, true)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Right on the heels of another of them who's going the same way. They drop back a bit, or two cops after the same burglar end up
+        /// as one, step for step. Whoever's in front, or came first, doesn't slow down, so nobody waits for anybody who's waiting.
+        /// </summary>
+        bool IsBehindAnother(int cop)
+        {
+            var way = _copWay[cop];
+            if (way.Length() < 0.001f) return false;
+            for (int i = 0; i < MostCops; i++)
+            {
+                if (i == cop || !IsCopOut(i) || Vector2.Dot(_copWay[i], way) <= 0) continue;
+                var off = Cops[i].Position - Cops[cop].Position;
+                if (Math.Abs(off.Y) > 1 || Flat(off).Length() > OnHeels) continue;
+                float ahead = Vector2.Dot(new Vector2(off.X, off.Z), Vector2.Normalize(way));
+                if (ahead > 0.05f || ahead > -0.05f && i < cop) return true;
+            }
+            return false;
         }
 
         const float ChecksEvery = 6;

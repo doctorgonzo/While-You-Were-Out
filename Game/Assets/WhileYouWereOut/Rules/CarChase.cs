@@ -62,6 +62,7 @@ namespace WhileYouWereOut.Rules
             internal float Wait, Held, BlockedFor, Rests, Stuck;
             internal Stride Stride;
             internal Vector2 Way;
+            internal readonly WayRound Around = new WayRound();
             public Vector2 Eyes => Cop == CopIs.InCar ? At : CopAt;
         }
 
@@ -115,6 +116,9 @@ namespace WhileYouWereOut.Rules
             _cars.Add(car);
             return car;
         }
+
+        /// <summary>The same as StreetChases has.</summary>
+        public Func<Vector2, Vector2, bool> IsFenced = (_, _) => false;
 
         /// <param name="more">Asked for another car, given the van and which way along the road it's going. It may not have one.</param>
         /// <param name="isNear">Whether anybody's close enough to see one of them drive off.</param>
@@ -382,10 +386,10 @@ namespace WhileYouWereOut.Rules
             (car.Cop, car.Wait, car.Held) = (CopIs.InCar, 0.6f, 0);
         }
 
-        static void Step(Car car, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
+        void Step(Car car, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
         {
             var was = car.CopAt;
-            StreetChases.Walk(ref car.CopAt, ref car.CopYaw, to, speed, dt, isSolid);
+            StreetChases.Walk(ref car.CopAt, ref car.CopYaw, car.Around.Toward(car.CopAt, to, dt, isSolid, IsFenced), speed, dt, isSolid, IsFenced);
             car.CopSpeed = speed;
             car.Way = car.CopAt - was;
             car.Stride.Went(car.Way, dt);

@@ -321,6 +321,14 @@ namespace WhileYouWereOut.Rules
             return lot % 2 == 0 ? (At(along + HouseLayout.Yard, ToLot), (turned + 360) % 360) : (At(along + Plot - HouseLayout.Yard, -ToLot), (turned + 180) % 360);
         }
 
+        /// <summary>The lot whose yard this spot of the map is in, or -1.</summary>
+        public static int LotAround(Vector2 at)
+        {
+            var (along, left) = From(at.X, at.Y);
+            int house = MathF.Abs(left) < Edge || MathF.Abs(left) > Back ? -1 : HouseAt(along);
+            return house < 0 ? -1 : house * 2 + (left > 0 ? 0 : 1);
+        }
+
         /// <summary>A spot in a house, as it is on the map: InLot the other way round.</summary>
         public static Vector2 OutOfLot(int lot, float x, float z)
         {

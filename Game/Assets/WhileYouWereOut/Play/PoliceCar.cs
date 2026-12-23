@@ -163,7 +163,7 @@ namespace WhileYouWereOut.Play
                 if (mode == CopMode.Down && _mode[i] != CopMode.Down) Sounds.Play("body_fall", body.transform.position);
                 _mode[i] = mode;
                 var was = body.transform.localPosition;
-                body.Show(new EntityState { Position = state.Position, Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
+                body.Show(new EntityState { Position = state.Position + System.Numerics.Vector3.UnitY * _job.JumpOf(i), Yaw = state.Yaw, Pitch = 12, State = (int)flags }, Time.deltaTime);
                 var mind = _job.CopThinks[i];
                 if (mind != _was[i] && (mind == BreakIn.CopMind.Chase || mind == BreakIn.CopMind.Lost || mind == BreakIn.CopMind.Leave && _job.CalledAway)) Sounds.Play("police_radio", body.transform.position + Vector3.up * 1.5f);
                 _was[i] = mind;

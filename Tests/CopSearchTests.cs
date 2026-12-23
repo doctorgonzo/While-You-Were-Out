@@ -269,6 +269,87 @@ public class CopSearchTests
         Assert.That(said.Any(l => l.StartsWith("csay ")));
     }
 
+    /// <summary>A house of two rooms with this in the doorway between them, and that much more behind it.</summary>
+    static HouseLayout Behind(params Tile[] pits) => TwoRooms(h =>
+    {
+        foreach (var pit in pits)
+        {
+            h.Floors.Remove(pit);
+            h.Pits.Add(pit);
+        }
+    });
+
+    [Test]
+    public void APitInADoorwayDoesntKeepThemOut()
+    {
+        var job = Called(Behind(InTheWay));
+        Stay(job, new Vector3(4.5f, 0, 13.5f), 200, RobberFlags.Light);
+        Assert.That((job.Outcome, job.CauseOfDeath), Is.EqualTo((Outcome.Busted, BreakIn.Cuffed)), "one tile's a jump");
+    }
+
+    [Test]
+    public void TwoPitsInARowDoAndTheyStandStillInsteadOfDithering()
+    {
+        var job = Called(Behind(InTheWay, new Tile(7, 10), new Tile(6, 9), new Tile(8, 9)));
+        var at = new Vector3(7.5f, 0, 13);
+        Stay(job, at, 60, RobberFlags.Light);
+        Assert.That(job.Over, Is.False, "nobody jumps two");
+        int changes = 0;
+        var was = job.CopThinks.ToArray();
+        for (float t = 0; t < 10; t += Step)
+        {
+            job.MoveRobber(at, 0, 0, RobberFlags.Light, Step);
+            changes += Enumerable.Range(0, job.CopsSent).Count(c => job.CopThinks[c] != was[c]);
+            was = job.CopThinks.ToArray();
+        }
+        Assert.That(job.CopsOnTo, "they can see them over there");
+        Assert.That(changes, Is.LessThan(5));
+    }
+
+    /// <summary>Everywhere in every house that the burglar could stand has to be somewhere the police could get to, or it's a place nobody's ever caught.</summary>
+    [Test]
+    public void TheyCanGetToEveryRoomOfEveryHouse()
+    {
+        foreach (var make in StandIns.All)
+        {
+            var house = make();
+            house.Settle();
+            house.Dog = null;
+            var job = Called(house, seed: 3);
+            var inside = house.Floors.Where(t => house.IsInside(t.Center)).ToList();
+            var been = new HashSet<int>();
+            for (float t = 0; t < 240 && !job.PoliceGaveUp; t += Step)
+            {
+                job.MoveRobber(Elsewhere, 0, 0, 0, Step);
+                for (int c = 0; c < job.CopsSent; c++)
+                    if (job.IsCopOut(c) && house.IsInside(job.Cops[c].Position)) been.Add(HouseLayout.StoryOf(job.Cops[c].Position.Y));
+            }
+            Assert.That(job.PoliceGaveUp, make.Method.Name);
+            if (inside.Max(t => t.Y) == 1) Assert.That(been, Does.Contain(1), make.Method.Name + " upstairs");
+        }
+    }
+
+    [Test]
+    public void TwoOfThemAfterOneBurglarArentOnTheSameSpot()
+    {
+        var job = Called(TwoRooms(), 12);
+        float both = 0, same = 0;
+        // Back and forth in the big room, too quick to get a hand on for long.
+        for (float t = 0; t < 60 && !job.Over; t += Step)
+        {
+            float x = MathF.Abs(t * 5 % 12 - 6) + 4;
+            job.MoveRobber(new Vector3(x, 0, 13.5f), 0, 0, 0, Step);
+            if (job.CopThinks.Take(2).Any(m => m != BreakIn.CopMind.Chase) || !House(job, 0) || !House(job, 1)) continue;
+            both += Step;
+            if ((job.Cops[0].Position - job.Cops[1].Position).Length() < 0.2f) same += Step;
+        }
+        TestContext.Out.WriteLine($"{both} s both after them, {same} s in one place");
+        Assert.That(both, Is.GreaterThan(1));
+        Assert.That(same, Is.LessThan(both * 0.15f));
+
+        static bool House(BreakIn job, int cop) => job.House.IsInside(job.Cops[cop].Position);
+    }
+
     [Test]
     public void ShovingACopCostsMore()
     {

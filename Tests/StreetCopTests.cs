@@ -46,6 +46,85 @@ public sealed class StreetCopTests
     }
 
     [Test]
+    public void AHouseInTheWayIsSomethingToGoAround()
+    {
+        var street = new Street { Painting = true };
+        street.Run(0.6f);
+        Assert.That(street.Heat, Is.EqualTo(3));
+        // Three walls of a building, open toward the cop, with whoever they're after behind it. Running straight at them goes nowhere.
+        Vector2 cop = new(street.Cop.X, street.Cop.Z), middle = (cop + street.At) / 2;
+        street.Solid = p => p.X > middle.X && p.X < middle.X + 2 && Math.Abs(p.Y - cop.Y) < 5 || p.X > middle.X - 4 && p.X < middle.X + 2 && Math.Abs(p.Y - cop.Y) is > 4 and < 5;
+        street.Run(6);
+        Assert.That(street.Caught, Is.EqualTo(1));
+    }
+
+    /// <summary>Somebody painting in the back corner of a yard, and a cop on the sidewalk who's seen them. Returns how it went.</summary>
+    static (bool caught, bool through, float moved) Hide(HouseLayout house, int lot, Vector2 spot, Vector2 from)
+    {
+        HouseLayout At(int l) => l == lot ? house : null;
+        var street = new Street { Painting = true, At = Road.OutOfLot(lot, spot.X, spot.Y) };
+        var start = Road.OutOfLot(lot, from.X, from.Y);
+        var way = street.At - start;
+        (street.Cop.X, street.Cop.Z) = (start.X, start.Y);
+        street.Cop.Yaw = street.Cop.Heading = MathF.Atan2(way.X, way.Y) * 180 / MathF.PI;
+        street.Chases.IsFenced = (a, b) => Fence.IsInTheWay(a, b, At);
+        street.Run(1);
+        Assert.That(street.Heat, Is.EqualTo(3));
+        bool through = false;
+        float moved = 0;
+        for (int i = 0; i < 200 && street.Caught == 0; i++)
+        {
+            var was = street.Off.Now.At;
+            street.Run(0.05f);
+            if (street.Off is not { } chase) break;
+            through |= Fence.IsInTheWay(was, chase.Now.At, At);
+            moved = i < 150 ? 0 : moved + Vector2.Distance(was, chase.Now.At);
+        }
+        return (street.Caught > 0, through, moved);
+    }
+
+    static HouseLayout Yard(FenceStyle style, FenceStyle? front = null, FenceStyle? gate = null)
+    {
+        var house = new HouseLayout();
+        for (int z = -1; z < 18; z++) foreach (int x in new[] { -2, 18 }) house.Fences.Add(new Fence(new Edge(x, z, false, EdgeKind.Wall), style));
+        for (int x = -2; x < 18; x++) house.Fences.Add(new Fence(new Edge(x, 18, true, EdgeKind.Wall), style));
+        if (front is { } f) for (int x = -2; x < 18; x++) house.Fences.Add(new Fence(new Edge(x, -1, true, EdgeKind.Wall), x == 14 && gate is { } g ? g : f));
+        return house;
+    }
+
+    [Test]
+    public void TheyGoAroundAFence([Values(0, 1, 6, 17, 30, 45)] int lot, [Values(FenceStyle.Wood, FenceStyle.Chain, FenceStyle.Hedge)] FenceStyle style)
+    {
+        var (caught, through, _) = Hide(Yard(style), lot, new(16.5f, 4.5f), new(20.3f, 2.2f));
+        Assert.That((caught, through), Is.EqualTo((true, false)));
+    }
+
+    [Test]
+    public void TheyComeInByTheGate([Values(0, 1, 6, 17, 30, 45)] int lot)
+    {
+        var (caught, through, _) = Hide(Yard(FenceStyle.Wood, FenceStyle.Wood, FenceStyle.Gate), lot, new(4.3f, 6.4f), new(4.1f, -3.2f));
+        Assert.That((caught, through), Is.EqualTo((true, false)));
+    }
+
+    [Test]
+    public void AYardWithNoWayInKeepsThemOutAndTheyStandThere([Values(0, 1, 6, 17)] int lot)
+    {
+        var (caught, through, moved) = Hide(Yard(FenceStyle.Wood, FenceStyle.Wood), lot, new(4.3f, 6.4f), new(4.1f, -3.2f));
+        Assert.That((caught, through), Is.EqualTo((false, false)));
+        Assert.That(moved, Is.LessThan(0.5f), "pacing up and down");
+    }
+
+    [Test]
+    public void TheyHopAPicketFence()
+    {
+        var yard = Yard(FenceStyle.Picket, FenceStyle.Picket);
+        Assert.That(Hide(yard, 0, new(4.3f, 6.4f), new(4.1f, -3.2f)).caught);
+        Assert.That(Fence.HopAt(yard, new(4.3f, -1), new(0, 1)), Is.GreaterThan(0.7f));
+        Assert.That(Fence.HopAt(yard, new(4.3f, -1), new(1, 0)), Is.Zero, "running along beside it");
+        Assert.That(Fence.HopAt(yard, new(4.3f, -1), new()), Is.Zero, "standing at it");
+    }
+
+    [Test]
     public void SomebodyJustWalkingByInTheDaytimeIsNobody()
     {
         var street = new Street();
