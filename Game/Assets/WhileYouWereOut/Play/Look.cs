@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using V3 = System.Numerics.Vector3;
 
 namespace WhileYouWereOut.Play
@@ -36,6 +37,23 @@ namespace WhileYouWereOut.Play
         {
             Materials.Clear();
             Pictures.Clear();
+            Eyes.Clear();
+        }
+
+        static readonly List<Camera> Eyes = new List<Camera>();
+
+        /// <summary>Has bright things glow for somebody looking through this. Not for security cameras, which aren't that good.</summary>
+        public static void Bloom(Camera eyes)
+        {
+            Eyes.Add(eyes);
+            Bloom();
+        }
+
+        /// <summary>Not on low detail. For when that's changed, too.</summary>
+        internal static void Bloom()
+        {
+            Eyes.RemoveAll(e => !e);
+            foreach (var eyes in Eyes) eyes.GetUniversalAdditionalCameraData().renderPostProcessing = Settings.Quality != Settings.Detail.Low;
         }
 
         /// <summary>kind is Solid, Glass or Glow: the names of the base materials in Resources.</summary>

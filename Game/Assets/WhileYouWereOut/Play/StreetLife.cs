@@ -22,7 +22,8 @@ namespace WhileYouWereOut.Play
         sealed class Car
         {
             public Transform Root;
-            public Light Red, Blue, Headlights;
+            public FlashingLights Lights;
+            public Light Headlights;
             public GameObject RoofLight;
             public AudioSource Engine;
             public Person Out; // the one who was driving, once they've seen something
@@ -371,8 +372,7 @@ namespace WhileYouWereOut.Play
             // It's only whoever's driving who turns to look.
             float yaw = officer.Heading;
             car.Root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-            bool red = Time.time * 3 % 1 < 0.5f;
-            (car.Red.enabled, car.Blue.enabled) = (caught != null && red, caught != null && !red);
+            car.Lights.On = caught != null;
             car.Headlights.enabled = dark;
             if (car.RoofLight) car.RoofLight.SetActive(caught != null);
             if (caught == null)
@@ -406,8 +406,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(officer.Kind == PatrolKind.Car);
                 car.Root.SetLocalPositionAndRotation(left, Quaternion.Euler(0, heading, 0));
-                bool red = Time.time * 3 % 1 < 0.5f;
-                (car.Red.enabled, car.Blue.enabled, car.Headlights.enabled) = (red, !red, dark);
+                (car.Lights.On, car.Headlights.enabled) = (true, dark);
                 if (car.RoofLight) car.RoofLight.SetActive(true);
                 person = car.Out ??= Make(officer.Skin);
                 if (!person.Body.gameObject.activeSelf) person.Body.gameObject.SetActive(true);
@@ -442,16 +441,7 @@ namespace WhileYouWereOut.Play
                 var copy = HouseView.AddModel(model, root, Vector3.zero, Color.white);
                 car.RoofLight = copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "unmarked_car_roof_light")?.gameObject;
             }
-            Light Lamp(float x, Color color)
-            {
-                var lamp = new GameObject("Light").AddComponent<Light>();
-                lamp.transform.SetParent(root, false);
-                lamp.transform.localPosition = new Vector3(x, 2.2f, 0);
-                (lamp.type, lamp.range, lamp.intensity, lamp.color) = (LightType.Point, 26, 60, color);
-                return lamp;
-            }
-            car.Red = Lamp(-0.45f, new Color(1, 0.08f, 0.05f));
-            car.Blue = Lamp(0.45f, marked ? new Color(0.1f, 0.2f, 1) : new Color(1, 0.08f, 0.05f));
+            car.Lights = FlashingLights.Add(root, marked ? "police_car" : "unmarked_car");
             car.Headlights = new GameObject("Headlights").AddComponent<Light>();
             car.Headlights.transform.SetParent(root, false);
             car.Headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.75f, 2.3f), Quaternion.Euler(6, 0, 0));

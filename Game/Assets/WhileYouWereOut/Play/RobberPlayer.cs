@@ -248,6 +248,7 @@ namespace WhileYouWereOut.Play
         void BuildView()
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
+            Play.Look.Bloom(Eyes);
             Eyes.transform.SetParent(transform, false);
             Eyes.fieldOfView = Settings.FieldOfView;
             Eyes.nearClipPlane = 0.04f;

@@ -92,7 +92,6 @@ namespace WhileYouWereOut.Play
             public Transform Root, Truck, Turntable, Arm, Bucket;
             public GameObject Gear;
             public Collider Solid;
-            public Light Amber;
             public AudioSource Engine;
             public readonly List<Worker> Workers = new List<Worker>();
             public Vector3 Parked, Ahead, Curb, Door;
@@ -159,10 +158,7 @@ namespace WhileYouWereOut.Play
             (job.Engine.minDistance, job.Engine.maxDistance) = (3, 30);
             job.Engine.pitch = visit.Company == Crews.Electric || visit.Company == Crews.Sewer ? 0.75f : 1;
             job.Engine.Play();
-            job.Amber = new GameObject("Amber light").AddComponent<Light>();
-            job.Amber.transform.SetParent(job.Truck, false);
-            job.Amber.transform.localPosition = new Vector3(0, high + 0.5f, half - 1.3f);
-            (job.Amber.type, job.Amber.range, job.Amber.color, job.Amber.shadows) = (LightType.Point, 7, new Color(1, 0.55f, 0.1f), LightShadows.None);
+            if (FlashingLights.Add(job.Truck, model) is { } lights) lights.On = true;
             if (copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "bucket_truck_boom") is { } boom) TakeApart(job, boom);
 
             PutOut(job, visit.Company, gap);
@@ -264,7 +260,6 @@ namespace WhileYouWereOut.Play
             }
             job.Truck.SetLocalPositionAndRotation(Along(away), Quaternion.LookRotation(Along(away + 0.5f) - Along(away - 0.5f)));
             job.Engine.volume = Mathf.MoveTowards(job.Engine.volume, (coming || going ? 1.4f : 0.5f) * Sounds.Level("van_idle"), dt);
-            job.Amber.intensity = Mathf.Repeat(into, 1.1f) < 0.35f ? 2.5f : 0;
 
             float parked = into - job.Arrives, left = job.Leaves - into;
             job.Solid.enabled = parked > 0 && left > 0 && you && (job.Solid.enabled || !Touches(job, you));

@@ -97,6 +97,7 @@ namespace WhileYouWereOut.Play
         void Setup()
         {
             _eyes = new GameObject("Builder's eyes").AddComponent<Camera>();
+            Look.Bloom(_eyes);
             _eyes.transform.SetParent(transform, false);
             _eyes.gameObject.AddComponent<AudioListener>();
             _eyes.fieldOfView = 45;

@@ -416,6 +416,7 @@ namespace WhileYouWereOut.Play
         void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
+            Play.Look.Bloom(Eyes);
             Eyes.transform.SetParent(transform, false);
             Eyes.fieldOfView = Settings.FieldOfView;
             Eyes.nearClipPlane = 0.05f;

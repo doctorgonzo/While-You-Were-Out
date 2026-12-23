@@ -79,8 +79,8 @@ namespace WhileYouWereOut.Play
                 car.Yaw = Mathf.LerpAngle(car.Yaw, now.yaw, 1 - Mathf.Exp(-9 * dt));
                 var parts = car.Car;
                 parts.Root.SetLocalPositionAndRotation(car.At, Quaternion.Euler(0, car.Yaw, 0));
-                bool on = now.after != 0, red = Time.time * 3 % 1 < 0.5f;
-                (parts.Red.enabled, parts.Blue.enabled, parts.Headlights.enabled) = (on && red, on && !red, dark);
+                bool on = now.after != 0;
+                (parts.Lights.On, parts.Headlights.enabled) = (on, dark);
                 if (parts.RoofLight) parts.RoofLight.SetActive(on);
                 // Off once they're out of it. The lights stay on.
                 car.Siren.volume = Mathf.MoveTowards(car.Siren.volume, now.siren && !now.isOut ? car.Loud : 0, car.Loud * dt / 0.6f);

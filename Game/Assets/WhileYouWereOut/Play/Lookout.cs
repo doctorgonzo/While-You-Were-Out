@@ -51,6 +51,7 @@ namespace WhileYouWereOut.Play
         void Setup()
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
+            Play.Look.Bloom(Eyes);
             Eyes.transform.SetParent(transform, false);
             Eyes.nearClipPlane = 0.03f;
             Eyes.clearFlags = CameraClearFlags.SolidColor;

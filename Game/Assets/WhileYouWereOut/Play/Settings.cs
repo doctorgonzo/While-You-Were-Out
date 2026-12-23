@@ -139,6 +139,7 @@ namespace WhileYouWereOut.Play
         {
             if (!Application.isBatchMode) AudioListener.volume = Volume; // test runs with no window stay silent
             Sounds.Rescale();
+            Look.Bloom();
             if (Application.isEditor) return; // the rest would change the project's own files, or the editor's window
             if (UniversalRenderPipeline.asset is { } pipeline)
             {

@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Play
         {
             public Transform Car, Second;
             public float SecondLeft = BreakIn.SecondCarBehind;
-            public Light Red, Blue;
+            public FlashingLights Lights;
             public readonly List<RobberBody> Cops = new();
             public readonly List<RobberBody> Burglars = new();
             public readonly List<string> Wearing = new();
@@ -107,15 +107,7 @@ namespace WhileYouWereOut.Play
             scene.Car.SetParent(lot.View.transform, false);
             scene.Car.SetLocalPositionAndRotation(lot.House.Van.ToUnity() + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
             if (HouseView.Model("police_car") is { } model) HouseView.AddModel(model, scene.Car, Vector3.zero, Color.white);
-            Light Lamp(float x, Color color)
-            {
-                var lamp = new GameObject("Light").AddComponent<Light>();
-                lamp.transform.SetParent(scene.Car, false);
-                lamp.transform.localPosition = new Vector3(x, 2.2f, 0);
-                (lamp.type, lamp.range, lamp.intensity, lamp.color) = (LightType.Point, 26, 60, color);
-                return lamp;
-            }
-            (scene.Red, scene.Blue) = (Lamp(-0.45f, new Color(1, 0.08f, 0.05f)), Lamp(0.45f, new Color(0.1f, 0.2f, 1)));
+            scene.Lights = FlashingLights.Add(scene.Car, "police_car");
             scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
             (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
             return scene;
@@ -206,7 +198,6 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            bool red = Time.time * 3 % 1 < 0.5f;
             _gone.Clear();
             foreach (var (lot, scene) in _scenes)
             {
@@ -214,8 +205,7 @@ namespace WhileYouWereOut.Play
                 if (!scene.Car || Time.time - scene.Heard > 4) _gone.Add(lot);
                 else
                 {
-                    bool dark = scene.Quiet && scene.Sirens > 0; // nobody's to know till they're there
-                    if (scene.Car.gameObject.activeSelf) (scene.Red.enabled, scene.Blue.enabled) = (red && !dark, !red && !dark);
+                    scene.Lights.On = !(scene.Quiet && scene.Sirens > 0); // nobody's to know till they're there
                     Run(scene);
                     Glide(scene);
                 }

@@ -42,6 +42,7 @@ namespace WhileYouWereOut.Play
         {
             var screen = new GameObject("Start screen").AddComponent<StartScreen>();
             var eyes = screen.gameObject.AddComponent<Camera>();
+            Look.Bloom(eyes);
             eyes.clearFlags = CameraClearFlags.SolidColor;
             eyes.backgroundColor = new Color(0.03f, 0.035f, 0.055f);
             eyes.cullingMask = 0;
