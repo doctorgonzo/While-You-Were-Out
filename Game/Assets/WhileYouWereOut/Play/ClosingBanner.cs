@@ -10,11 +10,22 @@ namespace WhileYouWereOut.Play
     /// The server's about to stop or restart: a countdown in huge letters over everything, on every screen. Also whatever
     /// whoever runs it types to everybody (Server/Shout.cs), the same size and just as hard to miss. Every reply from a
     /// server that's counting down says how many seconds are left (see Server/Closing.cs), so it shows up within a moment of
-    /// being asked for. It draws and nothing else: clicks and keys go through to the game under it.
+    /// being asked for. Clicks and keys go through to the game under it. When the time's up, it closes the game.
     /// </summary>
     public sealed class ClosingBanner : MonoBehaviour
     {
         const string Header = "X-WYWO-Closing", SayHeader = "X-WYWO-Say";
+        public const string VersionHeader = "X-WYWO-Version";
+        const int BehindFor = 7; // seconds of countdown for a game that's behind
+
+        /// <summary>
+        /// Seconds from the end of the countdown to the game closing. By then the server's gone, so nobody in the middle of a
+        /// job can be heard leaving it, which would count as dying in there. Jobs are only in its memory, so they're just off.
+        /// </summary>
+        const double Lingers = 3;
+
+        /// <summary>What closes the game. The tests put something else here.</summary>
+        public static Action Close = Prototype.Quit;
 
         static readonly object Gate = new();
         static DateTime? _endsAt; // on this computer's clock, so the two clocks never have to agree
@@ -22,12 +33,13 @@ namespace WhileYouWereOut.Play
         static string _said;
         static DateTime _saidUntil;
         static int _saidNumber;
+        static bool _closed, _behind;
         static float _saidSince;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget()
         {
-            lock (Gate) (_endsAt, _said, _saidNumber) = (null, null, 0);
+            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, Close) = (null, null, 0, false, false, Prototype.Quit);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -36,10 +48,12 @@ namespace WhileYouWereOut.Play
         /// <summary>Every reply from the server comes through here. One without the countdown means it was called off.</summary>
         public static void Heard(HttpResponseMessage reply)
         {
+            HearVersion(reply.Headers.TryGetValues(VersionHeader, out var wanted) ? wanted.FirstOrDefault() : null);
             string said = reply.Headers.TryGetValues(Header, out var values) ? values.FirstOrDefault() : null;
             HearSaid(reply.Headers.TryGetValues(SayHeader, out var shouted) ? shouted.FirstOrDefault() : null);
             lock (Gate)
             {
+                if (_behind) return; // that's closing whatever the server does
                 if (said == null)
                 {
                     _endsAt = null;
@@ -49,6 +63,16 @@ namespace WhileYouWereOut.Play
                 if (!int.TryParse(parts[0], out int seconds)) return;
                 _endsAt = DateTime.UtcNow.AddSeconds(seconds);
                 _restart = parts.Length < 2 || parts[1] != "stop";
+            }
+        }
+
+        /// <summary>The server only lets the newest version play. This one closes if it isn't, and it updates as it opens again.</summary>
+        static void HearVersion(string wanted)
+        {
+            lock (Gate)
+            {
+                if (_behind || !Version.TryParse(wanted, out var newest) || !Version.TryParse(Online.Version, out var mine) || mine >= newest) return;
+                (_behind, _endsAt) = (true, DateTime.UtcNow.AddSeconds(BehindFor));
             }
         }
 
@@ -75,20 +99,30 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        void Update()
+        {
+            lock (Gate)
+            {
+                if (_endsAt == null) _closed = false;
+                if (_closed || _endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
+                _closed = true;
+            }
+            Close();
+        }
+
         void OnGUI()
         {
             GUI.depth = -900; // over everything but the controller's pointer
             if (Event.current.type != EventType.Repaint) return;
             DateTime? endsAt;
-            bool restart;
-            lock (Gate) (endsAt, restart) = (_endsAt, _restart);
+            bool restart, behind;
+            lock (Gate) (endsAt, restart, behind) = (_endsAt, _restart, _behind);
             DrawSaid(endsAt != null);
             if (endsAt is not { } ends) return;
             int left = Math.Max(0, (int)Math.Ceiling((ends - DateTime.UtcNow).TotalSeconds));
             Gui.Begin();
             float wide = Gui.Width;
             double remaining = (ends - DateTime.UtcNow).TotalSeconds;
-            if (!restart && remaining < -20) return; // it's gone, and the game says so in its own way
             float beat = left > 0 ? (float)(remaining - Math.Floor(remaining)) : 0; // a flash as each second starts
             var band = new Rect(0, 150, wide, 300);
             Gui.Fill(band, new Color(0.05f, 0.02f, 0.03f, 0.82f));
@@ -96,9 +130,9 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, band.y, wide, 8), edge);
             Gui.Fill(new Rect(0, band.yMax - 8, wide, 8), edge);
 
-            string what = restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN";
-            Gui.Text(new Rect(0, band.y + 22, wide, 70), what, 58, Gui.Palette.Ink, TextAnchor.MiddleCenter, bold: true);
-            string count = left > 0 ? $"IN {left}" : restart ? "NOW. BACK IN A MOMENT" : "NOW";
+            string what = (behind ? "NEW VERSION" : restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN") + ". GAME CLOSES";
+            Gui.Text(new Rect(0, band.y + 22, wide, 70), what, 44, Gui.Palette.Ink, TextAnchor.MiddleCenter, bold: true);
+            string count = left > 0 ? $"IN {left}" : behind ? "OPEN IT AGAIN" : restart ? "BACK IN A MINUTE" : "NOW";
             int size = left > 0 ? 150 : 72;
             var number = new Rect(0, band.y + 92, wide, 190);
             Gui.Text(new Rect(number.x + 6, number.y + 6, number.width, number.height), count, size, new Color(0, 0, 0, 0.7f), TextAnchor.MiddleCenter, bold: true);

@@ -3,6 +3,11 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## Next
+
+- When the server restarts, the game closes itself at the end of the countdown.
+- **Everybody plays the newest version.** A game that missed a release says so, closes, and updates when you open it again.
+
 ## 0.8.12: Ski masks and dogs
 
 - **Pet the dogs.** Any calm dog, right from the street, with no job needed. Walk up to it, don't run, and keep your eyes on it. Over the fence works too.

@@ -114,6 +114,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Which version of the game this is. Kept, since only Unity's own thread can ask it.</summary>
+        public static string Version { get; set; }
+
         /// <summary>The connection the game's using now, for dev tools.</summary>
         public static Online Current { get; private set; }
 
@@ -126,6 +129,8 @@ namespace WhileYouWereOut.Play
             ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 8);
             _server = server;
             _tokenPath = tokenPath;
+            Version = Application.version;
+            _http.DefaultRequestHeaders.Add(ClosingBanner.VersionHeader, Version);
         }
 
         /// <summary>How well it's getting through to the server.</summary>

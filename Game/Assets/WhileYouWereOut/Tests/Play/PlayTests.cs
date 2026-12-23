@@ -1662,6 +1662,59 @@ public sealed class PlayTests
         Picture("door-picked");
     }
 
+    [UnityTest]
+    public IEnumerator TheGameClosesOnceTheServersCountedDown()
+    {
+        int closed = 0;
+        var usual = ClosingBanner.Close;
+        string wants = null, mine = Online.Version;
+        void Say(string left)
+        {
+            using var reply = new System.Net.Http.HttpResponseMessage();
+            if (wants != null) reply.Headers.Add(ClosingBanner.VersionHeader, wants);
+            if (left != null) reply.Headers.Add("X-WYWO-Closing", left);
+            ClosingBanner.Heard(reply);
+        }
+        void Picture(string name) => SaveDrawing(name, () => typeof(ClosingBanner).GetMethod("OnGUI", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(Object.FindAnyObjectByType<ClosingBanner>(), null));
+        try
+        {
+            ClosingBanner.Close = () => closed++;
+            Say("0;restart");
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.That(closed, Is.Zero, "the server may still be listening");
+            Say(null);
+            yield return new WaitForSecondsRealtime(2.5f);
+            Assert.That(closed, Is.Zero, "it was called off");
+            Say("1;restart");
+            yield return new WaitForSecondsRealtime(0.4f);
+            Picture("closing-countdown");
+            yield return new WaitForSecondsRealtime(2);
+            Picture("closing-now");
+            Assert.That(closed, Is.Zero);
+            yield return new WaitForSecondsRealtime(3);
+            Assert.That(closed, Is.EqualTo(1), "once, and only once");
+
+            // Missing all of that doesn't get anybody out of it: the server says which version it wants, too.
+            (Online.Version, wants) = ("0.8.12", "0.8.12");
+            Say(null);
+            yield return new WaitForSecondsRealtime(0.5f);
+            wants = "0.8.13";
+            Say(null);
+            wants = null;
+            Say(null); // and nothing after that calls it off
+            yield return new WaitForSecondsRealtime(1);
+            Picture("closing-behind");
+            Assert.That(closed, Is.EqualTo(1));
+            yield return new WaitForSecondsRealtime(10);
+            Assert.That(closed, Is.EqualTo(2));
+        }
+        finally
+        {
+            typeof(ClosingBanner).GetMethod("Forget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
+            (ClosingBanner.Close, Online.Version) = (usual, mine);
+        }
+    }
+
     /// <summary>Everything from art briefs 25 and 26 that somebody wears, holds, or does, in a row, with pictures.</summary>
     [UnityTest, Timeout(60000)]
     public IEnumerator PeopleUseWhatTheyWereGiven()

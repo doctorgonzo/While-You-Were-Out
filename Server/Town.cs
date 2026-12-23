@@ -49,6 +49,9 @@ public sealed class Town
     /// <summary>Which day it is in town. With the clock stopped, it's the real one, so it doesn't move on in the middle of a test.</summary>
     public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(DateTime.UtcNow);
 
+    /// <summary>When a job began, for its weather. With the clock stopped it's none, which is always dry: rain hides noise, and it comes and goes with the real time.</summary>
+    public static DateTime? Began(DateTime at) => TestHour == null ? at : null;
+
     /// <summary>Only the tests set this, too: one cop on foot who stands still, as how far along, how far to the left, and which way they face.</summary>
     public static Officer? TestCop { get; private set; }
 

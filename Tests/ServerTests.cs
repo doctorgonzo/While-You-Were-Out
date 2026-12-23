@@ -406,6 +406,41 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void AnOldGameCantKeepPlayingThroughARelease()
+    {
+        using var server = new TestServer(null, "--testVersion", "0.8.12");
+        var stayed = new Player(server, "Stayed", hurry: true); // the front door's open to any of them, or they could never update
+        (int status, string text, string wanted, string shouted) Ask(string path, string version)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + path);
+            ask.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", stayed.Token);
+            if (version != null) ask.Headers.Add("X-WYWO-Version", version);
+            using var reply = server.Http.Send(ask);
+            string Head(string name) => reply.Headers.TryGetValues(name, out var said) ? said.Single() : null;
+            return ((int)reply.StatusCode, reply.Content.ReadAsStringAsync().Result, Head("X-WYWO-Version"), Head("X-WYWO-Say"));
+        }
+
+        foreach (string version in new[] { "0.8.12", "0.8.13", "0.9.0", "0.10.0", "99.0" })
+        {
+            var let = Ask("/money", version);
+            Assert.That((let.status, let.wanted, let.shouted), Is.EqualTo((200, "0.8.12", (string)null)), version);
+        }
+        foreach (string version in new[] { "0.8.11", "0.8.2", "0.7.20", "what", null })
+        {
+            var old = Ask("/money", version);
+            Assert.That((old.status, old.text, old.wanted), Is.EqualTo((400, "\"Version 0.8.12 is out. Restart the game to get it.\"", "0.8.12")), version ?? "a game that doesn't say");
+            if (version != null) Assert.That(old.shouted, Is.Null, "it closes by itself");
+            else Assert.That(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(old.shouted.Split(';')[2])), Is.EqualTo("RESTART THE GAME TO UPDATE"));
+            Assert.That(Ask("/me", version).status, Is.EqualTo(200));
+            Assert.That(Ask("/hello", version).status, Is.EqualTo(200));
+        }
+        Assert.That(server.Said, Does.Contain("is on an old version, 0.8.11, and was told to restart").And.Contain("is on an old version, and was told to restart"));
+
+        using var unreleased = new TestServer();
+        unreleased.Join("Anybody"); // and with nothing released, anybody can play
+    }
+
+    [Test]
     public void WhatsSaidToEverybodyGoesOutWithEveryReplyUntilItsTimeIsUp()
     {
         using var server = new TestServer();

@@ -661,7 +661,7 @@ public sealed partial class Robberies : BackgroundService
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Cased = cased, CasedBy = casedBy, Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
         };
-        (job.Referee.Job.StartedAt, job.Referee.Job.CopLuck) = (job.Started, new Random());
+        (job.Referee.Job.StartedAt, job.Referee.Job.CopLuck) = (Town.Began(job.Started), new Random());
         if (IsClerkOnPhone(lot)) job.Referee.Job.ClerkWasOnPhone();
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;

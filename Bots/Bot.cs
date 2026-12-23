@@ -62,6 +62,7 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     async Task<(int status, string text)> Ask(HttpMethod method, string path, object? body = null, bool admin = false)
     {
         using var request = new HttpRequestMessage(method, server + path);
+        request.Headers.Add("X-WYWO-Version", "99.0"); // never too old. They're built with the server
         if (_token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         if (admin) request.Headers.Add("X-WYWO-Admin", "1");
         if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");

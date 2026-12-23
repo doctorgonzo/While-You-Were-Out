@@ -168,6 +168,8 @@ var town = app.Services.GetRequiredService<Town>();
 app.Services.GetRequiredService<Accounts>().LockPremium = town.LockPremium;
 var updates = app.Services.GetRequiredService<Updates>();
 var operators = app.Services.GetRequiredService<Operators>();
+// Only one the game would take: anybody told to get one that isn't signed could never play again. The tests say which.
+doors.Wants = Version.TryParse(app.Configuration["testVersion"] ?? (updates.NewestIsSigned ? updates.NewestVersion : null), out var wanted) ? wanted : null;
 // Says whether sign-in is set up, and never what with.
 string Ready(string provider) => Town.Ready(app.Configuration, provider) ? "ready" : "not set up";
 if (Updates.Mine is { } mine) Terminal.Say("SYS", $"version     {mine}");

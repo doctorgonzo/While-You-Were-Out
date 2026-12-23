@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading.RateLimiting;
 
 namespace WhileYouWereOut.Server;
@@ -70,6 +71,39 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     static bool IsSignIn(PathString path) => path.StartsWithSegments("/signin") || path.StartsWithSegments("/session");
     static bool IsDownload(PathString path) => path.StartsWithSegments("/update", out var rest) && rest.HasValue || path.StartsWithSegments("/download");
 
+    // How old
+
+    public const string VersionHeader = "X-WYWO-Version";
+
+    /// <summary>The oldest game that can play here, or null for any. Program sets it as the server starts, so a release turns nobody away before the countdown.</summary>
+    public Version? Wants { get; set; }
+
+    readonly HashSet<string> _told = [];
+
+    /// <summary>
+    /// Every game says which version it is, and every reply says which one's wanted. A game that's behind closes itself, and gets the new one as it
+    /// opens. The ones up to 0.8.12 say nothing and never close, so they're told in huge letters. None of them get past the front door.
+    /// </summary>
+    async Task<bool> TurnsAwayOld(HttpContext context, bool frontDoor)
+    {
+        if (Wants is not { } wants) return false;
+        context.Response.Headers[VersionHeader] = wants.ToString();
+        string says = context.Request.Headers[VersionHeader].ToString();
+        if (frontDoor || Version.TryParse(says, out var theirs) && theirs >= wants) return false;
+        string why = $"Version {wants} is out. Restart the game to get it.";
+        if (says.Length == 0) context.Response.Headers[Shout.Header] = $"{int.MaxValue};{Shout.MostSeconds};{Convert.ToBase64String(Encoding.UTF8.GetBytes("RESTART THE GAME TO UPDATE"))}";
+        if (accounts.WhoIs(context.Request) is { } who)
+        {
+            GetUp(who.Id);
+            bool isNew;
+            lock (_told) isNew = _told.Add($"{who.Id} {says}");
+            if (isNew) Terminal.Say("PATCH", $"{Terminal.Name(who)} is on an old version{(says.Length == 0 ? "" : $", {Terminal.Short(says, 20)}")}, and was told to restart", Shade.Warn);
+        }
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(why);
+        return true;
+    }
+
     // How many
 
     readonly Dictionary<long, DateTime> _seats = [];
@@ -126,6 +160,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
         var path = context.Request.Path;
         bool frontDoor = path == "/" || IsSignIn(path) || path.StartsWithSegments("/me") || path.StartsWithSegments("/hello") || path.StartsWithSegments("/update") || path.StartsWithSegments("/server") ||
             path.StartsWithSegments("/download") || path.StartsWithSegments("/report") || path.StartsWithSegments("/operator") || path.StartsWithSegments("/admin") || path == "/street/passing"; // the last is the menu's, and nobody at the menu's playing yet
+        if (await TurnsAwayOld(context, frontDoor)) return;
         if (!frontDoor && accounts.WhoIs(context.Request) is { } who && !Sit(who))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;

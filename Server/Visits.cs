@@ -102,7 +102,7 @@ public sealed partial class Robberies
                 Id = Accounts.NewSecret(), Robber = IdOf(who), RobberName = who.Name + ", one of ours", Owner = owner, OwnerName = $"{row.Name}#{owner}", Lot = lot, House = live, Hour = hour, Outfit = who.Outfit,
                 Referee = new Referee(layout, false, hour, who.Tools, Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
             };
-            job.Referee.Job.StartedAt = job.Started;
+            job.Referee.Job.StartedAt = Town.Began(job.Started);
             PutOnStreet(job.Referee.Job, lot, _houses.PerSide(), hour);
             job.Whose = _houses.WhoseIn(owner, job.Referee.Job.House);
             _jobs[job.Id] = job;
