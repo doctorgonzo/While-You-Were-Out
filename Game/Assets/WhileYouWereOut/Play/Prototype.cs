@@ -626,7 +626,7 @@ namespace WhileYouWereOut.Play
             if (_atHome) _atHome.HasTapes = _tapes.Count > 0 || _atHome.IsTapeIn;
         }
 
-        static bool HasRoom(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * 0.45f, feet + Vector3.up * 1.5f, 0.22f, 1 << Layers.Solid | 1 << Layers.Glass);
+        internal static bool HasRoom(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * 0.45f, feet + Vector3.up * 1.5f, 0.22f, 1 << Layers.Solid | 1 << Layers.Glass);
 
         /// <summary>The house you were in stays up a moment after you've left it, without the noises that were only for you.</summary>
         void HushHouse()

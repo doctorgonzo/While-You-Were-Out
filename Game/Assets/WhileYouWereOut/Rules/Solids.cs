@@ -236,6 +236,82 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>Half of a wall, and a little to spare.</summary>
+        const float WallHalf = 0.12f;
+
+        /// <summary>Whether something this size, turned this way, would lie here with none of it in a wall, a shut door or a fence.</summary>
+        public bool IsClearOfWalls(Vector3 box, Vector3 at, float yaw)
+        {
+            var up = Vector3.UnitY * 0.2f;
+            Vector3 ahead = HouseLayout.Facing(yaw) * (box.Z / 2 + WallHalf), aside = HouseLayout.Facing(yaw + 90) * (box.X / 2 + WallHalf);
+            at += up;
+            var around = new[] { at + ahead + aside, at + ahead - aside, at - ahead - aside, at - ahead + aside };
+            for (int i = 0; i < 4; i++)
+                if (StopsWalking(at, around[i], -1) || StopsWalking(around[i], around[(i + 1) % 4], -1)) return false; // the second's for the end of a wall between two corners
+            return true;
+        }
+
+        /// <summary>The same for furniture, and for anything else that's too big for a pocket. What it's standing on top of doesn't count.</summary>
+        public bool IsClearOfThings(Vector3 box, int loot, Vector3 at, float yaw)
+        {
+            bool Blocks(Vector3 position, float turned, Vector3 size) =>
+                position.Y < at.Y + box.Y && position.Y + size.Y > at.Y + 0.05f && Overlap(position, turned, size, at, yaw, box);
+            if (_furniture.Any(f => Blocks(f.Position, f.Yaw, f.Box))) return false;
+            for (int i = 0; i < _job.House.Loot.Count; i++)
+            {
+                var other = _job.House.Loot[i];
+                if (i == loot || other.Size == LootSize.Small || other.InVault || other.OnWall || _job.StateOf(EntityKind.Loot, i) != LootState.Loose) continue;
+                var state = _job.States[_job.Id(EntityKind.Loot, i)];
+                if (Blocks(state.Position, state.Yaw, other.Box)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Whether two boxes on the floor overlap, seen from above.</summary>
+        static bool Overlap(Vector3 a, float yawA, Vector3 boxA, Vector3 b, float yawB, Vector3 boxB)
+        {
+            Vector3 aheadA = HouseLayout.Facing(yawA), asideA = HouseLayout.Facing(yawA + 90), aheadB = HouseLayout.Facing(yawB), asideB = HouseLayout.Facing(yawB + 90);
+            foreach (var way in new[] { aheadA, asideA, aheadB, asideB })
+            {
+                float reach = boxA.Z / 2 * Math.Abs(Vector3.Dot(aheadA, way)) + boxA.X / 2 * Math.Abs(Vector3.Dot(asideA, way)) +
+                    boxB.Z / 2 * Math.Abs(Vector3.Dot(aheadB, way)) + boxB.X / 2 * Math.Abs(Vector3.Dot(asideB, way));
+                if (Math.Abs((b.X - a.X) * way.X + (b.Z - a.Z) * way.Z) >= reach) return false;
+            }
+            return true;
+        }
+
+        static readonly Vector3 Person = new Vector3(0.5f, 1.7f, 0.5f);
+        const float HighestStep = 1.1f; // as high as a counter, or the end of a bed
+
+        /// <summary>
+        /// Where climbing through a window sets somebody down who was here: just past it, unless there's something in the way. Then it's beside
+        /// that, or past it, and if there's no room there either, up on top of it. isClear is anything else the game knows about.
+        /// </summary>
+        public Vector3 PastWindow(int window, Vector3 from, Func<Vector3, bool> isClear = null)
+        {
+            var edge = _job.Windows[window];
+            var (sill, along) = (edge.Center, edge.AlongX ? Vector3.UnitX : Vector3.UnitZ);
+            var way = Vector3.Dot(from - sill, edge.Normal) > 0 ? -edge.Normal : edge.Normal;
+            var usual = sill + way * 0.65f;
+            bool Stands(Vector3 at) => !StopsWalking(sill + way * 0.1f + Vector3.UnitY * 0.2f, at + Vector3.UnitY * 0.2f, -1) &&
+                IsClearOfWalls(new Vector3(0.3f, 0, 0.3f), at, 0) && IsClearOfThings(Person, -1, at, 0) && (isClear == null || isClear(at));
+            if (Stands(usual)) return usual;
+            bool inside = HasFloor(Tile.At(usual));
+            var spots = from step in Enumerable.Range(0, 14) from shift in Enumerable.Range(-6, 13) select usual + way * (step * 0.1f) + along * (shift * 0.1f);
+            foreach (var at in spots.OrderBy(p => (p - usual).LengthSquared()))
+                if (HasFloor(Tile.At(at)) == inside && Stands(at)) return at;
+            foreach (var at in new[] { usual, usual - way * 0.15f, usual - way * 0.25f })
+            {
+                float top = Support(at + Vector3.UnitY * (HighestStep - StepUp));
+                var on = new Vector3(at.X, top, at.Z);
+                if (top > at.Y && Stands(on)) return on;
+            }
+            return usual;
+        }
+
+        /// <summary>How high somebody's feet have to be to get over whatever's here on their way in through a window on this floor.</summary>
+        public float Over(Vector3 at, float floor) => Math.Max(floor, Support(new Vector3(at.X, floor + HighestStep - StepUp, at.Z)));
+
         static bool IsIn(Vector3 position, float yaw, Vector3 box, Vector3 p, float margin)
         {
             var local = Turn(p - position, yaw);

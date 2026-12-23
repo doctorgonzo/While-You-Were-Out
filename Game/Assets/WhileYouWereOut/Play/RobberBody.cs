@@ -82,6 +82,77 @@ namespace WhileYouWereOut.Play
             else if (_risingFor > 0 && (_risingFor += time) > RisesFor) _risingFor = 0;
         }
 
+        // On the floor they're a lot longer than they are standing up, so they turn on the way down to wherever there's room for that.
+        const float LiesAt = 0.35f, Thick = 0.17f, FallsIn = 0.4f;
+        bool _lies;
+        float _lieTurn, _laid; // how far around, and how much of the way there they are
+        Vector3 _lieShift;
+
+        /// <summary>Where their head, hands and feet end up once they're flat, seen from where they stood.</summary>
+        Vector3[] Flat(Pose pose)
+        {
+            foreach (var each in _poses.Values) each.Weight = each == pose ? 1 : 0;
+            pose.Clip.SetTime(Mathf.Min(pose.Loops ? 0 : pose.Length - 0.001f, FlatAt - 0.1f));
+            int input = 0;
+            foreach (var each in _poses.Values) _mixer.SetInputWeight(input++, each.Weight);
+            _graph.Evaluate();
+            return _bones.Where(b => b.name == "Head" || b.name.EndsWith("Hand") || b.name.EndsWith("Foot") || b.name.EndsWith("Toes")).Append(_head).Where(b => b)
+                .Select(b => Vector3.ProjectOnPlane(transform.InverseTransformPoint(b.position), Vector3.up)).ToArray();
+        }
+
+        void FindRoomToLie(Pose pose)
+        {
+            (_lieTurn, _lieShift) = (0, Vector3.zero);
+            var weights = _poses.Values.Select(p => p.Weight).ToArray();
+            var ends = Flat(pose);
+            int n = 0;
+            foreach (var each in _poses.Values) each.Weight = weights[n++]; // the next frame puts them back in it
+            var from = transform.position + Vector3.up * LiesAt;
+            // How far something that far from where they stood is into a wall or the furniture, and the way straight out of it. It's always looked at
+            // from where they stood, which is somewhere there's room.
+            Vector3 OutOf(Vector3 way)
+            {
+                float far = way.magnitude;
+                if (far < 0.01f || !Physics.SphereCast(from, Thick, way, out var hit, far, 1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore)) return Vector3.zero;
+                var flat = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
+                return flat * Mathf.Max(0, Vector3.Dot(way.normalized * (hit.distance - far), flat));
+            }
+            float best = float.MaxValue;
+            for (int i = 0; i < 24; i++)
+            {
+                float turn = (i + 1) / 2 * 15 * (i % 2 == 0 ? 1 : -1); // a little either way first
+                var ways = ends.Select(e => transform.rotation * Quaternion.Euler(0, turn, 0) * e).ToArray();
+                // Slid off whatever they're up against, as long as that isn't into something else.
+                var shift = Vector3.zero;
+                for (int again = 0; again < 4; again++)
+                {
+                    var worst = Vector3.zero;
+                    foreach (var way in ways)
+                        if (OutOf(shift + way) is var off && off.sqrMagnitude > worst.sqrMagnitude) worst = off;
+                    if (worst.magnitude < 0.01f) break;
+                    shift += worst * 1.02f;
+                }
+                // Sliding's better than turning around, and either's better than an arm through the wall.
+                float cost = ways.Sum(w => OutOf(shift + w).magnitude) * 4 + OutOf(shift).magnitude * 8 + shift.magnitude * 0.7f + Mathf.Abs(turn) / 180;
+                if (cost >= best - 0.001f) continue;
+                (best, _lieTurn, _lieShift) = (cost, turn, shift);
+                if (cost <= 0) return;
+            }
+        }
+
+        /// <summary>Lays them down where there's room, a bit at a time, and brings them back as they get up.</summary>
+        void LieDown(Pose pose, bool atOnce, float time)
+        {
+            // Not in bed, up in a snare, or down a pit.
+            bool lies = pose != null && (_dead || _downFor > 0) && !_asleep && !StrungUp && _hung <= 0 && _last.y > -0.5f && _graph.IsValid();
+            if (lies && !_lies) FindRoomToLie(pose);
+            _lies = lies;
+            _laid = lies ? atOnce ? 1 : Mathf.MoveTowards(_laid, 1, time / FallsIn) : _risingFor > 0 ? Mathf.MoveTowards(_laid, 0, time / RisesFor) : 0;
+            if (_laid <= 0) return;
+            float part = Mathf.SmoothStep(0, 1, _laid);
+            transform.SetPositionAndRotation(transform.position + _lieShift * part, transform.rotation * Quaternion.Euler(0, _lieTurn * part, 0));
+        }
+
         /// <summary>With nothing in hand, and no crowbar anywhere on them.</summary>
         public bool EmptyHanded { get; set; }
 
@@ -746,6 +817,7 @@ namespace WhileYouWereOut.Play
                 Missing(wanted);
                 return;
             }
+            LieDown(pose, jumped, time);
             _phoneTake = wanted.StartsWith("phone_");
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;

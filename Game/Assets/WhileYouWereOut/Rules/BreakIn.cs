@@ -581,8 +581,24 @@ namespace WhileYouWereOut.Rules
             var me = States[Me.Id].Position;
             var feet = new Vector3(me.X, HouseLayout.StoryOf(me.Y) * HouseLayout.StoryHeight, me.Z);
             int id = Id(EntityKind.Loot, loot);
-            States[id] = new EntityState { Position = SafeSpot(House.Loot[loot].Box, loot, feet, feet + off) ?? somewhereSafe, Yaw = States[id].Yaw, State = LootState.Loose };
+            var (at, yaw) = OutOfWalls(loot, SafeSpot(House.Loot[loot].Box, loot, feet, feet + off) ?? somewhereSafe, States[id].Yaw);
+            States[id] = new EntityState { Position = at, Yaw = yaw, State = LootState.Loose };
             MoveContents(loot);
+        }
+
+        /// <summary>The same spot, shifted or turned as little as it takes for all of it to be in the room. It stays on the tile it's on, which has been looked at already.</summary>
+        (Vector3 at, float yaw) OutOfWalls(int loot, Vector3 spot, float yaw)
+        {
+            var box = House.Loot[loot].Box;
+            float square = MathF.Round(yaw / 90) * 90;
+            var tries = from x in Enumerable.Range(-4, 9) from z in Enumerable.Range(-4, 9) from turn in new[] { yaw, square, square + 90 }
+                        let at = spot + new Vector3(x * 0.1f, 0, z * 0.1f)
+                        where Tile.At(at).Equals(Tile.At(spot))
+                        orderby MathF.Sqrt(x * x + z * z) * 0.1f + (turn == yaw ? 0 : turn == square ? 0.15f : 0.5f)
+                        select (at, turn);
+            foreach (var (at, turn) in tries)
+                if (Solid.IsClearOfWalls(box, at, turn) && (at == spot || Solid.HasRoomFor(box, loot, at) && !Solid.StopsWalking(spot, at, -1))) return (at, turn);
+            return (spot, yaw);
         }
 
         /// <summary>How far something dropped goes to find a safe spot.</summary>
@@ -1287,6 +1303,57 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Puts down or tosses what's in hand. The game works out where it lands.</summary>
+        /// <summary>
+        /// Where what they're carrying ends up if they put it down there, and which way it's turned: as near as there's room for all of it, out of the walls
+        /// and the furniture. floor gives the height of whatever's under a spot.
+        /// </summary>
+        public (Vector3 at, float yaw) RoomToPutDown(Vector3 there, float yaw, Func<Vector3, Vector3> floor)
+        {
+            if (Held < 0) return (there, yaw);
+            var box = House.Loot[Held].Box;
+            var feet = States[Me.Id].Position;
+            var ahead = Flat(there - feet);
+            float far = ahead.Length();
+            ahead = far < 0.01f ? HouseLayout.Facing(yaw) : ahead / far;
+            var aside = new Vector3(ahead.Z, 0, -ahead.X);
+            float square = MathF.Round(yaw / 90) * 90; // flat against the wall, if it won't go the way they're holding it
+            var spots = new List<(Vector3 at, float yaw, float cost)>();
+            for (int back = 0; back <= 20; back++)
+                for (int side = -8; side <= 8; side++)
+                {
+                    var at = there - ahead * (back * 0.1f) + aside * (side * 0.1f);
+                    if (Flat(at - feet).Length() > 2.1f || back * 0.1f > far + 0.4f) continue;
+                    float cost = MathF.Sqrt(back * back + side * side) * 0.1f;
+                    spots.Add((at, yaw, cost));
+                    spots.Add((at, square, cost + 0.15f));
+                    spots.Add((at, square + 90, cost + 0.5f));
+                }
+            (Vector3, float)? walls = null;
+            foreach (var spot in spots.OrderBy(s => s.cost))
+            {
+                if (Solid.Hides(feet + Vector3.UnitY, new Vector3(spot.at.X, feet.Y + 1, spot.at.Z), true, true)) continue;
+                var at = spot.at == there ? there : floor(spot.at);
+                if (at.Y >= feet.Y + 1.6f || !Solid.IsClearOfWalls(box, at, spot.yaw)) continue;
+                if (Solid.IsClearOfThings(box, Held, at, spot.yaw)) return (at, spot.yaw);
+                walls ??= (at, spot.yaw); // crowded, but it's still in the room
+            }
+            return walls ?? (there, yaw);
+        }
+
+        /// <summary>Where climbing through a window sets them down. isClear is anything else in the way that only the game knows about.</summary>
+        public Vector3 PastWindow(int window, Func<Vector3, bool> isClear = null) => Solid.PastWindow(window, States[Me.Id].Position, isClear);
+
+        /// <summary>How they get there, this much of the way through it, from 0 to 1: through the middle of the window, and over whatever's in between.</summary>
+        public Vector3 ClimbingThrough(int window, Vector3 from, Vector3 to, float part)
+        {
+            var sill = Windows[window].Center;
+            var at = part < 0.5f ? Vector3.Lerp(from, sill, part * 2) : Vector3.Lerp(sill, to, part * 2 - 1);
+            float onto = Math.Max(0, to.Y - sill.Y); // up on a counter, they're most of the way there already
+            at.Y = from.Y + (to.Y - from.Y) * part + MathF.Sin(part * MathF.PI) * (0.98f - onto / 2);
+            if (part > 0.5f) at.Y = Math.Max(at.Y, Solid.Over(at, sill.Y));
+            return at;
+        }
+
         public bool TryDrop(Vector3 landing, float yaw)
         {
             if (Over || Held < 0 || Flat(landing - States[Me.Id].Position).Length() > 2.2f) return false;

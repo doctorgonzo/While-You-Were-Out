@@ -88,6 +88,7 @@ namespace WhileYouWereOut.Play
         float _picked;
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
+        int _climbing;
         AudioSource _wheel, _indoors, _air, _breath;
         Outdoors _outdoors;
         bool _down, _strung; // and whether they're down by way of up
@@ -672,7 +673,7 @@ namespace WhileYouWereOut.Play
                         break;
                     case EntityKind.Window when _breakIn.CanClimb(info.Index) && !_breakIn.Visiting:
                         Prompt = "Climb through";
-                        use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(_breakIn.Windows[info.Index]); };
+                        use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(info.Index); };
                         break;
                 }
             }
@@ -1193,7 +1194,9 @@ namespace WhileYouWereOut.Play
             distance = Mathf.Max(distance, 0.1f);
             var landing = transform.position + forward * distance;
             if (Physics.Raycast(landing + Vector3.up * 1.2f, Vector3.down, out var ground, 6, Layers.SightMask)) landing = ground.point;
-            if (_breakIn.TryDrop(landing.ToRules(), Yaw)) Sounds.Play("thud", landing);
+            var (at, turned) = _breakIn.RoomToPutDown(landing.ToRules(), Yaw, p =>
+                Physics.Raycast(new Vector3(p.X, transform.position.y + 1.2f, p.Z), Vector3.down, out var under, 6, Layers.SightMask) ? under.point.ToRules() : p);
+            if (_breakIn.TryDrop(at, turned)) Sounds.Play("thud", at.ToUnity());
         }
 
         public void Face(float yaw, float pitch = 0) => (Yaw, Pitch) = (Mathf.Repeat(yaw, 360), pitch);
@@ -1220,13 +1223,11 @@ namespace WhileYouWereOut.Play
             _motor.Teleport(at + Vector3.up * 0.02f);
         }
 
-        void StartClimb(Edge window)
+        void StartClimb(int window)
         {
-            var center = window.Center.ToUnity();
-            var normal = window.Normal.ToUnity();
-            float side = Mathf.Sign(Vector3.Dot(transform.position - center, normal));
             _climbFrom = transform.position;
-            _climbTo = center - normal * side * 0.65f;
+            _climbing = window;
+            _climbTo = _breakIn.PastWindow(window, at => Prototype.HasRoom(at.ToUnity())).ToUnity();
             _climb = 0;
             Sounds.Play("window_climb", transform.position);
         }
@@ -1235,8 +1236,8 @@ namespace WhileYouWereOut.Play
         {
             _climb += dt / ClimbTime;
             float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(_climb)); // slow to start, slow to finish, like a body
-            var at = Vector3.Lerp(_climbFrom, _climbTo, t);
-            at.y = Mathf.Lerp(_climbFrom.y, _climbTo.y, t) + Mathf.Sin(t * Mathf.PI) * 0.98f;
+            var at = _breakIn.ClimbingThrough(_climbing, _climbFrom.ToRules(), _climbTo.ToRules(), t).ToUnity();
+            if (t > 0.5f) at.y = Mathf.Max(at.y, transform.position.y - 7 * dt); // off the far side of a bed, it's a drop and not a blink
             _motor.Teleport(at);
             if (_climb < 1) return;
             _climb = -1;
