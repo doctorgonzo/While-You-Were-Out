@@ -3,6 +3,13 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.22: Going downtown
+
+- **There's a police station,** in the corner across from the storage lot. Get arrested and that's where you're going, in the back of the wagon.
+- **Pay the fine and walk out, or sit in a cell for two minutes and pay half.** Your first time is quick. Quitting doesn't get you out, and the clock only runs while you're playing.
+- **You're let out the front door.** Your van's at the curb, unless it belongs to your crew, who keep it.
+- Anybody can walk in and see who's locked up.
+
 ## 0.8.21: Smoke and mirrors
 
 - **Mirrors don't drag the game down anymore.** A room with a couple of them in it runs about as well as one with none.
