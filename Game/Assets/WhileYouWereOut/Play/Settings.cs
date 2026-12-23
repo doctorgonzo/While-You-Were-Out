@@ -125,6 +125,9 @@ namespace WhileYouWereOut.Play
         public static bool Windowed => Get("window") == "yes";
         public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 3));
 
+        /// <summary>The most frames it draws in a second, or 0 for as many as it can. Fewer keeps a laptop cooler.</summary>
+        public static int MostFrames => Mathf.RoundToInt(Number("fps", 0, 0, 240));
+
         /// <summary>Everything written on screen is this many times its usual size.</summary>
         public static float TextSize => Number("text", 1, 0.85f, 1.35f);
 
@@ -141,6 +144,7 @@ namespace WhileYouWereOut.Play
             Sounds.Rescale();
             Look.Bloom();
             if (Application.isEditor) return; // the rest would change the project's own files, or the editor's window
+            Application.targetFrameRate = MostFrames > 0 ? Mathf.Max(MostFrames, 30) : -1;
             if (UniversalRenderPipeline.asset is { } pipeline)
             {
                 // On low, the world is drawn smaller and stretched. The writing isn't.
