@@ -195,6 +195,10 @@ namespace WhileYouWereOut.Play
             var paved = new Rect(court - StorageYard.HalfWidth, edge, 2 * StorageYard.HalfWidth, StorageYard.FrontAt - edge);
             Slab("Street", paved, HouseView.StreetColor);
             taken.Add(paved);
+            // In front of the police station, and under it. The floor's its own.
+            var station = Rect.MinMaxRect(PoliceStation.Middle - PoliceStation.HalfWidth - 0.4f, edge, PoliceStation.Middle + PoliceStation.HalfWidth + 0.4f, PoliceStation.Front);
+            Slab("Street", station, HouseView.SidewalkColor);
+            taken.Add(station);
             for (int lot = 0; lot < _perSide * 2; lot++)
             {
                 float along = Road.PlotStart(lot / 2), side = lot % 2 == 0 ? 1 : -1;
@@ -300,6 +304,14 @@ namespace WhileYouWereOut.Play
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z, bool solid = false)
             {
+                if (PoliceStation.Contains(x, z))
+                {
+                    // There used to be some here. The rest still stand where they always have.
+                    Any(0, 360);
+                    Any(1.1f, 1.9f);
+                    random.Next(trees.Count);
+                    return;
+                }
                 var root = new GameObject("Tree").transform;
                 root.SetParent(transform, false);
                 root.SetLocalPositionAndRotation(new Vector3(x, Top, z), Quaternion.Euler(0, Any(0, 360), 0));

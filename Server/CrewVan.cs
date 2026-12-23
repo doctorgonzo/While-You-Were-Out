@@ -57,6 +57,12 @@ public sealed partial class Crews
         lock (_gate) return _seats.TryGetValue(account, out int seat) && _crewOf.TryGetValue(account, out long id) && _crews[id].Leader != account ? seat : 0;
     }
 
+    /// <summary>They aren't in the van any more, whatever their game says.</summary>
+    public void GetOut(long account)
+    {
+        lock (_gate) _seats.Remove(account);
+    }
+
     /// <summary>They've joined somebody, so their own van waits at home.</summary>
     void SendVanHome(long account)
     {

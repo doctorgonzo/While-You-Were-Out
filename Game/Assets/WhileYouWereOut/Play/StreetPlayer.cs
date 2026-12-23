@@ -7,7 +7,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
-    public sealed class StreetPlayer : MonoBehaviour
+    public sealed partial class StreetPlayer : MonoBehaviour
     {
         public enum Wish { None, Home, Shop, Rob }
 
@@ -194,7 +194,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Your crew, over the street.</summary>
         public CrewScreen CrewUp { get; private set; }
 
-        public bool CanOpenCrew => Home != null && !InVan && !Flying && !Aiming && !HasScreen;
+        public bool CanOpenCrew => Home != null && !LockedUp && !InVan && !Flying && !Aiming && !HasScreen;
         public void OpenCrew()
         {
             if (CanOpenCrew) CrewUp = CrewScreen.Open(Home);
@@ -631,6 +631,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            if (RunLockedUp()) return;
             if (Wants != Wish.None && !Watching && _motor)
             {
                 // A hand on the door while it opens. They can still look around.
@@ -837,7 +838,7 @@ namespace WhileYouWereOut.Play
         public bool IsDown => Time.time < _downUntil;
 
         /// <summary>On their feet, with their hands free to do something about it, and not bitten just now.</summary>
-        public bool CanBeBitten => _motor && !InVan && !InUnit && !Flying && !_drone && !_motor.Flies && !Phone && !Board && !CrewUp && !Packing && Wants == Wish.None && !IsDown && Time.time > _bitAt + BitAgain;
+        public bool CanBeBitten => _motor && !LockedUp && !InVan && !InUnit && !Flying && !_drone && !_motor.Flies && !Phone && !Board && !CrewUp && !Packing && Wants == Wish.None && !IsDown && Time.time > _bitAt + BitAgain;
 
         public void KnockDown()
         {

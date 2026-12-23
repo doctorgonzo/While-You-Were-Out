@@ -227,7 +227,9 @@ public sealed class CrewJobTests
         Assert.That(bens.Heard, Has.Some.StartsWith("over Busted"));
         Assert.That(ends, Is.Not.Empty.And.All.Contains("Not while the police are there"));
         Assert.That(bens.Heard, Has.None.StartsWith("van "));
-        Assert.That(Refused(ben, owner.Lot), Does.Contain("You got arrested"));
+        Assert.That(Refused(ben, owner.Lot), Does.Contain("locked up"));
+        ben.Need("POST", "/station/pay");
+        Assert.That(Refused(ben, owner.Lot), Does.Contain("You got arrested"), "and he's still out of it once he's paid");
         Assert.That(JobGoing(amy), "the rest carry on");
         Assert.That(InVan(amy), Is.EqualTo(1), "with what he'd loaded, and not what was on him");
         string left = owner.Need("GET", "/house").GetProperty("house").GetString();
@@ -259,6 +261,7 @@ public sealed class CrewJobTests
         ServerTests.StealJewelry(burglar);
         for (int i = 0; i < 500 && !burglar.Heard.Exists(l => l.StartsWith("over")); i++) burglar.Stay(0.1f);
         Assert.That(burglar.Heard, Has.Some.StartsWith("over Busted"));
+        robber.Need("POST", "/station/pay");
         int jewelry = HouseFile.Read(ServerTests.House).Loot.First(l => l.Id == "jewelry_box").Value;
         Assert.That(jewelry, Is.GreaterThan(0));
         Assert.That(before - Wallet("vault + bank"), Is.EqualTo(Shop.BustFine(jewelry, 1, 0, false)));

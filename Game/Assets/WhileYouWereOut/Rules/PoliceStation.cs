@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// The police station, in the woods' corner across the road north from the storage lot. The game builds it, and the server says who's
+    /// locked up in it. Everything here is on the map, where X is east and Z is north. The front faces south, onto the road in from the
+    /// west. (docs/plan-station.md)
+    /// </summary>
+    public static class PoliceStation
+    {
+        public const float Middle = -52.5f, HalfWidth = 10, Front = 10, Depth = 14, Back = Front + Depth, Height = 3.2f, Thick = 0.2f;
+
+        // From the front door in, through the lobby, along the hall, and to the cells along the back.
+        public const float DoorX = Middle - 4, DoorWide = 1.6f, DoorHigh = 2.3f, HallAt = 15.5f, CellsAt = 19, EvidenceX = Middle + 4;
+
+        public const int Cells = 4;
+        public const float CellWide = 2 * HalfWidth / Cells;
+
+        /// <summary>How close to a wall of the cell the middle of somebody can get. A game keeps them out by a little more than this.</summary>
+        const float FromWall = 0.3f;
+
+        /// <summary>Seconds somebody's held if they don't pay to leave. The first time's quick.</summary>
+        public const int Sentence = 120, FirstSentence = 20;
+
+        /// <summary>What it costs somebody who sat it out. The first time it's the plain fine either way.</summary>
+        public static int AfterWaiting(int fine, bool first) => first ? fine : fine - fine / 2;
+
+        /// <summary>Walls, as the west, south, east, and north sides of each. The first ones are solid, and the rest are bars.</summary>
+        public static readonly IReadOnlyList<(float x0, float z0, float x1, float z1)> Walls = MakeWalls(), Bars = new[]
+        {
+            Along(Middle - HalfWidth, EvidenceX, HallAt), Along(Middle - HalfWidth, Middle + HalfWidth, CellsAt),
+        };
+
+        static (float, float, float, float) Along(float x0, float x1, float z) => (x0, z - Thick / 2, x1, z + Thick / 2);
+        static (float, float, float, float) Deep(float x, float z0, float z1) => (x - Thick / 2, z0, x + Thick / 2, z1);
+
+        static (float, float, float, float)[] MakeWalls()
+        {
+            const float west = Middle - HalfWidth, east = Middle + HalfWidth;
+            var walls = new List<(float, float, float, float)>
+            {
+                Along(west, DoorX - DoorWide / 2, Front), Along(DoorX + DoorWide / 2, east, Front), Along(west, east, Back),
+                Deep(west, Front, Back), Deep(east, Front, Back),
+                Deep(EvidenceX, Front, HallAt), Along(EvidenceX, east, HallAt),
+            };
+            for (int i = 1; i < Cells; i++) walls.Add(Deep(west + i * CellWide, CellsAt, Back));
+            return walls.ToArray();
+        }
+
+        /// <summary>The two police cars that are always out front, longways to the road, and how far each reaches from its middle.</summary>
+        public static readonly IReadOnlyList<Vector2> Cars = new[] { new Vector2(Middle - 7.4f, 7.7f), new Vector2(Middle + 6, 7.7f) };
+        public const float CarLong = 2.3f, CarWide = 0.95f;
+
+        /// <summary>The building, and the walk up to it.</summary>
+        public static bool Contains(float x, float z) => Math.Abs(x - Middle) < HalfWidth + 0.5f && z > Road.Edge && z < Back + 0.5f;
+
+        /// <summary>In out of the rain.</summary>
+        public static bool IsInside(float x, float z) => Math.Abs(x - Middle) < HalfWidth && z > Front && z < Back;
+
+        /// <summary>Whether there's a wall or bars there, or near enough that nobody could stand there.</summary>
+        public static bool IsSolid(Vector2 at)
+        {
+            if (!Contains(at.X, at.Y)) return false;
+            const float close = 0.2f;
+            foreach (var walls in new[] { Walls, Bars })
+                foreach (var (x0, z0, x1, z1) in walls)
+                    if (at.X > x0 - close && at.X < x1 + close && at.Y > z0 - close && at.Y < z1 + close) return true;
+            foreach (var car in Cars)
+                if (Math.Abs(at.X - car.X) < CarLong + close && Math.Abs(at.Y - car.Y) < CarWide + close) return true;
+            return false;
+        }
+
+        static float CellX(int cell) => Middle - HalfWidth + (cell + 0.5f) * CellWide;
+
+        /// <summary>Where somebody's put in a cell. There's room for a few of them before anybody's standing in the same place.</summary>
+        public static Vector2 InCell(int cell, int which) => new Vector2(CellX(cell) + (which % 3 - 1) * 1.1f, CellsAt + 1.6f + which / 3 % 2);
+
+        /// <summary>The nearest spot to this that's in that cell, for a game that says it's somewhere else.</summary>
+        public static Vector2 KeepIn(int cell, Vector2 at)
+        {
+            const float side = CellWide / 2 - Thick / 2 - FromWall + 0.1f;
+            return new Vector2(Math.Clamp(at.X, CellX(cell) - side, CellX(cell) + side), Math.Clamp(at.Y, CellsAt + Thick / 2 + FromWall - 0.1f, Back - Thick / 2 - FromWall + 0.1f));
+        }
+
+        public static bool IsInCell(int cell, Vector2 at) => Vector2.Distance(KeepIn(cell, at), at) < 0.5f;
+
+        /// <summary>Just inside the front door, where they're let go, looking at the way out.</summary>
+        public static readonly Vector2 WayOut = new Vector2(DoorX, Front + 1.6f);
+
+        /// <summary>At the curb out front, where their van's waiting: how far along the road, and to the left.</summary>
+        public const float VanAlong = Middle + 5, VanLeft = 2.95f, VanYaw = 270;
+    }
+}

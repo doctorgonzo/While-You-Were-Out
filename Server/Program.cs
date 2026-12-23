@@ -90,7 +90,7 @@ builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
-builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Testing>();
+builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Lockup>().AddSingleton<Testing>();
 builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddSingleton<Frames>();
@@ -108,6 +108,7 @@ app.Use(app.Services.GetRequiredService<Closing>().Watch); // the countdown goes
 app.Use(app.Services.GetRequiredService<Shout>().Watch); // and so does anything said to everybody
 app.UseResponseCompression();
 app.UseRateLimiter();
+app.Use((context, next) => app.Services.GetRequiredService<Lockup>().Watch(context, () => next(context))); // nobody does anything from a cell
 var doors = app.Services.GetRequiredService<Doors>();
 app.Use(doors.Watch);
 doors.Map(app);
@@ -150,6 +151,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
 }
 app.Services.GetRequiredService<Walls>().Map(app);
 app.Services.GetRequiredService<Pursuits>(); // which nothing asks for, but it has to be there
+app.Services.GetRequiredService<Lockup>().Map(app);
 app.Services.GetRequiredService<Testing>().Map(app);
 app.Services.GetRequiredService<WhileYouWereOut.Server.Phones>().Map(app);
 app.Services.GetRequiredService<Robberies>().Painted = app.Services.GetRequiredService<Walls>().News;

@@ -729,14 +729,31 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         lock (database.Changing)
         {
             var w = Load(robber);
-            int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first, shoved), paid = w.Purse.Pay(fine), owed = fine - paid;
+            int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first, shoved);
             (w.Busts, w.BustDays) = (w.Busts + (shoved ? 2 : 1), 0);
-            w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
-            w.Tell($"Busted. The fine is ${fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}. {(shoved ? $"${Shop.ShoveFine} of that is for shoving a cop. " : "")}It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
+            w.Tell($"Busted. The fine is ${fine:n0}. {(shoved ? $"${Shop.ShoveFine} of that is for shoving a cop. " : "")}It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
             if (left.Count > 0) w.Tell($"The police kept {Toolbelt.Describe(left)}.");
             w.Purse.Belt.Clear();
+            Arrest(robber, fine, first); // before it's saved, so nothing that goes wrong leaves them with no tools and no fine
             Save(robber, w);
-            Terminal.Say("CASH", $"{name} paid ${paid} of a ${fine} fine, with {w.Busts} on their record. {Sum(w)}");
+            Terminal.Say("CASH", $"{name} has a ${fine} fine to pay, with {w.Busts} on their record. {Sum(w)}");
+        }
+    }
+
+    /// <summary>Filled in by Lockup, which takes them to the station. They pay on the way out. (docs/plan-station.md)</summary>
+    public Action<long, int, bool> Arrest = (_, _, _) => { };
+
+    /// <summary>What getting out of the station cost them, whether they paid it all or sat it out.</summary>
+    public void PayBustFine(long who, int fine)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            int paid = w.Purse.Pay(fine), owed = fine - paid;
+            w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
+            w.Tell($"You're out. That cost you ${fine:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");
+            Save(who, w);
+            Terminal.Say("CASH", $"paid ${paid} of a ${fine} fine to get out. {Sum(w)}");
         }
     }
 

@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Server;
 /// What an operator can do from the panel in the game, to try things out: move the town's clock, call or bring the police, put people
 /// and dogs on the street, and fill their belt. Nobody else is even told it's here.
 /// </summary>
-public sealed class Testing(Accounts accounts, Money money, Robberies robberies, Walkers walkers, Walls walls, Pursuits pursuits)
+public sealed class Testing(Accounts accounts, Money money, Robberies robberies, Walkers walkers, Walls walls, Pursuits pursuits, Lockup lockup)
 {
     const int Handout = 10_000, BadRecord = 5;
     const float CopAt = 6, HostileAt = 12, PersonAt = 3;
@@ -34,6 +34,7 @@ public sealed class Testing(Accounts accounts, Money money, Robberies robberies,
             "tool" => Tool(who.Id, given.Kind, given.N < 0 ? -1 : 1),
             "money" => "Vault and bank: " + money.GiveToBank(who.Id, Handout),
             "record" => SetRecord(who.Id, given.On ? BadRecord : 0),
+            "station" => lockup.Try(who.Id, given.On),
             "clear" => Clear(who.Id),
             _ => "There's nothing like that.",
         };

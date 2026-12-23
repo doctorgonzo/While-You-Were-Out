@@ -138,6 +138,7 @@ public sealed partial class Walls
     {
         var (along, left) = Road.From(at.X, at.Y);
         if (StorageLot.Contains(at.X, at.Y)) return Math.Abs(at.X + StorageLot.Length / 2) < StorageLot.RowHalf && at.Y > StorageLot.FrontAt && at.Y < StorageLot.FrontAt + StorageLot.RowDepth;
+        if (PoliceStation.Contains(at.X, at.Y)) return PoliceStation.IsSolid(at);
         int house = Road.HouseAt(along);
         if (house < 0 || Math.Abs(left) < Road.ToLot) return false;
         int lot = house * 2 + (left > 0 ? 0 : 1);

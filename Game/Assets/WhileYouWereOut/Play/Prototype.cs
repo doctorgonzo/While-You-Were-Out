@@ -1141,6 +1141,7 @@ namespace WhileYouWereOut.Play
             if (Passersby) Passersby.You = Walker;
             Walker.Home = _home;
             Walker.Tell = text => Notify(text);
+            Walker.Freed = CountMoney; // which says what it cost them
             if (!_album) _album = gameObject.AddComponent<PhotoAlbum>();
             Walker.Album = _album;
             TellNews();
@@ -1508,6 +1509,7 @@ namespace WhileYouWereOut.Play
                 GoWalking(gotAway ? lot : null);
             }
             _walkedFrom = null;
+            if (job.Outcome == Outcome.Busted && _home != null && Passersby && _job is not { WasCut: true }) Walker.AwaitCell(); // straight from the cuffs to the wagon
             CountMoney();
         }
 
@@ -1946,6 +1948,12 @@ namespace WhileYouWereOut.Play
                 HangUp();
             }
             MindTheCall();
+            // Signed back in while they're still locked up. Nobody sits that out at home.
+            if (_atHome && _visit == null && !BreakIn.Over && Passersby && Passersby.Cell != null)
+            {
+                EndLiving();
+                return;
+            }
             if (BreakIn.Proving && Passersby && Passersby.Rings(Street.NumberOf(_robbing ?? Street.Mine))) BreakIn.PhoneRings(); // on a job, the server says what the dog does
             if (_atHome && !BreakIn.Over && RunHome()) return;
             // There's no job on the server for shopping, so nobody else says it.
@@ -2395,6 +2403,13 @@ namespace WhileYouWereOut.Play
                 if (_album.Count > 1) Hints.Row(w, 1, Act.LastTool, "back", Act.NextTool, "next");
                 return;
             }
+            if (Walker.Shade > 0) Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Walker.Shade));
+            if (Walker.Shade >= 1) return;
+            if (Walker.InCell is { } cell)
+            {
+                Gui.Text(new Rect(0, 40, w, 44), $"{cell.seconds / 60}:{cell.seconds % 60:00}", 34, Gui.Ink, TextAnchor.MiddleCenter, true);
+                Gui.Text(new Rect(0, 82, w, 28), $"${cell.less:n0} if you wait", 18, Gui.Dim, TextAnchor.MiddleCenter, true);
+            }
             if (Walker.Flying) DrawDrone(w);
             if (Walker.Aiming)
             {
@@ -2758,7 +2773,7 @@ namespace WhileYouWereOut.Play
                 if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : _job is { WasEnded: true } ? "The job's over" : "Got away";
-                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? $"The crew keeps what's in the van, and you get a fine." : $"Everything you took goes back, and you get a fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
+                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? (_job != null ? "The crew keeps what's in the van. You're going downtown." : "The crew keeps what's in the van, and you get a fine.") : _job != null ? "Everything you took goes back, and you're going downtown." : "Everything you took goes back, and you get a fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
                 if (_job != null && !cut && !BreakIn.Proving && BreakIn.Outcome == Outcome.Died && BreakIn.Tools.Count > 0) detail += " Your tools are on the floor in there.";
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
                     detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the {Arranging.NameOf(BreakIn.House.Loot[BreakIn.LockedSafes.First(i => BreakIn.Contents(i).Any(c => BreakIn.House.Loot[c].Value > 0))])}." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";

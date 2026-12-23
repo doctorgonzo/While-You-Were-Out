@@ -135,6 +135,7 @@ namespace WhileYouWereOut.Play
         public bool IsCentered(Lot lot) => lot == _centered;
 
         public StorageYard Storage { get; private set; }
+        public StationHouse Station { get; private set; }
 
         public IReadOnlyList<Lot> Lots => _lots;
         public Lot Mine { get; private set; }
@@ -197,6 +198,7 @@ namespace WhileYouWereOut.Play
             var (home, _) = Road.Lot(myLot);
             street._eyes = new Vector3(home.X, 0, home.Y);
             street.Storage = StorageYard.Build(street.transform, StorageAt.x, myLot);
+            street.Station = StationHouse.Build(street.transform);
             for (int i = 0; i < street._perSide * 2; i++)
             {
                 bool isMine = i == myLot;
@@ -611,6 +613,7 @@ namespace WhileYouWereOut.Play
             _nextLook = Time.time + 0.25f;
             var here = transform.InverseTransformPoint(eyes);
             float inside = SeeInside * Settings.Reach, things = SeeThings * Settings.Reach;
+            Station.Mind(here, dark);
             Storage.SetLamps(dark && (here - StorageAt).magnitude < StorageLot.Length / 2 + SeeThings);
             foreach (var lot in _lots)
             {

@@ -1,0 +1,223 @@
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    // Being arrested: the ride in the back of the wagon, the cell, and being let go. The server says when you're in and when you're out.
+    // (docs/plan-station.md)
+    public sealed partial class StreetPlayer
+    {
+        const float RideTakes = 6, RideFrom = 52, DarkFor = 0.5f, PayTakes = 1, WaitsFor = 4;
+
+        static readonly string[] DeskSays =
+        {
+            "\"Make yourself comfortable.\"", "\"Mattress is older than you are.\"", "\"Quiet night, until you.\"", "\"You get one phone call. It's broken.\"", "\"Back again?\"",
+        };
+
+        /// <summary>What the server says about it, or null if you're free.</summary>
+        OnlineHouse.CellText Told => _street.Passersby ? _street.Passersby.Cell : null;
+
+        bool _lockedUp, _paying, _paid;
+        float _waiting, _rideLeft, _payHeld, _nextRadio;
+        Transform _wagon;
+        Light _beacon;
+
+        /// <summary>In the wagon or in a cell.</summary>
+        public bool LockedUp => _lockedUp;
+
+        /// <summary>The cell you're in and what it takes to get out, once you're there.</summary>
+        public OnlineHouse.CellText InCell => _lockedUp && _rideLeft <= 0 ? Told : null;
+
+        /// <summary>How dark the picture is: going into the wagon, coming out of it, and until the server's said where you're going.</summary>
+        public float Shade => _waiting > 0 ? 1 : _rideLeft > 0 ? Mathf.Clamp01(Mathf.Max(1 - (RideTakes - _rideLeft) / DarkFor, 1 - _rideLeft / DarkFor)) : 0;
+
+        /// <summary>They've been let go.</summary>
+        public System.Action Freed = () => { };
+
+        /// <summary>You've just been arrested on a job, and the server's about to say which cell. Better a dark screen than a look at your own front door.</summary>
+        public void AwaitCell() => _waiting = WaitsFor;
+
+        /// <summary>True if there's nothing else you can do this frame.</summary>
+        bool RunLockedUp()
+        {
+            var cell = Told;
+            if (!_lockedUp)
+            {
+                if (cell == null)
+                {
+                    _waiting = Mathf.Max(0, _waiting - Time.deltaTime);
+                    return _waiting > 0;
+                }
+                if (IsDown && _waiting <= 0) return false; // let them hit the ground first
+                TakeIn(cell);
+            }
+            else if (cell == null)
+            {
+                LetGo();
+                return true;
+            }
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            var input = Controls != null ? Controls() : _controls.Read();
+            Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+            HoldProgress = 0;
+            _outdoors.Hear(false, Dark, dt);
+            Sounds.Fade(_idle, "van_idle", 0, dt, 0.4f);
+            Sounds.Fade(_radio, Stations.Sound(_station), 0, dt, 0.8f);
+            Sounds.Fade(_hum, "storage_inside", false, dt);
+            Sounds.Fade(_engine, "van_drive", _rideLeft > 0 ? 0.7f : 0, dt, 0.4f);
+            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
+            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            if (_rideLeft > 0) RideWagon(input, dt);
+            else Serve(cell, input, dt);
+            return true;
+        }
+
+        void TakeIn(OnlineHouse.CellText cell)
+        {
+            bool rides = !_street.Passersby.CellAtFirst; // somebody who quit and came back has had theirs
+            if (Phone) Destroy(Phone.gameObject);
+            if (Packing) Destroy(Packing.gameObject);
+            if (CrewUp) Destroy(CrewUp.gameObject);
+            if (Board) Destroy(Board.gameObject);
+            if (Paper) Destroy(Paper.gameObject);
+            if (_drone) Destroy(_drone.gameObject);
+            if (Album) Album.HoldRoll(false, AlbumOwner, _street.NameOfLot, 0);
+            (Phone, Packing, CrewUp, Board, Paper, _drone, _droneBody, _homing) = (null, null, null, null, null, null, null, null);
+            (Flying, Aiming, InUnit, _canOut, _speed, _waiting, _payHeld, _paid) = (false, false, false, false, 0, 0, 0, false);
+            (Nearby, Framed, Target, Wants) = (null, null, null, Wish.None);
+            if (_hands) _hands.Run(false, false, 0, "red", 1);
+            _headlights.enabled = _flashlight.enabled = false;
+            Eyes.fieldOfView = Unzoomed;
+            StandInCell(cell);
+            _lockedUp = true;
+            _downUntil = -1;
+            _fallen = 0;
+            if (rides) GetInWagon();
+            else Arrive();
+        }
+
+        void StandInCell(OnlineHouse.CellText cell)
+        {
+            var at = PoliceStation.InCell(cell.cell, cell.spot);
+            StandAt(new Vector3(at.X, 0.03f, at.Y));
+            (_yaw, _pitch) = (180, 0); // at the bars
+        }
+
+        void GetInWagon()
+        {
+            (_rideLeft, _yaw, _pitch, _nextRadio) = (RideTakes, 90, 6, Time.time + 1.6f); // it's headed west, and you're looking out of the back
+            Sounds.PlayFlat("van_back_door");
+            _wagon = new GameObject("In the wagon").transform;
+            _wagon.SetParent(transform, false);
+            var dark = new Color(0.13f, 0.14f, 0.16f);
+            var steel = new Color(0.3f, 0.31f, 0.33f);
+            void Part(Vector3 at, Vector3 size, Color color) => Play.Look.Box("Wagon", _wagon, at, size, color, collides: false);
+            const float half = 0.85f, back = -1.5f, front = 1.1f, floor = 0.6f, roof = 2.4f, sill = 1.45f, top = 2.05f, middle = (floor + roof) / 2, tall = roof - floor, deep = front - back;
+            Part(new Vector3(0, floor, (front + back) / 2), new Vector3(2 * half, 0.05f, deep), dark);
+            Part(new Vector3(0, roof, (front + back) / 2), new Vector3(2 * half, 0.05f, deep), dark);
+            Part(new Vector3(0, middle, front), new Vector3(2 * half, tall, 0.05f), dark);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Part(new Vector3(side * half, middle, (front + back) / 2), new Vector3(0.05f, tall, deep), dark);
+                Part(new Vector3(side * (half - 0.2f), floor + 0.4f, (front + back) / 2), new Vector3(0.4f, 0.06f, deep - 0.1f), steel);
+                // Two doors, with a window in each.
+                Part(new Vector3(side * half * 0.92f, middle, back), new Vector3(half * 0.2f, tall, 0.05f), dark);
+                for (int bar = 0; bar < 4; bar++) Part(new Vector3(side * (0.2f + bar * 0.14f), (sill + top) / 2, back), new Vector3(0.018f, top - sill, 0.018f), steel);
+            }
+            Part(new Vector3(0, middle, back), new Vector3(0.18f, tall, 0.05f), dark);
+            Part(new Vector3(0, (floor + sill) / 2, back), new Vector3(2 * half, sill - floor, 0.05f), dark);
+            Part(new Vector3(0, (top + roof) / 2, back), new Vector3(2 * half, roof - top, 0.05f), dark);
+            // Its own lights, on the road behind.
+            _beacon = new GameObject("Beacon").AddComponent<Light>();
+            _beacon.transform.SetParent(_wagon, false);
+            _beacon.transform.localPosition = new Vector3(0, 2.6f, back - 0.8f);
+            (_beacon.type, _beacon.range, _beacon.intensity, _beacon.shadows) = (LightType.Point, 14, 18, LightShadows.None);
+            RideWagon(default, 0);
+        }
+
+        void RideWagon(RobberInput input, float dt)
+        {
+            const float lane = 1.9f, seatBack = -0.35f, eyes = 1.72f;
+            _rideLeft -= dt;
+            Prompt = "Skip";
+            if (_rideLeft <= 0 || input.Use && RideTakes - _rideLeft > DarkFor)
+            {
+                Arrive();
+                return;
+            }
+            float t = 1 - _rideLeft / RideTakes, gone = 1 - (1 - t) * (1 - t * 0.35f); // it slows down at the end
+            float along = Mathf.Lerp(PoliceStation.VanAlong + RideFrom, PoliceStation.VanAlong, gone);
+            var bump = new Vector3(0, Mathf.PerlinNoise(Time.time * 5, 3) * 0.03f, 0);
+            _wagon.SetPositionAndRotation(Neighborhood.OnStreet(along, 0, lane) + bump, Quaternion.Euler(0, PoliceStation.VanYaw, 0));
+            _yaw = 90 + Mathf.Clamp(Mathf.DeltaAngle(90, _yaw), -60, 60);
+            _pitch = Mathf.Clamp(_pitch, -25, 35);
+            Eyes.transform.SetPositionAndRotation(_wagon.TransformPoint(new Vector3(0.25f, eyes, seatBack)), Quaternion.Euler(_pitch, _yaw, Mathf.PerlinNoise(9, Time.time * 1.3f) * 2 - 1));
+            _beacon.color = Mathf.Repeat(Time.time * 2.2f, 1) < 0.5f ? new Color(1, 0.12f, 0.1f) : new Color(0.15f, 0.25f, 1);
+            if (Time.time < _nextRadio) return;
+            _nextRadio = float.MaxValue;
+            Sounds.PlayVaried("police_radio", Eyes.transform.position, 0.8f);
+        }
+
+        /// <summary>Into the cell.</summary>
+        void Arrive()
+        {
+            if (_wagon) Destroy(_wagon.gameObject);
+            (_wagon, _beacon, _rideLeft, _yaw, _pitch) = (null, null, 0, 180, 0);
+            Jolt.Flash(Color.black, 0.5f);
+            Sounds.PlayFlat("steel_door_slam");
+            Tell(DeskSays[Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length)]); // the last one's only for regulars
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
+        }
+
+        /// <summary>Walking up and down in there, and the way out.</summary>
+        void Serve(OnlineHouse.CellText cell, RobberInput input, float dt)
+        {
+            (_motor.Flies, _motor.Ghost, _motor.IsHeld) = (false, false, false);
+            _motor.Step(input.Move, _yaw, dt);
+            var here = _motor.transform.position;
+            // However somebody gets out of there, it isn't out.
+            if (here.y < -1 || here.y > 2.5f || !PoliceStation.IsInCell(cell.cell, new System.Numerics.Vector2(here.x, here.z)))
+            {
+                var at = PoliceStation.InCell(cell.cell, cell.spot);
+                _motor.Teleport(new Vector3(at.X, 0.03f, at.Y));
+            }
+            Footsteps(dt);
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+            if (_paying || _paid) return;
+            Prompt = $"Hold to pay ${cell.fine:n0} and leave";
+            _payHeld = input.UseHeld ? _payHeld + dt : 0;
+            HoldProgress = Mathf.Clamp01(_payHeld / PayTakes);
+            if (_payHeld >= PayTakes) PayUp();
+        }
+
+        async void PayUp()
+        {
+            (_paying, _payHeld) = (true, 0);
+            try
+            {
+                await Home.PayStation();
+                _paid = true; // and the next thing the server says is that you're out
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Tell(Online.Explain(e));
+            }
+            finally
+            {
+                _paying = false;
+            }
+        }
+
+        void LetGo()
+        {
+            if (_wagon) Destroy(_wagon.gameObject);
+            (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
+            _motor.Teleport(new Vector3(PoliceStation.WayOut.X, 0.03f, PoliceStation.WayOut.Y));
+            (_yaw, _pitch) = (180, 0);
+            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
+            Jolt.Flash(Color.black, 0.5f);
+            Sounds.PlayFlat("lock_open");
+            Freed();
+        }
+    }
+}

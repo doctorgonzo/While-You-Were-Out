@@ -84,6 +84,13 @@ namespace WhileYouWereOut.Play
         public bool Wanted { get; private set; }
         public bool InTheirSight { get; private set; }
 
+        /// <summary>The cell you're in at the police station, or null.</summary>
+        public OnlineHouse.CellText Cell { get; private set; }
+
+        /// <summary>You were in it already when the street opened, so you've quit and come back.</summary>
+        public bool CellAtFirst { get; private set; }
+        bool _toldOnce;
+
         /// <summary>What's become of that: "on" when it starts, and then "lost", "van" or "busted".</summary>
         public Action<string> Chased;
         int _chased = -1;
@@ -400,6 +407,9 @@ namespace WhileYouWereOut.Play
                 foreach (var car in heard.cars ?? Array.Empty<OnlineHouse.CarText>())
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
                 HearChase(heard.chase);
+                Cell = heard.cell is { on: true } cell ? cell : null;
+                CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
+                _toldOnce = true;
                 if (_street.OutOfDate is { } lot)
                 {
                     if (lot.IsMine)

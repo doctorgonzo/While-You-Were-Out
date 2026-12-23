@@ -357,6 +357,9 @@ public sealed class CarChaseTests
         Assert.That(robber.Ask("POST", "/money", new { what = "unload", amount = 1 }).status, Is.EqualTo(400));
         for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 25 && mine.GetProperty("chase").GetProperty("on").GetBoolean(); Thread.Sleep(100)) mine = Here(robber, "van", at, yaw);
         Assert.That((mine.GetProperty("chase").GetProperty("on").GetBoolean(), mine.GetProperty("chase").GetProperty("how").GetString()), Is.EqualTo((false, "busted")));
+        Assert.That(cash - robber.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.Zero, "they pay on the way out");
+        Assert.That(Here(robber, "foot", at, yaw).GetProperty("cell").GetProperty("on").GetBoolean());
+        robber.Need("POST", "/station/pay");
         var after = robber.Need("GET", "/money");
         Assert.That((after.GetProperty("van").GetString(), cash - after.GetProperty("vault").GetInt32()), Is.EqualTo(("", Shop.Fine)), "their first, so it's the plain fine");
     }

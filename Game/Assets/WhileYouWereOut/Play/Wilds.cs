@@ -41,6 +41,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _lots.Count; i++)
                 if (PlotOf(i).Contains(at)) return CoverOn(_lots[i], _lots[i].FromStreet(p));
             if (Mathf.Abs(p.x - StorageAt.x) < StorageYard.HalfWidth + 0.5f && p.z > 0 && p.z < StorageYard.FrontAt + 6.8f) return p.z > StorageYard.FrontAt - 0.5f ? Cover.Building : Cover.Paved;
+            if (PoliceStation.Contains(p.x, p.z)) return p.z > PoliceStation.Front - 0.3f ? Cover.Building : Cover.Paved;
             if (Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge + 0.1f) return Cover.Paved;
             bool beside = false;
             foreach (var bare in _bare)

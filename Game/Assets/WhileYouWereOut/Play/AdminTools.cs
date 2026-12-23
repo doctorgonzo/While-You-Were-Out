@@ -72,7 +72,8 @@ namespace WhileYouWereOut.Play
             Add(332, 120, "Friendly", () => Order("cop", Cops[_cop].kind));
             Add(460, 120, "Hostile", () => Order("cop", Cops[_cop].kind, on: true));
             y += RowHigh;
-            Add(110, 210, "Call 911", () => Order("911"));
+            Add(110, 100, "Call 911", () => Order("911"));
+            Add(218, 102, _game.Passersby && _game.Passersby.Cell != null ? "Let me out" : "Lock me up", () => Order("station"));
             Add(332, 248, "Clear the street", () => Order("clear"));
             y += RowHigh;
 

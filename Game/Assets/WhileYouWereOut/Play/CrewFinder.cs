@@ -265,6 +265,7 @@ namespace WhileYouWereOut.Play
                 Words(at, Road.NameOf(name), 12, Gui.Palette.Dim, !Road.RunsEastWest(name));
             }
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
+            if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
             if (inCrew)
             {
                 foreach (var ping in others.Pings)
