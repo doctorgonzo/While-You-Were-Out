@@ -25,9 +25,14 @@ public sealed partial class Walkers(Accounts accounts)
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
         bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false)
     {
+        // Which way something's facing is a number of degrees. One that's merely finite can still be too big to do sums with: turning it
+        // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
+        const float AnyTurn = 1e6f;
+
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome or Riding && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
-            float.IsFinite(Yaw) && float.IsFinite(Pitch) && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && float.IsFinite(VanYaw) &&
-            (!Drone || Math.Abs(DroneX) < 1e6f && Math.Abs(DroneZ) < 100 && Vector2.Distance(DroneAt, At) < DroneReach && Math.Abs(DroneY) < 40 && float.IsFinite(DroneYaw));
+            Math.Abs(Yaw) < AnyTurn && Math.Abs(Pitch) < AnyTurn && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && Math.Abs(VanYaw) < AnyTurn &&
+            // The drone's numbers go out to everybody near them whether it's up or not, so they're looked at whether it's up or not.
+            Math.Abs(DroneX) < 1e6f && Math.Abs(DroneZ) < 100 && Math.Abs(DroneY) < 40 && Math.Abs(DroneYaw) < AnyTurn && (!Drone || Vector2.Distance(DroneAt, At) < DroneReach);
 
         // On the map. The road bends, so this is the only way to say how far apart two things are.
         public Vector2 At => Road.At(X, Z);

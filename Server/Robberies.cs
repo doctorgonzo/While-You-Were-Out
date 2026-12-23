@@ -1097,7 +1097,8 @@ public sealed partial class Robberies : BackgroundService
             if (job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id); // they'd loaded it before that
             MightTalk(job);
         }
-        else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1 && LeaderOf(job.Robber) is { } leader) _money.GainForCrew(job.Robber, leader, job.Shares, stolen, insured, job.Together.Id);
+        // It's split among whoever was in on it when it started, whether or not they've left the crew or it's broken up since. With nobody leading, it's theirs to unload.
+        else if (result.Outcome == Outcome.Escaped && job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id);
         else if (result.Outcome == Outcome.Escaped) _money.Gain(job.Robber, stolen, insured);
         else if (theirDoing)
         {
@@ -1108,7 +1109,8 @@ public sealed partial class Robberies : BackgroundService
         if (result.Outcome == Outcome.Escaped && stolen.Count + insured.Count > 0) Records?.GotAway(job.Robber, job.Shares.Count <= 1);
         if (result.Outcome == Outcome.Escaped && job.Shop == null)
             Metrics?.Note("job", job.Shares.Count > 1 ? "crew" : "solo", stolen.Sum(l => l.Value), Math.Max(1, job.Shares.Count), (DateTime.UtcNow - job.Started).TotalSeconds);
-        else if (theirDoing && result.Outcome != Outcome.Busted) _money.Caught(job.Robber, job.Owner, job.Lot, belt);
+        // Getting away from somebody's shop is getting away, the same as from a house.
+        if (theirDoing && result.Outcome is not (Outcome.Escaped or Outcome.Busted)) _money.Caught(job.Robber, job.Owner, job.Lot, belt);
     }
 
     /// <summary>A crewmate got caught. They might talk, likelier the louder it got, and then the rest of the crew has a bounty too. (Crews)</summary>

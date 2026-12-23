@@ -29,6 +29,8 @@ namespace WhileYouWereOut.Rules
         readonly ILookup<(int, int), Edge> _sills;
         readonly ILookup<(int, int), Stairs> _stairs;
         readonly Dictionary<(int, int), List<FurnitureDef>> _tops = new Dictionary<(int, int), List<FurnitureDef>>();
+        // Each flight of stairs: how high its foot is, the squares it's on, and the ones it's stepped onto from and off onto.
+        readonly List<(float foot, HashSet<(int, int)> on, (int, int) entry, (int, int) exit)> _flights = new List<(float, HashSet<(int, int)>, (int, int), (int, int))>();
 
         public Solids(BreakIn job)
         {
@@ -47,6 +49,8 @@ namespace WhileYouWereOut.Rules
             _furniture = house.Furniture.Where(f => Catalog.Find(f.Id) is { } kind && !kind.Flat && !kind.OnWall && !kind.OnWindow).ToList();
             _sills = house.Edges.Where(e => e.Kind == EdgeKind.Window).SelectMany(e => new[] { (e.X, e.Z), e.AlongX ? (e.X, e.Z - 1) : (e.X - 1, e.Z) }.Select(at => (at, e))).ToLookup(s => s.at, s => s.e);
             _stairs = house.Stairs.SelectMany(s => s.Tiles.Select(t => (t.X, t.Z)).Distinct().Select(at => (at, s))).ToLookup(s => s.at, s => s.s);
+            foreach (var s in house.Stairs)
+                _flights.Add((s.Foot.Y * HouseLayout.StoryHeight, new HashSet<(int, int)>(s.Tiles.Select(t => (t.X, t.Z))), (s.Entry.X, s.Entry.Z), (s.Exit.X, s.Exit.Z)));
             foreach (var f in _furniture)
             {
                 float far = new Vector2(f.Box.X, f.Box.Z).Length() / 2 + 0.5f; // whichever way it's turned
@@ -178,6 +182,42 @@ namespace WhileYouWereOut.Rules
                 if (height <= reach && height > best) best = height;
             }
         }
+
+        /// <summary>How high the floor is that this window's on, which is where climbing through it sets anybody down.</summary>
+        public float FloorOf(int window) => _job.Windows[window].Y * HouseLayout.StoryHeight;
+
+        /// <summary>
+        /// The top of the flight of stairs that's taking someone from one place to the other, or Nothing if none is: they're on it or stepping
+        /// onto it at the bottom, and they're still on it or stepping off it at the top. Nothing else in a house takes anybody up a story on foot.
+        /// </summary>
+        public float TopOfStairs(Vector3 from, Vector3 to)
+        {
+            float best = Nothing;
+            var (a, b) = (((int)MathF.Floor(from.X), (int)MathF.Floor(from.Z)), ((int)MathF.Floor(to.X), (int)MathF.Floor(to.Z)));
+            foreach (var (foot, on, entry, exit) in _flights)
+                if (from.Y > foot - StepUp && from.Y < foot + HouseLayout.StoryHeight + StepUp && (on.Contains(a) || entry == a) && (on.Contains(b) || exit == b))
+                    best = Math.Max(best, foot + HouseLayout.StoryHeight);
+            return best;
+        }
+
+        /// <summary>
+        /// How high the feet of someone can be who's going where there's a floor or a roof more than a step above where they are now. It's
+        /// never within a step of it, or the next thing they'd do is step up onto it. Whether it was over them before doesn't come into it:
+        /// from the yard, or from the well of a staircase, it's just as far up. Only stairs take anybody onto a floor from below, and
+        /// whoever asks knows about those.
+        /// </summary>
+        public float Headroom(Vector3 from, Vector3 to)
+        {
+            int x = (int)MathF.Floor(to.X), z = (int)MathF.Floor(to.Z);
+            for (int y = 0; y <= HouseLayout.MaxStories; y++)
+            {
+                float height = y * HouseLayout.StoryHeight;
+                if (height > from.Y + StepUp && IsOverhead(new Tile(x, z, y))) return height - StepUp - 0.05f;
+            }
+            return float.MaxValue;
+        }
+
+        bool IsOverhead(Tile tile) => HasFloor(tile) || _roofs.Contains(tile);
 
         /// <summary>Whether something this size (that loot, or -1 for anything else) could lie here without being in the furniture, or in anything else that's too big for a pocket.</summary>
         public bool HasRoomFor(Vector3 box, int loot, Vector3 at)

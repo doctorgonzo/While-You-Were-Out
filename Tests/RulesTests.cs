@@ -493,6 +493,194 @@ public sealed class RulesTests
         }
     }
 
+    static string Says(Referee referee, Vector3 at, RobberFlags flags = RobberFlags.None, float dt = 0.1f) =>
+        referee.Hear(FormattableString.Invariant($"move {dt} {at.X} {at.Y} {at.Z} 0 0 {(int)flags}\n"), 100);
+
+    static Vector3 FeetOf(Referee referee) => referee.Job.States[referee.Job.Me.Id].Position;
+
+    [Test]
+    public void NobodyComesUpThroughACeiling()
+    {
+        var referee = new Referee(Spiral(0), false, 2, "", 600);
+        var under = new Vector3(9.5f, 0, 9.5f); // in the room, well away from the stairs, with the floor of the one above overhead
+        referee.StartAt(under, 0);
+        Assert.That(Says(referee, under), Does.Not.Contain("back "));
+
+        Assert.That(Says(referee, under + Vector3.UnitY * 3), Does.Contain("back "), "by saying they're standing on the floor above");
+        Assert.That(Says(referee, under + Vector3.UnitY * 2.7f), Does.Contain("back "), "or near enough to step up onto it");
+        // A bit at a time, with nothing under them.
+        for (float up = 0.3f; up < 3.3f; up += 0.3f) Says(referee, under + Vector3.UnitY * up);
+        Assert.That(FeetOf(referee).Y, Is.Zero, "or by floating up");
+        // In a jump that goes on going up.
+        float highest = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            Says(referee, under + Vector3.UnitY * 2, RobberFlags.Airborne, 0.02f);
+            highest = Math.Max(highest, FeetOf(referee).Y);
+        }
+        Assert.That(highest, Is.InRange(0.5f, 1.25f), "a jump is a jump, and no more");
+
+        // Off the top of something tall, a jump would get their feet to within a step of it. There'd be no room for the rest of them.
+        referee = new Referee(Spiral(0), false, 2, "", 600);
+        referee.StartAt(under + Vector3.UnitY * 1.6f, 0);
+        for (int i = 0; i < 15; i++) Says(referee, under + Vector3.UnitY * 2.62f, RobberFlags.Airborne, 0.02f);
+        Assert.That(FeetOf(referee).Y, Is.InRange(2, 3 - Solids.StepUp - 0.04f), "up, and not that far up");
+        Assert.That(Says(referee, under + Vector3.UnitY * 2.7f, RobberFlags.Airborne, 0.02f), Does.Contain("back "), "so there's no landing on it");
+        Assert.That(Says(referee, under + Vector3.UnitY * 3), Does.Contain("back "), "and no stepping up onto it from there");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp));
+    }
+
+    [Test]
+    public void SayingTheyreAStoryUpIsNoWayThroughAWallOrOntoTheRoof()
+    {
+        var referee = new Referee(Spiral(0), false, 2, "", 600);
+        referee.StartAt(new Vector3(1.4f, 0, 8.5f), 0); // out in the yard, beside the house
+        string told = "";
+        foreach (float x in new[] { 1.4f, 1.9f, 2.4f, 2.9f, 3.4f }) told = Says(referee, new Vector3(x, 3.2f, 8.5f));
+        Assert.That(told, Does.Contain("back "), "the wall's still there");
+        Assert.That(FeetOf(referee).X, Is.LessThan(3), "so they're still outside it");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(0.1f), "and on the ground");
+    }
+
+    [Test]
+    public void ClimbingThroughAWindowIsASwingOverTheSillAndNoWayUpstairs()
+    {
+        Referee AtTheWindow()
+        {
+            var house = Spiral(0);
+            house.Edges.RemoveAll(e => e.X == 11 && e.Z == 8 && !e.AlongX);
+            house.Edges.Add(new Edge(11, 8, false, EdgeKind.Window));
+            house.Settle();
+            var referee = new Referee(house, false, 2, "", 600);
+            referee.StartAt(new Vector3(10.4f, 0, 8.5f), 0);
+            Assert.That(referee.Hear("window 0\n", 100), Does.Not.Contain("back "), "it breaks");
+            Assert.That(referee.Hear("climb 0\n", 100), Does.Not.Contain("back "), "and they start through it");
+            return referee;
+        }
+
+        // The way a game does it: across in most of a second, up about a meter in the middle.
+        var referee = AtTheWindow();
+        for (int i = 1; i <= 8; i++)
+            Assert.That(Says(referee, new Vector3(10.4f + 1.25f * i / 8, MathF.Sin(i / 8f * MathF.PI) * 0.98f, 8.5f), RobberFlags.Airborne), Does.Not.Contain("back "), $"step {i} of the climb");
+        Assert.That(FeetOf(referee).X, Is.GreaterThan(11.5f), "they're outside");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(0.2f), "and on the ground");
+
+        // Saying they're on the floor upstairs in the middle of it gets them nowhere.
+        referee = AtTheWindow();
+        Assert.That(Says(referee, new Vector3(10.5f, 3, 8.5f), RobberFlags.Airborne), Does.Contain("back "), "not up through the ceiling");
+        Assert.That(Says(referee, new Vector3(10.5f, 3, 8.5f)), Does.Contain("back "), "however they say it");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(1.2f), "a climb only goes as high as a climb goes");
+    }
+
+    [Test]
+    public void ABinAClimbAndAJumpTogetherAreNoWayUpFromTheYard()
+    {
+        // Each of these is believed by itself: there are bins to stand on outside, a climb swings anybody up a meter, and a jump is a jump.
+        // One on top of the other used to add up to the floor upstairs.
+        var yard = new Vector3(11.6f, 0, 8.5f);
+        Referee HangingInTheWindow()
+        {
+            var house = Spiral(0);
+            house.Edges.RemoveAll(e => e.X == 11 && e.Z == 8 && !e.AlongX);
+            house.Edges.Add(new Edge(11, 8, false, EdgeKind.Window));
+            house.Settle();
+            var referee = new Referee(house, false, 2, "", 600);
+            referee.StartAt(yard, 0);
+            Assert.That(Says(referee, yard + Vector3.UnitY * 1.39f, dt: 0.05f), Does.Not.Contain("back "), "up on a bin");
+            Assert.That(referee.Hear("window 0\n", 100), Does.Not.Contain("back "));
+            Assert.That(referee.Hear("climb 0\n", 100), Does.Not.Contain("back "));
+            for (int i = 0; i < 5; i++) Says(referee, yard + Vector3.UnitY * 2.49f, dt: 0.3f); // at the top of the swing until the climb's over
+            return referee;
+        }
+
+        var referee = HangingInTheWindow();
+        var upstairs = new Vector3(10.5f, 3, 8.5f);
+        Assert.That(Says(referee, upstairs, RobberFlags.Airborne, 0.25f), Does.Contain("back "), "a jump in through the window, onto the floor upstairs");
+        Assert.That(Says(referee, upstairs), Does.Contain("back "), "or just saying they're stood on it");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp));
+
+        // Nor straight up beside the wall, to come down on top of the house.
+        referee = HangingInTheWindow();
+        for (int i = 0; i < 3; i++) Says(referee, yard + Vector3.UnitY * 3.3f, RobberFlags.Airborne, 0.1f);
+        Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp), "a jump after a climb starts from where the climb did");
+        Says(referee, new Vector3(10.5f, 3.3f, 8.5f), RobberFlags.Airborne, 0.1f);
+        Says(referee, upstairs);
+        Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp), "so there's no coming down on it");
+    }
+
+    [Test]
+    public void TheSideOfTheStairsIsNoWayOntoTheFloorUpstairs()
+    {
+        var plain = Spiral(0);
+        var stairs = plain.Stairs.Single();
+        Vector3 Round(int degrees) => stairs.Center + new Vector3(MathF.Sin(-degrees * MathF.PI / 180) * 0.7f, 0, MathF.Cos(-degrees * MathF.PI / 180) * 0.7f);
+        (Referee referee, Vector3 at) OnTheStairs(HouseLayout house, float lowest, float highest, float lookFrom)
+        {
+            var referee = new Referee(house, false, 2, "", 600);
+            var solids = (Solids)typeof(BreakIn).GetProperty("Solid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(referee.Job);
+            for (int degrees = 6; degrees < 360; degrees += 2)
+            {
+                var at = Round(degrees);
+                at.Y = solids.Support(at + Vector3.UnitY * lookFrom);
+                if (at.Y < lowest || at.Y > highest) continue;
+                referee.StartAt(at, 0);
+                return (referee, at);
+            }
+            throw new InvalidOperationException("the stairs are never that high");
+        }
+
+        // Halfway up, a hop sideways used to end on the floor beside the top of the stairs: the stairwell has no ceiling to stop it.
+        var (referee, from) = OnTheStairs(plain, 1.5f, 1.8f, 1.6f);
+        var beside = new Vector3(from.X < stairs.Center.X ? 4.5f : 7.5f, 3, from.Z);
+        Assert.That(plain.Floors, Does.Contain(Tile.At(beside)), "there's floor there to land on");
+        Assert.That(Says(referee, beside, RobberFlags.Airborne, 0.25f), Does.Contain("back "), "a hop from halfway up");
+        Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp));
+
+        // From the last few steps it's a step up, as it is for anybody. A wall that's only built upstairs is still a wall.
+        (referee, from) = OnTheStairs(plain, 2.66f, 2.78f, 2.6f);
+        beside = new Vector3(from.X < stairs.Center.X ? 4.5f : 7.5f, 3, from.Z);
+        Assert.That(Says(referee, beside, dt: 0.25f), Does.Not.Contain("back "), "off the side of the top steps");
+        Assert.That(FeetOf(referee).Y, Is.EqualTo(3).Within(0.01f));
+
+        var walled = Spiral(0);
+        walled.Edges.Add(new Edge(from.X < stairs.Center.X ? 5 : 7, (int)MathF.Floor(from.Z), false, EdgeKind.Wall, 1));
+        walled.Settle();
+        (referee, from) = OnTheStairs(walled, 2.66f, 2.78f, 2.6f);
+        Assert.That(Says(referee, beside, dt: 0.25f), Does.Contain("back "), "through a wall that's only upstairs");
+        Assert.That(Says(referee, new Vector3(beside.X, from.Y, beside.Z), dt: 0.25f), Does.Contain("back "), "however high they say they are");
+        Assert.That(MathF.Floor(FeetOf(referee).X), Is.EqualTo(MathF.Floor(from.X)), "they're still on the stairs");
+    }
+
+    [Test]
+    public void StairsStillTakeSomebodyUpAStoryEvenInOneLongStride()
+    {
+        var house = Spiral(0);
+        var stairs = house.Stairs.Single();
+        var referee = new Referee(house, false, 2, "", 600);
+        var solids = (Solids)typeof(BreakIn).GetProperty("Solid", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(referee.Job);
+        Vector3 Round(int degrees) => stairs.Center + new Vector3(MathF.Sin(-degrees * MathF.PI / 180) * 0.7f, 0, MathF.Cos(-degrees * MathF.PI / 180) * 0.7f);
+        // Round the post the way a game goes: a little at a time, at whatever height the steps are there.
+        referee.StartAt(stairs.Entry.Center, 0);
+        for (int degrees = 6; degrees < 360; degrees += 6)
+        {
+            var next = Round(degrees);
+            next.Y = solids.Support(next + Vector3.UnitY * (FeetOf(referee).Y + 0.05f));
+            Assert.That(Says(referee, next), Does.Not.Contain("back "), $"{degrees} degrees round");
+        }
+        Assert.That(Says(referee, stairs.Exit.Center), Does.Not.Contain("back "));
+        Assert.That(FeetOf(referee).Y, Is.EqualTo(3).Within(0.01f), "up on the landing");
+
+        // A game that froze for a moment a third of the way up says where it is now, all at once.
+        var partWay = Round(120);
+        partWay.Y = solids.Support(partWay + Vector3.UnitY * 1.2f);
+        Assert.That(partWay.Y, Is.InRange(0.9f, 1.3f));
+        referee = new Referee(house, false, 2, "", 600);
+        referee.StartAt(partWay, 0);
+        Assert.That(Says(referee, new Vector3(4.5f, 3, 4.5f), dt: 0.3f), Does.Contain("back "), "the stairs don't go to the floor beside them");
+        Assert.That(Says(referee, stairs.Exit.Center, dt: 0.3f), Does.Not.Contain("back "), "they go to the top of the stairs");
+        Assert.That(FeetOf(referee).Y, Is.EqualTo(3).Within(0.01f));
+    }
+
     [Test]
     public void AVaultShowsAStackForEveryThousandUpToTwenty() // issue 31
     {

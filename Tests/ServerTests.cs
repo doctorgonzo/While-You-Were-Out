@@ -214,6 +214,29 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void ADronesNumbersAreLookedAtWhetherItsUpOrNot()
+    {
+        // They go out to everybody near whoever sent them, and one that can't be written down would be the end of the street for all of them.
+        using var server = new TestServer();
+        var (one, two) = (server.Join("One"), server.Join("Two"));
+        object Spot(double droneX, double yaw = 0, double pitch = 0, double vanYaw = 0, double droneYaw = 0) =>
+            new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw, pitch, flags = 0, vanX = 0, vanZ = 0, vanYaw, drone = false, droneX, droneY = 0, droneZ = 0, droneYaw };
+        one.IsAt("foot");
+        Assert.That(two.Ask("POST", "/street/here", Spot(1e39)).status, Is.EqualTo(400), "too big a number to be anywhere");
+        // A turn can be a real number and still be too big to make a direction out of.
+        Assert.That(two.Ask("POST", "/street/here", Spot(0, yaw: 3e38)).status, Is.EqualTo(400), "which way they're facing");
+        Assert.That(two.Ask("POST", "/street/here", Spot(0, pitch: -3e38)).status, Is.EqualTo(400), "how far up they're looking");
+        Assert.That(two.Ask("POST", "/street/here", Spot(0, vanYaw: 3e38)).status, Is.EqualTo(400), "which way the van's facing");
+        Assert.That(two.Ask("POST", "/street/here", Spot(0, droneYaw: 3e38)).status, Is.EqualTo(400), "which way the drone's facing");
+        Assert.That(two.Ask("POST", "/street/here", Spot(0, yaw: 359.9, pitch: -89, vanYaw: 720, droneYaw: -180)).status, Is.EqualTo(200), "real ones are fine");
+        Assert.That(two.Ask("POST", "/street/here", Spot(0)).status, Is.EqualTo(200), "the same from a game with no drone up");
+        var seen = one.Ask("POST", "/street/here", Spot(0));
+        Assert.That(seen.status, Is.EqualTo(200), seen.text);
+        Assert.That(JsonDocument.Parse(seen.text).RootElement.GetProperty("others").GetArrayLength(), Is.EqualTo(1), "and everybody still hears who's about");
+        Assert.That(one.Ask("GET", "/street/passing").status, Is.EqualTo(200), "from the menu too");
+    }
+
+    [Test]
     public void TheMenuSeesWhoGoesByWithoutBeingOnTheStreet()
     {
         using var server = new TestServer();
@@ -754,6 +777,31 @@ public sealed class ServerTests
         CrewVanTests.Here(ben, "foot", -10);
         ben.Need("POST", "/money", new { what = "unload", amount = 1 });
         foreach (var p in new[] { amy, ben, cal }) Assert.That(p.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain("Your cut"), "whoever was in on it still gets theirs");
+    }
+
+    [Test]
+    public void WalkingOutOnTheCrewInTheMiddleOfAJobDoesntKeepTheHaul()
+    {
+        using var server = new TestServer();
+        var (owner, amy, ben) = (server.Join("Owner"), server.Join("Amy"), server.Join("Ben"));
+        owner.MoveIn(House);
+        string code = amy.Need("GET", "/crew").GetProperty("code").GetString();
+        ben.Need("POST", "/crew/join", new { code });
+        var burglar = ben.Rob(owner);
+        WalkIn(burglar);
+        StealJewelry(burglar);
+        ben.Need("POST", "/crew/leave"); // and a crew of one is no crew, so nobody leads it now
+        GetAway(burglar);
+
+        var bens = ben.Need("GET", "/money");
+        Assert.That(bens.GetProperty("van").GetString(), Is.Empty, "nobody keeps anything from a crew job");
+        Assert.That(bens.GetProperty("crewVan").GetInt32(), Is.EqualTo(1), "it's still the crew's, and his to unload");
+        int amyHad = amy.Need("GET", "/money").GetProperty("vault").GetInt32();
+        // His own van's wherever it was put when he left the crew, until his game says it's heard so. Then it's his to drive to storage.
+        int moved = CrewVanTests.Here(ben, "foot", -10).GetProperty("put").GetProperty("moves").GetInt32();
+        CrewVanTests.Here(ben, "foot", -10, moves: moved);
+        ben.Need("POST", "/money", new { what = "unload", amount = 1 });
+        Assert.That(amy.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.EqualTo(amyHad + Shop.WorthOf("jewelry_box") / 2), "whoever was in on it when it started still gets theirs");
     }
 
     /// <summary>Goes through what the browser would, with itch answering for whoever the code says. Returns the last page.</summary>
@@ -1321,6 +1369,27 @@ public sealed class ServerTests
         string news = other.Ask("GET", "/news/" + tape).text;
         Assert.That(news, Does.Contain(Business.On(lot)!.Name).And.Contain("\"tapes\"").And.Not.Contain("Robber"));
         Assert.That(other.Ask("GET", "/news/" + (tape + 1)).status, Is.EqualTo(400));
+    }
+
+    [Test]
+    public void GettingAwayFromSomebodysShopIsntDyingInIt()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        const int lot = 3;
+        server.Sql("UPDATE money SET bank = 10000000 WHERE account = $0", owner.Id);
+        owner.Need("POST", "/shops/buy", new { lot });
+        server.Sql("UPDATE money SET belt = 'wire_cutters 1', insured_until = 0 WHERE account = $0", robber.Id);
+
+        var job = robber.Need("POST", $"/street/{lot}/rob");
+        var body = new Body(robber, "/robbery/" + job.GetProperty("id").GetString(), new System.Numerics.Vector3(7, 0, -4.5f));
+        Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f), "couldn't get to the van");
+        Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
+
+        var money = robber.Need("GET", "/money");
+        Assert.That(money.GetProperty("belt").GetString(), Does.Contain("wire_cutters"), "their tools came back with them");
+        Assert.That(money.GetProperty("news").GetString(), Does.Not.Contain("You dropped"));
+        Assert.That(server.Sql("SELECT COUNT(*) FROM locked_out WHERE account = $0", robber.Id)[0][0], Is.EqualTo(0L), "and it isn't shut to them the way it is to somebody who died in there");
     }
 
     [Test]

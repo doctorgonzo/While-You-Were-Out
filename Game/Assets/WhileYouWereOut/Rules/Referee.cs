@@ -15,12 +15,12 @@ namespace WhileYouWereOut.Rules
     public sealed partial class Referee
     {
         const float Fastest = 6.3f, FastestLoaded = 2.6f, Slack = 0.6f, ClimbTime = 1.2f;
-        const float JumpSpeed = 6.33f, Gravity = 25, HoverTime = 0.4f;
+        const float JumpSpeed = 6.33f, Gravity = 25, HoverTime = 0.4f, ClimbsBy = 1.1f;
 
         readonly Solids _solids;
         readonly TapeDeck _deck;
         readonly float[] _reachedAt, _byWallAt, _byDoorAt, _bySmashAt, _byApplianceAt;
-        float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds;
+        float _stride = Slack, _airTime, _airFrom, _hover, _climbEnds, _climbFrom;
         int _climbing = -1;
 
         public BreakIn Job { get; }
@@ -351,6 +351,7 @@ namespace WhileYouWereOut.Rules
                     if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;
                     _climbing = index;
                     _climbEnds = Job.Time + ClimbTime;
+                    _climbFrom = Job.States[Job.Me.Id].Position.Y;
                     return true;
                 case "crack":
                     if (!CanTouch(EntityKind.Loot, index) || !WaitedFor(index, BreakIn.CrackTime) || !Job.TryCrack(index)) return false;
@@ -399,24 +400,45 @@ namespace WhileYouWereOut.Rules
             // Running speed, with a little saved up for bumps in the connection.
             _stride = Math.Min(_stride, Slack) + dt * (Job.IsDown && !Job.JustBitten || Job.Grabbed ? 0.5f : Job.HasBothHandsFull ? FastestLoaded * Job.CarryBoost : Fastest * Job.RunBoost);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
-            if (far > _stride || _solids.StopsWalking(from, to, _climbing)) return false;
-            _stride -= far;
+
+            // Nobody comes up through a ceiling. However high their game says they are, they're only believed as far as something could have
+            // taken them from where they were: through a window, which swings them about a meter up from where they stood or from the floor
+            // it's on, whichever is higher, to the top of a jump, or up a flight of stairs. Anything else is a step up. And under a floor,
+            // that's never to within a step of it.
+            bool air = (flags & RobberFlags.Airborne) != 0;
+            float airTime = air && _climbing < 0 ? _airTime + dt : _airTime;
+            float highest = _airFrom + JumpSpeed * airTime - Gravity / 2 * airTime * airTime + 0.4f, stairs = _solids.TopOfStairs(from, to), lid = _solids.Headroom(from, to);
+            if (stairs >= lid) lid = float.MaxValue; // the floor a flight comes up to is the one it's for
+            float swing = _climbing >= 0 ? Math.Max(_climbFrom, _solids.FloorOf(_climbing)) : Solids.Nothing;
+            float takes = Math.Max(stairs, _climbing >= 0 ? swing + ClimbsBy : air ? highest : Solids.Nothing);
+            float reach = Math.Max(from.Y, Math.Min(to.Y, Math.Min(takes, lid)));
+            // Walls are looked at where they really are, too, or saying they're a story up would be a way through the ones down here.
+            if (far > _stride || _solids.StopsWalking(from, new Vector3(to.X, Math.Min(to.Y, reach), to.Z), _climbing)) return false;
 
             // Nobody hangs in the air. Someone who says they're up there for longer than a jump lasts is
             // really on whatever is below them.
-            float support = _solids.Support(new Vector3(to.X, Math.Max(from.Y, to.Y), to.Z));
+            float support = Math.Min(_solids.Support(new Vector3(to.X, reach, to.Z)), lid);
+            // Their game has them standing on something up there that they couldn't have got onto. Back they go, or it'd have them upstairs
+            // while everybody else has them down here.
+            if (to.Y > reach && to.Y - support > Solids.StepUp && Math.Abs(to.Y - _solids.Support(to)) <= Solids.StepUp) return false;
+            // Coming up a story, the walls up there count as well as the ones passed on the way. The last step onto a landing from beside
+            // the stairs would otherwise go through anything that's only built upstairs.
+            float ends = Math.Max(Math.Min(to.Y, reach), support);
+            if (HouseLayout.StoryOf(ends) > HouseLayout.StoryOf(from.Y) && _solids.StopsWalking(new Vector3(from.X, ends, from.Z), new Vector3(to.X, ends, to.Z), _climbing)) return false;
+            _stride -= far;
             bool indoors = _solids.IsOverHouse(to);
             float y = Math.Max(to.Y, support - 0.05f);
-            bool air = (flags & RobberFlags.Airborne) != 0;
             if (_climbing >= 0)
             {
-                _airFrom = y;
+                y = Math.Min(y, Math.Max(reach, support));
+                // A jump straight afterwards starts from where the climb did or from what's under them, not from the top of the swing.
+                _airFrom = Math.Min(y, Math.Max(support, swing));
                 _airTime = _hover = 0;
             }
             else if (air)
             {
-                _airTime += dt;
-                float highest = _airFrom + JumpSpeed * _airTime - Gravity / 2 * _airTime * _airTime + 0.4f;
+                _airTime = airTime;
+                highest = Math.Min(highest, lid);
                 if (!indoors && support < 0) highest = Math.Max(highest, -0.03f);
                 if (y > highest)
                 {
@@ -431,7 +453,11 @@ namespace WhileYouWereOut.Rules
                 _airFrom = y;
                 _airTime = _hover = 0;
             }
-            else if ((_hover += dt) > HoverTime) y = Math.Max(support, y - 2);
+            else
+            {
+                y = Math.Min(y, Math.Max(from.Y, support)); // with nothing under them, they're no higher than they were
+                if ((_hover += dt) > HoverTime) y = Math.Max(support, y - 2);
+            }
 
             var theirs = RobberFlags.Crouched | RobberFlags.Light | RobberFlags.Swinging;
             foreach (var tool in Toolbelt.All)
