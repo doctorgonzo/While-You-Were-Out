@@ -20,18 +20,41 @@ namespace WhileYouWereOut.Play
             public readonly List<Renderer> Parts = new List<Renderer>();
             public System.Numerics.Vector3 Center, Half; // with its shadow
             public bool Hidden;
+            public Square In;
         }
+
+        /// <summary>A square of the street, and all the pieces in it. If none of it shows, none of them have to be looked at.</summary>
+        sealed class Square
+        {
+            public readonly List<Piece> Pieces = new List<Piece>();
+            public System.Numerics.Vector3 Low = new System.Numerics.Vector3(float.MaxValue), High = new System.Numerics.Vector3(float.MinValue);
+            public bool Hidden; // all of them
+
+            public void Fit(Piece piece)
+            {
+                Low = System.Numerics.Vector3.Min(Low, piece.Center - piece.Half);
+                High = System.Numerics.Vector3.Max(High, piece.Center + piece.Half);
+            }
+        }
+
+        const float Across = 24;
+        const float Lingers = 0.5f; // a mirror or a TV's camera that only draws now and then still counts in between
 
         const float LongestShadow = 20;
 
         static Blinds _only;
 
         readonly List<Piece> _pieces = new List<Piece>(), _places = new List<Piece>();
+        readonly Dictionary<(int, int), Square> _squares = new Dictionary<(int, int), Square>();
         readonly HashSet<Renderer> _off = new HashSet<Renderer>();
         Outlook.View[] _views = new Outlook.View[32];
         int _seen; // how many of those there are
         readonly List<Vector3> _eyes = new List<Vector3>(), _were = new List<Vector3>();
-        readonly List<Camera> _known = new List<Camera>();
+        readonly List<(System.Numerics.Vector3 At, System.Numerics.Vector3 Outward)?> _glass = new List<(System.Numerics.Vector3, System.Numerics.Vector3)?>(); // for each of the eyes that's a mirror's
+        readonly List<Camera> _free = new List<Camera>(); // for each of the eyes that's a camera out in the open
+        readonly List<Vector3> _facing = new List<Vector3>(), _faced = new List<Vector3>(); // which way those look
+        readonly List<Camera> _known = new List<Camera>(), _gone = new List<Camera>();
+        readonly Dictionary<Camera, (Vector3 At, float Until)> _lately = new Dictionary<Camera, (Vector3 At, float Until)>();
         Camera[] _cameras = new Camera[16];
         Neighborhood _street;
         BreakIn _job;
@@ -47,6 +70,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>How many things aren't being drawn.</summary>
         public int Hiding => _off.Count;
+
+        /// <summary>Goes up whenever what's hidden might have changed.</summary>
+        public static int Changes { get; private set; }
 
         public static Blinds Hang(Neighborhood street)
         {
@@ -107,18 +133,40 @@ namespace WhileYouWereOut.Play
             _again = Time.unscaledTime + 0.25f; // doors open, and the moon moves
             _were.Clear();
             _were.AddRange(_eyes);
-            foreach (var piece in _pieces)
+            _faced.Clear();
+            _faced.AddRange(_facing);
+            Changes++;
+            foreach (var square in _squares.Values)
             {
-                bool hide = !Sees(piece.Center, piece.Half);
-                if (hide == piece.Hidden) continue;
-                piece.Hidden = hide;
-                foreach (var part in piece.Parts) Hide(part, hide);
+                bool none = !Sees((square.Low + square.High) / 2, (square.High - square.Low) / 2);
+                if (none && square.Hidden) continue;
+                square.Hidden = true;
+                foreach (var piece in square.Pieces)
+                {
+                    bool hide = none || !Sees(piece.Center, piece.Half);
+                    square.Hidden &= hide;
+                    if (hide == piece.Hidden) continue;
+                    piece.Hidden = hide;
+                    foreach (var part in piece.Parts) Hide(part, hide);
+                }
             }
+        }
+
+        void Put(Piece piece)
+        {
+            var key = (Mathf.FloorToInt(piece.Center.X / Across), Mathf.FloorToInt(piece.Center.Z / Across));
+            if (!_squares.TryGetValue(key, out var square)) _squares[key] = square = new Square();
+            square.Pieces.Add(piece);
+            square.Fit(piece);
+            (piece.In, square.Hidden) = (square, false);
+            _pieces.Add(piece);
         }
 
         bool SameEyes()
         {
-            if (_eyes.Count != _were.Count) return false;
+            if (_eyes.Count != _were.Count || _facing.Count != _faced.Count) return false;
+            for (int i = 0; i < _facing.Count; i++)
+                if ((_facing[i] - _faced[i]).sqrMagnitude > 1e-6f) return false;
             for (int i = 0; i < _eyes.Count; i++)
                 if ((_eyes[i] - _were[i]).sqrMagnitude > 1e-6f) return false;
             return true;
@@ -128,6 +176,9 @@ namespace WhileYouWereOut.Play
         bool FindEyes()
         {
             _eyes.Clear();
+            _glass.Clear();
+            _free.Clear();
+            _facing.Clear();
             _known.Clear();
             if (Camera.allCamerasCount > _cameras.Length) _cameras = new Camera[Camera.allCamerasCount * 2];
             int count = Camera.GetAllCameras(_cameras);
@@ -145,16 +196,29 @@ namespace WhileYouWereOut.Play
             _outlook.Tick(Time.time);
             _rooms.Clear();
             for (int i = 0; i < count; i++)
+                if (_cameras[i].cullingMask != 0) _lately[_cameras[i]] = (_cameras[i].transform.position, Time.unscaledTime + Lingers);
+            // Mirrors take turns and a TV only films a few times a second. Going by who's drawing this frame would have half the street
+            // hidden and shown again all the time, which costs more than drawing it.
+            _gone.Clear();
+            foreach (var seen in _lately)
+                if (!seen.Key || seen.Value.Until < Time.unscaledTime) _gone.Add(seen.Key);
+            foreach (var camera in _gone) _lately.Remove(camera);
+            foreach (var seen in _lately)
             {
-                var camera = _cameras[i];
-                if (camera.cullingMask == 0) continue;
-                var at = camera.transform.position;
-                if (!MirrorGlass.IsBehind(camera)) // whoever's looking in a mirror is in the room with it
+                var camera = seen.Key;
+                var at = seen.Value.At;
+                bool mirror = MirrorGlass.IsBehind(camera, out var glass, out var outward);
+                bool free = false;
+                if (!mirror) // whoever's looking in a mirror is in the room with it
                 {
-                    if (!_outlook.IsShutIn(at.ToRules())) return false;
-                    _outlook.AddRooms(at.ToRules(), _rooms);
+                    if (_outlook.IsShutIn(at.ToRules())) _outlook.AddRooms(at.ToRules(), _rooms);
+                    else if (camera.targetTexture) free = true; // one of your cameras, out on the wall, on a TV: it sees what's in front of it
+                    else return false;
                 }
                 _eyes.Add(at);
+                _free.Add(free ? camera : null);
+                if (free) _facing.Add(camera.transform.forward);
+                _glass.Add(mirror ? (glass.ToRules(), outward.ToRules()) : null);
                 _known.Add(camera);
             }
             return true;
@@ -164,13 +228,24 @@ namespace WhileYouWereOut.Play
         bool FindViews()
         {
             _seen = 0;
+            for (int i = 0; i < _eyes.Count; i++)
+            {
+                if (!(_free[i] is { } camera)) continue;
+                var facing = camera.transform;
+                float tall = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 1.1f; // and a bit, for whatever's wrong
+                Add(Outlook.From(_eyes[i].ToRules(), facing.forward.ToRules(), facing.right.ToRules(), facing.up.ToRules(), tall * camera.aspect, tall));
+            }
             bool shines = Moon && Moon.isActiveAndEnabled && Moon.shadows != LightShadows.None && Moon.intensity > 0.02f;
             foreach (var way in _outlook.Ways)
             {
                 if (!_rooms.Contains(way.Inside) || !_outlook.IsClear(way)) continue;
-                foreach (var eye in _eyes)
+                for (int i = 0; i < _eyes.Count; i++)
                 {
-                    var view = Outlook.Through(way, eye.ToRules(), out bool certain);
+                    if (_free[i]) continue;
+                    // A mirror only shows what's in front of it. Its camera is behind the wall, right up against whatever else is back there.
+                    if (_glass[i] is { } glass && System.Numerics.Vector3.Dot(way.Center - glass.At, glass.Outward)
+                        + System.Math.Abs(System.Numerics.Vector3.Dot(way.Side, glass.Outward)) + System.Math.Abs(System.Numerics.Vector3.Dot(way.Up, glass.Outward)) < 0) continue;
+                    var view = Outlook.Through(way, _eyes[i].ToRules(), out bool certain);
                     if (!certain) return false;
                     if (view is { } seen) Add(seen);
                 }
@@ -191,6 +266,7 @@ namespace WhileYouWereOut.Play
             foreach (var part in _off) if (part) part.forceRenderingOff = false;
             _off.Clear();
             _pieces.Clear();
+            _squares.Clear();
             _places.Clear();
             (_children, _at) = (transform.childCount, transform.localToWorldMatrix);
             foreach (Transform child in transform)
@@ -201,7 +277,7 @@ namespace WhileYouWereOut.Play
                 {
                     var place = new Piece { Of = child, IsPlace = true };
                     Measure(place);
-                    _pieces.Add(place);
+                    Put(place);
                     _places.Add(place);
                 }
                 else if (!child.TryGetComponent<MonoBehaviour>(out _))
@@ -211,7 +287,7 @@ namespace WhileYouWereOut.Play
                         var piece = new Piece { Of = child };
                         piece.Parts.Add(part);
                         Fit(piece, part.bounds);
-                        _pieces.Add(piece);
+                        Put(piece);
                     }
             }
         }
@@ -241,6 +317,7 @@ namespace WhileYouWereOut.Play
             if (Moon && Moon.transform.forward is { y: < -0.1f } down && box.max.y > 0.2f)
                 box.Encapsulate(new Bounds(box.center + down * Mathf.Min(box.max.y / -down.y, LongestShadow), box.size));
             (piece.Center, piece.Half) = (box.center.ToRules(), box.extents.ToRules());
+            piece.In?.Fit(piece); // a square only ever grows, which is the safe way to be wrong
         }
 
         void Hide(Renderer part, bool hide)
@@ -256,9 +333,11 @@ namespace WhileYouWereOut.Play
         {
             if (!_drawn) return;
             _drawn = false;
+            Changes++;
             foreach (var part in _off) if (part) part.forceRenderingOff = false;
             _off.Clear();
             foreach (var piece in _pieces) piece.Hidden = false;
+            foreach (var square in _squares.Values) square.Hidden = false;
         }
 
         /// <summary>A camera nobody knew about, like one taking a picture for the news, gets to see everything.</summary>

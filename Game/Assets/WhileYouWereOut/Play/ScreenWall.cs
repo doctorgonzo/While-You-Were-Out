@@ -56,6 +56,7 @@ namespace WhileYouWereOut.Play
                 (eye.nearClipPlane, eye.farClipPlane, eye.enabled, eye.aspect) = (0.2f, 40, false, TapeDeck.Aspect);
                 eye.clearFlags = CameraClearFlags.SolidColor;
                 eye.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+                Lamps.Limit(eye, 1);
                 return eye;
             }).ToArray();
             return wall;

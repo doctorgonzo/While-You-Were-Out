@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
 
         ReflectionProbe _probe;
         int _taking = -1;
-        float _next;
+        float _next, _soonest;
         Vector3 _took;
 
         /// <summary>Darker, and shinier, than a window. Null if the shader's missing.</summary>
@@ -112,10 +112,11 @@ namespace WhileYouWereOut.Play
                 Shader.SetGlobalTexture(Around, _probe.texture);
                 Shader.SetGlobalFloat(IsUp, 1);
             }
-            if (!eyes || Time.unscaledTime < _next && (Settings.Quality < Settings.Detail.High || (eyes.transform.position - _took).sqrMagnitude < Moved * Moved)) return;
+            if (!eyes || Time.unscaledTime < _soonest || Time.unscaledTime < _next && (Settings.Quality < Settings.Detail.High || (eyes.transform.position - _took).sqrMagnitude < Moved * Moved)) return;
             var quality = Settings.Quality;
             bool everything = quality >= Settings.Detail.High;
-            _next = Time.unscaledTime + (everything ? 0.4f : quality == Settings.Detail.Medium ? 0.5f : 2);
+            _next = Time.unscaledTime + (everything ? 1 : quality == Settings.Detail.Medium ? 1.5f : 3);
+            _soonest = Time.unscaledTime + 0.8f; // walking would have it taking them one after another, and each is the street drawn six times
             transform.position = _took = eyes.transform.position;
             _probe.resolution = quality == Settings.Detail.Ultra ? 256 : quality == Settings.Detail.Low ? 64 : 128;
             // Your hands would be all over it.

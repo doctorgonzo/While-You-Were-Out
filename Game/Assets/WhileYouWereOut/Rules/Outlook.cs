@@ -167,6 +167,13 @@ namespace WhileYouWereOut.Rules
             return new View(Past(a, b), Past(b, c), Past(c, d), Past(d, a), new Plane(way.Outward, -Vector3.Dot(way.Outward, center) + Porch));
         }
 
+        /// <summary>
+        /// Everything in front of a camera that's out in the open, like one over the front door. Across and tall are how far its picture
+        /// reaches to each side, and up and down, a metre in front of it.
+        /// </summary>
+        public static View From(Vector3 eye, Vector3 forward, Vector3 right, Vector3 up, float across, float tall) =>
+            Through(new Way(default, default, eye + forward, right * across, up * tall, forward), eye, out _) ?? default;
+
         /// <summary>What the light coming in through this passes on its way, or null if it doesn't shine in here.</summary>
         public static View? Along(Way way, Vector3 light) =>
             Vector3.Dot(light, way.Outward) < -0.02f ? Through(way, way.Center + Vector3.Normalize(light) * 80, out _) : null;

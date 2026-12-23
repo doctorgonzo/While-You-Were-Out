@@ -8,8 +8,8 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// A mirror that really reflects. A second camera stands where the watcher's reflection would be and looks through the glass,
-    /// framed to exactly its edges, so the picture lands on the glass as it is. It only draws for the closest camera that can see it,
-    /// so a house full of mirrors costs one picture each, and none at all when nobody's near.
+    /// framed to exactly its edges, so the picture lands on the glass as it is. It only draws for the closest camera that has it in
+    /// view, and mirrors take turns, so a wall of them costs about what a few do, and none cost anything when nobody's looking.
     /// </summary>
     public sealed class MirrorGlass : MonoBehaviour
     {
@@ -17,13 +17,18 @@ namespace WhileYouWereOut.Play
         const float Reach = 12;
         const float Proud = 0.005f; // how far the glass sits off its frame
         const float Clear = 0.01f; // how far in front of the glass the reflection starts
+        const int MostTurns = 3; // each one's picture is never more than this many frames old
         static readonly List<MirrorGlass> All = new List<MirrorGlass>();
+        static readonly Plane[] Edges = new Plane[6];
+        static int _frame, _asking, _asked; // how many want a picture this frame, and how many did last frame
 
         Vector2 _size;
         Vector3 _from;
         Camera _eye;
         RenderTexture _picture;
         Mesh _glass;
+        MeshRenderer _look;
+        bool _taken;
         readonly Vector2[] _uv = new Vector2[4];
         readonly Vector3[] _corners = new Vector3[4];
 
@@ -40,6 +45,19 @@ namespace WhileYouWereOut.Play
         {
             foreach (var mirror in All)
                 if (mirror._eye == camera) return true;
+            return false;
+        }
+
+        /// <summary>For a mirror's own camera, where its glass is and which way that faces.</summary>
+        public static bool IsBehind(Camera camera, out Vector3 glass, out Vector3 outward)
+        {
+            (glass, outward) = (default, default);
+            foreach (var mirror in All)
+                if (mirror._eye == camera)
+                {
+                    (glass, outward) = (mirror.transform.position, mirror.transform.forward);
+                    return true;
+                }
             return false;
         }
 
@@ -66,7 +84,7 @@ namespace WhileYouWereOut.Play
             gameObject.AddComponent<MeshFilter>().sharedMesh = _glass;
             int tall = Settings.Quality >= Settings.Detail.High ? SharpPixels : Pixels;
             _picture = new RenderTexture((int)(tall * _size.x / _size.y), tall, 24) { name = "Mirror" };
-            var look = gameObject.AddComponent<MeshRenderer>();
+            var look = _look = gameObject.AddComponent<MeshRenderer>();
             look.sharedMaterial = new Material(Resources.Load<Material>("Prototype/Picture")) { mainTexture = _picture };
             look.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -88,6 +106,12 @@ namespace WhileYouWereOut.Play
             _eye.enabled = false;
             var watcher = Watcher();
             if (!watcher) return;
+            // With more than one in view they take turns. The picture stays where it was taken from, so an old one only looks a frame or two late.
+            if (_frame != Time.frameCount) (_frame, _asked, _asking) = (Time.frameCount, _asking, 0);
+            int turns = Mathf.Min(_asked, MostTurns), mine = _asking++;
+            if (_taken && turns > 1 && (Time.frameCount + mine) % turns != 0) return;
+            _taken = true;
+            Lamps.Limit(_eye, Settings.Quality == Settings.Detail.Ultra ? 3 : Settings.Quality == Settings.Detail.High ? 2 : 1);
             var normal = transform.forward;
             var middle = transform.position;
             var from = _from = watcher.transform.position;
@@ -120,7 +144,7 @@ namespace WhileYouWereOut.Play
             if (self) self.ShowIn(_eye, middle, normal);
         }
 
-        /// <summary>The closest camera that's on, in front of the glass, and looking its way. The one on screen comes before any that's only for a TV.</summary>
+        /// <summary>The closest camera that's on, in front of the glass, and has it in view. The one on screen comes before any that's only for a TV.</summary>
         Camera Watcher()
         {
             Camera best = null;
@@ -134,7 +158,9 @@ namespace WhileYouWereOut.Play
                 float far = off.magnitude;
                 bool screen = !camera.targetTexture;
                 if (far >= Reach || onScreen && !screen || onScreen == screen && far >= closest) continue;
-                if (Vector3.Dot(off, normal) < 0.05f || Vector3.Dot(camera.transform.forward, -off) <= 0) continue;
+                if (Vector3.Dot(off, normal) < 0.05f) continue;
+                GeometryUtility.CalculateFrustumPlanes(camera, Edges);
+                if (!GeometryUtility.TestPlanesAABB(Edges, _look.bounds)) continue;
                 (best, closest, onScreen) = (camera, far, screen);
             }
             return best;
@@ -162,7 +188,7 @@ namespace WhileYouWereOut.Play
         readonly Dictionary<Camera, Vector3> _mirrors = new Dictionary<Camera, Vector3>(); // and where the glass is
         readonly List<Renderer> _parts = new List<Renderer>(), _hands = new List<Renderer>();
 
-        Vector3 _glass, _outward; // the last mirror, and which way it faces
+        Vector3 _stood; // where your body is before a mirror moves it back
 
         /// <summary>What you've got on.</summary>
         public string Skin { get; set; }
@@ -178,8 +204,9 @@ namespace WhileYouWereOut.Play
         public void ShowIn(Camera mirror, Vector3 glass, Vector3 outward)
         {
             _mirrors[mirror] = glass;
-            (_glass, _outward) = (glass, outward);
             _seen = Time.frameCount;
+            if (_body && _body.gameObject.activeSelf)
+                _body.transform.position = _stood + outward * Mathf.Max(0, ArmsLength - Vector3.Dot(_player.transform.position - glass, outward));
         }
 
         void Update()
@@ -208,7 +235,7 @@ namespace WhileYouWereOut.Play
             now.State &= ~(int)RobberFlags.Light; // it's lit already, by the one you're wearing
             _body.StrungUp = _job.IsHanging(now, _job.States);
             _body.Show(now, Time.deltaTime);
-            _body.transform.position += _outward * Mathf.Max(0, ArmsLength - Vector3.Dot(_player.transform.position - _glass, _outward));
+            _stood = _body.transform.position;
             _body.GetComponentsInChildren(true, _parts); // they might have picked something up
             foreach (var part in _parts)
             {

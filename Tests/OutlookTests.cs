@@ -124,6 +124,20 @@ public sealed class OutlookTests
 
     /// <summary>Everything a straight look gets to has to be drawn, wherever it's from. Checked against what the break-in itself says is in the way.</summary>
     [Test]
+    public void ACameraOutsideSeesOnlyWhatsInFrontOfIt()
+    {
+        var eye = new Vector3(6, 2.5f, 3.4f);
+        var view = Outlook.From(eye, -Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, 1, 0.75f);
+        Assert.That(view.Sees(new Vector3(6, 1, -10), Small), Is.True, "across the street");
+        Assert.That(view.Sees(new Vector3(-5, 1, -10), Small), Is.True, "at the edge of the picture");
+        Assert.That(view.Sees(new Vector3(6, 2.5f, 3), Small), Is.True, "right in front of it");
+        Assert.That(view.Sees(new Vector3(6, 0.5f, 3.2f), Small), Is.False, "on the ground right under it");
+        Assert.That(view.Sees(new Vector3(6, 1, 20), Small), Is.False, "behind it");
+        Assert.That(view.Sees(new Vector3(-30, 1, -10), Small), Is.False, "off to one side");
+        Assert.That(view.Sees(new Vector3(6, 30, -10), Small), Is.False, "up in the sky");
+    }
+
+    [Test]
     public void NothingInPlainSightIsEverLeftOut()
     {
         var random = new Random(1992);

@@ -28,6 +28,7 @@ namespace WhileYouWereOut.Play
             (live._camera.targetTexture, live._camera.nearClipPlane, live._camera.farClipPlane, live._camera.enabled) = (live._picture, 0.2f, 40, false);
             live._camera.clearFlags = CameraClearFlags.SolidColor;
             live._camera.backgroundColor = new Color(0.02f, 0.03f, 0.05f);
+            Lamps.Limit(live._camera, 1);
             foreach (var screen in live._screens) screen.Feed = live._picture;
             return live;
         }
