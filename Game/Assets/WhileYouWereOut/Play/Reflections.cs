@@ -20,9 +20,12 @@ namespace WhileYouWereOut.Play
         static Material _windshield, _window, _painted;
         static readonly Dictionary<Mesh, Mesh> Split = new Dictionary<Mesh, Mesh>();
 
+        const float Moved = 0.5f; // far enough for it to look different
+
         ReflectionProbe _probe;
         int _taking = -1;
         float _next;
+        Vector3 _took;
 
         /// <summary>Darker, and shinier, than a window. Null if the shader's missing.</summary>
         public static Material Windshield(Material glass) => _windshield ? _windshield : _windshield = Make("windshield", glass, new Color(0.45f, 0.52f, 0.6f, 0.5f), 0.32f);
@@ -109,11 +112,11 @@ namespace WhileYouWereOut.Play
                 Shader.SetGlobalTexture(Around, _probe.texture);
                 Shader.SetGlobalFloat(IsUp, 1);
             }
-            if (Time.unscaledTime < _next || !eyes) return;
+            if (!eyes || Time.unscaledTime < _next && (Settings.Quality < Settings.Detail.High || (eyes.transform.position - _took).sqrMagnitude < Moved * Moved)) return;
             var quality = Settings.Quality;
             bool everything = quality >= Settings.Detail.High;
-            _next = Time.unscaledTime + (everything ? 0 : quality == Settings.Detail.Medium ? 0.5f : 2);
-            transform.position = eyes.transform.position;
+            _next = Time.unscaledTime + (everything ? 0.4f : quality == Settings.Detail.Medium ? 0.5f : 2);
+            transform.position = _took = eyes.transform.position;
             _probe.resolution = quality == Settings.Detail.Ultra ? 256 : quality == Settings.Detail.Low ? 64 : 128;
             // Your hands would be all over it.
             if (everything && eyes.transform.parent && (eyes.GetComponentInParent<StreetPlayer>() || eyes.GetComponentInParent<RobberPlayer>()))

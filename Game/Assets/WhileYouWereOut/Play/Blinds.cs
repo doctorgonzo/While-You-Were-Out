@@ -1,0 +1,270 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// Leaves out the part of the street that can't be seen from the room you're in. Walls don't stop the whole street from being drawn by
+    /// themselves, and that's most of the work of drawing a house from inside. Mirrors, and anything else with a camera, count as eyes too.
+    /// </summary>
+    [DefaultExecutionOrder(200)] // once everybody's moved, and the mirrors know what they're looking at
+    public sealed class Blinds : MonoBehaviour
+    {
+        /// <summary>Something that's either drawn or not: a piece of the street, or a house with everything in it.</summary>
+        sealed class Piece
+        {
+            public Transform Of;
+            public bool IsPlace; // a house, where things come and go
+            public readonly List<Renderer> Parts = new List<Renderer>();
+            public System.Numerics.Vector3 Center, Half; // with its shadow
+            public bool Hidden;
+        }
+
+        const float LongestShadow = 20;
+
+        static Blinds _only;
+
+        readonly List<Piece> _pieces = new List<Piece>(), _places = new List<Piece>();
+        readonly HashSet<Renderer> _off = new HashSet<Renderer>();
+        Outlook.View[] _views = new Outlook.View[32];
+        int _seen; // how many of those there are
+        readonly List<Vector3> _eyes = new List<Vector3>(), _were = new List<Vector3>();
+        readonly List<Camera> _known = new List<Camera>();
+        Camera[] _cameras = new Camera[16];
+        Neighborhood _street;
+        BreakIn _job;
+        Outlook _outlook;
+        readonly HashSet<Tile> _rooms = new HashSet<Tile>(); // that anybody's eyes might see into
+        Matrix4x4 _at;
+        int _children = -1, _next;
+        float _again, _nextPlace;
+        bool _drawn;
+
+        /// <summary>What shines in from outside.</summary>
+        public Light Moon { get; set; }
+
+        /// <summary>How many things aren't being drawn.</summary>
+        public int Hiding => _off.Count;
+
+        public static Blinds Hang(Neighborhood street)
+        {
+            var blinds = street.gameObject.AddComponent<Blinds>();
+            blinds._street = street;
+            return _only = blinds;
+        }
+
+        void OnEnable() => RenderPipelineManager.beginCameraRendering += Begin;
+
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= Begin;
+            Open();
+        }
+
+        /// <summary>True if this is outside, and can't be seen from where you are. Nothing that reaches into the house is.</summary>
+        public static bool Hides(Bounds box, float slack = 0)
+        {
+            if (!_only || !_only._drawn) return false;
+            System.Numerics.Vector3 center = box.center.ToRules(), half = box.extents.ToRules() + new System.Numerics.Vector3(slack);
+            return !_only.IsInside(center, half) && !_only.Sees(center, half);
+        }
+
+        bool IsInside(System.Numerics.Vector3 center, System.Numerics.Vector3 half)
+        {
+            System.Numerics.Vector3 low = center - half, high = center + half, from = _outlook.Low, to = _outlook.High;
+            return low.X < to.X && high.X > from.X && low.Y < to.Y && high.Y > from.Y && low.Z < to.Z && high.Z > from.Z;
+        }
+
+        bool Sees(in System.Numerics.Vector3 center, in System.Numerics.Vector3 half)
+        {
+            for (int i = 0; i < _seen; i++)
+                if (_views[i].Sees(center, half)) return true;
+            return false;
+        }
+
+        void LateUpdate()
+        {
+            if (!FindEyes() || !FindViews())
+            {
+                Open();
+                return;
+            }
+            bool changed = !_drawn;
+            if (_children != transform.childCount || _at != transform.localToWorldMatrix || _pieces.Exists(p => !p.Of))
+            {
+                Gather();
+                changed = true;
+            }
+            else if (_places.Count > 0 && Time.unscaledTime > _nextPlace)
+            {
+                _nextPlace = Time.unscaledTime + 0.1f;
+                Measure(_places[_next = (_next + 1) % _places.Count]); // people come and go, and houses get built
+            }
+            _drawn = true;
+            if (!changed && Time.unscaledTime < _again && SameEyes()) return;
+            _again = Time.unscaledTime + 0.25f; // doors open, and the moon moves
+            _were.Clear();
+            _were.AddRange(_eyes);
+            foreach (var piece in _pieces)
+            {
+                bool hide = !Sees(piece.Center, piece.Half);
+                if (hide == piece.Hidden) continue;
+                piece.Hidden = hide;
+                foreach (var part in piece.Parts) Hide(part, hide);
+            }
+        }
+
+        bool SameEyes()
+        {
+            if (_eyes.Count != _were.Count) return false;
+            for (int i = 0; i < _eyes.Count; i++)
+                if ((_eyes[i] - _were[i]).sqrMagnitude > 1e-6f) return false;
+            return true;
+        }
+
+        /// <summary>Everywhere anybody's looking from. False if one of them could be looking at anything.</summary>
+        bool FindEyes()
+        {
+            _eyes.Clear();
+            _known.Clear();
+            if (Camera.allCamerasCount > _cameras.Length) _cameras = new Camera[Camera.allCamerasCount * 2];
+            int count = Camera.GetAllCameras(_cameras);
+            RobberPlayer you = null;
+            for (int i = 0; i < count; i++)
+            {
+                var camera = _cameras[i];
+                if (camera.targetTexture || camera.cullingMask == 0) continue;
+                you = camera.GetComponentInParent<RobberPlayer>();
+                if (!you) return false; // the builder, the street, or a peephole
+            }
+            if (!you || you.Job == null) return false;
+            if (_job != you.Job)
+                (_job, _outlook) = (you.Job, new Outlook(you.Job));
+            _outlook.Tick(Time.time);
+            _rooms.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                var camera = _cameras[i];
+                if (camera.cullingMask == 0) continue;
+                var at = camera.transform.position;
+                if (!MirrorGlass.IsBehind(camera)) // whoever's looking in a mirror is in the room with it
+                {
+                    if (!_outlook.IsShutIn(at.ToRules())) return false;
+                    _outlook.AddRooms(at.ToRules(), _rooms);
+                }
+                _eyes.Add(at);
+                _known.Add(camera);
+            }
+            return true;
+        }
+
+        /// <summary>Works out what shows from all of them. False if that can't be told.</summary>
+        bool FindViews()
+        {
+            _seen = 0;
+            bool shines = Moon && Moon.isActiveAndEnabled && Moon.shadows != LightShadows.None && Moon.intensity > 0.02f;
+            foreach (var way in _outlook.Ways)
+            {
+                if (!_rooms.Contains(way.Inside) || !_outlook.IsClear(way)) continue;
+                foreach (var eye in _eyes)
+                {
+                    var view = Outlook.Through(way, eye.ToRules(), out bool certain);
+                    if (!certain) return false;
+                    if (view is { } seen) Add(seen);
+                }
+                if (shines && Outlook.Along(way, Moon.transform.forward.ToRules()) is { } beam) Add(beam);
+            }
+            return true;
+        }
+
+        void Add(in Outlook.View view)
+        {
+            if (_seen == _views.Length) System.Array.Resize(ref _views, _seen * 2);
+            _views[_seen++] = view;
+        }
+
+        /// <summary>Finds everything out there that stays put. What moves is always drawn: there isn't much of it.</summary>
+        void Gather()
+        {
+            foreach (var part in _off) if (part) part.forceRenderingOff = false;
+            _off.Clear();
+            _pieces.Clear();
+            _places.Clear();
+            (_children, _at) = (transform.childCount, transform.localToWorldMatrix);
+            foreach (Transform child in transform)
+            {
+                bool house = child.TryGetComponent<HouseView>(out var view);
+                if (house && view == _street.CenteredView) continue;
+                if (house || child.TryGetComponent<StorageYard>(out _))
+                {
+                    var place = new Piece { Of = child, IsPlace = true };
+                    Measure(place);
+                    _pieces.Add(place);
+                    _places.Add(place);
+                }
+                else if (!child.TryGetComponent<MonoBehaviour>(out _))
+                    foreach (var part in child.GetComponentsInChildren<Renderer>())
+                    {
+                        if (!part.enabled) continue;
+                        var piece = new Piece { Of = child };
+                        piece.Parts.Add(part);
+                        Fit(piece, part.bounds);
+                        _pieces.Add(piece);
+                    }
+            }
+        }
+
+        /// <summary>Looks over a house again for what's in it now.</summary>
+        void Measure(Piece place)
+        {
+            if (!place.Of) return;
+            place.Of.GetComponentsInChildren(true, place.Parts);
+            Bounds? all = null;
+            foreach (var part in place.Parts)
+            {
+                if (part.forceRenderingOff != place.Hidden) Hide(part, place.Hidden);
+                if (!part.enabled || !part.gameObject.activeInHierarchy) continue;
+                var box = part.bounds;
+                if (all is { } sum) box.Encapsulate(sum);
+                all = box;
+            }
+            var size = all ?? new Bounds(place.Of.position, Vector3.one);
+            size.Expand(1);
+            Fit(place, size);
+        }
+
+        /// <summary>A shadow can be in sight when what casts it isn't, so that counts as part of it.</summary>
+        void Fit(Piece piece, Bounds box)
+        {
+            if (Moon && Moon.transform.forward is { y: < -0.1f } down && box.max.y > 0.2f)
+                box.Encapsulate(new Bounds(box.center + down * Mathf.Min(box.max.y / -down.y, LongestShadow), box.size));
+            (piece.Center, piece.Half) = (box.center.ToRules(), box.extents.ToRules());
+        }
+
+        void Hide(Renderer part, bool hide)
+        {
+            if (!part) return;
+            part.forceRenderingOff = hide;
+            if (hide) _off.Add(part);
+            else _off.Remove(part);
+        }
+
+        /// <summary>Everything's drawn again.</summary>
+        void Open()
+        {
+            if (!_drawn) return;
+            _drawn = false;
+            foreach (var part in _off) if (part) part.forceRenderingOff = false;
+            _off.Clear();
+            foreach (var piece in _pieces) piece.Hidden = false;
+        }
+
+        /// <summary>A camera nobody knew about, like one taking a picture for the news, gets to see everything.</summary>
+        void Begin(ScriptableRenderContext context, Camera camera)
+        {
+            if (_drawn && camera.cameraType == CameraType.Game && !_known.Contains(camera)) Open();
+        }
+    }
+}

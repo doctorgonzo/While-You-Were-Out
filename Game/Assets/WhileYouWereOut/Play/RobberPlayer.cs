@@ -95,6 +95,7 @@ namespace WhileYouWereOut.Play
         float _roll, _nextCough;
 
         public Camera Eyes { get; private set; }
+        public BreakIn Job => _breakIn;
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public RobberMotor Motor => _motor;

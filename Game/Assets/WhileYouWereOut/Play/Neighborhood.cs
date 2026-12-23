@@ -19,9 +19,10 @@ namespace WhileYouWereOut.Play
         public const float RoadHalf = Road.Half, Plot = Road.Plot;
         const float SeeInside = 24, SeeThings = 42;
 
-        // Only houses this close are put up. Nobody sees more than 70 m, and by the time they've driven closer the next ones are up.
+        // Only houses this close are put up. It's all fog before that (see Sky), and by the time they've driven closer the next ones are up.
         // A house is taken down again once it's well past that, so driving back and forth at the edge doesn't keep doing it.
-        const float PutUpWithin = 110, TakeDownPast = 150;
+        static float PutUpWithin => 110 * Settings.Distance;
+        static float TakeDownPast => PutUpWithin + 40;
 
         public sealed class Lot
         {
@@ -219,6 +220,7 @@ namespace WhileYouWereOut.Play
             }
             street._gently = false;
             street.GrowWild();
+            street.Blinds = Blinds.Hang(street);
             return street;
         }
 
@@ -565,6 +567,11 @@ namespace WhileYouWereOut.Play
             if (_goingView) Destroy(_goingView.gameObject);
             (_going, _goingView, _goingSteps, _goingFor) = (null, null, null, null);
         }
+
+        public Blinds Blinds { get; private set; }
+
+        /// <summary>The house that's at the middle of the world, or null.</summary>
+        public HouseView CenteredView => _centered?.View;
 
         /// <summary>Moves the street so this lot is where the rules expect a house to be. Null puts it back.</summary>
         public void Center(Lot lot)

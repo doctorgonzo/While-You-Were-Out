@@ -137,6 +137,9 @@ namespace WhileYouWereOut.Play
         /// <summary>How far off a house still has its things and its lamps in it, as a share of the usual.</summary>
         public static float Reach => Quality == Detail.Ultra ? 1.4f : Quality == Detail.High ? 1 : Quality == Detail.Medium ? 0.75f : 0.55f;
 
+        /// <summary>How far you can see down the street, as a share of the least.</summary>
+        public static float Distance => Quality == Detail.Ultra ? 1.35f : Quality == Detail.High ? 1.25f : Quality == Detail.Medium ? 1.1f : 1;
+
         /// <summary>Does whatever can be done right away. The rest is asked for by whoever needs it.</summary>
         static void Apply()
         {

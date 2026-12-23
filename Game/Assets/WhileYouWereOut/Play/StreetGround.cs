@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -222,6 +223,49 @@ namespace WhileYouWereOut.Play
             }
 
             PlantTrees();
+            Join();
+        }
+
+        // What there's a lot of, and never changes. The flat ones have no shadow to speak of.
+        static readonly HashSet<string> Flat = new HashSet<string> { "Street", "Sidewalk", "Line", "Lawn", "Path", "crosswalk_stripe", "manhole" },
+            Standing = new HashSet<string> { "curb", "curb_corner_tight", "curb_corner_wide", "curb_driveway", "Tree", "power_pole", "guard_rail" };
+
+        /// <summary>Makes one piece of everything in each square of the map that's the same material. Drawn one at a time, the curbs and trees alone are hundreds.</summary>
+        void Join()
+        {
+            const float square = 24;
+            var kinds = new Dictionary<(int, int, Material, ShadowCastingMode), List<CombineInstance>>();
+            foreach (Transform child in transform)
+            {
+                bool flat = Flat.Contains(child.name);
+                if (!flat && !Standing.Contains(child.name)) continue;
+                foreach (var part in child.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!part.enabled || !part.TryGetComponent(out MeshFilter filter) || filter.sharedMesh is not { isReadable: true } mesh) continue;
+                    var place = transform.worldToLocalMatrix * part.transform.localToWorldMatrix;
+                    var at = transform.InverseTransformPoint(part.bounds.center);
+                    var materials = part.sharedMaterials;
+                    for (int i = 0; i < mesh.subMeshCount && i < materials.Length; i++)
+                    {
+                        var kind = (Mathf.FloorToInt(at.x / square), Mathf.FloorToInt(at.z / square), materials[i], flat ? ShadowCastingMode.Off : part.shadowCastingMode);
+                        if (!kinds.TryGetValue(kind, out var pieces)) kinds[kind] = pieces = new List<CombineInstance>();
+                        pieces.Add(new CombineInstance { mesh = mesh, subMeshIndex = i, transform = place });
+                    }
+                    part.enabled = false; // still there to be walked on
+                }
+            }
+            foreach (var ((_, _, material, casting), pieces) in kinds)
+            {
+                var whole = new GameObject("Joined");
+                whole.transform.SetParent(transform, false);
+                var mesh = new Mesh { name = "Joined", indexFormat = IndexFormat.UInt32 };
+                mesh.CombineMeshes(pieces.ToArray(), true, true);
+                mesh.UploadMeshData(true);
+                _meshes.Add(mesh);
+                whole.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var shown = whole.AddComponent<MeshRenderer>();
+                (shown.sharedMaterial, shown.shadowCastingMode) = (material, casting);
+            }
         }
 
         /// <summary>The edges of where anybody can go, and which way is out from each.</summary>

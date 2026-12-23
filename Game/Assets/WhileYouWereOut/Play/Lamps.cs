@@ -43,16 +43,36 @@ namespace WhileYouWereOut.Play
             All.Add(new Lamp { Light = light, More = more, Range = light.range, Indoors = indoors });
         }
 
+        /// <summary>How much lamplight gets to a place and misses whatever's facing this way there, from every lamp that's on with nothing solid in between.</summary>
+        public static Color Behind(Vector3 place, Vector3 facing)
+        {
+            var sum = Color.black;
+            foreach (var lamp in All)
+            {
+                if (!lamp.Light || !lamp.Light.isActiveAndEnabled) continue;
+                var from = lamp.Light.transform.position;
+                float far = (from - place).sqrMagnitude, reach = lamp.Range * lamp.Range;
+                if (far >= reach || Physics.Linecast(place, from, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) continue;
+                float fades = 1 - far * far / (reach * reach);
+                float missed = 1 - Mathf.Max(0, Vector3.Dot((from - place).normalized, facing));
+                sum += lamp.Light.color * (lamp.Light.intensity * fades * fades * missed / Mathf.Max(far, 0.5f));
+            }
+            return sum;
+        }
+
+        /// <summary>One that lights nothing you can see from the room you're in. It doesn't need shadows, and one that does can have its turn.</summary>
+        static bool IsOutOfSight(Lamp lamp) => Blinds.Hides(new Bounds(lamp.Light.transform.position, Vector3.one * (2 * lamp.Range)));
+
         static void Share(ScriptableRenderContext context, Camera eyes)
         {
             if (eyes.cameraType != CameraType.Game || All.Count == 0) return;
-            var at = eyes.transform.position;
+            var at = MirrorGlass.WatchedFrom(eyes); // or lamps next door would get a mirror's shadows, and yours would go dim
             int most = Settings.ShadowLamps;
             Near.Clear();
             for (int i = All.Count - 1; i >= 0; i--)
             {
                 if (!All[i].Light) All.RemoveAt(i); // its house is gone
-                else if (All[i].Light.isActiveAndEnabled) Near.Add(Vector3.Distance(at, All[i].Light.transform.position));
+                else if (All[i].Light.isActiveAndEnabled && !IsOutOfSight(All[i])) Near.Add(Vector3.Distance(at, All[i].Light.transform.position));
             }
             Near.Sort();
             // The first one that misses out says where shadows stop.
@@ -61,7 +81,7 @@ namespace WhileYouWereOut.Play
             foreach (var lamp in All)
             {
                 if (!lamp.Light.isActiveAndEnabled) continue;
-                float strength = Mathf.Clamp01((stop - Vector3.Distance(at, lamp.Light.transform.position)) / FadeOver);
+                float strength = IsOutOfSight(lamp) ? 0 : Mathf.Clamp01((stop - Vector3.Distance(at, lamp.Light.transform.position)) / FadeOver);
                 var shadows = strength > 0.01f ? LightShadows.Soft : LightShadows.None;
                 if (lamp.Light.shadows != shadows) lamp.Light.shadows = shadows;
                 if (shadows != LightShadows.None) lamp.Light.shadowStrength = strength;

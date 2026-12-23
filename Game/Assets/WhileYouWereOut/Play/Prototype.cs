@@ -1522,6 +1522,7 @@ namespace WhileYouWereOut.Play
             Sky.Set(hour, _moon, eyes, Street.Turn, rain);
             if (!_rain) _rain = Rain.Make(transform);
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
+            Street.Blinds.Moon = _moon;
             Street.Traffic.Run(Walker, Time.deltaTime);
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Life.Run(TownTime, _robbing != null && !_shopping ? BreakIn : null, dark, Time.deltaTime);
@@ -2589,6 +2590,8 @@ namespace WhileYouWereOut.Play
             if (Player.Warning != null) Gui.Text(new Rect(0, 372, w, 30), Player.Warning, 20, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (Player.OtherPrompt != null) KeyCaps.Line(new Rect(0, 428, w, 30), KeyCaps.Of(Act.Other) + Player.OtherPrompt, 20, said, TextAnchor.MiddleCenter, true);
             if (Player.LiftPrompt != null) KeyCaps.Line(new Rect(0, Player.OtherPrompt != null ? 456 : Player.Prompt != null ? 428 : 400, w, 30), KeyCaps.Of(Act.Lift) + Player.LiftPrompt, 20, said, TextAnchor.MiddleCenter, true);
+            int lines = Player.OtherPrompt != null ? 2 : 1;
+            DrawHold(w, 406 + 28 * (Player.LiftPrompt != null ? lines + 1 : lines), Time.unscaledDeltaTime);
             if (Player.WatchingPhotos && _atHome && _atHome.Photos && _atHome.Photos.Caption != null)
             {
                 // On the photos channel: where and when, small, and how to flip.

@@ -119,6 +119,7 @@ namespace WhileYouWereOut.Play
                 piece.Of = house;
             }
             if (piece.Patches.Count == 0) return;
+            if (Blinds.Hides(piece.World, 1.5f)) return; // it's worked out after this, so it's from where you were just before
             float away = Mathf.Sqrt(piece.Around.SqrDistance(new Vector3(here.x, 0, here.z)));
             bool near = away < Close;
             if (piece.AnyFlat && piece.Patches.Exists(p => p.Flat && Time.time > p.FlatUntil)) piece.Stale = true;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -12,18 +13,35 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class MirrorGlass : MonoBehaviour
     {
-        const int Pixels = 384;
+        const int Pixels = 384, SharpPixels = 768; // how tall the picture is, and on high detail
         const float Reach = 12;
-        const float Proud = 0.002f; // how far the glass sits off its frame
+        const float Proud = 0.005f; // how far the glass sits off its frame
         const float Clear = 0.01f; // how far in front of the glass the reflection starts
         static readonly List<MirrorGlass> All = new List<MirrorGlass>();
 
         Vector2 _size;
+        Vector3 _from;
         Camera _eye;
         RenderTexture _picture;
         Mesh _glass;
         readonly Vector2[] _uv = new Vector2[4];
         readonly Vector3[] _corners = new Vector3[4];
+
+        /// <summary>Where whoever's watching through this camera is. For a mirror that isn't where the camera is: that's behind the wall.</summary>
+        public static Vector3 WatchedFrom(Camera camera)
+        {
+            foreach (var mirror in All)
+                if (mirror._eye == camera) return mirror._from;
+            return camera.transform.position;
+        }
+
+        /// <summary>True for a mirror's own camera.</summary>
+        public static bool IsBehind(Camera camera)
+        {
+            foreach (var mirror in All)
+                if (mirror._eye == camera) return true;
+            return false;
+        }
 
         public static MirrorGlass Hang(Transform root, Vector3 box)
         {
@@ -46,7 +64,8 @@ namespace WhileYouWereOut.Play
             _glass = new Mesh { name = "Mirror", vertices = _corners, triangles = new[] { 0, 1, 2, 1, 3, 2 }, uv = new Vector2[4] };
             _glass.RecalculateBounds();
             gameObject.AddComponent<MeshFilter>().sharedMesh = _glass;
-            _picture = new RenderTexture((int)(Pixels * _size.x / _size.y), Pixels, 24) { name = "Mirror" };
+            int tall = Settings.Quality >= Settings.Detail.High ? SharpPixels : Pixels;
+            _picture = new RenderTexture((int)(tall * _size.x / _size.y), tall, 24) { name = "Mirror" };
             var look = gameObject.AddComponent<MeshRenderer>();
             look.sharedMaterial = new Material(Resources.Load<Material>("Prototype/Picture")) { mainTexture = _picture };
             look.shadowCastingMode = ShadowCastingMode.Off;
@@ -71,7 +90,7 @@ namespace WhileYouWereOut.Play
             if (!watcher) return;
             var normal = transform.forward;
             var middle = transform.position;
-            var from = watcher.transform.position;
+            var from = _from = watcher.transform.position;
             float out1 = Vector3.Dot(from - middle, normal);
             var behind = from - 2 * out1 * normal; // the watcher's reflection
 
@@ -92,26 +111,31 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < 4; i++) _uv[i] = new Vector2((at[i].x - left) / (rightEdge - left), (at[i].y - bottom) / (top - bottom));
             _glass.uv = _uv;
             float past = (near + Clear) / near; // the edges go out to match
+            // Said twice, because shading works out how far off things are from the camera's own numbers, whatever the matrix says.
+            (_eye.nearClipPlane, _eye.farClipPlane) = (near * past, Reach + near);
             _eye.projectionMatrix = Matrix4x4.Frustum(left * past, rightEdge * past, bottom * past, top * past, near * past, Reach + near);
             (_eye.cullingMask, _eye.clearFlags, _eye.backgroundColor) = (watcher.cullingMask, CameraClearFlags.SolidColor, new Color(0.05f, 0.05f, 0.06f));
             _eye.enabled = true; // for this one frame
             var self = watcher.GetComponentInParent<MirrorSelf>();
-            if (self) self.ShowIn(_eye);
+            if (self) self.ShowIn(_eye, middle, normal);
         }
 
-        /// <summary>The closest camera that's on, in front of the glass, and looking its way.</summary>
+        /// <summary>The closest camera that's on, in front of the glass, and looking its way. The one on screen comes before any that's only for a TV.</summary>
         Camera Watcher()
         {
             Camera best = null;
             float closest = Reach;
+            bool onScreen = false;
             var normal = transform.forward;
             foreach (var camera in Camera.allCameras)
             {
                 if (camera.cameraType != CameraType.Game || camera == _eye || camera.GetComponentInParent<MirrorGlass>()) continue;
                 var off = camera.transform.position - transform.position;
                 float far = off.magnitude;
-                if (far >= closest || Vector3.Dot(off, normal) < 0.05f || Vector3.Dot(camera.transform.forward, -off) <= 0) continue;
-                (best, closest) = (camera, far);
+                bool screen = !camera.targetTexture;
+                if (far >= Reach || onScreen && !screen || onScreen == screen && far >= closest) continue;
+                if (Vector3.Dot(off, normal) < 0.05f || Vector3.Dot(camera.transform.forward, -off) <= 0) continue;
+                (best, closest, onScreen) = (camera, far, screen);
             }
             return best;
         }
@@ -124,15 +148,21 @@ namespace WhileYouWereOut.Play
     [DefaultExecutionOrder(100)] // once you've moved
     public sealed class MirrorSelf : MonoBehaviour
     {
-        const int Lingers = 2; // frames after the last mirror
+        const int Lingers = 120; // frames after the last mirror, so looking back at it doesn't catch you missing
+        const float ArmsLength = 0.55f; // your reflection stays this far back, or your hands would go through the glass and be cut open by it
+        const uint Lit = 1 << 1; // the rendering layer for what the light off the wall falls on
+        const float Bounced = 0.35f, LitFrom = 1.5f; // how much of the lamplight comes back off the wall, and from how far in front of you
 
         RobberPlayer _player;
         BreakIn _job;
         RobberBody _body;
         string _wearing;
         int _seen = -Lingers - 1, _since;
-        readonly HashSet<Camera> _mirrors = new HashSet<Camera>();
+        Light _bounce;
+        readonly Dictionary<Camera, Vector3> _mirrors = new Dictionary<Camera, Vector3>(); // and where the glass is
         readonly List<Renderer> _parts = new List<Renderer>(), _hands = new List<Renderer>();
+
+        Vector3 _glass, _outward; // the last mirror, and which way it faces
 
         /// <summary>What you've got on.</summary>
         public string Skin { get; set; }
@@ -145,9 +175,10 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>This mirror's looking back at you, this frame.</summary>
-        public void ShowIn(Camera mirror)
+        public void ShowIn(Camera mirror, Vector3 glass, Vector3 outward)
         {
-            _mirrors.Add(mirror);
+            _mirrors[mirror] = glass;
+            (_glass, _outward) = (glass, outward);
             _seen = Time.frameCount;
         }
 
@@ -165,6 +196,11 @@ namespace WhileYouWereOut.Play
                 _body.Build(_wearing = Skin);
                 (_body.IsYou, _body.EmptyHanded) = (true, _job.Living || _job.Proving);
                 _since = Time.frameCount;
+                // A wall you're facing throws some of the room's light back at you. Without that, you're only ever seen against the lamp behind you.
+                _bounce = new GameObject("Light off the wall").AddComponent<Light>();
+                _bounce.transform.SetParent(_body.transform, false);
+                (_bounce.type, _bounce.range, _bounce.shadows, _bounce.enabled) = (LightType.Point, 5, LightShadows.None, false);
+                _bounce.gameObject.AddComponent<UniversalAdditionalLightData>().renderingLayers = Lit;
             }
             else if (!_body.gameObject.activeSelf) _since = Time.frameCount;
             _body.gameObject.SetActive(true);
@@ -172,23 +208,35 @@ namespace WhileYouWereOut.Play
             now.State &= ~(int)RobberFlags.Light; // it's lit already, by the one you're wearing
             _body.StrungUp = _job.IsHanging(now, _job.States);
             _body.Show(now, Time.deltaTime);
+            _body.transform.position += _outward * Mathf.Max(0, ArmsLength - Vector3.Dot(_player.transform.position - _glass, _outward));
             _body.GetComponentsInChildren(true, _parts); // they might have picked something up
-            foreach (var part in _parts) (part.forceRenderingOff, part.shadowCastingMode) = (true, ShadowCastingMode.Off);
+            foreach (var part in _parts)
+            {
+                (part.forceRenderingOff, part.shadowCastingMode) = (true, ShadowCastingMode.Off);
+                part.renderingLayerMask |= Lit;
+            }
         }
 
         void Begin(ScriptableRenderContext context, Camera camera)
         {
-            if (!_mirrors.Contains(camera)) return;
+            if (!_mirrors.TryGetValue(camera, out var glass)) return;
             _player.GetComponentsInChildren(_hands);
             _hands.RemoveAll(h => h.forceRenderingOff);
             foreach (var hand in _hands) hand.forceRenderingOff = true;
-            if (_body && _body.gameObject.activeSelf && Time.frameCount > _since) // it takes a frame to stand like anybody
-                foreach (var part in _parts) if (part) part.forceRenderingOff = false;
+            if (!_body || !_body.gameObject.activeSelf || Time.frameCount <= _since) return; // it takes a frame to stand like anybody
+            foreach (var part in _parts) if (part) part.forceRenderingOff = false;
+            var chest = _player.transform.position + Vector3.up * 1.3f;
+            var way = Vector3.ProjectOnPlane(glass - chest, Vector3.up).normalized;
+            _bounce.transform.position = chest + way * LitFrom;
+            var light = Lamps.Behind(chest, way) * Bounced;
+            (_bounce.color, _bounce.intensity) = (light.maxColorComponent > 0 ? light / light.maxColorComponent : Color.black, light.maxColorComponent * LitFrom * LitFrom);
+            _bounce.enabled = _bounce.intensity > 0.01f;
         }
 
         void End(ScriptableRenderContext context, Camera camera)
         {
-            if (!_mirrors.Contains(camera)) return;
+            if (!_mirrors.ContainsKey(camera)) return;
+            if (_bounce) _bounce.enabled = false;
             foreach (var hand in _hands) if (hand) hand.forceRenderingOff = false;
             _hands.Clear();
             foreach (var part in _parts) if (part) part.forceRenderingOff = true;
