@@ -28,6 +28,7 @@ namespace WhileYouWereOut.Play
 
             /// <summary>Where the server last had each of them, and where they're shown, which catches up smoothly. (Issue 34 gaps)</summary>
             public readonly Dictionary<RobberBody, (EntityState to, EntityState at)> Moving = new();
+            public readonly Dictionary<RobberBody, Sidestep> Aside = new();
         }
 
         readonly Dictionary<int, Scene> _scenes = new();
@@ -73,6 +74,7 @@ namespace WhileYouWereOut.Play
                         var body = new GameObject("Burglar " + (i + 1)).AddComponent<RobberBody>();
                         body.transform.SetParent(lot.View.transform, false);
                         body.Build(string.IsNullOrEmpty(b.outfit) ? Skins.Burglar : Outfits.Worn(b.outfit));
+                        body.IsPlayer = true;
                         if (i == scene.Burglars.Count) { scene.Burglars.Add(body); scene.Wearing.Add(b.outfit); }
                         else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
                     }
@@ -124,7 +126,7 @@ namespace WhileYouWereOut.Play
         const float SnapPast = 5, CatchUp = 12;
 
         /// <summary>Everybody shown a little nearer where the server last had them, every frame.</summary>
-        static void Glide(Scene scene)
+        void Glide(Scene scene)
         {
             float k = 1 - Mathf.Exp(-CatchUp * Time.deltaTime);
             foreach (var body in new List<RobberBody>(scene.Moving.Keys))
@@ -135,6 +137,15 @@ namespace WhileYouWereOut.Play
                 at.Yaw = Mathf.LerpAngle(at.Yaw, to.Yaw, k);
                 (at.Pitch, at.State) = (to.Pitch, to.State);
                 scene.Moving[body] = (to, at);
+                if (scene.Cops.Contains(body) && (at.State & (int)RobberFlags.Down) == 0)
+                {
+                    // Around whoever's van is outside, or out of the way of it.
+                    if (!scene.Aside.TryGetValue(body, out var aside)) scene.Aside[body] = aside = new Sidestep();
+                    var turn = Quaternion.Euler(0, scene.Lot.Yaw, 0);
+                    var out_ = _street.Traffic.Dodge(aside, scene.Lot.At + turn * at.Position.ToUnity(), Time.deltaTime, out bool leaps);
+                    at.Position = scene.Lot.FromStreet(out_).ToRules();
+                    if (leaps) at.State |= (int)RobberFlags.Airborne;
+                }
                 body.Show(at, Time.deltaTime);
             }
         }

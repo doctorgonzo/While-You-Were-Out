@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>
+    /// A cone or a sign on the street, standing until a van goes through it. Then it's on its side, and skids off out of the way. It's only
+    /// for looks, so each game knocks over its own.
+    /// </summary>
+    public sealed class Toppled
+    {
+        const float Hits = 0.4f, Aside = 2.5f, Drags = 9, Fastest = 14, FallsIn = 0.35f, Between = 0.35f; // meters a second, and seconds
+
+        Vector2 _going;
+        float _quiet;
+
+        /// <summary>Where it is on the map, and which way it fell.</summary>
+        public Vector2 At { get; private set; }
+        public Vector2 Way { get; private set; }
+
+        /// <summary>From 0, standing, to 1, on its side.</summary>
+        public float Down { get; private set; }
+        public bool IsHit { get; private set; }
+
+        public Toppled(Vector2 at) => At = at;
+
+        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle.</summary>
+        public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt)
+        {
+            _quiet -= dt;
+            bool heard = false;
+            foreach (var van in vans)
+            {
+                float speed = van.Going.Length();
+                if (speed < Hits) continue;
+                var out_ = Sidestep.Out(At, van, size) - At;
+                if (out_ == Vector2.Zero) continue;
+                // Along with the van, a little faster than it's going, and off to the nearer side.
+                _going = van.Going * 1.15f + Vector2.Normalize(out_) * Aside;
+                if (_going.Length() > Fastest) _going *= Math.Max(Fastest, speed * 1.15f) / _going.Length();
+                if (!IsHit) (IsHit, Way) = (true, Vector2.Normalize(_going));
+                if (_quiet > 0) continue;
+                (heard, _quiet) = (true, Between);
+            }
+            if (!IsHit) return false;
+            Down = Math.Min(1, Down + dt / FallsIn);
+            float going = _going.Length();
+            if (going <= 0) return heard;
+            var next = At + _going * dt;
+            if (isBlocked(At, next)) _going = Vector2.Zero;
+            else
+            {
+                At = next;
+                _going *= Math.Max(0, going - Drags * dt) / going;
+            }
+            return heard;
+        }
+    }
+}

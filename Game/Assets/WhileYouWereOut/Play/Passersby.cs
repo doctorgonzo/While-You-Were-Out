@@ -460,6 +460,7 @@ namespace WhileYouWereOut.Play
             var body = new GameObject("Passerby").AddComponent<RobberBody>();
             body.transform.SetParent(transform, false);
             body.Build(skin);
+            body.IsPlayer = true;
             body.EmptyHanded = true; // nobody strolls about with a crowbar
             return body;
         }
@@ -502,6 +503,13 @@ namespace WhileYouWereOut.Play
         {
             foreach (var person in _people.Values)
                 if (person.Van && person.Heard.Count > 0) yield return (OnMap(person.Van.localPosition), person.Van.localEulerAngles.y);
+        }
+
+        /// <summary>The same, but only the ones that can be seen, and whose each one is.</summary>
+        public IEnumerable<(int key, Vector3 at, float yaw)> VansOut()
+        {
+            foreach (var (key, person) in _people)
+                if (person.Van && person.Van.gameObject.activeSelf && person.Heard.Count > 0) yield return (key, person.Van.localPosition, person.Van.localEulerAngles.y);
         }
 
         static System.Numerics.Vector2 OnMap(Vector3 p) => new System.Numerics.Vector2(p.x, p.z);

@@ -73,6 +73,9 @@ namespace WhileYouWereOut.Play
             AnimationPlayableOutput.Create(_graph, "Dog", animator).SetSourcePlayable(_mixer);
         }
 
+        public bool IsSmall => _small < 1;
+        void OnEnable() => Crowd.Dogs.Add(this);
+
         void OnDestroy()
         {
             if (_graph.IsValid()) _graph.Destroy();
@@ -202,6 +205,10 @@ namespace WhileYouWereOut.Play
             return loop;
         }
 
-        void OnDisable() => _was = null; // the next time it's seen, it was already doing whatever it's doing
+        void OnDisable()
+        {
+            _was = null; // the next time it's seen, it was already doing whatever it's doing
+            Crowd.Dogs.Remove(this);
+        }
     }
 }

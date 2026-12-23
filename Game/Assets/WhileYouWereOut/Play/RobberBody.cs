@@ -481,8 +481,26 @@ namespace WhileYouWereOut.Play
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
         }
 
-        void OnEnable() => SwingGate.Walkers.Add(transform);
-        void OnDisable() => SwingGate.Walkers.Remove(transform);
+        void OnEnable()
+        {
+            SwingGate.Walkers.Add(transform);
+            Crowd.People.Add(this);
+        }
+
+        void OnDisable()
+        {
+            SwingGate.Walkers.Remove(transform);
+            Crowd.People.Remove(this);
+        }
+
+        /// <summary>It's you, seen from outside, so it's not in your way.</summary>
+        public bool IsYou { get; set; }
+
+        /// <summary>Somebody's playing them, or might be. They're in your way, but they never push you anywhere.</summary>
+        public bool IsPlayer { get; set; }
+
+        /// <summary>On their feet, where you'd bump into them.</summary>
+        public bool IsSolid => !IsYou && !_sitting && !_dead && !_asleep && !StrungUp && _hung <= 0 && _downFor <= 0 && _risingFor <= 0;
 
         void OnDestroy()
         {

@@ -167,6 +167,9 @@ namespace WhileYouWereOut.Play
 
         public StreetLife Life { get; private set; }
 
+        /// <summary>The vans that people on foot have to keep out of the way of.</summary>
+        public Traffic Traffic { get; private set; }
+
         /// <summary>The other players out on the street, once there's a connection to hear them.</summary>
         public Passersby Passersby { get; set; }
 
@@ -186,6 +189,7 @@ namespace WhileYouWereOut.Play
             street._perSide = Patrols.SideOf(last);
             street._gently = gently;
             street.BuildGround();
+            street.Traffic = new Traffic(street);
             street.Crews = CrewsAtWork.Open(street);
             street.Life = StreetLife.Open(street, street._perSide);
             Skins.MyLot = myLot;

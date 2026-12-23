@@ -1513,6 +1513,7 @@ namespace WhileYouWereOut.Play
             Sky.Set(hour, _moon, eyes, Street.Turn, rain);
             if (!_rain) _rain = Rain.Make(transform);
             _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
+            Street.Traffic.Run(Walker, Time.deltaTime);
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Life.Run(TownTime, _robbing != null && !_shopping ? BreakIn : null, dark, Time.deltaTime);
             _standing.Clear();

@@ -82,6 +82,16 @@ namespace WhileYouWereOut.Play
             public GameObject Bag;
             public Stop[] Round;
             public float Starts; // seconds after they've parked
+            public readonly Sidestep Aside = new Sidestep();
+        }
+
+        /// <summary>A cone or a sign, and how it's been knocked about.</summary>
+        sealed class Cone
+        {
+            public Transform Body;
+            public Quaternion Stood;
+            public Toppled Fall;
+            public float Wide, High, Ground; // from its middle out, and from the street
         }
 
         /// <summary>Everything about one is measured from where it stopped, as if the street went on straight from there. Only driving has to know that it doesn't.</summary>
@@ -91,6 +101,7 @@ namespace WhileYouWereOut.Play
             public int Id, Spot;
             public Transform Root, Truck, Turntable, Arm, Bucket;
             public GameObject Gear;
+            public readonly List<Cone> Cones = new List<Cone>();
             public Collider Solid;
             public AudioSource Engine;
             public readonly List<Worker> Workers = new List<Worker>();
@@ -226,6 +237,17 @@ namespace WhileYouWereOut.Play
                 thing.SetParent(job.Gear.transform, false);
                 thing.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
                 HouseView.AddModel(HouseView.Model(model), thing, Vector3.zero, Color.gray);
+                if (model == "trash_can") return;
+                var parts = thing.GetComponentsInChildren<Renderer>();
+                if (parts.Length == 0) return;
+                var size = parts[0].bounds;
+                foreach (var part in parts) size.Encapsulate(part.bounds);
+                var street = job.Root.localPosition + job.Root.localRotation * at;
+                job.Cones.Add(new Cone
+                {
+                    Body = thing, Stood = thing.localRotation, Fall = new Toppled(new System.Numerics.Vector2(street.x, street.z)),
+                    Wide = Mathf.Min(size.extents.x, size.extents.z), High = size.size.y, Ground = at.y,
+                });
             }
             Vector3 By(float forward, float curb) => job.Parked + job.Ahead * forward + job.Curb * curb;
             if (company == Crews.Sanitation)
@@ -264,8 +286,24 @@ namespace WhileYouWereOut.Play
             float parked = into - job.Arrives, left = job.Leaves - into;
             job.Solid.enabled = parked > 0 && left > 0 && you && (job.Solid.enabled || !Touches(job, you));
             if (job.Gear.activeSelf != (parked > 7 && left > 9)) job.Gear.SetActive(!job.Gear.activeSelf);
+            if (job.Gear.activeSelf) foreach (var cone in job.Cones) Show(job, cone, dt);
             if (job.Arm) Raise(job, parked, left);
             foreach (var worker in job.Workers) Show(job, worker, parked, left, dt);
+        }
+
+        /// <summary>Standing, or tipped over onto its side and skidding away from whoever hit it. It never stops a van.</summary>
+        void Show(Job job, Cone cone, float dt)
+        {
+            if (_street.Traffic.Topple(cone.Fall, cone.Wide, dt)) Sounds.Play("cans_swing", cone.Body.position);
+            if (!cone.Fall.IsHit) return;
+            var back = Quaternion.Inverse(job.Root.localRotation);
+            var at = back * (new Vector3(cone.Fall.At.X, 0, cone.Fall.At.Y) - job.Root.localPosition);
+            at.y = cone.Ground;
+            var way = back * new Vector3(cone.Fall.Way.X, 0, cone.Fall.Way.Y);
+            // Over the edge of its base, until the top's on the ground.
+            float rest = 90 + Mathf.Atan2(cone.Wide * 0.8f, cone.High) * Mathf.Rad2Deg, over = rest * cone.Fall.Down * cone.Fall.Down;
+            var tip = Quaternion.AngleAxis(over, Vector3.Cross(Vector3.up, way));
+            cone.Body.SetLocalPositionAndRotation(at + way * cone.Wide - tip * (way * cone.Wide), tip * cone.Stood);
         }
 
         static bool Touches(Job job, StreetPlayer you)
@@ -307,7 +345,14 @@ namespace WhileYouWereOut.Play
             bool carrying = !back && loaded;
             if (worker.Bag.activeSelf != carrying) worker.Bag.SetActive(carrying);
             worker.Body.Doing = stop?.Doing;
-            worker.Body.Show(new EntityState { Position = job.Root.TransformPoint(at).ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)(carrying ? RobberFlags.Carrying : stop?.Flags ?? 0) }, dt);
+            var world = job.Root.TransformPoint(at);
+            var flags = carrying ? RobberFlags.Carrying : stop?.Flags ?? 0;
+            if (at.y < 0.5f) // and not up in the bucket
+            {
+                world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps));
+                if (leaps) flags |= RobberFlags.Airborne;
+            }
+            worker.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)flags }, dt);
         }
 
         static float YawOf(Vector3 way) => Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;

@@ -1758,6 +1758,7 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Robber:
                     Robber = root.AddComponent<RobberBody>();
                     Robber.Build(_burglarSkin);
+                    Robber.IsYou = true;
                     break;
 
                 case EntityKind.Loot:
@@ -2625,7 +2626,7 @@ namespace WhileYouWereOut.Play
                     if (in_ && !rival)
                     {
                         rival = item.Body.gameObject.AddComponent<RobberBody>();
-                        rival.InHouse = PeopleAreLocal;
+                        (rival.InHouse, rival.IsPlayer) = (PeopleAreLocal, true);
                         rival.Build(dressed != null ? Outfits.Worn(dressed) : _burglarSkin);
                         item.Dressed = dressed;
                     }
@@ -2647,7 +2648,7 @@ namespace WhileYouWereOut.Play
                     if (here && !_other)
                     {
                         _other = item.Body.gameObject.AddComponent<RobberBody>();
-                        _other.InHouse = PeopleAreLocal;
+                        (_other.InHouse, _other.IsPlayer) = (PeopleAreLocal, true); // it could be the owner, back early
                         _other.EmptyHanded = !OtherIsBurglar;
                         _other.Build(OtherSkin);
                     }

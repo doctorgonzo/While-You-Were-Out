@@ -399,6 +399,7 @@ namespace WhileYouWereOut.Play
             {
                 _motor.IsBurdened = _breakIn.HasBothHandsFull;
                 (_motor.Boost, _motor.LoadedBoost) = (_breakIn.RunBoost, _breakIn.CarryBoost);
+                _motor.IsHeld = caught || _down;
                 _motor.Step(input.Move, Yaw, dt);
                 Footsteps(dt);
             }

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
@@ -57,6 +59,12 @@ namespace WhileYouWereOut.Play
         /// <summary>From food: how much faster they run, and go with their hands full. (Issue 26)</summary>
         public float Boost = 1, LoadedBoost = 1;
 
+        /// <summary>Somebody's got hold of you, or you're on the floor, so nobody's in your way and nobody pushes you.</summary>
+        public bool IsHeld;
+
+        readonly ElbowRoom _elbows = new ElbowRoom();
+        readonly List<Bystander> _around = new List<Bystander>();
+
         public static RobberMotor Create(Vector3 at)
         {
             var robber = new GameObject("Robber") { layer = Layers.Robber };
@@ -96,14 +104,29 @@ namespace WhileYouWereOut.Play
             }
             // Small steps keep the jump the same length at any frame rate.
             int steps = Mathf.Max(1, Mathf.CeilToInt(dt / (1 / 60f)));
+            Crowd.Around(transform.position, _around);
             bool landed = false;
             for (int i = 0; i < steps; i++)
             {
+                var from = transform.position;
                 StepOnce(input, yaw, dt / steps);
+                if (_around.Count > 0 && !IsHeld) MindOthers(from, input.Direction != Vector2.zero, dt / steps);
                 landed |= Landed;
                 input.Jump = false;
             }
             Landed = landed;
+        }
+
+        /// <summary>Keeps you out of whoever's standing there. Walls still come first.</summary>
+        void MindOthers(Vector3 from, bool walks, float dt)
+        {
+            var here = transform.position;
+            var way = _elbows.Step(from.ToRules(), here.ToRules(), _around, walks, dt).ToUnity() - here;
+            way.y = 0;
+            if (way.sqrMagnitude < 1e-8f) return;
+            // Nobody gets backed into a hole in the floor.
+            if (Grounded && !Physics.Raycast(here + way + Vector3.up * 0.4f, Vector3.down, 0.8f, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore)) return;
+            _body.Move(way);
         }
 
         void StepOnce(MoveInput input, float yaw, float dt)
@@ -196,6 +219,9 @@ namespace WhileYouWereOut.Play
             _body.height = height;
             _body.center = Vector3.up * _body.height / 2;
         }
+
+        /// <summary>Pushed this far, or as far as there's room to go.</summary>
+        public void Shove(Vector3 way) => _body.Move(way);
 
         /// <summary>Puts the robber somewhere directly, for climbing through windows.</summary>
         public void Teleport(Vector3 to)

@@ -244,7 +244,7 @@ namespace WhileYouWereOut.Play
 
         // The drone
 
-        const float DroneSpeed = 5.5f, DroneClimb = 3, DroneRange = 45, DroneCeiling = 14, DroneSize = 0.24f, ComesHomeAt = 10;
+        const float DroneSpeed = 5.5f, DroneClimb = 3, DroneRange = 45, DroneCeiling = 14, DroneSize = 0.24f;
         public const float BatterySeconds = 60, ChargeSeconds = 90;
         const float EnoughToFly = 0.25f;
         Drone _drone;
@@ -300,16 +300,41 @@ namespace WhileYouWereOut.Play
                 return;
             }
             // On its way back, over whatever's in between.
-            var to = Feet + Vector3.up * 1.8f - _drone.transform.position;
-            float flat = new Vector2(to.x, to.z).magnitude;
-            if (flat > 4 && _drone.transform.position.y < 8) to = new Vector3(to.x, 8, to.z);
-            if (to.magnitude > 0.5f)
+            if (_droneLost > 0)
             {
-                _drone.transform.position += Vector3.ClampMagnitude(to.normalized * ComesHomeAt * dt, to.magnitude);
-                return;
+                // It couldn't find a way.
+                _droneLost -= dt;
+                _drone.transform.localScale = Vector3.one * Mathf.Clamp01(_droneLost / DroneFades);
+                if (_droneLost > 0) return;
+            }
+            else
+            {
+                _drone.transform.position = _homing.Step(_drone.transform.position.ToRules(), (Feet + Vector3.up * 1.8f).ToRules(), dt).ToUnity();
+                if (_homing.GaveUp) _droneLost = DroneFades;
+                if (!_homing.Done) return;
             }
             Destroy(_drone.gameObject);
-            _drone = null;
+            (_drone, _homing, _droneLost) = (null, null, 0);
+        }
+
+        const float DroneFades = 0.5f;
+        FlyHome _homing;
+        float _droneLost;
+
+        /// <summary>How far the drone gets toward somewhere before it hits something, or goes into a house.</summary>
+        float DroneRoom(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
+        {
+            Vector3 from = a.ToUnity(), way = b.ToUnity() - from;
+            float far = way.magnitude;
+            if (far < 0.001f) return far;
+            float room = Physics.SphereCast(from, DroneSize, way, out var hit, far, Layers.UseMask, QueryTriggerInteraction.Ignore) ? Mathf.Max(0, hit.distance - 0.02f) : far;
+            for (float d = 0.5f; d < room; d += 0.5f)
+            {
+                var p = from + way / far * d;
+                // Not even where somebody left a wall out.
+                if (_street.LotBeside(p) is { } lot && lot.House.IsInside(lot.FromStreet(p).ToRules())) return d - 0.5f;
+            }
+            return room;
         }
 
         void Launch()
@@ -330,11 +355,13 @@ namespace WhileYouWereOut.Play
             Flying = false;
             Destroy(_droneBody);
             _drone.ShowBody(true);
+            _homing = new FlyHome(DroneRoom);
         }
 
         void Fly(RobberInput input, float dt)
         {
             _motor.Step(default, _yaw, dt);
+            MindTheVans(dt);
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
             _droneYaw = Mathf.Repeat(_droneYaw + input.Turn.x, 360);
             _dronePitch = Mathf.Clamp(_dronePitch + input.Turn.y, -60, 89);
@@ -566,6 +593,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Where you're standing, or sitting.</summary>
         public Vector3 VanAt => _van.position;
+        public float VanYaw => _vanYaw;
         public Vector3 Feet => _motor ? _motor.transform.position : Riding ? _rideAt : _van.position;
 
         /// <summary>Fills in where you and your van are, for the other people on the street.</summary>
@@ -841,6 +869,7 @@ namespace WhileYouWereOut.Play
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
             (_motor.Flies, _motor.Ghost) = (false, false);
             _motor.Step(input.Move, _yaw, dt);
+            MindTheVans(dt);
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
         }
@@ -874,7 +903,9 @@ namespace WhileYouWereOut.Play
             var before = _motor.transform.position;
             _motor.Flies = Flies && !InUnit;
             _motor.Ghost = Ghost;
+            _motor.IsHeld = down;
             _motor.Step(input.Move, _yaw, dt, input.Climb);
+            if (!InUnit && !_motor.Flies) MindTheVans(dt);
             var here = _motor.transform.position;
             Nearby = _street.LotAt(here);
             // Where there's no door in the way, walking in is all it takes. They wait on the step until the rest of the house is known.
@@ -1422,6 +1453,13 @@ namespace WhileYouWereOut.Play
                 return;
             }
             StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+        }
+
+        /// <summary>Somebody driving into you shoves you out of the way. Standing in the road doesn't stop them.</summary>
+        void MindTheVans(float dt)
+        {
+            var shove = _street.Traffic.Shove(_motor.transform.position);
+            if (shove != Vector3.zero) _motor.Shove(Vector3.ClampMagnitude(shove, 8 * dt));
         }
 
         /// <summary>A cop's got the door open. Out you come, onto the ground.</summary>

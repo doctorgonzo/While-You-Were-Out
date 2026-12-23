@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Play
             public Vector3 Last;
             public float StrideLeft;
             public bool Moving, Cuffed;
+            public readonly Sidestep Aside = new Sidestep();
         }
 
         sealed class Car
@@ -31,6 +32,7 @@ namespace WhileYouWereOut.Play
 
         readonly Dictionary<int, Person> _officers = new Dictionary<int, Person>(), _kids = new Dictionary<int, Person>();
         readonly Dictionary<int, DogBody> _dogs = new Dictionary<int, DogBody>();
+        readonly Dictionary<int, (Sidestep aside, Vector3 at)> _heeling = new Dictionary<int, (Sidestep, Vector3)>(); // and where each would be without any vans
         readonly Dictionary<int, Car> _cars = new Dictionary<int, Car>();
         Neighborhood _street;
 
@@ -247,6 +249,7 @@ namespace WhileYouWereOut.Play
             {
                 Destroy(_dogs[gone].gameObject);
                 _dogs.Remove(gone);
+                _heeling.Remove(gone);
             }
             foreach (var officer in police)
                 if (officer.HasDog) ShowDog(officer, job, dt);
@@ -278,12 +281,15 @@ namespace WhileYouWereOut.Play
             }
             var beside = At(officer.X, officer.Z) + Quaternion.Euler(0, officer.Yaw, 0) * new Vector3(-0.6f, 0, 0.25f);
             // It takes a moment to come around with them when they turn.
-            var now = dog.transform.localPosition;
+            var (aside, now) = _heeling.TryGetValue(officer.Id, out var heels) ? heels : (new Sidestep(), dog.transform.localPosition);
             float away = Vector3.Distance(now, beside);
             var at = away > 3 ? beside : Vector3.MoveTowards(now, beside, dt * (officer.Speed > 0 ? officer.Speed + 0.4f : 1.2f));
             bool moving = officer.Speed > 0 || away > 0.05f;
             var way = beside - now;
             float yaw = officer.Speed > 0 || away < 0.05f ? officer.Yaw : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+            _heeling[officer.Id] = (aside, at);
+            at = _street.Traffic.Dodge(aside, at, dt, out bool leaps, null);
+            moving |= leaps;
             dog.Show(at, away > 3 ? yaw : Mathf.MoveTowardsAngle(dog.transform.localEulerAngles.y, yaw, 240 * dt), moving ? DogMode.Walking : DogMode.Sitting, dt);
         }
 
@@ -328,6 +334,12 @@ namespace WhileYouWereOut.Play
 
         void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt)
         {
+            // Out from under any van. Somebody holding on to you, or flat on the ground, stays put.
+            if ((flags & RobberFlags.Down) == 0 && person.Body.Doing is not ("shove" or "freeze_point"))
+            {
+                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp");
+                if (leaps) flags |= RobberFlags.Airborne;
+            }
             var world = transform.TransformPoint(at);
             // Over a picket fence, if that's where they're running.
             if (_street.LotAt(at) is { House: { } house } lot)
@@ -338,7 +350,7 @@ namespace WhileYouWereOut.Play
             person.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = 16, State = (int)flags }, dt); // looking where they're going
             float moved = Vector3.Distance(world, person.Last);
             person.Last = world;
-            if (moved > 1) return;
+            if (moved > 1 || (flags & RobberFlags.Airborne) != 0) return;
             person.StrideLeft -= moved;
             if (person.StrideLeft > 0) return;
             person.StrideLeft = Stride * person.Body.Size;

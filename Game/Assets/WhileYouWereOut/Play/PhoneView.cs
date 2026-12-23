@@ -47,6 +47,7 @@ namespace WhileYouWereOut.Play
             view._body = new GameObject("You").AddComponent<RobberBody>();
             view._body.transform.SetParent(view.transform, false);
             view._body.Build(skin);
+            view._body.IsYou = true;
             (view._body.EmptyHanded, view._body.OnPhone) = (!working, handset);
             view._body.gameObject.SetActive(true);
             foreach (var part in phone ? phone.GetComponentsInChildren<Transform>() : Array.Empty<Transform>())
