@@ -3,6 +3,10 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.14: Solid corners
+
+- Cheaters can't slip or reach through the corner where two walls meet. Nothing changes for anybody else.
+
 ## 0.8.13: Everybody on the same page
 
 - When the server restarts, the game closes itself at the end of the countdown.
