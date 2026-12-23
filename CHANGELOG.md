@@ -3,7 +3,7 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next
+## 0.8.12: Ski masks and dogs
 
 - **Pet the dogs.** Any calm dog, right from the street, with no job needed. Walk up to it, don't run, and keep your eyes on it. Over the fence works too.
 - Stepping into a yard with a dog in it doesn't start the job any more. The dog noticing you does. If your van isn't outside, it barks at you until you leave.
