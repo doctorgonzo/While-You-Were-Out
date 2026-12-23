@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.19: Mirror, mirror
+
+- **Mirrors work again,** and you're in them, in whatever you've got on.
+- **Fixing a window or a door says to hold the key,** and if it can't be fixed, the game tells you why.
+- **No more getting stuck on a waiting screen.** If the server's down or something goes wrong, you can try again or go back.
+- Kicking somebody out of your crew changes its code, so the old one won't let them back in.
+- When your van's taken, everybody who was riding in it shares the fine.
+- Walking out of an open shop without robbing it is just walking out.
+- Closing the game in the middle of a foot chase counts as getting caught.
+
 ## 0.8.18: Nothing gets lost
 
 - **The game doesn't close itself on the start screen anymore,** not even while it's offering you an update. If a new version comes out while you're sitting there, it offers you that.
