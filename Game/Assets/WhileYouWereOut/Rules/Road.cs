@@ -194,23 +194,30 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which pair of houses this is in front of, or -1 at a corner or between squares.</summary>
         public static int HouseAt(float along)
         {
-            int low = 0, high = BlockStarts.Length - 1;
             if (along < BlockStarts[0]) return -1;
+            int block = BlockAt(along), house = (int)((along - BlockStarts[block]) / Plot);
+            return house < PerBlock ? block * PerBlock + house : -1;
+        }
+
+        /// <summary>The last block that's started by there.</summary>
+        static int BlockAt(float along)
+        {
+            int low = 0, high = BlockStarts.Length - 1;
             while (low < high)
             {
                 int middle = (low + high + 1) / 2;
                 if (BlockStarts[middle] <= along) low = middle;
                 else high = middle - 1;
             }
-            int house = (int)((along - BlockStarts[low]) / Plot);
-            return house < PerBlock ? low * PerBlock + house : -1;
+            return low;
         }
 
-        /// <summary>The nearest pair of houses, corner or not.</summary>
+        /// <summary>The nearest pair of houses, corner or not. At a corner that's the last one before it.</summary>
         public static int NearestHouse(float along)
         {
-            while (along > 0 && HouseAt(along) < 0) along -= Plot / 2;
-            return Math.Max(0, HouseAt(along));
+            if (!(along >= BlockStarts[0])) return 0;
+            int house = HouseAt(along);
+            return house >= 0 ? house : BlockAt(along) * PerBlock + PerBlock - 1;
         }
 
         /// <summary>The end of the last plot.</summary>

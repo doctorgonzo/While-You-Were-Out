@@ -93,8 +93,9 @@ namespace WhileYouWereOut.Rules
         /// <param name="caught">Hears about it the moment somebody's caught.</param>
         /// <param name="walking">Everybody who's out there on foot.</param>
         /// <param name="looks">What there is to see about one of them. Only asked about somebody near an officer.</param>
+        /// <param name="quiet">Where somebody was when their game stopped saying anything, and whether that's long enough ago that they're gone.</param>
         public void Run(DateTime now, bool dark, IEnumerable<Officer> officers, IReadOnlyList<(long who, Vector2 at)> painting, Func<long, Vector2?> feet, Func<Vector2, bool> isSolid, Action<long> caught,
-            IReadOnlyList<(long who, Vector2 at)> walking = null, Func<long, Looks> looks = null)
+            IReadOnlyList<(long who, Vector2 at)> walking = null, Func<long, Looks> looks = null, Func<long, (Vector2 at, bool gone)?> quiet = null)
         {
             float dt = (float)(now - _last).TotalSeconds;
             if (dt < 0.03f) return;
@@ -173,7 +174,18 @@ namespace WhileYouWereOut.Rules
                     continue;
                 }
                 chase.For += dt;
-                if (feet(chase.After) is not { } them)
+                var where = feet(chase.After);
+                if (where == null && quiet?.Invoke(chase.After) is { } last)
+                {
+                    if (last.gone)
+                    {
+                        (chase.Caught, chase.Speed) = (true, 0); // turning the game off isn't a way out of it
+                        caught(chase.After);
+                        continue;
+                    }
+                    where = last.at;
+                }
+                if (where is not { } them)
                 {
                     chase.GoingBack = true;
                     continue;

@@ -22,6 +22,8 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
     const string Cookie = "wywo_premium";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
 
+    const int MostEach = 3, MostInAll = 10_000;
+
     sealed record Attempt(long Account, string? Browser, string Verifier, DateTime Ends);
     readonly ConcurrentDictionary<string, Attempt> _attempts = new();
 
@@ -50,8 +52,10 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
         if (!CanBuy) return Results.BadRequest("This server can't check itch.io.");
         if (accounts.HasPremium(who.Id)) return Results.BadRequest("You've already got premium.");
         foreach (var old in _attempts.Where(a => a.Value.Ends < DateTime.UtcNow)) _attempts.TryRemove(old.Key, out _);
-        if (_attempts.Count > 10_000) return Results.BadRequest("Too busy. Try again in a few minutes.");
+        if (_attempts.Count > MostInAll) return Results.BadRequest("Too busy. Try again in a few minutes.");
 
+        // A few links each. The oldest of theirs goes, so nobody can fill it up for everybody else.
+        foreach (var old in _attempts.Where(a => a.Value.Account == who.Id).OrderByDescending(a => a.Value.Ends).Skip(MostEach - 1).ToList()) _attempts.TryRemove(old.Key, out _);
         string key = Accounts.NewSecret();
         _attempts[key] = new Attempt(who.Id, null, Accounts.NewSecret(), DateTime.UtcNow + TimeAllowed);
         return Results.Ok(new { url = $"{settings["address"]}/premium/itch/start?key={key}" });
@@ -148,9 +152,12 @@ public sealed class Premium(Accounts accounts, Database database, IConfiguration
     /// <summary>Marks the account as bought, taking it off any other account the same itch account unlocked. Says which, if one.</summary>
     long? Bought(long account, string itchUser)
     {
-        long? other = database.Run("SELECT id FROM accounts WHERE itch = $itch AND id != $id", c => c.ExecuteScalar() is long o ? o : (long?)null, ("$itch", itchUser), ("$id", account));
-        database.Run("UPDATE accounts SET itch = '' WHERE itch = $itch AND id != $id", c => c.ExecuteNonQuery(), ("$itch", itchUser), ("$id", account));
-        database.Run("UPDATE accounts SET itch = $itch WHERE id = $id", c => c.ExecuteNonQuery(), ("$itch", itchUser), ("$id", account));
-        return other;
+        // One at a time, and all of it in the one go, or two at once could both end up with it, or neither.
+        lock (database.Changing)
+        {
+            long? other = database.Run("SELECT id FROM accounts WHERE itch = $itch AND id != $id", c => c.ExecuteScalar() is long o ? o : (long?)null, ("$itch", itchUser), ("$id", account));
+            database.Run("UPDATE accounts SET itch = CASE WHEN id = $id THEN $itch ELSE '' END WHERE id = $id OR itch = $itch", c => c.ExecuteNonQuery(), ("$itch", itchUser), ("$id", account));
+            return other;
+        }
     }
 }

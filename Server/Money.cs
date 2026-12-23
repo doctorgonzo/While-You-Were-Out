@@ -73,6 +73,9 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Func<long, int, Business?> ShopNear = (_, _) => null; // the shop on that lot, if they're at its door
     public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false, IsWanted = _ => false;
 
+    /// <summary>Filled in by Phones: whether they've called the man, and could still be talking to him.</summary>
+    public Func<long, bool> IsWithTheMan = _ => false;
+
     readonly ConcurrentDictionary<long, Shift> _shifts = new();
 
     public void Map(WebApplication app)
@@ -231,6 +234,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     IResult Change(HttpRequest request, Move given)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
+        // Not asked with the lock held, since it can wait on a break-in, and those wait on this.
+        if (given.What is "sell" or "sellall" or "buy" or "drone" or "disguise" && !IsWithTheMan(who.Id)) return Results.BadRequest("You're not on the phone with him.");
         lock (database.Changing)
         {
             if (IsBeingRobbed(who.Id)) return Results.BadRequest("The bank's line is busy. Try again in a few minutes.");
@@ -596,11 +601,16 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         database.Run("UPDATE crew_haul SET leader = $to WHERE leader = $from", c => c.ExecuteNonQuery(), ("$from", from), ("$to", to));
     }
 
-    /// <summary>The leader drove off in the middle of a job, so what's in the van from it is nobody's. (Crews)</summary>
-    public void VoidHaul(IEnumerable<string> incidents)
+    /// <summary>
+    /// The leader drove off in the middle of a job, so what's in the van from it is nobody's. Only in that crew's van: another crew can have
+    /// been in on the same break-in, and theirs is theirs. (Crews)
+    /// </summary>
+    public void VoidHaul(IEnumerable<string> incidents, IReadOnlyList<long> crew)
     {
         CrewHaulTable();
-        foreach (string incident in incidents) database.Run("DELETE FROM crew_haul WHERE incident = $incident", c => c.ExecuteNonQuery(), ("$incident", incident));
+        foreach (string incident in incidents)
+            foreach (long leader in crew)
+                database.Run("DELETE FROM crew_haul WHERE incident = $incident AND leader = $leader", c => c.ExecuteNonQuery(), ("$incident", incident), ("$leader", leader));
     }
 
     /// <summary>How many things of the crew's are in their van.</summary>

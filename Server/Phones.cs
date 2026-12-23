@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using WhileYouWereOut.Rules;
 using Line = WhileYouWereOut.Rules.Phones;
@@ -56,6 +57,7 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         app.MapPost("/phone/invite", Invite);
         app.MapPost("/phone/hangup", HangUp);
         walkers.PhoneFor = Near;
+        money.IsWithTheMan = IsWithTheMan;
         robberies.IsClerkOnPhone = lot =>
         {
             lock (_gate) return _calls.Values.Any(c => c.To == lot && c is { State: State.Talking, Npc: "clerk" or "resident", Dropped: null });
@@ -133,7 +135,11 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
         }
         if (given.To == Line.Police) return Emergency(who, place);
         if (given.To is Line.TheMan or Line.Bank or Line.Work) // the game does the rest
-            return !IsPayphone(place) || money.PayQuarter(who.Id) ? Results.Ok(new { id = 0, state = "talking" }) : Broke();
+        {
+            if (IsPayphone(place) && !money.PayQuarter(who.Id)) return Broke();
+            if (given.To == Line.TheMan) _withTheMan[who.Id] = (place, DateTime.UtcNow);
+            return Results.Ok(new { id = 0, state = "talking" });
+        }
         if (given.To == place) return Results.Ok(new { id = 0, state = "busy" });
         if (Listings().All(l => l.To != given.To)) return Results.BadRequest("There's no such number.");
         if (IsPayphone(place) && !money.HasQuarter(who.Id)) return Broke();
@@ -160,6 +166,19 @@ public sealed class Phones(Accounts accounts, Houses houses, Walkers walkers, Mo
             Terminal.Say("PHONE", $"{Terminal.Name(who)} is calling {(given.To == Line.Booth ? "the payphone" : "lot " + given.To)}");
             return Results.Ok(new { id = call.Id, state = "ringing" });
         }
+    }
+
+    // Whoever's called the man, from where, and when he last heard from them. The game never says they've hung up, so he does after a while.
+    readonly ConcurrentDictionary<long, (int place, DateTime at)> _withTheMan = new();
+    static readonly TimeSpan HeWaits = TimeSpan.FromMinutes(15);
+
+    /// <summary>Whether somebody who wants to buy or sell has called him, and is still by a phone that works.</summary>
+    bool IsWithTheMan(long account)
+    {
+        if (!_withTheMan.TryGetValue(account, out var call) || DateTime.UtcNow - call.at > HeWaits || PlaceOf(account, BoothCord) is not { } now) return false;
+        if (IsPayphone(call.place) ? !IsPayphone(now) : now != call.place || robberies.IsLineCut(now) || robberies.IsPhoneGone(now)) return false;
+        _withTheMan[account] = (call.place, DateTime.UtcNow);
+        return true;
     }
 
     static IResult Broke() => Results.BadRequest("You haven't got a quarter.");

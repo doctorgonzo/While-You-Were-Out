@@ -20,7 +20,7 @@ public sealed partial class Crews
     void MapVan(WebApplication app)
     {
         app.MapPost("/crew/ride", Ride);
-        walkers.LeaderOf = account => Of(account)?.Leader;
+        walkers.LeaderOf = LeaderOf;
         walkers.SeatOf = SeatOf;
         walkers.LeashOf = LeashOf;
     }

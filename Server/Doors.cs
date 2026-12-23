@@ -78,7 +78,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     /// <summary>The oldest game that can play here, or null for any. Program sets it as the server starts, so a release turns nobody away before the countdown.</summary>
     public Version? Wants { get; set; }
 
-    readonly HashSet<string> _told = [];
+    readonly HashSet<long> _told = [];
 
     /// <summary>
     /// Every game says which version it is, and every reply says which one's wanted. A game that's behind closes itself, and gets the new one as it
@@ -96,7 +96,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
         {
             GetUp(who.Id);
             bool isNew;
-            lock (_told) isNew = _told.Add($"{who.Id} {says}");
+            lock (_told) isNew = _told.Add(who.Id); // once each, whatever their game says it is
             if (isNew) Terminal.Say("PATCH", $"{Terminal.Name(who)} is on an old version{(says.Length == 0 ? "" : $", {Terminal.Short(says, 20)}")}, and was told to restart", Shade.Warn);
         }
         context.Response.StatusCode = StatusCodes.Status400BadRequest;

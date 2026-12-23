@@ -157,7 +157,7 @@ public sealed partial class Reports
                 }
             }
             bool isNew = kind == null;
-            if (isNew && Directory.GetFiles(_folder, "*.json").Length >= MostKinds) return;
+            if (isNew && Directory.GetFiles(_folder, "*.json").Length >= MostKinds && !MakeRoom()) return;
             kind ??= new Kind { First = DateTime.Now };
             (kind.What, kind.From, kind.Times, kind.Last) = (given.What!, given.From!, kind.Times + 1, DateTime.Now);
             if (kind.Versions.ContainsKey(given.Version!) || kind.Versions.Count < MostVersions) kind.Versions[given.Version!] = kind.Versions.GetValueOrDefault(given.Version!) + 1;
@@ -166,6 +166,25 @@ public sealed partial class Reports
             File.Move(file + ".new", file, true);
             if (isNew) Terminal.Say("WARN", $"reports     something new went wrong in {(given.From == "game" ? "somebody's game" : "a server")}, version {given.Version}: {Terminal.Short(given.What!, 140)}   ({key}.json)", Shade.Warn);
         }
+    }
+
+    /// <summary>Lets go of the oldest thing that only ever happened once, or somebody's flood would keep out everything after it. False if there isn't one.</summary>
+    bool MakeRoom()
+    {
+        foreach (var old in new DirectoryInfo(_folder).GetFiles("*.json").OrderBy(f => f.LastWriteTimeUtc))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<Kind>(File.ReadAllText(old.FullName)) is { Times: > 1 }) continue;
+            }
+            catch (JsonException)
+            {
+                // Nobody can read it, so nobody'll miss it.
+            }
+            old.Delete();
+            return true;
+        }
+        return false;
     }
 
     /// <summary>One line for when the server starts.</summary>

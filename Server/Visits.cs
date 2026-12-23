@@ -99,7 +99,7 @@ public sealed partial class Robberies
             bool disarmed = row.Disarmed && layout.HasAlarmPanel;
             job = new Job
             {
-                Id = Accounts.NewSecret(), Robber = IdOf(who), RobberName = who.Name + ", one of ours", Owner = owner, OwnerName = $"{row.Name}#{owner}", Lot = lot, House = live, Hour = hour, Outfit = who.Outfit,
+                Id = Accounts.NewSecret(), Robber = IdOf(who), RobberName = who.Name + ", one of ours", Owner = owner, OwnerName = $"{row.Name}#{owner}", Lot = lot, House = live, Hour = hour, Outfit = who.Outfit, AtOnce = true,
                 Referee = new Referee(layout, false, hour, who.Tools, Police.Response(lot, Random.Shared.NextDouble()) * _town.Police, false, disarmed),
             };
             job.Referee.Job.StartedAt = Town.Began(job.Started);
@@ -110,7 +110,7 @@ public sealed partial class Robberies
             _database.Run("INSERT OR REPLACE INTO visits (account, next, waiting) VALUES ($account, $next, COALESCE((SELECT waiting FROM visits WHERE account = $account), 0) + 1)",
                 c => c.ExecuteNonQuery(), ("$account", owner), ("$next", NextTime()));
         }
-        lock (job)
+        lock (job.Gate)
         {
             try
             {
@@ -124,6 +124,7 @@ public sealed partial class Robberies
             }
             finally
             {
+                job.AtOnce = false;
                 job.Ended = true; // whatever happens, nobody's locked out of their own house
             }
         }

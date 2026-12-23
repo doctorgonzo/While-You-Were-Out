@@ -82,6 +82,7 @@ public sealed partial class Walls
         robberies.IsOnStreetChase = officer => Array.IndexOf(_chasing, officer) >= 0;
         robberies.IsFollowed = account => _heat.GetValueOrDefault(account) == Followed;
         walkers.Moved = Tick;
+        robberies.Every = Tick; // or the last one out there could get away by closing the game
     }
 
     /// <summary>How far behind an officer is on their round.</summary>
@@ -214,6 +215,8 @@ public sealed partial class Walls
         return Results.NoContent();
     }
 
+    readonly Lock _finishing = new(); // so two at once can't both take the last bit of room
+
     IResult Done(HttpRequest request)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
@@ -223,24 +226,20 @@ public sealed partial class Walls
         var house = LayoutOf(tag.Lot);
         if (Body(who.Id) is not { } body || !InReach(body, tag) || !Graffiti.Stands(house, tag)) return Results.BadRequest("You're not there.");
         var row = tag.Lot < 0 ? null : _houses.OnLot(tag.Lot);
-        if (!TakeCan(who, body.job)) return Results.BadRequest("You're out of spray paint.");
         bool theirs = row != null && row.Account == who.Id;
         // On a job, their tapes have it already.
         bool taped = row != null && !theirs && !going.Job && house!.Cameras.Any(c => Films(house, c, Road.InLot(tag.Lot, body.at.X, body.at.Y)));
         bool face = taped && !_money.Has(who.Id, Toolbelt.SkiMask);
         List<Tag> covered;
-        lock (_painting)
+        lock (_finishing)
         {
-            covered = Graffiti.Covers(tag, OnPlace(tag.Lot, house));
-            long now = Database.Now;
-            tag.Id = _database.Run("""
-                INSERT INTO graffiti (lot, piece, x, y, z, yaw, scale, inside, account, owner, at, face) VALUES ($lot, $piece, $x, $y, $z, $yaw, $scale, $inside, $account, $owner, $at, $face);
-                SELECT last_insert_rowid();
-                """, c => (long)c.ExecuteScalar()!, ("$lot", tag.Lot), ("$piece", tag.Piece), ("$x", tag.At.X), ("$y", tag.At.Y), ("$z", tag.At.Z), ("$yaw", tag.Yaw), ("$scale", tag.Scale),
-                ("$inside", tag.Inside), ("$account", who.Id), ("$owner", (object?)row?.Account ?? DBNull.Value), ("$at", now), ("$face", face));
-            _tags[tag.Id] = new Kept { Tag = tag, Account = who.Id, Owner = row?.Account, At = now };
-            foreach (var old in covered) Remove(old.Id);
-            _version++;
+            lock (_painting)
+            {
+                var here = OnPlace(tag.Lot, house);
+                if (here.Count - Graffiti.Covers(tag, here).Count >= Graffiti.MostOnPlace) return Results.BadRequest("There's no room left here. Go over something.");
+            }
+            if (!TakeCan(who, body.job)) return Results.BadRequest("You're out of spray paint.");
+            covered = Finish(tag, house, who, row?.Account, face);
         }
         if (taped)
         {
@@ -251,6 +250,25 @@ public sealed partial class Walls
         }
         Terminal.Say("PAINT", $"{Where(tag.Lot)}  {Terminal.Name(who)} finished \"{Graffiti.Pieces[tag.Piece].Name}\"{(taped ? face ? ", and a camera got their face" : ", and a camera saw a mask" : "")}", Shade.Loud);
         return Results.Ok(new { tag = Told(tag), covered = covered.Select(t => t.Id) });
+    }
+
+    /// <summary>Puts it on the wall, over whatever was there. Returns what it covered.</summary>
+    List<Tag> Finish(Tag tag, HouseLayout? house, Account who, long? owner, bool face)
+    {
+        lock (_painting)
+        {
+            var covered = Graffiti.Covers(tag, OnPlace(tag.Lot, house));
+            long now = Database.Now;
+            tag.Id = _database.Run("""
+                INSERT INTO graffiti (lot, piece, x, y, z, yaw, scale, inside, account, owner, at, face) VALUES ($lot, $piece, $x, $y, $z, $yaw, $scale, $inside, $account, $owner, $at, $face);
+                SELECT last_insert_rowid();
+                """, c => (long)c.ExecuteScalar()!, ("$lot", tag.Lot), ("$piece", tag.Piece), ("$x", tag.At.X), ("$y", tag.At.Y), ("$z", tag.At.Z), ("$yaw", tag.Yaw), ("$scale", tag.Scale),
+                ("$inside", tag.Inside), ("$account", who.Id), ("$owner", (object?)owner ?? DBNull.Value), ("$at", now), ("$face", face));
+            _tags[tag.Id] = new Kept { Tag = tag, Account = who.Id, Owner = owner, At = now };
+            foreach (var old in covered) Remove(old.Id);
+            _version++;
+            return covered;
+        }
     }
 
     /// <summary>The owner scrubs one off, by hand.</summary>
@@ -352,7 +370,7 @@ public sealed partial class Walls
                     // Being caught by one who was sent after them costs nothing.
                     if (_chases.Now.Any(c => c.After == account && c.Caught && Extra.Is(c.Officer))) _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
                     else (caught ??= []).Add(account);
-                }, walking, account => LooksOf(account, facts[account]));
+                }, walking, account => LooksOf(account, facts[account]), account => _robberies.Inside(account) != null ? null : _walkers.WentQuiet(account));
             _chasing = [.. _chases.Now.Select(c => c.Officer)];
             var heat = _chases.Watched.Select(w => (w.who, much: 1)).Concat(_chases.Now.Where(c => !c.GoingBack).Select(c => (who: c.After, much: c.Following ? Followed : 3)))
                 .GroupBy(h => h.who).ToDictionary(g => g.Key, g => g.Max(h => h.much));

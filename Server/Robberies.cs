@@ -41,6 +41,7 @@ public sealed partial class Robberies : BackgroundService
         public int Number;
         public string Reply = "";
         public bool Ended;
+        public volatile bool AtOnce; // one of ours, whose whole visit is being worked out this moment, with the gate held for all of it
         public string? Why; // if it was called off
         public string? LastWord; // what their game's told next, if the crew's leader ended it
         public CrewJob? Crew; // their crew's part in it (crews)
@@ -109,7 +110,9 @@ public sealed partial class Robberies : BackgroundService
         foreach (var job in lots)
         {
             if (job.Proving) continue;
-            int lot = _jobs.Values.Concat(_live.Values.Select(l => l.job)).First(j => j.Referee.Job == job).Lot;
+            var one = _jobs.Values.Concat(_live.Values.Select(l => l.job)).FirstOrDefault(j => j.Referee.Job == job);
+            if (one == null || one.AtOnce) continue; // everybody's game asks this, and none of them can wait for that
+            int lot = one.Lot;
             EntityState[] cops;
             float time;
             (EntityState, string, int)[] burglars;
@@ -244,7 +247,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Somebody's robbing it right now, and every phone it had is in their hands or their van.</summary>
     public bool IsPhoneGone(int lot)
     {
-        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is not { } job) return false;
+        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.AtOnce && !j.Referee.Job.Proving) is not { } job) return false;
         lock (job.Gate)
         {
             var house = job.Referee.Job;
@@ -263,7 +266,7 @@ public sealed partial class Robberies : BackgroundService
     bool IsCut(int lot, EntityKind kind)
     {
         if (lot < 0) return false;
-        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is { } job)
+        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.AtOnce && !j.Referee.Job.Proving) is { } job)
             lock (job.Gate) return kind == EntityKind.PhoneLine ? job.Referee.Job.LineCut : job.Referee.Job.WireCut;
         var cut = _scenes.DamageAt(lot).Keys.Where(k => Leftovers.KindOf(k) == kind).ToList();
         return cut.Count > 0 && _houses.OnLot(lot) is { } row && (row.Live ?? row.House) is { } text && HouseFile.Read(text) is var house && (kind == EntityKind.PhoneLine ? house.PhoneBox() : house.AlarmBox()) is { } box &&
@@ -297,7 +300,7 @@ public sealed partial class Robberies : BackgroundService
     /// </summary>
     public bool? ResidentPhone(int lot, bool ringing)
     {
-        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving) is not { } job) return null;
+        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.AtOnce && !j.Referee.Job.Proving) is not { } job) return null;
         lock (job.Gate)
         {
             if (ringing) job.Referee.Job.PhoneRings();
@@ -939,17 +942,18 @@ public sealed partial class Robberies : BackgroundService
             if (job.Crew != null) job.Crew.Over = true;
             Abandon(job, theirDoing: false);
         }
-        _money.VoidHaul(on.Select(j => j.Together.Id).Distinct());
+        _money.VoidHaul(on.Select(j => j.Together.Id).Distinct(), members);
     }
 
-    /// <summary>Walking out counts as dying, unless it was the server that stopped.</summary>
+    /// <summary>Walking out counts as dying, unless it was the server that stopped, or they were only shopping.</summary>
     void Abandon(Job job, bool theirDoing = true)
     {
         lock (job.Gate)
         {
             job.Referee.Use();
             if (job.Ended) return;
-            job.Referee.Abandon();
+            if (theirDoing && job.Referee.Job.IsOnlyShopping) job.Referee.CallItOff();
+            else job.Referee.Abandon();
             End(job, theirDoing);
         }
     }
@@ -1168,7 +1172,7 @@ public sealed partial class Robberies : BackgroundService
     void Settle(Job job, List<LootDef> stolen, List<LootDef> insured, bool theirDoing, Dictionary<string, int> belt, int caughtWith)
     {
         var result = job.Referee.Job;
-        if (theirDoing && job.Cased > 0)
+        if (theirDoing && job.Cased > 0 && !result.NeverRobbed)
             foreach (long cased in job.CasedBy) _casings.UseUp(cased, job.Lot);
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Busted)
@@ -1197,7 +1201,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>A crewmate got caught. They might talk, likelier the louder it got, and then the rest of the crew has a bounty too. (Crews)</summary>
     void MightTalk(Job job)
     {
-        var mates = CrewOf(job.Robber);
+        var mates = job.Shares.Where(m => m != job.Robber).ToList(); // whoever was in on it, and not whoever's joined since
         if (mates.Count == 0) return;
         var result = job.Referee.Job;
         float odds = CrewRules.TalkOdds(result);
@@ -1275,7 +1279,7 @@ public sealed partial class Robberies : BackgroundService
         var jobs = new List<object>();
         foreach (var job in _jobs.Values)
         {
-            if (job.Ended) continue;
+            if (job.Ended || job.AtOnce) continue;
             lock (job.Gate)
             {
                 job.Referee.Use();
@@ -1442,8 +1446,11 @@ public sealed partial class Robberies : BackgroundService
                     lock (job.Gate)
                     {
                         job.Referee.Use();
-                        job.Referee.Job.Bail();
-                        Metrics?.Note("bail");
+                        if (!job.Referee.Job.IsOnlyShopping)
+                        {
+                            job.Referee.Job.Bail();
+                            Metrics?.Note("bail");
+                        }
                     }
                 if (DateTime.UtcNow - job.Heard > (crewed ? CrewGoneQuiet : GoneQuiet) || DateTime.UtcNow - job.Started > Longest) Abandon(job, !NeverStarted(job));
             }

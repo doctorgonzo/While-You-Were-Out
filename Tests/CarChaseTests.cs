@@ -344,6 +344,7 @@ public sealed class CarChaseTests
         var (at, yaw) = Parking.Outside(owner.Lot);
         bool Arrived() => Here(neighbor, "foot", at, yaw).GetProperty("police").EnumerateArray().Any(p => p.GetProperty("lot").GetInt32() == owner.Lot && p.GetProperty("cops").GetArrayLength() > 0);
         for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 60 && !Arrived();) body.Stay(0.1f);
+        Here(robber, "van", at, yaw); // or they've never been heard from, and count as gone
         Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
         int cash = robber.Need("GET", "/money").GetProperty("vault").GetInt32();
         Assert.That(robber.Need("GET", "/money").GetProperty("van").GetString(), Is.Not.Empty);

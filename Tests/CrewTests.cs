@@ -224,6 +224,9 @@ public sealed class CrewTests
         amy.Need("POST", "/crew/answer", new { yes = false });
         Assert.That(Crew(cal).ValueKind, Is.EqualTo(JsonValueKind.Null), "no means no");
 
+        Assert.That(cal.Ask("POST", "/crew/ask", new { card = CardOf(cal, "Amy") }).text, Does.Contain("said no"));
+        Thread.Sleep(15500);
+        foreach (var p in new[] { amy, ben, cal, dee }) Street(p);
         cal.Need("POST", "/crew/ask", new { card = CardOf(cal, "Amy") });
         amy.Need("POST", "/crew/answer", new { yes = true });
         Assert.That(Crew(cal).GetProperty("members").EnumerateArray().Select(m => m.GetProperty("name").GetString()), Is.EqualTo(new[] { "Amy", "Ben", "Cal" }));

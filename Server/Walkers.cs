@@ -188,6 +188,9 @@ public sealed partial class Walkers(Accounts accounts)
     public (Vector2 at, float yaw, string how)? SpotOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: { } how } at && DateTime.UtcNow - p.Heard < GoneAfter
         ? how == Driving ? (at.VanAt, at.VanYaw, how) : (at.At, at.Yaw, how) : null;
 
+    /// <summary>Somebody who was out on foot when their game stopped saying anything: where, and whether it's been long enough to call them gone.</summary>
+    public (Vector2 at, bool gone)? WentQuiet(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard is var quiet && quiet >= GoneAfter ? (at.At, quiet >= DroppedAfter) : null;
+
     /// <summary>The same, but only out on the street.</summary>
     public Vector2? FeetOnStreet(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter ? at.At : null;
 
@@ -305,6 +308,7 @@ public sealed partial class Walkers(Accounts accounts)
                 Terminal.Say("WALK", $"{me.Name} jumped from by lot {NearestLot(was)} to by lot {NearestLot(spot)}", Shade.Warn);
             }
             (me.At, me.Heard, me.Out) = (spot, now, true);
+            _people.TryAdd(who.Id, me); // Tidy can have forgotten them since this began: until now, they'd not been heard from
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);
             string place = $"by lot {NearestLot(spot)}";
             if (isNew)
@@ -453,9 +457,12 @@ public sealed partial class Walkers(Accounts accounts)
     {
         foreach (var (id, person) in _people)
         {
-            if (DateTime.UtcNow - person.Heard < GoneAfter) continue;
+            var quiet = DateTime.UtcNow - person.Heard;
+            if (quiet < GoneAfter) continue;
             if (person.Out) Terminal.Say("WALK", $"{person.Name} isn't on the street any more");
             person.Out = false;
+            // The police don't forget somebody that fast. A bit longer than it takes to count as gone, so whoever's after them hears of it.
+            if (quiet < DroppedAfter + GoneAfter && (Pursuit?.IsWanted(id) == true || Paint?.Heat(id) >= 3)) continue;
             if (!Stays(id)) _people.TryRemove(id, out _);
         }
     }

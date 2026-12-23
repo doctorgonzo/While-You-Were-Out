@@ -85,9 +85,10 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
             {
                 await Fetch(from, stopping);
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or JsonException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception e) // whatever it was, or it'd never look again
             {
                 if (stopping.IsCancellationRequested) return;
+                if (e is not (HttpRequestException or TaskCanceledException or IOException or JsonException or UnauthorizedAccessException or NotSupportedException)) Reports.Own("Looking for an update went wrong", e);
                 Terminal.Say("SYS", "updates     couldn't look for a newer version just now. It'll try again in half an hour", Shade.Chatter);
             }
             try

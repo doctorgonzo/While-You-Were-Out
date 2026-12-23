@@ -29,6 +29,8 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
     readonly Dictionary<long, Crew> _crews = [];
     readonly Dictionary<long, long> _crewOf = [];
     readonly Dictionary<long, Invite> _invites = []; // by who it's to
+    static readonly TimeSpan NoLasts = TimeSpan.FromSeconds(15);
+    readonly Dictionary<(long from, long to), DateTime> _saidNo = []; // and until when they're not to be asked again
     readonly Dictionary<long, DateTime> _lastOn = [];
     readonly Dictionary<long, string> _ownCodes = []; // for somebody who isn't in a crew yet: whoever types it starts one with them
     readonly DateTime _started = DateTime.UtcNow;
@@ -67,10 +69,22 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
     }
 
     /// <summary>Whether two people are in the same crew.</summary>
-    public bool Together(long a, long b) => a != b && Of(a) is { } crew && crew.Members.Contains(b);
+    public bool Together(long a, long b)
+    {
+        lock (_gate) return a != b && Of(a) is { } crew && crew.Members.Contains(b);
+    }
+
+    /// <summary>Whoever leads the crew they're in, if they're in one.</summary>
+    public long? LeaderOf(long account)
+    {
+        lock (_gate) return Of(account)?.Leader;
+    }
 
     /// <summary>Everybody else in their crew.</summary>
-    public IReadOnlyList<long> MatesOf(long account) => Of(account) is { } crew ? crew.Members.Where(m => m != account).ToList() : [];
+    public IReadOnlyList<long> MatesOf(long account)
+    {
+        lock (_gate) return Of(account) is { } crew ? crew.Members.Where(m => m != account).ToList() : [];
+    }
 
     /// <summary>The invite waiting for them, for /street/here to pass on: who it's from and how many seconds are left.</summary>
     public (string from, string? crew, int seconds, bool joining)? InviteFor(long account)
@@ -165,10 +179,14 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
     string? Ask(long from, long to, string how, bool joining)
     {
         if (_crewOf.TryGetValue(from, out long id) && _crews[id].Members.Count >= Most) return "Your crew's full.";
+        var now = DateTime.UtcNow;
+        if (_saidNo.TryGetValue((from, to), out var until) && now < until) return "They said no. Give it a bit.";
         if (_invites.TryGetValue(to, out var waiting) && waiting.From != from) return "Somebody else just asked them. Give it a minute.";
+        // Asking again doesn't give them any longer to answer, or it'd never leave their screen.
+        var ends = waiting != null && waiting.Until > now ? waiting.Until : now + InviteLasts;
         // One out at a time, so nobody can pester the whole street.
         foreach (var old in _invites.Values.Where(i => i.From == from).ToList()) _invites.Remove(old.To);
-        _invites[to] = new Invite(from, to, DateTime.UtcNow + InviteLasts, how, joining);
+        _invites[to] = new Invite(from, to, ends, how, joining);
         return null;
     }
 
@@ -183,6 +201,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             Tidy();
             if (!_invites.Remove(who.Id, out invite))
                 return !given.Yes && _promises.Remove(who.Id) ? Results.NoContent() : Results.BadRequest("That invite's gone."); // no, after all
+            if (!given.Yes) _saidNo[(invite.From, who.Id)] = DateTime.UtcNow + NoLasts;
         }
         if (!given.Yes)
         {
@@ -261,7 +280,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         if (Busy(who.Id) is { } busy) return Results.BadRequest(busy);
         if (fresh && !doors.IsOn(leader)) return Results.BadRequest("They're not playing right now.");
         if (fresh && Busy(leader) is not null) return Results.BadRequest("They're in the middle of something. Try again in a bit.");
-        return Join(who.Id, leader, "code", out string? why) ? Results.NoContent() : Results.BadRequest(why);
+        return Join(who.Id, leader, "code", out string? why, code) ? Results.NoContent() : Results.BadRequest(why);
     }
 
     IResult Leave(HttpRequest request)
@@ -287,6 +306,9 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             long them = crew.Members[given.Slot];
             if (IsOnJob(crew.Members)) return Results.BadRequest("Not in the middle of a job.");
             Drop(them, $"was kicked out by {Terminal.Name(who)}");
+            if (!_crews.ContainsKey(id)) return Results.NoContent();
+            crew.Code = NewCode(); // they know the old one
+            Save(crew);
         }
         return Results.NoContent();
     }
@@ -344,14 +366,20 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
     /// <summary>Puts somebody straight into this one's crew, no invite. Only for testing, from the PC running the server.</summary>
     public string? PairForTesting(long leader, long other)
     {
-        if (Of(other) is { } theirs && theirs.Members.Contains(leader)) return null;
+        if (Together(other, leader)) return null;
         return Join(other, leader, "test", out string? why) ? null : why;
     }
 
-    bool Join(long account, long leader, string how, out string? why)
+    /// <param name="code">What they typed, if that's how. Whoever it belonged to a moment ago might have left that crew since.</param>
+    bool Join(long account, long leader, string how, out string? why, string? code = null)
     {
         lock (_gate)
         {
+            if (code != null)
+            {
+                if (_crews.Values.FirstOrDefault(c => c.Code == code) is { } theirs) leader = theirs.Leader;
+                else if (CodeOf(leader) != code || _crewOf.ContainsKey(leader)) return Fail("There's no crew with that code.", out why);
+            }
             if (_crewOf.ContainsKey(account)) return Fail("Leave your crew first.", out why);
             if (!_crewOf.TryGetValue(leader, out long id))
             {
@@ -434,6 +462,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         _tidied = now;
         MindTheWheel();
         foreach (var gone in _invites.Values.Where(i => i.Until < now).ToList()) _invites.Remove(gone.To);
+        foreach (var asked in _saidNo.Where(n => n.Value < now).Select(n => n.Key).ToList()) _saidNo.Remove(asked);
         foreach (long account in _crewOf.Keys.Union(_posted.Keys).ToList())
         {
             if (doors.IsOn(account)) _lastOn[account] = now;
@@ -445,7 +474,10 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         }
     }
 
-    long NewId() => _crews.Count == 0 ? 1 : _crews.Keys.Max() + 1;
+    long _lastId;
+
+    /// <summary>Never one that's been used since the server started: a job that's still going knows its crew by it.</summary>
+    long NewId() => ++_lastId;
 
     string NewCode()
     {
@@ -484,6 +516,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         });
         foreach (var crew in rows)
         {
+            _lastId = Math.Max(_lastId, crew.Id);
             if (crew.Members.Count < 2) continue;
             _crews[crew.Id] = crew;
             foreach (long m in crew.Members) _crewOf[m] = crew.Id;

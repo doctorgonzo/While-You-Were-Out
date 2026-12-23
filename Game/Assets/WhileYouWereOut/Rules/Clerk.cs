@@ -131,6 +131,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>The clerk knows what's going on.</summary>
         public bool ClerkKnows { get; private set; }
 
+        /// <summary>In an open shop, and nothing's happened in there that anybody would call a robbery.</summary>
+        public bool NeverRobbed => HasClerk && !ClerkKnows && !IsOtherDown && _crimeAt < 0 && AlarmAt < 0 && !HasCalled && !CopsAbout && !Me.CopsKnow && Me.Took.Count == 0;
+
+        /// <summary>Somebody in a shop like anybody else, who could just walk out.</summary>
+        public bool IsOnlyShopping => NeverRobbed && !IsCrime;
+
         /// <summary>On the phone to the police, who haven't picked up yet.</summary>
         public bool ClerkIsDialing => ClerkKnows && !_clerkCalled && _dialed > 0;
 

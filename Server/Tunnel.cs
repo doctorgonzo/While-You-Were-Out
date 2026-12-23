@@ -81,7 +81,6 @@ public static partial class Tunnel
             }
             tunnel.ErrorDataReceived += Read;
             tunnel.OutputDataReceived += Read;
-            tunnel.EnableRaisingEvents = true;
             tunnel.Exited += async (_, _) =>
             {
                 if (stopping.IsCancellationRequested) return;
@@ -89,13 +88,17 @@ public static partial class Tunnel
                 try
                 {
                     await Task.Delay(TimeSpan.FromSeconds(15), stopping);
+                    while (!Start(program, settings, port, found, lost, stopping))
+                    {
+                        Terminal.Say("WARN", "address     the tunnel wouldn't start. Trying again in a minute", Shade.Warn);
+                        await Task.Delay(TimeSpan.FromMinutes(1), stopping);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
-                    return;
                 }
-                Start(program, settings, port, found, lost, stopping);
             };
+            tunnel.EnableRaisingEvents = true; // last, or it could be gone already with nobody told
             tunnel.BeginErrorReadLine();
             tunnel.BeginOutputReadLine();
             return true;

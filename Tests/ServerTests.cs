@@ -504,7 +504,11 @@ public sealed class ServerTests
             Assert.That(Ask("/me", version).status, Is.EqualTo(200));
             Assert.That(Ask("/hello", version).status, Is.EqualTo(200));
         }
-        Assert.That(server.Said, Does.Contain("is on an old version, 0.8.11, and was told to restart").And.Contain("is on an old version, and was told to restart"));
+        Assert.That(server.Said, Does.Contain("is on an old version, 0.8.11, and was told to restart"));
+        Assert.That(server.Said.Split("is on an old version"), Has.Length.EqualTo(2), "said once, whatever else their game claims to be");
+        Assert.That(new Player(server, "Older", hurry: true).Ask("GET", "/money").status, Is.EqualTo(400));
+        for (int i = 0; i < 20 && !server.Said.Contains("is on an old version, and"); i++) Thread.Sleep(100); // what the window says gets here a moment late
+        Assert.That(server.Said, Does.Contain("is on an old version, and was told to restart"));
 
         using var unreleased = new TestServer();
         unreleased.Join("Anybody"); // and with nothing released, anybody can play
@@ -745,6 +749,7 @@ public sealed class ServerTests
         (int status, string text) SellAll() => player.Ask("POST", "/money", new { what = "sellall", amount = 1 });
         void Store(string what) => server.Sql("UPDATE money SET storage = $0, debt = 0 WHERE account = $1", what, player.Id);
         Store("");
+        PhoneTests.Dial(player, Phones.TheMan);
         Assert.That(SellAll().text, Does.Contain("nothing in storage"));
 
         Store("jewelry_box 3,tv_crt 2");

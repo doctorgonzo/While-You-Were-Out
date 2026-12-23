@@ -212,7 +212,11 @@ public sealed class Scenes
     }
 
     /// <summary>What's broken here, waiting for its owner.</summary>
-    public Dictionary<string, EntityState> DamageAt(int lot) => Leftovers.DamageIn(Of(lot).Left);
+    public Dictionary<string, EntityState> DamageAt(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene) return Leftovers.DamageIn(scene.Left);
+    }
 
     /// <summary>The owner fixed one broken thing. False if it wasn't broken, or wasn't there.</summary>
     public bool Repair(int lot, string key)

@@ -30,7 +30,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         {
             if (!IsBot(context, out var bot)) return Results.NotFound();
             if (given.Leader is not { } leader || !accounts.Ledger().Any(p => p.Id == leader)) return Results.BadRequest("There's nobody like that here.");
-            if (crews.Of(bot.Id) is { } theirs && !theirs.Members.Contains(leader)) crews.LeaveForTesting(bot.Id);
+            if (crews.Of(bot.Id) != null && !crews.Together(bot.Id, leader)) crews.LeaveForTesting(bot.Id);
             return crews.PairForTesting(leader, bot.Id) is { } why ? Results.BadRequest(why) : Results.NoContent();
         });
         app.MapPost("/admin/bot/leave", (HttpContext context) =>

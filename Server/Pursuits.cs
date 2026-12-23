@@ -17,6 +17,7 @@ public sealed class Pursuits
         public required int Lot, Cash; // where it started, and what they took of it in cash
         public required (bool counts, bool alone) Job; // whether it went down as one they'd got away with
         public int Haul; // what the police have had off them
+        public int Among = 1; // how many of them were in the van when it was taken, which is how many pay for it
         public bool Settled;
         public DateTime Ran = DateTime.UtcNow;
         public Quarry Last;
@@ -44,7 +45,12 @@ public sealed class Pursuits
     {
         (_walkers, _walls, _money, _accounts, _houses, _robberies) = (walkers, walls, money, accounts, houses, robberies);
         robberies.DroveOff = Begin;
-        robberies.Every = Tick; // or nobody'd be left to notice that the last one's gone
+        var every = robberies.Every;
+        robberies.Every = () =>
+        {
+            every();
+            Tick();
+        }; // or nobody'd be left to notice that the last one's gone
         money.IsWanted = _wanted.ContainsKey;
         var followed = robberies.IsFollowed;
         robberies.IsFollowed = account => followed(account) || IsWanted(account); // no hiding in somebody's house, and calling it a job
@@ -178,7 +184,9 @@ public sealed class Pursuits
         p.Haul += _money.SeizeVan(p.Who, p.Cash);
         p.Cash = 0;
         Say(p.Who, "van");
-        foreach (long rider in _walkers.RidingWith(p.Who)) Bust(p, rider, 1);
+        var riders = _walkers.RidingWith(p.Who);
+        p.Among = riders.Count + 1;
+        foreach (long rider in riders) Bust(p, rider, p.Among);
     }
 
     void Settle(Pursuit p)
@@ -208,7 +216,7 @@ public sealed class Pursuits
         bool had = p.Chase.HasVan;
         if (!had) p.Haul += _money.SeizeVan(p.Who, p.Cash);
         List<long> all = had ? [p.Who] : [p.Who, .. riders];
-        foreach (long who in all) Bust(p, who, all.Count);
+        foreach (long who in all) Bust(p, who, had ? p.Among : all.Count);
         Terminal.Say("HEIST", $"lot {p.Lot}  {name} {(p.Chase.End == CarChase.Ending.InVan ? "was dragged out of the van" : "was caught on foot")}", Shade.Loud);
     }
 
