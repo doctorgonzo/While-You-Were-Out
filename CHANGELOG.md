@@ -3,6 +3,12 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.21: Smoke and mirrors
+
+- **Mirrors don't drag the game down anymore.** A room with a couple of them in it runs about as well as one with none.
+- **A camera outside your house doesn't make the game draw the whole street** while your TV's showing it.
+- Shiny glass takes a second to catch up with what it's reflecting while you walk.
+
 ## 0.8.20: Draw the blinds
 
 - **Being indoors is easier on your PC.** The game doesn't draw what you can't see from the room you're in, so shutting the doors helps.
