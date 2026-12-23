@@ -62,7 +62,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>True if any story of the house is over or under this spot.</summary>
         public bool IsOverHouse(Vector3 p) => _columns.Contains(new Tile((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z)));
 
-        /// <summary>Every grid line between two points: how far along it is, and which edge it is on the ground.</summary>
+        /// <summary>How near to where grid lines meet still counts as right on it. Nobody's thin enough to get by a wall's end that closely.</summary>
+        const float OnCorner = 0.001f;
+
+        /// <summary>
+        /// Every grid line between two points: how far along it is, and which edge it is on the ground.
+        /// Right where lines meet it's the edges on both sides, or there'd be a gap between two walls.
+        /// </summary>
         static IEnumerable<(float t, int x, int z, bool alongX, float aside)> Crossings(Vector3 a, Vector3 b)
         {
             for (int x = (int)MathF.Floor(Math.Min(a.X, b.X)) + 1; x <= Math.Max(a.X, b.X); x++)
@@ -70,13 +76,19 @@ namespace WhileYouWereOut.Rules
                 float t = (x - a.X) / (b.X - a.X), z = a.Z + (b.Z - a.Z) * t;
                 int tile = (int)MathF.Floor(z);
                 yield return (t, x, tile, false, z - tile - 0.5f);
+                int by = Beside(z, tile);
+                if (by != 0) yield return (t, x, tile + by, false, z - tile - by - 0.5f);
             }
             for (int z = (int)MathF.Floor(Math.Min(a.Z, b.Z)) + 1; z <= Math.Max(a.Z, b.Z); z++)
             {
                 float t = (z - a.Z) / (b.Z - a.Z), x = a.X + (b.X - a.X) * t;
                 int tile = (int)MathF.Floor(x);
                 yield return (t, tile, z, true, x - tile - 0.5f);
+                int by = Beside(x, tile);
+                if (by != 0) yield return (t, tile + by, z, true, x - tile - by - 0.5f);
             }
+
+            static int Beside(float at, int tile) => at - tile < OnCorner ? -1 : tile + 1 - at < OnCorner ? 1 : 0;
         }
 
         /// <summary>True if someone can't walk or jump from here to there. climbing is the window they're going through, or -1.</summary>

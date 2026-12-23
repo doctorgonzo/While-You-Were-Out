@@ -1506,4 +1506,32 @@ public sealed class RulesTests
         Assert.That(job.TryDrop(new Vector3(7.5f, -3, 5.5f), 0));
         Assert.That(job.States[job.Id(EntityKind.Loot, vcr)].Position.Y, Is.Zero);
     }
+
+    /// <summary>Where two walls meet, there's no gap to slip through, whichever way it's aimed and however it's split into steps.</summary>
+    [Test]
+    public void NobodySlipsThroughWhereWallsMeet()
+    {
+        var solids = new Solids(new BreakIn(OneRoom(dog: false)));
+        foreach (var corner in new[] { new Vector3(3, 0, 3), new Vector3(11, 0, 3), new Vector3(3, 0, 11), new Vector3(11, 0, 11) })
+        {
+            var inward = new Vector3(corner.X < 7 ? 1 : -1, 0, corner.Z < 7 ? 1 : -1);
+            foreach (float far in new[] { 0.1f, 0.25f, 0.3f, 0.4f })
+                foreach (float lean in new[] { 0.5f, 0.9f, 1, 1.1f, 2 })
+                {
+                    var off = new Vector3(inward.X * far, 0, inward.Z * far * lean);
+                    var (inside, outside) = (corner + off, corner - off);
+                    foreach (var (from, to) in new[] { (inside, outside), (outside, inside) })
+                    {
+                        string way = $"from {from} to {to}";
+                        Assert.That(solids.StopsWalking(from, to, -1), way);
+                        Assert.That(solids.StopsWalking(from, corner, -1) || solids.StopsWalking(corner, to, -1), $"{way}, stopping on the corner");
+                        Assert.That(solids.Hides(from + Vector3.UnitY, to + Vector3.UnitY, true, true), $"reaching {way}");
+                    }
+                }
+        }
+        // Right by a corner there's still room to walk, indoors and out.
+        Assert.That(solids.StopsWalking(new Vector3(3.3f, 0, 4.2f), new Vector3(4.2f, 0, 3.3f), -1), Is.False);
+        Assert.That(solids.StopsWalking(new Vector3(2.7f, 0, 3.5f), new Vector3(2.7f, 0, 2.5f), -1), Is.False);
+        Assert.That(solids.StopsWalking(new Vector3(2.5f, 0, 3.2f), new Vector3(3.2f, 0, 2.5f), -1), Is.False);
+    }
 }
