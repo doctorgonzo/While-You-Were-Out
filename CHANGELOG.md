@@ -3,6 +3,19 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.16: Watch where you're going
+
+- **People are solid now.** You slide around cops, neighbors, dogs, and other players instead of walking through them. If somebody's blocking the way, lean on them for a moment and you'll squeeze by.
+- **People jump out of the way of your van.** Traffic cones don't.
+- **Cops find their way around.** They go around houses and fences, use the gate, hop a picket fence, and jump a pit.
+- **Police cars and utility trucks really flash,** and bright things glow. Low detail leaves the glow off.
+- **When you die, the compass points back to your body** until you've been back to it.
+- Big loot, bodies, and climbing in a window all stay out of the walls and the furniture.
+- Your drone flies home around houses, not through them.
+- A crew's haul is split among everybody who was in on the job when it started, even if the crew breaks up in the middle.
+- Getting away from somebody's shop counts as getting away.
+- The server's harder to cheat.
+
 ## 0.8.15: Quicker updates
 
 - **Updates are a lot faster, starting with the next one.** The game only downloads what changed, and it isn't held up by your frame rate any more. This one still comes the slow way.
