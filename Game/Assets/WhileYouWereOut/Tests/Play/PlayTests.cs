@@ -1694,6 +1694,22 @@ public sealed class PlayTests
             yield return new WaitForSecondsRealtime(3);
             Assert.That(closed, Is.EqualTo(1), "once, and only once");
 
+            // On the start screen it stays open whatever the server says. That's where the update is.
+            var isUp = typeof(StartScreen).GetProperty("IsUp");
+            isUp.SetValue(null, true);
+            try
+            {
+                (Online.Version, wants) = ("0.8.12", "0.8.13");
+                Say("1;restart");
+                Assert.That(ClosingBanner.Newer, Is.EqualTo("0.8.13"));
+                yield return new WaitForSecondsRealtime(11);
+                Assert.That(closed, Is.EqualTo(1));
+            }
+            finally
+            {
+                isUp.SetValue(null, false);
+            }
+
             // Missing all of that doesn't get anybody out of it: the server says which version it wants, too.
             (Online.Version, wants) = ("0.8.12", "0.8.12");
             Say(null);

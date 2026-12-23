@@ -20,7 +20,11 @@ namespace WhileYouWereOut.Play
         CancellationTokenSource _signingIn;
         string _message = "";
         Updater _updater;
-        bool _updating, _busy;
+        bool _updating, _busy, _checking;
+        string _lookedFor; // a version the server said it wants, once it's been looked into
+
+        /// <summary>It's on screen, so nobody's playing yet.</summary>
+        public static bool IsUp { get; private set; }
         Texture2D _street, _shade;
         MenuStreet _live; // the real street, over the picture of one
         string _looking; // whose street it is, or was asked for
@@ -41,6 +45,7 @@ namespace WhileYouWereOut.Play
         public static StartScreen Open(Light moon)
         {
             var screen = new GameObject("Start screen").AddComponent<StartScreen>();
+            IsUp = true;
             var eyes = screen.gameObject.AddComponent<Camera>();
             Look.Bloom(eyes);
             eyes.clearFlags = CameraClearFlags.SolidColor;
@@ -61,7 +66,7 @@ namespace WhileYouWereOut.Play
             _online?.Dispose();
             _updater?.Dispose();
             (_at, _hello, _updater) = (at, null, null);
-            _looking = null;
+            (_looking, _lookedFor) = (null, null);
             _live.Hide();
             _online = new Online(at);
             if (Updater.Possible) LookForUpdate();
@@ -117,9 +122,12 @@ namespace WhileYouWereOut.Play
         {
             var at = _at;
             Show("Checking for a newer version...");
+            _checking = true;
+            _updater?.Dispose();
             _updater = new Updater(at.Address);
             bool newer = await _updater.Check();
             if (!this || at != _at) return;
+            _checking = false;
             if (!newer) Greet();
             // Started with -update, it doesn't ask.
             else if (Environment.GetCommandLineArgs().Contains("-update")) GetUpdate();
@@ -252,7 +260,8 @@ namespace WhileYouWereOut.Play
             {
                 await _online.Check(playing: true);
                 if (!this || at != _at) return;
-                if (_online.Name == null) Offer("Sign in again to keep playing online.");
+                if (Updater.Possible && ClosingBanner.Newer != null) LookForUpdate(); // it came out while this screen was open
+                else if (_online.Name == null) Offer("Sign in again to keep playing online.");
                 else if (_online.Full) Welcome();
                 else
                 {
@@ -473,6 +482,11 @@ namespace WhileYouWereOut.Play
                 if (_settings.Done) Destroy(_settings.gameObject);
                 return;
             }
+            if (Updater.Possible && !_updating && !_checking && !Typing && !Done && ClosingBanner.Newer is { } newer && newer != _lookedFor)
+            {
+                _lookedFor = newer;
+                if (_updater?.NewVersion != newer) LookForUpdate();
+            }
             if (Keys.Pause) _signingIn?.Cancel();
             if (Typing)
             {
@@ -557,6 +571,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            IsUp = false;
             StopTyping();
             _signingIn?.Cancel();
             _online?.Dispose();

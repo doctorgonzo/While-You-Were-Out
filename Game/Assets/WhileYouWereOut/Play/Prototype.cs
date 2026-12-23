@@ -1060,6 +1060,7 @@ namespace WhileYouWereOut.Play
 
         void StopWaiting()
         {
+            if (_home?.Lost != null) (_afterWaiting, _home.Lost) = (_home.Lost, null);
             if (_afterWaiting != null) Notify(_afterWaiting, Tone.Bad);
             _afterWaiting = null;
             DestroyImmediate(_waitingEyes);

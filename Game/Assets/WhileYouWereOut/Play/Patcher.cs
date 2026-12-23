@@ -89,9 +89,77 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>
+        /// The same, but false for anything that means the whole zip will have to do: something didn't match, or Windows wouldn't let go of a file or
+        /// had no room for one. Asking to stop still stops it.
+        /// </summary>
+        public static async Task<bool> TryBuild(HttpClient http, string zip, FileList list, string game, string into, Action<float> progress, CancellationToken closing)
+        {
+            try
+            {
+                await Build(http, zip, list, game, into, progress, closing);
+                return true;
+            }
+            catch (Exception e) when (e is InvalidDataException || e is IOException || e is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// A script that waits for the game to close, puts the new version in its folder, and starts it again the way it was started. It's given the folder
+        /// the new one's in, the game's folder, the process to wait for, and what to start the game with. Everything it replaces is set aside
+        /// first, and put back if the new one can't go in. Anything else in the folder isn't the game's, and is left alone.
+        /// </summary>
+        public static string Swap(string exe) => string.Join("\r\n", "@echo off",
+            "setlocal",
+            "set \"NEW=%~1\\While You Were Out\"",
+            "set \"GAME=%~2\"",
+            "set \"OLD=%~2\\While You Were Out before the update\"",
+            ":wait",
+            "tasklist /FI \"PID eq %~3\" /NH | \"%SystemRoot%\\System32\\find.exe\" \"%~3\" >nul",
+            "if not errorlevel 1 ( ping -n 2 127.0.0.1 >nul & goto wait )",
+            "if exist \"%OLD%\" rmdir /s /q \"%OLD%\"",
+            "if exist \"%OLD%\" goto start",
+            "mkdir \"%OLD%\"",
+            "if not exist \"%OLD%\" goto start",
+            "set TRIES=0",
+            ":aside",
+            "set STUCK=",
+            "for %%F in (\"%NEW%\\*\") do call :away \"%%~nxF\"",
+            "for /d %%F in (\"%NEW%\\*\") do call :away \"%%~nxF\"",
+            "if not defined STUCK goto copy",
+            "set /a TRIES+=1",
+            "if %TRIES% lss 15 ( ping -n 2 127.0.0.1 >nul & goto aside )",
+            "goto back",
+            ":copy",
+            "robocopy \"%NEW%\" \"%GAME%\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul",
+            "if errorlevel 8 goto back",
+            "rmdir /s /q \"%OLD%\"",
+            "goto start",
+            ":back",
+            "for %%F in (\"%NEW%\\*\") do call :return \"%%~nxF\"",
+            "for /d %%F in (\"%NEW%\\*\") do call :return \"%%~nxF\"",
+            "rem Only if it's empty. Anything that couldn't go back is better kept.",
+            "rmdir \"%OLD%\"",
+            ":start",
+            "start \"\" \"%GAME%\\" + exe + "\" %~4",
+            "exit /b",
+            ":away",
+            "if not exist \"%GAME%\\%~1\" exit /b",
+            "move \"%GAME%\\%~1\" \"%OLD%\\\" >nul 2>nul",
+            "if exist \"%GAME%\\%~1\" set STUCK=1",
+            "exit /b",
+            ":return",
+            "if not exist \"%OLD%\\%~1\" exit /b",
+            "if exist \"%GAME%\\%~1\\\" ( rmdir /s /q \"%GAME%\\%~1\" ) else if exist \"%GAME%\\%~1\" del /f /q \"%GAME%\\%~1\"",
+            "move \"%OLD%\\%~1\" \"%GAME%\\\" >nul 2>nul",
+            "exit /b",
+            "");
+
         static string PathIn(string folder, string path) => Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
 
-        /// <summary>Copies over a file the game already has, if it's exactly the one the new version wants. The copy is what's checked.</summary>
+        /// <summary>Copies over a file the game already has, if it's exactly the one the new version wants. The copy is what's checked. One that can't be read gets downloaded.</summary>
         static bool TryKeep(FileList.Entry file, string have, string to)
         {
             try
@@ -102,7 +170,7 @@ namespace WhileYouWereOut.Play
                 using var copy = File.Create(to);
                 return FileList.Copy(from, copy, file.Size, out long size) == file.Sha256 && size == file.Size;
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 return false;
             }

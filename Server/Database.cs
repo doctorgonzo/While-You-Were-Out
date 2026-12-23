@@ -154,6 +154,10 @@ public sealed class Database
                 CREATE UNIQUE INDEX shops_each ON shops (account, kind = '');
                 COMMIT;
                 """, c => c.ExecuteNonQuery());
+        // How often the owner's saved it, and which copy of the game did last, so an old copy on another PC can't be saved over a newer one.
+        foreach (string table in new[] { "houses", "shops" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'version'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"BEGIN; ALTER TABLE {table} ADD COLUMN version INTEGER NOT NULL DEFAULT 0; ALTER TABLE {table} ADD COLUMN writer TEXT NOT NULL DEFAULT ''; COMMIT;", c => c.ExecuteNonQuery());
     }
 
     /// <summary>

@@ -91,14 +91,15 @@ namespace WhileYouWereOut.Play
                 await Task.Run(async () =>
                 {
                     if (await Patch(game, fresh)) return;
-                    if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                    Clear(fresh);
+                    fresh = Path.Combine(work, "whole"); // somewhere else, in case something of the first try is still in use
                     Progress = 0;
                     await Download(zip);
                     Unpack(zip, fresh);
                 });
-                File.WriteAllText(Path.Combine(work, "update.cmd"), Script);
+                File.WriteAllText(Path.Combine(work, "update.cmd"), Patcher.Swap(Exe));
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                    $"/c \"\"{Path.Combine(work, "update.cmd")}\" \"{Path.Combine(work, "new")}\" \"{game}\" {me} \"{(Application.isBatchMode ? "-batchmode -nographics" : "")}\"\"")
+                    $"/c \"\"{Path.Combine(work, "update.cmd")}\" \"{fresh}\" \"{game}\" {me} \"{(Application.isBatchMode ? "-batchmode -nographics" : "")}\"\"")
                 { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = work });
             }
             catch (UnauthorizedAccessException)
@@ -111,22 +112,28 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Fetches only what's changed. False if that can't be done, because the server has no list of what's in the new version, or something didn't match.</summary>
+        /// <summary>Fetches only what's changed. False if that can't be done, because the server has no list of what's in the new version, or something didn't match, or a file couldn't be read.</summary>
         async Task<bool> Patch(string game, string folder)
         {
             string at = $"{_server}/update/{_latest.version}";
             using var reply = await _http.GetAsync(at + "/files", _closing.Token);
             if (!reply.IsSuccessStatusCode || !(Rules.FileList.Read(await reply.Content.ReadAsStringAsync(), _latest.version) is { } list)) return false;
-            try
-            {
-                await Patcher.Build(_http, at, list, game, folder, p => Progress = p, _closing.Token);
-            }
-            catch (InvalidDataException)
-            {
-                return false;
-            }
+            if (!await Patcher.TryBuild(_http, at, list, game, folder, p => Progress = p, _closing.Token)) return false;
             CheckIsGame(folder);
             return true;
+        }
+
+        /// <summary>Makes room again. If Windows won't have it, there's probably enough anyway.</summary>
+        static void Clear(string folder)
+        {
+            try
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                File.Delete(folder + ".part");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+            }
         }
 
         async Task Download(string zip)
@@ -161,34 +168,6 @@ namespace WhileYouWereOut.Play
             string inner = Path.Combine(folder, "While You Were Out"); // everything's in one folder in the zip
             if (!File.Exists(Path.Combine(inner, Exe)) || !Directory.Exists(Path.Combine(inner, Data))) throw new Failed("The update isn't this game.");
         }
-
-        // The old data folder is set aside until the new one is in, so a failed copy puts the old game back.
-        static readonly string Script = string.Join("\r\n", "@echo off",
-            "rem Waits for While You Were Out to close, puts the new version in its folder, and starts it again the way it was started.",
-            "setlocal",
-            "set \"NEW=%~1\\While You Were Out\"",
-            "set \"GAME=%~2\"",
-            "set \"OLD=%~2\\" + Data + ".old\"",
-            ":wait",
-            "tasklist /FI \"PID eq %~3\" /NH | \"%SystemRoot%\\System32\\find.exe\" \"%~3\" >nul",
-            "if not errorlevel 1 ( ping -n 2 127.0.0.1 >nul & goto wait )",
-            "if exist \"%OLD%\" rmdir /s /q \"%OLD%\"",
-            "set TRIES=0",
-            ":move",
-            "move \"%GAME%\\" + Data + "\" \"%OLD%\" >nul 2>nul",
-            "if not exist \"%GAME%\\" + Data + "\" goto copy",
-            "set /a TRIES+=1",
-            "if %TRIES% lss 15 ( ping -n 2 127.0.0.1 >nul & goto move )",
-            "goto start",
-            ":copy",
-            "robocopy \"%NEW%\" \"%GAME%\" /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP >nul",
-            "if errorlevel 8 (",
-            "  rmdir /s /q \"%GAME%\\" + Data + "\"",
-            "  move \"%OLD%\" \"%GAME%\\" + Data + "\" >nul",
-            ") else rmdir /s /q \"%OLD%\"",
-            ":start",
-            "start \"\" \"%GAME%\\" + Exe + "\" %~4",
-            "");
 
 #pragma warning disable 0649 // filled in by JsonUtility
         [Serializable] sealed class Latest { public string version, sha256, signature; public long size; }

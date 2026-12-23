@@ -131,6 +131,95 @@ public sealed class UpdateTests
     }
 
     [Test]
+    public async Task AFileThatCantBeReadIsDownloadedInstead()
+    {
+        var list = FileList.Make(Version, _zip);
+        using var server = Serve();
+        using (File.Open(Path.Combine(_old, "Data", "big00"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.That(await Patcher.TryBuild(server.Http, $"{server.Address}/update/{Version}", list, _old, _into, _ => { }, default), Is.True);
+        IsAllThere();
+    }
+
+    [Test]
+    public async Task WhenPiecesWontDoItSaysToGetTheWholeThing()
+    {
+        var list = FileList.Make(Version, _zip);
+        using var server = Serve();
+        string at = Path.Combine(_into, "While You Were Out", "Data", "big01"), zip = $"{server.Address}/update/{Version}";
+        Directory.CreateDirectory(Path.GetDirectoryName(at));
+        using (File.Open(at, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            Assert.That(await Patcher.TryBuild(server.Http, zip, list, _old, _into, _ => { }, default), Is.False, "there's nowhere to put one of them");
+        // Closing the game isn't a reason to start over with a bigger download.
+        Assert.CatchAsync<OperationCanceledException>(() => Patcher.TryBuild(server.Http, zip, list, _old, _into, _ => { }, new CancellationToken(true)));
+    }
+
+    const string Start = "go.exe";
+
+    /// <summary>A game folder with a new version waiting for it, and somebody's own file in it. The game's a copy of curl, since that can leave a file behind to say it was started.</summary>
+    (string game, string fresh) Installed()
+    {
+        string game = Path.Combine(_folder, "my games & (things)", "game"), fresh = Path.Combine(_folder, "fresh"), next = Path.Combine(fresh, "While You Were Out");
+        foreach (var (folder, name) in new[] { (game, "old"), (next, "new") })
+        {
+            Write(folder, Start, File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "curl.exe")));
+            Write(folder, "engine.dll", System.Text.Encoding.ASCII.GetBytes(name));
+            Write(folder, "Data/level", System.Text.Encoding.ASCII.GetBytes(name));
+        }
+        Write(game, "Data/dropped", [1]);
+        Write(game, "my notes.txt", [2]);
+        Write(next, "Data/added", [3]);
+        return (game, fresh);
+    }
+
+    /// <summary>Runs the script the way the game does, and waits for the game to start again.</summary>
+    void Swap(string game, string fresh)
+    {
+        string script = Path.Combine(_folder, "update.cmd"), said = Path.Combine(_folder, "started.txt");
+        File.WriteAllText(Path.Combine(_folder, "from.txt"), "hello");
+        File.WriteAllText(script, Patcher.Swap(Start));
+        using var cmd = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c \"\"{script}\" \"{fresh}\" \"{game}\" 999999 \"-s -o started.txt file:///{Path.Combine(_folder, "from.txt").Replace('\\', '/')}\"\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = _folder });
+        Assert.That(cmd.WaitForExit(60_000), Is.True);
+        for (int i = 0; i < 100 && !(File.Exists(said) && new FileInfo(said).Length > 0); i++) Thread.Sleep(50);
+        Thread.Sleep(200);
+        Assert.That(File.ReadAllText(said), Is.EqualTo("hello"), "it's started again, the way it was");
+    }
+
+    static void IsWhole(string game, string name)
+    {
+        foreach (string file in new[] { "engine.dll", "Data/level" }) Assert.That(File.ReadAllText(Path.Combine(game, file)), Is.EqualTo(name), file);
+        Assert.That(File.Exists(Path.Combine(game, "Data/dropped")), Is.EqualTo(name == "old"));
+        Assert.That(File.Exists(Path.Combine(game, "Data/added")), Is.EqualTo(name == "new"));
+        Assert.That(File.Exists(Path.Combine(game, "my notes.txt")), Is.True, "that wasn't the game's");
+        Assert.That(Directory.GetDirectories(game).Select(Path.GetFileName), Is.EqualTo(new[] { "Data" }), "nothing's left lying around");
+    }
+
+    [Test, Platform("Win")]
+    public void TheNewVersionReplacesTheOldOne()
+    {
+        var (game, fresh) = Installed();
+        Swap(game, fresh);
+        IsWhole(game, "new");
+    }
+
+    [Test, Platform("Win")]
+    public void AVersionThatWontCopyLeavesTheWholeOldGame()
+    {
+        var (game, fresh) = Installed();
+        using (File.Open(Path.Combine(fresh, "While You Were Out", "Data", "level"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Swap(game, fresh);
+        IsWhole(game, "old");
+    }
+
+    [Test, Platform("Win")]
+    public void AGameThatsStillInUseIsLeftWhole()
+    {
+        var (game, fresh) = Installed();
+        using (File.Open(Path.Combine(game, "Data", "level"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Swap(game, fresh);
+        IsWhole(game, "old");
+    }
+
+    [Test]
     public void OnlyAListWeSignedCounts()
     {
         string words = FileList.Make(Version, _zip).Words();

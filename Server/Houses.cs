@@ -17,6 +17,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         public Which Which => Shop == null ? Which.House : Shop.Opened ? Which.Opened : Which.Bought;
 
         public bool IsTaped => TapedUntil > Database.Now;
+
+        /// <summary>Goes up each time the owner saves it. Writer is which copy of the game that was.</summary>
+        public long Version { get; init; }
+        public string Writer { get; init; } = "";
     }
 
     /// <summary>The places somebody can have. One of each at the most.</summary>
@@ -26,8 +30,19 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
 
     readonly ConcurrentDictionary<int, (string live, string outside)> _outsides = new();
 
-    /// <summary>Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back.</summary>
-    public sealed record Text(string? House, long Robbed, bool Disarmed = false);
+    /// <summary>
+    /// Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back. Version is the one a save
+    /// was made from, so a game that hasn't seen the newest can't put an old one back. It's missing when the game doesn't know.
+    /// </summary>
+    public sealed record Text(string? House, long Robbed, bool Disarmed = false, long? Version = null, string? Writer = null);
+
+    const int LongestWriter = 64;
+
+    /// <summary>
+    /// It was made from a version that isn't the newest, and somebody else saved the newest. When it was the same game, it only never heard
+    /// that its last save got here.
+    /// </summary>
+    static bool IsStale(Text given, Row row) => given.Version is >= 0 and var version && version != row.Version && (string.IsNullOrEmpty(given.Writer) || given.Writer != row.Writer);
 
     /// <summary>How many times each lot has started looking different since the server came up, so games know to ask again.</summary>
     public readonly ConcurrentDictionary<int, int> Changed = new();
@@ -42,7 +57,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     {
         money.StillInLiveHouse = StillInLive;
         money.LiveHouse = account => Of(account)?.Live;
-        app.MapGet("/house", (HttpRequest r, bool shop = false, bool opened = false) => accounts.WhoIs(r) is { } who ? Find(who, Asked(shop, opened)) is { } row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed)) : Results.NotFound() : Results.Unauthorized());
+        app.MapGet("/house", (HttpRequest r, bool shop = false, bool opened = false) => accounts.WhoIs(r) is { } who ? Find(who, Asked(shop, opened)) is { } row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed, row.Version)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
         app.MapGet("/street/{lot:int}/look", Look);
@@ -53,6 +68,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         var which = Asked(shop, opened);
         if (Find(who, which) is not { } place) return Results.BadRequest("You don't own a shop.");
+        if (given.Writer?.Length > LongestWriter) return Results.BadRequest("The server can't read this house. If your game is up to date, that's a bug worth reporting.");
         HouseLayout house;
         try
         {
@@ -80,6 +96,11 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: {(IsBeingRobbed(row.Lot) ? "there's a burglar in the house" : "their game hasn't heard about the last break-in")}", Shade.Warn);
                 return Results.Conflict();
             }
+            if (IsStale(given, row))
+            {
+                Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)}'s changes were turned down: they were made to version {given.Version}, and it's on {row.Version}, saved from somewhere else", Shade.Warn);
+                return Results.Conflict();
+            }
             var had = Shop.Count(row.House == null ? null : HouseFile.Read(row.House));
             var wallet = money.Load(who.Id);
             if (!wallet.Purse.TryRebuild(had, Shop.Count(house), out int bill))
@@ -97,13 +118,13 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 text = HouseFile.Write(house);
             }
             // A new coat of paint shows from the street right away.
-            database.Run($"UPDATE {row.Table} SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END WHERE lot = $lot", c => c.ExecuteNonQuery(),
-                ("$house", text), ("$proved", house.Proved), ("$lot", row.Lot));
+            database.Run($"UPDATE {row.Table} SET house = $house, live = CASE WHEN $proved THEN $house ELSE live END, version = version + 1, writer = $writer WHERE lot = $lot", c => c.ExecuteNonQuery(),
+                ("$house", text), ("$proved", house.Proved), ("$writer", given.Writer ?? ""), ("$lot", row.Lot));
             if (bill < 0) wallet.Fresh = Math.Min(town.StartingCash, wallet.Fresh - bill); // or buying something and taking it back would make new money old
             money.Save(who.Id, wallet);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : bill < 0 ? $" and got ${-bill} back" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
-            return Results.Ok(new { house.Proved, money = money.Show(who.Id, wallet) });
+            return Results.Ok(new { house.Proved, version = row.Version + 1, money = money.Show(who.Id, wallet) });
         }
     }
 
@@ -425,12 +446,12 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     public int PerSide() => Patrols.SideOf(Taken().DefaultIfEmpty(0).Max());
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
-        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.clean_day, 0) END, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.taped_until, 0) END, h.disarmed, a.provider, a.subject, h.shop, h.kind FROM (SELECT account, lot, house, live, robbed, disarmed, 0 AS shop, '' AS kind FROM houses UNION ALL SELECT account, lot, house, live, robbed, 0, CASE WHEN kind = '' THEN 1 ELSE 2 END, kind FROM shops) h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
+        $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.clean_day, 0) END, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.taped_until, 0) END, h.disarmed, a.provider, a.subject, h.shop, h.kind, h.version, h.writer FROM (SELECT account, lot, house, live, robbed, disarmed, 0 AS shop, '' AS kind, version, writer FROM houses UNION ALL SELECT account, lot, house, live, robbed, 0, CASE WHEN kind = '' THEN 1 ELSE 2 END, kind, version, writer FROM shops) h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>
         {
             using var row = command.ExecuteReader();
             var rows = new List<Row>();
             while (row.Read())
-                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6), row.GetInt64(7), row.GetBoolean(8), operators.NumberOf(row.GetString(9), row.GetString(10)), (Which)row.GetInt32(11) switch { Which.House => null, Which.Opened => Business.Find(row.GetString(12), true), _ => Business.On(row.GetInt32(1)) }));
+                rows.Add(new Row(row.GetInt64(0), row.GetInt32(1), row.IsDBNull(2) ? null : row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3), row.GetString(4), row.GetInt64(5), row.GetInt32(6), row.GetInt64(7), row.GetBoolean(8), operators.NumberOf(row.GetString(9), row.GetString(10)), (Which)row.GetInt32(11) switch { Which.House => null, Which.Opened => Business.Find(row.GetString(12), true), _ => Business.On(row.GetInt32(1)) }) { Version = row.GetInt64(13), Writer = row.GetString(14) });
             return rows;
         }, values);
 }

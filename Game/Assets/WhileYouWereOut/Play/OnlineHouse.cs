@@ -58,8 +58,12 @@ namespace WhileYouWereOut.Play
         public int Paycheck { get; private set; } = Shop.Paycheck;
         string _unsentPath;
         readonly CancellationTokenSource _closing = new CancellationTokenSource();
-        string _unsent;
+        Change _unsent;
         long _robbed; // how often the server said it had been, when we last got the house
+        long _version = -1; // the server's newest that we know of, or -1 if we don't
+        string _writer = NewWriter(); // says which saves came from here, since we last got the house
+        string _stale; // a file that's no use any more, and that Windows wouldn't let us get rid of
+        int _round; // goes up when what's waiting is given up on, so whatever was sending it stops
         bool _hurry;
         Task _sending = Task.CompletedTask;
 
@@ -90,8 +94,20 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Said once, after Load, if changes that weren't sent had to be given up.</summary>
         public string Lost { get; set; }
-        /// <summary>The house was robbed while changes were being made, so the changes had to go.</summary>
+        /// <summary>The house was robbed, or changed from another PC, while changes were being made here, so the changes had to go.</summary>
         public bool Overtaken { get; private set; }
+
+        /// <summary>A house to send, and what it was made from. Kept means it's on disk too.</summary>
+        sealed class Change
+        {
+            public string House, Writer;
+            public long Robbed, Version;
+            public bool Kept;
+        }
+
+        static string NewWriter() => Guid.NewGuid().ToString("N");
+
+        bool HasFile => File.Exists(_unsentPath) && _stale != _unsentPath;
 
         public bool Saving => _unsent != null || !_sending.IsCompleted;
 
@@ -175,13 +191,15 @@ namespace WhileYouWereOut.Play
         /// <summary>Gets your house. The first time, it's an empty lot.</summary>
         public async Task Load()
         {
-            if (File.Exists(_unsentPath))
+            if (HasFile)
             {
                 try
                 {
-                    // The first line is how often it had been robbed. Older versions didn't write it.
+                    // The first line is how often it had been robbed, the version it was made from, and who by. Older games only wrote the first of those, or none.
                     var lines = File.ReadAllText(_unsentPath).Split(new[] { '\n' }, 2);
-                    bool counted = long.TryParse(lines[0], out _robbed) && lines.Length > 1;
+                    var from = lines[0].Split(' ');
+                    bool counted = long.TryParse(from[0], out _robbed) && lines.Length > 1;
+                    (_version, _writer) = counted && from.Length == 3 && long.TryParse(from[1], out long version) ? (version, from[2]) : (-1, NewWriter());
                     Save(HouseFile.Read(counted ? lines[1] : string.Join("\n", lines)));
                     return;
                 }
@@ -190,12 +208,17 @@ namespace WhileYouWereOut.Play
                     // Anything at all, or it's the same every time the game starts, and the house never opens.
                     Debug.LogWarning("Couldn't read the changes that weren't sent: " + e.Message);
                     Lost = "Some changes to your house hadn't been sent, and couldn't be read back. This is how the server last had it.";
-                    File.Copy(_unsentPath, _unsentPath + ".broken", true);
-                    File.Delete(_unsentPath);
+                    Discard(".broken");
                 }
             }
-            var found = JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Get, "/house" + ForShop));
-            (_robbed, Disarmed) = (found.robbed, found.disarmed);
+            Take(await Fetch());
+        }
+
+        async Task<HouseText> Fetch() => JsonUtility.FromJson<HouseText>(await _online.Ask(HttpMethod.Get, "/house" + ForShop));
+
+        void Take(HouseText found)
+        {
+            (_robbed, Disarmed, _version, _writer) = (found.robbed, found.disarmed, found.version, NewWriter());
             if (string.IsNullOrEmpty(found.house)) Save(new HouseLayout());
             else House = HouseFile.Read(found.house);
         }
@@ -203,51 +226,82 @@ namespace WhileYouWereOut.Play
         public void Save(HouseLayout house)
         {
             House = house;
-            _unsent = HouseFile.Write(house);
-            AtomicFile.Write(_unsentPath, _robbed + "\n" + _unsent);
-            if (_sending.IsCompleted) _sending = Send();
+            _unsent = new Change { House = HouseFile.Write(house), Robbed = _robbed, Version = _version, Writer = _writer };
+            try
+            {
+                AtomicFile.Write(_unsentPath, $"{_robbed} {_version} {_writer}\n{_unsent.House}");
+                (_unsent.Kept, _stale) = (true, null);
+            }
+            catch (Exception e) when (IsDiskTrouble(e))
+            {
+                // It still gets sent, and what's in the file is older than this.
+                Debug.LogWarning("Couldn't keep the changes to the house: " + e.Message);
+                _stale = _unsentPath;
+            }
+            if (_sending.IsCompleted) _sending = Send(_round);
         }
 
-        async Task Send()
+        static bool IsDiskTrouble(Exception e) => e is IOException || e is UnauthorizedAccessException;
+
+        /// <summary>The file's done with. It can be kept under another name, for whoever comes asking.</summary>
+        void Discard(string keepAs = null)
+        {
+            try
+            {
+                if (!File.Exists(_unsentPath)) return;
+                if (keepAs != null && _stale != _unsentPath) File.Copy(_unsentPath, _unsentPath + keepAs, true);
+                File.Delete(_unsentPath);
+            }
+            catch (Exception e) when (IsDiskTrouble(e))
+            {
+                Debug.LogWarning("Couldn't clear away the changes to the house: " + e.Message);
+                _stale = _unsentPath;
+            }
+        }
+
+        async Task Send(int round)
         {
             int failures = 0;
-            while (_unsent != null && !_closing.IsCancellationRequested)
+            while (_unsent != null && round == _round && !_closing.IsCancellationRequested)
             {
                 try
                 {
                     // Waits a moment, so a burst of changes goes as one.
                     for (int i = 0; i < 10 && !_hurry; i++) await Task.Delay(100, _closing.Token);
-                    string text = _unsent;
+                    if (round != _round) return;
+                    var change = _unsent;
                     _unsent = null;
                     try
                     {
-                        string answer = await _online.Ask(HttpMethod.Put, "/house" + ForShop, JsonUtility.ToJson(new HouseText { house = text, robbed = _robbed }));
+                        string answer = await _online.Ask(HttpMethod.Put, "/house" + ForShop, JsonUtility.ToJson(new HouseText { house = change.House, robbed = change.Robbed, version = change.Version, writer = change.Writer }));
+                        if (round != _round) return;
                         Trouble = null;
                         failures = 0;
                         // Only the server can say a house has been proved.
                         var saved = JsonUtility.FromJson<SavedText>(answer);
+                        _version = saved.version;
                         if (_unsent == null) House.Proved = saved.proved;
                         if (_unsent == null) Read(saved.money);
-                        if (_unsent == null) File.Delete(_unsentPath);
+                        if (_unsent == null) Discard();
                     }
                     catch (Online.OutOfDate)
                     {
+                        if (round != _round) return;
                         _unsent = null;
-                        if (File.Exists(_unsentPath))
-                        {
-                            File.Copy(_unsentPath, _unsentPath + ".overtaken", true);
-                            File.Delete(_unsentPath);
-                        }
+                        Discard(".overtaken");
                         Overtaken = true;
                     }
                     catch (Online.Refused e)
                     {
+                        if (round != _round) return;
                         Trouble = "Your last changes aren't saved. " + e.Message; // the same house would only be refused again, so wait for a change
                     }
                     catch (Exception e) when (Online.Unreachable(e))
                     {
-                        _unsent ??= text;
-                        Trouble = e is ServerError ? "The server's having trouble. Your changes are safe here, and will be sent when it's better."
+                        if (round != _round) return;
+                        _unsent ??= change;
+                        Trouble = !_unsent.Kept ? "Your changes aren't saved anywhere yet: the server can't be reached, and Windows won't let the game write to the disk. Leave the game open."
+                            : e is ServerError ? "The server's having trouble. Your changes are safe here, and will be sent when it's better."
                             : "Can't reach the server. Your changes are safe here, and will be sent when it's back.";
                         _hurry = false;
                         await Task.Delay(ServerError.Wait(e, ++failures), _closing.Token);
@@ -382,20 +436,28 @@ namespace WhileYouWereOut.Play
         /// <summary>Sends any changes, then gets the house as it is now.</summary>
         public async Task Refresh(bool robbed = false)
         {
-            if (House != null || File.Exists(_unsentPath))
+            if (House != null || HasFile)
             {
                 if (House == null) await Load();
                 await Flush();
             }
             // Changes the server won't take are kept, so there's a chance to fix them. Unless somebody's been in since,
             // and then the house they were made to isn't there any more.
-            if (robbed && Trouble != null && !Overtaken && File.Exists(_unsentPath))
+            // It's fetched first: if that fails, nothing's been given up yet.
+            var house = robbed && Trouble != null && !Overtaken ? await Fetch() : null;
+            if (Trouble == null || Overtaken)
             {
-                File.Copy(_unsentPath, _unsentPath + ".refused", true);
-                File.Delete(_unsentPath);
-                Trouble = null;
+                var (times, version, overtaken) = (_robbed, _version, Overtaken);
+                await Load();
+                if (overtaken && times == _robbed && version != _version) Lost = "Your house was changed from another PC, so what this one hadn't sent yet was left out.";
             }
-            if (Trouble == null || Overtaken) await Load();
+            else if (house != null)
+            {
+                _round++;
+                (_unsent, _sending, Trouble) = (null, Task.CompletedTask, null);
+                Discard(".refused");
+                Take(house);
+            }
             Overtaken = false;
             await Flush();
         }
@@ -869,13 +931,13 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class LabelText { public string label; public bool binned; }
         [Serializable] sealed class KeepText { public string label; public bool binned, kept; }
         [Serializable] sealed class NameText { public string name; }
-        [Serializable] sealed class HouseText { public string house; public long robbed; public bool disarmed; }
+        [Serializable] sealed class HouseText { public string house, writer; public long robbed, version; public bool disarmed; }
         [Serializable] sealed class TookText { public int took; }
         [Serializable] sealed class DealText { public int lot; }
         [Serializable] sealed class ShopsText { public int mine = -1, takings, opened = -1, openedTakings; public string kind = ""; public bool built; public int[] sale; }
         [Serializable] sealed class PlanText { public string kind; }
         [Serializable] sealed class HospitalText { public int paid; }
-        [Serializable] sealed class SavedText { public bool proved; public MoneyText money; }
+        [Serializable] sealed class SavedText { public bool proved; public long version; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
         [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }

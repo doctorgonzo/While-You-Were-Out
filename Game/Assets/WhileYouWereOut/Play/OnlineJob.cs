@@ -132,7 +132,8 @@ namespace WhileYouWereOut.Play
             {
                 Cut("Lost the connection");
             }
-            catch (Exception e) when (e is FormatException || e is IndexOutOfRangeException)
+            // Anything else at all, or nobody's listening any more and the end screen waits forever.
+            catch (Exception e)
             {
                 Debug.LogException(e);
                 Cut("Lost the connection");
@@ -142,10 +143,10 @@ namespace WhileYouWereOut.Play
         void Cut(string why)
         {
             if (_closing.IsCancellationRequested) return;
-            Job.End(Outcome.Died, why);
             WasCut = true;
             WasLeft = why.StartsWith("The van left");
             Settled = true;
+            Job.End(Outcome.Died, why);
         }
 
         /// <summary>It ended because the server went away, so nothing was taken.</summary>

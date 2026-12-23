@@ -10,7 +10,8 @@ namespace WhileYouWereOut.Play
     /// The server's about to stop or restart: a countdown in huge letters over everything, on every screen. Also whatever
     /// whoever runs it types to everybody (Server/Shout.cs), the same size and just as hard to miss. Every reply from a
     /// server that's counting down says how many seconds are left (see Server/Closing.cs), so it shows up within a moment of
-    /// being asked for. Clicks and keys go through to the game under it. When the time's up, it closes the game.
+    /// being asked for. Clicks and keys go through to the game under it. When the time's up, it closes the game,
+    /// unless that's still on the start screen. Nobody's in the middle of anything there, except maybe an update.
     /// </summary>
     public sealed class ClosingBanner : MonoBehaviour
     {
@@ -35,11 +36,21 @@ namespace WhileYouWereOut.Play
         static int _saidNumber;
         static bool _closed, _behind;
         static float _saidSince;
+        static string _newer;
+
+        /// <summary>The version the server wants, if it's newer than this one. The start screen offers it.</summary>
+        public static string Newer
+        {
+            get
+            {
+                lock (Gate) return _newer;
+            }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget()
         {
-            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, Close) = (null, null, 0, false, false, Prototype.Quit);
+            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, _newer, Close) = (null, null, 0, false, false, null, Prototype.Quit);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -71,7 +82,9 @@ namespace WhileYouWereOut.Play
         {
             lock (Gate)
             {
-                if (_behind || !Version.TryParse(wanted, out var newest) || !Version.TryParse(Online.Version, out var mine) || mine >= newest) return;
+                bool behind = Version.TryParse(wanted, out var newest) && Version.TryParse(Online.Version, out var mine) && mine < newest;
+                _newer = behind ? wanted : null;
+                if (_behind || !behind || StartScreen.IsUp) return;
                 (_behind, _endsAt) = (true, DateTime.UtcNow.AddSeconds(BehindFor));
             }
         }
@@ -106,6 +119,11 @@ namespace WhileYouWereOut.Play
                 if (_endsAt == null) _closed = false;
                 if (_closed || _endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
                 _closed = true;
+                if (StartScreen.IsUp)
+                {
+                    _endsAt = null;
+                    return;
+                }
             }
             Close();
         }
@@ -130,7 +148,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, band.y, wide, 8), edge);
             Gui.Fill(new Rect(0, band.yMax - 8, wide, 8), edge);
 
-            string what = (behind ? "NEW VERSION" : restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN") + ". GAME CLOSES";
+            string what = (behind ? "NEW VERSION" : restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN") + (StartScreen.IsUp ? "" : ". GAME CLOSES");
             Gui.Text(new Rect(0, band.y + 22, wide, 70), what, 44, Gui.Palette.Ink, TextAnchor.MiddleCenter, bold: true);
             string count = left > 0 ? $"IN {left}" : behind ? "OPEN IT AGAIN" : restart ? "BACK IN A MINUTE" : "NOW";
             int size = left > 0 ? 150 : 72;

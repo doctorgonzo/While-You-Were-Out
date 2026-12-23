@@ -306,6 +306,53 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void AnOldCopyOfAHouseCantBeSavedOverANewerOne()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Two PCs");
+        string Painted(int color)
+        {
+            var house = new HouseLayout();
+            house.Floors.Add(new Tile(4 + color, 4));
+            return HouseFile.Write(house);
+        }
+        (int status, long version) Save(string house, long version, string writer)
+        {
+            var (status, said) = player.Ask("PUT", "/house", new { house, robbed = 0, version, writer });
+            return (status, status == 200 ? System.Text.Json.JsonDocument.Parse(said).RootElement.GetProperty("version").GetInt64() : -1);
+        }
+        string Now() => player.Need("GET", "/house").GetProperty("house").GetString();
+
+        Assert.That(player.Need("GET", "/house").GetProperty("version").GetInt64(), Is.Zero);
+        Assert.That(Save(Painted(0), 0, "first"), Is.EqualTo((200, 1L)));
+        // The answer never arrived, so the first PC doesn't know. It still gets to carry on.
+        Assert.That(Save(Painted(1), 0, "first"), Is.EqualTo((200, 2L)));
+
+        // The second PC has the newest, and builds on it. What the first had left over is from before that.
+        Assert.That(Save(Painted(2), 2, "second"), Is.EqualTo((200, 3L)));
+        string newest = Now();
+        Assert.That(Save(Painted(3), 2, "first").status, Is.EqualTo(409));
+        Assert.That(Save(Painted(3), 2, "").status, Is.EqualTo(409), "not saying who it is doesn't help");
+        Assert.That(Now(), Is.EqualTo(newest));
+        // Once it's caught up, it can save again.
+        Assert.That(Save(Painted(3), 3, "third"), Is.EqualTo((200, 4L)));
+
+        // A game that doesn't know what it had is believed, as it was before there were versions.
+        Assert.That(Save(Painted(4), -1, "fourth"), Is.EqualTo((200, 5L)));
+        Assert.That(player.Ask("PUT", "/house", new { house = Painted(5), robbed = 0 }).status, Is.EqualTo(200));
+        Assert.That(player.Ask("PUT", "/house", new { house = Painted(5), robbed = 0, writer = new string('x', 65) }).status, Is.EqualTo(400));
+
+        // A shop of theirs counts on its own.
+        player.Need("POST", "/shops/open", new { kind = "donut" });
+        const string shop = "/house?shop=true&opened=true";
+        var before = player.Need("GET", shop);
+        string inside = before.GetProperty("house").GetString();
+        Assert.That(before.GetProperty("version").GetInt64(), Is.Zero);
+        Assert.That(player.Need("PUT", shop, new { house = inside, robbed = 0, version = 0, writer = "first" }).GetProperty("version").GetInt64(), Is.EqualTo(1));
+        Assert.That(player.Ask("PUT", shop, new { house = inside, robbed = 0, version = 0, writer = "second" }).status, Is.EqualTo(409));
+    }
+
+    [Test]
     public void WithPremiumLockedOnlyThePlainClothesAreFree()
     {
         using var server = new TestServer(null, "--lockPremium", "true");
