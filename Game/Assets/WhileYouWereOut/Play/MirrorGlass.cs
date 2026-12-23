@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
@@ -13,6 +14,8 @@ namespace WhileYouWereOut.Play
     {
         const int Pixels = 384;
         const float Reach = 12;
+        const float Proud = 0.002f; // how far the glass sits off its frame
+        const float Clear = 0.01f; // how far in front of the glass the reflection starts
         static readonly List<MirrorGlass> All = new List<MirrorGlass>();
 
         Vector2 _size;
@@ -35,17 +38,18 @@ namespace WhileYouWereOut.Play
         void Start()
         {
             float w = _size.x / 2, h = _size.y / 2;
-            _corners[0] = new Vector3(-w, -h, 0.002f);
-            _corners[1] = new Vector3(w, -h, 0.002f);
-            _corners[2] = new Vector3(-w, h, 0.002f);
-            _corners[3] = new Vector3(w, h, 0.002f);
-            _glass = new Mesh { name = "Mirror", vertices = _corners, triangles = new[] { 0, 2, 1, 1, 2, 3 }, uv = new Vector2[4] };
+            _corners[0] = new Vector3(-w, -h, Proud);
+            _corners[1] = new Vector3(w, -h, Proud);
+            _corners[2] = new Vector3(-w, h, Proud);
+            _corners[3] = new Vector3(w, h, Proud);
+            // Facing the room, where the watcher has -w on their right.
+            _glass = new Mesh { name = "Mirror", vertices = _corners, triangles = new[] { 0, 1, 2, 1, 3, 2 }, uv = new Vector2[4] };
             _glass.RecalculateBounds();
             gameObject.AddComponent<MeshFilter>().sharedMesh = _glass;
             _picture = new RenderTexture((int)(Pixels * _size.x / _size.y), Pixels, 24) { name = "Mirror" };
             var look = gameObject.AddComponent<MeshRenderer>();
             look.sharedMaterial = new Material(Resources.Load<Material>("Prototype/Picture")) { mainTexture = _picture };
-            look.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            look.shadowCastingMode = ShadowCastingMode.Off;
 
             _eye = new GameObject("Mirror's eye").AddComponent<Camera>();
             _eye.transform.SetParent(transform, false);
@@ -71,9 +75,9 @@ namespace WhileYouWereOut.Play
             float out1 = Vector3.Dot(from - middle, normal);
             var behind = from - 2 * out1 * normal; // the watcher's reflection
 
-            // Look straight through the glass from behind it, with the glass as the near plane: the wall it hangs on isn't drawn.
+            // Look straight through the glass from behind it, starting just past it: the frame and the wall it hangs on aren't drawn.
             _eye.transform.SetPositionAndRotation(behind, Quaternion.LookRotation(normal, transform.up));
-            float near = out1;
+            float near = out1 + Proud;
             var right = _eye.transform.right;
             var up = _eye.transform.up;
             float left = float.MaxValue, rightEdge = float.MinValue, bottom = float.MaxValue, top = float.MinValue;
@@ -87,10 +91,12 @@ namespace WhileYouWereOut.Play
             }
             for (int i = 0; i < 4; i++) _uv[i] = new Vector2((at[i].x - left) / (rightEdge - left), (at[i].y - bottom) / (top - bottom));
             _glass.uv = _uv;
-            const float shy = 0.98f; // the near plane just this side of the glass, with the edges brought in to match
-            _eye.projectionMatrix = Matrix4x4.Frustum(left * shy, rightEdge * shy, bottom * shy, top * shy, near * shy, Reach + near);
+            float past = (near + Clear) / near; // the edges go out to match
+            _eye.projectionMatrix = Matrix4x4.Frustum(left * past, rightEdge * past, bottom * past, top * past, near * past, Reach + near);
             (_eye.cullingMask, _eye.clearFlags, _eye.backgroundColor) = (watcher.cullingMask, CameraClearFlags.SolidColor, new Color(0.05f, 0.05f, 0.06f));
             _eye.enabled = true; // for this one frame
+            var self = watcher.GetComponentInParent<MirrorSelf>();
+            if (self) self.ShowIn(_eye);
         }
 
         /// <summary>The closest camera that's on, in front of the glass, and looking its way.</summary>
@@ -108,6 +114,101 @@ namespace WhileYouWereOut.Play
                 (best, closest) = (camera, far);
             }
             return best;
+        }
+    }
+
+    /// <summary>
+    /// You, as mirrors see you. First person is only a pair of hands, so there's a whole body where you're standing that nothing but a
+    /// mirror draws, and mirrors don't draw the hands. It's made the first time you're near one, and only kept up while you are.
+    /// </summary>
+    [DefaultExecutionOrder(100)] // once you've moved
+    public sealed class MirrorSelf : MonoBehaviour
+    {
+        const int Lingers = 2; // frames after the last mirror
+
+        RobberPlayer _player;
+        BreakIn _job;
+        RobberBody _body;
+        string _wearing;
+        int _seen = -Lingers - 1, _since;
+        readonly HashSet<Camera> _mirrors = new HashSet<Camera>();
+        readonly List<Renderer> _parts = new List<Renderer>(), _hands = new List<Renderer>();
+
+        /// <summary>What you've got on.</summary>
+        public string Skin { get; set; }
+
+        public static MirrorSelf Of(RobberPlayer player, BreakIn job)
+        {
+            var self = player.gameObject.AddComponent<MirrorSelf>();
+            (self._player, self._job) = (player, job);
+            return self;
+        }
+
+        /// <summary>This mirror's looking back at you, this frame.</summary>
+        public void ShowIn(Camera mirror)
+        {
+            _mirrors.Add(mirror);
+            _seen = Time.frameCount;
+        }
+
+        void Update()
+        {
+            _mirrors.Clear();
+            // On the phone you're seen from outside already.
+            bool near = Time.frameCount - _seen <= Lingers && !_player.OnPhone;
+            if (_body && _body.gameObject.activeSelf && !near) _body.gameObject.SetActive(false);
+            if (!near) return;
+            if (_body && _wearing != Skin) Destroy(_body.gameObject);
+            if (!_body || _wearing != Skin)
+            {
+                _body = new GameObject("You, in the mirror").AddComponent<RobberBody>();
+                _body.Build(_wearing = Skin);
+                (_body.IsYou, _body.EmptyHanded) = (true, _job.Living || _job.Proving);
+                _since = Time.frameCount;
+            }
+            else if (!_body.gameObject.activeSelf) _since = Time.frameCount;
+            _body.gameObject.SetActive(true);
+            var now = _job.States[_job.Me.Id];
+            now.State &= ~(int)RobberFlags.Light; // it's lit already, by the one you're wearing
+            _body.StrungUp = _job.IsHanging(now, _job.States);
+            _body.Show(now, Time.deltaTime);
+            _body.GetComponentsInChildren(true, _parts); // they might have picked something up
+            foreach (var part in _parts) (part.forceRenderingOff, part.shadowCastingMode) = (true, ShadowCastingMode.Off);
+        }
+
+        void Begin(ScriptableRenderContext context, Camera camera)
+        {
+            if (!_mirrors.Contains(camera)) return;
+            _player.GetComponentsInChildren(_hands);
+            _hands.RemoveAll(h => h.forceRenderingOff);
+            foreach (var hand in _hands) hand.forceRenderingOff = true;
+            if (_body && _body.gameObject.activeSelf && Time.frameCount > _since) // it takes a frame to stand like anybody
+                foreach (var part in _parts) if (part) part.forceRenderingOff = false;
+        }
+
+        void End(ScriptableRenderContext context, Camera camera)
+        {
+            if (!_mirrors.Contains(camera)) return;
+            foreach (var hand in _hands) if (hand) hand.forceRenderingOff = false;
+            _hands.Clear();
+            foreach (var part in _parts) if (part) part.forceRenderingOff = true;
+        }
+
+        void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering += Begin;
+            RenderPipelineManager.endCameraRendering += End;
+        }
+
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= Begin;
+            RenderPipelineManager.endCameraRendering -= End;
+        }
+
+        void OnDestroy()
+        {
+            if (_body) Destroy(_body.gameObject);
         }
     }
 }

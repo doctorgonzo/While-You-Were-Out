@@ -128,4 +128,26 @@ public class ScenesTests
         var damage = new Dictionary<string, EntityState> { ["Door:1.0,0.0,2.0"] = smashed };
         Assert.That(Leftovers.ReadLines(Leftovers.Write(damage))["Door:1.0,0.0,2.0"].State, Is.EqualTo(DoorState.Smashed), "and it gets to the owner's game");
     }
+
+    [Test]
+    public void AWindowTheOwnerFixesLooksFixed()
+    {
+        int lot = Enumerable.Range(0, 60).First(i => Business.On(i) == null && new BreakIn(StandIns.For(i)).Windows.Count > 0);
+        var home = new BreakIn(StandIns.For(lot));
+        var built = (EntityState[])home.States.Clone(); // before hearing what the burglar did
+        int window = home.Id(EntityKind.Window, 0);
+        home.States[window].State = 1;
+        var damage = Leftovers.DamageIn(Leftovers.Take(home, built));
+        Assert.That(Leftovers.Show(home, built, damage).Keys, Is.EqualTo(new[] { window }));
+        damage.Clear();
+        Assert.That(Leftovers.Show(home, built, damage), Is.Empty);
+        Assert.That(home.States[window].State, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void FixingSaysToHoldTheKey()
+    {
+        Assert.That(Leftovers.HoldPrompt(EntityKind.Window), Is.EqualTo("Hold to fix the window, $20"));
+        Assert.That(Leftovers.HoldPrompt(EntityKind.Hanging), Is.EqualTo("Hold to hang it back up, $25"));
+    }
 }

@@ -91,6 +91,13 @@ namespace WhileYouWereOut.Rules
             _ => "Fix it",
         };
 
+        /// <summary>The same with the key to hold and the price: "Hold to fix the window, $20". A tap does nothing, so it has to say so.</summary>
+        public static string HoldPrompt(EntityKind kind)
+        {
+            string what = RepairPrompt(kind);
+            return $"Hold to {char.ToLowerInvariant(what[0])}{what.Substring(1)}, ${RepairCost(kind)}";
+        }
+
         /// <summary>Only the damage, out of everything left.</summary>
         public static Dictionary<string, EntityState> DamageIn(IReadOnlyDictionary<string, EntityState> left) =>
             left.Where(l => IsDamage(l.Key, l.Value)).ToDictionary(l => l.Key, l => l.Value);

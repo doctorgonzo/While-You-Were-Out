@@ -96,13 +96,14 @@ namespace WhileYouWereOut.Play
         /// <summary>Your camera roll on the TV.</summary>
         public PhotoChannel Photos { get; private set; }
 
-        public static Homebody Open(Neighborhood street, OnlineHouse home, RobberPlayer player, StreetPlayer.Pose van)
+        /// <param name="built">How everything was before anybody broke anything, burglars who are still here included.</param>
+        public static Homebody Open(Neighborhood street, OnlineHouse home, RobberPlayer player, StreetPlayer.Pose van, EntityState[] built)
         {
             var homebody = new GameObject("Home").AddComponent<Homebody>();
             homebody.transform.SetParent(street.transform, false);
             (homebody._street, homebody._home, homebody._player, homebody._van) = (street, home, player, van);
             homebody._job = street.Mine.Job;
-            homebody._built = (EntityState[])homebody._job.States.Clone();
+            homebody._built = built;
             homebody.Arranging = new Arranging(homebody._job, street.Mine.View, homebody.transform);
             homebody._enclosed = homebody._job.House.Enclosed();
             LiveCameras.Open(homebody._job.House, street.Mine.View, homebody.transform);
@@ -136,6 +137,10 @@ namespace WhileYouWereOut.Play
         /// <summary>Something to say while hammering, or after, like "Not enough cash for the glass". Null for nothing.</summary>
         public string Said { get; private set; }
         float _saidUntil;
+        bool _failed;
+
+        /// <summary>What's said is why it didn't work, so nothing should be in its way.</summary>
+        public bool Failed => _failed && Said != null;
 
         Offered OfferRepair(int entity, string key)
         {
@@ -143,7 +148,7 @@ namespace WhileYouWereOut.Play
             var kind = Leftovers.KindOf(key);
             int cost = Leftovers.RepairCost(kind);
             if (_home.Purse.Cash < cost) return new Offered { Prompt = $"{Leftovers.RepairPrompt(kind)}: you need ${cost} for materials" };
-            return new Offered { Prompt = $"{Leftovers.RepairPrompt(kind)}, ${cost}", Use = () => Finish(key), Hold = HammerFor };
+            return new Offered { Prompt = Leftovers.HoldPrompt(kind), Use = () => Finish(key), Hold = HammerFor };
         }
 
         void Update()
@@ -179,13 +184,13 @@ namespace WhileYouWereOut.Play
             {
                 await what();
                 if (!this) return;
-                (Said, _saidUntil) = (said, Time.time + 2);
+                (Said, _saidUntil, _failed) = (said, Time.time + 2, false);
                 Sounds.PlayFlat(sound);
             }
             catch (Exception e)
             {
                 if (!this) return;
-                (Said, _saidUntil) = (e is Online.Refused ? e.Message : "Couldn't reach the server. Try again", Time.time + 3);
+                (Said, _failed, _saidUntil) = (e is Online.Refused ? e.Message : "Couldn't reach the server. Try again", true, Time.time + 3);
             }
             finally
             {

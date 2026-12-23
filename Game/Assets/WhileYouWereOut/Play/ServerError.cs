@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Play
         /// <summary>That isn't the server talking. It's the tunnel in front of it, saying there's nobody behind it.</summary>
         public static bool IsTunnel(int status) => status == 502 || status == 504 || status >= 520 && status <= 530;
 
+        /// <summary>It's down, or too busy, and might be fine in a minute. It says nothing about what's at that address.</summary>
+        public static bool IsPassing(int status) => status == 429 || status >= 500;
+
         /// <summary>Throws unless the server did what it was asked.</summary>
         public static void Check(HttpResponseMessage reply)
         {

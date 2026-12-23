@@ -239,12 +239,18 @@ namespace WhileYouWereOut.Play
             player._breakIn = breakIn;
             player._motor = motor;
             player.BuildView();
+            player._self = MirrorSelf.Of(player, breakIn);
             player.Wear(skin);
             return player;
         }
 
-        /// <summary>All you ever see of it is your sleeves.</summary>
-        public void Wear(string skin) => Skins.Dress(gameObject, skin);
+        /// <summary>All you ever see of it is your sleeves, unless there's a mirror.</summary>
+        public void Wear(string skin)
+        {
+            Skins.Dress(gameObject, skin);
+            _self.Skin = skin;
+        }
+        MirrorSelf _self;
 
         void BuildView()
         {
@@ -749,6 +755,7 @@ namespace WhileYouWereOut.Play
                 }
             }
             if (Home && Home.Said != null) Note = Home.Said; // how fixing something went
+            if (Home && Home.Failed) (Prompt, hold, use) = (null, 0, null); // a note only shows without a prompt
 
             if (_breakIn.CanGrab && IsFacingOther) (Prompt, hold, use) = ("Grab them", 0, () =>
             {

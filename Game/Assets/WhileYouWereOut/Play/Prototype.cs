@@ -158,11 +158,9 @@ namespace WhileYouWereOut.Play
                     if (!this || !_waitingEyes) return;
                     (_afterWaiting, _home.Lost) = (_home.Lost, null);
                 }
-                catch (System.Exception e) when (IsOnlineTrouble(e))
+                catch (System.Exception e)
                 {
-                    if (!this || !_waitingEyes) return;
-                    _waitingFor = Explain(e);
-                    _retry = Begin;
+                    StopShort(e, Begin);
                     return;
                 }
                 StopWaiting();
@@ -283,8 +281,9 @@ namespace WhileYouWereOut.Play
                 SetDaylight(false);
                 BeginBreakIn(true, id);
             }
-            catch (System.Exception e) when (IsOnlineTrouble(e))
+            catch (System.Exception e)
             {
+                if (!IsOnlineTrouble(e)) Debug.LogException(e);
                 if (!this || !_waitingEyes) return;
                 StopWaiting();
                 Notify(Explain(e), Tone.Bad);
@@ -293,7 +292,7 @@ namespace WhileYouWereOut.Play
         }
 
         static bool IsOnlineTrouble(System.Exception e) => Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is System.FormatException;
-        static string Explain(System.Exception e) => Online.Explain(e);
+        static string Explain(System.Exception e) => IsOnlineTrouble(e) ? Online.Explain(e) : "Something went wrong.";
 
         /// <summary>Goes in. Online, that means making sure nobody's in there, and finding out what's gone.</summary>
         async void GoHome()
@@ -395,6 +394,7 @@ namespace WhileYouWereOut.Play
             BreakIn.StartedAt = TownTime;
             BreakIn.Disarmed = _house.HasAlarmPanel && (walkedIn?.disarmed ?? _home?.Disarmed ?? _offlineDisarmed);
             View = mine.View;
+            var built = (EntityState[])BreakIn.States.Clone(); // before hearing what a burglar's done
             if (walkedIn is { } going)
             {
                 if (going.company != null) BreakIn.GoUndercover(going.company);
@@ -412,7 +412,7 @@ namespace WhileYouWereOut.Play
                     Player.PutBack(at);
                     _hasBeenIn = _house.IsInside(at.ToRules()); // being put back on the porch isn't walking out
                 };
-            _atHome = Homebody.Open(Street, _home, Player, van);
+            _atHome = Homebody.Open(Street, _home, Player, van, built);
             _first?.BackHome(_house);
             _atHome.IsTapeIn = _first?.HasTape == true;
             (_atHome.HasTapes, Player.Home) = (_tapes.Count > 0 || _atHome.IsTapeIn, _atHome);
@@ -936,11 +936,9 @@ namespace WhileYouWereOut.Play
                 PutInTape(found);
                 SetPaused(false);
             }
-            catch (System.Exception e) when (IsOnlineTrouble(e))
+            catch (System.Exception e)
             {
-                if (!this || !_waitingEyes) return;
-                _waitingFor = Explain(e);
-                _retry = () => GoOutside(true);
+                StopShort(e, () => GoOutside(true));
             }
         }
 
@@ -992,11 +990,9 @@ namespace WhileYouWereOut.Play
                 NextInReel(null);
                 SetPaused(false);
             }
-            catch (System.Exception e) when (IsOnlineTrouble(e))
+            catch (System.Exception e)
             {
-                if (!this || !_waitingEyes) return;
-                _waitingFor = Explain(e);
-                _retry = () => GoOutside(true);
+                StopShort(e, () => GoOutside(true));
             }
         }
 
@@ -1019,6 +1015,7 @@ namespace WhileYouWereOut.Play
             if (!inside) _backTo = null;
             if (_home == null)
             {
+                if (_waitingEyes) StopWaiting();
                 OpenStreet(Builder.Current());
                 if (inside && Homebody.CanLive(Street.Mine.House)) BeginLiving();
                 return;
@@ -1037,11 +1034,9 @@ namespace WhileYouWereOut.Play
                     if (cased.TryGetValue(Street.NumberOf(lot), out var things)) lot.Filmed.UnionWith(things);
                 if (inside && Homebody.CanLive(_home.House)) BeginLiving();
             }
-            catch (System.Exception e) when (IsOnlineTrouble(e))
+            catch (System.Exception e)
             {
-                if (!this || !_waitingEyes) return;
-                _waitingFor = Explain(e);
-                _retry = () => GoOutside(inside);
+                StopShort(e, () => GoOutside(inside));
             }
         }
 
@@ -1058,6 +1053,15 @@ namespace WhileYouWereOut.Play
             _waitingEyes.AddComponent<AudioListener>();
         }
 
+        /// <summary>What was being waited for isn't coming. Whatever went wrong, there have to be buttons, or the only way out is to quit.</summary>
+        void StopShort(System.Exception e, System.Action again)
+        {
+            if (!IsOnlineTrouble(e)) Debug.LogException(e);
+            if (!this || !_waitingEyes) return;
+            _waitingFor = Explain(e);
+            _retry = again;
+        }
+
         void StopWaiting()
         {
             if (_home?.Lost != null) (_afterWaiting, _home.Lost) = (_home.Lost, null);
@@ -1070,8 +1074,9 @@ namespace WhileYouWereOut.Play
 
         void GoOffline()
         {
-            _home.Dispose();
+            _home?.Dispose();
             _home = null;
+            _tapes = new List<OnlineHouse.Taped>(); // the server has them
             PictureFrame.Source = null;
             _who = null;
             StopWaiting();

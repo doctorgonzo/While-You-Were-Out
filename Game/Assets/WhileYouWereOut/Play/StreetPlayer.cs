@@ -136,7 +136,7 @@ namespace WhileYouWereOut.Play
             int cost = Leftovers.RepairCost(box);
             string what = Leftovers.RepairPrompt(box);
             bool can = Home.Purse.Cash >= cost;
-            Prompt = _mending ? "Hammering..." : can ? $"{what}, ${cost}" : $"{what}: you need ${cost} for materials";
+            Prompt = _mending ? "Hammering..." : can ? Leftovers.HoldPrompt(box) : $"{what}: you need ${cost} for materials";
             if (!input.UseHeld || !can || _mending) _mended = 0;
             else if ((HoldProgress = Mathf.Clamp01((_mended += dt) / Homebody.HammerFor)) >= 1) Mend(broken);
             return true;

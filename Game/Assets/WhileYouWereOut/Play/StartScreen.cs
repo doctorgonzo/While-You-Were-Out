@@ -194,7 +194,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Online.Refused e)
             {
-                if (this && at == _at) Show(e.Message, ("Another server", ChooseServer), ("Play offline", () => Done = true));
+                if (this && at == _at) Show(e.Message, ("Try again", Greet), ("Another server", ChooseServer), ("Play offline", () => Done = true));
             }
             catch (Exception e) when (Online.Unreachable(e))
             {

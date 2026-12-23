@@ -33,6 +33,13 @@ public class ServerErrorTests
     }
 
     [Test]
+    public void AServerThatsDownIsStillAServer()
+    {
+        foreach (int status in new[] { 429, 500, 502, 503, 504, 521, 530 }) Assert.That(ServerError.IsPassing(status), Is.True, $"{status} is worth another try");
+        foreach (int status in new[] { 200, 204, 301, 400, 403, 404, 405 }) Assert.That(ServerError.IsPassing(status), Is.False, $"{status} is somebody answering");
+    }
+
+    [Test]
     public void ItSaysWhatWentWrong()
     {
         var said = new[] { 404, 429, 500, 503 }.Select(s => new ServerError(s).Explanation).ToList();

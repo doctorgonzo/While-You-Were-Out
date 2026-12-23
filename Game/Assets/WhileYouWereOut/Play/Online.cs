@@ -235,6 +235,7 @@ namespace WhileYouWereOut.Play
             using var reply = await Send(HttpMethod.Get, "/hello", null);
             // Servers from before there was any choice of them don't know the question. They take Discord and Google.
             if (reply.StatusCode == HttpStatusCode.NotFound) return new Welcome { signin = new[] { "discord", "google" } };
+            if (ServerError.IsPassing((int)reply.StatusCode)) ServerError.Check(reply);
             Welcome found = null;
             if (reply.IsSuccessStatusCode)
             {
