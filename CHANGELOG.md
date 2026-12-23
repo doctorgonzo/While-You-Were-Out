@@ -3,6 +3,11 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.15: Quicker updates
+
+- **Updates are a lot faster, starting with the next one.** The game only downloads what changed, and it isn't held up by your frame rate any more. This one still comes the slow way.
+- A door that's already standing open says "Go in", and going in doesn't shut it.
+
 ## 0.8.14: Solid corners
 
 - Cheaters can't slip or reach through the corner where two walls meet. Nothing changes for anybody else.
