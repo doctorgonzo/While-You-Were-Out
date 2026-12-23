@@ -3,6 +3,14 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.18: Nothing gets lost
+
+- **The game doesn't close itself on the start screen anymore,** not even while it's offering you an update. If a new version comes out while you're sitting there, it offers you that.
+- **Updates are harder to break.** If part of one won't work, the game gets the whole thing, and if it still can't go in, you keep the game you had.
+- **Playing on two PCs can't undo your house.** Old changes left on one can't be saved over newer ones from the other, and the game tells you.
+- If the game can't write to your disk, your house still gets saved on the server.
+- The end of a job doesn't wait forever when the connection breaks.
+
 ## 0.8.17: Keep your cool
 
 - **A frame limit,** under Picture in the settings: 30, 60, 120, or none. Fewer frames keep a laptop cooler and quieter.
