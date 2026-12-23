@@ -162,7 +162,7 @@ public sealed partial class Walkers(Accounts accounts)
     public (float x, float z, float yaw)? VanOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at ? (at.VanX, at.VanZ, at.VanYaw) : null;
 
     /// <summary>The graffiti, filled in by Walls: how often it's changed, who's painting near here, which police it's keeping, and how often somebody's been fined. (0.8.10)</summary>
-    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked, Func<int[]> LookingOut, Func<int[]> Called, Func<string[]> Trouble);
+    public sealed record Painting(Func<int> Version, Func<long, Vector2, object> Near, Func<object> Police, Func<long, int> Fined, Func<long, int> Heat, Func<int[]> Parked, Func<int[]> LookingOut, Func<int[]> Called, Func<string[]> Trouble, Func<object> Extras);
     public Painting? Paint;
 
     /// <summary>The police after somebody's van, filled in by Pursuits: the cars near here, how it stands for this one, and whether it's them.</summary>
@@ -183,6 +183,10 @@ public sealed partial class Walkers(Accounts accounts)
 
     /// <summary>On the map and how high up, if they're on foot out there or walking around at home.</summary>
     public (Vector2 at, float y)? BodyOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot or AtHome } at && DateTime.UtcNow - p.Heard < GoneAfter ? (at.At, at.Y) : null;
+
+    /// <summary>Where they are and which way they're facing, by their van if they're driving it.</summary>
+    public (Vector2 at, float yaw, string how)? SpotOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: { } how } at && DateTime.UtcNow - p.Heard < GoneAfter
+        ? how == Driving ? (at.VanAt, at.VanYaw, how) : (at.At, at.Yaw, how) : null;
 
     /// <summary>The same, but only out on the street.</summary>
     public Vector2? FeetOnStreet(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && DateTime.UtcNow - p.Heard < GoneAfter ? at.At : null;
@@ -342,7 +346,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), chase = Pursuit?.Told(who.Id), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), chase = Pursuit?.Told(who.Id), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

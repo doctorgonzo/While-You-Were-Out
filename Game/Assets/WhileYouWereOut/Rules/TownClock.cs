@@ -13,6 +13,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>Which day it is in town. They're an hour long, so there are a lot of them.</summary>
         public static int DayAt(DateTime utc) => (int)(utc.Ticks / TimeSpan.TicksPerSecond / DaySeconds % 1_000_000);
 
+        /// <summary>How far to move the clock for it to be this hour, whichever way's shorter.</summary>
+        public static TimeSpan ShiftTo(DateTime utc, float hour)
+        {
+            float off = ((hour - HourAt(utc)) % 24 + 36) % 24 - 12;
+            return TimeSpan.FromSeconds(off / 24 * DaySeconds);
+        }
+
         public static string Show(float hour)
         {
             int minutes = (int)((hour % 24 + 24) % 24 * 60), h = minutes / 60;

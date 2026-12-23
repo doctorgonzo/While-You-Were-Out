@@ -36,6 +36,31 @@ namespace WhileYouWereOut.Rules
         /// <summary>Buying one of these is buying the dog.</summary>
         public static bool IsHome(string id) => id == Bed || id == House;
 
+        /// <summary>Puts a doghouse in the yard, with a dog, wherever there's room for it to get about. False if there isn't.</summary>
+        public static bool MoveIn(HouseLayout house)
+        {
+            if (house.DogHome != null) return true;
+            const float side = 0.7f, step = 1.5f, clear = 1.1f;
+            for (float z = HouseLayout.LotSize - 1; z > 1; z -= step)
+                foreach (float x in new[] { side, HouseLayout.LotSize - side })
+                {
+                    var at = new Vector3(x, 0, z);
+                    bool free = !house.Furniture.Any(f => f.Position.Y < 2 && new Vector2(f.Position.X - x, f.Position.Z - z).Length() < clear + Math.Max(f.Box.X, f.Box.Z) / 2);
+                    for (float dx = -clear; dx <= clear && free; dx += clear)
+                        for (float dz = -clear; dz <= clear && free; dz += clear) free = !house.IsInside(at + new Vector3(dx, 0.5f, dz)) && !house.Pits.Contains(new Tile((int)MathF.Floor(x + dx), (int)MathF.Floor(z + dz)));
+                    if (!free) continue;
+                    var home = new FurnitureDef { Id = House, Position = at, Yaw = x < HouseLayout.LotSize / 2f ? 90 : 270 };
+                    house.Furniture.Add(home);
+                    if (BreakIn.RoundOf(house).Legs.Count > 3)
+                    {
+                        house.Dog = new DogDef(Coats[(int)(x + z) % Coats.Length].id, NameFor((int)(x * 7 + z * 13)));
+                        return true;
+                    }
+                    house.Furniture.Remove(home);
+                }
+            return false;
+        }
+
         public static bool IsCoat(string id) => Coats.Any(c => c.id == id);
 
         /// <summary>The model a coat goes on.</summary>

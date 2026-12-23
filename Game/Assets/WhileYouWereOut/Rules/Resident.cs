@@ -288,6 +288,14 @@ namespace WhileYouWereOut.Rules
             KeepLying();
         }
 
+        /// <summary>The same, in the middle of a break-in. False if nobody can: it's a shop, or somebody's in there already.</summary>
+        public bool ComeHome(Temper temper)
+        {
+            if (Over || HasResident || OtherIn) return false;
+            MoveIn(temper);
+            return HasResident;
+        }
+
         void KeepLying()
         {
             if (IsAsleep(Other)) _otherDownUntil = Time + 1;

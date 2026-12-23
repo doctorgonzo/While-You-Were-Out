@@ -136,7 +136,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
             even = 0, rich = 0, // our hideouts keep their heads down
         }));
-        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
+        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Town.ShiftMs, shift = Town.ShiftMs, policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
     }
 
     /// <summary>An operator, on a server that's set to let them watch. They get every house whole, not just what shows from the street.</summary>

@@ -90,6 +90,37 @@ namespace WhileYouWereOut.Play
             Patrols.Parked = lots.Where(l => l >= 0 && l < Patrols.PerSide * 2).Select(Suspicion.Across).ToArray();
         }
 
+        // Whoever an operator's put out here to try things on.
+        List<Extra> _extras = new List<Extra>();
+        readonly Dictionary<int, DogBody> _strays = new Dictionary<int, DogBody>();
+
+        public void Hear(OnlineHouse.ExtraText[] extras)
+        {
+            extras ??= Array.Empty<OnlineHouse.ExtraText>();
+            if (extras.Length == _extras.Count && extras.Select(e => e.id).SequenceEqual(_extras.Select(e => e.Id))) return;
+            _extras = extras.Select(e => new Extra { Id = e.id, What = e.what, Skin = e.skin, Kind = (PatrolKind)e.kind, HasDog = e.dog, Walks = e.walks, X = e.x, Z = e.z, Yaw = e.yaw }).ToList();
+            Patrols.Extras = _extras.Where(e => e.What == Extra.Cop).Select(e => e.AsOfficer).ToArray();
+        }
+
+        void ShowStrays(DateTime town, float dt)
+        {
+            _here.Clear();
+            foreach (var extra in _extras)
+                if (extra.What == Extra.Dog) _here.Add(extra.Id);
+            foreach (int gone in Gone(_strays))
+            {
+                Destroy(_strays[gone].gameObject);
+                _strays.Remove(gone);
+            }
+            foreach (var extra in _extras)
+            {
+                if (extra.What != Extra.Dog) continue;
+                if (!_strays.TryGetValue(extra.Id, out var dog)) _strays[extra.Id] = dog = DogBody.Make(extra.Skin, transform);
+                var (at, yaw, speed) = extra.At(town);
+                dog.Show(At(at.X, at.Y), yaw, speed > 0 ? DogMode.Walking : DogMode.Sitting, dt);
+            }
+        }
+
         HashSet<int> _called = new HashSet<int>();
 
         /// <summary>Who's left their round to answer a call, and which streets get more of them. (docs/plan-cops.md)</summary>
@@ -257,6 +288,14 @@ namespace WhileYouWereOut.Play
             var kids = _out;
             kids.Clear();
             kids.AddRange(Kids.At(town));
+            int real = kids.Count;
+            foreach (var extra in _extras)
+                if (extra.What == Extra.Person)
+                {
+                    var (at, yaw, speed) = extra.At(town);
+                    kids.Add(new Kid { Id = extra.Id, Skin = extra.Skin, X = at.X, Z = at.Y, Yaw = yaw, Speed = speed });
+                }
+            ShowStrays(town, dt);
             _here.Clear();
             foreach (var kid in kids) _here.Add(kid.Id);
             Clear(_kids);
@@ -265,7 +304,7 @@ namespace WhileYouWereOut.Play
                 var person = Find(_kids, kid.Id, kid.Skin);
                 Show(person, At(kid.X, kid.Z), kid.Yaw, 0, dt);
                 // They've caught up with each other.
-                if (person.Moving && kid.Speed == 0 && kids.Count > 1 && kid.Id % 2 == 0) Sounds.Play("kid_laugh", person.Last + Vector3.up);
+                if (person.Moving && kid.Speed == 0 && real > 1 && !Extra.Is(kid.Id) && kid.Id % 2 == 0) Sounds.Play("kid_laugh", person.Last + Vector3.up);
                 person.Moving = kid.Speed > 0;
             }
         }

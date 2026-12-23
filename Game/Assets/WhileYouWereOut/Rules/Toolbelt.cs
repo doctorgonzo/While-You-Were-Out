@@ -121,6 +121,9 @@ namespace WhileYouWereOut.Rules
 
         public static int RoomTaken(Dictionary<string, int> belt) => belt.Sum(t => Find(t.Key).Room * t.Value);
 
+        /// <summary>Whether there's room for one more of these.</summary>
+        public static bool Fits(Dictionary<string, int> belt, Tool tool) => tool.IsSnack ? SnacksIn(belt) < Pocket : RoomTaken(belt) + tool.Room <= Room;
+
         public static int Count(Dictionary<string, int> tools, string id) => id != null && tools.TryGetValue(id, out int count) ? count : 0;
 
         // What's on a belt also fits in a burglar's state, after the flags, so that anyone who sees them sees it too.

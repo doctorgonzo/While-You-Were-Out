@@ -198,6 +198,27 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        /// <summary>Sends one after somebody, whatever they were doing.</summary>
+        public void Send(Officer officer, long who)
+        {
+            if (_chases.Any(c => c.Officer == officer.Id)) return;
+            var at = new Vector2(officer.X, officer.Z);
+            var chase = new Chase { Officer = officer.Id, After = who, Kind = officer.Kind, At = at, Left = at, Yaw = officer.Yaw, Heading = officer.Heading };
+            Start(chase);
+            _chases.Add(chase);
+        }
+
+        /// <summary>Whoever's after this one goes back to their round. The ones who are gone just go.</summary>
+        public void CallOff(long who, Func<int, bool> gone)
+        {
+            _chases.RemoveAll(c => gone(c.Officer));
+            foreach (var chase in _chases)
+                if (chase.After == who && !chase.GoingBack && !chase.Riding) (chase.Following, chase.Caught, chase.GoingBack, chase.Standing) = (false, false, true, 0);
+                else if (chase.After == who && chase.Following) (chase.Following, chase.Standing) = (false, 0);
+            foreach (var key in _eyes.Keys.Where(k => k.who == who || gone(k.officer)).ToList()) _eyes.Remove(key);
+            foreach (int id in _late.Keys.Where(gone).ToList()) _late.Remove(id);
+        }
+
         static void Start(Chase chase)
         {
             chase.Round = chase.At;

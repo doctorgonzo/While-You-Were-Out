@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// What's been sprayed on every wall, who's spraying one now, and the police who saw them. It stays on a player's place until they scrub it
 /// off, and anywhere else for a day. Nobody's ever told who did it, unless a camera got their face. (0.8.10)
 /// </summary>
-public sealed class Walls
+public sealed partial class Walls
 {
     public sealed record Asked(int Lot, int Piece, float X, float Y, float Z, float Yaw);
     public sealed record Which(long Id);
@@ -78,7 +78,7 @@ public sealed class Walls
             return 0;
         });
         money.PaintOn = CountOn;
-        walkers.Paint = new Walkers.Painting(() => _version, Near, Police, account => _fined.GetValueOrDefault(account), account => _heat.GetValueOrDefault(account), () => _parkedAt, robberies.LookingOutNow, () => robberies.Called, Bad);
+        walkers.Paint = new Walkers.Painting(() => _version, Near, Police, account => _fined.GetValueOrDefault(account), account => _heat.GetValueOrDefault(account), () => _parkedAt, robberies.LookingOutNow, () => robberies.Called, Bad, ExtrasNow);
         robberies.IsOnStreetChase = officer => Array.IndexOf(_chasing, officer) >= 0;
         robberies.IsFollowed = account => _heat.GetValueOrDefault(account) == Followed;
         walkers.Moved = Tick;
@@ -322,7 +322,8 @@ public sealed class Walls
         }
         foreach (var (account, going) in _going)
             if (going.For > going.Takes + LeftBehind || Body(account) is not { } body || !InReach(body, going.Tag)) _going.TryRemove(account, out _);
-        if (Town.TestHour != null && Town.TestCop == null) return; // nobody's on patrol
+        ExtrasGoHome();
+        if (Town.TestHour != null && Town.TestCop == null && _extras.IsEmpty) return; // nobody's on patrol
         Park();
         var painting = _going.Where(g => !g.Value.Job && !g.Value.Tag.Inside).Select(g => (g.Key, Body(g.Key)?.at)).Where(g => g.at != null).Select(g => (g.Key, g.at!.Value)).ToList();
         List<long>? caught = null;
@@ -343,10 +344,15 @@ public sealed class Walls
             if (utc - _sideAsked > TimeSpan.FromSeconds(10)) (_side, _sideAsked) = (_houses.PerSide(), utc);
             if (_patrols?.PerSide != _side) _patrols = new Patrols(_side);
             _robberies.Brief(_patrols);
-            var officers = Town.TestCop is { } still ? [still] : _patrols.At(utc, _chases.LateBy).ToList();
+            List<Officer> officers = Town.TestHour == null ? [.. _patrols.At(Town.Now, _chases.LateBy)] : Town.TestCop is { } still ? [still, .. _robberies.Extras] : [.. _robberies.Extras];
             _chases.IsFenced = IsFenced;
             _chases.Run(utc, Patrols.IsDark(Town.Hour), officers, painting, account => _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
-                account => (caught ??= []).Add(account), walking, account => LooksOf(account, facts[account]));
+                account =>
+                {
+                    // Being caught by one who was sent after them costs nothing.
+                    if (_chases.Now.Any(c => c.After == account && c.Caught && Extra.Is(c.Officer))) _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
+                    else (caught ??= []).Add(account);
+                }, walking, account => LooksOf(account, facts[account]));
             _chasing = [.. _chases.Now.Select(c => c.Officer)];
             var heat = _chases.Watched.Select(w => (w.who, much: 1)).Concat(_chases.Now.Where(c => !c.GoingBack).Select(c => (who: c.After, much: c.Following ? Followed : 3)))
                 .GroupBy(h => h.who).ToDictionary(g => g.Key, g => g.Max(h => h.much));
@@ -386,6 +392,9 @@ public sealed class Walls
 
     (DateTime asked, float record, int? lot) Known(long account) =>
         _known.TryGetValue(account, out var known) && DateTime.UtcNow - known.asked < TimeSpan.FromSeconds(10) ? known : _known[account] = (DateTime.UtcNow, _money.RecordOf(account), _walkers.OwnLot(account));
+
+    /// <summary>It's changed, so it's looked up again.</summary>
+    public void ForgetRecord(long account) => _known.TryRemove(account, out _);
 
     /// <summary>With a bad enough record, there's a car across from their house now and then. Only while they're playing.</summary>
     void Park()

@@ -168,6 +168,12 @@ namespace WhileYouWereOut.Rules
 
         void Finish(Ending how) => End = how;
 
+        /// <summary>They've been told to leave it.</summary>
+        public void CallOff()
+        {
+            if (!Over) Finish(Ending.Lost);
+        }
+
         void Measure(Quarry them, float dt)
         {
             // Their game says where it is a few times a second, so it's measured over a bit longer than that.

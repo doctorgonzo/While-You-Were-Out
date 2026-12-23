@@ -96,7 +96,10 @@ namespace WhileYouWereOut.Play
         public bool Saving => _unsent != null || !_sending.IsCompleted;
 
         /// <summary>How far ahead the server's clock is.</summary>
-        public TimeSpan Ahead { get; private set; }
+        public TimeSpan Ahead => _off + _shift;
+        TimeSpan _off, _shift; // how far off this computer's clock is, and how far an operator's moved the town's
+
+        void HearShift(long ms) => _shift = TimeSpan.FromMilliseconds(ms);
 
         public OnlineHouse(Online online)
         {
@@ -329,7 +332,8 @@ namespace WhileYouWereOut.Play
             await Refresh();
             var found = JsonUtility.FromJson<StreetText>(await _online.Ask(HttpMethod.Get, SeesAll ? "/street?full=true" : "/street"));
             if (found.policePercent > 0) _online.Police = found.policePercent / 100f;
-            Ahead = DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow;
+            HearShift(found.shift);
+            _off = DateTimeOffset.FromUnixTimeMilliseconds(found.time) - DateTimeOffset.UtcNow - _shift;
             return ReadPlan(found);
         }
 
@@ -420,6 +424,7 @@ namespace WhileYouWereOut.Play
             heard.others ??= Array.Empty<Passersby.Spot>();
             heard.fronts ??= Array.Empty<FrontText>();
             heard.crew ??= Array.Empty<MateText>();
+            HearShift(heard.shift);
             return heard;
         }
 
@@ -777,6 +782,17 @@ namespace WhileYouWereOut.Play
         /// <summary>Premium, for nothing.</summary>
         public Task Gift(long id, bool given) => _online.Ask(HttpMethod.Post, "/operator/gift", JsonUtility.ToJson(new GiftText { id = id, given = given }));
 
+        /// <summary>What an operator wants tried, and how it left things.</summary>
+        [Serializable] public sealed class TestOrder { public string what, kind; public float n; public bool on; }
+        [Serializable] public sealed class TestText { public string said, belt; public long shift; public int extras; public bool job, home, dog; }
+
+        public async Task<TestText> Test(TestOrder order)
+        {
+            var heard = JsonUtility.FromJson<TestText>(await _online.Ask(HttpMethod.Post, "/operator/test", JsonUtility.ToJson(order)));
+            HearShift(heard.shift);
+            return heard;
+        }
+
         public OnlineJob Follow(string id, BreakIn job) => new OnlineJob(_online, id, job);
 
         /// <summary>One break-in at your house, as far as your cameras and your alarm can tell.</summary>
@@ -877,7 +893,10 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public WantedText chase; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public WantedText chase; public ExtraText[] extras; public long shift; }
+
+        /// <summary>Somebody an operator's put out on the street.</summary>
+        [Serializable] public sealed class ExtraText { public int id, kind; public string what, skin; public bool dog, walks; public float x, z, yaw; }
         /// <summary>A piece on a wall, as the server sends it. (0.8.10)</summary>
         [Serializable] public sealed class TagText
         {
@@ -942,7 +961,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>
         [Serializable] public sealed class ClosedText { public int lot, left; public bool died; }
         [Serializable] sealed class LotText { public int lot, number, look, rich, even; public string name, house; public bool mine, yard, taped, shop, opened, insured, ours; public int[] yours; }
-        [Serializable] sealed class StreetText { public long time; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
+        [Serializable] sealed class StreetText { public long time, shift; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
 #pragma warning restore 0649
     }
 }

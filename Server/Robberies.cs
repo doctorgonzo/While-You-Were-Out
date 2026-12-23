@@ -323,6 +323,75 @@ public sealed partial class Robberies : BackgroundService
         return real;
     }
 
+    // For an operator, trying things out
+
+    /// <summary>Whether somebody's in, and whether there's a dog, in the next house each operator robs. It's only for one that's nobody's.</summary>
+    public readonly ConcurrentDictionary<long, (bool home, bool dog)> NextJob = new();
+
+    Job? JobOf(long account) => _jobs.Values.FirstOrDefault(j => j.Robber == account && !j.Ended && !j.Referee.Job.Proving);
+
+    /// <summary>What's on their belt on the job they're on, or null if they aren't on one.</summary>
+    public string? BeltOn(long account)
+    {
+        if (JobOf(account) is not { } job) return null;
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            return Toolbelt.Write(job.Referee.Job.Tools);
+        }
+    }
+
+    public bool AddTool(long account, Tool tool)
+    {
+        if (JobOf(account) is not { } job) return false;
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            if (job.Ended || !Toolbelt.Fits(job.Referee.Job.Tools, tool)) return false;
+            Toolbelt.Add(job.Referee.Job.Tools, tool.Id, 1);
+            return true;
+        }
+    }
+
+    /// <summary>911, as if from a phone in the house they're robbing, or the one they're standing by. Says how it went.</summary>
+    public string CallCopsOn(long account, Vector2? feet)
+    {
+        int? lot = JobOf(account)?.Lot;
+        if (lot == null && feet is { } at && Road.From(at.X, at.Y) is var (along, left) && Road.HouseAt(along) is var house and >= 0) lot = house * 2 + (left > 0 ? 0 : 1);
+        if (lot is not { } there || _jobs.Values.FirstOrDefault(j => j.Lot == there && !j.Ended && !j.Referee.Job.Proving) is not { } job) return "Nobody's robbing anything here, so they won't come. Bring some instead.";
+        CallPolice(there);
+        lock (job.Gate)
+        {
+            var on = job.Referee.Job;
+            return on.PoliceHere ? "They're here already." : on.PoliceAt < float.MaxValue ? $"They'll be here in {Math.Max(0, on.PoliceAt - on.Time):0} seconds" : "They're on their way";
+        }
+    }
+
+    /// <summary>Sends one who's out front in after them. False if somebody's after them already.</summary>
+    public bool SendAfter(long account, Officer cop)
+    {
+        if (JobOf(account) is not { } job) return false;
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            if (job.Ended) return false;
+            if (job.Referee.Job.OnBeat is { } beat) Brief(beat);
+            return job.Referee.Job.SendAfter(cop);
+        }
+    }
+
+    /// <summary>Whoever lives there turns up in the middle of it. Says how it went.</summary>
+    public string ComeHome(long account)
+    {
+        if (JobOf(account) is not { } job) return "You're not on a job.";
+        if (job.Owner != null || job.Referee.Job.House.Business != null) return "Only in a house nobody owns.";
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            return !job.Ended && job.Referee.Job.ComeHome(Residents.TemperOf(job.Lot)) ? "Somebody's home" : "Nobody can come in there.";
+        }
+    }
+
     /// <summary>What's left on somebody's belt while they're on a job. (0.8.10)</summary>
     public bool HasTool(long account, string tool) => OnTheirBelt(account, tool, false);
     public bool UseTool(long account, string tool) => OnTheirBelt(account, tool, true);
@@ -379,6 +448,9 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Cops sitting outside somebody's house, for the jobs they could see. Never changed, only swapped for another.</summary>
     public volatile Officer[] Parked = [];
 
+    /// <summary>Cops an operator's put on the street. Never changed, only swapped for another.</summary>
+    public volatile Officer[] Extras = [];
+
     public bool WasJustRobbed(int lot) => _scenes.WasJustRobbed(lot);
 
     readonly Trouble _trouble;
@@ -393,7 +465,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>What every round out there goes by: who's parked, who's been called away, and which streets have been getting robbed.</summary>
     public void Brief(Patrols patrols)
     {
-        (patrols.Parked, patrols.IsCalled, patrols.IsBusy) = (Parked, _called.ContainsKey, IsBusy);
+        (patrols.Parked, patrols.Extras, patrols.IsCalled, patrols.IsBusy) = (Parked, Extras, _called.ContainsKey, IsBusy);
         patrols.HearTrouble(_trouble.For(patrols));
     }
 
@@ -643,10 +715,13 @@ public sealed partial class Robberies : BackgroundService
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
         var layout = HouseFile.Read(house);
+        // Only in one of ours: a player's house stays how they built it.
+        var next = !proving && owner == null && shop == null && hideout == null ? NextJob.GetValueOrDefault(who.Id) : default;
         if (!proving)
         {
             // Whatever the last burglar took that isn't back yet. (Issue 34)
             _scenes.Strip(lot, layout);
+            if (next.dog) Dogs.MoveIn(layout);
             house = HouseFile.Write(layout);
         }
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
@@ -672,7 +747,7 @@ public sealed partial class Robberies : BackgroundService
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
-        if (!proving && owner == null && shop == null && Town.Residents && Residents.IsHome(lot, Town.Day, hour)) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
+        if (!proving && owner == null && shop == null && (next.home || Town.Residents && Residents.IsHome(lot, Town.Day, hour))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
         if (IsClerkOnPhone(lot)) job.Referee.Job.ResidentWasOnPhone();
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased };
         if (!proving) job.Referee.Job.Me.Crew = CrewNumber(who.Id); // the first one in, so crewmates who follow can help them up

@@ -48,7 +48,7 @@ public sealed class Trouble
             long now = Database.Now;
             if (now - _asked < 5) return _now;
             _asked = now;
-            long last = Patrols.ShiftAt(DateTime.UtcNow.AddSeconds(Early)), first = last - patrols.ShiftsBack - 1;
+            long last = Patrols.ShiftAt(Town.Now.AddSeconds(Early)), first = last - patrols.ShiftsBack - 1;
             foreach (long old in _shifts.Keys.Where(s => s < first).ToList()) _shifts.Remove(old);
             for (long shift = first; shift <= last; shift++)
                 if (!_shifts.ContainsKey(shift)) _shifts[shift] = At(shift);

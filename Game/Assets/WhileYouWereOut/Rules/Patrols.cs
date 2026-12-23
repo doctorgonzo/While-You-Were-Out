@@ -46,6 +46,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whoever's sitting in a car outside somebody's house, on top of the ones going around. (docs/plan-cops.md)</summary>
         public IReadOnlyList<Officer> Parked = Array.Empty<Officer>();
 
+        /// <summary>Whoever an operator's put out there, on top of all of them.</summary>
+        public IReadOnlyList<Officer> Extras = Array.Empty<Officer>();
+
         /// <summary>The ones who've left their round for good, to answer a call.</summary>
         public Func<int, bool> IsCalled = _ => false;
 
@@ -94,6 +97,8 @@ namespace WhileYouWereOut.Rules
         public IEnumerable<Officer> At(DateTime utc, Func<int, float> late = null)
         {
             foreach (var still in Parked) yield return still;
+            foreach (var extra in Extras)
+                if (!IsCalled(extra.Id)) yield return extra;
             if (Fixed is { } one)
             {
                 var (who, route, _) = Plan(1, one.kind);

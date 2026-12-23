@@ -44,13 +44,26 @@ public sealed class Town
     public static float? TestHour { get; private set; }
 
     /// <summary>The hour it is in town.</summary>
-    public static float Hour => TestHour ?? TownClock.HourAt(DateTime.UtcNow);
+    public static float Hour => TestHour ?? TownClock.HourAt(Now);
+
+    static long _shift; // in ticks. It's gone when the server's restarted
+
+    /// <summary>What the town goes by: the real time, moved on or back by however much an operator's moved the clock. Only for what comes from the clock, and never for how long something took.</summary>
+    public static DateTime Now => DateTime.UtcNow.AddTicks(Interlocked.Read(ref _shift));
+    public static long ShiftMs => Interlocked.Read(ref _shift) / TimeSpan.TicksPerMillisecond;
+
+    /// <summary>Moves the clock for everybody. Null puts it back.</summary>
+    public static void SetHour(float? hour)
+    {
+        if (TestHour != null && hour is { } still) TestHour = (still % 24 + 24) % 24;
+        Interlocked.Exchange(ref _shift, hour is { } h ? TownClock.ShiftTo(DateTime.UtcNow, h).Ticks : 0);
+    }
 
     /// <summary>Which day it is in town. With the clock stopped, it's the real one, so it doesn't move on in the middle of a test.</summary>
-    public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(DateTime.UtcNow);
+    public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(Now);
 
     /// <summary>When a job began, for its weather. With the clock stopped it's none, which is always dry: rain hides noise, and it comes and goes with the real time.</summary>
-    public static DateTime? Began(DateTime at) => TestHour == null ? at : null;
+    public static DateTime? Began(DateTime at) => TestHour == null ? at.AddTicks(Interlocked.Read(ref _shift)) : null;
 
     /// <summary>Only the tests set this, too: one cop on foot who stands still, as how far along, how far to the left, and which way they face.</summary>
     public static Officer? TestCop { get; private set; }

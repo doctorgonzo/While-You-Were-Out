@@ -70,6 +70,26 @@ public sealed class Pursuits
         Terminal.Say("HEIST", $"lot {lot}  the police are after {_accounts.Logged(who)}'s van", Shade.Loud);
     }
 
+    /// <summary>One comes up behind somebody's van, for an operator trying it out. False if they're after it already, or it isn't being driven.</summary>
+    public bool Chase(long who)
+    {
+        const float behind = 25;
+        if (IsWanted(who) || !_walkers.IsAtTheWheel(who) || _walkers.QuarryOf(who) is not { } them) return false;
+        var (along, left) = Road.From(them.Van.X, them.Van.Y);
+        float turn = (them.VanYaw - Road.YawAt(along)) * MathF.PI / 180, way = MathF.Cos(turn) < 0 ? -1 : 1;
+        float from = Math.Clamp(along - way * behind, Road.WestEnd + 5, Road.NorthEnd(_houses.PerSide()) - 5);
+        Begin(who, -1, (Road.At(from, -way), Road.Turned(from, way > 0 ? 90 : 270), 0, 0), 0, (false, false));
+        return true;
+    }
+
+    /// <summary>Whoever's after them leaves it.</summary>
+    public void CallOff(long who)
+    {
+        lock (_gate)
+            foreach (var p in _going)
+                if (IsIn(p, who)) p.Chase.CallOff();
+    }
+
     int NextId() => Interlocked.Increment(ref _ids);
 
     bool IsIn(Pursuit p, long account) => p.Who == account || _walkers.SeatOf(account) > 0 && _walkers.LeaderOf(account) == p.Who;
@@ -130,7 +150,7 @@ public sealed class Pursuits
         {
             var patrols = new Patrols(perSide);
             _robberies.Brief(patrols);
-            var near = patrols.At(DateTime.UtcNow, _walls.LateBy).Where(o => o.Kind == PatrolKind.Car && o.Id >= 0 && !_robberies.IsBusy(o.Id))
+            var near = patrols.At(Town.Now, _walls.LateBy).Where(o => o.Kind == PatrolKind.Car && o.Id >= 0 && !Extra.Is(o.Id) && !_robberies.IsBusy(o.Id))
                 .Select(o => (o, far: ShortWay.Far(Road.From(o.X, o.Z).along, along))).Where(o => o.far is > NotOnTop and < PatrolWithin).OrderBy(o => o.far).ToList();
             if (near.Count > 0)
             {

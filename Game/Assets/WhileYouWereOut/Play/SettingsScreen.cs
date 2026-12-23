@@ -216,7 +216,7 @@ namespace WhileYouWereOut.Play
             foreach (Keys.Place place in Enum.GetValues(typeof(Keys.Place)))
             {
                 lines.Add(null);
-                lines.AddRange(Keys.Rows.Where(r => r.Place == place));
+                lines.AddRange(Keys.Rows.Where(r => r.Place == place && !r.Hidden));
             }
             int shown = Mathf.FloorToInt((ListBottom - ListTop) / KeyRow);
             _scroll = Mathf.Clamp(_scroll, 0, Mathf.Max(0, lines.Count - shown));

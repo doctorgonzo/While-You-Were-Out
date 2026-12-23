@@ -383,6 +383,7 @@ namespace WhileYouWereOut.Play
                 _fined = heard.fined;
                 _street.Life.Hear(heard.cops ?? Array.Empty<OnlineHouse.ChaseText>());
                 _street.Life.Park(heard.parked);
+                _street.Life.Hear(heard.extras);
                 _street.Life.Hear(heard.called, heard.trouble);
                 _street.HearLooking(heard.looking);
                 Heat = heard.heat;

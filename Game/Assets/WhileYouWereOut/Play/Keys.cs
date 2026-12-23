@@ -18,6 +18,7 @@ namespace WhileYouWereOut.Play
         Play, SkipBack, SkipAhead, NextSighting, Fast, Slow, GoodPart, Record,
         Eat, NextSnack, // the snack pocket, after everything else so nobody's saved keys move (Issue 26)
         Crew, Yes, No, Map, Ping, Wheel,
+        Admin,
     }
 
     /// <summary>A key, a mouse button, or a turn of the wheel.</summary>
@@ -137,6 +138,9 @@ namespace WhileYouWereOut.Play
             /// <summary>What the controller does it with, if that isn't a button.</summary>
             public string Stick;
 
+            /// <summary>Not for this player, so it isn't in the settings and can't be in anything's way.</summary>
+            public bool Hidden => Act == Act.Admin && !IsOperator;
+
             public bool IsUsual => First.Equals(UsualFirst) && Second.Equals(UsualSecond) && Pad == UsualPad;
         }
 
@@ -150,6 +154,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The controller was the last thing touched, so prompts name its buttons and the pointer is its own.</summary>
         public static bool OnPad { get; private set; }
+
+        /// <summary>They run the server, so they've got the admin panel's key as well.</summary>
+        public static bool IsOperator { get; set; }
 
         /// <summary>A letter was typed, on the keyboard or on the one drawn on screen for a controller.</summary>
         public static event Action<char> Typed
@@ -184,7 +191,7 @@ namespace WhileYouWereOut.Play
         static void Reset()
         {
             Table.Clear();
-            (_heard, _typed, OnPad, Backspace, Enter, Pasted, Busy) = (null, null, false, false, false, null, false);
+            (_heard, _typed, OnPad, Backspace, Enter, Pasted, Busy, IsOperator) = (null, null, false, false, false, null, false, false);
         }
 
         static void Fill()
@@ -197,6 +204,8 @@ namespace WhileYouWereOut.Play
             Add(Act.Back, Place.Anywhere, "Back", K(Key.S), null, stick: "Left stick");
             Add(Act.Left, Place.Anywhere, "Left", K(Key.A), null, stick: "Left stick");
             Add(Act.Right, Place.Anywhere, "Right", K(Key.D), null, stick: "Left stick");
+
+            Add(Act.Admin, Place.Anywhere, "Admin panel", K(Key.Backquote), null);
 
             Add(Act.Run, Place.Playing, "Run", K(Key.LeftShift), GamepadButton.LeftStick);
             Add(Act.Crouch, Place.Playing, "Crouch, or down in the air", K(Key.LeftCtrl), GamepadButton.East, K(Key.C));
@@ -273,7 +282,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The other things in the same place that are on one of the same keys or the same button.</summary>
-        public static IEnumerable<Row> Clashes(Row row) => Rows.Where(other => other != row
+        public static IEnumerable<Row> Clashes(Row row) => Rows.Where(other => other != row && !other.Hidden
             && (other.Place == row.Place || other.Place == Place.Anywhere || row.Place == Place.Anywhere)
             && (Same(row.First, other) || Same(row.Second, other) || row.Pad != null && row.Pad == other.Pad && !CanShare(row.Act, other.Act)));
 

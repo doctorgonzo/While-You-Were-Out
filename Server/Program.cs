@@ -90,7 +90,7 @@ builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Robberies>();
-builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>();
+builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Testing>();
 builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddSingleton<Frames>();
@@ -150,6 +150,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
 }
 app.Services.GetRequiredService<Walls>().Map(app);
 app.Services.GetRequiredService<Pursuits>(); // which nothing asks for, but it has to be there
+app.Services.GetRequiredService<Testing>().Map(app);
 app.Services.GetRequiredService<WhileYouWereOut.Server.Phones>().Map(app);
 app.Services.GetRequiredService<Robberies>().Painted = app.Services.GetRequiredService<Walls>().News;
 app.Services.GetRequiredService<Fronts>().Map(app);

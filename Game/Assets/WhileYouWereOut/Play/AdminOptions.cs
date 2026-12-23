@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using WhileYouWereOut.Rules;
@@ -5,7 +6,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// For whoever runs the server, from the pause screen: names on people and houses, and
+    /// For whoever runs the server, from the pause screen or its own key: names on people and houses, and
     /// flying. On a server that's set to let them watch, also seeing into every house, and the wall of screens. The
     /// server decides what any of them get: these are only the switches.
     /// </summary>
@@ -35,7 +36,7 @@ namespace WhileYouWereOut.Play
 
         int Rows => _canWatch ? 5 : 3;
         int PeopleRow => Rows - 1;
-        static Rect Switch(int row, float w) => new Rect(w / 2 - 190, 290 + row * 52, 380, 42);
+        static Rect Switch(int row, float w) => new Rect(LeftEdge(w), Top + row * 48, LeftWide, 40);
 
         /// <summary>One of the switches was clicked. False if it was anywhere else.</summary>
         public bool Click(float w)
@@ -55,26 +56,28 @@ namespace WhileYouWereOut.Play
                 SeesIn = true;
                 WantsWall = true;
             }
-            else return false;
+            else return ClickTools(w);
             Sounds.PlayFlat("switch_flip");
             return true;
         }
 
         public void Draw(float w)
         {
-            Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             if (_people != null)
             {
+                Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
                 DrawPeople(w);
                 return;
             }
-            Gui.Text(new Rect(0, 215, w, 50), "Admin options", 32, Gui.Ink, TextAnchor.MiddleCenter, true);
+            // The rest of the screen's left alone, to see what comes of it.
+            Gui.Fill(Whole(w), new Color(0.04f, 0.05f, 0.09f, 0.86f));
+            Gui.Text(new Rect(LeftEdge(w), Top - 48, 400, 40), "Admin options", 26, Gui.Ink, TextAnchor.MiddleLeft, true);
             void Row(int row, string name, string state, bool on)
             {
                 var area = Switch(row, w);
                 Gui.Fill(area, new Color(1, 1, 1, area.Contains(Gui.Pointer) ? 0.16f : 0.08f));
-                Gui.Text(new Rect(area.x + 16, area.y, 300, area.height), name, 19, Gui.Ink, TextAnchor.MiddleLeft);
-                Gui.Text(new Rect(area.x, area.y, area.width - 16, area.height), state, 19, on ? Gui.Accent : Gui.Dim, TextAnchor.MiddleRight, true);
+                Gui.Text(new Rect(area.x + 16, area.y, 300, area.height), name, 17, Gui.Ink, TextAnchor.MiddleLeft);
+                Gui.Text(new Rect(area.x, area.y, area.width - 16, area.height), state, 17, on ? Gui.Accent : Gui.Dim, TextAnchor.MiddleRight, true);
             }
             Row(0, "Names on people and houses", ShowsNames ? "On" : "Off", ShowsNames);
             Row(1, "Flying", Flies ? "On" : "Off", Flies);
@@ -84,11 +87,19 @@ namespace WhileYouWereOut.Play
                 Row(3, "Wall of screens", _game.Walker ? "Open" : "Out on the street", _game.Walker);
             }
             Row(PeopleRow, "Players", "Open", true);
-            float y = 296 + Rows * 52;
-            string hint = Flies ? $"{KeyCaps.Of(Act.Jump)}up     {KeyCaps.Of(Act.Crouch)}down     {KeyCaps.Of(Act.Run)}faster     Only out on the street{(SeesIn ? ", and through the walls" : "")}" : ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off";
-            KeyCaps.Line(new Rect(0, y, w, 28), hint, 16, Gui.Dim, TextAnchor.MiddleCenter);
-            if (_canWatch) Gui.Text(new Rect(0, y + 28, w, 28), "Everybody on this server was told you can do this", 16, Gui.Dim, TextAnchor.MiddleCenter);
-            KeyCaps.Line(new Rect(0, y + (_canWatch ? 62 : 40), w, 28), KeyCaps.Click + "anywhere else to go back", 16, Gui.Dim, TextAnchor.MiddleCenter);
+            float y = Top + Rows * 48 + 10;
+            var hints = new List<string>();
+            if (Flies) hints.Add($"{KeyCaps.Of(Act.Jump)}up  {KeyCaps.Of(Act.Crouch)}down  {KeyCaps.Of(Act.Run)}faster, on the street");
+            else hints.Add(ShowsNames ? "Look at any house to see whose it is" : "Nobody's name shows while that's off");
+            hints.Add("The time's the same for everybody here");
+            if (_canWatch) hints.Add("Players were told you can watch");
+            foreach (string hint in hints)
+            {
+                KeyCaps.Line(new Rect(LeftEdge(w), y, LeftWide, 26), hint, 15, Gui.Dim, TextAnchor.MiddleLeft);
+                y += 26;
+            }
+            KeyCaps.Line(new Rect(LeftEdge(w), Top + Tall - 26, LeftWide, 26), KeyCaps.Of(Act.Admin) + "or a click outside to go back", 15, Gui.Dim, TextAnchor.MiddleLeft);
+            DrawTools(w);
         }
 
         /// <summary>The names, over whatever can be seen of the street from here.</summary>

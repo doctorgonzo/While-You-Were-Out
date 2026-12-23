@@ -109,6 +109,9 @@ namespace WhileYouWereOut.Play
         public float? FixedHour { get; set; }
         float Hour => FixedHour ?? TownClock.HourAt(TownTime);
 
+        /// <summary>For the admin panel's slider.</summary>
+        public float TownHour => Hour;
+
         /// <summary>The server's idea of what time it really is.</summary>
         System.DateTime TownTime => System.DateTime.UtcNow + (_home?.Ahead ?? System.TimeSpan.Zero);
 
@@ -1654,14 +1657,35 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             (_paused, _sure) = (paused, false);
+            if (!paused && _admin != null) _admin.Open = false; // it's only ever up while it's paused
             if ((_close ? _close as PhoneBook : Walker ? Walker.Phone : null) is { } call && call) call.Paused = paused;
             bool playing = !paused && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
-            bool frozen = paused && _job == null && _visit == null; // the server's clock doesn't stop
+            bool frozen = paused && _job == null && _visit == null && _admin?.Open != true; // the server's clock doesn't stop, and the admin panel's there to watch things happen
             Time.timeScale = frozen ? 0 : 1;
             AudioListener.pause = frozen;
             Cursor.lockState = playing && Controls == null ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
+        }
+
+        void ShowAdmin(bool byKey)
+        {
+            _admin.Show(byKey);
+            SetPaused(true);
+        }
+
+        /// <summary>Back to the game, or to the pause screen if that's where it was opened from.</summary>
+        void ShutAdmin()
+        {
+            _admin.Open = false;
+            SetPaused(!_admin.ByKey);
+        }
+
+        /// <summary>The admin panel's changed what they're carrying. The belt's only said for a job.</summary>
+        public void HearBelt(string belt)
+        {
+            if (belt == null) CountMoney();
+            else if (_robbing != null && !BreakIn.Over) Toolbelt.Read(belt, BreakIn.Tools);
         }
 
         /// <summary>
@@ -1748,7 +1772,7 @@ namespace WhileYouWereOut.Play
                     _home = new OnlineHouse(_start.SignedIn);
                     PictureFrame.Source = _home.FramedPhoto;
                     Skins.Wear(_home.Outfits.home, _home.Outfits.job, _home.Outfits.van, _home.Outfits.voice);
-                    if (_home.IsOperator) _admin = new AdminOptions(this, _home);
+                    if (Keys.IsOperator = _home.IsOperator) _admin = new AdminOptions(this, _home);
                 }
                 _start.Close();
                 _start = null;
@@ -1804,9 +1828,20 @@ namespace WhileYouWereOut.Play
                 if (Player && _robbing == null) Player.Wear(BreakIn.Living || BreakIn.Proving ? Skins.AtHome : Skins.OnJob);
                 return;
             }
+            if (_admin != null && !_wall && !_waitingEyes && Controls == null && !Keys.WantsText && Keys.Down(Act.Admin))
+            {
+                Sounds.PlayFlat(_admin.Open ? "ui_back" : "ui_click");
+                if (_admin.Open) ShutAdmin();
+                else ShowAdmin(!_paused);
+                return;
+            }
             if (Keys.Pause)
             {
-                if (_admin?.Open == true) _admin.Leave();
+                if (_admin?.Open == true)
+                {
+                    _admin.Leave();
+                    if (!_admin.Open) ShutAdmin();
+                }
                 else if (_wall) _wall.Leave();
                 else if (!_paused && CloseWhatsOpen()) Sounds.PlayFlat("ui_back");
                 else
@@ -1817,7 +1852,9 @@ namespace WhileYouWereOut.Play
             }
             if (_paused && _admin?.Open == true)
             {
-                if (Keys.Click && !_admin.Click(Gui.Width)) _admin.Open = false;
+                if (Keys.Click && !_admin.Click(Gui.Width)) ShutAdmin();
+                else _admin.Run(Gui.Width);
+                if (Street && !Builder && !Tapes && (Lookout || Walker || Player)) SetSky();
                 return;
             }
             if (_paused)
@@ -2282,7 +2319,7 @@ namespace WhileYouWereOut.Play
                 else OpenCrewAtHome();
             });
             if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
-            if (_admin != null) Add("Admin options", "admin", () => _admin.Open = true);
+            if (_admin != null) Add("Admin options", "admin", () => ShowAdmin(false));
             // Walking out on a robbery is dying in there, so it asks twice.
             if (_robbing != null && _job != null && !_sure) Add("Give up (counts as dying)", "quit", () => _sure = true);
             else Add(_sure ? "Give up, and die in there" : "Quit", "quit", Quit);

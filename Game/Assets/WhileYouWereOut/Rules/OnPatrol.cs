@@ -95,6 +95,17 @@ namespace WhileYouWereOut.Rules
             RadioItIn();
         }
 
+        /// <summary>One who's out there comes after whoever's acting, with nothing to have seen. False if somebody's after them already.</summary>
+        public bool SendAfter(Officer officer)
+        {
+            if (Over || Proving || PoliceTake == null || BeatOut) return false;
+            ComeAfter(officer);
+            _copOn = _copAfter[Beat] = Acting;
+            Write("A cop out front came after them");
+            RadioItIn();
+            return true;
+        }
+
         bool IsAfterThem(int officer) => BeatOut && ChasedBy?.Id == officer;
 
         /// <summary>A cop who's here already calls the rest of them, if nobody has.</summary>

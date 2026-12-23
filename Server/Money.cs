@@ -293,7 +293,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     break;
                 case "store":
                     // Over the counter, at a shop that's open. It goes on the bench, same as from him. (Issues 27 and 28)
-                    if (ShopNear(who.Id, given.Lot) is not { } store || !store.IsOpenAt(TownClock.HourAt(DateTime.UtcNow))) return Results.BadRequest("You buy those at the counter, while the shop's open.");
+                    if (ShopNear(who.Id, given.Lot) is not { } store || !store.IsOpenAt(Town.Hour)) return Results.BadRequest("You buy those at the counter, while the shop's open.");
                     if (Toolbelt.Find(given.Id) is not { } sold || !Toolbelt.SoldAt(store).Contains(sold)) return Results.BadRequest("They don't sell those here.");
                     if (Toolbelt.Count(purse.Bench, sold.Id) + (long)given.Amount > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
                     if (Toolbelt.StorePrice(sold) * (long)given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
@@ -401,6 +401,31 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             w.Purse.Belt.Clear();
             foreach (string id in tools)
                 if (Toolbelt.Find(id) is { IsSnack: false } tool) Toolbelt.Add(w.Purse.Belt, tool.Id, 1);
+            Save(who, w);
+        }
+    }
+
+    /// <summary>For an operator, trying things out: one more on the belt from nowhere, or one off it and onto the bench. False if it won't go.</summary>
+    public bool AddTool(long who, Tool tool, int by)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            if (by < 0 ? Toolbelt.Count(w.Purse.Belt, tool.Id) == 0 : !Toolbelt.Fits(w.Purse.Belt, tool)) return false;
+            Toolbelt.Add(w.Purse.Belt, tool.Id, by);
+            if (by < 0) Toolbelt.Add(w.Purse.Bench, tool.Id, 1);
+            Save(who, w);
+            return true;
+        }
+    }
+
+    /// <summary>The same: a record as bad as they like.</summary>
+    public void SetRecord(long who, int busts)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            (w.Busts, w.BustDays) = (busts, 0);
             Save(who, w);
         }
     }
