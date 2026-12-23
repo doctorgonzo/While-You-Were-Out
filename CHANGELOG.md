@@ -3,6 +3,13 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.20: Draw the blinds
+
+- **Being indoors is easier on your PC.** The game doesn't draw what you can't see from the room you're in, so shutting the doors helps.
+- **You can see farther down the street** on Medium, High, and Ultra.
+- **Your reflection stays lit when you walk up to a mirror,** and your hands don't go through the glass. Mirrors are sharper on High and Ultra.
+- **Fixing something at home shows how far along you are.**
+
 ## 0.8.19: Mirror, mirror
 
 - **Mirrors work again,** and you're in them, in whatever you've got on.
