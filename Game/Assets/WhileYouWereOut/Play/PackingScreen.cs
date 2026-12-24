@@ -137,7 +137,7 @@ namespace WhileYouWereOut.Play
             var purse = _home.Purse;
             Gui.Fill(new Rect(x - 30, 90, 660, Below + 100 - 90), new Color(0.05f, 0.055f, 0.08f, 0.9f));
             Gui.Text(new Rect(0, 106, w, 34), "Pack for a job", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
-            Gui.Text(new Rect(0, 140, w, 24), _trouble ?? "If you die, the homeowner keeps what's on your belt", 15, _trouble != null ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
+            Gui.Text(new Rect(0, 140, w, 24), _trouble ?? "If you die, your tools stay in there. You get one trip back", 15, _trouble != null ? Gui.Bad : Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(x + 323, 176, 90, 24), "Bench", 15, Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(x + 480, 176, 120, 24), "Belt", 15, Gui.Dim, TextAnchor.MiddleCenter);
             var rows = Rows;

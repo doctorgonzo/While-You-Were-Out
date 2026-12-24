@@ -2209,8 +2209,10 @@ namespace WhileYouWereOut.Play
             {
                 if (_job != null && !_job.Settled) return;
                 int haul = BreakIn.StolenValue;
+                string went = haul > 0 ? $"Got away with ${haul:n0}." : BreakIn.LeftItAlone ? "You left it alone." : "Got away.";
+                went += Missed();
                 EndRobbery();
-                Notify(haul > 0 ? $"Got away with ${haul:n0}." : "Got away.", haul > 0 ? Tone.Good : Tone.Info);
+                Notify(went, haul > 0 ? Tone.Good : Tone.Info);
                 return;
             }
             // The same with the police behind them, except that they're at the wheel.
@@ -2721,9 +2723,12 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>What they saw and left behind, to go after how they got away.</summary>
+        string Missed() => Player && BreakIn.MissedValue(Player.Seen) is > 0 and var missed ? $" You saw ${missed:n0} more." : "";
+
         static string Minutes(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
-        /// <summary>Everyone can hear the panel counting. Only someone who's cased the place knows how long the police will be.</summary>
+        /// <summary>Everyone can hear the panel counting, and when it stops, they've been called. Only someone who's cased the place knows how long they'll be.</summary>
         void DrawAlarm(float w)
         {
             if (BreakIn.AlarmAt < 0) return;
@@ -2731,6 +2736,7 @@ namespace WhileYouWereOut.Play
             float left = BreakIn.PoliceAt - BreakIn.Time;
             if (!BreakIn.HasCalled) Gui.Text(line, "Alarm  " + Mathf.CeilToInt(BreakIn.AlarmAt + Police.CallDelay - BreakIn.Time), 26, Gui.Accent, TextAnchor.MiddleCenter, true);
             else if (_cased && left < 3600) Gui.Text(line, "Police  " + Minutes(Mathf.Max(0, left)), 26, left < Police.SirensFor ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
+            else if (!BreakIn.HasClerk && !BreakIn.PoliceHere) Gui.Text(line, "Police called", 26, Gui.Ink, TextAnchor.MiddleCenter, true); // a clerk's call isn't one you'd hear
         }
 
         /// <summary>What comes back from the drone: a cheap picture, how long it's got, and how far it is.</summary>
@@ -2786,7 +2792,7 @@ namespace WhileYouWereOut.Play
             if (BreakIn.Over)
             {
                 Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.Clamp01(EndDark / EndBeats.DarkDied) * 0.92f));
-                DrawEnd(w, BreakIn.CauseOfDeath, "By your own house.", Gui.Bad);
+                DrawEnd(w, BreakIn.CauseOfDeath, BreakIn.HowItHappened ?? "By your own house.", Gui.Bad);
                 return;
             }
             DrawBreath(w);
@@ -2968,10 +2974,11 @@ namespace WhileYouWereOut.Play
                 if (dark < 0) return;
                 bool known = _job == null || _job.Settled, cut = _job != null && _job.WasCut;
                 string title = died ? BreakIn.CauseOfDeath : BreakIn.Proving ? "Proved" : _job is { WasEnded: true } ? "The job's over" : "Got away";
-                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? "Your house beat you. Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? (_job != null ? "The crew keeps what's in the van. You're going downtown." : "The crew keeps what's in the van, and you get a fine.") : _job != null ? "Everything you took goes back, and you're going downtown." : "Everything you took goes back, and you get a fine." : died ? "They found your van. Everything you took goes back." : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
+                string detail = _job is { ComesBack: true } ? $"Back at the van in {Mathf.CeilToInt(_job.BackIn)}." : cut && _job.WasLeft ? "Nobody gets anything." : cut ? "You lost touch with the server. It may count that as walking out." : BreakIn.Proving ? died ? (BreakIn.HowItHappened ?? "Your house beat you.") + " Change it or try again." : "Your house can go live." : busted ? Passersby && Passersby.Mates is { Length: > 0 } ? (_job != null ? "The crew keeps what's in the van. You're going downtown." : "The crew keeps what's in the van, and you get a fine.") : _job != null ? "Everything you took goes back, and you're going downtown." : "Everything you took goes back, and you get a fine." : died ? (BreakIn.HowItHappened != null ? BreakIn.HowItHappened + " Everything you took goes back." : "They found your van. Everything you took goes back.") : $"${Counted(BreakIn.StolenValue):n0} in the van." + (BreakIn.StolenValue > 0 && _home is { RobbedNewcomer: true } ? " They've only just moved in, so whatever's insured goes back." : "");
                 if (_job != null && !cut && !BreakIn.Proving && BreakIn.Outcome == Outcome.Died && BreakIn.Tools.Count > 0) detail += " Your tools are on the floor in there.";
                 if (known && BreakIn.Outcome == Outcome.Escaped && BreakIn.LockedSafes.Any() && (BreakIn.LockedValue > 0 || BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe)))
                     detail += !BreakIn.LockedSafes.Any(i => BreakIn.House.Loot[i].IsSafe) ? $" There was ${BreakIn.LockedValue:n0} in the {Arranging.NameOf(BreakIn.House.Loot[BreakIn.LockedSafes.First(i => BreakIn.Contents(i).Any(c => BreakIn.House.Loot[c].Value > 0))])}." : BreakIn.LockedValue > 0 ? $" The safe had ${BreakIn.LockedValue:n0} in it." : " The safe was empty.";
+                if (known && !cut && !BreakIn.Proving && BreakIn.Outcome == Outcome.Escaped) detail += Missed();
                 DrawEnd(w, title, detail, died ? Gui.Bad : Gui.Accent);
                 return;
             }
@@ -3011,6 +3018,7 @@ namespace WhileYouWereOut.Play
             _toolPrompt.Run(BreakIn.Proving ? null : WithSwing(Player.ToolPrompt), dt);
             float below = Prompt.Stack(w, 400, _usePrompt, _otherPrompt, _toolPrompt);
             DrawHold(w, below + 6, dt);
+            if ((Player.Warning ?? Player.Leaving) is { } leaving) Gui.Text(new Rect(0, 372, w, 28), leaving, 20, Player.Warning != null ? Gui.Bad : Gui.Ink, TextAnchor.MiddleCenter, true);
 
             if (BreakIn.Proving && !BreakIn.Shopping)
                 Gui.Text(new Rect(w - 428, 676, 400, 26), BreakIn.Checked < BreakIn.House.Loot.Count ? $"{BreakIn.Checked} of {BreakIn.House.Loot.Count} reached" : "Now get out", 24, Gui.Accent, TextAnchor.UpperRight, true);

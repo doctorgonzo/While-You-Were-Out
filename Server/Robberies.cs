@@ -1131,9 +1131,15 @@ public sealed partial class Robberies : BackgroundService
         // Only from when they came in, unless their crew was in there already.
         float from = job.Film.From;
         var footage = Tape.Since(job.Referee.Tapes, from, id => result.Entities[id].Kind == EntityKind.Robber);
+        var noticed = Grudges.Look(result, footage);
+        // Tried the handle and walked off. Unless a camera got them, there's nothing on it to watch. A crew's in it together, so theirs always counts. (0.9)
+        if (result.LeftItAlone && !noticed.Seen && job.Shares.Count <= 1 && job.Film.Tape == 0 && !_jobs.Values.Any(j => j != job && !j.Ended && j.Film == job.Film))
+        {
+            Terminal.Say("TAPE", $"lot {job.Lot}  {job.RobberName} left it alone, so there's no tape");
+            return;
+        }
         byte[] tapes = Squeeze(Tape.Write(footage)), reports = Squeeze(job.Reports.ToString());
         Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");
-        var noticed = Grudges.Look(result, footage);
         int card = noticed.Seen ? _cards.For(owner, job.Robber) : 0;
         Terminal.Say("TAPE", $"lot {job.Lot}  {(card == 0 ? "nobody saw who it was" : $"{job.RobberName} is burglar {card} to {job.OwnerName}{(noticed.InPerson ? ", who saw them in person" : "")}")}");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.

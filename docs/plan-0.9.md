@@ -52,6 +52,8 @@ S is under an hour, M an afternoon, L a day or more.
 - A reason for every click that does nothing (S)
 
 ### 4. Robbing makes sense
+**Built 2026-12-24, not played.** Also says what killed you ("You stepped on a plate."), and there's no tape when somebody never got in, touched nothing, and no camera saw them.
+
 - "Break in" at a window should break the window (S)
 - "Locked. Needs picks or a sledgehammer", and fix the tip that says a crowbar does it (S)
 - Show "Lose the police first", and fix the tip that says leaving the property is enough (S)

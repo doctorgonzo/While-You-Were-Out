@@ -69,6 +69,10 @@ namespace WhileYouWereOut.Rules
         public float HelpingSince;
 
         public bool NoticedInside, Spotted;
+
+        /// <summary>They've set foot in the house, and they've done something to it or taken something. Neither, and they left it alone. (0.9)</summary>
+        public bool WentIn, Touched;
+
         public float DownUntil, Breath;
         public bool InGas, InSmoke;
         public float MaskLeft;
