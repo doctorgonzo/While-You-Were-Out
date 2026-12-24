@@ -87,6 +87,32 @@ public sealed class TrashCanTests
         Assert.That((over.GetProperty("down").GetBoolean(), over.GetProperty("holder").GetInt32(), over.GetProperty("kicks").GetInt32()), Is.EqualTo((true, 0, 1)));
     }
 
+    [TestCase(90, true)]
+    [TestCase(270, false)]
+    public void ACopWhoSeesItComesAfterThem(float facing, bool sees)
+    {
+        var cop = Square + new Vector2(-7, -1);
+        using var server = new TestServer(null, "--testHour", "12", "--testCop", FormattableString.Invariant($"{cop.X},{cop.Y},{facing}"));
+        Player amy = server.Join("Amy"), ben = server.Join("Ben");
+        Vector2 here = Square + new Vector2(0, -1), there = Square + new Vector2(2, -1);
+        int Heat(Player p, Vector2 at) => Stand(p, at).GetProperty("heat").GetInt32();
+        Stand(ben, there);
+        int key = Stand(amy, here).GetProperty("others").EnumerateArray().Single().GetProperty("key").GetInt32();
+        amy.Need("POST", "/street/can", Use("take", Square));
+        for (int i = 0; i < 8; i++, Thread.Sleep(100)) Assert.That(Heat(amy, here), Is.LessThan(3), "carrying one is no crime");
+        amy.Need("POST", "/street/can", Use("dump", here, key: key));
+        int most = 0;
+        for (int i = 0; i < 20 && most < 3; i++, Thread.Sleep(100)) (most, _) = (Math.Max(most, Heat(amy, here)), Stand(ben, there));
+        Assert.That(most == 3, Is.EqualTo(sees), server.Said);
+        Assert.That(Heat(ben, there), Is.LessThan(3), "it isn't his fault");
+        if (!sees) return;
+        const string fine = "fine for dumping trash on people";
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 15 && !server.Said.Contains(fine); Thread.Sleep(100)) Stand(amy, here);
+        for (int i = 0; i < 60; i++, Thread.Sleep(100)) Stand(amy, here); // while they go back to their round
+        Assert.That(server.Said.Split(fine), Has.Length.EqualTo(2), "once");
+        Assert.That(server.Said, Does.Not.Contain("fine for graffiti"));
+    }
+
     [Test]
     public void ItStaysBehindWhenWhoeverHasItGoesIn()
     {

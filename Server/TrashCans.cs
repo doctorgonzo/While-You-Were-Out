@@ -20,6 +20,9 @@ public sealed partial class Walkers
         public DateTime Touched;
     }
 
+    /// <summary>Hears who's just emptied one on somebody, for any police who saw it.</summary>
+    public Action<long> Trashed = _ => { };
+
     const float CanSeen = 100, DumpedAgain = 30; // meters, and the seconds before anybody can be dumped on again
     int _touches = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1_700_000_000); // counted over all of them, so one that's been put back never looks like it did before
     readonly Dictionary<int, Bin> _bins = []; // and its own lock. Only where somebody's standing is asked for while it's held
@@ -122,6 +125,7 @@ public sealed partial class Walkers
             bin.Can.DumpOn(on, given.Way);
             Touch(bin, who, TrashCan.Dumped);
             Terminal.Say("WALK", $"{LoggedName(who)} dumped a trash can on {whom}", Shade.Loud);
+            Trashed(who);
             return Results.Ok(new { n = bin.Can.N });
         }
     }

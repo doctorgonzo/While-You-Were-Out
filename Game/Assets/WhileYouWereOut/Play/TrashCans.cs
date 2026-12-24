@@ -560,6 +560,11 @@ namespace WhileYouWereOut.Play
             var facing = Quaternion.Euler(0, _yaw, 0);
             cans.Keep(here + facing * (at + new Vector3(0, -0.2f, 0.28f)), facing * turn, here);
             if (_dumping >= 0) return true;
+            if (!cans.IsFull && _street.Passersby && _street.Passersby.Heat == 3)
+            {
+                cans.PutDown(here, _yaw); // nobody runs from the police with an empty trash can
+                return true;
+            }
 
             if (cans.IsFull)
             {
