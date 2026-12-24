@@ -1,6 +1,6 @@
 # The police station
 
-**Status:** designed with the user, 2026-12-23. Step 1 (the building, the ride, the cell, and paying or waiting) is out in 0.8.22. Step 2 (the evidence room) is written, tested on the server, and compiles in Unity, but nobody's played it. Step 3 (escaping) is the same. Step 4 (crew jailbreaks) is the same. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
+**Status:** designed with the user, 2026-12-23. Step 1 (the building, the ride, the cell, and paying or waiting) is out in 0.8.22. Steps 2 to 4 (the evidence room, escaping, and crew jailbreaks) are out in 0.8.23, and nobody had played them before that. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
 
 **The goal:** getting arrested takes you somewhere, instead of to a black screen. It should sting, give you something to do, and never be boring the third time.
 

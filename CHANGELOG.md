@@ -3,6 +3,20 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.23: He sees you when you're sleeping
+
+- **It's Christmas on the street.** There's snow, lights, and lawn decorations, and things to buy for your own place. Presents can be stolen.
+- **Two new burglars are around until New Year's Day.** One's a mall Santa gone wrong. The other only comes for people who've been naughty. Listen for bells.
+- **The police keep your tools now.** They're in the evidence room at the station for a day, and you can break in and take them back.
+- **You can pick the lock on your cell,** if the officer in the hall isn't looking. Get caught at it and the fine goes up.
+- **Your crew can break you out.** It rings a bell, so be ready to run.
+- **Seven radio stations.** KDTH is all new, with singing, there's a station for power ballads, and Retro plays every song from before.
+- **More to look at:** flags and posters for your house, a Snek Nation van, new parked cars, and utility crews who really dig, with sounds to match.
+- People dive out of the way of a van.
+- **Shops nobody owns get fixed and restocked** in 30 to 60 minutes, and a clerk turns the power back on if you cut it.
+- Leaving your own shop puts you on its doorstep, and its dog knows you.
+- Fence gates swing open, police cars steer in properly, roadblocks stay out of backyards, and grass stays out of the phone booth.
+
 ## 0.8.22: Going downtown
 
 - **There's a police station,** in the corner across from the storage lot. Get arrested and that's where you're going, in the back of the wagon.
