@@ -94,6 +94,10 @@ namespace WhileYouWereOut.Play
             "car_horn" or "car_sports_horn" or "car_luxury_horn" or "car_pickup_horn" => 0.55f,
             "car_pickup_idle" => 0.28f,
             "car_pickup_drive" => 0.36f,
+            "car_sports_idle" => 0.28f,
+            "car_sports_drive" => 0.36f,
+            "car_luxury_idle" => 0.2f, // you paid for quiet
+            "car_luxury_drive" => 0.26f,
             "car_crash" => 0.9f,
             "van_bump" or "gate_open" or "gate_close" => 0.5f,
             "storage_door_up" or "storage_door_down" => 0.55f,

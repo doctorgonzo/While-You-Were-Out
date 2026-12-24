@@ -159,9 +159,9 @@ namespace WhileYouWereOut.Play
                 car.Headlights.enabled = dark;
                 // Over from the idle to the engine pulling, as it gets going.
                 float going = Mathf.Clamp01(speed / 4);
-                Sounds.Fade(car.Engine, car.Idles, (1 - going) * car.Loud, dt, 0.5f);
-                Sounds.Fade(car.Driving, car.Drives, going * car.Loud, dt, 0.5f);
-                car.Driving.pitch = Mathf.MoveTowards(car.Driving.pitch, car.Pitch * (0.75f + 0.04f * speed + one.Id % 5 * 0.02f), dt);
+                Sounds.Fade(car.Engine, car.Idles, 1 - going, dt, 0.5f);
+                Sounds.Fade(car.Driving, car.Drives, going, dt, 0.5f);
+                car.Driving.pitch = Mathf.MoveTowards(car.Driving.pitch, 0.75f + 0.04f * speed + one.Id % 5 * 0.02f, dt);
             }
         }
 
@@ -177,11 +177,10 @@ namespace WhileYouWereOut.Play
             if (model) HouseView.AddModel(model, root, Vector3.zero, Color.white);
             var car = new Car { Root = root, Headlights = Headlights.Add(root, model ? model.name : "", new Vector3(wide * 0.65f, 0.65f, @long), 6, 55, 18, 20, new Color(1, 0.95f, 0.8f)) };
             car.Make = who.Model.Substring(0, who.Model.IndexOf('_'));
-            (car.Idles, car.Drives) = car.Make == "luxury" ? ("van_idle", "van_drive") : (Recorded("car_pickup_idle", "van_idle"), Recorded("car_pickup_drive", "van_drive"));
-            // The sports car's and the sedan's own recordings rev up and die away, over and over, so they borrow steadier ones.
-            (car.Pitch, car.Loud) = car.Make == "sports" ? (1.35f, 0.9f) : car.Make == "luxury" ? (0.9f, 0.65f) : (1, 1);
+            string engine = car.Make == "sports" || car.Make == "luxury" ? $"car_{car.Make}" : "car_pickup";
+            (car.Idles, car.Drives) = (Recorded(engine + "_idle", "van_idle"), Recorded(engine + "_drive", "van_drive"));
             (car.Engine, car.Driving) = (EngineLoop(car.Idles, root), EngineLoop(car.Drives, root));
-            car.Engine.pitch = car.Pitch * (0.97f + who.Id % 5 * 0.015f);
+            car.Engine.pitch = 0.97f + who.Id % 5 * 0.015f;
             return car;
         }
 

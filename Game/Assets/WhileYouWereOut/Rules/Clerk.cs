@@ -145,6 +145,20 @@ namespace WhileYouWereOut.Rules
         int _behind;
         bool _leftPost, _offPath, _cantFix;
         float _darkFor;
+
+        /// <summary>The last thing the clerk had to say about the power, or null once it's old news. They keep it to themselves on the phone, and during a robbery.</summary>
+        public string ClerkSays { get; private set; }
+
+        /// <summary>Seconds in the dark before they ask who did that, and before they say they're off to fix it, which is after they've finished asking.</summary>
+        const float Asks = 0.5f, SaysTheyllFixIt = 3.2f;
+
+        void TalkAboutThePower(bool phone)
+        {
+            if (ClerkKnows || phone) ClerkSays = null;
+            else if (Powered) ClerkSays = ClerkSays == null ? null : "clerk_lights_back";
+            else if (_darkFor > SaysTheyllFixIt && !_cantFix) ClerkSays = "clerk_breaker";
+            else if (_darkFor > Asks && ClerkSays != "clerk_breaker") ClerkSays = "clerk_dark";
+        }
         readonly List<(int door, int was)> _clerkOpened = new List<(int, int)>();
 
         /// <summary>The clerk's phone is ringing, or they're on it, and it's down to the server whether it is.</summary>
@@ -252,7 +266,7 @@ namespace WhileYouWereOut.Rules
             ref var clerk = ref States[OtherId];
             if (IsOtherDown)
             {
-                _dialed = 0; // they dropped the phone
+                (_dialed, ClerkSays) = (0, null); // they dropped the phone
                 return;
             }
             if (!ClerkKnows && ClerkSees)
@@ -268,6 +282,7 @@ namespace WhileYouWereOut.Rules
             if (_leftPost && !phone && HasLight && !ClerkKnows && clerk.Position == shop.Shift.Path[0]) (_leftPost, _shiftAt) = (false, 0); // back to work, and a shift starts at the register
             _darkFor = Powered ? 0 : _darkFor + dt;
             _cantFix &= !Powered;
+            TalkAboutThePower(phone);
             bool fixes = _darkFor > Startled && !_cantFix && !ClerkKnows && !phone;
             ShutBehindClerk(clerk.Position);
             if (fixes || _offPath)

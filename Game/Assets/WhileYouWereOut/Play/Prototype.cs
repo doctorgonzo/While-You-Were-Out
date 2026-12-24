@@ -82,6 +82,8 @@ namespace WhileYouWereOut.Play
         float _shoving; // how much longer they'll be at it
         float _otherStride, _spottedFor;
         bool _wasSpotted, _clerkKnew, _clerkDialed;
+        string _clerkSaid;
+        float _clerkTalksTill;
         OnlineJob _job; // the server's side of this break-in, or null offline
         HouseLayout _outside; // how the house being robbed looks to everyone else
         Lived _living = new Lived();
@@ -1772,6 +1774,7 @@ namespace WhileYouWereOut.Play
             _logged = BreakIn.Log.Count();
             _nextBeep = 0;
             _wasCalled = _wasSpotted = _clerkKnew = _clerkDialed = false;
+            (_clerkSaid, _clerkTalksTill) = (null, 0);
             (_seenOther, _otherStride, _spottedFor) = (new EntityState { State = (int)RobberFlags.Absent }, 0, 0);
             SetPaused(false);
         }
@@ -2379,6 +2382,8 @@ namespace WhileYouWereOut.Play
             else if (!down && _otherWasDown && BreakIn.OtherIn && (now.State & (int)RobberFlags.Dead) == 0 && !Player.JustHelped) Sounds.Play("get_up", at - Vector3.up);
             _otherWasDown = down;
 
+            HearClerk(now.Position.ToUnity() + Vector3.up);
+
             // Only when they turn up out of nowhere, and close. Losing sight of them for a moment doesn't count.
             if (!seen || BreakIn.Over) return;
             if (BreakIn.HasClerk)
@@ -2391,6 +2396,19 @@ namespace WhileYouWereOut.Play
             }
             if (Time.time > _gaspAt && Vector3.Distance(at, Player.transform.position + Vector3.up) < 4) Sounds.Play("gasp", Player.Eyes.transform.position);
             _gaspAt = Time.time + 15;
+        }
+
+        /// <summary>What the clerk has to say when the lights go out, in the dark too, one line at a time.</summary>
+        void HearClerk(Vector3 at)
+        {
+            if (!BreakIn.HasClerk || BreakIn.Over || BreakIn.ClerkSays == _clerkSaid || Time.time < _clerkTalksTill) return;
+            _clerkSaid = BreakIn.ClerkSays;
+            if (_clerkSaid == null) return;
+            // The same voice as on the phone, which goes by the lot.
+            string line = _clerkSaid + "_" + "abc"[Mathf.Max(0, Street && _robbing != null ? Street.NumberOf(_robbing) : 0) % 3];
+            if (!Sounds.IsRecorded(line)) return;
+            Sounds.Play(line, at);
+            _clerkTalksTill = Time.time + Sounds.Length(line);
         }
 
         void OpenTapes()

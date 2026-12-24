@@ -146,6 +146,36 @@ public sealed class ClerkPhoneTests
     }
 
     [Test]
+    public void TheySaySoWhenTheLightsGoOutAndComeBack()
+    {
+        int lot = Enumerable.Range(0, 400).First(l => Business.On(l) is { Shift: not null });
+        BreakIn Dark()
+        {
+            var job = new BreakIn(StandIns.For(lot)) { StartHour = Business.On(lot)!.Opens + 1, PoliceTake = 300 };
+            job.StartShift();
+            Run(job, 1);
+            Assert.That(job.ClerkSays, Is.Null, "nothing's happened");
+            job.States[job.Id(EntityKind.Gear, job.House.Gears.FindIndex(g => g.Kind == GearKind.Breaker))].State = 1;
+            return job;
+        }
+
+        var dark = Dark();
+        var said = new List<string>();
+        Run(dark, 60, () =>
+        {
+            if (dark.ClerkSays is { } line && line != said.LastOrDefault()) said.Add(line);
+            return dark.Powered;
+        });
+        Run(dark, 1);
+        Assert.That(said.Concat(new[] { dark.ClerkSays }).Distinct(), Is.EqualTo(new[] { "clerk_dark", "clerk_breaker", "clerk_lights_back" }).Or.EqualTo(new[] { "clerk_dark", "clerk_lights_back" }));
+
+        var busy = Dark();
+        busy.HearClerkPhone(true);
+        Run(busy, 5);
+        Assert.That(busy.ClerkSays, Is.Null, "they're on the phone");
+    }
+
+    [Test]
     public void TheyCanStillSeeYouAndDropItIfYouGiveThemAReason()
     {
         var shop = Business.Grocery;
