@@ -53,7 +53,15 @@ namespace WhileYouWereOut.Play
         internal static void Bloom()
         {
             Eyes.RemoveAll(e => !e);
-            foreach (var eyes in Eyes) eyes.GetUniversalAdditionalCameraData().renderPostProcessing = Settings.Quality != Settings.Detail.Low;
+            foreach (var eyes in Eyes)
+            {
+                var more = eyes.GetUniversalAdditionalCameraData();
+                more.renderPostProcessing = Settings.Quality != Settings.Detail.Low;
+                // Smooth edges. Ultra has a better way of its own, in Settings.
+                more.antialiasing = Settings.Quality == Settings.Detail.High ? AntialiasingMode.SubpixelMorphologicalAntiAliasing
+                    : Settings.Quality == Settings.Detail.Medium ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
+                more.antialiasingQuality = AntialiasingQuality.Medium;
+            }
         }
 
         /// <summary>kind is Solid, Glass or Glow: the names of the base materials in Resources.</summary>

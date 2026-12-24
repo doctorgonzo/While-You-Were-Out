@@ -182,6 +182,7 @@ namespace WhileYouWereOut.Play
             if (_making == null) return;
             Time.captureFramerate = 0;
             (QualitySettings.vSyncCount, Application.targetFrameRate) = (_making.VsyncBefore, _making.RateBefore);
+            Settings.Frames(); // they could have gone to another window since
             _making.Video.Dispose();
             _making.Page.Release();
             Destroy(_making.Page);

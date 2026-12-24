@@ -128,6 +128,7 @@ namespace WhileYouWereOut.Play
         void Start()
         {
             _score = Score.Open(transform);
+            StartCoroutine(Sounds.LoadAhead());
             SetMood();
             ToolPictures.Take();
             Controls ??= Autopilot.FromEditor(this);
@@ -1112,8 +1113,18 @@ namespace WhileYouWereOut.Play
             _retry = again;
         }
 
+        /// <summary>How long it takes to come up out of the dark, wherever you've just been put.</summary>
+        const float CurtainTakes = 0.35f;
+        float _curtain; // 1 is black
+
+        void DrawCurtain(float w)
+        {
+            if (_curtain > 0) Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, Mathf.SmoothStep(0, 1, _curtain)));
+        }
+
         void StopWaiting()
         {
+            _curtain = 1;
             if (_home?.Lost != null) (_afterWaiting, _home.Lost) = (_home.Lost, null);
             if (_afterWaiting != null) Notify(_afterWaiting, Tone.Bad);
             _afterWaiting = null;
@@ -1561,7 +1572,9 @@ namespace WhileYouWereOut.Play
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb;
             Street.SwapBehind(lot);
+            bool lit = Player.LightOn;
             GoWalking(null, here);
+            Walker.LightOn = lit;
         }
 
         void BeginRobbery(Neighborhood.Lot lot, string id, StreetPlayer.Pose? from = null)
@@ -1599,7 +1612,9 @@ namespace WhileYouWereOut.Play
         {
             var lot = _robbing;
             bool drivesOn = DrivesOn;
-            if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw };
+            if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw, Pitch = Player.Pitch };
+            if (!BreakIn.WalkedOff || OnFirstJob) _curtain = 1; // that one has an end screen however it went
+            bool lit = BreakIn.WalkedOff && Player && Player.LightOn;
             _shopping = false;
             if (_guest) SayGoodbye();
             if (_shopVan) Destroy(_shopVan.gameObject);
@@ -1639,13 +1654,13 @@ namespace WhileYouWereOut.Play
             else if (rides && (job.WalkedOff || gotAway || leftBehind || back))
             {
                 var stand = job.WalkedOff && _walkedFrom is { } left ? left : new StreetPlayer.Pose { At = HouseLayout.Curb.ToUnity(), Yaw = 180 };
-                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(stand.At), Yaw = lot.Yaw + stand.Yaw });
+                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(stand.At), Yaw = lot.Yaw + stand.Yaw, Pitch = stand.Pitch });
             }
             else if (job.WalkedOff && _walkedFrom is { } foot)
             {
                 // On foot, where they stepped off the lot, and the van's still parked outside it. (Issue 34, step 4)
                 _parked = van;
-                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(foot.At), Yaw = lot.Yaw + foot.Yaw });
+                GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(foot.At), Yaw = lot.Yaw + foot.Yaw, Pitch = foot.Pitch });
             }
             else
             {
@@ -1654,6 +1669,7 @@ namespace WhileYouWereOut.Play
                 GoWalking(gotAway ? lot : null);
             }
             _walkedFrom = null;
+            if (lit) Walker.LightOn = true;
             if (job.Outcome == Outcome.Busted && _home != null && Passersby && _job is not { WasCut: true }) Walker.AwaitCell(); // straight from the cuffs to the wagon
             CountMoney();
         }
@@ -1884,6 +1900,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Picks the music for what's happening, and plays a sting when it turns.</summary>
         void LateUpdate()
         {
+            _curtain = Mathf.Max(0, _curtain - Mathf.Min(Time.unscaledDeltaTime, 0.05f) / CurtainTakes); // a slow frame is what it's there to hide
             if (!_score) return;
             var job = BreakIn;
             if (job != _scored) (_scored, _scoreSpotted, _wasOutcome) = (job, job?.Spotted == true, job?.Outcome ?? Outcome.InProgress);
@@ -2442,6 +2459,7 @@ namespace WhileYouWereOut.Play
         {
             ClearAway();
             _ended = -1;
+            _curtain = 1;
             OpenBuilder();
         }
 
@@ -2571,6 +2589,7 @@ namespace WhileYouWereOut.Play
             }
             if (SeesInvites) _crew.Draw(Tapes ? 374 : w / 2, Tapes ? 376 : _noticeLeft > 0 ? 190 : 86, !Tapes); // at the tapes, low on the TV
             if (!_paused && !_waitingEyes && (Walker || _atHome && !Lookout)) _admin?.DrawNames(w, Walker ? Walker.Eyes : Player.Eyes);
+            DrawCurtain(w);
             if (!_paused) return;
             if (_admin?.Open == true)
             {

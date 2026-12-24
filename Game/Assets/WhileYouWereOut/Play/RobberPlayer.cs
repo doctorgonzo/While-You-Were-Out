@@ -92,7 +92,6 @@ namespace WhileYouWereOut.Play
         Vector3 _climbFrom, _climbTo;
         int _climbing;
         AudioSource _wheel, _indoors, _air, _breath;
-        Outdoors _outdoors;
         bool _down, _strung; // and whether they're down by way of up
         float _roll, _nextCough;
 
@@ -321,7 +320,6 @@ namespace WhileYouWereOut.Play
             _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
             _torchLoop = Sounds.Loop("torch_cutting", Eyes.transform, Vector3.forward);
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
-            _outdoors = new Outdoors(transform);
             _breath = Sounds.FlatLoop("breath_hurry", transform);
             _air = Sounds.FlatLoop("mask_breathing", transform);
             _indoors = Sounds.FlatLoop("house_inside", transform);
@@ -372,7 +370,7 @@ namespace WhileYouWereOut.Play
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool inside = _breakIn.House.IsInside(transform.position.ToRules());
-            _outdoors.Hear(!inside, Dark, dt);
+            Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
             Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
             Sounds.Fade(_indoors, "house_inside", inside, dt);

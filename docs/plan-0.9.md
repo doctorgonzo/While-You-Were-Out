@@ -68,6 +68,7 @@ S is under an hour, M an afternoon, L a day or more.
 - Outdoor sound that carries on into a job (S)
 - Load the chase and alarm sounds ahead of time (S to M; measure first)
 - Low and Medium should turn down shadows properly (S, then measure)
+- **Built 2026-12-24, not played:** everything above, and the porch lamps. Nothing's been seen, heard, or measured yet: compare framerates on Low, Medium, and High, and listen for a hitch when the alarm goes off
 - Look again at night: pictures from 12-23 show porch lamps burnt out to white, and car and shop windows glowing green. Might be fixed since
 
 ### 6. Money worth having
