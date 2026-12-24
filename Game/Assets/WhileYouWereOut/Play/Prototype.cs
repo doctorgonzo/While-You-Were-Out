@@ -1300,7 +1300,7 @@ namespace WhileYouWereOut.Play
         bool SeesCrew => SeesCompass && (Walker || _atHome || !BreakIn.Proving);
 
         /// <summary>The wheel's there to be used. It needs somebody who could hear it, so not offline.</summary>
-        bool CanTalk => SeesCrew && !PhoneBook.IsUp && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
+        bool CanTalk => SeesCrew && !SelfView.IsEmoting && !PhoneBook.IsUp && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
         Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
 
         /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
@@ -1834,6 +1834,7 @@ namespace WhileYouWereOut.Play
                 CountMoney();
             }
             _finder.Run(Street, Passersby, _home, CrewEyes, SeesCrew && Controls == null, SeesCrew && Controls == null && Walker, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
+            _talk.Emoted ??= what => Walker ? Walker.Emote(what) : Player && Player.Emote(what);
             _talk.Run(_home, CanTalk, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (_settings)
             {
@@ -2441,13 +2442,13 @@ namespace WhileYouWereOut.Play
             int inVan = _home == null ? 0 : _home.Purse.InVan + _home.CrewHaul;
             if (inVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{inVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
             if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"${_home.Bounty:n0} on your head, for whoever's house stops you", 16, Gui.Bad);
-            if (Walker.HasScreen) return;
+            if (Walker.HasScreen || SelfView.IsEmoting) return;
             if (Walker.Looking != null)
             {
                 Gui.Text(new Rect(0, 400, w, 30), Walker.Looking, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
                 KeyCaps.Line(new Rect(0, 428, w, 30), Walker.LookingDetail, 17, Gui.Accent, TextAnchor.MiddleCenter);
             }
-            if (!Walker.InVan) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
+            if (!Walker.InVan && !SelfView.IsUp) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             // Under whatever they're looking at, which now and then has something to press as well, like a shop's door.
             float y = Walker.InVan ? 600 : Walker.Looking == null ? 400 : string.IsNullOrEmpty(Walker.LookingDetail) ? 430 : 458;
             if (Walker.Prompt != null) KeyCaps.Line(new Rect(0, y, w, 30), KeyCaps.Of(Act.Use) + Walker.Prompt, 20, Gui.Ink, TextAnchor.MiddleCenter, true);
@@ -2614,7 +2615,7 @@ namespace WhileYouWereOut.Play
             if (Busy) return;
             if (_visit != null && _spottedFor > 0 && BreakIn.WasMade && !BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "They're robbing you! Grab them", 22, Gui.Bad, TextAnchor.MiddleCenter, true);
             if (_visit != null && BreakIn.Grabbed) Gui.Text(new Rect(0, 246, w, 30), "You've got them", 22, Gui.Accent, TextAnchor.MiddleCenter, true);
-            Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
+            if (!SelfView.IsUp) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             var said = Gui.Ink;
             said.a *= Mathf.Clamp01(3 - Player.WatchingFor); // they'd be in the way of the show
             if (Player.Prompt != null) KeyCaps.Line(new Rect(0, 400, w, 30), KeyCaps.Of(Act.Use) + Player.Prompt, 20, said, TextAnchor.MiddleCenter, true);
@@ -2825,7 +2826,7 @@ namespace WhileYouWereOut.Play
                 if (_album.Count > 1) Hints.Row(w, 1, Act.LastTool, "back", Act.NextTool, "next");
                 return;
             }
-            Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
+            if (!SelfView.IsUp) Gui.Fill(new Rect(w / 2 - 2, 358, 4, 4), new Color(1, 1, 1, 0.75f));
             float dt = Time.unscaledDeltaTime;
             _usePrompt.Run(Player.Prompt == null ? null : KeyCaps.Of(Act.Use) + Player.Prompt, dt);
             _otherPrompt.Run(Player.OtherPrompt == null ? null : KeyCaps.Of(Act.Other) + Player.OtherPrompt, dt);

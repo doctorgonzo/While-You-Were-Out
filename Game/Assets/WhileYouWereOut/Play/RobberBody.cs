@@ -478,7 +478,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
                     Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
                 };
             }
@@ -816,7 +816,8 @@ namespace WhileYouWereOut.Play
                 case "held": case "shove": return Had(Doing, pose);
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
-                case "freeze_point" or "radio_talk" or "flashlight_aim" when pose == "idle": return Had(Doing, pose);
+                case "sit_bunk": return Had(Doing, pose);
+                case "freeze_point" or "radio_talk" or "flashlight_aim" or "pick_lock" when pose == "idle": return Had(Doing, pose);
             }
             if (_police && (flags & RobberFlags.Light) != 0 && pose != "crouch_idle") return Had("flashlight_" + pose, pose);
             if ((flags & RobberFlags.Filming) == 0) return pose;
@@ -966,6 +967,8 @@ namespace WhileYouWereOut.Play
         bool[] _upper;
         (Vector3 at, Quaternion turn)[] _before;
         readonly Dictionary<string, GameObject> _fingers = new Dictionary<string, GameObject>();
+
+        public bool IsEmoting => _emote != null;
 
         /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
         public void Emote(string what) => (_emote, _emoteFor, _clapped) = (_poses.ContainsKey(what) ? what : null, 0, 0);

@@ -212,8 +212,8 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             _mirrors.Clear();
-            // On the phone you're seen from outside already.
-            bool near = Time.frameCount - _seen <= Lingers && !_player.OnPhone;
+            // On the phone, or doing an emote, you're seen from outside already.
+            bool near = Time.frameCount - _seen <= Lingers && !_player.OnPhone && !SelfView.IsUp;
             if (_body && _body.gameObject.activeSelf && !near) _body.gameObject.SetActive(false);
             if (!near) return;
             if (_body && _wearing != Skin) Destroy(_body.gameObject);

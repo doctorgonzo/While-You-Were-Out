@@ -10,6 +10,10 @@ namespace WhileYouWereOut.Play
         const float PicksFor = 3, TakesFor = 2.5f;
         float _stationHeld;
         bool _stationBusy;
+        float _pickedAt = -9;
+
+        /// <summary>Working on a lock at the station, which everybody can see.</summary>
+        bool AtLock => _lockedUp ? _picking : Time.time - _pickedAt < 0.2f;
 
         /// <summary>True if there's something to do there, and that's what the keys are for.</summary>
         bool RunStation(RobberInput input, Vector3 here, float dt)
@@ -41,9 +45,10 @@ namespace WhileYouWereOut.Play
             if (station.mates != 0 && here.z > PoliceStation.HallAt && here.z < PoliceStation.CellsAt)
                 for (int cell = 0; cell < PoliceStation.Cells; cell++)
                 {
-                    if ((station.mates & 1 << cell) == 0 || !IsBy(here, PoliceStation.CellGate(cell), 1.9f, 1.2f)) continue;
+                    if ((station.mates & 1 << cell) == 0 || !IsBy(here, PoliceStation.CellGate(cell), 1.9f, 1.1f, PoliceStation.CellLock(cell))) continue;
                     Prompt = "Hold to let them out";
                     if (input.UseHeld && _stationHeld == 0 && !_stationBusy) Sounds.PlayFlat("lock_picking");
+                    if (input.UseHeld && !_stationBusy) _pickedAt = Time.time;
                     if (Holds(input, PoliceStation.FreeTakes, dt)) FreeCell(cell);
                     return true;
                 }
@@ -55,7 +60,7 @@ namespace WhileYouWereOut.Play
                 if (input.Use && !_stationBusy) OpenStation("gate");
                 return true;
             }
-            if (station.door || !IsBy(here, PoliceStation.SideDoor, 1.7f, 1.2f)) return Release();
+            if (station.door || !IsBy(here, PoliceStation.SideDoor, 1.7f, 1.1f, PoliceStation.SideDoorLock)) return Release();
             if (inside)
             {
                 Release();
@@ -71,6 +76,7 @@ namespace WhileYouWereOut.Play
             }
             Prompt = "Hold to pick the lock";
             if (input.UseHeld && _stationHeld == 0 && !_stationBusy) Sounds.PlayFlat("lock_picking");
+            if (input.UseHeld && !_stationBusy) _pickedAt = Time.time;
             if (Holds(input, PicksFor, dt)) OpenStation("door");
             return true;
         }

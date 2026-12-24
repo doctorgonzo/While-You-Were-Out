@@ -18,6 +18,9 @@ namespace WhileYouWereOut.Play
         readonly List<Light> _outside = new List<Light>();
         readonly List<(RobberBody body, Vector3 at, float yaw)> _officers = new List<(RobberBody, Vector3, float)>();
         Transform _inside, _sideDoor, _pane, _broken, _box;
+        Renderer _bellGlow;
+        Light _bellLight;
+        static readonly Vector3 BellAt = new Vector3(PoliceStation.EvidenceX + 0.85f, 2.4f, PoliceStation.HallAt + PoliceStation.Thick / 2);
         Collider _sideDoorSolid;
         float _swung, _stepped;
         Vector3 _copAt;
@@ -92,15 +95,23 @@ namespace WhileYouWereOut.Play
             if (!_room)
             {
                 _room = Sounds.FlatLoop("station_inside", _inside);
-                _bell = Sounds.Loop("station_bell", _inside, new Vector3(PoliceStation.Middle, 2.5f, PoliceStation.SideDoorZ));
+                _bell = Sounds.Loop("station_bell", _inside, BellAt);
                 (_bell.minDistance, _bell.maxDistance) = (6, 60);
             }
             if (!_room.isPlaying) _room.Play(); // it stops whenever the inside's put away
             Sounds.Fade(_room, "station_inside", _within, dt);
             bool rings = (_ringing -= dt) > 0;
+            bool lit = rings && Mathf.Repeat(_ringing * 2.5f, 1) < 0.5f;
+            if (_bellLight.enabled != lit) ShowBell(lit);
             if (rings == _bell.isPlaying) return;
             if (rings) _bell.Play();
             else _bell.Stop();
+        }
+
+        void ShowBell(bool lit)
+        {
+            _bellLight.enabled = lit;
+            if (_bellGlow) _bellGlow.sharedMaterial = Look.Material(lit ? new Color(1, 0.12f, 0.08f) : new Color(0.35f, 0.05f, 0.04f), lit ? "Glow" : "Solid");
         }
 
         /// <summary>You've just let everybody of yours out of that one.</summary>
@@ -128,6 +139,7 @@ namespace WhileYouWereOut.Play
             station.BuildWaysIn();
             var moves = new HashSet<Transform> { station._inside, station._sideDoor, station._pane, station._broken, station._box };
             foreach (var gate in station._gates) moves.Add(gate.leaf);
+            if (station._bellGlow) moves.Add(station._bellGlow.transform);
             foreach (var part in new[] { station.transform, station._inside }.Concat(station._gates.Select(g => g.leaf)))
                 foreach (int _ in part.gameObject.AddComponent<Merged>().TakeIn(moves)) { }
             station._broken.gameObject.SetActive(false);
@@ -217,6 +229,7 @@ namespace WhileYouWereOut.Play
             const float east = PoliceStation.Middle + PoliceStation.HalfWidth, half = PoliceStation.Thick / 2, tall = PoliceStation.Height, high = PoliceStation.DoorHigh, hall = PoliceStation.HallAt,
                 near = PoliceStation.SideDoorZ - PoliceStation.SideDoorWide / 2, far = PoliceStation.SideDoorZ + PoliceStation.SideDoorWide / 2, left = PoliceStation.RoomDoorX - PoliceStation.RoomDoorWide / 2, right = PoliceStation.RoomDoorX + PoliceStation.RoomDoorWide / 2, window = PoliceStation.WindowZ;
             Box("Lintel", transform, east - half, high, near, east + half, tall, far, Brick, true);
+            Box("Lining", _inside, east - half - 0.02f, high, near, east - half, tall, far, Plaster);
             Box("Lintel", _inside, left, high, hall - half, right, tall, hall + half, Plaster, true);
             foreach (float z in new[] { near, far }) Box("Side frame", transform, east - half - 0.03f, 0, z - 0.05f, east + half + 0.03f, high + 0.05f, z + 0.05f, Steel);
             foreach (float x in new[] { left, right }) Box("Room frame", _inside, x - 0.05f, 0, hall - half - 0.03f, x + 0.05f, high + 0.05f, hall + half + 0.03f, Steel);
@@ -229,9 +242,10 @@ namespace WhileYouWereOut.Play
             _sideDoor.SetParent(transform, false);
             _sideDoor.localPosition = new Vector3(east, 0, far);
             float wide = PoliceStation.SideDoorWide;
-            var leaf = Look.Box("Leaf", _sideDoor, new Vector3(0, high / 2, -wide / 2), new Vector3(0.07f, high, wide - 0.04f), Steel * 0.9f);
+            var leaf = Look.Box("Leaf", _sideDoor, new Vector3(0, high / 2, -wide / 2), new Vector3(0.07f, high, wide - 0.04f), Steel);
+            leaf.GetComponent<Renderer>().enabled = false; // only to bump into
             _sideDoorSolid = leaf.GetComponent<Collider>();
-            foreach (int side in new[] { -1, 1 }) Look.Box("Handle", _sideDoor, new Vector3(side * 0.07f, 1.05f, 0.15f - wide), new Vector3(0.06f, 0.05f, 0.16f), Pale * 0.7f, collides: false);
+            Put("station_side_door", _sideDoor, Vector3.zero, 90);
 
             // The window, the same from both sides. The wall behind it stays, and climbing through is one move.
             _pane = new GameObject("Pane").transform;
@@ -239,15 +253,9 @@ namespace WhileYouWereOut.Play
             foreach (var part in new[] { _pane, _broken }) part.SetParent(transform, false);
             foreach (int side in new[] { -1, 1 })
             {
-                float face = east + side * (half + 0.03f);
-                Box("Window frame", side < 0 ? _inside : transform, face - 0.02f, 0.95f, window - 0.72f, face + 0.02f, 2.15f, window + 0.72f, Pale);
-                Box("Glass", _pane, face + side * 0.03f - 0.01f, 1.03f, window - 0.64f, face + side * 0.03f + 0.01f, 2.07f, window + 0.64f, new Color(0.22f, 0.28f, 0.32f));
-                Box("Hole", _broken, face + side * 0.03f - 0.01f, 1.03f, window - 0.64f, face + side * 0.03f + 0.01f, 2.07f, window + 0.64f, new Color(0.02f, 0.02f, 0.025f));
-                for (int i = 0; i < 8; i++)
-                {
-                    float z = window - 0.6f + i * 0.17f, size = 0.08f + i % 3 * 0.07f;
-                    Box("Shard", _broken, face + side * 0.045f - 0.005f, 1.03f, z - 0.05f, face + side * 0.045f + 0.005f, 1.03f + size, z + 0.05f, new Color(0.45f, 0.55f, 0.6f));
-                }
+                var at = new Vector3(east + side * (half + 0.04f), 0.95f, window);
+                Put("station_window", _pane, at, 90);
+                Put("station_window_broken", _broken, at, 90);
             }
 
             // Everybody's things are in the one set of lockers, and you only see your own box.
@@ -299,6 +307,9 @@ namespace WhileYouWereOut.Play
             var evidence = new GameObject("Evidence sign").transform;
             evidence.SetParent(_inside, false);
             evidence.localPosition = new Vector3(PoliceStation.RoomDoorX, 0, hall + half);
+            if (Put("station_bell", _inside, BellAt, 0) is { } bell) _bellGlow = bell.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_glow"));
+            _bellLight = Lamp(_inside, BellAt + new Vector3(0, -0.2f, 0.4f), 7, 9, new Color(1, 0.15f, 0.1f));
+            ShowBell(false);
             StreetSign.Write(evidence, "Evidence", 0.03f, 1.3f, 0.16f, Blue, (Vector3.forward, 2.55f));
 
             for (int cell = 0; cell < PoliceStation.Cells; cell++)
@@ -322,27 +333,32 @@ namespace WhileYouWereOut.Play
         /// <summary>Floor to ceiling, with gates in them that slide open. You bump into it, and you can see past it.</summary>
         void BuildBars(float x0, float x1, float z, float thick, params (float x, int bit)[] gates)
         {
-            const float tall = PoliceStation.Height, wide = PoliceStation.GateWide / 2;
-            float from = x0;
-            Box("Beam", _inside, x0, 3, z - 0.06f, x1, tall, z + 0.16f, Steel); // they stop short of the ceiling, and the gates run along under it
+            const float tall = PoliceStation.Height, wide = PoliceStation.GateWide / 2, reaches = 2.4f; // each front's 4.8 m across, with the gate in the middle
+            float solid = x0, drawn = x0;
+            Box("Beam", _inside, x0, 3, z - 0.06f, x1, tall, z + 0.16f, Steel); // they stop short of the ceiling
             foreach (var (x, bit) in gates)
             {
-                Row(_inside, from, x - wide, z);
-                Solid(_inside, from, z - thick / 2, x - wide, z + thick / 2, tall, Layers.Glass);
-                from = x + wide;
-                foreach (int side in new[] { -1, 1 }) Box("Post", _inside, x + side * wide - 0.035f, 0, z - 0.035f, x + side * wide + 0.035f, tall, z + 0.035f, Steel);
-                // It runs along just behind the rest of them.
+                Fill(drawn, x - reaches);
+                Solid(_inside, solid, z - thick / 2, x - wide, z + thick / 2, tall, Layers.Glass);
+                (solid, drawn) = (x + wide, x + reaches);
+                // The gate runs along just behind the rest of them.
                 var leaf = new GameObject("Gate").transform;
                 leaf.SetParent(_inside, false);
                 leaf.localPosition = new Vector3(x, 0, z);
-                Row(leaf, -wide, wide, 0.09f);
-                Box("Lock", leaf, wide - 0.2f, 0.95f, 0, wide - 0.02f, 1.2f, 0.14f, Steel * 0.7f);
-                var solid = Look.Box("Solid", _inside, new Vector3(x, tall / 2, z), new Vector3(2 * wide, tall, thick), Color.gray, Layers.Glass);
-                solid.GetComponent<Renderer>().enabled = false;
-                _gates.Add((bit, leaf, new Vector3(x, 0, z), solid.GetComponent<Collider>()));
+                if (Put("cell_front", _inside, new Vector3(x, 0.01f, z), 180) is { } front) front.GetComponentsInChildren<Transform>().First(t => t.name == "cell_front_slide").SetParent(leaf, true);
+                var stops = Look.Box("Solid", _inside, new Vector3(x, tall / 2, z), new Vector3(2 * wide, tall, thick), Color.gray, Layers.Glass);
+                stops.GetComponent<Renderer>().enabled = false;
+                _gates.Add((bit, leaf, new Vector3(x, 0, z), stops.GetComponent<Collider>()));
             }
-            Row(_inside, from, x1, z);
-            Solid(_inside, from, z - thick / 2, x1, z + thick / 2, tall, Layers.Glass);
+            Fill(drawn, x1);
+            Solid(_inside, solid, z - thick / 2, x1, z + thick / 2, tall, Layers.Glass);
+
+            // More bars, or only a post where a wall comes up to them.
+            void Fill(float a, float b)
+            {
+                if (b - a > 0.3f) Row(_inside, a, b, z);
+                else if (b > a) Box("Post", _inside, a, 0, z - 0.036f, b, 3, z + 0.036f, Steel);
+            }
         }
 
         /// <summary>A meter at a time, squeezed a little to come out even.</summary>

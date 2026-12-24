@@ -40,6 +40,13 @@ public sealed class StationTests
             }
             foreach (var far in new[] { new Vector2(-500, 0), new Vector2(500, 500), new Vector2(0, -90) }) Assert.That(PoliceStation.IsInCell(cell, PoliceStation.KeepIn(cell, far)));
         }
+        for (int cell = 0; cell < PoliceStation.Cells; cell++)
+            for (int which = 0; which < 6; which++)
+            {
+                var seat = PoliceStation.Seat(cell, which);
+                Assert.That(PoliceStation.IsSeated(seat) && PoliceStation.IsInCell(cell, seat) && !PoliceStation.IsSolid(seat), $"{cell} {which}");
+                Assert.That(PoliceStation.IsSeated(PoliceStation.InCell(cell, which)), Is.False, "nobody's put on the bunk");
+            }
         Assert.That(PoliceStation.IsInside(PoliceStation.WayOut.X, PoliceStation.WayOut.Y));
         for (float z = PoliceStation.WayOut.Y; z > Road.Edge; z -= 0.1f) Assert.That(PoliceStation.IsSolid(new Vector2(PoliceStation.DoorX, z)), Is.False, "the way out is clear");
         // Nobody walks out of a cell, or gets behind the bars from the lobby.

@@ -27,6 +27,8 @@ namespace WhileYouWereOut.Play
         Transform _wagon;
         AudioSource _ride;
         Light _beacon;
+        SelfView _bunk; // for as long as they're sitting on it
+        Vector3 _seat;
 
         /// <summary>In the wagon or in a cell.</summary>
         public bool LockedUp => _lockedUp;
@@ -87,8 +89,11 @@ namespace WhileYouWereOut.Play
             Sounds.Fade(_radio, Stations.Sound(_station), 0, dt, 0.8f);
             Sounds.Fade(_hum, "storage_inside", false, dt);
             Sounds.Fade(_engine, "van_drive", 0, dt, 0.4f);
-            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            if (!_bunk)
+            {
+                _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
+                _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            }
             if (_rideLeft > 0) RideWagon(input, dt);
             else Serve(cell, input, dt);
             return true;
@@ -122,6 +127,7 @@ namespace WhileYouWereOut.Play
 
         void StandInCell(OnlineHouse.CellText cell)
         {
+            StandUp();
             var at = PoliceStation.InCell(cell.cell, cell.spot);
             StandAt(new Vector3(at.X, 0.03f, at.Y));
             (_yaw, _pitch) = (180, 0); // at the bars
@@ -134,29 +140,19 @@ namespace WhileYouWereOut.Play
             _wagon = new GameObject("In the wagon").transform;
             _wagon.SetParent(transform, false);
             _ride = Sounds.FlatLoop("wagon_inside", _wagon);
-            var dark = new Color(0.13f, 0.14f, 0.16f);
-            var steel = new Color(0.3f, 0.31f, 0.33f);
-            void Part(Vector3 at, Vector3 size, Color color) => Play.Look.Box("Wagon", _wagon, at, size, color, collides: false);
-            const float half = 0.85f, back = -1.5f, front = 1.1f, floor = 0.6f, roof = 2.4f, sill = 1.45f, top = 2.05f, middle = (floor + roof) / 2, tall = roof - floor, deep = front - back;
-            Part(new Vector3(0, floor, (front + back) / 2), new Vector3(2 * half, 0.05f, deep), dark);
-            Part(new Vector3(0, roof, (front + back) / 2), new Vector3(2 * half, 0.05f, deep), dark);
-            Part(new Vector3(0, middle, front), new Vector3(2 * half, tall, 0.05f), dark);
-            foreach (int side in new[] { -1, 1 })
-            {
-                Part(new Vector3(side * half, middle, (front + back) / 2), new Vector3(0.05f, tall, deep), dark);
-                Part(new Vector3(side * (half - 0.2f), floor + 0.4f, (front + back) / 2), new Vector3(0.4f, 0.06f, deep - 0.1f), steel);
-                // Two doors, with a window in each.
-                Part(new Vector3(side * half * 0.92f, middle, back), new Vector3(half * 0.2f, tall, 0.05f), dark);
-                for (int bar = 0; bar < 4; bar++) Part(new Vector3(side * (0.2f + bar * 0.14f), (sill + top) / 2, back), new Vector3(0.018f, top - sill, 0.018f), steel);
-            }
-            Part(new Vector3(0, middle, back), new Vector3(0.18f, tall, 0.05f), dark);
-            Part(new Vector3(0, (floor + sill) / 2, back), new Vector3(2 * half, sill - floor, 0.05f), dark);
-            Part(new Vector3(0, (top + roof) / 2, back), new Vector3(2 * half, roof - top, 0.05f), dark);
+            const float back = -1.5f, middle = -0.2f, under = 0.58f; // its floor's a little above that, and you see out over the back of the van
+            HouseView.AddModel(HouseView.Model("police_wagon_inside"), _wagon, new Vector3(0, under, middle), Color.white).transform.localRotation *= Quaternion.Euler(0, 180, 0);
+            var lamp = new GameObject("Roof light").AddComponent<Light>();
+            lamp.transform.SetParent(_wagon, false);
+            lamp.transform.localPosition = new Vector3(0, under + 1.6f, middle + 0.1f); // just under the one in the model
+            (lamp.type, lamp.range, lamp.intensity, lamp.color, lamp.shadows) = (LightType.Point, 3, 1.4f, new Color(1, 0.86f, 0.62f), LightShadows.None);
             // Its own lights, on the road behind.
             _beacon = new GameObject("Beacon").AddComponent<Light>();
             _beacon.transform.SetParent(_wagon, false);
             _beacon.transform.localPosition = new Vector3(0, 2.6f, back - 0.8f);
-            (_beacon.type, _beacon.range, _beacon.intensity, _beacon.shadows) = (LightType.Point, 14, 18, LightShadows.None);
+            // It only points back: one that shone all around would come straight through the walls.
+            _beacon.transform.localRotation = Quaternion.Euler(30, 180, 0);
+            (_beacon.type, _beacon.spotAngle, _beacon.innerSpotAngle, _beacon.range, _beacon.intensity, _beacon.shadows) = (LightType.Spot, 130, 60, 16, 90, LightShadows.None);
             RideWagon(default, 0);
         }
 
@@ -201,6 +197,7 @@ namespace WhileYouWereOut.Play
         void Serve(OnlineHouse.CellText cell, RobberInput input, float dt)
         {
             (_motor.Flies, _motor.Ghost, _motor.IsHeld) = (false, false, false);
+            if (_bunk) input.Move = default;
             _motor.Step(input.Move, _yaw, dt);
             var here = _motor.transform.position;
             // However somebody gets out of there, it isn't out.
@@ -223,9 +220,10 @@ namespace WhileYouWereOut.Play
                 _picking = false;
                 return;
             }
+            if (Rest(cell, input, dt)) return;
             // At the lock, that's what the one key's for, and paying's on the other.
             string pay = $"Hold to pay ${cell.fine:n0} and leave";
-            bool atLock = cell.tries > 0 && IsBy(_motor.transform.position, PoliceStation.CellGate(cell.cell), PoliceStation.PickReach - 0.1f, 1.1f);
+            bool atLock = cell.tries > 0 && IsBy(_motor.transform.position, PoliceStation.CellGate(cell.cell), PoliceStation.PickReach - 0.1f, 1.1f, PoliceStation.CellLock(cell.cell));
             bool was = _picking;
             _picking = atLock && input.UseHeld && !input.CrackHeld;
             if (_picking && !was) Sounds.PlayFlat("lock_picking");
@@ -237,9 +235,40 @@ namespace WhileYouWereOut.Play
             if (_payHeld >= PayTakes) PayUp();
         }
 
+        /// <summary>Sitting down on the bunk to wait, which looks about as exciting as it is. True if that's what the keys are for.</summary>
+        bool Rest(OnlineHouse.CellText cell, RobberInput input, float dt)
+        {
+            const float reach = 1.4f, off = 0.35f; // the last one's how far the camera stays from the walls
+            var seat = PoliceStation.Seat(cell.cell, cell.spot);
+            if (!_bunk && !IsBy(_motor.transform.position, seat, reach, 0.5f)) return false;
+            _picking = false;
+            if (input.Use && _bunk) StandUp();
+            else if (input.Use && !SelfView.IsUp)
+            {
+                _seat = new Vector3(seat.X, 0.03f, seat.Y);
+                var from = PoliceStation.CellGate(cell.cell);
+                float half = (PoliceStation.CellWide - PoliceStation.Thick) / 2 - off;
+                var room = Rect.MinMaxRect(from.X - half, PoliceStation.CellsAt + off, from.X + half, PoliceStation.Back - PoliceStation.Thick / 2 - off);
+                _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = PoliceStation.SeatYaw }, Skins.AtHome, room);
+                _flashlight.enabled = false;
+            }
+            (Prompt, OtherPrompt) = (_bunk ? "Stand up" : "Sit down", $"Hold to pay ${cell.fine:n0} and leave");
+            _payHeld = input.CrackHeld ? _payHeld + dt : 0;
+            HoldProgress = Mathf.Clamp01(_payHeld / PayTakes);
+            if (_payHeld >= PayTakes) PayUp();
+            return true;
+        }
+
+        void StandUp()
+        {
+            if (_bunk) _bunk.Close();
+            _bunk = null;
+        }
+
         /// <summary>The lock's open, and you're on your own from here.</summary>
         void SlipOut(string by)
         {
+            StandUp();
             (_lockedUp, _picking, _slipped, _payHeld) = (false, false, true, 0);
             Tell(string.IsNullOrEmpty(by) ? "It's open. Go." : $"{by} got it open. Go.");
             if (!string.IsNullOrEmpty(by) && _street.Station) _street.Station.Ring();
@@ -265,6 +294,7 @@ namespace WhileYouWereOut.Play
 
         void LetGo()
         {
+            StandUp();
             if (_wagon) Destroy(_wagon.gameObject);
             (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
             _motor.Teleport(new Vector3(PoliceStation.WayOut.X, 0.03f, PoliceStation.WayOut.Y));

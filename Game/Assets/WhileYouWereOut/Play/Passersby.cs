@@ -603,9 +603,10 @@ namespace WhileYouWereOut.Play
             if (flashing && !person.Flashing) person.Body.Flash();
             person.Flashing = flashing;
             var flags = (RobberFlags)b.flags & (RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Light | RobberFlags.Filming | RobberFlags.Down | (RobberFlags)Toolbelt.WornMask);
+            bool can = Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can, picking = !can && !flashing && ((RobberFlags)b.flags & RobberFlags.Swinging) != 0;
             // A can of spray paint's the only thing anybody gets out on the street.
-            if (Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
-            person.Body.Doing = b.drone ? "fly_drone" : null;
+            if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
+            person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && PoliceStation.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             if (!b.phone) person.Body.OnPhone = null;
             else if (person.Body.OnPhone == null)

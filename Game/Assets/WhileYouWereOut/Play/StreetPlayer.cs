@@ -607,15 +607,20 @@ namespace WhileYouWereOut.Play
             if (_motor && _motor.Crouched) flags |= RobberFlags.Crouched;
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
             if (IsDown) flags |= RobberFlags.Down;
-            if (_lockedUp && _picking) flags |= RobberFlags.Swinging; // which in a cell is being at the lock
+            if (AtLock) flags |= RobberFlags.Swinging; // with nothing in their hands, that's picking one
             if (_flashlight.enabled) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
             if (Aiming && !Flying && Flashed && PhotoAge < FlashSeenFor) flags |= RobberFlags.Swinging;
-            if (_canOut)
+            if (_canOut && !AtLock)
             {
                 flags |= Toolbelt.Find(Toolbelt.Can).Flag;
                 if (Paint?.Painting ?? false) flags |= RobberFlags.Swinging;
+            }
+            if (_bunk)
+            {
+                (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (_seat.x, _seat.y, _seat.z, PoliceStation.SeatYaw, 0);
+                flags |= RobberFlags.Crouched;
             }
             spot.flags = (int)flags;
             spot.drone = _drone;
@@ -828,6 +833,19 @@ namespace WhileYouWereOut.Play
             fresh.RemoveAll(s => !lot.Filmed.Contains(s.Id));
             int more = lot.Casing.Seconds(lot.Filmed) - before;
             PhotoNote = fresh.Count == 0 ? "Nothing new in that one" : $"Got {Casing.Describe(fresh)}" + (more > 0 ? $", {more} more seconds" : "");
+        }
+
+        /// <summary>An emote, which you watch from outside, unless you're in a van. (SelfView)</summary>
+        public bool Emote(string what)
+        {
+            if (_bunk)
+            {
+                _bunk.Emote(what);
+                return true;
+            }
+            bool held = _lockedUp;
+            return SelfView.Emote(Eyes, () => new EntityState { Position = Feet.ToRules(), Yaw = _yaw, Pitch = _pitch, State = (int)((_motor.Crouched ? RobberFlags.Crouched : 0) | (_motor.Grounded ? 0 : RobberFlags.Airborne)) },
+                Skins.AtHome, true, what, () => this && _motor && !InVan && !Flying && !IsDown && !HasScreen && !Phone && Wants == Wish.None && _lockedUp == held && _rideLeft <= 0 && Shade <= 0);
         }
 
         // On foot

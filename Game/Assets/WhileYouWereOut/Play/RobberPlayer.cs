@@ -54,6 +54,7 @@ namespace WhileYouWereOut.Play
             input.Eat = Keys.Down(Act.Eat);
             input.NextSnack = Keys.Down(Act.NextSnack);
             if (TalkWheel.IsUp) input.Swing = input.SwingHeld = input.Aim = false; // nobody means to smash anything with the wheel up
+            if (SelfView.IsEmoting) return new RobberInput { Move = input.Move }; // they can keep walking, but not look around
             return input;
         }
     }
@@ -253,6 +254,14 @@ namespace WhileYouWereOut.Play
         }
         MirrorSelf _self;
 
+        /// <summary>An emote, which you watch from outside. (SelfView)</summary>
+        public bool Emote(string what)
+        {
+            var job = _breakIn;
+            return !job.Proving && SelfView.Emote(Eyes, () => job.States[job.Me.Id], _self.Skin, job.Living, what,
+                () => this && isActiveAndEnabled && Eyes.enabled && !job.Over && !job.IsDown && !OnPhone && _climb < 0 && (!job.Grabbed || job.Visiting));
+        }
+
         void BuildView()
         {
             Eyes = new GameObject("Eyes").AddComponent<Camera>();
@@ -432,7 +441,7 @@ namespace WhileYouWereOut.Play
             if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
-            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone) Act(input, dt);
+            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone && !SelfView.IsEmoting) Act(input, dt);
             else
             {
                 Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;

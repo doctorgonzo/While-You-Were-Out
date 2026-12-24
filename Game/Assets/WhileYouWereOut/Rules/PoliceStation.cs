@@ -103,8 +103,12 @@ namespace WhileYouWereOut.Rules
             return 0;
         }
 
-        /// <summary>The lock on a cell.</summary>
+        /// <summary>The middle of a cell's gate, which is what being near the lock's measured from.</summary>
         public static Vector2 CellGate(int cell) => new Vector2(CellX(cell), CellsAt);
+
+        /// <summary>Where the lock itself is, on the gate's west edge and the side door's south one, for looking at.</summary>
+        public static Vector2 CellLock(int cell) => new Vector2(CellX(cell) - 0.65f, CellsAt);
+        public static readonly Vector2 SideDoorLock = new Vector2(SideDoor.X, SideDoorZ - 0.62f);
 
         /// <summary>Seconds it takes to pick, how near it they have to be, how many times somebody's caught at it before they're watched, and seconds before an empty cell's noticed.</summary>
         public const float PickTakes = 10, PickReach = 1.6f, NoticedAfter = 45;
@@ -117,6 +121,21 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Where somebody's put in a cell. There's room for a few of them before anybody's standing in the same place.</summary>
         public static Vector2 InCell(int cell, int which) => new Vector2(CellX(cell) + (which % 3 - 1) * 1.1f, CellsAt + 1.6f + which / 3 % 2);
+
+        /// <summary>
+        /// Where somebody sits on the bottom bunk, on the floor under its edge, facing east. There's room for three. The bunk's in the way of
+        /// anybody standing there, so being there and crouched is how everybody else's game knows they're sitting.
+        /// </summary>
+        public static Vector2 Seat(int cell, int which) => new Vector2(CellX(cell) - CellWide / 2 + Thick / 2 + 0.86f, Back - Thick / 2 - 1 + (which % 3 - 1) * 0.6f);
+        public const float SeatYaw = 90;
+
+        public static bool IsSeated(Vector2 at)
+        {
+            for (int cell = 0; cell < Cells; cell++)
+                for (int which = 0; which < 3; which++)
+                    if (Vector2.Distance(at, Seat(cell, which)) < 0.1f) return true;
+            return false;
+        }
 
         /// <summary>The nearest spot to this that's in that cell, for a game that says it's somewhere else.</summary>
         public static Vector2 KeepIn(int cell, Vector2 at)

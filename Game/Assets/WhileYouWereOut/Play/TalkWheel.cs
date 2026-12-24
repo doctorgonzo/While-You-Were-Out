@@ -57,6 +57,9 @@ namespace WhileYouWereOut.Play
         Vector2 _aim; // y is up, and 1 is all the way out
         int _over = -1; // 0 to 7 for a line, 8 to 15 for an emote
         string _said;
+
+        /// <summary>You've just done an emote. True if you get to see it, so there's no need to say so.</summary>
+        public Func<string, bool> Emoted;
         float _saidAt = -9;
 
         /// <summary>Every frame.</summary>
@@ -93,10 +96,11 @@ namespace WhileYouWereOut.Play
         async void Say(OnlineHouse home, (string id, string says) what, Action<string, bool> tell)
         {
             if (Time.unscaledTime - _saidAt < BetweenLines) return;
-            (_said, _saidAt) = (what.says, Time.unscaledTime);
+            bool seen = Words(what.id) == null && (Emoted?.Invoke(what.id) ?? false);
+            (_said, _saidAt) = (seen ? null : what.says, Time.unscaledTime);
             string line = what.id == Cheer ? CheerIn(Skins.Voice) : what.id + "_" + Skins.Voice;
             Sounds.PlayFlat(Sounds.IsRecorded(line) ? line : "wheel_pick");
-            if (what.id == "emote_slow_clap")
+            if (what.id == "emote_slow_clap" && !seen) // or their hands do it
                 for (int i = 0; i < RobberBody.Claps; i++) Sounds.PlayFlat("clap", RobberBody.ClapAt(i));
             try
             {
@@ -117,7 +121,7 @@ namespace WhileYouWereOut.Play
         {
             if (can && !_up && Keys.Name(Act.Wheel) is { Length: > 0 } key) KeyCaps.Line(new Rect(28, 618, 200, 26), KeyCaps.Of(key) + (Keys.OnPad && Keys.WheelSharesButton ? "hold to talk" : "talk"), 16, Gui.Dim);
             // What you just said, since you can't see yourself.
-            if (Time.unscaledTime - _saidAt < ShownFor && !_up) Bubble(new Vector2(w / 2, 560), _said, 17, Gui.Ink);
+            if (_said != null && Time.unscaledTime - _saidAt < ShownFor && !_up) Bubble(new Vector2(w / 2, 560), _said, 17, Gui.Ink);
             if (!_up) return;
             var middle = new Vector2(w / 2, 360);
             Gui.Draw(middle, Half * 2, "wheel_ring", Color.white);
