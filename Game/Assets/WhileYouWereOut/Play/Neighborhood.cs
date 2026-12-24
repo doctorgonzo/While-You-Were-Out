@@ -187,6 +187,7 @@ namespace WhileYouWereOut.Play
         /// <summary>What's been sprayed on every wall, or null when you're offline. (0.8.10)</summary>
         public Murals Murals { get; set; }
         public BallCourts Balls { get; set; }
+        public TrashCans Cans { get; private set; }
 
         bool _gently; // being opened with only your own house up. KeepNear puts up the rest, a step a frame
 
@@ -234,6 +235,7 @@ namespace WhileYouWereOut.Play
             street._gently = false;
             street.GrowWild();
             street.Blinds = Blinds.Hang(street);
+            street.Cans = TrashCans.Open(street);
             return street;
         }
 

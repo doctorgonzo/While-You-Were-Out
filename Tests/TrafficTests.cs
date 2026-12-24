@@ -234,14 +234,26 @@ public sealed class TrafficTests
         how, time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves = 0, hit, hitId,
     });
 
+    /// <summary>Somebody who'll be by a house in a few seconds, and stay by one for a while, and how many seconds the town's clock has to be moved on for that.</summary>
+    internal static (Townsperson who, int shift) OutForAWalk()
+    {
+        var folk = new Townsfolk(Patrols.SideOf(2));
+        for (int shift = 0; shift < 24 * 3600; shift += 20)
+        {
+            List<Townsperson> Out(int more) => [.. folk.At(DateTime.UtcNow.AddSeconds(shift + more)).Where(p => Road.HouseAt(Road.From(p.X, p.Z).along) >= 0)];
+            var later = Out(20);
+            foreach (var one in Out(8)) if (later.Any(p => p.Id == one.Id)) return (one, shift);
+        }
+        throw new InvalidOperationException("Nobody goes for a walk all day.");
+    }
+
     [Test]
     public void RunningSomebodyOverInFrontOfACopStartsAChase()
     {
         // Whoever's out right now, wherever they are.
-        var folk = new Townsfolk(Patrols.SideOf(2)).At(DateTime.UtcNow.AddSeconds(8)).FirstOrDefault(p => Road.HouseAt(Road.From(p.X, p.Z).along) >= 0);
-        if (folk.Id == 0) Assert.Ignore("Nobody's out for a walk at this hour.");
+        var (folk, shift) = OutForAWalk();
         var (along, left) = Road.From(folk.X, folk.Z);
-        using var server = new TestServer(null, "--testTraffic", "true", "--testCop", FormattableString.Invariant($"{along},{-MathF.Sign(left) * 4.75f},0"));
+        using var server = new TestServer(null, "--testTraffic", "true", "--testShift", $"{shift}", "--testCop", FormattableString.Invariant($"{along},{-MathF.Sign(left) * 4.75f},0"));
         var driver = server.Join("Driver");
         float lane = MathF.Sign(left) * 2, at = along - 12;
         JsonElement heard = Here(driver, "van", at, lane, 90);

@@ -277,7 +277,7 @@ namespace WhileYouWereOut.Play
 
             if (shop != null) BuildOutside(shop);
             else AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -2.7f), 180), Layers.Solid);
-            if (shop == null) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
+            if (shop == null && !_onStreet) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) }.Where(b => shop == null || b.Item2 > shop.Front))
                 AddProp("bush", Root("Bush", new Vector3(x, top, z), yaw), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (14.5f, -1.5f, 20), (17.5f, 10.5f, 140), (-1.5f, 13.5f, 250) }.Where(t => shop == null || t.Item2 > shop.Front))
@@ -318,7 +318,7 @@ namespace WhileYouWereOut.Play
         {
             foreach (var (model, at, yaw) in shop.Outside)
             {
-                if (!Model(model)) continue;
+                if (!Model(model) || _onStreet && model == "trash_can") continue; // TrashCans has the ones out there
                 bool sign = model.StartsWith("sign_"), canopy = model == "gas_canopy";
                 var root = Root(model, at.ToUnity() + (at.Y == 0 ? Vector3.down * 0.03f : Vector3.zero), yaw);
                 if (!sign && !canopy)

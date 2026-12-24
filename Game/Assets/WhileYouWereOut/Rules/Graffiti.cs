@@ -74,6 +74,14 @@ namespace WhileYouWereOut.Rules
             new Piece("graffiti_23_bomb", "Bomb", 1.47f, 2.08f, "black"),
             new Piece("graffiti_24_king_of_the_block", "King of the Block", 1.95f, 1.8f, "yellow"),
             new Piece("graffiti_25_trash_king", "Trash King", 1.82f, 2.01f, "chrome"),
+            new Piece("graffiti_gang_01", "Crowbar and rose", 1.56f, 1.71f, "red"),
+            new Piece("graffiti_gang_02", "Masked raccoon", 1.61f, 1.58f, "orange"),
+            new Piece("graffiti_gang_03", "Ski mask skull", 1.57f, 1.69f, "blue"),
+            new Piece("graffiti_gang_04", "Snake and key", 1.55f, 1.82f, "green"),
+            new Piece("graffiti_gang_05", "Black cat", 1.56f, 1.63f, "black"),
+            new Piece("graffiti_gang_06", "Flaming hubcap", 1.57f, 1.71f, "orange"),
+            new Piece("graffiti_gang_07", "Moth", 1.63f, 1.52f, "teal"),
+            new Piece("graffiti_gang_08", "Lock pick crown", 1.56f, 1.66f, "yellow"),
         };
 
         /// <summary>A bare stretch of wall, seen from the side it faces. From is its left or right end at the floor, whichever Along leads away from.</summary>

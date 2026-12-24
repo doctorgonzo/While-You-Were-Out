@@ -246,8 +246,8 @@ public sealed class PlayTests
         _made.Add(eyes.gameObject);
         (eyes.fieldOfView, eyes.nearClipPlane) = (70, 0.05f);
         murals.Hear(1, null);
-        Assert.AreEqual(25, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model)), "pieces without a picture");
-        Assert.AreEqual(25, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model + "_reveal")), "pieces that don't know what goes on first");
+        Assert.AreEqual(33, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model)), "pieces without a picture");
+        Assert.AreEqual(33, Graffiti.Pieces.Count(p => ModelSet.Current.Paint(p.Model + "_reveal")), "pieces that don't know what goes on first");
         foreach (string color in Graffiti.Pieces.Select(p => p.Can).Distinct()) Assert.IsTrue(ModelSet.Current.Find("spray_can_" + color), color);
 
         // The longest bare wall on the outside of the house, from every side.

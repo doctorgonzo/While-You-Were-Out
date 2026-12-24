@@ -84,6 +84,7 @@ public sealed partial class Walls
     public void SendAway(long who)
     {
         _extras.Clear();
+        _dumps.TryRemove(who, out _);
         _robberies.Extras = [];
         lock (_chases) _chases.CallOff(who, Extra.Is);
     }

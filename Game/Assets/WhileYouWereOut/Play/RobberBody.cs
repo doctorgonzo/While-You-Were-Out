@@ -500,7 +500,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
                     Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
                 };
             }
@@ -820,6 +820,7 @@ namespace WhileYouWereOut.Play
         {
             if (_asleep && _poses.ContainsKey("sleep")) return "sleep";
             if (_dive != null) return _dive;
+            if (_act != null) return _act;
             string pose = UsualPose(flags, speed, height);
             if (_krampus) pose = KrampusPose(flags, pose);
             if (pose == "shocked" && (flags & RobberFlags.Dead) == 0)
@@ -838,6 +839,7 @@ namespace WhileYouWereOut.Play
                 else if (pose == "idle") return Had("dance_idle", pose);
             }
             if (HoldsBall && PoseWithBall(pose) is { } plays) return plays;
+            if (Trash && pose is "idle" or "walk" or "run") return Had("carry_walk", pose); // standing still, it just stops mid-step
             if (pose == "idle" || pose == "crouch_idle")
             {
                 if (_risingFor > 0) return Had(_rising, pose);
@@ -928,7 +930,7 @@ namespace WhileYouWereOut.Play
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
             bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
-            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && !IsEmoting && !HoldsBall && !Helping && !Petting && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && !IsEmoting && !HoldsBall && !Trash && _act == null && !Helping && !Petting && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             if (inHand == Toolbelt.Can) PickCan();
             foreach (var tool in _tools)
@@ -946,6 +948,7 @@ namespace WhileYouWereOut.Play
             if (_downFor > 0) _emote = null;
             if ((_danceLeft -= time) <= 0 || _dead || (flags & (RobberFlags.Down | RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Carrying | RobberFlags.Swinging)) != 0) _dance = null;
             MindTheDive(_dead || _downFor > 0 || _asleep || jumped, time);
+            MindTheAct(_dead || _downFor > 0 || _asleep);
             string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))
             {
@@ -954,7 +957,7 @@ namespace WhileYouWereOut.Play
             }
             LieDown(pose, jumped, time);
             _phoneTake = wanted.StartsWith("phone_");
-            if (pose != _pose && !pose.Loops) pose.Time = wanted == "ball_shoot" ? BallPath.LetsGo : 0; // they'd let go of it by the time anybody heard
+            if (pose != _pose && !pose.Loops) pose.Time = wanted == "ball_shoot" ? BallPath.LetsGo : wanted == _act ? _actFrom : 0; // they'd let go of it by the time anybody heard
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
             HoldWork(wanted);
@@ -1216,6 +1219,7 @@ namespace WhileYouWereOut.Play
             AimShovel();
             HangCones();
             HoldBall();
+            HoldTrash();
             HoldPhone();
             TurnHead();
             // Held between both hands, tipped up toward them.

@@ -390,7 +390,6 @@ namespace WhileYouWereOut.Play
                 {
                     ("grill", courtX - 1.5f, middle + 4.5f, 200f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX + 0.6f, middle + 3.6f, 250, new Vector3(0.6f, 0.45f, 0.55f)),
                     ("lawn_chair", courtX - 3.2f, middle + 3.1f, 120, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 0.8f, middle + 6.6f, 20, new Vector3(0.6f, 0.45f, 0.55f)),
-                    ("trash_can", courtX + 2.5f, middle + 1.6f, 0, new Vector3(0.55f, 0.9f, 0.55f)),
                 }) Put(model, new Vector3(x, Top, z), yaw, size);
                 return;
             }
@@ -405,7 +404,7 @@ namespace WhileYouWereOut.Play
             {
                 ("grill", courtX - 7, middle - 3.2f, 160f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX - 5.2f, middle - 3.8f, 230, new Vector3(0.6f, 0.45f, 0.55f)),
                 ("lawn_chair", courtX - 8.6f, middle - 4.3f, 110, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 6.9f, middle - 5.4f, 10, new Vector3(0.6f, 0.45f, 0.55f)),
-                ("trash_can", courtX + 3, middle - 1.6f, 0, new Vector3(0.55f, 0.9f, 0.55f)), ("kids_bike", courtX + 5, courtZ - courtDeep / 2 - 1.2f, 70, default),
+                ("kids_bike", courtX + 5, courtZ - courtDeep / 2 - 1.2f, 70, default),
             }) Put(model, new Vector3(x, Top, z), yaw, size);
         }
 

@@ -58,6 +58,10 @@ public sealed partial class Walls
 
     readonly HashSet<long> _trespassing = []; // whoever's been seen behind the desk at the police station. Only with the chases held
 
+    readonly ConcurrentDictionary<long, DateTime> _dumps = new(); // whoever's just emptied a trash can on somebody
+    readonly HashSet<long> _trashed = []; // and the ones who are still in trouble for it. Only with the chases held
+    const float DumpSeenFor = 4; // seconds, for anybody who turns around to look
+
     readonly Lock _painting = new(); // over _tags. Nothing's asked of a job, a purse, or a house while it's held
     readonly Dictionary<long, Kept> _tags = [];
     readonly ConcurrentDictionary<long, Going> _going = new();
@@ -98,6 +102,7 @@ public sealed partial class Walls
         walkers.Paint = new Walkers.Painting(() => _version, Near, Police, account => _fined.GetValueOrDefault(account), account => _heat.GetValueOrDefault(account), () => _parkedAt, robberies.LookingOutNow, () => robberies.Called, Bad, ExtrasNow);
         robberies.IsOnStreetChase = officer => Array.IndexOf(_chasing, officer) >= 0;
         robberies.IsFollowed = account => _heat.GetValueOrDefault(account) == Followed;
+        walkers.Trashed = account => _dumps[account] = DateTime.UtcNow;
         walkers.Moved = Tick;
         robberies.Every = Tick; // or the last one out there could get away by closing the game
     }
@@ -405,7 +410,10 @@ public sealed partial class Walls
         painting.AddRange(behind); // being in there's as bad as a can of paint
         foreach (var (account, noticed, _) in runaways)
             if (noticed && _walkers.FeetOnStreet(account) is { } feet && !behind.Any(b => b.account == account)) painting.Add((account, feet)); // anybody who sees them knows
-        List<long>? caught = null, busted = null, retaken = null, away = null;
+        foreach (var (account, when) in _dumps)
+            if ((DateTime.UtcNow - when).TotalSeconds > DumpSeenFor) _dumps.TryRemove(account, out _);
+            else if (_robberies.Inside(account) == null && _walkers.FeetOnStreet(account) is { } feet) painting.Add((account, feet));
+        List<long>? caught = null, littered = null, busted = null, retaken = null, away = null;
         var cop = _evidence.Cop;
         var facts = new Dictionary<long, (float along, float left, RobberFlags flags, bool phone)>();
         var walking = new List<(long, Vector2)>();
@@ -427,6 +435,7 @@ public sealed partial class Walls
             List<Officer> officers = Town.TestHour == null ? [.. _patrols.At(Town.Now, HowLate).Select(InRoad)] : Town.TestCop is { } still ? [still, .. _robberies.Extras] : [.. _robberies.Extras];
             officers.Add(cop);
             foreach (var (account, _) in behind) _trespassing.Add(account);
+            foreach (long account in _dumps.Keys) _trashed.Add(account);
             while (_rung.TryDequeue(out long rang))
             {
                 _trespassing.Add(rang);
@@ -456,6 +465,7 @@ public sealed partial class Walls
                     // Being caught by one who was sent after them costs nothing.
                     else if (_chases.Now.Any(c => c.After == account && c.Caught && Extra.Is(c.Officer))) _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
                     else if (_trespassing.Remove(account)) (busted ??= []).Add(account);
+                    else if (_trashed.Remove(account)) (littered ??= []).Add(account);
                     else (caught ??= []).Add(account);
                 }, walking, account => LooksOf(account, facts[account]), account => _robberies.Inside(account) != null ? null : _walkers.WentQuiet(account));
             _chasing = [.. _chases.Now.Select(c => c.Officer)];
@@ -469,6 +479,7 @@ public sealed partial class Walls
                 if (outside && _after.TryGetValue(account, out var since) && (utc - since).TotalSeconds > 1 && !_chases.Now.Any(c => c.After == account && !c.GoingBack) && retaken?.Contains(account) != true) (away ??= []).Add(account);
             // Nobody saw, or they've been lost.
             _trespassing.RemoveWhere(t => !behind.Any(b => b.account == t) && !_chases.Now.Any(c => c.After == t && !c.GoingBack && !c.Following));
+            _trashed.RemoveWhere(t => !_dumps.ContainsKey(t) && !_chases.Now.Any(c => c.After == t && !c.GoingBack && !c.Following));
             var heat = _chases.Watched.Select(w => (w.who, much: 1)).Concat(_chases.Now.Where(c => !c.GoingBack).Select(c => (who: c.After, much: c.Following ? Followed : 3)))
                 .GroupBy(h => h.who).ToDictionary(g => g.Key, g => g.Max(h => h.much));
             foreach (long cold in _heat.Keys.Where(k => !heat.ContainsKey(k)).ToList()) _heat.TryRemove(cold, out _);
@@ -492,13 +503,16 @@ public sealed partial class Walls
             _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
             Terminal.Say("HEIST", $"{_accounts.Logged(account)} was caught behind the desk at the police station", Shade.Loud);
         }
-        if (caught == null) return;
-        foreach (long account in caught)
-        {
-            _going.TryRemove(account, out _);
-            _money.FineFor(account, "graffiti");
-            _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
-        }
+        foreach (long account in littered ?? []) Fine(account, "dumping trash on people");
+        foreach (long account in caught ?? []) Fine(account, "graffiti");
+    }
+
+    void Fine(long account, string what)
+    {
+        _going.TryRemove(account, out _);
+        _dumps.TryRemove(account, out _); // or they'd be after them again for the same one
+        _money.FineFor(account, what);
+        _fined.AddOrUpdate(account, 1, (_, n) => n + 1);
     }
 
     const int Followed = 2;
