@@ -555,6 +555,46 @@ public sealed class RulesTests
         Assert.That(FeetOf(referee).Y, Is.LessThan(3 - Solids.StepUp));
     }
 
+    /// <summary>Whoever lives there is held to the same walls and ceilings as whoever's robbing them.</summary>
+    [Test]
+    public void NeitherDoesTheOwner()
+    {
+        Referee Home(HouseLayout house, Vector3 at)
+        {
+            var home = new Referee(house, false, 2, "", 600);
+            home.WalkIn(at, 0);
+            return home;
+        }
+        string Move(Referee referee, Vector3 to, float dt = 0.1f) => referee.HearOwner(FormattableString.Invariant($"move {dt} {to.X} {to.Y} {to.Z} 0 0 0\n"), dt, out _);
+
+        var under = new Vector3(9.5f, 0, 9.5f);
+        var referee = Home(Spiral(0), under);
+        Assert.That(referee.Job.Other.Position, Is.EqualTo(under));
+        Assert.That(Move(referee, under), Does.Not.StartWith("back"));
+        Assert.That(Move(referee, under + Vector3.UnitY * 3), Does.StartWith("back"), "not up through the ceiling");
+        Assert.That(referee.Job.Other.Position.Y, Is.LessThan(1.4f));
+
+        referee = Home(Spiral(0), new Vector3(3.6f, 0, 8.5f));
+        foreach (float x in new[] { 3.4f, 3.1f, 2.8f, 2.4f, 2f }) Move(referee, new Vector3(x, 3.2f, 8.5f));
+        Assert.That(referee.Job.Other.Position.X, Is.GreaterThan(3), "or out through a wall that isn't there upstairs");
+
+        // They still get upstairs, and can jump once they're there.
+        var stairs = new Stairs(new Tile(5, 5), 0, spiral: true);
+        var solids = new Solids(new BreakIn(Spiral(0)));
+        referee = Home(Spiral(0), stairs.Entry.Center);
+        var feet = stairs.Entry.Center;
+        foreach (var next in stairs.Tiles.Select(t => t.Center).Append(new Vector3(5.5f, 3, 5.5f)).Append(new Vector3(4.5f, 3, 5.5f)))
+            for (; (next with { Y = 0 } - feet with { Y = 0 }).Length() > 0.01f;)
+            {
+                var way = next with { Y = 0 } - feet with { Y = 0 };
+                feet += way * Math.Min(1, 0.25f / way.Length());
+                feet.Y = solids.Support(feet);
+                Assert.That(Move(referee, feet), Does.Not.StartWith("back"), $"on the way up at {feet}");
+            }
+        Assert.That(referee.Job.Other.Position.Y, Is.EqualTo(3).Within(0.1f), "up the stairs is fine");
+        for (int i = 0; i < 4; i++) Assert.That(Move(referee, feet + Vector3.UnitY * 0.25f * i, 0.05f), Does.Not.StartWith("back"), "and so is a jump");
+    }
+
     [Test]
     public void SayingTheyreAStoryUpIsNoWayThroughAWallOrOntoTheRoof()
     {

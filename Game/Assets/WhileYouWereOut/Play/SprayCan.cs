@@ -262,8 +262,9 @@ namespace WhileYouWereOut.Play
                 Sounds.Play("spray_tag", Hand);
                 await _home.RefreshPurse();
             }
-            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            catch (Exception e) // anything at all, or the can would never paint again
             {
+                if (!(Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)) Debug.LogException(e);
                 if (_stage == Stage.Finishing)
                 {
                     Clear();

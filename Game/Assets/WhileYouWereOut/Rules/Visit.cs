@@ -42,7 +42,7 @@ namespace WhileYouWereOut.Rules
             _ownerMade = !Job.Undercover;
             _toldOwner = new EntityState?[Job.States.Length];
             _toldOwnerAlarm = (-1, null);
-            (_ownerTime, _ownerStride, _ownerAir, _ownerGround, _ownerHeld, _ownerDown) = (SavedTime, Slack, 0, 0, false, false);
+            (_ownerTime, _ownerStride, _ownerAir, _ownerGround, _ownerHeld, _ownerDown) = (SavedTime, Slack, 0, Job.Other.Position.Y, false, false);
             _justIn = true;
             return "back " + StateText.Write(Job.Other) + "\n" + TellOwner(null);
         }
@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Rules
             _ownerMade = !Job.Undercover;
             _toldOwner = new EntityState?[Job.States.Length];
             _toldOwnerAlarm = (-1, null);
-            (_ownerTime, _ownerStride, _ownerAir, _ownerGround) = (SavedTime, Slack, 0, 0);
+            (_ownerTime, _ownerStride, _ownerAir, _ownerGround) = (SavedTime, Slack, 0, Job.Other.Position.Y);
         }
 
         public void WalkOut()
@@ -138,9 +138,14 @@ namespace WhileYouWereOut.Rules
             var from = Job.Other.Position;
             _ownerStride = Math.Min(_ownerStride, Slack) + dt * (Job.IsOtherDown ? 0.5f : Fastest);
             float far = new Vector2(to.X - from.X, to.Z - from.Z).Length();
-            if (far > _ownerStride || _solids.StopsWalking(from, to, -1)) return false;
+            // They're only believed as far up as a jump or a flight of stairs could take them, the same as the burglar. (See Referee.Move)
+            float stairs = _solids.TopOfStairs(from, to), lid = _solids.Headroom(from, to);
+            if (stairs >= lid) lid = float.MaxValue;
+            float reach = Math.Max(from.Y, Math.Min(to.Y, Math.Min(Math.Max(stairs, _ownerGround + JumpHeight), lid)));
+            if (far > _ownerStride || _solids.StopsWalking(from, new Vector3(to.X, Math.Min(to.Y, reach), to.Z), -1)) return false;
+            float support = Math.Min(_solids.Support(new Vector3(to.X, reach, to.Z)), lid), y = Math.Max(Math.Min(to.Y, reach), support - 0.05f);
+            if (HouseLayout.StoryOf(y) > HouseLayout.StoryOf(from.Y) && _solids.StopsWalking(new Vector3(from.X, y, from.Z), new Vector3(to.X, y, to.Z), -1)) return false;
             _ownerStride -= far;
-            float support = _solids.Support(new Vector3(to.X, Math.Max(from.Y, to.Y), to.Z)), y = Math.Max(to.Y, support - 0.05f);
             if (y - support <= Solids.StepUp) (_ownerAir, _ownerGround) = (0, y);
             else if ((_ownerAir += dt) > JumpTime) y = Math.Max(support, y - 2);
             y = Math.Min(y, Math.Max(support, _ownerGround + JumpHeight));
