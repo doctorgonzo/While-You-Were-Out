@@ -116,16 +116,5 @@ namespace WhileYouWereOut.Play
             parts.Out.Body.Doing = !now.holds ? null : now.after == 0 ? "freeze_point" : "shove";
             Show(parts.Out, car.CopAt, now.copYaw, dark ? RobberFlags.Light : 0, dt);
         }
-
-        bool PursuerIsAt(Vector3 p)
-        {
-            foreach (var car in _pursuers.Values)
-            {
-                if (!car.Car.Root) continue;
-                var near = car.Car.Root.InverseTransformPoint(p);
-                if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.2f) return true;
-            }
-            return false;
-        }
     }
 }

@@ -6,12 +6,18 @@ using V2 = System.Numerics.Vector2;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>Every van that somebody's driving or has left on the street, and what people on foot do about them.</summary>
+    /// <summary>Everything on the street that drives, players' vans, police cars, and crews' trucks, and what people on foot do about them and about each other.</summary>
     public sealed class Traffic
     {
         readonly Neighborhood _street;
         readonly Dictionary<int, V2> _was = new Dictionary<int, V2>();
-        readonly List<Oncoming> _vans = new List<Oncoming>();
+        readonly List<Oncoming> _vans = new List<Oncoming>(); // players' own, which are all that knocks cones over
+        readonly List<Oncoming> _all = new List<Oncoming>(), _others = new List<Oncoming>();
+        readonly Dictionary<Wheels, V2> _wheelsWere = new Dictionary<Wheels, V2>();
+        readonly List<Wheels> _left = new List<Wheels>();
+        readonly List<Stroller> _people = new List<Stroller>();
+        readonly List<Oncoming> _mostly = new List<Oncoming>();
+        readonly Passing _passing = new Passing();
         readonly Func<V2, V2, bool> _isBlocked;
         readonly Func<int, HouseLayout> _houses;
 
@@ -44,15 +50,60 @@ namespace WhileYouWereOut.Play
             else _was.Remove(Mine);
             if (_street.Passersby)
                 foreach (var (key, at, yaw) in _street.Passersby.VansOut()) Add(key, at, yaw);
+            _others.Clear();
+            foreach (var wheels in Wheels.All)
+            {
+                var at = _street.transform.InverseTransformPoint(wheels.transform.position);
+                var here = new V2(at.x, at.z);
+                var going = dt > 0 && _wheelsWere.TryGetValue(wheels, out var was) && V2.Distance(was, here) < 3 ? (here - was) / dt : V2.Zero;
+                _wheelsWere[wheels] = here;
+                // They get moved after this, so it's where they're about to be.
+                _others.Add(new Oncoming(here + going * dt, wheels.transform.eulerAngles.y - _street.Turn, going, wheels.HalfWide, wheels.HalfLong));
+            }
+            _left.Clear();
+            foreach (var wheels in _wheelsWere.Keys) if (!wheels || !wheels.isActiveAndEnabled) _left.Add(wheels);
+            foreach (var wheels in _left) _wheelsWere.Remove(wheels);
+            _all.Clear();
+            _all.AddRange(_vans);
+            _all.AddRange(_others);
+
+            _passing.Step(_people, _isBlocked, dt); // from where they were a moment ago
+            _people.Clear();
         }
 
-        /// <summary>Where somebody's drawn, on the street, so that they're never under a van. They say something about it if it was close,
-        /// and dive if they've got a body that knows how.</summary>
-        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp", RobberBody body = null)
+        /// <summary>Whether a police car or a crew's truck is here, for your van to run into. (Issue 22)</summary>
+        public bool HitsOther(Vector3 p)
+        {
+            var at = new V2(p.x, p.z);
+            foreach (var one in _others) if (one.Covers(at)) return true;
+            return false;
+        }
+
+        /// <summary>Somebody on foot who's staying right where they are, for everybody else to go around.</summary>
+        public void Stand(Sidestep step, Vector3 at, float half) => _people.Add(new Stroller(step.Id, step.Id, at.ToRules(), half, stays: true));
+
+        // From the middle of somebody to their side.
+        public const float Grownup = 0.32f, Child = 0.26f, Dog = 0.25f;
+
+        /// <summary>Where somebody's drawn, on the street, so that they're never under a van or in the middle of somebody else. They say something
+        /// about it if it was close, and dive if they've got a body that knows how. with is whoever they're out with, stays is for somebody who's
+        /// busy, and own is a truck they work out of, which they know their way around.</summary>
+        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp", RobberBody body = null, int with = 0, bool stays = false, bool heels = false, Vector3? own = null)
         {
             leaps = false;
-            if (_vans.Count == 0 && step.Off == V2.Zero) return at;
-            if (step.Step(new V2(at.x, at.z), _vans, _isBlocked, dt))
+            if (_people.Count > 500) _people.Clear(); // nobody's running the street
+            _people.Add(new Stroller(step.Id, with != 0 ? with : step.Id, at.ToRules(), heels ? Dog : body && body.Size < 1 ? Child : Grownup, stays, heels));
+            var aside = _passing.Off(step.Id);
+            at += new Vector3(aside.X, 0, aside.Y);
+            var minds = _all;
+            if (own is { } truck)
+            {
+                minds = _mostly;
+                minds.Clear();
+                foreach (var one in _all) if (V2.Distance(one.At, new V2(truck.x, truck.z)) > 0.5f) minds.Add(one);
+            }
+            if (minds.Count == 0 && step.Off == V2.Zero) return at;
+            if (step.Step(new V2(at.x, at.z), minds, _isBlocked, dt))
             {
                 if (says != null) Sounds.Play(says, _street.transform.TransformPoint(at + Vector3.up * 1.5f));
                 if (body) body.Dive(_street.transform.TransformDirection(new Vector3(step.Way.X, 0, step.Way.Y)));
@@ -65,12 +116,13 @@ namespace WhileYouWereOut.Play
         /// <summary>Moves a cone on, on the map. True if a van just hit it.</summary>
         public bool Topple(Toppled cone, float size, float dt) => cone.Step(_vans, _isBlocked, size, dt);
 
-        /// <summary>How far whoever's playing has to be shoved to be out of somebody else's van, on the street.</summary>
+        /// <summary>How far whoever's playing has to be shoved to be out of somebody else's van, or of a police car or a truck, on the street. Those aren't solid any other way, so they count standing still too.</summary>
         public Vector3 Shove(Vector3 at)
         {
             var from = new V2(at.x, at.z);
             var to = from;
             foreach (var van in _vans) if (van.Going.Length() > 0.2f) to = Sidestep.Out(to, van, 0.3f);
+            if (at.y < 1) foreach (var one in _others) to = Sidestep.Out(to, one, 0.3f); // and not up on top of one
             return new Vector3(to.X - from.X, 0, to.Y - from.Y);
         }
     }

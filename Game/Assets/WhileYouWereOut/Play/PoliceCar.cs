@@ -17,6 +17,7 @@ namespace WhileYouWereOut.Play
         float _loud;
         AudioSource _siren;
         FlashingLights _lights;
+        Wheels _wheels;
         readonly RobberBody[] _cops = new RobberBody[BreakIn.MostCalled];
         readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.MostCalled];
         readonly CopMode[] _mode = new CopMode[BreakIn.MostCalled];
@@ -49,6 +50,7 @@ namespace WhileYouWereOut.Play
             var body = model ? model : HouseView.Model("car_parked"); // anybody's car, until there's a real one
             if (body) HouseView.AddModel(body, car.transform, Vector3.zero, Color.white);
             else Look.Box("Body", car.transform, Vector3.up * 0.7f, new Vector3(1.8f, 1.3f, 4.4f), Color.white, collides: false);
+            car._wheels = Wheels.Add(car.transform);
             car._lights = FlashingLights.Add(car.transform, "police_car");
             car._siren = Sounds.Loop("siren", car.transform, Vector3.up * 1.5f);
             car._loud = car._siren.volume;
@@ -70,6 +72,7 @@ namespace WhileYouWereOut.Play
                 // Out of sight until it would have been heard, and gone again after a while out front.
                 bool coming = left < _drives;
                 foreach (var part in _parts ??= GetComponentsInChildren<Renderer>()) part.enabled = coming;
+                _wheels.enabled = coming; // nobody runs into one they can't see
                 if (!coming) _siren.volume = 0;
                 else if (left > 0) _siren.volume = _loud;
                 else _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime / 3); // pulled up: the siren goes off, the lights stay on
@@ -103,6 +106,7 @@ namespace WhileYouWereOut.Play
                 var model = HouseView.Model("police_car");
                 if (!model) model = HouseView.Model("car_parked");
                 if (model) HouseView.AddModel(model, car, Vector3.zero, Color.white);
+                Wheels.Add(car);
                 FlashingLights.Add(car, "police_car").On = true;
             }
             car.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + BreakIn.SecondCar + left * Police.Speed), Quaternion.Euler(0, 270, 0));
@@ -117,6 +121,7 @@ namespace WhileYouWereOut.Play
                 _wagon = new GameObject("Police wagon").transform;
                 _wagon.SetParent(transform.parent, false);
                 HouseView.AddModel(model, _wagon, Vector3.zero, Color.white);
+                Wheels.Add(_wagon, 1, 2.8f);
                 FlashingLights.Add(_wagon, "police_wagon").On = true;
             }
             _wagonLeft = Mathf.Max(0, _wagonLeft - Time.deltaTime);

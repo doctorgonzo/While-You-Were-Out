@@ -701,8 +701,8 @@ namespace WhileYouWereOut.Play
             return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.car.Along) < c.car.HalfLong + 0.1f && Mathf.Abs(left - c.car.Left) < c.car.HalfWide + 0.1f);
         }
 
-        /// <summary>A patrol car, which can drive into you as well as you into it. (Issue 22)</summary>
-        public bool HitsMoving(Vector3 p) => Life && Life.CarIsAt(p);
+        /// <summary>A police car or a crew's truck, which can drive into you as well as you into it. (Issue 22)</summary>
+        public bool HitsMoving(Vector3 p) => Traffic.HitsOther(p);
 
         /// <summary>True on the road, or this much over the curb, and not past either end.</summary>
         public bool IsRoad(Vector3 p, float over)

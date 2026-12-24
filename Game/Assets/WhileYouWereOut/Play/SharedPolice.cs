@@ -109,6 +109,7 @@ namespace WhileYouWereOut.Play
             scene.Car.SetParent(lot.View.transform, false);
             scene.Car.SetLocalPositionAndRotation(lot.House.Van.ToUnity() + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
             if (HouseView.Model("police_car") is { } model) HouseView.AddModel(model, scene.Car, Vector3.zero, Color.white);
+            Wheels.Add(scene.Car);
             scene.Lights = FlashingLights.Add(scene.Car, "police_car");
             scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
             (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);

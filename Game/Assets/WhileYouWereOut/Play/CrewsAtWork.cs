@@ -180,6 +180,7 @@ namespace WhileYouWereOut.Play
             job.Root.SetLocalPositionAndRotation(Neighborhood.OnStreet(job.Along, 0, 0), Quaternion.Euler(0, Road.YawAt(job.Along) - 90, 0));
             job.Truck = new GameObject("Truck").transform;
             job.Truck.SetParent(job.Root, false);
+            Wheels.Add(job.Truck, side, half);
             var copy = HouseView.AddModel(HouseView.Model(model), job.Truck, Vector3.zero, Color.white);
             var solid = Look.Box("Solid", job.Truck, new Vector3(0, high / 2, 0), new Vector3(side * 2, high, half * 2), Color.gray);
             solid.GetComponent<Renderer>().enabled = false;
@@ -625,7 +626,8 @@ namespace WhileYouWereOut.Play
             var flags = carrying ? RobberFlags.Carrying : stop?.Flags ?? 0;
             if (at.y < 0.5f) // and not up in the bucket
             {
-                world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps, body: worker.Body));
+                world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps, body: worker.Body,
+                    stays: stop?.Doing != null, own: _street.transform.InverseTransformPoint(job.Truck.position)));
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             worker.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)flags }, dt);

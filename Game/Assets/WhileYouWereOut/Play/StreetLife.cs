@@ -18,6 +18,7 @@ namespace WhileYouWereOut.Play
             public float StrideLeft;
             public bool Moving, Cuffed;
             public readonly Sidestep Aside = new Sidestep();
+            public int With; // whoever they're out with, or 0
         }
 
         sealed class Car
@@ -309,6 +310,7 @@ namespace WhileYouWereOut.Play
             foreach (var kid in kids)
             {
                 var person = Find(_kids, kid.Id, kid.Skin);
+                if (!Extra.Is(kid.Id)) person.With = int.MinValue / 2 + (kid.Id >> 2); // the bunch they came with
                 Show(person, At(kid.X, kid.Z), kid.Yaw, 0, dt);
                 // They've caught up with each other.
                 if (person.Moving && kid.Speed == 0 && real > 1 && !Extra.Is(kid.Id) && kid.Id % 2 == 0) Sounds.Play("kid_laugh", person.Last + Vector3.up);
@@ -334,7 +336,7 @@ namespace WhileYouWereOut.Play
             var way = beside - now;
             float yaw = officer.Speed > 0 || away < 0.05f ? officer.Yaw : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
             _heeling[officer.Id] = (aside, at);
-            at = _street.Traffic.Dodge(aside, at, dt, out bool leaps, null);
+            at = _street.Traffic.Dodge(aside, at, dt, out bool leaps, null, with: _officers.TryGetValue(officer.Id, out var handler) ? handler.Aside.Id : 0, heels: true);
             moving |= leaps;
             dog.Show(at, away > 3 ? yaw : Mathf.MoveTowardsAngle(dog.transform.localEulerAngles.y, yaw, 240 * dt), moving ? DogMode.Walking : DogMode.Sitting, dt);
         }
@@ -383,9 +385,10 @@ namespace WhileYouWereOut.Play
             // Out from under any van. Somebody holding on to you, or flat on the ground, stays put.
             if ((flags & RobberFlags.Down) == 0 && person.Body.Doing is not ("shove" or "freeze_point"))
             {
-                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body);
+                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body, person.With);
                 if (leaps) flags |= RobberFlags.Airborne;
             }
+            else _street.Traffic.Stand(person.Aside, at, Traffic.Grownup);
             var world = transform.TransformPoint(at);
             // Over a picket fence, if that's where they're running.
             if (_street.LotAt(at) is { House: { } house } lot)
@@ -481,22 +484,11 @@ namespace WhileYouWereOut.Play
             return person;
         }
 
-        /// <summary>Somewhere a patrol car is, for your van to run into. (Issue 22)</summary>
-        public bool CarIsAt(Vector3 p)
-        {
-            foreach (var car in _cars.Values)
-            {
-                if (!car.Root || !car.Root.gameObject.activeInHierarchy) continue;
-                var near = car.Root.InverseTransformPoint(p);
-                if (Mathf.Abs(near.x) < 1 && Mathf.Abs(near.z) < 2.4f) return true;
-            }
-            return PursuerIsAt(p);
-        }
-
         Car MakeCar(bool marked)
         {
             var root = new GameObject(marked ? "Police car" : "Unmarked car").transform;
             root.SetParent(transform, false);
+            Wheels.Add(root);
             var model = HouseView.Model(marked ? "police_car" : "unmarked_car");
             if (!model) model = HouseView.Model("car_parked");
             var car = new Car { Root = root };

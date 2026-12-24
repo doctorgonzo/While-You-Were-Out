@@ -119,4 +119,22 @@ public sealed class SidestepTests
         }
         Assert.That(step.Off, Is.EqualTo(Vector2.Zero));
     }
+
+    [TestCase(1, 2.5f, 11)] // a police car on its way
+    [TestCase(1.4f, 4, 9)] // the garbage truck
+    [TestCase(1.4f, 4, 0)]
+    public void ItsTheWholeOfABiggerOneTheyStayOutOf(float halfWide, float halfLong, float speed)
+    {
+        foreach (float x in new[] { -1.3f, -0.4f, 0.2f, 1.2f })
+        {
+            var step = new Sidestep();
+            for (float t = 0; t < 12; t += 1 / 60f)
+            {
+                var truck = new Oncoming(new Vector2(0, -30 + speed * t), 0, new Vector2(0, speed), halfWide, halfLong);
+                var at = speed > 0 ? new Vector2(x, 0) : new Vector2(x, -45 + 2.5f * t);
+                step.Step(at, new[] { truck }, (_, _) => false, 1 / 60f);
+                Assert.That(truck.Covers(at + step.Off), Is.False, $"{x} to the side, after {t:0.00} s");
+            }
+        }
+    }
 }

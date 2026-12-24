@@ -4,13 +4,17 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    /// <summary>A van, as somebody on foot sees it. At is on the map, yaw is by the compass, and Going is how fast, in meters a second each way.</summary>
+    /// <summary>A van, or anything else that drives, as somebody on foot sees it. At is on the map, yaw is by the compass, and Going is how fast, in meters a second each way.</summary>
     public readonly struct Oncoming
     {
         public readonly Vector2 At, Going;
-        public readonly float Yaw;
+        public readonly float Yaw, HalfWide, HalfLong;
 
-        public Oncoming(Vector2 at, float yaw, Vector2 going) => (At, Yaw, Going) = (at, yaw, going);
+        public Oncoming(Vector2 at, float yaw, Vector2 going, float halfWide = Parking.HalfWide, float halfLong = Parking.HalfLong) =>
+            (At, Yaw, Going, HalfWide, HalfLong) = (at, yaw, going, halfWide, halfLong);
+
+        /// <summary>Whether this spot's in it.</summary>
+        public bool Covers(Vector2 p) => Sidestep.Out(p, this, 0) != p;
     }
 
     /// <summary>
@@ -26,6 +30,11 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Seconds a dive's in the air, and seconds until they've rolled and they're back on their feet.</summary>
         public const float InTheAir = 0.45f, Dives = 0.9f;
+
+        static int _made;
+
+        /// <summary>Whose this is, since everybody on the street has one of their own.</summary>
+        public readonly int Id = ++_made;
 
         int _side; // of the van. It's picked once for each one
         float _dive = -1;
@@ -73,7 +82,7 @@ namespace WhileYouWereOut.Rules
 
             var van = vans[worst];
             bool scary = van.Going.Length() > Scary;
-            float wide = Parking.HalfWide + (scary ? Berth : Shoulder) + 0.02f;
+            float wide = van.HalfWide + (scary ? Berth : Shoulder) + 0.02f;
             var (ahead, right) = Ways(van.Yaw);
             float along = Vector2.Dot(at - van.At, ahead);
             Vector2 Beside(int side) => van.At + ahead * along + right * (side * wide);
@@ -109,10 +118,10 @@ namespace WhileYouWereOut.Rules
                 }
                 if (!crosses) continue;
                 var (ahead, right) = Ways(van.Yaw);
-                float across = Vector2.Dot(here - van.At, right), along = Vector2.Dot(here - van.At, ahead), end = Parking.HalfLong + Shoulder + 0.05f;
+                float across = Vector2.Dot(here - van.At, right), along = Vector2.Dot(here - van.At, ahead), end = van.HalfLong + Shoulder + 0.05f;
                 float toEnd = (along + Vector2.Dot(at - van.At, ahead) < 0 ? -1 : 1) * end;
                 if (Math.Abs(along) < end - 0.05f) return van.At + ahead * toEnd + right * across;
-                return van.At + ahead * along + right * ((Vector2.Dot(at - van.At, right) < 0 ? -1 : 1) * (Parking.HalfWide + Shoulder + 0.05f));
+                return van.At + ahead * along + right * ((Vector2.Dot(at - van.At, right) < 0 ? -1 : 1) * (van.HalfWide + Shoulder + 0.05f));
             }
             return at;
         }
@@ -121,8 +130,8 @@ namespace WhileYouWereOut.Rules
         public static Vector2 Out(Vector2 at, Oncoming van, float berth, int side = 0)
         {
             var (ahead, right) = Ways(van.Yaw);
-            float across = Vector2.Dot(at - van.At, right), along = Vector2.Dot(at - van.At, ahead), wide = Parking.HalfWide + berth;
-            if (Math.Abs(across) >= wide || Math.Abs(along) >= Parking.HalfLong + berth) return at;
+            float across = Vector2.Dot(at - van.At, right), along = Vector2.Dot(at - van.At, ahead), wide = van.HalfWide + berth;
+            if (Math.Abs(across) >= wide || Math.Abs(along) >= van.HalfLong + berth) return at;
             if (side == 0) side = across < 0 ? -1 : 1;
             return at + right * (side * wide - across);
         }
@@ -133,8 +142,8 @@ namespace WhileYouWereOut.Rules
             var (ahead, right) = Ways(van.Yaw);
             float speed = Vector2.Dot(van.Going - walks, ahead), across = Math.Abs(Vector2.Dot(at - van.At, right)), along = Vector2.Dot(at - van.At, ahead);
             bool scary = van.Going.Length() > Scary;
-            if (across >= Parking.HalfWide + (scary ? Berth : Shoulder)) return float.MaxValue;
-            float gap = Math.Abs(along) - Parking.HalfLong - Shoulder;
+            if (across >= van.HalfWide + (scary ? Berth : Shoulder)) return float.MaxValue;
+            float gap = Math.Abs(along) - van.HalfLong - Shoulder;
             if (gap <= 0) return 0;
             if (along * speed <= 0) return float.MaxValue;
             float when = gap / Math.Abs(speed);
