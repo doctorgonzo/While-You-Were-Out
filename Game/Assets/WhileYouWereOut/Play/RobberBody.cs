@@ -297,6 +297,7 @@ namespace WhileYouWereOut.Play
             {
                 var body = Instantiate(model, transform);
                 body.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                StandUpStraight(body);
                 bool knit = WearsSkiMask(skin);
                 Skins.Dress(body, knit ? skin + Outfits.Bare : skin);
                 foreach (var part in body.GetComponentsInChildren<SkinnedMeshRenderer>()) part.updateWhenOffscreen = true;
@@ -365,6 +366,25 @@ namespace WhileYouWereOut.Play
             Fog.Flashlights.Add(_light); // it cuts a beam through smoke
             Flashlight(_light);
             gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// Puts every bone where it was when the skin went on, for whatever's about to be hung on them. A model comes in however its first
+        /// animation starts, and that can be halfway through a punch, which put vests on crooked for good.
+        /// </summary>
+        static void StandUpStraight(GameObject body)
+        {
+            foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var stance = skin.sharedMesh.bindposes;
+                var to = skin.transform.localToWorldMatrix;
+                // From the hips out, since moving one moves everything past it.
+                foreach (int i in Enumerable.Range(0, Mathf.Min(stance.Length, skin.bones.Length)).Where(i => skin.bones[i]).OrderBy(i => skin.bones[i].GetComponentsInParent<Transform>(true).Length))
+                {
+                    var at = to * stance[i].inverse;
+                    skin.bones[i].SetPositionAndRotation(at.GetColumn(3), at.rotation);
+                }
+            }
         }
 
         /// <summary>
@@ -665,6 +685,12 @@ namespace WhileYouWereOut.Play
             return pose == "swing" ? "swipe" : pose == "crouch_walk" ? "walk" : pose;
         }
 
+        /// <summary>
+        /// Vests are made wider than the chest, with no holes for the arms, so an arm reaching across came out through the front of one.
+        /// This wide, they're inside the shoulders.
+        /// </summary>
+        const float VestWide = 0.77f;
+
         /// <summary>Officers get a vest, a nightstick on the hip and a badge on the chest. A detective has the badge on the belt. (docs/plan-unused-models.md)</summary>
         void AddPoliceGear(GameObject body, string skin)
         {
@@ -687,13 +713,14 @@ namespace WhileYouWereOut.Play
             {
                 var worn = AddTool(vest, transform); // made to be put on somebody standing here, like the safety vest
                 Skins.Dress(worn, skin); // undressed, it's painted from the burglar's picture, which is bright pink under the vest
+                worn.transform.localScale = new Vector3(VestWide, 1, 0.82f);
                 worn.transform.SetParent(chest, true);
-                front = 0.24f;
+                front = skin.StartsWith("female_") ? 0.187f : 0.165f; // right up against it
             }
             if (detective) On("police_badge", hips, new Vector3(0.12f, BeltHeight + 0.03f, 0.16f), Quaternion.identity);
             else
             {
-                On("police_badge", chest, new Vector3(0.1f, 1.4f, front), Quaternion.identity);
+                On("police_badge", chest, new Vector3(0.1f, 1.37f, front), Quaternion.identity);
                 On("nightstick", hips, new Vector3(-0.22f, 0.82f, 0.02f), Quaternion.Euler(0, 0, 8));
             }
         }
@@ -709,6 +736,7 @@ namespace WhileYouWereOut.Play
             if (!chest || !ModelSet.Current.Find(fits)) return;
             var vest = AddTool(fits, transform); // it's made to be put on somebody standing here
             Skins.Dress(vest, skin);
+            if (worn == "safety_vest") vest.transform.localScale = new Vector3(VestWide, 1, 0.9f);
             vest.transform.SetParent(chest, true);
         }
 
