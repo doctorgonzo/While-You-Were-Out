@@ -503,6 +503,7 @@ namespace WhileYouWereOut.Play
             if ((lot.Taped || lot.Crossed) && !lot.Living) lot.View.TapeOff();
             if (lot.Neighbor is { Rich: > 0 } well && !lot.Living) lot.View.LooksWellOff(well.Rich); // (0.8)
             if (lot.Neighbor is { Even: > 0 } && !lot.Living) lot.View.MarkedForEven(); // (0.8)
+            if (lot.Neighbor == null && !lot.IsMine) Festive.Dress(lot.View.transform, lot.House, _lots.IndexOf(lot), System.DateTime.UtcNow);
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);

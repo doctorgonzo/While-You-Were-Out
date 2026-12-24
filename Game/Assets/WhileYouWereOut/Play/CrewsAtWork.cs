@@ -94,6 +94,14 @@ namespace WhileYouWereOut.Play
             public float Wide, High, Ground; // from its middle out, and from the street
         }
 
+        /// <summary>A lid, a cover, or a door they open to get at what's inside, and where it goes.</summary>
+        sealed class Lid
+        {
+            public Transform Body;
+            public Vector3 Shut, Open;
+            public Quaternion ShutTurn, OpenTurn;
+        }
+
         /// <summary>Everything about one is measured from where it stopped, as if the street went on straight from there. Only driving has to know that it doesn't.</summary>
         sealed class Job
         {
@@ -102,6 +110,9 @@ namespace WhileYouWereOut.Play
             public Transform Root, Truck, Turntable, Arm, Bucket;
             public GameObject Gear;
             public readonly List<Cone> Cones = new List<Cone>();
+            public readonly List<Lid> Lids = new List<Lid>();
+            public readonly List<Collider> Boxes = new List<Collider>(); // too big to walk through
+            public Transform Hole, Key; // Key's standing in a valve
             public Collider Solid;
             public AudioSource Engine;
             public readonly List<Worker> Workers = new List<Worker>();
@@ -120,6 +131,7 @@ namespace WhileYouWereOut.Play
                 Crews.Electric => spots.Where(s => s % 2 == 0), // the poles are on the outside
                 Crews.Telephone => spots.Where(s => s % 2 == 0 || s == 1), // or the phone booth's broken again
                 Crews.Sewer => spots.Where(s => s % 2 == 0 && s / 2 % 2 == 1), // just behind a manhole
+                Crews.Gas or Crews.Water or Crews.Oil => spots.Where(s => s > 1), // no digging by the storage lot's sign, or the phone booth
                 _ => spots,
             }).ToList();
         }
@@ -173,6 +185,7 @@ namespace WhileYouWereOut.Play
             if (copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "bucket_truck_boom") is { } boom) TakeApart(job, boom);
 
             PutOut(job, visit.Company, gap);
+            SetUp(job, visit, gap, booth);
             var luck = new System.Random(visit.Id);
             bool swapped = luck.Next(2) == 0;
             for (int i = 0; i < 2; i++)
@@ -181,7 +194,8 @@ namespace WhileYouWereOut.Play
                 body.transform.SetParent(job.Root, false);
                 body.Build($"{(luck.Next(2) == 0 ? "male" : "female")}_{visit.Company}_worker{(i == 0 == swapped ? "" : "_2")}");
                 body.EmptyHanded = true;
-                var bag = Look.Box("Garbage bag", body.transform, new Vector3(0, 1.02f, 0.4f), new Vector3(0.42f, 0.46f, 0.34f), new Color(0.06f, 0.06f, 0.07f), Layers.Robber, collides: false);
+                var bag = HouseView.Model("garbage_bag") is { } full && full ? HouseView.AddModel(full, body.transform, new Vector3(0, 0.72f, 0.42f), Color.black)
+                    : Look.Box("Garbage bag", body.transform, new Vector3(0, 1.02f, 0.4f), new Vector3(0.42f, 0.46f, 0.34f), new Color(0.06f, 0.06f, 0.07f), Layers.Robber, collides: false);
                 bag.SetActive(false);
                 job.Workers.Add(new Worker { Body = body, Bag = bag, Starts = 1.5f + i * 2.2f, Round = RoundOf(job, visit.Company, i, gap, booth) });
             }
@@ -193,31 +207,32 @@ namespace WhileYouWereOut.Play
             // Forward is the way the truck's pointing, and out is how far past its middle, on the curb's side.
             Vector3 On(float forward, float z) => new Vector3(gap.x, Ground, 0) + job.Ahead * forward + job.Curb * z;
             const RobberFlags kneel = RobberFlags.Crouched;
-            const string meter = "fly_drone"; // holding something with a needle on it
+            const string kneels = "work_kneel", stands = "work_stand", meter = "work_meter", digs = "work_shovel", turns = "work_valve";
             var pole = On(0, PoleZ);
             var back = new Stop(job.Parked - job.Ahead * (job.Half + 0.7f) + job.Curb * 0.3f, job.Parked, 9);
             switch (company)
             {
                 case Crews.Electric when who == 0: return new[] { new Stop(Board(job), Board(job) + job.Ahead, 1000) }; // goes up, below
-                case Crews.Electric: return new[] { new Stop(On(-1.9f, 4.6f), pole, 34), new Stop(On(1.3f, 4.5f), pole, 22, doing: meter) };
-                case Crews.Telephone when booth && who == 0: return new[] { new Stop(On(0, 5.45f), On(0, 7), 38, kneel), back };
+                case Crews.Electric: return new[] { new Stop(On(-2.4f, 4.85f), On(-2.4f, 9), 34, doing: stands), new Stop(On(1.3f, 4.5f), pole, 22, doing: meter) };
+                case Crews.Telephone when booth && who == 0: return new[] { new Stop(On(0, 5.45f), On(0, 7), 38, kneel, kneels), back };
                 case Crews.Telephone when booth: return new[] { new Stop(On(1.25f, 5.2f), On(0, 6.2f), 30, doing: meter), new Stop(On(-1.3f, 5), On(0, 6.2f), 14) };
-                case Crews.Telephone when who == 0: return new[] { new Stop(On(-0.7f, 5), pole, 36, kneel), back };
-                case Crews.Telephone: return new[] { new Stop(On(0.75f, 4.7f), pole, 40, doing: meter), new Stop(On(3.4f, 4.8f), pole, 10) };
-                case Crews.Sewer when who == 0: return new[] { new Stop(On(Manhole, 1.9f + 0.95f), On(Manhole, 1.9f), 45, kneel), new Stop(On(Manhole + 1, 2.6f), On(Manhole, 1.9f), 12) };
-                case Crews.Sewer: return new[] { new Stop(On(Manhole + 1.05f, 1.4f), On(Manhole, 1.9f), 30), new Stop(On(Manhole - 0.9f, 2.7f), On(Manhole, 1.9f), 25, doing: meter) };
-                case Crews.Gas when who == 0: return Enumerable.Range(-2, 5).Select(i => new Stop(On(i * 1.8f, 4.9f), On(i * 1.8f, 9), 7, doing: meter)).ToArray(); // sniffing for a leak
-                case Crews.Gas: return new[] { new Stop(On(-3.6f, 5.1f), On(-3.6f, 9), 40, kneel), back };
-                case Crews.Cable when who == 0: return new[] { new Stop(On(-0.8f, 5.3f), On(-0.8f, 9), 42, kneel), new Stop(On(2, 5), On(2, 9), 10) };
-                case Crews.Water when who == 0: return new[] { new Stop(On(0.9f, 5), On(0.9f, 9), 40, kneel), new Stop(On(-2, 4.8f), On(-2, 9), 10, doing: meter) };
-                case Crews.Water: return new[] { new Stop(On(-0.3f, 4.9f), On(0.9f, 5.2f), 24), back };
+                case Crews.Telephone when who == 0: return new[] { new Stop(On(-1.8f, 5.2f), On(-1.8f, 9), 36, kneel, kneels), back };
+                case Crews.Telephone: return new[] { new Stop(On(1.5f, 4.95f), On(1.5f, 9), 26, doing: stands), new Stop(On(1.5f, 4.95f), On(1.5f, 9), 14, doing: meter), new Stop(On(3.4f, 4.8f), pole, 10) };
+                case Crews.Sewer when who == 0: return new[] { new Stop(On(Manhole, 1.9f + 0.8f), On(Manhole, 1.9f), 45, kneel, kneels), new Stop(On(Manhole + 1, 2.6f), On(Manhole, 1.9f), 12) };
+                case Crews.Sewer: return new[] { new Stop(On(Manhole + 2.4f, 1.9f), On(Manhole, 1.9f), 30, doing: stands), new Stop(On(Manhole + 2.3f, 2.9f), On(Manhole, 1.9f), 25, doing: meter) };
+                case Crews.Gas when who == 0: // sniffing for a leak, and shutting it off
+                    return Enumerable.Range(-1, 3).Select(i => new Stop(On(i * 1.8f, 4.9f), On(i * 1.8f, 9), 9, doing: meter)).Append(new Stop(On(3.6f, 5.4f), On(3.6f, 9), 14, doing: turns)).ToArray();
+                case Crews.Gas: return new[] { new Stop(On(-3.6f, 5.45f), On(-3.6f, 9), 26, doing: digs), new Stop(On(-3.6f, 5.45f), On(-3.6f, 9), 16, kneel, kneels), back };
+                case Crews.Cable when who == 0: return new[] { new Stop(On(-0.8f, 5.3f), On(-0.8f, 9), 42, kneel, kneels), new Stop(On(2, 5), On(2, 9), 10) };
+                case Crews.Water when who == 0: return new[] { new Stop(On(2.3f, 5.45f), On(2.3f, 9), 26, doing: digs), new Stop(On(2.3f, 5.45f), On(2.3f, 9), 16, kneel, kneels), new Stop(On(-2, 5.4f), On(-2, 9), 12, doing: turns) };
+                case Crews.Water: return new[] { new Stop(On(0.9f, 4.7f), On(2.3f, 5.6f), 24), back };
                 case Crews.Sanitation:
                     // Back and forth between the cans and the back of the truck.
                     float near = who == 0 ? 0 : 1.1f;
                     var rear = job.Parked - job.Ahead * (job.Half + 0.8f) + job.Curb * (who == 0 ? 0.5f : -0.5f);
                     var cans = gap + job.Curb * 4.75f - job.Ahead * (job.Half + 1.6f + near);
                     return new[] { new Stop(cans, cans + job.Curb, 2.5f), new Stop(rear, rear + job.Ahead, 2, carries: true) };
-                case Crews.Oil when who == 0: return new[] { new Stop(On(-1.2f, 5.1f), On(-1.2f, 9), 38, kneel), new Stop(On(0.6f, 5), On(0.6f, 9), 12, doing: meter) };
+                case Crews.Oil when who == 0: return new[] { new Stop(On(-1.2f, 5.1f), On(-1.2f, 9), 38, kneel, kneels), new Stop(On(0.6f, 5), On(0.6f, 9), 12, doing: meter) };
                 case Crews.Oil: return new[] { new Stop(back.At, job.Parked, 26, doing: meter), new Stop(On(-2.1f, 4.9f), On(-1.2f, 5.1f), 15) };
                 default: return new[] { back, new Stop(On(-2.6f, 4.9f), On(-0.8f, 5.3f), 25, doing: meter) };
             }
@@ -263,6 +278,110 @@ namespace WhileYouWereOut.Play
             else Put("traffic_cone", By(job.Half + 1, -job.Side));
         }
 
+        /// <summary>What they've come to work on. It's there as long as they are, and only open while they're at it. (Andy's props_utility)</summary>
+        static void SetUp(Job job, CrewVisit visit, Vector3 gap, bool booth)
+        {
+            Vector3 On(float forward, float z) => new Vector3(gap.x, Ground, 0) + job.Ahead * forward + job.Curb * z;
+            float front = YawOf(-job.Curb); // toward the road, and whoever's working on it
+            Transform Put(string model, Vector3 at, float yaw, bool gear = false, Vector3? solid = null)
+            {
+                if (!HouseView.Model(model)) return null;
+                var thing = new GameObject(model).transform;
+                thing.SetParent(gear ? job.Gear.transform : job.Root, false);
+                thing.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+                HouseView.AddModel(HouseView.Model(model), thing, Vector3.zero, Color.gray);
+                if (solid is { } size)
+                {
+                    var box = Look.Box("Solid", thing, Vector3.up * size.y / 2, size, Color.gray);
+                    box.GetComponent<Renderer>().enabled = false;
+                    job.Boxes.Add(box.GetComponent<Collider>());
+                    job.Boxes[^1].enabled = false;
+                }
+                return thing;
+            }
+            void Opens(Transform thing, string part, Vector3 moves, Vector3 turns = default)
+            {
+                var lid = thing ? thing.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == part) : null;
+                if (lid) job.Lids.Add(new Lid { Body = lid, Shut = lid.localPosition, Open = lid.localPosition + moves, ShutTurn = lid.localRotation, OpenTurn = lid.localRotation * Quaternion.Euler(turns) });
+            }
+            void Valve(string model, Vector3 at)
+            {
+                Opens(Put(model, at, front), model + "_lid", new Vector3(0.32f, -0.05f, 0));
+                job.Key = Put("valve_key", at + Vector3.up * 0.03f, front, gear: true);
+            }
+            void Bag(Vector3 at) => Put("tool_bag", at, front + 25, gear: true);
+            switch (visit.Company)
+            {
+                case Crews.Electric:
+                    Opens(Put("transformer_box", On(-2.4f, 5.85f), front, solid: new Vector3(1.24f, 1.05f, 1.14f)), "transformer_box_lid", Vector3.zero, new Vector3(-118, 0, 0));
+                    Bag(On(-1.5f, 5.1f));
+                    break;
+                case Crews.Telephone when booth: Bag(On(-0.75f, 5.2f)); break;
+                case Crews.Telephone:
+                    Opens(Put("telephone_pedestal", On(-1.8f, 5.82f), front, solid: new Vector3(0.34f, 1, 0.34f)), "telephone_pedestal_cover", new Vector3(0.45f, -0.47f, 0.1f));
+                    if (visit.Id % 2 == 0) Put("splicer_tent", On(-1.8f, 5.95f), front, gear: true);
+                    var cabinet = Put("telephone_cross_box", On(1.5f, 5.6f), front, solid: new Vector3(1, 1.37f, 0.5f));
+                    foreach (string side in new[] { "left", "right" })
+                    {
+                        // Each is hinged on the outside, and swings out toward them.
+                        string door = "telephone_cross_box_door_" + side;
+                        var hung = cabinet ? cabinet.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == door) : null;
+                        if (hung) Opens(cabinet, door, Vector3.zero, new Vector3(0, Mathf.Sign(hung.localPosition.x) * 115, 0));
+                    }
+                    Bag(On(-2.7f, 4.9f));
+                    break;
+                case Crews.Sewer:
+                    Put("manhole_open", On(Manhole, 1.9f) + Vector3.up * 0.015f, front, gear: true); // its cover lies on the side the machine isn't
+                    Put("manhole_guard", On(Manhole, 1.9f), YawOf(job.Curb), gear: true); // open on the side they kneel at
+                    Put("drain_snake", On(Manhole + 1.8f, 1.9f), YawOf(-job.Ahead), gear: true);
+                    Bag(On(Manhole + 0.75f, 2.9f));
+                    break;
+                case Crews.Gas:
+                    job.Hole = Put("dug_hole_gas", On(-3.6f, 6.07f), front, gear: true);
+                    Valve("gas_valve", On(3.6f, 5.78f));
+                    Put("gas_line_marker", On(4.3f, 5.9f), front);
+                    Bag(On(-2.3f, 5.1f));
+                    break;
+                case Crews.Water:
+                    job.Hole = Put("dug_hole_water", On(2.3f, 6.07f), front, gear: true);
+                    Valve("water_valve", On(-2, 5.78f));
+                    Bag(On(3.6f, 5.1f));
+                    break;
+                case Crews.Oil:
+                    Put("oil_tank", On(-1.2f, 6.05f), front, solid: new Vector3(1.65f, 1.4f, 0.66f));
+                    Bag(On(-0.4f, 5.1f));
+                    break;
+                case Crews.Sanitation: Put("garbage_bag_pile", gap + job.Curb * 5.2f - job.Ahead * (job.Half + 3.8f), front); break;
+                default:
+                    Opens(Put("cable_pedestal", On(-0.8f, 5.92f), front, solid: new Vector3(0.36f, 0.95f, 0.36f)), "cable_pedestal_cover", new Vector3(0.45f, -0.05f, 0.1f));
+                    Put("wire_spool", On(0.7f, 5.9f), front + 200, gear: true);
+                    Bag(On(-1.5f, 5.1f));
+                    break;
+            }
+        }
+
+        /// <summary>Lids come off when they get to work and go back on before they leave, a hole gets dug and then filled in, and a key turns with whoever's hands are on it.</summary>
+        static void Work(Job job, float parked, float left, StreetPlayer you)
+        {
+            static float Part(float t, float from, float to) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, t));
+            float open = Mathf.Min(Part(parked, 8, 9.5f), Part(left, 10, 11.5f));
+            foreach (var lid in job.Lids)
+                lid.Body.SetLocalPositionAndRotation(Vector3.Lerp(lid.Shut, lid.Open, open) + Vector3.up * (lid.Shut == lid.Open ? 0 : 0.5f * Mathf.Sin(Mathf.PI * open)), Quaternion.Slerp(lid.ShutTurn, lid.OpenTurn, open));
+            if (job.Hole)
+            {
+                float dug = Mathf.Max(0.02f, Mathf.Min(Part(parked, 7, 30), Part(left, 9, PackingUp)));
+                job.Hole.localScale = new Vector3(Mathf.Lerp(0.3f, 1, dug), dug, Mathf.Lerp(0.3f, 1, dug));
+            }
+            if (job.Key && job.Workers.FirstOrDefault(w => w.Body.isActiveAndEnabled && w.Body.Doing == "work_valve") is { } turning)
+            {
+                var across = turning.Body.AcrossHands;
+                across.y = 0;
+                if (across.sqrMagnitude > 0.01f) job.Key.rotation = Quaternion.LookRotation(Vector3.Cross(across, Vector3.up));
+            }
+            // They never turn up around somebody who's standing there.
+            foreach (var box in job.Boxes) box.enabled = you && (box.enabled || (you.Feet - box.transform.position).sqrMagnitude > 4 && (you.VanAt - box.transform.position).sqrMagnitude > 16);
+        }
+
         static float Takes(float far) => (far - Speed * Braking / 2) / Speed + Braking;
 
         /// <summary>How far from its spot, this long before stopping there. It's the same leaving.</summary>
@@ -288,6 +407,7 @@ namespace WhileYouWereOut.Play
             if (job.Gear.activeSelf != (parked > 7 && left > 9)) job.Gear.SetActive(!job.Gear.activeSelf);
             if (job.Gear.activeSelf) foreach (var cone in job.Cones) Show(job, cone, dt);
             if (job.Arm) Raise(job, parked, left);
+            Work(job, parked, left, you);
             foreach (var worker in job.Workers) Show(job, worker, parked, left, dt);
         }
 
@@ -340,7 +460,7 @@ namespace WhileYouWereOut.Play
             {
                 at = job.Root.InverseTransformPoint(job.Bucket.position) + Vector3.up * 0.08f;
                 yaw = YawOf(job.Curb);
-                stop = new Stop(at, at + job.Curb, 0, doing: parked > Up && left > Down ? "fly_drone" : null);
+                stop = new Stop(at, at + job.Curb, 0, doing: parked > Up && left > Down ? "work_stand" : null);
             }
             bool carrying = !back && loaded;
             if (worker.Bag.activeSelf != carrying) worker.Bag.SetActive(carrying);
@@ -349,7 +469,7 @@ namespace WhileYouWereOut.Play
             var flags = carrying ? RobberFlags.Carrying : stop?.Flags ?? 0;
             if (at.y < 0.5f) // and not up in the bucket
             {
-                world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps));
+                world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps, body: worker.Body));
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             worker.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)flags }, dt);

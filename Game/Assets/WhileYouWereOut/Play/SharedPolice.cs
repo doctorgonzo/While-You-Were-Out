@@ -142,7 +142,7 @@ namespace WhileYouWereOut.Play
                     // Around whoever's van is outside, or out of the way of it.
                     if (!scene.Aside.TryGetValue(body, out var aside)) scene.Aside[body] = aside = new Sidestep();
                     var turn = Quaternion.Euler(0, scene.Lot.Yaw, 0);
-                    var out_ = _street.Traffic.Dodge(aside, scene.Lot.At + turn * at.Position.ToUnity(), Time.deltaTime, out bool leaps);
+                    var out_ = _street.Traffic.Dodge(aside, scene.Lot.At + turn * at.Position.ToUnity(), Time.deltaTime, out bool leaps, body: body);
                     at.Position = scene.Lot.FromStreet(out_).ToRules();
                     if (leaps) at.State |= (int)RobberFlags.Airborne;
                 }

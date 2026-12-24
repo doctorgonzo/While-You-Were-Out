@@ -97,6 +97,9 @@ namespace WhileYouWereOut.Play
             "build_place" or "build_remove" or "build_wall" or "build_wire" or "proved" or "fence_mumble" or "boss_grumble" or "tool_switch" => 0.5f,
             "phone_dial" or "phone_ringing" or "phone_busy" or "phone_out_of_service" => 0.22f,
             "phone_bell" or "payphone_bell" => 0.8f,
+            "phone_book_page" or "dive_whoosh" => 0.45f,
+            "dive_roll" => 0.6f,
+            _ when name.StartsWith("call_") || name.StartsWith("resident_") || name.StartsWith("clerk_") || name.StartsWith("911_") => name.EndsWith("_a") ? 0.65f : 0.5f, // each "a" is recorded quieter
             "cash_register" or "coins" or "flashlight" => 0.42f,
             "typing" or "ui_click" or "ui_back" => 0.35f,
             "ui_denied" => 0.28f,

@@ -382,7 +382,7 @@ namespace WhileYouWereOut.Play
             // Out from under any van. Somebody holding on to you, or flat on the ground, stays put.
             if ((flags & RobberFlags.Down) == 0 && person.Body.Doing is not ("shove" or "freeze_point"))
             {
-                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp");
+                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body);
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             var world = transform.TransformPoint(at);
@@ -395,7 +395,7 @@ namespace WhileYouWereOut.Play
             person.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = 16, State = (int)flags }, dt); // looking where they're going
             float moved = Vector3.Distance(world, person.Last);
             person.Last = world;
-            if (moved > 1 || (flags & RobberFlags.Airborne) != 0) return;
+            if (moved > 1 || (flags & RobberFlags.Airborne) != 0 || person.Body.IsDiving) return;
             person.StrideLeft -= moved;
             if (person.StrideLeft > 0) return;
             person.StrideLeft = Stride * person.Body.Size;

@@ -313,7 +313,7 @@ public sealed class PhoneTests
         var (server, one, _) = TwoAtHome("phone_wall", "--testHour", "20");
         using var __ = server;
         server.Sql("UPDATE houses SET lot = 90 WHERE account = $0", server.Join("Far away").Id);
-        int today = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 86400);
+        int today = (int)(DateTime.Now.Date - DateTime.UnixEpoch).TotalDays;
         var lots = one.Need("GET", "/phone/book").GetProperty("listings").EnumerateArray().Select(l => l.GetProperty("to").GetInt32())
             .Where(l => l >= 0 && Business.On(l) == null && server.Sql("SELECT 1 FROM houses WHERE lot = $0", l).Count == 0).ToList();
         int shop = Enumerable.Range(0, 200).First(l => Business.On(l)?.IsOpenAt(hour) == true);

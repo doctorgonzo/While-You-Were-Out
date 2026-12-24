@@ -13,6 +13,9 @@ namespace WhileYouWereOut.Play
     {
         const float Rise = 0.5f, Overhang = 0.3f;
 
+        /// <summary>What a marker along an edge toward the street is called. It's as long as it's scaled, and what hangs there hangs from it. (Festive)</summary>
+        public const string Edge = "Roof edge";
+
         /// <summary>rooms are the tiles with nothing but sky above them.</summary>
         public static void Build(Transform house, IEnumerable<Tile> rooms, HashSet<Tile> allRooms)
         {
@@ -127,6 +130,23 @@ namespace WhileYouWereOut.Play
                         for (int below = 0; below < row; below++) Put("roof_gable_fill", root, new Vector3(gable * length / 2, below * Rise, z), 0, Vector3.one);
                     }
                 }
+            // Along the bottom of it, or up one side and down the other.
+            float eave = (y + 1) * HouseLayout.StoryHeight - Rise * Overhang - 0.02f;
+            void Mark(Vector3 a, Vector3 b)
+            {
+                var edge = new GameObject(Edge).transform;
+                edge.SetParent(house, false);
+                edge.localPosition = (a + b) / 2;
+                edge.localRotation = Quaternion.FromToRotation(Vector3.right, (b - a).normalized);
+                edge.localScale = new Vector3((b - a).magnitude, 1, 1);
+            }
+            if (alongX) Mark(new Vector3(middle + leftmost, eave, z0 - Overhang - 0.03f), new Vector3(middle + right, eave, z0 - Overhang - 0.03f));
+            else if (lowEnd)
+            {
+                float z = from - Overhang - 0.03f;
+                var peak = new Vector3(across, eave + (span / 2f + Overhang) * Rise, z);
+                foreach (int side in new[] { -1, 1 }) Mark(new Vector3(across + side * (span / 2f + Overhang), eave, z), peak);
+            }
             if (span % 2 == 0) return;
             Put("roof_ridge", slopes, new Vector3((leftmost + right) / 2, rows * Rise, 0), 0, new Vector3(right - leftmost, 1, 1));
             foreach (int gable in new[] { 1, -1 })

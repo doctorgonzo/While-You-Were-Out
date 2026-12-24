@@ -474,7 +474,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep",
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
                     Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
                 };
             }
@@ -714,9 +714,36 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
+        string _dive;
+        float _diveFor;
+
+        /// <summary>Throwing themselves out of a van's way, up to when they're back on their feet.</summary>
+        public bool IsDiving => _dive != null;
+
+        /// <summary>Throws them that way, out in the world, whichever way they're facing. Whoever's moving them does the moving. (Sidestep)</summary>
+        public void Dive(Vector3 way)
+        {
+            way = transform.InverseTransformDirection(way);
+            string dive = Mathf.Abs(way.x) >= Mathf.Abs(way.z) ? way.x < 0 ? "dive_left" : "dive_right" : way.z < 0 ? "dive_back" : "dive_forward";
+            if (_dead || _downFor > 0 || !_poses.TryGetValue(dive, out var pose)) return; // it's a hop, then
+            (_dive, _diveFor, _emote, pose.Time) = (dive, 0, null, 0);
+            ShowFingers(null);
+            if (Sounds.IsRecorded("dive_whoosh")) Sounds.Play("dive_whoosh", transform.position + Vector3.up);
+        }
+
+        void MindTheDive(bool stops, float time)
+        {
+            if (_dive == null) return;
+            bool wasUp = _diveFor < Sidestep.InTheAir;
+            _diveFor += time;
+            if (stops || _diveFor >= Sidestep.Dives) _dive = null;
+            else if (wasUp && _diveFor >= Sidestep.InTheAir) Sounds.Play(Sounds.IsRecorded("dive_roll") ? "dive_roll" : "body_fall", transform.position + Vector3.up * 0.2f);
+        }
+
         string PoseFor(RobberFlags flags, float speed, float height)
         {
             if (_asleep && _poses.ContainsKey("sleep")) return "sleep";
+            if (_dive != null) return _dive;
             string pose = UsualPose(flags, speed, height);
             if (pose == "shocked" && (flags & RobberFlags.Dead) == 0)
             {
@@ -741,6 +768,7 @@ namespace WhileYouWereOut.Play
                 case "grab_hold": return Had(_doingFor < 0.5f ? "grab" : "grab_hold", pose);
                 case "held": case "shove": return Had(Doing, pose);
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
+                case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "freeze_point" or "radio_talk" or "flashlight_aim" when pose == "idle": return Had(Doing, pose);
             }
             if (_police && (flags & RobberFlags.Light) != 0 && pose != "crouch_idle") return Had("flashlight_" + pose, pose);
@@ -829,6 +857,7 @@ namespace WhileYouWereOut.Play
             _asleep = BreakIn.IsAsleep(state) && !_dead;
             MindTheFloor((flags & RobberFlags.Down) != 0 && !_dead, jumped || _dead, time);
             if (_downFor > 0) _emote = null;
+            MindTheDive(_dead || _downFor > 0 || _asleep || jumped, time);
             string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))
             {
@@ -840,7 +869,33 @@ namespace WhileYouWereOut.Play
             if (pose != _pose && !pose.Loops) pose.Time = 0;
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
+            HoldWork(wanted);
             Advance(time, jumped ? 0 : moved, jumped);
+        }
+
+        GameObject _shovel, _meter;
+
+        /// <summary>From their left hand to their right.</summary>
+        public Vector3 AcrossHands => _leftHand && _rightHand ? _rightHand.position - _leftHand.position : Vector3.zero;
+
+        /// <summary>What a crew's animations have them holding.</summary>
+        void HoldWork(string pose)
+        {
+            void Hold(ref GameObject thing, string model, bool holds, Transform hand)
+            {
+                if (holds && !thing && hand && ModelSet.Current.Find(model)) thing = AddTool(model, hand);
+                if (thing && thing.activeSelf != holds) thing.SetActive(holds);
+            }
+            Hold(ref _shovel, "work_shovel", pose == "work_shovel", _toolSpot);
+            Hold(ref _meter, "test_meter", pose == "work_meter", _leftHand);
+        }
+
+        /// <summary>The shaft goes through both hands, with the right one lower down and the blade below that.</summary>
+        void AimShovel()
+        {
+            if (!_shovel || !_shovel.activeSelf || AcrossHands.sqrMagnitude < 0.01f) return;
+            var up = -AcrossHands.normalized;
+            _shovel.transform.rotation = Quaternion.LookRotation(Vector3.Cross(transform.right, up), up);
         }
 
         void Advance(float time, float moved, bool atOnce)
@@ -902,7 +957,7 @@ namespace WhileYouWereOut.Play
         void TurnHead()
         {
             float to = 0;
-            if (LookingAt is { } at && !_dead)
+            if (LookingAt is { } at && !_dead && !IsDiving)
             {
                 var way = transform.InverseTransformPoint(at);
                 to = Mathf.Clamp(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -FarthestTurn, FarthestTurn);
@@ -1026,6 +1081,7 @@ namespace WhileYouWereOut.Play
             _graph.Evaluate();
             PlayEmote();
             HangArms();
+            AimShovel();
             HoldPhone();
             TurnHead();
             // Held between both hands, tipped up toward them.

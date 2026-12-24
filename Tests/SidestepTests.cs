@@ -65,6 +65,38 @@ public sealed class SidestepTests
         Assert.That(left, Is.LessThan(-1));
     }
 
+    [Test]
+    public void TheyDiveToTheSideAndRollWhereTheyLand()
+    {
+        foreach (float x in new[] { -0.3f, 0.3f })
+        {
+            var step = new Sidestep();
+            float since = -1;
+            Vector2 landed = default;
+            bool leapt = false;
+            for (float t = 0; t < 8; t += 1 / 60f)
+            {
+                bool jumps = step.Step(new Vector2(x, 0), new[] { new Oncoming(new Vector2(0, -12 + 10 * t), 0, new Vector2(0, 10)) }, (_, _) => false, 1 / 60f);
+                Assert.That(jumps && since >= 0, Is.False, "once is enough");
+                if (jumps)
+                {
+                    since = 0;
+                    leapt = step.Leaping;
+                    Assert.That(step.Way.X, Is.EqualTo(Math.Sign(x)).Within(0.01f), "straight out to the side they're on");
+                }
+                else if (since >= 0) since += 1 / 60f;
+                if (since > 0.46f && landed == default)
+                {
+                    landed = step.Off;
+                    Assert.That(step.Leaping, Is.False);
+                }
+                if (landed != default && since < 0.85f) Assert.That(Vector2.Distance(step.Off, landed), Is.LessThan(0.05f), "nobody slides while they're rolling");
+            }
+            Assert.That(leapt && Math.Abs(landed.X) > 0.8f);
+            Assert.That(step.Off, Is.EqualTo(Vector2.Zero), "and then they're back where they were");
+        }
+    }
+
     [TestCase(0, 1.4f, 0.5f)]
     [TestCase(0, 1.4f, 0)]
     [TestCase(1.4f, 0, 0.5f)] // straight at the side of it

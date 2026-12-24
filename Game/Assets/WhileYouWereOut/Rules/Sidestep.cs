@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Rules
     }
 
     /// <summary>
-    /// Keeps somebody on foot out from under a van. They jump aside when one's coming, walk around one that's standing there, and drift back
+    /// Keeps somebody on foot out from under a van. They dive aside when one's coming, walk around one that's standing there, and drift back
     /// to where they were going after it. It's only how they're drawn: where they really are doesn't change, so every game still agrees about that.
     /// </summary>
     public sealed class Sidestep
@@ -22,18 +22,24 @@ namespace WhileYouWereOut.Rules
         const float Shoulder = 0.3f, Berth = 0.6f; // from the side of the van, standing still and going by
         const float Notices = 0.9f, Scary = 2; // seconds before it gets here, and meters a second
         const float Leaps = 5.5f, Steps = 2.2f, Back = 2.2f; // meters a second
-        const float InTheAir = 0.45f, High = 0.3f;
+        const float High = 0.3f;
+
+        /// <summary>Seconds a dive's in the air, and seconds until they've rolled and they're back on their feet.</summary>
+        public const float InTheAir = 0.45f, Dives = 0.9f;
 
         int _side; // of the van. It's picked once for each one
-        float _air = -1;
+        float _dive = -1;
         Vector2? _was;
 
         /// <summary>How far they are from where they'd be, on the map.</summary>
         public Vector2 Off { get; private set; }
 
-        /// <summary>They're off the ground, and this high.</summary>
-        public bool Leaping => _air >= 0;
-        public float Height => _air < 0 ? 0 : High * MathF.Sin(MathF.PI * _air / InTheAir);
+        /// <summary>They're off the ground, and this high if it's only a hop.</summary>
+        public bool Leaping => _dive >= 0 && _dive < InTheAir;
+        public float Height => Leaping ? High * MathF.Sin(MathF.PI * _dive / InTheAir) : 0;
+
+        /// <summary>Which way they last had to jump, on the map.</summary>
+        public Vector2 Way { get; private set; }
 
         /// <summary>
         /// Moves them on. at is where they'd be without any vans, and isBlocked is whether something's in the way between two spots.
@@ -41,7 +47,7 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public bool Step(Vector2 at, IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float dt)
         {
-            if (_air >= 0 && (_air += dt) >= InTheAir) _air = -1;
+            if (_dive >= 0 && (_dive += dt) >= Dives) _dive = -1;
             var here = at + Off;
             // They see a parked one coming too, since they're the one who's moving.
             var walks = dt > 0 && _was is { } was && Vector2.Distance(was, at) < 1 ? (at - was) / dt : Vector2.Zero;
@@ -58,7 +64,7 @@ namespace WhileYouWereOut.Rules
             if (worst < 0)
             {
                 _side = 0;
-                here = Toward(here, WayBack(here, at, vans), Back * dt);
+                if (_dive < 0) here = Toward(here, WayBack(here, at, vans), Back * dt); // once they're up again
                 foreach (var each in vans) here = Out(here, each, Shoulder - 0.1f);
                 Off = here - at;
                 if (Off.Length() < 0.001f) Off = Vector2.Zero;
@@ -79,8 +85,8 @@ namespace WhileYouWereOut.Rules
             }
             var to = Beside(_side);
             float far = Vector2.Distance(here, to);
-            bool jumps = scary && !Leaping && far > 0.35f && ComesIn(van, here, walks) < Notices;
-            if (jumps) _air = 0;
+            bool jumps = scary && _dive < 0 && far > 0.35f && ComesIn(van, here, walks) < Notices;
+            if (jumps) (_dive, Way) = (0, Vector2.Normalize(to - here));
             // Quicker, if that's what it takes to be out of the way by the time it gets here.
             float speed = scary ? Math.Max(Leaps, far / Math.Max(0.05f, soonest)) : Steps;
             here = Toward(here, to, speed * dt);

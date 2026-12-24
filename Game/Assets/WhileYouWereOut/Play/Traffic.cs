@@ -46,15 +46,20 @@ namespace WhileYouWereOut.Play
                 foreach (var (key, at, yaw) in _street.Passersby.VansOut()) Add(key, at, yaw);
         }
 
-        /// <summary>Where somebody's drawn, on the street, so that they're never under a van. They say something about it if it was close.</summary>
-        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp")
+        /// <summary>Where somebody's drawn, on the street, so that they're never under a van. They say something about it if it was close,
+        /// and dive if they've got a body that knows how.</summary>
+        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp", RobberBody body = null)
         {
             leaps = false;
             if (_vans.Count == 0 && step.Off == V2.Zero) return at;
-            if (step.Step(new V2(at.x, at.z), _vans, _isBlocked, dt) && says != null)
-                Sounds.Play(says, _street.transform.TransformPoint(at + Vector3.up * 1.5f));
+            if (step.Step(new V2(at.x, at.z), _vans, _isBlocked, dt))
+            {
+                if (says != null) Sounds.Play(says, _street.transform.TransformPoint(at + Vector3.up * 1.5f));
+                if (body) body.Dive(_street.transform.TransformDirection(new Vector3(step.Way.X, 0, step.Way.Y)));
+            }
             leaps = step.Leaping;
-            return at + new Vector3(step.Off.X, step.Height, step.Off.Y);
+            // A dive has its own way up and down.
+            return at + new Vector3(step.Off.X, body && body.IsDiving ? 0 : step.Height, step.Off.Y);
         }
 
         /// <summary>Moves a cone on, on the map. True if a van just hit it.</summary>
