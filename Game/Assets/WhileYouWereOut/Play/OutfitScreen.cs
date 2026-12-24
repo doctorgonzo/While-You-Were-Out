@@ -63,12 +63,18 @@ namespace WhileYouWereOut.Play
 
         void TakeHats() => ToolPictures.TakeHeads(Hats().Select(h => HatOn(h.hat)));
 
-        static IEnumerable<(string id, Rect area)> Vans()
+        const int VansAcross = 5, VanRows = 2;
+        int _vanRow; // the first one showing
+
+        static int LastVanRow => Mathf.Max(0, (Outfits.Vans.Length + VansAcross - 1) / VansAcross - VanRows);
+
+        /// <summary>The ones that are scrolled into view.</summary>
+        IEnumerable<(string id, Rect area)> Vans()
         {
-            const int across = 5;
             const float wide = 216, tall = 200, gap = 14;
-            for (int i = 0; i < Outfits.Vans.Length; i++)
-                yield return (Outfits.Vans[i], new Rect(Gui.Width / 2 - (across * (wide + gap) - gap) / 2 + i % across * (wide + gap), 140 + i / across * (tall + gap), wide, tall));
+            int first = _vanRow * VansAcross;
+            for (int i = 0; i < VansAcross * VanRows && first + i < Outfits.Vans.Length; i++)
+                yield return (Outfits.Vans[first + i], new Rect(Gui.Width / 2 - (VansAcross * (wide + gap) - gap) / 2 + i % VansAcross * (wide + gap), 140 + i / VansAcross * (tall + gap), wide, tall));
         }
 
         static IEnumerable<(string id, bool job, Rect area)> Choices()
@@ -108,6 +114,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (Locked && Time.unscaledTime < _checkUntil && Time.unscaledTime >= _nextCheck) CheckPremium();
+            if (_vans) _vanRow = Mathf.Clamp(_vanRow - Keys.Scroll, 0, LastVanRow);
             if (!Keys.Click) return;
             if (CanUnlock && UnlockAt.Contains(Gui.Pointer))
             {
@@ -119,7 +126,11 @@ namespace WhileYouWereOut.Play
                 {
                     (_hats, _vans) = (tab == 1, tab == 2);
                     Sounds.PlayFlat("ui_click");
-                    if (_vans) ToolPictures.TakeVans();
+                    if (_vans)
+                    {
+                        ToolPictures.TakeVans();
+                        _vanRow = Mathf.Clamp(Array.IndexOf(Outfits.Vans, _van) / VansAcross, 0, LastVanRow); // so theirs is showing
+                    }
                     if (_hats) TakeHats();
                     return;
                 }
@@ -265,6 +276,7 @@ namespace WhileYouWereOut.Play
                     ToolPictures.Draw(new Rect(area.x + 6, area.y + 2, area.width - 12, area.height - 4), id);
                     if (IsShutVan(id)) Shut(area);
                 }
+                if (LastVanRow > 0) Gui.Text(new Rect(0, 580, w, 24), _vanRow < LastVanRow ? "Scroll for more" : "Scroll back up for the rest", 15, Gui.Dim, TextAnchor.MiddleCenter);
                 Gui.Tip();
                 return;
             }

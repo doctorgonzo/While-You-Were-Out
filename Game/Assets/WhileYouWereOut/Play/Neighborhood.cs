@@ -167,6 +167,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The people from the power company, and the rest of them.</summary>
         public CrewsAtWork Crews { get; private set; }
 
+        /// <summary>Krampus, on December nights.</summary>
+        public Prowling Prowling { get; private set; }
+
         public StreetLife Life { get; private set; }
 
         /// <summary>The vans that people on foot have to keep out of the way of.</summary>
@@ -193,6 +196,7 @@ namespace WhileYouWereOut.Play
             street.BuildGround();
             street.Traffic = new Traffic(street);
             street.Crews = CrewsAtWork.Open(street);
+            street.Prowling = Prowling.Open(street);
             street.Life = StreetLife.Open(street, street._perSide);
             Skins.MyLot = myLot;
             var (home, _) = Road.Lot(myLot);
@@ -501,14 +505,32 @@ namespace WhileYouWereOut.Play
                 StreetSign.PutUpYardOfTheMonth(sign);
             }
             if ((lot.Taped || lot.Crossed) && !lot.Living) lot.View.TapeOff();
-            if (lot.Neighbor is { Rich: > 0 } well && !lot.Living) lot.View.LooksWellOff(well.Rich); // (0.8)
+            if (lot.Neighbor is { Rich: > 0 } well && !lot.Living)
+            {
+                if (well.Rich >= 2) MakeRoom(lot);
+                lot.View.LooksWellOff(well.Rich, _lots.IndexOf(lot)); // (0.8)
+            }
             if (lot.Neighbor is { Even: > 0 } && !lot.Living) lot.View.MarkedForEven(); // (0.8)
             if (lot.Neighbor == null && !lot.IsMine) Festive.Dress(lot.View.transform, lot.House, _lots.IndexOf(lot), System.DateTime.UtcNow);
+            Winter.Dress(lot.View.transform, lot.House, _lots.IndexOf(lot), lot.Neighbor == null && !lot.IsMine, System.DateTime.UtcNow);
             lot.View.Show(lot.Job.States);
             lot.View.Settle();
             lot.View.Robber.gameObject.SetActive(false);
             Physics.SyncTransforms();
             _nextLook = 0;
+        }
+
+        /// <summary>Somebody with money has a car of their own, where the street's would be.</summary>
+        void MakeRoom(Lot lot)
+        {
+            var spot = lot.ToStreet(lot.House.Van.ToUnity() + Vector3.left * 7);
+            var (along, left) = Road.From(spot.x, spot.z);
+            foreach (var taken in _cars.Where(c => Mathf.Abs(c.car.Along - along) < 6 && c.car.Left * left > 0).ToList())
+            {
+                taken.root.SetActive(false);
+                Destroy(taken.root);
+                _cars.Remove(taken);
+            }
         }
 
         bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _centered || lot.Watched != null;
@@ -670,13 +692,13 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        readonly List<(float along, float left)> _cars = new List<(float, float)>();
+        readonly List<(ParkedCar car, GameObject root)> _cars = new List<(ParkedCar, GameObject)>();
 
         /// <summary>True if one of the parked cars is here.</summary>
         public bool HitsCar(Vector3 p)
         {
             var (along, left) = Road.From(p.x, p.z);
-            return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.along) < 2.3f && Mathf.Abs(left - c.left) < 1);
+            return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.car.Along) < c.car.HalfLong + 0.1f && Mathf.Abs(left - c.car.Left) < c.car.HalfWide + 0.1f);
         }
 
         /// <summary>A patrol car, which can drive into you as well as you into it. (Issue 22)</summary>

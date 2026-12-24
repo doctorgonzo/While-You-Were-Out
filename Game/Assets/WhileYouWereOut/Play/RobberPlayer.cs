@@ -1277,6 +1277,7 @@ namespace WhileYouWereOut.Play
         {
             var street = lawn.GetComponentInParent<Neighborhood>();
             string step = street && street.Meadow && street.CoverAt(street.transform.InverseTransformPoint(at)) >= Cover.Long ? "grass_step_long" : "grass_step_short";
+            if (Winter.IsHere && step == "grass_step_short") return "step_snow";
             return Sounds.IsRecorded(step) ? step : "step_grass";
         }
 

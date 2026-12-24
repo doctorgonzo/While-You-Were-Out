@@ -312,7 +312,8 @@ namespace WhileYouWereOut.Play
             foreach (var (id, count) in purse.Storage.OrderByDescending(s => Shop.WorthOf(s.Key)).Select(s => (s.Key, s.Value)))
             {
                 var kind = Catalog.Find(id);
-                if (kind == null || kind.Flat || kind.OnWindow || !HouseView.Model(kind.Model))
+                if (kind == null || kind.Flat || kind.OnWindow || kind.Box.Y > 2.2f || kind.OnWall && kind.Box.Z > 0.5f || // too tall, or it'd poke somebody's eye out
+                     !HouseView.Model(kind.Model))
                 {
                     pieces += count;
                     continue;

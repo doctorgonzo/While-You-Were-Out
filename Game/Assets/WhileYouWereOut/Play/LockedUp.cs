@@ -11,8 +11,11 @@ namespace WhileYouWereOut.Play
 
         static readonly string[] DeskSays =
         {
+            // In the same order as DeskLines.
             "\"Make yourself comfortable.\"", "\"Mattress is older than you are.\"", "\"Quiet night, until you.\"", "\"You get one phone call. It's broken.\"", "\"Back again?\"",
         };
+
+        static readonly string[] DeskLines = { "desk_comfortable", "desk_mattress", "desk_quiet_night", "desk_phone_call", "desk_back_again" };
 
         /// <summary>What the server says about it, or null if you're free.</summary>
         OnlineHouse.CellText Told => _street.Passersby ? _street.Passersby.Cell : null;
@@ -22,6 +25,7 @@ namespace WhileYouWereOut.Play
         float _picked;
         float _waiting, _rideLeft, _payHeld, _nextRadio;
         Transform _wagon;
+        AudioSource _ride;
         Light _beacon;
 
         /// <summary>In the wagon or in a cell.</summary>
@@ -82,7 +86,7 @@ namespace WhileYouWereOut.Play
             Sounds.Fade(_idle, "van_idle", 0, dt, 0.4f);
             Sounds.Fade(_radio, Stations.Sound(_station), 0, dt, 0.8f);
             Sounds.Fade(_hum, "storage_inside", false, dt);
-            Sounds.Fade(_engine, "van_drive", _rideLeft > 0 ? 0.7f : 0, dt, 0.4f);
+            Sounds.Fade(_engine, "van_drive", 0, dt, 0.4f);
             _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
             if (_rideLeft > 0) RideWagon(input, dt);
@@ -129,6 +133,7 @@ namespace WhileYouWereOut.Play
             Sounds.PlayFlat("van_back_door");
             _wagon = new GameObject("In the wagon").transform;
             _wagon.SetParent(transform, false);
+            _ride = Sounds.FlatLoop("wagon_inside", _wagon);
             var dark = new Color(0.13f, 0.14f, 0.16f);
             var steel = new Color(0.3f, 0.31f, 0.33f);
             void Part(Vector3 at, Vector3 size, Color color) => Play.Look.Box("Wagon", _wagon, at, size, color, collides: false);
@@ -165,6 +170,7 @@ namespace WhileYouWereOut.Play
                 Arrive();
                 return;
             }
+            Sounds.Fade(_ride, "wagon_inside", true, dt);
             float t = 1 - _rideLeft / RideTakes, gone = 1 - (1 - t) * (1 - t * 0.35f); // it slows down at the end
             float along = Mathf.Lerp(PoliceStation.VanAlong + RideFrom, PoliceStation.VanAlong, gone);
             var bump = new Vector3(0, Mathf.PerlinNoise(Time.time * 5, 3) * 0.03f, 0);
@@ -184,8 +190,10 @@ namespace WhileYouWereOut.Play
             if (_wagon) Destroy(_wagon.gameObject);
             (_wagon, _beacon, _rideLeft, _yaw, _pitch) = (null, null, 0, 180, 0);
             Jolt.Flash(Color.black, 0.5f);
-            Sounds.PlayFlat("steel_door_slam");
-            Tell(DeskSays[Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length)]); // the last one's only for regulars
+            Sounds.PlayFlat("cell_gate_close");
+            int line = Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length); // the last one's only for regulars
+            Tell(DeskSays[line]);
+            Sounds.PlayFlat(DeskLines[line], 1.3f); // once the gate's done ringing
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
         }
 
@@ -204,7 +212,11 @@ namespace WhileYouWereOut.Play
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
             if (cell.tries < _tries) Tell(cell.tries > 0 ? $"\"Hands off that.\" The fine's ${cell.fine:n0} now." : $"\"I'm watching you.\" The fine's ${cell.fine:n0} now.");
-            if (cell.tries < _tries) (_picked, _picking) = (0, false);
+            if (cell.tries < _tries)
+            {
+                (_picked, _picking) = (0, false);
+                if (_street.Station) _street.Station.Say(cell.tries > 0 ? "hall_hands_off" : "hall_watching");
+            }
             _tries = cell.tries;
             if (_paying || _paid)
             {
@@ -230,7 +242,7 @@ namespace WhileYouWereOut.Play
         {
             (_lockedUp, _picking, _slipped, _payHeld) = (false, false, true, 0);
             Tell(string.IsNullOrEmpty(by) ? "It's open. Go." : $"{by} got it open. Go.");
-            if (!string.IsNullOrEmpty(by)) Sounds.PlayFlat("alarm_called");
+            if (!string.IsNullOrEmpty(by) && _street.Station) _street.Station.Ring();
         }
 
         async void PayUp()

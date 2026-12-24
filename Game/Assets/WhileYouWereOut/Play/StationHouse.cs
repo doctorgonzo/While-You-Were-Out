@@ -47,7 +47,7 @@ namespace WhileYouWereOut.Play
             int had = was?.gates ?? 0;
             if (_heard)
                 foreach (var gate in _gates)
-                    if ((gate.bit & now.gates) != (gate.bit & had)) Sounds.Play((gate.bit & now.gates) != 0 ? "lock_open" : "steel_door_slam", transform.TransformPoint(gate.shut + Vector3.up * 1.2f), 0.7f);
+                    if ((gate.bit & now.gates) != (gate.bit & had)) Sounds.Play((gate.bit & now.gates) != 0 ? "cell_gate_open" : "cell_gate_close", transform.TransformPoint(gate.shut + Vector3.up * 1.2f));
             _heard = true;
             _pane.gameObject.SetActive(!now.window);
             _broken.gameObject.SetActive(now.window);
@@ -67,10 +67,40 @@ namespace WhileYouWereOut.Play
             var at = transform.TransformPoint(new Vector3(cop.X, 0, cop.Z));
             float moved = Vector3.Distance(at, _copAt);
             _copAt = at;
+            bool wondering = cop.Doing == "radio_talk", asks = wondering && !_wondering && moved <= 1;
+            _wondering = wondering;
+            if (asks) Say("hall_who"); // they've just heard a window break
             if (moved > 1) return;
             if ((_stepped += moved) < 0.75f) return;
             _stepped = 0;
-            Sounds.Play(RobberPlayer.Underfoot(at), at, 1);
+            Sounds.Play("officer_step", at);
+        }
+
+        bool _wondering;
+        AudioSource _room, _bell;
+        float _ringing;
+        bool _within;
+
+        /// <summary>The one in the hall says something, from wherever they are. She's the second of the two voices.</summary>
+        public void Say(string line) => Sounds.Play(line + "_b", _copAt + Vector3.up * 1.6f);
+
+        /// <summary>Somebody's just opened a cell.</summary>
+        public void Ring() => _ringing = 12;
+
+        void RunSounds(float dt)
+        {
+            if (!_room)
+            {
+                _room = Sounds.FlatLoop("station_inside", _inside);
+                _bell = Sounds.Loop("station_bell", _inside, new Vector3(PoliceStation.Middle, 2.5f, PoliceStation.SideDoorZ));
+                (_bell.minDistance, _bell.maxDistance) = (6, 60);
+            }
+            if (!_room.isPlaying) _room.Play(); // it stops whenever the inside's put away
+            Sounds.Fade(_room, "station_inside", _within, dt);
+            bool rings = (_ringing -= dt) > 0;
+            if (rings == _bell.isPlaying) return;
+            if (rings) _bell.Play();
+            else _bell.Stop();
         }
 
         /// <summary>You've just let everybody of yours out of that one.</summary>
@@ -78,7 +108,7 @@ namespace WhileYouWereOut.Play
         {
             if (Now == null) return;
             Hear(new OnlineHouse.StationText { on = true, door = Now.door, window = Now.window, box = Now.box, noise = Now.noise, from = Now.from, hours = Now.hours, mates = Now.mates & ~(1 << cell), gates = Now.gates | 1 << cell });
-            Sounds.Play("alarm_called", transform.TransformPoint(new Vector3(PoliceStation.Middle, 2.5f, PoliceStation.SideDoorZ)));
+            Ring();
         }
 
         public void Emptied()
@@ -341,6 +371,7 @@ namespace WhileYouWereOut.Play
         public void Mind(Vector3 here, bool dark)
         {
             float away = Vector2.Distance(new Vector2(here.x, here.z), new Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2));
+            _within = PoliceStation.IsInside(here.x, here.z);
             foreach (var lamp in _outside) lamp.enabled = dark && away < SeeLamps;
             bool near = away < SeeInside;
             if (_inside.gameObject.activeSelf != near) _inside.gameObject.SetActive(near);
@@ -350,6 +381,7 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             if (!_inside || !_inside.gameObject.activeSelf) return;
+            RunSounds(Time.deltaTime);
             float turn = transform.eulerAngles.y;
             bool open = Now is { door: true };
             if (_sideDoorSolid.enabled == open) _sideDoorSolid.enabled = !open; // nobody's shoved by it

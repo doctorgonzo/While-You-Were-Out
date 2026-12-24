@@ -264,7 +264,9 @@ namespace WhileYouWereOut.Rules
             float bend = Math.Abs(Apart(car.Yaw, Road.Turned(then, thenWay > 0 ? 90 : 270)));
             // Round the end of their own roadblock, the same as everybody else.
             bool squeeze = _cars.Any(c => c != car && Vector2.Distance(c.At, car.At) < 24 && (c.Blocks || c.Speed < 1) && Vector2.Dot(c.At - car.At, Ahead(car.Yaw)) > 0);
-            Steer(car, Road.At(next, -way * (squeeze ? 3.5f : Lane)), bend > 25 ? Corner : squeeze ? 8 : Top, dt, them.Van, them.VanYaw);
+            // On the other side, if there's somebody's car parked on this one.
+            int by = squeeze && ParkedCars.Near(next).Any(c => Math.Sign(c.Left) == -way && Math.Abs(c.Along - next) < 9) ? way : -way;
+            Steer(car, Road.At(next, by * (squeeze ? 3.5f : Lane)), bend > 25 ? Corner : squeeze ? 8 : Top, dt, them.Van, them.VanYaw);
         }
 
         /// <summary>One that's got ahead of the van stops across the road, with just about room to squeeze by at either end.</summary>

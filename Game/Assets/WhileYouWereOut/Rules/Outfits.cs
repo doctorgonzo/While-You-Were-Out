@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Rules
         public static readonly string[] Vans =
         {
             "van_skin_dave_and_son", "van_skin_kettel", "van_skin_bug_b_gone", "van_skin_mr_fix_it", "van_skin_golden_fleece",
-            "van_skin_lanturn", "van_skin_midnight_rider", "van_skin_party_lion", "van_skin_statik", "van_skin_undertone",
+            "van_skin_lanturn", "van_skin_midnight_rider", "van_skin_party_lion", "van_skin_statik", "van_skin_undertone", "van_skin_snek_nation",
         };
 
         public static bool CanDrive(string? van) => Array.IndexOf(Vans, van) >= 0;
@@ -109,6 +109,15 @@ namespace WhileYouWereOut.Rules
             string? plain = bare ? picked![..^Bare.Length] : picked;
             return (Has(Job, plain) || IsUniform(plain) ? plain! : Job[0]) + (bare ? Bare : "");
         }
+
+        /// <summary>A mall Santa gone wrong. One of our own burglars, and nobody can pick it. (docs/plan-santa.md)</summary>
+        public const string BadSanta = "male_bad_santa";
+
+        /// <summary>Not somebody in a costume. He has a body, a skeleton, and moves of his own. (docs/plan-santa.md)</summary>
+        public const string Krampus = "krampus";
+
+        /// <summary>What whoever's on a tape was wearing, which can be something only one of ours has.</summary>
+        public static string OnTape(string? outfit) => outfit == BadSanta || outfit == Krampus ? outfit! : OnJob(outfit);
 
         /// <summary>The burglar outfit with the face showing, for anybody with no ski mask on their belt. (0.8)</summary>
         public const string Bare = "+bare";

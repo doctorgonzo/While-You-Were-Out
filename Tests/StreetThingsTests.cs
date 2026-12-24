@@ -44,6 +44,17 @@ public sealed class StreetThingsTests
         Assert.That(cone.At.Y, Is.InRange(0.1f, 1));
     }
 
+    [Test]
+    public void EveryCompanyHasSomewhereToWork()
+    {
+        const int gaps = 16; // along one square
+        var boxes = Enumerable.Range(0, gaps * 2).Select(Crews.BoxAt).ToList();
+        foreach (string company in new[] { Crews.Electric, Crews.Telephone, Crews.Gas, Crews.Water, Crews.Cable, Crews.Oil })
+            Assert.That(boxes.Count(b => b == company), Is.GreaterThanOrEqualTo(3), company);
+        Assert.That(boxes[1], Is.Null, "by the phone booth");
+        Assert.That(boxes.Count(b => b == null), Is.GreaterThanOrEqualTo(6), "not on every corner");
+    }
+
     const float Size = 0.24f;
     readonly record struct Box(Vector3 Min, Vector3 Max)
     {

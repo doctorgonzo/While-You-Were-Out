@@ -50,6 +50,8 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
+| No brief | 2026-12-23 | Finished | Krampus and utility crews, KDTH remade with singing, and a power ballad station |
+| [Sound 24](briefs/sound-24-2026-12-23.md) | 2026-12-23 | Finished | The police station, and ten phone lines repaired |
 | [Sound 23](briefs/sound-23-2026-12-22.md) | 2026-12-22 | **Open** | Phone calls: bells, and every line that's said on one |
 | [Sound 22](briefs/sound-22-2026-12-22.md) | 2026-12-22 | Finished | Four voices, one person each, a snakebite, and clearer parrots |
 | No brief | 2026-12-22 | Finished | Spray cans: shaking, spraying, running dry, and a neighbor shouting |

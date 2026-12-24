@@ -267,6 +267,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     break;
                 case "sell":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You sell things by phone: the one in your storage unit, or one on your own wall.");
+                    if (given.Id != null && Catalog.IsTrophyId(given.Id)) return Results.BadRequest("He won't touch that. Nobody will.");
                     if (given.Id is not { } id || !Shop.Sells(id) || given.Amount > purse.Stored(id)) return Results.BadRequest("You don't have that many in storage.");
                     // Burglars walk around the last house that was proved. Nobody sells the TV they're about to steal.
                     if (given.Amount > purse.Stored(id) - StillInLiveHouse(who.Id, id)) return Results.BadRequest("That's still in the house burglars see. Prove the new one first.");
@@ -280,7 +281,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     foreach (var (each, stored) in purse.Storage.ToList())
                     {
                         int spare = Math.Min(stored, stored - StillInLiveHouse(who.Id, each)); // what's in the house burglars see stays, as above
-                        if (spare <= 0 || !Shop.Sells(each)) continue;
+                        if (spare <= 0 || !Shop.Sells(each) || Catalog.IsTrophyId(each)) continue;
                         purse.Store(each, -spare);
                         cards.Gone(each, who.Id, spare);
                         purse.Earn(Shop.WorthOf(each) * spare);
@@ -896,6 +897,22 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             Terminal.Say("CASH", $"paid ${paid} of a ${fine} fine for calling 911 for nothing. {Sum(w)}");
         }
     }
+
+    /// <summary>Something nobody can buy, straight into storage, and the news of it.</summary>
+    public void Win(long who, string trophy, string news)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            w.Purse.Store(trophy, 1);
+            w.Tell(news);
+            Save(who, w);
+        }
+    }
+
+    /// <summary>How many different places they've robbed since then, whoever's they were.</summary>
+    public int RobbedSince(long who, DateTime utc) => database.Run("SELECT COUNT(*) FROM cleaned_out WHERE account = $account AND at >= $since",
+        c => Convert.ToInt32(c.ExecuteScalar()), ("$account", who), ("$since", new DateTimeOffset(utc).ToUnixTimeSeconds()));
 
     public void Tell(long who, string news)
     {

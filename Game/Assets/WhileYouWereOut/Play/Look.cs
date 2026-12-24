@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Play
         public static Material Material(Color color, string kind = "Solid")
         {
             if (Materials.TryGetValue((color, kind), out var found) && found) return found;
-            var material = new Material(Resources.Load<Material>("Prototype/" + kind)) { color = color };
+            var material = new Material(Resources.Load<Material>("Prototype/" + kind)) { color = kind == "Solid" ? Winter.Ground(color) : color };
             if (kind == "Glow") material.SetColor("_EmissionColor", color * 2.5f);
             return Materials[(color, kind)] = material;
         }

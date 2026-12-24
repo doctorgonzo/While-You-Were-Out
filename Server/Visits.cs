@@ -83,10 +83,8 @@ public sealed partial class Robberies
 
     void Visit(long owner, int lot)
     {
-        // The first tape anybody gets has to have something on it, so it isn't whoever cuts the power or walks off with the TV.
         bool isFirst = _database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner", c => (long)c.ExecuteScalar()!, ("$owner", owner)) == 0;
-        var could = Crook.All.Where(c => _town.TestBurglar == 0 ? !isFirst || !c.IsCareful && c.Wants != Wants.TheTv : c.Id == _town.TestBurglar).ToList();
-        var who = could[Random.Shared.Next(could.Count)];
+        var who = Crook.All.FirstOrDefault(c => c.Id == _town.TestBurglar) ?? (!isFirst && KrampusComes(owner) ? Crook.Krampus : Crook.Next(DateTime.UtcNow, isFirst, Random.Shared));
         Job job;
         lock (_starting)
         {
@@ -119,8 +117,9 @@ public sealed partial class Robberies
                 End(job);
                 foreach (var tile in burglar.Learned)
                     _database.Run("INSERT OR IGNORE INTO lessons (account, crook, x, z, y) VALUES ($account, $crook, $x, $z, $y)", c => c.ExecuteNonQuery(), ("$account", owner), ("$crook", who.Id), ("$x", tile.X), ("$z", tile.Z), ("$y", tile.Y));
+                if (who.IsMonster) AfterKrampus(owner, lot, job);
                 // If the police got him, they put it all back.
-                if (who.MessesAbout && job.Referee.Job.Outcome != Outcome.Busted && _houses.LeaveMess(owner, lot, job.Referee.Job)) Terminal.Say("HEIST", $"lot {lot}  {job.RobberName}, left a mess");
+                if ((who.MessesAbout || who.Lingers) && job.Referee.Job.Outcome != Outcome.Busted && _houses.LeaveMess(owner, lot, job.Referee.Job)) Terminal.Say("HEIST", $"lot {lot}  {job.RobberName}, left a mess");
             }
             finally
             {
@@ -128,6 +127,28 @@ public sealed partial class Robberies
                 job.Ended = true; // whatever happens, nobody's locked out of their own house
             }
         }
+    }
+
+    long VisitsFrom(Crook who, long owner, DateTime since) => _database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner AND robber = $robber AND at >= $since",
+        c => (long)c.ExecuteScalar()!, ("$owner", owner), ("$robber", IdOf(who)), ("$since", new DateTimeOffset(since).ToUnixTimeSeconds()));
+
+    /// <summary>Once each December, after dark, and only for somebody who's been robbing.</summary>
+    bool KrampusComes(long owner)
+    {
+        var (now, who) = (DateTime.UtcNow, Crook.Krampus);
+        return who.IsAround(now) && Patrols.IsDark(Town.Hour) && Random.Shared.NextDouble() < Crook.KrampusShare(_money.RobbedSince(owner, Season.Began(now))) && VisitsFrom(who, owner, Season.Began(now)) == 0;
+    }
+
+    /// <summary>Coal and a card if he got away with something, and his basket if he didn't get away at all.</summary>
+    void AfterKrampus(long owner, int lot, Job job)
+    {
+        var done = job.Referee.Job;
+        if (done.Outcome == Outcome.Escaped && _houses.LeaveCoal(owner, lot, [.. done.Stolen])) Terminal.Say("HEIST", $"lot {lot}  {job.RobberName}, left coal");
+        if (done.Outcome != Outcome.Died) return;
+        // One to a customer, however many Decembers they get him.
+        if (_database.Run("SELECT COUNT(*) FROM robberies WHERE owner = $owner AND robber = $robber AND outcome = 'Died'", c => (long)c.ExecuteScalar()!, ("$owner", owner), ("$robber", job.Robber)) != 1) return;
+        _money.Win(owner, Catalog.KrampusBasket, "Your house got Krampus. His basket's in storage, and it's yours.");
+        Terminal.Say("HEIST", $"lot {lot}  {job.OwnerName} got Krampus, and has his basket", Shade.Loud);
     }
 
     /// <summary>The traps that have already got him in this house.</summary>

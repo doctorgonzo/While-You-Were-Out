@@ -204,15 +204,21 @@ public sealed class HouseTests
             string said = $"{who.Name} in {name}: {job.Outcome} {job.CauseOfDeath} after {job.Time:0}s";
             if (!job.Over || job.CauseOfDeath == "Gave up") wrong.Add(said + ", and got stuck");
             if (referee.Refusals > 0) wrong.Add(said + ", and did something he couldn't have");
-            if (job.Stolen.Count() > 2 || job.Stolen.Any(l => l.InVault || l.IsSafe)) wrong.Add($"{said}, and took {string.Join(", ", job.Stolen.Select(l => l.Name))}");
+            if (job.Stolen.Count() > who.Takes || job.Stolen.Any(l => l.InVault || l.IsSafe)) wrong.Add($"{said}, and took {string.Join(", ", job.Stolen.Select(l => l.Name))}");
             if (who.Wants == Wants.TheTv && job.Stolen.Any(l => Appliance.Of(l.Id)?.IsTv != true)) wrong.Add(said + ", and took something that isn't a TV");
-            if (who.MessesAbout && Burglar.LeaveMess(text, job) is { } mess)
+            if ((who.MessesAbout || who.Lingers) && Burglar.LeaveMess(text, job) is { } mess)
             {
                 messes.Add(name);
                 var after = HouseFile.Read(mess);
                 if (HouseRules.Refusal(HouseFile.Read(text)) == null && HouseRules.Refusal(after) is { } refusal) wrong.Add($"{said}, and left it so that {refusal}");
                 if (after.Loot.Count != HouseFile.Read(text).Loot.Count) wrong.Add(said + ", and things went missing from the mess");
                 if (after.Proved != HouseFile.Read(text).Proved) wrong.Add(said + ", and the owner would have to prove it again");
+            }
+            if (who.IsMonster && Burglar.LeaveCoal(text, job.Stolen) is { } left)
+            {
+                var (was, after) = (HouseFile.Read(text), HouseFile.Read(left));
+                if (HouseFile.WithoutLook(left) != HouseFile.WithoutLook(text) || after.Proved != was.Proved) wrong.Add(said + ", and the coal changed the house");
+                if (after.Coal.Count != Math.Min(job.Stolen.Count(), HouseLayout.MostCoal) || after.Card == null) wrong.Add($"{said}, and left {after.Coal.Count} coal for {job.Stolen.Count()} things, {(after.Card == null ? "without" : "with")} a card");
             }
             if (job.Stolen.Any()) haul.AddOrUpdate(who.Name, 1, (_, n) => n + 1);
             // The reports are the recording, so they have to come out the same.

@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The same ones, for somebody two thirds the size.</summary>
         public List<AnimationClip> KidClips = new List<AnimationClip>();
 
+        /// <summary>Krampus has his own, and they don't fit anybody else.</summary>
+        public List<AnimationClip> KrampusClips = new List<AnimationClip>();
+
         /// <summary>For every breed. The name of each one starts with whose it is.</summary>
         public List<AnimationClip> DogClips = new List<AnimationClip>();
 

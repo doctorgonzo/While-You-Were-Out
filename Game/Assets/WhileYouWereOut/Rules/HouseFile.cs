@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru", WatchedAlarm = "alarmwatched", AlarmBox = "alarmbox";
+        const string Coal = "coal", Card = "card", RoofLights = "lights", Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru", WatchedAlarm = "alarmwatched", AlarmBox = "alarmbox";
 
         public static string Write(HouseLayout house)
         {
@@ -51,7 +51,8 @@ namespace WhileYouWereOut.Rules
             if (house.HasAlarmPanel) Line("panel", house.AlarmPanel, house.AlarmPanelYaw);
             if (house.IsMonitored) Line(WatchedAlarm);
             if (house.AlarmBoxSeen) Line(AlarmBox);
-            if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
+            if (house.RoofLights) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched", RoofLights);
+            else if (house.Walls != default || house.FlatRoof) Line(Look, house.Walls.ToString(), house.FlatRoof ? "flat" : "pitched");
             if (house.Paint.Any(p => p >= 0)) Line(PaintLine, house.Paint.Cast<object>().ToArray());
             foreach (var (paper, room) in house.Papers) Line(PaperLine, paper, room);
             foreach (var (floor, room) in house.Floorings) Line(FlooringLine, floor, room);
@@ -65,13 +66,15 @@ namespace WhileYouWereOut.Rules
             }
             if (house.DoorsSeenOpen) text.Append(OpenDoors).Append('\n');
             foreach (var d in house.DriveThrus) Line(DriveThru, new Tile(d.x, d.z, d.y), d.alongX ? "x" : "z");
+            foreach (var c in house.Coal) Line(Coal, c);
+            if (house.Card is { } card) Line(Card, card.at, card.yaw);
             if (house.FrontOpen) text.Append(Ajar).Append('\n');
             if (house.Proved) Line("proved");
             return text.ToString();
         }
 
         /// <summary>The same text without what's only for looks or left on, so repainting doesn't mean proving the house again.</summary>
-        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Look + " ") && !l.StartsWith(PaintLine + " ") && !l.StartsWith(PaperLine + " ") && !l.StartsWith(FlooringLine + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Coal + " ") && !l.StartsWith(Card + " ") && !l.StartsWith(Look + " ") && !l.StartsWith(PaintLine + " ") && !l.StartsWith(PaperLine + " ") && !l.StartsWith(FlooringLine + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
 
         static string Show(object value) => value switch
         {
@@ -202,9 +205,15 @@ namespace WhileYouWereOut.Rules
                         if (looks.Count >= HouseLayout.MostPapers) throw new FormatException("Too many rooms: " + line);
                         looks.Add((look, Spot()));
                         break;
+                    case Coal:
+                        if (house.Coal.Count >= HouseLayout.MostCoal) throw new FormatException("Too much coal: " + line);
+                        house.Coal.Add(Point());
+                        break;
+                    case Card: house.Card = (Point(), Number()); break;
                     case Look:
                         if (!Named(Word(), out house.Walls)) throw new FormatException("Unknown walls: " + line);
                         house.FlatRoof = Word() == "flat";
+                        house.RoofLights = at < words.Length && Word() == RoofLights;
                         break;
                     case Shop: house.Business = Business.Find(Word(), at < words.Length && words[at] == Own) ?? throw new FormatException("Unknown business: " + line); break;
                     case "proved": house.Proved = true; break;

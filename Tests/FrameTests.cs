@@ -70,4 +70,20 @@ public sealed class FrameTests
         Assert.That(owner.AskBytes("GET", "/frame/" + photos[^1]).status, Is.EqualTo(200));
         Assert.That(photos.Count(p => owner.AskBytes("GET", "/frame/" + p).status == 200), Is.EqualTo(PhotoFrame.KeptEach));
     }
+
+    [Test]
+    public void FlagsAndPostersCanBeBoughtHungAndSaved()
+    {
+        var all = Catalog.All.Where(c => c.Group is Catalog.Flags or Catalog.Posters).ToList();
+        Assert.That(all, Has.Count.EqualTo(9 * 3 + 13));
+        Assert.That(all.All(c => Shop.PriceOf(c.Id) > 0 && !c.IsLoot), Is.True);
+        Assert.That(all.Where(c => c.Id.StartsWith("flag_yard")).All(c => c.Outdoors && !c.OnWall), Is.True);
+        var house = DemoHouse.Create();
+        int before = house.Furniture.Count;
+        foreach (var item in all) item.Place(house, new Vector3(4, item.OnWall ? item.HangsAt : -0.03f, 3.1f), 0);
+        string text = HouseFile.Write(house);
+        var back = HouseFile.Read(text);
+        Assert.That(back.Furniture, Has.Count.EqualTo(before + all.Count));
+        Assert.That(HouseFile.Write(back), Is.EqualTo(text));
+    }
 }

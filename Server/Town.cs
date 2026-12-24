@@ -81,7 +81,7 @@ public sealed class Town
         MostPlayers = Whole("mostPlayers", UsualMostPlayers, 1, 10_000);
         BurglarHours = Whole("rules:burglarHours", 24, 0, 24 * 30);
         BurglarsHurry = settings["testBurglars"] == "true";
-        TestBurglar = Whole("testBurglar", 0, 0, 5);
+        TestBurglar = Whole("testBurglar", 0, 0, Crook.All.Length);
         TestHour = float.TryParse(settings["testHour"], NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : null;
         if (TestHour != null && settings["testCop"]?.Split(',') is { Length: 3 } cop)
         {

@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Play
 
         public static bool IsKid(string skin) => skin.StartsWith("kid_");
 
-        public static GameObject Body(string skin) => IsKid(skin) ? ModelSet.Current.Find(skin.StartsWith("kid_girl") ? "kid_girl" : "kid_boy") :
+        public static GameObject Body(string skin) => skin == Outfits.Krampus ? ModelSet.Current.Find(skin) : IsKid(skin) ? ModelSet.Current.Find(skin.StartsWith("kid_girl") ? "kid_girl" : "kid_boy") :
             skin.StartsWith("female_") && ModelSet.Current.Find("character_female") is GameObject female && female ? female : ModelSet.Current.Find("burglar");
 
         /// <summary>Puts a skin on a body, or a pair of hands.</summary>

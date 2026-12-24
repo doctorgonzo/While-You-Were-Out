@@ -41,6 +41,40 @@ public sealed class ParkingTests
     public void NobodyMovesIfTheSpotsFree() => Assert.That(Parking.Near(30, 3, 91, [On(60, 3, 90)]), Is.EqualTo((30f, 3f, 91f)));
 
     [Test]
+    public void ParkedCarsAreOutOfEverybodysWay()
+    {
+        var cars = ParkedCars.On(32).ToList();
+        Assert.That(cars, Has.Count.GreaterThan(9));
+        Assert.That(cars.Take(6).Select(c => c.Model).Distinct().Count(), Is.EqualTo(6));
+        foreach (int spot in Enumerable.Range(0, 64).Where(ParkedCars.IsAt)) Assert.That(Crews.BoxAt(spot), Is.Null, $"the box at gap {spot}");
+        foreach (var car in cars)
+        {
+            var (at, yaw) = (Road.At(car.Along, car.Left), Road.Turned(car.Along, car.Yaw));
+            bool IsIn(Vector2 other, float turned, float gap = 0) => ParkedCars.IsInTheWay(other, turned, gap);
+            Assert.That(IsIn(at, yaw), $"{car.Model} is where it is");
+            foreach (int end in new[] { -1, 1 }) Assert.That(Road.YawAt(car.Along + end * car.HalfLong), Is.EqualTo(Road.YawAt(car.Along)).Within(0.01f), $"{car.Model} at {car.Along}: not on a bend");
+            // A patrol car going by, on its own side and down the other one.
+            for (float by = -8; by < 8; by += 0.5f)
+                Assert.That(IsIn(Road.At(car.Along + by, Math.Sign(car.Left)), yaw), Is.False, $"{car.Model}: a car going by");
+            for (int lot = 0; lot < 64; lot++)
+            {
+                var (van, vanYaw) = Parking.Outside(lot);
+                Assert.That(IsIn(van, vanYaw, 0.5f), Is.False, $"{car.Model} and the van outside {lot}");
+                var police = Suspicion.Across(lot); // which is where a car that's been sent stops, too
+                foreach (float end in new[] { -0.4f, 0.4f })
+                {
+                    float turn = police.Heading * MathF.PI / 180;
+                    Assert.That(IsIn(new Vector2(police.X, police.Z) + end * new Vector2(MathF.Sin(turn), MathF.Cos(turn)), police.Heading), Is.False, $"{car.Model} and the police across from {lot}");
+                }
+            }
+            // Somebody who left their van there before there was a car.
+            var moved = Parking.Near(car.Along, car.Left, yaw, []);
+            Assert.That(IsIn(Road.At(moved.along, moved.left), moved.yaw), Is.False);
+            Assert.That(Math.Abs(moved.along - car.Along), Is.LessThan(20));
+        }
+    }
+
+    [Test]
     public void AWholeStreetCanWantTheSameSpotOutsideAnyHouse([Values(0, 1, 7, 12, 23, 40)] int lot)
     {
         var (at, yaw) = Parking.Outside(lot);

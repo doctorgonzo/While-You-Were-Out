@@ -15,8 +15,14 @@ namespace WhileYouWereOut.Rules
         /// <summary>How much of what there is to hear rain covers, at its hardest: out in it, and under a roof.</summary>
         public const float CoverOutside = 0.7f, CoverInside = 0.45f;
 
-        /// <summary>From 0 when it's dry to 1 when it's pouring.</summary>
-        public static float RainAt(DateTime utc)
+        /// <summary>From 0 when it's dry to 1 when it's pouring. In winter it never is, because it's snow instead, and nobody hears snow.</summary>
+        public static float RainAt(DateTime utc) => Season.IsSnowy(utc) ? 0 : FallAt(utc);
+
+        /// <summary>From 0 to 1 the same way. It's whatever would have been rain.</summary>
+        public static float SnowAt(DateTime utc) => Season.IsSnowy(utc) ? FallAt(utc) : 0;
+
+        /// <summary>How hard it's coming down, whichever it is.</summary>
+        public static float FallAt(DateTime utc)
         {
             double at = utc.Ticks / (double)TimeSpan.TicksPerSecond - Dawn;
             long half = (long)Math.Floor(at / Half);

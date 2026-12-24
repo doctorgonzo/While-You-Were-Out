@@ -66,6 +66,15 @@ namespace WhileYouWereOut.Rules
             ["counter_with_stools"] = 350, ["jukebox"] = 400, ["pie_case"] = 150, ["flower_buckets"] = 80, ["flower_cooler"] = 400, ["laundry_washer"] = 200, ["laundry_dryer_stack"] = 300,
             ["laundry_fold_table"] = 60, ["change_machine"] = 250, ["laundry_cart"] = 30, ["barber_chair"] = 250, ["barber_station"] = 150, ["bulk_nail_bins"] = 100, ["paint_mixer"] = 200,
             ["lumber_rack"] = 100, ["key_cutting_machine"] = 200,
+            ["flag_yard_snek"] = 60, ["flag_yard_snek_drawing"] = 60, ["flag_yard_usa"] = 60, ["flag_yard_pirate"] = 60, ["flag_yard_checkered"] = 60, ["flag_yard_peace"] = 60, ["flag_yard_flamingo"] = 60, ["flag_yard_pumpkin"] = 60, ["flag_yard_christmas"] = 60,
+            ["flag_wall_snek"] = 25, ["flag_wall_snek_drawing"] = 25, ["flag_wall_usa"] = 25, ["flag_wall_pirate"] = 25, ["flag_wall_checkered"] = 25, ["flag_wall_peace"] = 25, ["flag_wall_flamingo"] = 25, ["flag_wall_pumpkin"] = 25, ["flag_wall_christmas"] = 25,
+            ["flag_flat_snek"] = 20, ["flag_flat_snek_drawing"] = 20, ["flag_flat_usa"] = 20, ["flag_flat_pirate"] = 20, ["flag_flat_checkered"] = 20, ["flag_flat_peace"] = 20, ["flag_flat_flamingo"] = 20, ["flag_flat_pumpkin"] = 20, ["flag_flat_christmas"] = 20,
+            ["poster_almost_friday"] = 10, ["poster_anywhere_but_here"] = 10, ["poster_tripwires"] = 10, ["poster_trust"] = 10, ["poster_breakfast_from_beyond"] = 10, ["poster_mellow_out"] = 10,
+            ["poster_he_owes_me"] = 10, ["poster_karate_and_tax_prep"] = 10, ["poster_wedge"] = 10, ["poster_my_room"] = 10, ["poster_my_stuff"] = 10, ["poster_sweat_it_out"] = 10,
+            ["tree_christmas"] = 80, ["tree_aluminum"] = 60, ["stocking_red"] = 10, ["stocking_green"] = 10, ["stocking_coal"] = 10, ["wreath"] = 20, ["candy_cane"] = 5, ["sleigh"] = 200,
+            ["lawn_nativity"] = 150, ["lawn_santa_light_up"] = 60, ["lawn_deer_light_up"] = 70, ["lawn_sign_peace"] = 25, ["lawn_santa_passed_out"] = 75, ["lawn_snowman_mooning"] = 45, ["lawn_gingerbread_crime"] = 40,
+            ["lawn_sign_naughty"] = 25, ["lawn_sign_santa_owes"] = 25, ["coal_pile"] = 5,
+            [Catalog.KrampusBasket] = 0, // nobody sells it
             ["couch"] = 120, ["armchair"] = 70, ["coffee_table"] = 40, ["tv_stand"] = 40, ["dining_table"] = 80, ["dining_chair"] = 20, ["bed"] = 150,
             ["dresser"] = 80, ["bookshelf"] = 60, ["floor_lamp"] = 25, ["nightstand"] = 30, ["desk"] = 70,
             ["fridge"] = 200, ["stove"] = 150, ["counter"] = 50, ["counter_sink"] = 70, ["washing_machine"] = 150, ["toilet"] = 60, ["bathtub"] = 100, ["bathroom_sink"] = 50,
@@ -268,9 +277,10 @@ namespace WhileYouWereOut.Rules
                 before.TryGetValue(id, out int had);
                 after.TryGetValue(id, out int wants);
                 if (had == wants) continue;
-                int bought = !_knowsBought || !Shop.IsLoot(id) ? had : _bought.TryGetValue(id, out int paidFor) ? Math.Min(paidFor, had) : 0;
+                int bought = Catalog.IsTrophyId(id) ? 0 : !_knowsBought || !Shop.IsLoot(id) ? had : _bought.TryGetValue(id, out int paidFor) ? Math.Min(paidFor, had) : 0;
                 int fromStorage = Math.Min(Math.Max(wants - had, 0), Stored(id)), buys = Math.Max(wants - had, 0) - fromStorage;
                 int refunds = Math.Min(Math.Max(had - wants, 0), bought), toStorage = Math.Max(had - wants, 0) - refunds;
+                if (buys > 0 && Catalog.IsTrophyId(id)) return false; // there's only one way to get those
                 bill += (buys - refunds) * Shop.PriceOf(id);
                 changes.Add((id, toStorage - fromStorage, bought + buys - refunds));
             }

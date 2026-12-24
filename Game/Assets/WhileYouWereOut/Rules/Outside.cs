@@ -120,6 +120,7 @@ namespace WhileYouWereOut.Rules
             shown.Fences.AddRange(house.Fences);
             shown.Walls = house.Walls;
             shown.FlatRoof = house.FlatRoof;
+            shown.RoofLights = house.RoofLights;
             shown.Business = house.Business;
             shown.FrontOpen = house.FrontOpen;
             house.Paint.CopyTo(shown.Paint, 0); // the paint job shows from the street

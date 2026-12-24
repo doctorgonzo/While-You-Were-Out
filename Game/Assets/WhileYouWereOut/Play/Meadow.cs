@@ -172,13 +172,16 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>The longest that doesn't show. Under snow, that's everything but what's up to your knees.</summary>
+        static Cover Buried => Winter.IsHere ? Cover.Rough : Cover.Paved;
+
         static Patch Grow(Vector3 at, Cover cover)
         {
             int x = Mathf.FloorToInt(at.x * 2), z = Mathf.FloorToInt(at.z * 2);
             return new Patch
             {
                 At = new Vector3(at.x, Ground, at.z), Cover = cover, Yaw = Mathf.Floor(Any(x, z, 1) * 4) * 90, Size = 1, Second = Any(x, z, 2) > 0.5f,
-                Dry = Mathf.PerlinNoise(at.x * 0.045f + 11, at.z * 0.045f + 83) + (Any(x, z, 3) - 0.5f) * 0.16f > (cover == Cover.Lawn ? 0.74f : 0.6f),
+                Dry = Winter.IsHere || Mathf.PerlinNoise(at.x * 0.045f + 11, at.z * 0.045f + 83) + (Any(x, z, 3) - 0.5f) * 0.16f > (cover == Cover.Lawn ? 0.74f : 0.6f),
             };
         }
 
@@ -194,7 +197,7 @@ namespace WhileYouWereOut.Play
                 {
                     var on = new Vector3(x + 0.5f, 0, z + 0.5f);
                     var cover = _street.CoverOn(lot, on);
-                    if (cover > Cover.Paved) piece.Patches.Add(Grow(lot.ToStreet(on), cover));
+                    if (cover > Buried) piece.Patches.Add(Grow(lot.ToStreet(on), cover));
                 }
             Vector3 a = lot.ToStreet(new Vector3(x0, 0, z0)), b = lot.ToStreet(new Vector3(x0 + half, 0, z0 + half));
             piece.Around.SetMinMax(Vector3.Min(a, b), Vector3.Max(a, b));
@@ -211,7 +214,7 @@ namespace WhileYouWereOut.Play
                     if (IsYard(at)) continue;
                     var cover = _street.CoverAt(at);
                     // A patch is a meter across, so its corners have to be on grass as well.
-                    if (cover > Cover.Paved && Corners.All(c => _street.CoverAt(at + c) > Cover.Paved)) piece.Patches.Add(Grow(at, cover));
+                    if (cover > Buried && Corners.All(c => _street.CoverAt(at + c) > Cover.Paved)) piece.Patches.Add(Grow(at, cover));
                 }
             piece.Around.SetMinMax(new Vector3(px * Side, 0, pz * Side), new Vector3((px + 1) * Side, 0, (pz + 1) * Side));
             return piece;

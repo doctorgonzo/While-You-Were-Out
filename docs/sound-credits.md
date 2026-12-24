@@ -233,7 +233,7 @@ and can go anywhere.
 | `music_radio` | **scratch**: composed and synthesized from scratch for this game |
 | `cash_register_open` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
 | `cash_register_shut` | **Sonniss**: Epic Stock Media - HD Lock And Mechanism Sound Design Kit: `MECHLtch_Click Deep Mechanism Latch Button Nearfield Thunk 02_ESM_HDLM.wav`<br>synth |
-| `radio_metal` (KDTH 66.6, The Pit) | composed for While You Were Out; instruments from GeneralUser GS by S. Christian Collins |
+| `radio_metal`, as it was up to 0.8.22, which is on `radio_retro` now | composed for While You Were Out; instruments from GeneralUser GS by S. Christian Collins |
 
 # Sound credits — sound briefs 20 and 21
 
@@ -300,3 +300,14 @@ None of these use the Sonniss bundle.
 | `chat_*` and `cheer_*`, voices `a` to `d` (they replace every one before) | Voices: Flite speech synthesizer, Carnegie Mellon University. Band-limited, crunched, and part whispered |
 | `parrot_talk_*` (redone) | Voices: Flite speech synthesizer, Carnegie Mellon University, filtered into a bird's voice |
 | `snake_bitten` | Voice: Flite speech synthesizer, Carnegie Mellon University, pitched up and cut short |
+
+# Sound credits — Krampus, crews, the police station, and the radio, added after 0.8.22
+
+None of these use the Sonniss bundle.
+
+| Sound | Made from |
+| --- | --- |
+| `krampus_*`, `hoof_*`, `basket_stuff_*`, `coal_drop_*`, and everything the crews do | Stable Audio Open, rendered locally |
+| `cell_gate_*`, `station_bell`, `station_inside`, `wagon_inside`, `officer_step_*` | Stable Audio Open, rendered locally |
+| `radio_metal` (KDTH 66.6, The Pit) and `radio_ballad` (WHRT 96.9, The Heart) | Original songs for While You Were Out, made with ACE-Step 1.5 (MIT license), rendered locally |
+| `radio_retro` (Retro 88.1) | Every song and jingle from the first five stations, and `music_radio`, credited above |

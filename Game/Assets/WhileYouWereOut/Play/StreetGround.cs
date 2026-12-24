@@ -298,7 +298,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Woods all the way around and in the corners, the same ones every time.</summary>
         void PlantTrees()
         {
-            var trees = new[] { "tree", "tree_02", "tree_03" }.Select(HouseView.Model).Where(t => t).ToList();
+            var trees = (Winter.IsHere ? new[] { "tree", "tree_02", "tree_03", "pine_snow", "pine_snow" } : new[] { "tree", "tree_02", "tree_03" }).Select(HouseView.Model).Where(t => t).ToList();
             if (trees.Count == 0) return;
             var random = new System.Random(1992);
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
@@ -532,8 +532,8 @@ namespace WhileYouWereOut.Play
                 StreetSignAt(new Vector3(at.X, Top, at.Y) + new Vector3(x, 0, z).normalized * 1.25f, street, street + 1);
 
             // Between two lots, so they're never where the van has to stop.
-            foreach (var (house, side) in new[] { (1, 1), (_perSide - 1, -1) })
-                if (PutBy("car_parked", Road.PlotStart(house), side * (RoadHalf - 1.05f), side > 0 ? 270 : 90, new Vector3(1.8f, 1.35f, 4.4f))) _cars.Add((Road.PlotStart(house), side * (RoadHalf - 1.05f)));
+            foreach (var car in ParkedCars.On(_perSide))
+                if (PutBy(car.Model, car.Along, car.Left, car.Yaw, new Vector3(car.HalfWide * 2, car.High, car.HalfLong * 2)) is { } root) _cars.Add((car, root));
         }
     }
 }

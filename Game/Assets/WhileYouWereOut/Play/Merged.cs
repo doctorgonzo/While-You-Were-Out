@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static bool CanMerge(MeshRenderer part) => part.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.isReadable
+        static bool CanMerge(MeshRenderer part) => part.TryGetComponent(out MeshFilter filter) && filter.sharedMesh && filter.sharedMesh.isReadable && !part.TryGetComponent(out Flapping _)
             && part.sharedMaterials.All(m => m && m.renderQueue < (int)RenderQueue.Transparent);
 
         void Make(int story)

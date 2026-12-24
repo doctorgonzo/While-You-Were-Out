@@ -336,6 +336,7 @@ namespace WhileYouWereOut.Play
         /// <summary>What the camera's microphone made of something it saw.</summary>
         void Hear(int id, EntityState before, EntityState now)
         {
+            if (_view.Plan.Entities[id].Kind == EntityKind.Robber && _view.Robber.IsKrampus) HearKrampus(before, now);
             string sound = HouseSounds.OnTape(_view.Plan, _view.Plan.Entities[id], before, now);
             if (sound == null && IsPerson(id))
             {
@@ -346,17 +347,46 @@ namespace WhileYouWereOut.Play
                 bool steps = (walked += step) > 0.8f;
                 _walked[id] = steps ? 0 : walked;
                 if (!steps) return;
-                sound = _house.IsInside(now.Position) ? "step_wood" : "step_path";
+                bool inside = _house.IsInside(now.Position);
+                sound = inside ? "step_wood" : "step_path";
+                if (_view.Plan.Entities[id].Kind == EntityKind.Robber && _view.Robber.IsKrampus)
+                {
+                    sound = inside || !Winter.IsHere ? "hoof_wood" : "hoof_snow";
+                    if (Random.value < 0.25f) Make("krampus_chains", Loudness(now));
+                }
             }
             if (sound == null) return;
             var at = IsPerson(id) || id == _view.Plan.DogId ? now.Position.ToUnity() : _view.BodyOf(id).position;
             float volume = 1 / (1 + Vector3.Distance(at, _camera.transform.position) / 5);
-            if (sound.StartsWith("step_")) volume *= (now.State & (int)RobberFlags.Crouched) != 0 ? 0.25f : 0.7f;
+            if (sound.StartsWith("step_") || sound.StartsWith("hoof_")) volume *= (now.State & (int)RobberFlags.Crouched) != 0 ? 0.25f : 0.7f;
             Make(sound, volume);
             if ((now.State & (int)RobberFlags.Dead) == 0 || sound != "body_fall") return;
             // It shows what got them, so it can be heard too.
             if (now.Position.Y < -1) Make("pit_fall", volume);
             else if (_house.ElectricFloors.Any(f => System.Numerics.Vector3.Distance(f.Center, now.Position) < 1)) Make("zap", volume);
+        }
+
+        RobberFlags _upTo; // what Krampus was last heard doing
+
+        float Loudness(EntityState who) => 1 / (1 + Vector3.Distance(who.Position.ToUnity(), _camera.transform.position) / 5);
+
+        /// <summary>He's got a voice, and he uses it. (Burglar.Sniffs)</summary>
+        void HearKrampus(EntityState before, EntityState now)
+        {
+            const RobberFlags fallen = RobberFlags.Dead | RobberFlags.Down;
+            var (was, flags) = ((RobberFlags)before.State, (RobberFlags)now.State);
+            float volume = Loudness(now);
+            if ((flags & RobberFlags.Dead) != 0 && (was & RobberFlags.Dead) == 0) Make(_house.ElectricFloors.Any(f => System.Numerics.Vector3.Distance(f.Center, now.Position) < 1) ? "krampus_burned" : "krampus_roar", volume);
+            else if ((flags & fallen) != 0 && (was & fallen) == 0) Make("krampus_hurt", volume);
+            if ((flags & fallen) != 0) return;
+            if ((flags & RobberFlags.Swinging) != 0 && (was & RobberFlags.Swinging) == 0) Make("krampus_swipe", volume);
+            bool still = System.Numerics.Vector3.Distance(before.Position, now.Position) < 0.01f;
+            var doing = still ? flags & Burglar.Laughs : RobberFlags.None; // which is both of the others
+            if (doing == _upTo) return;
+            _upTo = doing;
+            if (doing == Burglar.Laughs) Make("krampus_laugh", volume);
+            else if (doing == Burglar.StuffsBasket) Make("basket_stuff", volume);
+            else if (doing == Burglar.Sniffs) Make("krampus_sniff", volume);
         }
 
         void Make(string sound, float volume)
@@ -370,7 +400,7 @@ namespace WhileYouWereOut.Play
             if (!(FilmedAt is { } filmed)) return;
             if (!_rain) _rain = Rain.Make(transform);
             var then = filmed.AddSeconds(_time);
-            _rain.Run(_camera.transform.position, Weather.RainAt(then), Weather.WetAt(then), 0.3f);
+            _rain.Run(_camera.transform.position, Weather.RainAt(then), Weather.WetAt(then), 0.3f, Weather.SnowAt(then));
         }
 
         void SetLook(bool signal, float clock)

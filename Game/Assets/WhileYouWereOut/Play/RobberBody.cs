@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Play
         Renderer _lens;
         Material _lensOff;
         Vector3 _last;
-        bool _dead, _sitting, _burglar, _uniform, _hat, _knit;
+        bool _dead, _sitting, _burglar, _uniform, _hat, _knit, _santa, _krampus;
 
         /// <summary>Hanging in a snare, upside down.</summary>
         public bool StrungUp { get; set; }
@@ -287,9 +287,11 @@ namespace WhileYouWereOut.Play
         {
             Skin = skin;
             _burglar = skin.Contains("burglar");
+            _santa = skin == Outfits.BadSanta;
+            _krampus = skin == Outfits.Krampus;
             _uniform = skin.Contains("_worker");
             _police = skin.Contains("_police_") || skin.Contains("_detective_");
-            Size = Skins.IsKid(skin) ? 0.64f : 1;
+            Size = Skins.IsKid(skin) ? 0.64f : _krampus ? KrampusSize : 1;
             var model = Skins.Body(skin);
             if (model)
             {
@@ -300,14 +302,15 @@ namespace WhileYouWereOut.Play
                 foreach (var part in body.GetComponentsInChildren<SkinnedMeshRenderer>()) part.updateWhenOffscreen = true;
                 var tool = _toolSpot = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "tool");
                 FindBones(body);
-                if (tool)
+                if (_krampus) AddKrampusGear(body);
+                else if (tool)
                 {
-                    _crowbar = AddTool("crowbar", tool);
+                    _crowbar = AddTool(_santa && ModelSet.Current.Find("candy_cane_crowbar") ? "candy_cane_crowbar" : "crowbar", tool);
                     foreach (var other in Toolbelt.All.Where(t => t.Flag != RobberFlags.None)) (_tools[other.Id] = AddTool(other.Id, tool)).SetActive(false);
                     if (_police && ModelSet.Current.Find("police_flashlight")) _torch = AddTool("police_flashlight", tool);
                 }
                 var head = _head = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
-                if (head)
+                if (head && !_krampus)
                 {
                     _headlamp = AddHeadlamp(head);
                     if (knit)
@@ -322,7 +325,8 @@ namespace WhileYouWereOut.Play
                     if (_police) AddPoliceGear(body, skin);
                     string hair = knit ? "" : Outfits.Split(skin).hair;
                     AddMohawk(head, hair);
-                    _hat = Outfits.IsHat(hair);
+                    _hat = Outfits.IsHat(hair) || _santa;
+                    if (_santa) AddSantaGear(body, head, skin);
                     _mask = AddTool(Toolbelt.Mask, head);
                     _mask.transform.localPosition = new Vector3(0, 0.05f, 0.115f); // its pivot is where it meets the face
                     _mask.SetActive(false);
@@ -333,7 +337,7 @@ namespace WhileYouWereOut.Play
                 }
                 _leftHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "LeftHand");
                 _rightHand = body.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "RightHand");
-                if (_leftHand && _rightHand && ModelSet.Current.Find("drone_controller"))
+                if (!_krampus && _leftHand && _rightHand && ModelSet.Current.Find("drone_controller"))
                 {
                     _controller = AddTool("drone_controller", body.transform);
                     _controller.SetActive(false);
@@ -439,7 +443,7 @@ namespace WhileYouWereOut.Play
                 }
             }
             if (!_spareCrowbar) _spareCrowbar = AddWorn(Toolbelt.Crowbar, _back[Toolbelt.Crowbar]);
-            _spareCrowbar.SetActive(!EmptyHanded && inHand != Toolbelt.Crowbar); // it only comes out for a job
+            _spareCrowbar.SetActive(!_santa && !EmptyHanded && inHand != Toolbelt.Crowbar); // it only comes out for a job
             bool missing = false, masked = (state & (int)RobberFlags.Masked) != 0;
             foreach (var (id, tool) in _worn)
             {
@@ -465,7 +469,7 @@ namespace WhileYouWereOut.Play
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             _graph = PlayableGraph.Create("Burglar");
             _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            var clips = (Size < 1 ? ModelSet.Current.KidClips : ModelSet.Current.BurglarClips).Where(c => c).ToList();
+            var clips = (_krampus ? ModelSet.Current.KrampusClips : Size < 1 ? ModelSet.Current.KidClips : ModelSet.Current.BurglarClips).Where(c => c).ToList();
             _mixer = AnimationMixerPlayable.Create(_graph, clips.Count);
             for (int i = 0; i < clips.Count; i++)
             {
@@ -474,8 +478,8 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
-                    Stride = (name == "run" ? 2.6f : name.EndsWith("walk") ? 1.6f : 0) * Size,
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
+                    Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
                 };
             }
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
@@ -619,6 +623,48 @@ namespace WhileYouWereOut.Play
             _ => "clerk_cap",
         };
 
+        /// <summary>A hat, a beard that's come off, a dirty belly, and a sack of other people's things. Where they go is in the notes that came with them.</summary>
+        void AddSantaGear(GameObject body, Transform head, string skin)
+        {
+            var bones = body.GetComponentsInChildren<Transform>();
+            foreach (var (model, bone, up) in new[] { ("santa_hat", "Head", 0.142f), ("santa_beard_pulled_down", "Head", 0), ("santa_belly_dirty", "Spine", 0), ("loot_sack_worn", "Chest", 0) })
+            {
+                var on = bones.FirstOrDefault(t => t.name == bone);
+                if (!on || !ModelSet.Current.Find(model)) continue;
+                var worn = AddTool(model, on);
+                worn.transform.localPosition = new Vector3(0, up, 0);
+                Skins.Dress(worn, skin);
+            }
+        }
+
+        // As he comes, he's taller than a doorway even hunched over. Like this he's just under one, except with his hands full.
+        const float KrampusSize = 0.92f, Hunch = 50, StuffedAt = 1.5f;
+        GameObject _basketLoot;
+        Transform _spine;
+
+        /// <summary>His basket, with somebody already in it, and eyes that glow in the dark. (docs/plan-santa.md)</summary>
+        void AddKrampusGear(GameObject body)
+        {
+            body.transform.localScale = Vector3.one * Size;
+            var bones = body.GetComponentsInChildren<Transform>();
+            _spine = bones.FirstOrDefault(t => t.name == "Spine");
+            var eyes = bones.FirstOrDefault(t => t.name == "krampus_eyes_glow");
+            if (eyes) eyes.GetComponent<Renderer>().sharedMaterial = Look.Material(new Color(1f, 0.32f, 0.05f), "Glow");
+            var chest = bones.FirstOrDefault(t => t.name == "Chest");
+            if (!chest || !ModelSet.Current.Find(Catalog.KrampusBasket)) return;
+            _basketLoot = AddTool(Catalog.KrampusBasket, chest).GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name.EndsWith("_loot"))?.gameObject;
+            if (_basketLoot) _basketLoot.SetActive(false);
+        }
+
+        /// <summary>He has other names for some of these, and more to do while he's standing still. (Burglar.Sniffs)</summary>
+        string KrampusPose(RobberFlags flags, string pose)
+        {
+            const RobberFlags Said = RobberFlags.Crouched | RobberFlags.Light;
+            if (pose == "idle" || pose == "crouch_idle" || pose == "carry_walk" && (flags & Said) != 0)
+                return (flags & Said) switch { Burglar.Laughs => "laugh", Burglar.StuffsBasket => "stuff_basket", Burglar.Sniffs => "sniff", _ => "idle" };
+            return pose == "swing" ? "swipe" : pose == "crouch_walk" ? "walk" : pose;
+        }
+
         /// <summary>Officers get a vest, a nightstick on the hip and a badge on the chest. A detective has the badge on the belt. (docs/plan-unused-models.md)</summary>
         void AddPoliceGear(GameObject body, string skin)
         {
@@ -745,6 +791,7 @@ namespace WhileYouWereOut.Play
             if (_asleep && _poses.ContainsKey("sleep")) return "sleep";
             if (_dive != null) return _dive;
             string pose = UsualPose(flags, speed, height);
+            if (_krampus) pose = KrampusPose(flags, pose);
             if (pose == "shocked" && (flags & RobberFlags.Dead) == 0)
             {
                 pose = Had("knocked_down", pose);
@@ -787,7 +834,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         void Missing(string pose)
         {
-            string who = Size < 1 ? "kid" : "burglar";
+            string who = _krampus ? "Krampus" : Size < 1 ? "kid" : "burglar";
             if (!Said.Add(who + "/" + pose)) return;
             Debug.LogWarning($"A {who} wanted the \"{pose}\" animation and has none by that name. It has: {string.Join(", ", _poses.Keys.OrderBy(k => k))}");
         }
@@ -823,7 +870,7 @@ namespace WhileYouWereOut.Play
             if (InHouse) transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             else transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             HangUp(time);
-            _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead;
+            _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead && !_krampus; // he sees in the dark
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
             _light.transform.SetLocalPositionAndRotation(new Vector3(0, (flags & RobberFlags.Crouched) != 0 ? 1f : 1.55f, 0.25f), Quaternion.Euler(state.Pitch, 0, 0));
             if (_mask) _mask.SetActive((flags & RobberFlags.Masked) != 0);
@@ -870,8 +917,14 @@ namespace WhileYouWereOut.Play
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
             HoldWork(wanted);
+            if (_basketLoot && (jumped || wanted == "stuff_basket" && pose.Time > StuffedAt)) _basketLoot.SetActive(!jumped);
             Advance(time, jumped ? 0 : moved, jumped);
         }
+
+        public bool IsKrampus => _krampus;
+
+        /// <summary>How many seconds into what they're doing.</summary>
+        public float Into => _pose?.Time ?? 0;
 
         GameObject _shovel, _meter;
 
@@ -1080,6 +1133,7 @@ namespace WhileYouWereOut.Play
             }
             _graph.Evaluate();
             PlayEmote();
+            if (_krampus && _spine && _poses.TryGetValue("carry_walk", out var bent)) _spine.rotation = Quaternion.AngleAxis(Hunch * bent.Weight, transform.right) * _spine.rotation; // or his horns go through the wall over the door
             HangArms();
             AimShovel();
             HoldPhone();

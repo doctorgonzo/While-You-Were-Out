@@ -213,6 +213,7 @@ namespace WhileYouWereOut.Play
             {
                 chase.Shouted = true;
                 Sounds.Play("police_radio", transform.TransformPoint(chase.At) + Vector3.up * 1.4f);
+                if (_chases.TryGetValue(StationRound.Id, out var inside) && inside == chase) Sounds.Play("hall_stop_b", transform.TransformPoint(chase.At) + Vector3.up * 1.6f);
             }
             return chase.At;
         }

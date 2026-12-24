@@ -10,6 +10,26 @@ namespace WhileYouWereOut.Rules
         /// <summary>From the first of December until New Year's Day is over.</summary>
         public static bool IsChristmas(DateTime utc) => utc.Month == 12 || utc.Month == 1 && utc.Day == 1;
 
+        /// <summary>The first of December this Christmas began on, or the last one did.</summary>
+        public static DateTime Began(DateTime utc) => new DateTime(utc.Month == 12 ? utc.Year : utc.Year - 1, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>December and January: there's snow on the ground, and what falls is snow.</summary>
+        public static bool IsSnowy(DateTime utc) => utc.Month == 12 || utc.Month == 1;
+
+        /// <summary>From 0 to 1, and always the same for the same spot on the same lot.</summary>
+        public static double Any(int lot, int spot, int salt)
+        {
+            var luck = new Random(unchecked(lot * 7919 + spot * 15485863 + salt * 104729));
+            luck.Next();
+            return luck.NextDouble();
+        }
+
+        /// <summary>What the kids make when it snows.</summary>
+        public static readonly Piece[] Built = { new Piece("snowman", 0.8f, 0.45f), new Piece("snowman_burglar", 0.95f, 0.45f), new Piece("snow_fort_wall", 1, 0.6f), new Piece("snowman_melted", 0.96f, 0.72f) };
+
+        /// <summary>What's been made on a lawn out of snow, if anything has. It's only there when there's nothing else on the lawn.</summary>
+        public static Piece? BuiltOn(int lot, int year) => Any(lot, year, 4) < 0.6 ? Built[(int)(Any(lot, year, 5) * Built.Length)] : (Piece?)null;
+
         /// <summary>What goes on a lawn, and how far it reaches to either side of its middle, and toward the house and the street.</summary>
         public readonly struct Piece
         {

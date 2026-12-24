@@ -140,7 +140,7 @@ namespace WhileYouWereOut.Play
         {
             var view = new GameObject("House").AddComponent<HouseView>();
             view._house = breakIn.House;
-            view._burglarSkin = Outfits.OnJob(burglar);
+            view._burglarSkin = Outfits.OnTape(burglar);
             view._story = onlyStory;
             view._wallHeight = tallWalls ? 1 : 0.4f;
             view._items = new Item[breakIn.Entities.Length];
@@ -307,6 +307,7 @@ namespace WhileYouWereOut.Play
             if (streetlight) Look.Box("Post", transform, post + Vector3.up * 2, new Vector3(0.2f, 4, 0.2f), TrimColor).GetComponent<Renderer>().enabled = false;
             Lamp("Streetlight", post + new Vector3(0, 4.1f, -1.3f), sodium, 14, 22, !streetlight);
             if (!_onStreet) ParkVan();
+            if (_van && _burglarSkin == Outfits.Krampus) _van.gameObject.SetActive(false); // he came on foot
         }
 
         static readonly Color PavedColor = new Color(0.3f, 0.3f, 0.31f);
@@ -617,7 +618,7 @@ namespace WhileYouWereOut.Play
         /// Nice things inside show from the street: a porch light, then a car out front, then a shiny one. Worth keeping them for,
         /// and worth robbing them for. (0.8)
         /// </summary>
-        public void LooksWellOff(int tier)
+        public void LooksWellOff(int tier, int lot)
         {
             if (transform.Find("Well off")) return;
             var root = new GameObject("Well off").transform;
@@ -633,7 +634,7 @@ namespace WhileYouWereOut.Play
                 glow.transform.localPosition = at + Vector3.up * 2 + o * 0.3f;
                 (glow.type, glow.range, glow.intensity, glow.color) = (LightType.Point, 6, 1.6f, new Color(1, 0.8f, 0.55f));
             }
-            if (tier >= 2 && Model("car_parked") is { } car)
+            if (tier >= 2 && Model(ParkedCars.Nice(lot, tier >= 3, Winter.IsHere)) is { } car)
             {
                 var spot = new GameObject("Their car").transform;
                 spot.SetParent(root, false);
@@ -643,11 +644,11 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static Material _pearl;
+        static readonly Dictionary<string, Material> Pearls = new Dictionary<string, Material>();
 
         /// <summary>
         /// Pearl paint on a car's body only. The body is whichever palette square covers the most of it; the rims, bumpers, lights,
-        /// and glass are other squares, so they keep their own color. Every car shares one material, since the model's the same.
+        /// and glass are other squares, so they keep their own color. Cars of the same model share one material.
         /// </summary>
         internal static void PaintPearl(GameObject car)
         {
@@ -656,7 +657,7 @@ namespace WhileYouWereOut.Play
                 if (!part.TryGetComponent<MeshFilter>(out var filter) || !filter.sharedMesh || !filter.sharedMesh.isReadable) continue;
                 var palette = part.sharedMaterial ? part.sharedMaterial.mainTexture : null;
                 if (!palette) continue;
-                if (!_pearl)
+                if (!Pearls.TryGetValue(car.name, out var pearl) || !pearl)
                 {
                     if (Resources.Load<Shader>("Prototype/Pearl") is not { } shader) return;
                     var mesh = filter.sharedMesh;
@@ -669,10 +670,10 @@ namespace WhileYouWereOut.Play
                         area[cell] = area.GetValueOrDefault(cell) + Vector3.Cross(at[tris[t + 1]] - at[tris[t]], at[tris[t + 2]] - at[tris[t]]).magnitude;
                     }
                     var body = area.OrderByDescending(a => a.Value).First().Key;
-                    _pearl = new Material(shader) { mainTexture = palette };
-                    _pearl.SetVector("_BodyCell", new Vector4(body.x, body.y));
+                    Pearls[car.name] = pearl = new Material(shader) { mainTexture = palette };
+                    pearl.SetVector("_BodyCell", new Vector4(body.x, body.y));
                 }
-                part.sharedMaterial = _pearl;
+                part.sharedMaterial = pearl;
             }
         }
 
@@ -836,7 +837,10 @@ namespace WhileYouWereOut.Play
                     // A hair above the wall tops, or the two flicker.
                     Slabs.Lay(transform, "Ceiling", flat, open.Select(t => (t.Above.Center.ToUnity() + Vector3.up * 0.003f, CeilingColor)));
                 }
-                if (!_house.FlatRoof) Roofs.Build(transform, open, _house.Rooms);
+                var flatOnes = _house.FlatRoof ? open : Roofs.Build(transform, open, _house.Rooms);
+                if (_house.RoofLights) Festive.LightRoof(transform, _house);
+                if (Winter.IsHere && flatOnes.Count > 0 && Model("snow_roof_flat") is { } snowed)
+                    Slabs.Lay(transform, "Snow", snowed, flatOnes.Select(t => (t.Above.Center.ToUnity() + Vector3.up * 0.006f, CeilingColor)));
             }
 
             foreach (var light in _house.Lights.Where(l => Shown(HouseLayout.StoryOf(l.Y))))
@@ -1374,7 +1378,7 @@ namespace WhileYouWereOut.Play
             return Sheets[(x, bottom, top, width)] = mesh;
         }
 
-        internal static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name);
+        internal static GameObject Model(string name) => name == null ? null : ModelSet.Current.Find(name) ?? Prints.Model(name);
 
         /// <summary>Hides a box and shows the real model in its place. The box stays as the collision shape.</summary>
         // The card on a shop's glass door says OPEN or CLOSED, and the sticker under it has the hours.
@@ -1459,6 +1463,12 @@ namespace WhileYouWereOut.Play
                 at = Vector3.zero;
             }
             var copy = Instantiate(model, parent);
+            if (model.name == Catalog.KrampusBasket)
+            {
+                // It's made to go on his back, so it hangs from there. This stands it on the floor, without whoever's legs those are.
+                at += new Vector3(0, 0.5f, 0.32f);
+                if (copy.transform.Find(Catalog.KrampusBasket + "_legs") is { } legs) DestroyImmediate(legs.gameObject);
+            }
             copy.transform.SetLocalPositionAndRotation(at, upright);
             foreach (var part in copy.GetComponentsInChildren<Renderer>(true))
             {
@@ -1466,8 +1476,8 @@ namespace WhileYouWereOut.Play
                 // Models are colored from the palette image. Tint any that lost it.
                 var material = part.sharedMaterial;
                 if (!material || material.name == "palette" && !material.mainTexture) part.sharedMaterial = Look.Material(color);
-                else if (material.name.StartsWith("palette_glass")) part.sharedMaterial = (Vehicles.Contains(model.name) ? Reflections.Windshield(material) : Reflections.Window(null, GlassColor)) ?? material;
-                else if (Vehicles.Contains(model.name))
+                else if (material.name.StartsWith("palette_glass")) part.sharedMaterial = (IsVehicle(model.name) ? Reflections.Windshield(material) : Reflections.Window(null, GlassColor)) ?? material;
+                else if (IsVehicle(model.name))
                 {
                     Reflections.Glaze(part, false);
                     // The van's back doors have their windows in the same piece as the door.
@@ -1479,8 +1489,11 @@ namespace WhileYouWereOut.Play
                 }
                 else if (model.name.StartsWith("neighbor_house") && part.name.EndsWith("_windows")) Reflections.Glaze(part, true);
             }
+            Winter.Cap(model, copy);
             return upright == Quaternion.identity ? copy : parent.gameObject;
         }
+
+        static bool IsVehicle(string model) => Vehicles.Contains(model) || ParkedCars.Is(model);
 
         /// <summary>Anything with a windshield. Their glass is darker, and shinier, than a window's. (Reflections)</summary>
         static readonly HashSet<string> Vehicles = new HashSet<string>
@@ -1625,6 +1638,9 @@ namespace WhileYouWereOut.Play
 
         void BuildFurniture()
         {
+            foreach (var coal in _house.Coal.Where(c => Shown(HouseLayout.StoryOf(c.Y))))
+                if (Model("coal_pile")) AddModel(Model("coal_pile"), Root("Coal", coal.ToUnity(), coal.X * 97 % 360), Vector3.zero, Color.black);
+            if (_house.Card is { } card && Shown(HouseLayout.StoryOf(card.at.Y)) && Model("krampus_card")) AddModel(Model("krampus_card"), Root("Card", card.at.ToUnity(), card.yaw), Vector3.zero, Color.white);
             foreach (var f in _house.Furniture.Where(f => Shown(HouseLayout.StoryOf(f.Position.Y))))
             {
                 var root = Root(f.Name, f.Position.ToUnity(), f.Yaw);
@@ -1658,11 +1674,6 @@ namespace WhileYouWereOut.Play
                     PictureFrame.Build(root, f);
                     continue;
                 }
-                if (f.Id == Catalog.Snek)
-                {
-                    SnekFlag.Hang(root, f.Box.ToUnity());
-                    continue;
-                }
                 if (kind.Flat || kind.OnWall)
                 {
                     if (Model(f.Model)) AddModel(Model(f.Model), root, Vector3.zero, FurnitureColor);
@@ -1670,6 +1681,13 @@ namespace WhileYouWereOut.Play
                     continue;
                 }
                 var prop = AddProp(f.Model, root, Layers.Solid);
+                if (prop && kind.Group == Catalog.Christmas && Appliance.Of(f.Id) == null) Festive.Light(prop, true); // a tree has a switch
+                if (prop && kind.Group == Catalog.Flags)
+                {
+                    // Only the pole's in the way, and not the air under the flag.
+                    var pole = prop.GetComponent<BoxCollider>();
+                    (pole.center, pole.size) = (Vector3.up * f.Box.Y / 2, f.Box.ToUnity());
+                }
                 if (prop && kind.Group == Pets.Group) HousePet.MoveIn(this, root, f);
                 if (prop && kind.Group == Catalog.ShopFittings)
                 {
@@ -1844,6 +1862,7 @@ namespace WhileYouWereOut.Play
                     if (breakIn.House.IsDriveThru(breakIn.Windows[info.Index]) && Model("wall_drive_thru")) AddGlass(Model("wall_drive_thru"), "wall_drive_thru_window", item.Whole.transform); // the slider (docs/plan-unused-models.md)
                     else if (shopWindow) AddGlass(Model("wall_storefront"), "wall_storefront_glass", item.Whole.transform);
                     else AddGlass(Model("wall_window"), "glass_window", item.Whole.transform);
+                    if (breakIn.House.Business == null) Winter.Frost(item.Whole.transform, mid, OpeningWidth, tall);
                     if (Model("wall_window")) pane.GetComponent<Renderer>().enabled = false;
                     else Look.Box("Bar", item.Whole.transform, new Vector3(0, mid, 0), new Vector3(0.04f, tall, 0.05f), TrimColor, 0, collides: false);
                     item.Broken = new GameObject("Smashed");

@@ -241,6 +241,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// <summary>Whatever somebody moved or turned on is still like that when the owner gets home.</summary>
     public bool LeaveMess(long account, int lot, BreakIn job) => Rewrite(account, lot, text => Burglar.LeaveMess(text, job));
 
+    /// <summary>Coal where each thing Krampus took was, and his card on the wall.</summary>
+    public bool LeaveCoal(long account, int lot, List<LootDef> stolen) => Rewrite(account, lot, text => Burglar.LeaveCoal(text, stolen));
+
     /// <summary>Changes something that doesn't need proving, in the house burglars get and in the one being built.</summary>
     bool Alter(long account, int lot, Func<HouseLayout, bool> change) => Rewrite(account, lot, text =>
     {

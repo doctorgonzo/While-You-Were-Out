@@ -88,6 +88,7 @@ namespace WhileYouWereOut.Play
             if (_shut != null)
                 foreach (var part in _shut) part.enabled = !open;
             if (_kind.Id == "stove") (TryGetComponent(out HotCoils coils) ? coils : gameObject.AddComponent<HotCoils>()).On = on; // the coils themselves glow
+            if (_kind.Id.StartsWith("tree_")) Festive.Light(gameObject, on);
             if (on && !_running) _running = MakeRunning();
             if (_running) _running.SetActive(on);
             Refresh();
@@ -235,6 +236,10 @@ namespace WhileYouWereOut.Play
                 case "microwave":
                     Look.Box("Window", root, new Vector3(-_size.x * 0.12f, _size.y * 0.5f, _size.z / 2 + 0.012f), new Vector3(_size.x * 0.55f, _size.y * 0.6f, 0.006f), new Color(0.75f, 0.55f, 0.25f), 0, "Glow", collides: false);
                     _light = Glow(root, new Vector3(0, _size.y / 2, _size.z / 2 + 0.2f), Warm, 0.3f, 1.6f);
+                    break;
+                case "tree_christmas":
+                case "tree_aluminum":
+                    _light = Glow(root, new Vector3(0, _size.y * 0.6f, 0), Warm, 1.6f, 5);
                     break;
                 case "floor_lamp":
                     Look.Box("Bulb", root, new Vector3(0, _size.y + 0.01f, 0), new Vector3(0.12f, 0.02f, 0.12f), Warm, 0, "Glow", collides: false);

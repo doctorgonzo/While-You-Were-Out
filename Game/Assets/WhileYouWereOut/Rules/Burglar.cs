@@ -7,7 +7,7 @@ using System.Text;
 namespace WhileYouWereOut.Rules
 {
     /// <summary>What one of ours comes for.</summary>
-    public enum Wants { TheBest, TheNearest, TheTv, TheWorst }
+    public enum Wants { TheBest, TheNearest, TheTv, TheWorst, ThePresents }
 
     /// <summary>One of our own burglars: what he's like, and what he wears. Players never see the name.</summary>
     public sealed class Crook
@@ -34,9 +34,48 @@ namespace WhileYouWereOut.Rules
         /// <summary>Uses everything, and puts things back in the wrong rooms.</summary>
         public bool MessesAbout { get; private set; }
 
+        /// <summary>Has a look in the fridge, and sits down to watch TV before he takes anything.</summary>
+        public bool Lingers { get; private set; }
+
+        /// <summary>Only comes when the Christmas decorations are up.</summary>
+        public bool IsSeasonal { get; private set; }
+
+        /// <summary>
+        /// Not a person. He sees in the dark, sniffs the place out, walks around the traps that show, takes three things, and has a laugh
+        /// at the camera. He only comes for people who've been robbing. (docs/plan-santa.md)
+        /// </summary>
+        public bool IsMonster { get; private set; }
+
+        /// <summary>How many things he'll take, at the most.</summary>
+        public int Takes => IsMonster ? 3 : 2;
+
         public string Tools { get; private set; } = "";
 
-        Crook(int id, string name, int outfit) => (Id, Name, Outfit) = (id, name, Outfits.Job[outfit]);
+        Crook(int id, string name, int outfit) : this(id, name, Outfits.Job[outfit]) { }
+        Crook(int id, string name, string outfit) => (Id, Name, Outfit) = (id, name, outfit);
+
+        public bool IsAround(DateTime utc) => !IsSeasonal || Season.IsChristmas(utc);
+
+        /// <summary>Has a house on the street, whether or not there's anything stolen in it.</summary>
+        public bool HasHome(DateTime utc) => IsAround(utc) && !IsMonster;
+
+        public static Crook Krampus => All.First(c => c.IsMonster);
+
+        /// <summary>How likely he is to be the one who comes, going by how many different places somebody's robbed since December began.</summary>
+        public static double KrampusShare(int robbed) => Math.Min(0.5, robbed * 0.1);
+
+        const double SeasonalShare = 0.25;
+
+        /// <summary>
+        /// Whose turn it is to rob somebody. The first tape anybody gets has to have something on it, so it isn't whoever cuts the power
+        /// or walks off with the TV.
+        /// </summary>
+        public static Crook Next(DateTime utc, bool isFirst, Random luck)
+        {
+            var could = All.Where(c => c.IsAround(utc) && !c.IsMonster && (!isFirst || !c.IsCareful && c.Wants != Wants.TheTv)).ToLookup(c => c.IsSeasonal);
+            var from = could[luck.NextDouble() < SeasonalShare && could[true].Any()].ToList();
+            return from[luck.Next(from.Count)];
+        }
 
 #pragma warning disable UAL0010, UAL0013 // the list never changes, so there's nothing to clean up
         public static readonly Crook[] All =
@@ -46,6 +85,8 @@ namespace WhileYouWereOut.Rules
             new Crook(3, "the pro", 1) { Speed = 2.2f, Dithers = 0.6f, WindowPrice = 120, IsCareful = true, Tools = Toolbelt.Write(new Dictionary<string, int> { [Toolbelt.Picks] = 2 }) },
             new Crook(4, "the TV guy", 2) { Wants = Wants.TheTv, Speed = 3.4f, Dithers = 1.2f },
             new Crook(5, "the houseguest", 3) { Wants = Wants.TheWorst, Dithers = 1.5f, MessesAbout = true },
+            new Crook(6, "the mall Santa", Outfits.BadSanta) { Wants = Wants.ThePresents, Speed = 1.9f, Dithers = 1.6f, Lingers = true, IsSeasonal = true },
+            new Crook(7, "Krampus", Outfits.Krampus) { Speed = 5.2f, Dithers = 0.8f, WindowPrice = 1, DoorPrice = 400, IsMonster = true, IsSeasonal = true },
         };
 #pragma warning restore UAL0010, UAL0013
     }
@@ -121,6 +162,8 @@ namespace WhileYouWereOut.Rules
             Wait(1 + (float)_luck.NextDouble());
             if (_who.IsCareful) CutPower();
             if (_who.MessesAbout) MessAbout();
+            if (_who.Lingers) Linger();
+            if (_who.IsMonster) SniffAround();
             int took = 0;
             for (int changes = 0; changes < 3 && took == 0 && !Job.Over; changes++) // if he can't get to it, he'll settle for something else
             {
@@ -129,11 +172,14 @@ namespace WhileYouWereOut.Rules
                 if (plan.Count == 0 && changes == 0 && !_who.MessesAbout) LookAround(map);
                 foreach (int loot in plan)
                 {
+                    if (Job.Held >= 0 && (HasHadEnough || !DropOff())) break;
                     if (Job.Over || Job.Chasing || _who.ScaresEasily && Job.AlarmAt >= 0 && took > 0) break;
                     if (!Grab(loot)) break;
                     took++;
+                    if (_who.IsMonster && Job.Held < 0) Wait(2.2f, null, StuffsBasket);
                 }
             }
+            if (_who.IsMonster && took > 0) LaughAtCamera();
             // Shut in with no way out, he waits for whoever comes first.
             while (!Job.Over && Job.Time < Longest)
             {
@@ -148,13 +194,22 @@ namespace WhileYouWereOut.Rules
             if (!Job.Over) _referee.Abandon();
         }
 
+        /// <summary>Out to the curb with what's in his hands, before he comes back for more.</summary>
+        bool DropOff()
+        {
+            if (!GoTo(Job.House.Start, Away)) return false;
+            if (Job.Held >= 0) Do("load"); // unless something got him on the way
+            Wait(0.4f);
+            return !Job.Over && Job.Held < 0;
+        }
+
         bool Grab(int loot)
         {
             var at = Job.House.Loot[loot].Position;
             // Something big has to go out of a door, so he picks it up from a side there's a door on.
             var within = Job.House.Loot[loot].Size == LootSize.Small ? null : Explore(false, null, Job.House.Start);
             if (!GoTo(at, _who.Speed, within)) return false;
-            Wait(Math.Max(_who.Dithers, Job.House.Loot[loot].HoldSeconds + 0.2f), at);
+            Wait(Math.Max(_who.Dithers, Job.House.Loot[loot].HoldSeconds + 0.2f), at, _who.IsMonster ? Sniffs : RobberFlags.None);
             for (int i = 0; i < 20 && !Job.CanTake(loot) && !Job.Over; i++) Wait(0.2f, at);
             return Job.CanTake(loot) && _referee.CanTouch(EntityKind.Loot, loot) && Do($"take {loot}");
         }
@@ -194,6 +249,85 @@ namespace WhileYouWereOut.Rules
             }
             if (!moved) moved = MoveSomething();
             if (!moved && left.Count == Job.Appliances.Count) LookAround(Explore(true));
+        }
+
+        /// <summary>
+        /// What Krampus is up to while he's standing still. A tape only has room for what a player can do, and he never carries a light,
+        /// so with him these mean something else. (RobberBody)
+        /// </summary>
+        public const RobberFlags Sniffs = RobberFlags.Crouched, StuffsBasket = RobberFlags.Light, Laughs = RobberFlags.Crouched | RobberFlags.Light;
+
+        void SniffAround()
+        {
+            if (Explore(true).WayInside(Job.House) is { } way && Follow(way, _who.Speed)) Wait(2.5f, null, Sniffs);
+        }
+
+        /// <summary>He goes and stands where it can see all of him, close up, and looks right into it.</summary>
+        void LaughAtCamera()
+        {
+            if (HasHadEnough || !Job.Powered) return;
+            var cameras = Job.House.Cameras.Where((c, i) => Job.StateOf(EntityKind.Camera, i) == 0).ToList();
+            var map = Explore(false);
+            var (_, spot, camera) = (from c in cameras
+                                     from f in map.Found.Values
+                                     where Job.House.IsInside(f.at) && HouseLayout.StoryOf(f.at.Y) == HouseLayout.StoryOf(c.Position.Y)
+                                     let off = f.at + Vector3.UnitY * 1.2f - c.Position
+                                     where off.Length() > 2 && off.Length() < 4.5f && Vector3.Dot(Vector3.Normalize(off), Vector3.Normalize(c.LookAt - c.Position)) > 0.9f && !_solids.Hides(c.Position, f.at + Vector3.UnitY * 1.2f)
+                                     select (f.far, f.at, c)).OrderBy(s => s.far).ThenBy(s => s.at.X).ThenBy(s => s.at.Z).FirstOrDefault();
+            if (camera == null || !GoTo(spot, _who.Speed) || HasHadEnough) return;
+            Wait(2.2f, camera.Position, Laughs);
+        }
+
+        /// <summary>
+        /// The same house with coal where each thing was, and his card on the wall. They're only for looks, so the house doesn't have to be
+        /// proved again. Null if he got nothing.
+        /// </summary>
+        public static string LeaveCoal(string text, IEnumerable<LootDef> stolen)
+        {
+            if (text == null) return null;
+            var house = HouseFile.Read(text);
+            var coal = stolen.Where(l => !l.InVault).Select(l => l.OnWall ? OnFloor(l.Position + HouseLayout.Facing(l.Yaw) * 0.35f) : l.Position)
+                .Where(p => house.Floors.Contains(Tile.At(p))).Take(HouseLayout.MostCoal).ToList();
+            if (coal.Count == 0) return null;
+            house.Coal.Clear();
+            house.Coal.AddRange(coal);
+            house.Card = CardSpot(house, coal[0]);
+            return HouseFile.Write(house);
+        }
+
+        static Vector3 OnFloor(Vector3 p) => new Vector3(p.X, HouseLayout.StoryOf(p.Y) * HouseLayout.StoryHeight, p.Z);
+
+        /// <summary>The nearest bit of wall with nothing on it or in front of it, on the same floor.</summary>
+        static (Vector3 at, float yaw)? CardSpot(HouseLayout house, Vector3 near)
+        {
+            int story = HouseLayout.StoryOf(near.Y);
+            var things = house.Furniture.Cast<Placed>().Concat(house.Loot.Where(l => !l.InVault && l.Inside == null)).Where(t => HouseLayout.StoryOf(t.Position.Y) == story && Catalog.Find(t.Id)?.Flat != true)
+                .Select(t => (at: t.Position, reach: Math.Max(t.Box.X, t.Box.Z) / 2)).Concat(house.Gears.Select(g => (at: g.Mount, reach: 0.3f))).Concat(house.Cameras.Select(c => (at: c.Mount, reach: 0.2f)));
+            if (house.HasAlarmPanel) things = things.Append((at: house.AlarmPanel, reach: 0.2f));
+            var taken = things.Where(t => HouseLayout.StoryOf(t.at.Y) == story).ToList();
+            var spots = from e in house.Edges
+                        where e.IsWall && e.Y == story
+                        from way in new[] { e.Normal, -e.Normal }
+                        where house.Floors.Contains(Tile.At(e.Center + way * 0.5f))
+                        let at = e.Center + way * 0.12f + Vector3.UnitY * 1.5f // it's thin, and any closer it's behind the wallpaper
+                        where taken.All(t => new Vector2(t.at.X - at.X, t.at.Z - at.Z).Length() > t.reach + 0.25f)
+                        orderby (at - near).Length(), at.X, at.Z
+                        select (at, HouseLayout.YawOf(way));
+            return spots.Select(s => ((Vector3, float)?)s).FirstOrDefault();
+        }
+
+        /// <summary>A snack, and then whatever's on.</summary>
+        void Linger()
+        {
+            foreach (var isIt in new Func<Appliance, bool>[] { a => a.Id.Contains("fridge"), a => a.IsTv })
+            {
+                if (HasHadEnough) return;
+                var those = Enumerable.Range(0, Job.Appliances.Count).Where(i => isIt(Job.KindOf(i))).ToList();
+                if (those.Count == 0) continue;
+                var map = Explore(true, those.Select(i => Job.Appliances[i].Position).ToList());
+                var (which, way) = those.Select(i => (i, way: map.WayTo(Job.Appliances[i].Position))).Where(a => a.way != null).OrderBy(a => map.CostOf(a.way)).FirstOrDefault();
+                if (way != null && GoTo(Job.Appliances[which].Position, _who.Speed)) Use(which);
+            }
         }
 
         void Use(int appliance)
@@ -279,7 +413,7 @@ namespace WhileYouWereOut.Rules
             return changed ? text : null;
         }
 
-        /// <summary>One or two things, in the order he'll take them. Never the vault, a safe, or anything that might have something hidden in it.</summary>
+        /// <summary>One or two things, or three for Krampus, in the order he'll take them. Never the vault, a safe, or anything that might have something hidden in it.</summary>
         List<int> Pick(Map map)
         {
             var house = Job.House;
@@ -296,14 +430,20 @@ namespace WhileYouWereOut.Rules
                 wanted.Add((i, map.CostOf(way)));
             }
             if (wanted.Count == 0) return new List<int>();
-            var first = _who.Wants == Wants.TheNearest ? wanted.OrderBy(w => w.far).First() : wanted.OrderBy(w => house.Loot[w.loot].Value * (_who.Wants == Wants.TheWorst ? 1 : -1)).First();
+            bool IsPresent(int loot) => _who.Wants == Wants.ThePresents && house.Loot[loot].Id.StartsWith("present_");
+            if (_who.IsMonster)
+            {
+                // The three best, whatever size they are. What fits in his basket comes first, and the rest are a trip each.
+                return wanted.OrderByDescending(w => house.Loot[w.loot].Value).ThenBy(w => w.loot).Take(_who.Takes).OrderBy(w => house.Loot[w.loot].Size == LootSize.Small ? 0 : 1).Select(w => w.loot).ToList();
+            }
+            var first = _who.Wants == Wants.TheNearest ? wanted.OrderBy(w => w.far).First() : wanted.OrderByDescending(w => IsPresent(w.loot)).ThenBy(w => house.Loot[w.loot].Value * (_who.Wants == Wants.TheWorst ? 1 : -1)).First();
             var plan = new List<int> { first.loot };
             if (_who.Wants == Wants.TheTv || _who.Wants == Wants.TheWorst) return plan; // that's all he came for
             // A second one has to fit in a pocket, and he picks it up before his hands are full.
             if (_luck.NextDouble() < 0.6)
             {
                 var small = wanted.Where(w => w.loot != first.loot && house.Loot[w.loot].Size == LootSize.Small);
-                var second = _who.Wants == Wants.TheNearest ? small.Where(w => w.far < first.far + 16).OrderBy(w => w.far) : small.OrderByDescending(w => house.Loot[w.loot].Value);
+                var second = _who.Wants == Wants.TheNearest ? small.Where(w => w.far < first.far + 16).OrderBy(w => w.far) : small.OrderByDescending(w => IsPresent(w.loot)).ThenByDescending(w => house.Loot[w.loot].Value);
                 foreach (var (loot, _) in second.Take(1)) plan.Insert(0, loot);
             }
             return plan;
@@ -339,7 +479,7 @@ namespace WhileYouWereOut.Rules
                 _yaw = (_yaw + Math.Clamp(turn, -400 * Dt, 400 * Dt) + 360) % 360;
             }
             if (_who.IsCareful && Job.House.IsInside(to)) flags |= RobberFlags.Crouched;
-            return Do(FormattableString.Invariant($"move {Dt} {to.X:0.###} {to.Y:0.###} {to.Z:0.###} {_yaw:0.#} 8 {(int)(flags | RobberFlags.Light)}"));
+            return Do(FormattableString.Invariant($"move {Dt} {to.X:0.###} {to.Y:0.###} {to.Z:0.###} {_yaw:0.#} 8 {(int)(_who.IsMonster ? flags : flags | RobberFlags.Light)}"));
         }
 
         void Wait(float seconds, Vector3? lookAt = null, RobberFlags flags = RobberFlags.None)
@@ -520,7 +660,7 @@ namespace WhileYouWereOut.Rules
             }
             // Not a trapdoor, since nobody can see those. The rest think a floor's a floor, and won't find out until they're on it.
             var avoids = new HashSet<Tile>(_knows);
-            if (_who.IsCareful) avoids.UnionWith(house.Pits.Concat(house.Plates).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares).Concat(house.ElectricFloors));
+            if (_who.IsCareful || _who.IsMonster) avoids.UnionWith(house.Pits.Concat(house.Plates).Concat(house.Tripwires.Select(t => t.Tile)).Concat(house.Snares).Concat(house.ElectricFloors));
             for (int i = 0; i < house.Pits.Count; i++) Cover(EntityKind.Pit, i);
             for (int i = 0; i < house.Trapdoors.Count; i++) Cover(EntityKind.Trapdoor, i);
             void Cover(EntityKind kind, int i)

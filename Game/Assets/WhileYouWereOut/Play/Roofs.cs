@@ -16,10 +16,11 @@ namespace WhileYouWereOut.Play
         /// <summary>What a marker along an edge toward the street is called. It's as long as it's scaled, and what hangs there hangs from it. (Festive)</summary>
         public const string Edge = "Roof edge";
 
-        /// <summary>rooms are the tiles with nothing but sky above them.</summary>
-        public static void Build(Transform house, IEnumerable<Tile> rooms, HashSet<Tile> allRooms)
+        /// <summary>rooms are the tiles with nothing but sky above them. Says which of them stay flat.</summary>
+        public static List<Tile> Build(Transform house, IEnumerable<Tile> rooms, HashSet<Tile> allRooms)
         {
-            if (!HouseView.Model("roof_slope") || !HouseView.Model("roof_corner") || !HouseView.Model("roof_ridge")) return;
+            if (!HouseView.Model("roof_slope") || !HouseView.Model("roof_corner") || !HouseView.Model("roof_ridge")) return rooms.ToList();
+            var flat = new List<Tile>();
             var left = new HashSet<Tile>(rooms);
             while (left.Count > 0)
             {
@@ -36,7 +37,11 @@ namespace WhileYouWereOut.Play
                 }
                 // A roof you could climb out onto from an upstairs window stays flat.
                 bool beside = part.Any(t => Enumerable.Range(0, 9).Any(i => allRooms.Contains(new Tile(t.X + i % 3 - 1, t.Z + i / 3 - 1, t.Y + 1))));
-                if (beside) continue;
+                if (beside)
+                {
+                    flat.AddRange(part);
+                    continue;
+                }
                 var bare = new HashSet<Tile>(part);
                 while (bare.Count > 0)
                 {
@@ -46,6 +51,7 @@ namespace WhileYouWereOut.Play
                     Cover(house, part, x0, z0, x1, z1, y);
                 }
             }
+            return flat;
         }
 
         static (int x0, int z0, int x1, int z1) Biggest(HashSet<Tile> tiles)
@@ -121,6 +127,7 @@ namespace WhileYouWereOut.Play
                     float up = row * Rise, z = side * (span / 2f - row - 0.5f), yaw = side > 0 ? 0 : 180;
                     // One long piece, or there'd be hundreds.
                     if (end - start > 0.01f) Put("roof_slope", slopes, new Vector3((start + end) / 2, up, z), yaw, new Vector3(end - start, 1, 1));
+                    if (Winter.IsHere) Put(row == 0 ? "snow_roof_eave" : "snow_roof_slope", slopes, new Vector3((leftmost + right) / 2, up, z), yaw, new Vector3(right - leftmost, 1, 1));
                     if (rightEnd) Put("roof_corner", slopes, new Vector3(right - 0.5f, up, z), yaw, new Vector3(side, 1, 1));
                     if (leftEnd) Put("roof_corner", slopes, new Vector3(leftmost + 0.5f, up, z), yaw, new Vector3(-side, 1, 1));
                     foreach (int gable in new[] { 1, -1 })
@@ -149,6 +156,7 @@ namespace WhileYouWereOut.Play
             }
             if (span % 2 == 0) return;
             Put("roof_ridge", slopes, new Vector3((leftmost + right) / 2, rows * Rise, 0), 0, new Vector3(right - leftmost, 1, 1));
+            if (Winter.IsHere) Put("snow_roof_ridge", slopes, new Vector3((leftmost + right) / 2, rows * Rise, 0), 0, new Vector3(right - leftmost, 1, 1));
             foreach (int gable in new[] { 1, -1 })
             {
                 if (gable > 0 ? !rightEnd : !leftEnd) continue;

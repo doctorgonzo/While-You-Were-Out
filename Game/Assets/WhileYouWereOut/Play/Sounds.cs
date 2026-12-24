@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
         static float Share(string name) => name switch
         {
-            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" => _surroundings,
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "transformer_hum" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
             _ when IsStation(name) || name.StartsWith("music_") => _shows,
             _ => _noises,
@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A radio station, or the music channel on the TV.</summary>
         static bool IsStation(string name) => name switch
         {
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or Stations.TvMusic => true,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or Stations.TvMusic => true,
             _ => false,
         };
 
@@ -57,7 +57,7 @@ namespace WhileYouWereOut.Play
 
         static float HowLoud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
         {
-            "step_wood" or "step_grass" or "step_path" or "step_wet" => 0.5f,
+            "step_wood" or "step_grass" or "step_path" or "step_wet" or "step_snow" => 0.5f,
             "grass_step_short" or "grass_step_long" => 0.45f,
             "step_stairs" => 0.45f,
             // Animals. The loud ones are recorded a good deal louder than the quiet ones. (0.8.9)
@@ -141,8 +141,24 @@ namespace WhileYouWereOut.Play
             "light_flood_on" or "light_off" or "searchlight_on" => 0.5f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" => 0.35f, // over the score, from across the room (Issue 20)
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" => 0.35f, // over the score, from across the room (Issue 20)
             "radio_tune" => 0.3f,
+            // Krampus.
+            "krampus_bells" => 0.6f,
+            "krampus_chains" => 0.35f,
+            "krampus_sniff" or "krampus_growl" or "krampus_swipe" => 0.55f,
+            "hoof_snow" or "hoof_wood" => 0.5f,
+            // Crews at work.
+            "shovel_dig" or "dirt_toss" or "valve_turn" or "utility_box_open" or "utility_box_close" or "garbage_bag_grab" or "garbage_bag_toss" => 0.45f,
+            "manhole_drag" => 0.55f,
+            "meter_beep" => 0.12f,
+            "transformer_hum" => 0.15f,
+            // The police station.
+            "station_bell" => 0.4f,
+            "station_inside" => 0.12f, // there's somebody to listen for
+            "wagon_inside" => 0.3f,
+            "officer_step" => 0.9f, // recorded quietly, and it's how you know to stop
+            _ when name.StartsWith("desk_") || name.StartsWith("hall_") => 0.6f,
             "radio_click" => 0.5f,
             "toilet_flush" => 0.5f,
             "microwave_ding" => 0.4f,
@@ -327,9 +343,9 @@ namespace WhileYouWereOut.Play
                 _ when name.StartsWith("dog_") => Make(name, 0.25f, noise: 0.6f, tone: name.Contains("small") || name.Contains("terrier") ? 620 : 340, fade: 14, smooth: 0.6f), // a bark
                 "arcade_game" => Bleeps(name, 8),
                 "van_start" => Make(name, 1, noise: 0.6f, tone: 55, fade: 2, smooth: 0.9f),
-                "van_idle" or "van_drive" => Make(name, 1, noise: 0.3f, tone: name == "van_idle" ? 45 : 70, fade: 0, smooth: 0.9f),
+                "van_idle" or "van_drive" or "wagon_inside" => Make(name, 1, noise: 0.3f, tone: name == "van_idle" ? 45 : 70, fade: 0, smooth: 0.9f),
                 "van_bump" or "build_place" or "build_wall" or "build_remove" => Make(name, 0.2f, noise: 0.7f, tone: 90, fade: 20, smooth: 0.9f),
-                "step_stairs" or "step_carry" => Make(name, 0.12f, noise: 0.5f, tone: 75, fade: 34, smooth: 0.92f),
+                "step_stairs" or "step_carry" or "officer_step" or "hoof_wood" or "hoof_snow" => Make(name, 0.12f, noise: 0.5f, tone: 75, fade: 34, smooth: 0.92f),
                 "ui_click" or "ui_back" or "typing" or "flashlight" or "build_wire" => Make(name, 0.05f, noise: 0.5f, tone: name == "ui_back" ? 500 : 900, fade: 70, smooth: 0.3f),
                 "ui_denied" => Make(name, 0.2f, noise: 0.1f, tone: 160, fade: 10, smooth: 0.4f),
                 "shower_running" => Make(name, 4, noise: 0.8f, tone: 0, fade: 0, smooth: 0.25f),
@@ -355,6 +371,7 @@ namespace WhileYouWereOut.Play
                 "drone_fly" => Make(name, 1, noise: 0.25f, tone: 190, fade: 0, smooth: 0.6f),
                 "drone_up" => Make(name, 0.5f, noise: 0.5f, tone: 240, fade: 4, smooth: 0.5f),
                 "alarm_beep" => Make(name, 0.16f, noise: 0, tone: 1850, fade: 6, smooth: 0.2f),
+                "station_bell" => Make(name, 1, noise: 0.05f, tone: 1250, fade: 0, smooth: 0.2f),
                 "alarm_called" => Make(name, 1.2f, noise: 0, tone: 1500, fade: 1.5f, smooth: 0.2f),
                 "police_radio" => Make(name, 0.7f, noise: 0.7f, tone: 1100, fade: 3, smooth: 0.35f),
                 "busted" => Make(name, 0.5f, noise: 0.5f, tone: 700, fade: 11, smooth: 0.3f),
@@ -365,7 +382,7 @@ namespace WhileYouWereOut.Play
                 "take" => Make(name, 0.16f, noise: 0.15f, tone: 620, fade: 24, smooth: 0.5f),
                 "door_open" or "door_close" or "van_door" or "vault_open" or "storage_door_up" or "storage_door_down" or "steel_door_up" or "piano_creak" or "cans_swing" or "trapdoor_close" or "lock_open" => Make(name, 0.45f, noise: 0.35f, tone: 130, fade: 9, smooth: 0.85f),
                 "swing" or "brick_throw" => Make(name, 0.2f, noise: 0.35f, tone: 0, fade: 14, smooth: 0.8f),
-                "clank" or "steel_door_slam" or "doorstop_in" or "snare_snap" or "snare_struggle" or "snare_pry_open" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
+                "clank" or "steel_door_slam" or "cell_gate_open" or "cell_gate_close" or "doorstop_in" or "snare_snap" or "snare_struggle" or "snare_pry_open" => Make(name, 0.3f, noise: 0.25f, tone: 940, fade: 16, smooth: 0.3f),
                 "smash_glass" or "smash_camera" => Make(name, 0.8f, noise: 1, tone: 2300, fade: 6, smooth: 0.05f),
                 "plate_click" or "sensor_beep" or "light_flood_on" or "light_off" or "searchlight_on" or "switch_flip" or "tripwire_snap" or "wire_cut" or "power_off" or "power_on" or "phone_pickup" or "phone_hangup" => Make(name, 0.09f, noise: 0.4f, tone: 1300, fade: 45, smooth: 0.2f),
                 "zap" => Make(name, 0.9f, noise: 0.9f, tone: 110, fade: 3, smooth: 0.1f),
@@ -374,7 +391,7 @@ namespace WhileYouWereOut.Play
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
                 "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
-                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or Stations.TvMusic => Tunes.Make(name),
+                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or Stations.TvMusic => Tunes.Make(name),
                 _ when name.StartsWith("music_") => Tunes.Mood(name),
                 "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
                 "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),
@@ -395,6 +412,7 @@ namespace WhileYouWereOut.Play
                 "vault_wheel" => Make(name, 0.8f, noise: 0.4f, tone: 180, fade: 3, smooth: 0.7f),
                 "van_brake" => Make(name, 0.6f, noise: 0.5f, tone: 0, fade: 5, smooth: 0.2f),
                 "van_drive_off" => Make(name, 1.5f, noise: 0.5f, tone: 60, fade: 1.5f, smooth: 0.9f),
+                "step_snow" => Make(name, 0.2f, noise: 0.6f, tone: 0, fade: 17, smooth: 0.45f), // a crunch
                 "step_wet" => Make(name, 0.12f, noise: 0.5f, tone: 0, fade: 34, smooth: 0.7f),
                 "handcuffs" => Make(name, 0.3f, noise: 0.3f, tone: 1800, fade: 18, smooth: 0.2f),
                 "coins" => Make(name, 0.4f, noise: 0.5f, tone: 3000, fade: 10, smooth: 0.1f),
@@ -421,6 +439,7 @@ namespace WhileYouWereOut.Play
                 "phone_dropped" => Make(name, 0.3f, noise: 0.6f, tone: 160, fade: 14, smooth: 0.7f),
                 "phone_dial" => Make(name, 0.6f, noise: 0, tone: 425, fade: 2, smooth: 0.2f),
                 "phone_ringing" => Make(name, 2, noise: 0.05f, tone: 480, fade: 0.8f, smooth: 0.2f),
+                "krampus_bells" => Jingle(name, 4),
                 "kid_laugh" => Mumble(name, 1),
                 "boss_grumble" => Mumble(name, 2),
                 _ when name.StartsWith("fence_mumble") => Mumble(name, 2),
@@ -442,6 +461,28 @@ namespace WhileYouWereOut.Play
                 phase += pitch / Rate;
                 data[i] = (Mathf.Sin(2 * Mathf.PI * phase) + 0.5f * Mathf.Sin(4 * Mathf.PI * phase) + 0.3f * Mathf.Sin(10 * Mathf.PI * phase)) * 0.5f * loud;
             }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>Old bells and a dragging chain, until there's a recording of him. The end of it's quiet, so that it loops.</summary>
+        static AudioClip Jingle(string name, float seconds)
+        {
+            var random = new System.Random(12);
+            var data = new float[(int)(seconds * Rate)];
+            for (int strike = 0; strike < 26; strike++)
+            {
+                bool chain = strike % 3 == 2;
+                int from = (int)((float)random.NextDouble() * (seconds - 0.7f) * Rate);
+                float tone = chain ? 700 + (float)random.NextDouble() * 500 : 1500 + (float)random.NextDouble() * 900, loud = 0.05f + (float)random.NextDouble() * 0.12f, fade = chain ? 38 : 9;
+                for (int i = from; i < Mathf.Min(data.Length, from + (int)(0.7f * Rate)); i++)
+                {
+                    float t = (i - from) / (float)Rate, turn = 2 * Mathf.PI * tone * t;
+                    data[i] += loud * Mathf.Exp(-fade * t) * (Mathf.Sin(turn) + 0.6f * Mathf.Sin(turn * 2.76f) + 0.3f * Mathf.Sin(turn * 5.4f));
+                }
+            }
+            for (int i = 0; i < data.Length; i++) data[i] = Mathf.Clamp(data[i], -1, 1);
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);
             return clip;

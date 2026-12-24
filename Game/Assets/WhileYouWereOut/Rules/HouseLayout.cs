@@ -255,8 +255,13 @@ namespace WhileYouWereOut.Rules
         public readonly List<CameraDef> Cameras = new List<CameraDef>();
         public readonly List<FurnitureDef> Furniture = new List<FurnitureDef>();
         public readonly List<Vector3> Lights = new List<Vector3>();
-        public WallStyle Walls; // these two are only for looks
-        public bool FlatRoof;
+        public WallStyle Walls; // these three are only for looks
+        public bool FlatRoof, RoofLights;
+
+        /// <summary>What Krampus left: coal where each thing he took was, and his card on a wall. It's only for looks, till somebody sweeps it up.</summary>
+        public readonly List<Vector3> Coal = new List<Vector3>();
+        public (Vector3 at, float yaw)? Card;
+        public const int MostCoal = 3;
 
         /// <summary>The paint on the outside, as cells of the palette (0 to 63), or -1 for a part left as it comes. In the order of PaintParts.</summary>
         public readonly int[] Paint = { -1, -1, -1, -1, -1 };

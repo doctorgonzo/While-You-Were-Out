@@ -3,7 +3,7 @@ using UnityEngine;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// No step on snek. The picture is a photo of a real painted sign. It hangs on walls as a poster, and flies over the
+    /// No step on snek. The picture is a photo of a real painted sign. It hangs on walls as a poster (Prints), and flies over the
     /// storage lot as a flag that's far too big.
     /// </summary>
     public sealed class SnekFlag : MonoBehaviour
@@ -17,23 +17,6 @@ namespace WhileYouWereOut.Play
             var picture = Resources.Load<Texture2D>("Prototype/snek");
             var plain = Look.Material(Color.white);
             return picture ? Look.Picture(picture, plain) : plain;
-        }
-
-        /// <summary>A poster on a wall, facing out from it.</summary>
-        public static void Hang(Transform root, Vector3 size)
-        {
-            Look.Box("Paper", root, Vector3.forward * size.z / 2, size, new Color(0.9f, 0.88f, 0.82f), collides: false);
-            var (wide, high) = (size.x / 2, size.y / 2);
-            // Whoever's looking at it has the wall's right on their left.
-            var mesh = new Mesh
-            {
-                name = "Snek",
-                vertices = new[] { new Vector3(wide, -high), new Vector3(-wide, -high), new Vector3(wide, high), new Vector3(-wide, high) },
-                normals = new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward },
-                uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one },
-                triangles = new[] { 0, 2, 1, 1, 2, 3 },
-            };
-            Show("Snek", root, mesh).localPosition = Vector3.forward * (size.z + 0.002f);
         }
 
         /// <summary>A pole at this spot, with the flag flying east off the top of it.</summary>

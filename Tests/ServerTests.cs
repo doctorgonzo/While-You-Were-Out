@@ -1372,7 +1372,7 @@ public sealed class ServerTests
         var (victim, other) = (server.Join("Victim"), server.Join("Other"));
         foreach (var who in new[] { victim, other }) who.Need("GET", "/street");
         JsonElement[] Ours(Player p) => [.. p.Need("GET", "/street").GetProperty("lots").EnumerateArray().Where(l => l.GetProperty("ours").GetBoolean())];
-        Assert.That(Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).Distinct().Count(), Is.EqualTo(Crook.All.Length), "each of them lives somewhere");
+        Assert.That(Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).Distinct().Count(), Is.EqualTo(Crook.All.Count(c => c.HasHome(DateTime.UtcNow))), "each of them lives somewhere");
 
         const int lot = 4;
         const string item = "big_screen_tv";
@@ -1412,7 +1412,7 @@ public sealed class ServerTests
         // When somebody moves in there, he has to live somewhere else.
         server.Sql("UPDATE houses SET lot = $0 WHERE account = $1", lot, other.Id);
         var left = Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).ToList();
-        Assert.That(left, Has.Count.EqualTo(Crook.All.Length).And.No.Member(lot));
+        Assert.That(left, Has.Count.EqualTo(Crook.All.Count(c => c.HasHome(DateTime.UtcNow))).And.No.Member(lot));
     }
 
     [Test]

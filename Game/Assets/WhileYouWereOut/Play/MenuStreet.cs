@@ -102,12 +102,13 @@ namespace WhileYouWereOut.Play
         void Live(float dt)
         {
             var town = DateTime.UtcNow + _ahead;
-            float hour = TownClock.HourAt(town), rain = Weather.RainAt(town);
+            float hour = TownClock.HourAt(town), fall = Weather.FallAt(town);
             bool dark = Sky.IsDark(hour);
             var eyes = transform.position;
-            Sky.Set(hour, _moon, _eyes, _street.Turn, rain);
+            Sky.Set(hour, _moon, _eyes, _street.Turn, fall);
             if (!_rain) _rain = Rain.Make(_street.transform);
-            _rain.Run(eyes, rain, Weather.WetAt(town), Sky.Light(hour));
+            _rain.Run(eyes, Weather.RainAt(town), Weather.WetAt(town), Sky.Light(hour), Weather.SnowAt(town));
+            Winter.LookFrom(eyes);
             _street.Crews.Run(town, null, dt);
             _street.Life.Run(town, null, dark, dt);
             if (_others) _others.Dark = dark;

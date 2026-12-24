@@ -19,6 +19,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>Stand in for a safe's slots when nothing's in them, and when a burglar hasn't seen inside.</summary>
         public const string EmptySlot = "empty", UnknownSlot = "unknown";
         const string Kitchen = "Kitchen and bath", Decor = "Decor", Decoys = "Decoys";
+        public const string Flags = "Flags", Posters = "Posters", PosterStart = "poster_";
+
+        /// <summary>Only sold while it's Christmas. (Season)</summary>
+        public const string Christmas = "Christmas";
+
+        /// <summary>Can't be bought or sold. It's only on the list for somebody who's won one.</summary>
+        public const string Trophies = "Trophies", KrampusBasket = "krampus_basket";
+        public bool IsTrophy => Group == Trophies;
+        public static bool IsTrophyId(string id) => Find(id) is { IsTrophy: true };
 
         /// <summary>What shops are furnished with. Only for somebody building one.</summary>
         public const string ShopFittings = "Shop fittings";
@@ -30,6 +39,9 @@ namespace WhileYouWereOut.Rules
         public readonly Vector3 Box;
         public readonly bool IsLoot;
         public bool OnWall { get; private set; }
+
+        /// <summary>How high up a wall its middle goes.</summary>
+        public float HangsAt { get; private set; } = 1.5f;
         public readonly LootSize Size;
         public readonly int Value;
         public readonly float Surface; // how high things stand on it, or 0 if they can't
@@ -134,7 +146,6 @@ namespace WhileYouWereOut.Rules
             new Catalog(Board, "Cork board", 0.9f, 0.6f, 0.04f) { Group = Decor, OnWall = true },
             new Catalog(Mirror, "Mirror", 0.6f, 1f, 0.04f) { Group = Decor, OnWall = true }, // cameras see what it sees
             new Catalog(Frame, "Photo frame", 0.5f, 0.32f, 0.04f) { Group = Decor, OnWall = true }, // one of your photos, for anybody who comes in to see
-            new Catalog(Snek, "Snek poster", 1f, 0.8f, 0.02f) { Group = Decor, OnWall = true }, // no step
 
             new Catalog("lawn_gnome", "Garden gnome", 0.22f, 0.53f, 0.22f) { Group = Decor, Outdoors = true },
             // Models that were sitting unused (docs/plan-unused-models.md)
@@ -174,6 +185,76 @@ namespace WhileYouWereOut.Rules
             new Catalog("pet_bowl", "Pet bowl", 0.2f, 0.08f, 0.2f) { Group = Pets.Group },
             new Catalog(Pets.Feeder, "Bird feeder", 0.4f, 1.66f, 0.4f) { Group = Pets.Group, Outdoors = true },
             new Catalog("beware_snake_sign", "Beware of Snake sign", 0.5f, 0.9f, 0.06f) { Group = Pets.Group, Outdoors = true },
+
+            // One model for each way to fly a flag, and the rest of the id is the picture on it. (Prints, issues 64 and 66)
+            new Catalog("flag_yard_snek", "Snek flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_snek_drawing", "Snek drawing flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_usa", "American flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_pirate", "Pirate flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_checkered", "Checkered flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_peace", "Peace flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_flamingo", "Flamingo flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_pumpkin", "Pumpkin flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_yard_christmas", "Christmas flag on a pole", 0.32f, 4.1f, 0.32f) { Group = Flags, Outdoors = true },
+            new Catalog("flag_wall_snek", "Snek flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_snek_drawing", "Snek drawing flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_usa", "American flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_pirate", "Pirate flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_checkered", "Checkered flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_peace", "Peace flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_flamingo", "Flamingo flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_pumpkin", "Pumpkin flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_wall_christmas", "Christmas flag by the door", 0.1f, 1f, 1.07f) { Group = Flags, OnWall = true, HangsAt = 2.1f },
+            new Catalog("flag_flat_snek", "Snek flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_snek_drawing", "Snek drawing flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_usa", "American flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_pirate", "Pirate flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_checkered", "Checkered flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_peace", "Peace flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_flamingo", "Flamingo flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_pumpkin", "Pumpkin flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog("flag_flat_christmas", "Christmas flag on a wall", 1.18f, 0.86f, 0.05f) { Group = Flags, OnWall = true },
+            new Catalog(Snek, "Snek poster", 1f, 0.8f, 0.02f) { Group = Posters, OnWall = true }, // no step
+            new Catalog(PosterStart + "almost_friday", "Almost Friday poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "anywhere_but_here", "Anywhere but Here poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "tripwires", "Tripwires poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "trust", "Trust poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "breakfast_from_beyond", "Breakfast from Beyond poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "mellow_out", "Mellow Out poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "he_owes_me", "He Owes Me Twenty Bucks poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "karate_and_tax_prep", "Karate and Tax Prep poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "wedge", "Wedge poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "my_room", "My Room poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "my_stuff", "Have You Seen My Stuff poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+            new Catalog(PosterStart + "sweat_it_out", "Sweat It Out poster", 0.6f, 0.84f, 0.02f) { Group = Posters, OnWall = true },
+
+            // Only sold in December, and it's yours for as long as you want it up. The trees switch on and off like a lamp, and anybody can walk off with the presents.
+            new Catalog("tree_christmas", "Christmas tree", 1.3f, 2.35f, 1.3f) { Group = Christmas },
+            new Catalog("tree_aluminum", "Aluminum tree", 1.25f, 2.1f, 1.25f) { Group = Christmas },
+            new Catalog("present_1", "Present", LootSize.Medium, 60, 0.4f, 0.3f, 0.3f) { Group = Christmas, _shown = "Present 1" },
+            new Catalog("present_2", "Present", LootSize.Medium, 75, 0.28f, 0.38f, 0.28f) { Group = Christmas, _shown = "Present 2" },
+            new Catalog("present_3", "Present", LootSize.Medium, 90, 0.6f, 0.2f, 0.4f) { Group = Christmas, _shown = "Present 3" },
+            new Catalog("present_4", "Present", LootSize.Small, 120, 0.2f, 0.28f, 0.2f) { Group = Christmas, _shown = "Present 4" },
+            new Catalog("present_5", "Present", LootSize.Medium, 100, 0.9f, 0.22f, 0.2f) { Group = Christmas, _shown = "Present 5" },
+            new Catalog("nutcracker", "Nutcracker", LootSize.Medium, 45, 0.26f, 0.66f, 0.16f) { Group = Christmas },
+            new Catalog("milk_and_cookies", "Milk and cookies", LootSize.Small, 5, 0.34f, 0.12f, 0.26f) { Group = Christmas },
+            new Catalog("stocking_red", "Red stocking", 0.25f, 0.44f, 0.06f) { Group = Christmas, OnWall = true },
+            new Catalog("stocking_green", "Green stocking", 0.25f, 0.44f, 0.06f) { Group = Christmas, OnWall = true },
+            new Catalog("stocking_coal", "Stocking full of coal", 0.25f, 0.47f, 0.06f) { Group = Christmas, OnWall = true },
+            new Catalog("wreath", "Wreath", 0.5f, 0.63f, 0.16f) { Group = Christmas, OnWall = true },
+            new Catalog("candy_cane", "Candy cane", 0.34f, 0.9f, 0.08f) { Group = Christmas, Outdoors = true },
+            new Catalog("sleigh", "Sleigh", 1.04f, 1.55f, 2.6f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_nativity", "Nativity scene", 2.84f, 2.7f, 1.75f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_santa_light_up", "Light-up Santa", 0.92f, 1.49f, 0.68f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_deer_light_up", "Light-up reindeer", 0.64f, 1.87f, 1.57f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_sign_peace", "Peace on Earth sign", 1.4f, 1.08f, 0.06f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_santa_passed_out", "Passed-out Santa", 1.63f, 1.15f, 2.15f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_snowman_mooning", "Mooning snowman", 0.86f, 0.79f, 1.46f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_gingerbread_crime", "Gingerbread crime scene", 1.34f, 0.54f, 1.56f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_sign_naughty", "Naughty and Proud sign", 1.4f, 1.08f, 0.06f) { Group = Christmas, Outdoors = true },
+            new Catalog("lawn_sign_santa_owes", "Santa Owes Me sign", 1.4f, 1.08f, 0.06f) { Group = Christmas, Outdoors = true },
+            new Catalog(KrampusBasket, "Krampus's basket", 0.64f, 1.2f, 1.2f) { Group = Trophies },
+            new Catalog("coal_pile", "Pile of coal", 0.45f, 0.2f, 0.56f) { Group = Christmas, Outdoors = true },
 
             new Catalog("tv_crt", "TV", LootSize.Big, 600, 0.6f, 0.5f, 0.5f),
             new Catalog(Safe, "Safe", LootSize.Big, 1000, 0.5f, 0.55f, 0.5f),

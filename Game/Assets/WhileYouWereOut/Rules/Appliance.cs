@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Appliance
     {
-        public const int On = 1, Open = 2, Channels = 16, Stations = 5;
+        public const int On = 1, Open = 2, Channels = 16, Stations = 7;
         const int ChannelShift = 2;
 
         public readonly string Id;
@@ -58,6 +58,8 @@ namespace WhileYouWereOut.Rules
             new Appliance("microwave") { RunsFor = 10, Noise = 3, Electric = true, TurnOn = "Run the microwave", TurnOff = "Stop the microwave", Hides = "microwave", Nook = new Vector2(0.07f, 0.24f) },
             new Appliance("cash_register") { Runs = false, Hides = "cash register", Nook = new Vector2(0.07f, -0.3f) }, // it opens toward whoever works there
             new Appliance("floor_lamp") { Electric = true, IsLamp = true, TurnOn = "Turn on the lamp", TurnOff = "Turn off the lamp" },
+            new Appliance("tree_christmas") { Electric = true, IsLamp = true, TurnOn = "Turn on the tree", TurnOff = "Turn off the tree" },
+            new Appliance("tree_aluminum") { Electric = true, IsLamp = true, TurnOn = "Turn on the tree", TurnOff = "Turn off the tree" },
             new Appliance("tv_crt") { Noise = 5, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             new Appliance("big_screen_tv") { Noise = 7, Electric = true, IsTv = true, TurnOn = "Turn on the TV", TurnOff = "Turn off the TV" },
             // Knocked flat, a cutout stays down. (Issue 38)

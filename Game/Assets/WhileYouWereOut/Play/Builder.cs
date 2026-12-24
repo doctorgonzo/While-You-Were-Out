@@ -392,7 +392,8 @@ namespace WhileYouWereOut.Play
                 LookTool("Plain walls", () => House.Walls == WallStyle.Plain, () => House.Walls = WallStyle.Plain),
                 LookTool("Pitched roof", () => !House.FlatRoof, () => House.FlatRoof = !House.FlatRoof),
                 EraseTool(),
-            }));
+            }.Concat(shop ? new Tool[0] : new[] { LookTool("Christmas lights", () => House.RoofLights, () => House.RoofLights = !House.RoofLights) })
+                .Concat(!(_home?.House is { } mine) || mine.Coal.Count == 0 && mine.Card == null ? new Tool[0] : new[] { LookTool(SweepUp, () => House.Coal.Count == 0 && House.Card == null, () => { House.Coal.Clear(); House.Card = null; Sounds.PlayFlat("coal_drop"); }) }).ToArray()));
             if (!shop)
             {
                 _groups.Add((Painting, PaintTools().ToArray()));
@@ -404,7 +405,7 @@ namespace WhileYouWereOut.Play
             bool IsFitting(Catalog c) => c.Id == "cash_register" || c.Group == Catalog.ShopFittings && (kind == null || kind.Fits(c.Id));
             if (shop) _groups.Add((Catalog.ShopFittings, Catalog.All.Where(IsFitting).OrderBy(c => Business.IsCounter(c.Id) ? 0 : c.IsLoot ? 1 : 2).Select(ItemTool).Append(EraseTool()).ToArray()));
             MakeTrapTools();
-            foreach (var group in Catalog.All.Where(c => !c.IsShut && c.Group != Catalog.ShopFittings && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : new Tool[0]).Append(EraseTool()).ToArray()));
+            foreach (var group in Catalog.All.Where(c => !c.IsShut && (!c.IsTrophy || _home != null && _home.Purse.Stored(c.Id) > 0 || _home?.House?.Furniture.Any(f => f.Id == c.Id) == true) && c.Group != Catalog.ShopFittings && (c.Group != Catalog.Christmas || Season.IsChristmas(DateTime.UtcNow)) && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : new Tool[0]).Append(EraseTool()).ToArray()));
         }
 
         /// <summary>In a shop it's only the back that's yours to change.</summary>
@@ -608,6 +609,8 @@ namespace WhileYouWereOut.Play
             if (House.Dog != null && name.Trim() != "") Change(() => House.Dog = new DogDef(House.Dog.Coat, Dogs.Clean(name)));
             return true;
         }
+
+        const string SweepUp = "Sweep up the coal";
 
         static Tool LookTool(string name, Func<bool> on, Action now) => new Tool { Name = name, On = on, Now = now };
 
@@ -895,7 +898,7 @@ namespace WhileYouWereOut.Play
 
         bool PlaceFor(Catalog item, out Vector3 at, out float yaw)
         {
-            if (item.OnWall) return OnWall(MountHeight, out at, out yaw);
+            if (item.OnWall) return OnWall(item.HangsAt, out at, out yaw);
             if (item.OnWindow) return OnWall(MountHeight, out at, out yaw, EdgeKind.Window);
             yaw = _turn * (item.IsLoot ? 45 : 90) % 360;
             float snap = item.IsLoot ? 0.05f : 0.25f;
@@ -1513,6 +1516,7 @@ namespace WhileYouWereOut.Play
         {
             "Room" or "Floor" => "floor_plain",
             "Wall" or "Steel wall" or "Plain walls" => "wall_plain",
+            SweepUp => "coal_pile",
             "Window" => "wall_window",
             "Drive-thru window" => "wall_drive_thru",
             "Doorway" or "Door" => "doorway_plain",

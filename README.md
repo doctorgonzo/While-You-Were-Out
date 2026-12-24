@@ -25,7 +25,7 @@ Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.or
   the news. A patrol that sees you at it will chase you.
 - **Bring friends.** Crews of up to four ride in one van, rob one house together, and split the money evenly. There's a wheel for talking, a map,
   and a compass.
-- **Live there.** Real neighbors, shops you can walk into or own, weather, patrols, five radio stations, and lawns that sway. Rabbits, raccoons, and
+- **Live there.** Real neighbors, shops you can walk into or own, weather, patrols, seven radio stations, and lawns that sway. Rabbits, raccoons, and
   a dozen other animals live around the street. You can pet any dog that isn't a police dog. Watch where you step in the long grass.
 
 It's one shared world. A house stays how the last burglar left it, and whoever's inside is really in there with you. A few of the burglars

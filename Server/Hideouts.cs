@@ -64,7 +64,7 @@ public sealed class Hideouts(Database database, Town town)
         var moving = new List<Crook>();
         foreach (var who in Crook.All)
         {
-            if (town.BurglarHours == 0 && !holding.Contains(who.Id)) continue; // whoever runs this server doesn't want them around
+            if ((town.BurglarHours == 0 || !who.HasHome(DateTime.UtcNow)) && !holding.Contains(who.Id)) continue; // whoever runs this server doesn't want them around, or it isn't his time of year
             if (now.TryGetValue(who.Id, out int lot) && free.Remove(lot)) homes.Add((who, lot));
             else moving.Add(who);
         }

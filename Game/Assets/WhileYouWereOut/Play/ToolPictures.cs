@@ -133,6 +133,8 @@ namespace WhileYouWereOut.Play
                 Toolbelt.Can => (Quaternion.Euler(0, 200, 0), -12),
                 Shop.Drone => (Quaternion.Euler(-28, 150, 0), 0),
                 _ when Outfits.CanDrive(id) => (Quaternion.Euler(-14, 0, 0) * Quaternion.Euler(0, 122, 0), 0),
+                _ when id.StartsWith(Piece + Catalog.PosterStart) || id.StartsWith(Piece + "flag_flat") || id == Piece + Catalog.Snek => (Quaternion.Euler(0, 180, 0), 0),
+                _ when id.StartsWith(Piece + "flag_yard") => (Quaternion.identity, 0),
                 _ when piece => (Quaternion.Euler(Flatness(stand) < 0.2f ? -62 : -24, 0, 0) * Quaternion.Euler(0, 145, 0), 0),
                 _ => (Quaternion.Euler(0, person ? 232 : 165, 0), person ? 0 : -15),
             };
@@ -148,6 +150,7 @@ namespace WhileYouWereOut.Play
                     Vector2 at = studio.InverseTransformPoint(part.transform.TransformPoint(corner));
                     (low, high) = (Vector2.Min(low, at), Vector2.Max(high, at));
                 }
+            if (id.StartsWith(Piece + "flag_yard")) low.y = high.y - 1.3f; // the flag, and not four meters of pole
             // People are all shown at the same size, feet on the same line.
             if (person) (low, high) = head ? (new Vector2(0, 1.36f), new Vector2(0, 2.04f)) : (new Vector2(0, -0.02f), new Vector2(0, 2.06f));
             var middle = (low + high) / 2;

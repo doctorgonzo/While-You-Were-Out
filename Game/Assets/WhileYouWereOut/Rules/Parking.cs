@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whether two vans are in the same place, or closer together than this.</summary>
         public static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float gap = 0) => Overlap(a, yawA, b, yawB, HalfWide, HalfLong, gap);
 
-        static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float halfWide, float halfLong, float gap)
+        internal static bool Overlap(Vector2 a, float yawA, Vector2 b, float yawB, float halfWide, float halfLong, float gap)
         {
             var apart = b - a;
             if (apart.LengthSquared() > 49) return false;
@@ -64,7 +64,7 @@ namespace WhileYouWereOut.Rules
         public static (float along, float left, float yaw) Near(float along, float left, float yaw, IReadOnlyList<(Vector2 at, float yaw)> others)
         {
             var want = Road.At(along, left);
-            if (!others.Any(o => Overlap(want, yaw, o.at, o.yaw))) return (along, left, yaw);
+            if (!others.Any(o => Overlap(want, yaw, o.at, o.yaw)) && !ParkedCars.IsInTheWay(want, yaw)) return (along, left, yaw);
             bool storage = StorageLot.Contains(want.X, want.Y), paved = storage && left > Road.Half;
             float facing = yaw - Road.YawAt(along); // as they've parked it, whichever way the road goes
             // First somewhere that isn't in the way of anything else that parks here, and then anywhere at all.
@@ -78,7 +78,7 @@ namespace WhileYouWereOut.Rules
                             var at = Road.At(a, l);
                             if (storage && pass < 2 && !StorageLot.Contains(at.X, at.Y)) continue;
                             if (paved && pass < 2 ? !IsPaved(at, turned) : !IsRoad(at, turned)) continue;
-                            if (others.Any(o => Overlap(at, turned, o.at, o.yaw, Gap)) || pass == 0 && Fixtures(a).Any(f => Overlap(at, turned, f.at, f.yaw, 0.92f, 2.2f, 0))) continue;
+                            if (others.Any(o => Overlap(at, turned, o.at, o.yaw, Gap)) || ParkedCars.IsInTheWay(at, turned, Gap) || pass == 0 && Fixtures(a).Any(f => Overlap(at, turned, f.at, f.yaw, 0.92f, 2.2f, 0))) continue;
                             return (a, l, turned);
                         }
             return (along, left, yaw);

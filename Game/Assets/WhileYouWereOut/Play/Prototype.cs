@@ -1532,10 +1532,12 @@ namespace WhileYouWereOut.Play
             float hour = Hour;
             var eyes = Lookout ? Lookout.Eyes : Walker ? Walker.Eyes : Player.Eyes;
             bool dark = Sky.IsDark(hour);
-            float rain = FixedRain ?? Weather.RainAt(TownTime);
-            Sky.Set(hour, _moon, eyes, Street.Turn, rain);
+            float fall = FixedRain ?? Weather.FallAt(TownTime);
+            bool snows = Season.IsSnowy(TownTime);
+            Sky.Set(hour, _moon, eyes, Street.Turn, fall);
             if (!_rain) _rain = Rain.Make(transform);
-            _rain.Run(eyes.transform.position, rain, FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour));
+            _rain.Run(eyes.transform.position, snows ? 0 : fall, snows ? 0 : FixedRain ?? Weather.WetAt(TownTime), Sky.Light(hour), snows ? fall : 0);
+            Winter.LookFrom(eyes.transform.position);
             Street.Blinds.Moon = _moon;
             Street.Traffic.Run(Walker, Time.deltaTime);
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
@@ -1545,7 +1547,9 @@ namespace WhileYouWereOut.Play
             else if (Player) _standing.Add(Player.transform.position);
             if (Passersby) Passersby.AddFeet(_standing);
             Street.Meadow.Run(eyes, _standing);
-            Street.Wildlife.Run(eyes, Walker, hour, rain, Time.deltaTime);
+            if (Walker && Walker.InVan) _standing.Add(Walker.VanAt); // it flattens no grass, but he sees it coming
+            Street.Prowling.Run(TownTime, eyes.transform.position, _standing, Time.deltaTime);
+            Street.Wildlife.Run(eyes, Walker, hour, snows ? 0 : fall, Time.deltaTime);
             HousePet.LookFrom(eyes.transform.position, _robbing != null && !BreakIn.Living, dark);
             if (Street.Murals) Street.Murals.Eyes = eyes;
             Street.KeepNear(eyes.transform.position);

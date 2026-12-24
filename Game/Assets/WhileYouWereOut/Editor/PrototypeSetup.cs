@@ -82,6 +82,7 @@ namespace WhileYouWereOut.Editor
                 .OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).OrderBy(c => c.name);
             models.BurglarClips = Clips("burglar").Concat(Clips("police_anims")).Concat(Clips("clipboard_anims")).ToList();
             models.KidClips = Clips("kid_boy").ToList();
+            models.KrampusClips = Clips("krampus").ToList();
             models.DogClips = new[] { "dog_lab", "dog_terrier", "k9_shepherd" }.SelectMany(Clips).ToList();
             models.CritterClips = new[]
             {

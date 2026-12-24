@@ -19,10 +19,12 @@ namespace WhileYouWereOut.Editor
     {
         public const string Folder = "Assets/Models/";
         const string Materials = "Assets/WhileYouWereOut/Materials/"; // not in Folder, which gets replaced
-        static string PathOf(string material) => Materials + material + ".mat";
+        // Blender numbers a name it's seen before, and it's the same material either way.
+        static string PathOf(string material) => Materials + (material == Numbered ? "character" : material) + ".mat";
+        const string Numbered = "character.001";
         static readonly string[] Shared = { "palette", "palette_glass", "screen", "canvas", "character", "van_skin" };
         // On one model each, so the rest don't get a slot they'd never use.
-        static readonly Dictionary<string, string> Extra = new Dictionary<string, string> { ["phone_book"] = "phone_book_cover" };
+        static readonly Dictionary<string, string> Extra = new Dictionary<string, string> { ["phone_book"] = "phone_book_cover", ["sports_wedge_snek"] = "car_wrap", ["krampus"] = Numbered };
         const string PhoneFolder = Folder + "props_phone/";
         const string PlainVan = Folder + "props_outside/van_skins/van_skin_dave_and_son.png";
         public const string SkinFolder = Folder + "characters/skins/";
@@ -36,6 +38,13 @@ namespace WhileYouWereOut.Editor
                 bool order = assetPath.StartsWith(Folder + "graffiti/reveal/"); // numbers, and not a picture
                 (paint.mipmapEnabled, paint.wrapMode, paint.maxTextureSize, paint.anisoLevel) = (true, TextureWrapMode.Clamp, order ? 1024 : 2048, 4);
                 (paint.sRGBTexture, paint.alphaIsTransparency) = (!order, !order);
+                return;
+            }
+            if (assetPath.StartsWith(Folder + "art/posters/") || assetPath.StartsWith(Folder + "art/flags/"))
+            {
+                // Words on them, so they keep the size they came in.
+                var print = (TextureImporter)assetImporter;
+                (print.npotScale, print.wrapMode, print.anisoLevel) = (TextureImporterNPOTScale.None, TextureWrapMode.Clamp, 4);
                 return;
             }
             bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/floors/");
@@ -57,7 +66,7 @@ namespace WhileYouWereOut.Editor
             if (Merges.Any(f => assetPath.StartsWith(Folder + f))) importer.isReadable = true;
         }
 
-        static readonly string[] Merges = { "building/", "props_outside/", "props_police/", "props_christmas/" };
+        static readonly string[] Merges = { "building/", "props_outside/", "props_police/", "props_christmas/", "props_winter/", "props_flags/", "props_cars/" };
 
         // Goes up whenever the above changes, so that models already here are brought in again.
         public override uint GetVersion() => 3;
@@ -192,12 +201,14 @@ namespace WhileYouWereOut.Editor
             Make("character", m => m.SetFloat("_Smoothness", 0.1f));
             Make("van_skin", m => m.SetFloat("_Smoothness", 0.3f));
             Make("phone_book_cover", m => m.SetFloat("_Smoothness", 0.05f));
+            Make("car_wrap", m => m.SetFloat("_Smoothness", 0.3f));
 
-            foreach (var name in new[] { "palette", "palette_glass", "character", "van_skin", "phone_book_cover" })
+            foreach (var name in new[] { "palette", "palette_glass", "character", "van_skin", "phone_book_cover", "car_wrap" })
             {
                 // People are on a palette of their own, so that they can change clothes.
                 var picture = name == "character" ? AssetDatabase.LoadAssetAtPath<Texture2D>(SkinFolder + Skins.Burglar + ".png")
                     : name == "van_skin" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PlainVan)
+                    : name == "car_wrap" ? AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "props_cars/wrap_snek.png")
                     : name == "phone_book_cover" ? AssetDatabase.LoadAssetAtPath<Texture2D>(PhoneFolder + "phone_book_cover.png") : palette;
                 var material = AssetDatabase.LoadAssetAtPath<Material>(PathOf(name));
                 if (material.mainTexture == picture) continue;

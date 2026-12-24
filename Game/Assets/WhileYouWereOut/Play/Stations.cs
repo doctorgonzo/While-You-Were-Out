@@ -15,6 +15,8 @@ namespace WhileYouWereOut.Play
             ("radio_smooth", "Smooth 101"),
             ("radio_power", "Power 92"),
             ("radio_metal", "KDTH 66.6, The Pit"),
+            ("radio_ballad", "WHRT 96.9, The Heart"),
+            ("radio_retro", "Retro 88.1"), // every song the first five stations started out with
         };
 
         /// <summary>As many as the rules allow a radio to be turned to.</summary>

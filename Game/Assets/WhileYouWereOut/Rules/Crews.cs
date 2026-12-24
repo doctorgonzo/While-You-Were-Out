@@ -30,6 +30,16 @@ namespace WhileYouWereOut.Rules
         const double Chance = 0.6;
         const int Shortest = 300, Longest = 600;
 
+        /// <summary>
+        /// Whose box, valve, or tank stands at a gap between houses for good, or null if there's nothing there. Gaps are counted from the
+        /// west, with the even ones on the north side, where the poles are. The one by the phone booth is always bare.
+        /// </summary>
+        public static string BoxAt(int spot)
+        {
+            int gap = spot / 2;
+            return spot % 2 == 0 ? (gap % 3) switch { 0 => Electric, 1 => Telephone, _ => null } : (gap % 5) switch { 1 => Cable, 2 => Gas, 3 => Water, 4 => Oil, _ => null };
+        }
+
         /// <summary>Everyone who's out there now. A longer street can have more than one crew.</summary>
         public static IEnumerable<CrewVisit> At(DateTime utc, int most)
         {
