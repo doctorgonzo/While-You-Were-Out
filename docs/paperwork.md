@@ -85,7 +85,7 @@ By playing on the servers run by [your name or company] you agree to this.
 - **Your stuff can be stolen.** That's the point, so we don't put back what another player took. Nothing in the game is worth real
   money, and you can't sell it for any.
 - **It isn't finished.** It can break, lose things, or be switched off. We'll do our best, and we don't promise.
-- **Your house in the beta.** You keep it when 1.0 comes out. Prices and rules can still change along the way.
+- **What you have in the beta.** Your house, your money, and your things are still yours when 1.0 comes out. Prices and rules can still change along the way.
 - **Premium** is clothes and van paint, and doesn't make you better at anything. itch.io sells it, and refunds go through them. If a
   refund goes through, premium goes with it.
 - **What you make is yours.** You let us keep it on the server and show it to other players, and to use tapes and pictures of the game,
