@@ -2548,7 +2548,7 @@ namespace WhileYouWereOut.Play
                 else OpenCrewAtHome();
             });
             if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
-            if (_home != null && !OnFirstJob) Add("Report", "warning", () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
+            if (_home != null && !OnFirstJob) Add("Report", null, () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
             if (_admin != null) Add("Admin options", "admin", () => ShowAdmin(false));
             if (_robbing == null || _job == null) Add("Main menu", "go_out", BackToStart); // on a job, that's giving up
             // Walking out on a robbery is dying in there, so it asks twice.

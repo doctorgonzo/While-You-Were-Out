@@ -99,7 +99,7 @@ namespace WhileYouWereOut.Play
         void AddReport(Rect card, int which)
         {
             bool sent = _reported.Contains(which);
-            Add(card.xMax - 112, card.y - 13, 100, sent ? "Sent" : _reporting == which ? "Rude name?" : "Report", () => // over the edge, clear of a long name
+            AddStyled(new Rect(card.xMax - 112, card.y - 14, 100, 24), sent ? "Sent" : _reporting == which ? "Rude name?" : "Report", null, () => // over the edge, clear of a long name
             {
                 if (sent) return;
                 if (_reporting != which)
@@ -164,7 +164,7 @@ namespace WhileYouWereOut.Play
             }
             if (isCrew) Gui.Fill(new Rect(frame.x + Gui.Edge, frame.yMax - 8, frame.width - Gui.Edge * 2, 6), CrewScreen.ColorOf(card.color));
             float x = frame.xMax + 14, wide = at.xMax - x - 10;
-            Gui.Plain(new Rect(x, at.y + 10, wide, 26), isCrew ? card.crew : card.name, 18, Gui.Ink, TextAnchor.MiddleLeft, true);
+            Gui.Plain(new Rect(x, at.y + 10, wide, 26), isCrew ? card.crew : card.name, Fit(isCrew ? card.crew : card.name, wide, 18, true), Gui.Ink, TextAnchor.MiddleLeft, true);
             if (isCrew)
             {
                 // A square for everybody in it, and an empty one for everybody it needs.
