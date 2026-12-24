@@ -23,6 +23,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>What stands outside: the model, where it is, and which way it's turned.</summary>
         public readonly IReadOnlyList<(string model, Vector3 at, float yaw)> Outside;
 
+        /// <summary>How high its shutters go: up to the sign, or in under the awning. Any higher and their boxes cover the one and stick out of the other. (Issue 91)</summary>
+        public float ShutterTop => Outside.Any(o => o.model.StartsWith("awning_")) ? 2.2f : 2.5f;
+
         /// <summary>What the bank wants for it, and what it takes in over a real day.</summary>
         public readonly int Price, PerDay;
 

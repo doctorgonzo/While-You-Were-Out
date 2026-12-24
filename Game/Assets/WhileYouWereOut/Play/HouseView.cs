@@ -940,7 +940,11 @@ namespace WhileYouWereOut.Play
                 if (shopFront && Model("store_shutter") is { } shutter)
                 {
                     // Rolled down over the glass while the shop's shut. (docs/plan-unused-models.md)
-                    var down = AddModel(shutter, face, Vector3.zero, new Color(0.6f, 0.62f, 0.65f));
+                    const float tall = 2.95f; // as it's modeled, which is taller than there's room for
+                    var down = new GameObject("Shutter");
+                    down.transform.SetParent(face, false);
+                    down.transform.localScale = new Vector3(1, _house.Business.ShutterTop / tall, 1);
+                    AddModel(shutter, down.transform, Vector3.zero, new Color(0.6f, 0.62f, 0.65f));
                     foreach (var c in down.GetComponentsInChildren<Collider>()) c.enabled = false;
                     down.SetActive(_shownOpen == false);
                     _openSigns.Add((null, down));
