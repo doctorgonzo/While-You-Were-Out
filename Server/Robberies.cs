@@ -40,7 +40,7 @@ public sealed partial class Robberies : BackgroundService
         public readonly StringBuilder Reports = new();
         public int Number;
         public string Reply = "";
-        public bool Ended;
+        public bool Ended, Settling; // and settling is while it's being worked out who lost what
         public volatile bool AtOnce; // one of ours, whose whole visit is being worked out this moment, with the gate held for all of it
         public string? Why; // if it was called off
         public string? LastWord; // what their game's told next, if the crew's leader ended it
@@ -198,7 +198,7 @@ public sealed partial class Robberies : BackgroundService
         walkers.CallOff = CallOff;
         walkers.HomeLot = account => IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null;
         walkers.OwnLot = houses.LotOf;
-        houses.IsBeingRobbed = IsBeingRobbed;
+        houses.IsBeingRobbed = lot => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && (!j.Ended || j.Settling));
         scenes.IsNobodys = lot => houses.OnLot(lot) == null;
         scenes.ShutNow = () => [.. _jobs.Values.Where(j => !j.Ended).Concat(_live.Values.Select(l => l.job)).Where(j => j.OnNews != null).Select(j => j.Lot)];
         houses.CanGoBack = CanGoBack;
@@ -212,7 +212,7 @@ public sealed partial class Robberies : BackgroundService
                 return true;
             }
         };
-        money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && !j.Ended);
+        money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && (!j.Ended || j.Settling));
         (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
         money.HasPhone = account => IsHome(account) && _lots.TryGetValue(account, out int lot) && _houses.OnLot(lot) is { Shop: null } && _houses.HasPhone(account);
         money.ShopNear = (account, lot) => lot < 0 || lot >= _houses.PerSide() * 2 || !walkers.IsNear(account, lot, ShopDoor) ? null : _houses.OnLot(lot)?.Shop ?? Business.On(lot);
@@ -1008,6 +1008,20 @@ public sealed partial class Robberies : BackgroundService
 
     void End(Job job, bool theirDoing = true)
     {
+        // The owner can't move their money or rebuild until what's gone is really gone.
+        job.Settling = true;
+        try
+        {
+            WorkOut(job, theirDoing);
+        }
+        finally
+        {
+            job.Settling = false;
+        }
+    }
+
+    void WorkOut(Job job, bool theirDoing)
+    {
         job.Referee.Use();
         job.Ended = true;
         if (!job.Referee.Job.Proving) _lastRobbed[job.Lot] = DateTime.UtcNow;
@@ -1073,6 +1087,8 @@ public sealed partial class Robberies : BackgroundService
                 return new LootDef { Id = l.Id, Name = l.Name, Size = l.Size, InVault = true, Value = take };
             }).Where(l => !l.InVault || l.Value > 0)];
         }
+        // Or more out of a shop's register and safe than it's got, if the owner's been by for some of it.
+        if (job.Shop != null) stolen = Business.NoMoreCashThan(_shops.CashIn(job.Lot), stolen);
         List<LootDef> insured = [];
         if (stolen.Count > 0 && job.Owner is { } insuredBy)
             (stolen, insured) = _houses.Insure(insuredBy, job.Shop == null ? Houses.Which.House : job.Shop.Opened ? Houses.Which.Opened : Houses.Which.Bought, stolen, job.Whose.Keys);

@@ -133,6 +133,22 @@ namespace WhileYouWereOut.Rules
         /// <summary>Counting planks, and not counting trapdoors that are open.</summary>
         bool HasFloor(Tile tile) => _job.HasFloor(tile, _floors.Contains(tile));
 
+        /// <summary>
+        /// Whether there's a floor between somebody and a spot below them, so nothing they put down could get there. Pits and trapdoors
+        /// don't count, open or not, since what's put down can go past the end of a plank.
+        /// </summary>
+        public bool IsFloorBetween(Vector3 feet, Vector3 at)
+        {
+            for (int y = 0; y < HouseLayout.MaxStories; y++)
+            {
+                float height = y * HouseLayout.StoryHeight;
+                if (height > feet.Y + StepUp || height < at.Y + 0.3f) continue;
+                if (new[] { (-0.1f, -0.1f), (-0.1f, 0.1f), (0.1f, -0.1f), (0.1f, 0.1f) }.All(o => IsWhole(new Tile((int)MathF.Floor(at.X + o.Item1), (int)MathF.Floor(at.Z + o.Item2), y)))) return true;
+            }
+            return false;
+            bool IsWhole(Tile tile) => _floors.Contains(tile) && _job.HasFloor(tile, true) && !_job.HasFloor(tile, false);
+        }
+
         bool IsSawn(int wall) => _job.StateOf(EntityKind.Wall, wall) == 1;
 
         /// <summary>The highest thing that could hold someone whose feet are at this height.</summary>

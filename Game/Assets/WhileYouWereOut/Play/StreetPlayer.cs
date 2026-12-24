@@ -958,7 +958,7 @@ namespace WhileYouWereOut.Play
             }
 
             if (ByCrewVan(here, input)) return;
-            if (Nearby != null && !_motor.Flies && (MindTheDog(here, input, dt) || walkedIn) && Time.time > _nextWalkIn)
+            if (Nearby != null && !_motor.Flies && (MindTheDog(here, input, dt) || walkedIn) && MayWalkIn)
             {
                 string no = Nearby.IsMine ? null : MayGoIn(Nearby);
                 if (Nearby.IsMine) Wants = Wish.Home;
@@ -967,7 +967,7 @@ namespace WhileYouWereOut.Play
                 else if (no == null) GoIn(Nearby, IsOpenShop(Nearby), reaching: false);
                 if (Wants != Wish.None)
                 {
-                    _nextWalkIn = Time.time + 20; // if the server says no, they've been told why
+                    (_nextWalkIn, _walkedUpTo) = (Time.time + 20, Nearby); // if the server says no, they've been told why
                     return;
                 }
                 if (walkedIn && no != "")
@@ -1063,6 +1063,10 @@ namespace WhileYouWereOut.Play
         // Up to somebody's door, and in. There's nothing to press but the door: the job starts where you're standing.
 
         float _nextWalkIn;
+        Neighborhood.Lot _walkedUpTo; // the one that's about
+
+        /// <summary>Not into the place that's just turned them away, but anywhere else is fine.</summary>
+        bool MayWalkIn => Nearby != _walkedUpTo || Time.time > _nextWalkIn;
 
         /// <summary>They went to use something, and it's still to be done once the job's started.</summary>
         public bool Reaching { get; private set; }
@@ -1155,7 +1159,7 @@ namespace WhileYouWereOut.Play
             bool friendly = !input.Move.Sprint && Vector3.Angle(Vector3.ProjectOnPlane(Eyes.transform.forward, Vector3.up), Vector3.ProjectOnPlane(way, Vector3.up)) < 35;
             var me = Nearby.FromStreet(here).ToRules();
             if (!dog.Notices(me, _motor.Crouched, friendly, () => !Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore), dt)) return false;
-            if (MayGoIn(Nearby) == null && Time.time > _nextWalkIn) return true;
+            if (MayGoIn(Nearby) == null && MayWalkIn) return true;
             if (!dog.Barks) dog.Bark(me);
             return false;
         }

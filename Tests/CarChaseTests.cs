@@ -355,7 +355,9 @@ public sealed class CarChaseTests
         var car = Here(neighbor, "foot", at, yaw).GetProperty("cars").EnumerateArray().Single();
         Assert.That((car.GetProperty("lot").GetInt32(), car.GetProperty("after").GetInt32() != 0), Is.EqualTo((owner.Lot, true)), "everybody sees it");
         Assert.That(robber.Ask("POST", "/money", new { what = "unload", amount = 1 }).status, Is.EqualTo(400));
-        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 25 && mine.GetProperty("chase").GetProperty("on").GetBoolean(); Thread.Sleep(100)) mine = Here(robber, "van", at, yaw);
+        // Or, now and then, saying they're way up the road, which gets them nowhere.
+        int said = 0;
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 25 && mine.GetProperty("chase").GetProperty("on").GetBoolean(); Thread.Sleep(100)) mine = Here(robber, "van", said++ % 4 == 3 ? at + new Vector2(150, 0) : at, yaw);
         Assert.That((mine.GetProperty("chase").GetProperty("on").GetBoolean(), mine.GetProperty("chase").GetProperty("how").GetString()), Is.EqualTo((false, "busted")));
         Assert.That(cash - robber.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.Zero, "they pay on the way out");
         Assert.That(Here(robber, "foot", at, yaw).GetProperty("cell").GetProperty("on").GetBoolean());

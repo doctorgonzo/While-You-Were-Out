@@ -15,6 +15,17 @@ public sealed class LooseEndsTests
     static int KeyOf(Player looking, string name) => Street(looking).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("name").GetString()?.StartsWith(name) == true).GetProperty("key").GetInt32();
 
     [Test]
+    public void NobodyGetsMoreOutOfAShopThanTheresInIt()
+    {
+        static LootDef Cash(int value) => new() { Id = "till_cash", Name = "Cash", Value = value };
+        var tv = new LootDef { Id = "tv_crt", Name = "TV", Value = 400 };
+        int[] Got(int there, params LootDef[] stolen) => Business.NoMoreCashThan(there, stolen).Select(l => l.Value).ToArray();
+        Assert.That(Got(500, Cash(300), tv, Cash(200)), Is.EqualTo(new[] { 300, 400, 200 }), "it's all there");
+        Assert.That(Got(350, Cash(300), tv, Cash(200)), Is.EqualTo(new[] { 300, 400, 50 }), "the owner's had some of it");
+        Assert.That(Got(0, Cash(300), tv, Cash(200)), Is.EqualTo(new[] { 400 }), "or all of it");
+    }
+
+    [Test]
     public void SomebodyKickedOutCantUseTheOldCodeToGetBackIn()
     {
         using var server = new TestServer();

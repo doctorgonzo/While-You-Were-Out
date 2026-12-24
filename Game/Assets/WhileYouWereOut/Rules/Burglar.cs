@@ -461,9 +461,18 @@ namespace WhileYouWereOut.Rules
 
         // What he does with his hands and feet
 
+        int _did;
+        const int MostHeDoes = 40_000; // over half an hour of steps
+
         bool Do(string line)
         {
             if (Job.Over) return false;
+            // Nobody stays that long. If he's stuck on something, that's the end of it, or the server would wait for him forever.
+            if (++_did > MostHeDoes)
+            {
+                _referee.Abandon();
+                return false;
+            }
             int refused = _referee.Refusals;
             _reports.Append(line).Append('\n');
             _referee.Hear(line, 1);

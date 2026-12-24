@@ -64,6 +64,7 @@ public sealed partial class Walkers(Accounts accounts)
         public int Dumped; // how many trash cans they've had emptied on them
         public DateTime DumpedAt;
         public DateTime JumpedAt; // when they last turned up somewhere they couldn't have got to
+        public DateTime Believed; // when they were last somewhere they could have
     }
 
     readonly ConcurrentDictionary<long, Person> _people = new();
@@ -228,6 +229,9 @@ public sealed partial class Walkers(Accounts accounts)
     /// <summary>On the map and how high up, if they're on foot out there or walking around at home.</summary>
     public (Vector2 at, float y)? BodyOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot or AtHome } at && DateTime.UtcNow - p.Heard < GoneAfter ? (at.At, at.Y) : null;
 
+    /// <summary>Whether they're walking around inside the house on this lot, theirs or a crewmate's.</summary>
+    public bool IsHomeOn(long account, int lot) => _people.TryGetValue(account, out var p) && p.At is { How: AtHome } && (GuestLot(account, true) ?? HomeLot(account)) == lot;
+
     /// <summary>Where they are and which way they're facing, by their van if they're driving it.</summary>
     public (Vector2 at, float yaw, string how)? SpotOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: { } how } at && DateTime.UtcNow - p.Heard < GoneAfter
         ? how == Driving ? (at.VanAt, at.VanYaw, how) : (at.At, at.Yaw, how) : null;
@@ -340,6 +344,7 @@ public sealed partial class Walkers(Accounts accounts)
         if (_moved.TryGetValue(who.Id, out var put) && put.n == given.Moves) _moved.TryRemove(KeyValuePair.Create(who.Id, put));
         var fronts = Fronts().ToList();
         int? job = Inside(who.Id)?.Lot;
+        bool wanted = Pursuit?.IsWanted(who.Id) == true;
         bool ownVan = leader is null || leader == who.Id; // the rest of a crew's are at home
         lock (_parking)
         lock (me)
@@ -360,11 +365,15 @@ public sealed partial class Walkers(Accounts accounts)
                 }
             }
             bool isNew = !me.Out || me.At?.How != spot.How;
-            if (now - me.LockedAt > JumpedFor && me.Out && me.At is { } was && Jumped(was, spot, (float)(now - me.Heard).TotalSeconds))
+            if (now - me.LockedAt > JumpedFor && me.Out && me.At is { } was && Jumped(was, spot, (float)(now - me.Believed).TotalSeconds))
             {
                 me.JumpedAt = now;
                 Terminal.Say("WALK", $"{me.Name} jumped from by lot {NearestLot(was)} to by lot {NearestLot(spot)}", Shade.Warn);
+                // The police go on seeing them where they last could have been, until there's been time to get there.
+                if (wanted) spot = was with { Time = given.Time, Moves = given.Moves };
+                else me.Believed = now;
             }
+            else me.Believed = now;
             (me.At, me.Heard, me.Out) = (spot, now, true);
             _people.TryAdd(who.Id, me); // Tidy can have forgotten them since this began: until now, they'd not been heard from
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);

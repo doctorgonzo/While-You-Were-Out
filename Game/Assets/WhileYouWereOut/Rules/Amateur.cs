@@ -50,9 +50,10 @@ namespace WhileYouWereOut.Rules
         bool GoFor(HouseLayout house, float hour, Vector3? wanted)
         {
             var start = house.Start;
+            bool something = wanted != null;
             if (wanted == null && house.TryGetFrontDoor(out var door, out var outward)) wanted = door.Center + outward * 0.8f;
             var way = wanted is { } goal ? Route(house, start, goal) : null;
-            if (way == null && wanted != null) return false;
+            if (way == null && something) return false; // with nothing he's after, he looks at it from the curb
 
             Job = new BreakIn(house) { StartHour = hour, PoliceTake = 150 };
             _solids = new Solids(Job);

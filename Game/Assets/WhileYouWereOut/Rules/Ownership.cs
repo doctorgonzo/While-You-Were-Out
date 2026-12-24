@@ -33,6 +33,19 @@ namespace WhileYouWereOut.Rules
             return house;
         }
 
+        /// <summary>What somebody got out of a shop, with the cash cut down to what there really was. Everything that isn't cash is as it was.</summary>
+        public static List<LootDef> NoMoreCashThan(int there, IEnumerable<LootDef> stolen)
+        {
+            var got = new List<LootDef>();
+            foreach (var l in stolen)
+            {
+                if (!Catalog.IsCash(l.Id) || l.Value <= there) got.Add(l);
+                else if (there > 0) got.Add(new LootDef { Id = l.Id, Name = l.Name, Size = l.Size, Position = l.Position, Inside = l.Inside, Value = there });
+                if (Catalog.IsCash(l.Id)) there = Math.Max(0, there - l.Value);
+            }
+            return got;
+        }
+
         /// <summary>Puts the takings where a burglar would find them, as near as bags and bundles can get to it.</summary>
         public static void Stock(HouseLayout house, int takings)
         {

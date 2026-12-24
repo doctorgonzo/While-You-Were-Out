@@ -695,6 +695,8 @@ namespace WhileYouWereOut.Play
         void EndLiving(StreetPlayer.Pose? at = null, bool staying = false)
         {
             HangUp();
+            if (Lookout) Destroy(Lookout.gameObject); // they were at the peephole or a window when somebody broke in
+            Lookout = null;
             _visit?.Dispose();
             _visit = null;
             if (_home != null) Street.Mine.House = _home.House;
@@ -1245,7 +1247,10 @@ namespace WhileYouWereOut.Play
                     if (!this || !walker || Walker != walker) return;
                     id = job.id;
                     if (!job.placed) from = null; // an older server, which starts everybody at the curb
-                    if (!await Street.Swap(lot, job.house) || !this || !walker || Walker != walker) return;
+                    // If the house changes out there while this is going up, that one takes its place. This is the one they're robbing, so it goes up again.
+                    while (!await Street.Swap(lot, job.house))
+                        if (!this || !Street || !walker || Walker != walker) return;
+                    if (!this || !walker || Walker != walker) return;
                     lot.Job.StartHour = job.hour;
                     Toolbelt.Read(job.tools, lot.Job.Tools);
                     _cased = job.cased;
@@ -1254,6 +1259,7 @@ namespace WhileYouWereOut.Play
                     lot.Job.Disarmed = job.disarmed;
                     if (job.company != null) lot.Job.GoUndercover(job.company);
                     Leftovers.Read(lot.Job, job.scene); // how the last burglar left it, or how it is right now if somebody's in there (Issue 34)
+                    lot.View.ShowAfresh(lot.Job.States); // so nothing that was broken before they came breaks in front of them
                     if (job.time > 0) lot.Job.SyncClock(job.time); // you came in partway through somebody else's
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
@@ -3048,7 +3054,7 @@ namespace WhileYouWereOut.Play
         {
             int sum = 0;
             for (int i = 0; i < BreakIn.House.Loot.Count; i++)
-                if (BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed) sum = unchecked(sum * 31 + i + 1);
+                if (BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed) sum = unchecked((sum * 31 + i + 1) * 31 + BreakIn.House.Loot[i].Name.GetHashCode()); // it can turn out to be something else
             if (_pocketsOf == BreakIn && _pocketsSum == sum) return _pockets;
             (_pocketsOf, _pocketsSum) = (BreakIn, sum);
             return _pockets = sum == 0 ? null : "Pockets: " + string.Join(", ", BreakIn.House.Loot.Where((_, i) => BreakIn.StateOf(EntityKind.Loot, i) == LootState.Pocketed).Select(l => l.Name));

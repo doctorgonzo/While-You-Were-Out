@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
             input.Climb = (Keys.Held(Act.Jump) ? 1 : 0) - (Keys.Held(Act.Crouch) ? 1 : 0);
             // The number keys go straight to a tool, and those stay as they are.
             var keys = Keyboard.current;
-            for (int i = 0; keys != null && i <= Toolbelt.All.Length; i++)
+            for (int i = 0; keys != null && i < 10 && i <= Toolbelt.All.Length; i++) // after 0 come Shift and Alt
                 if (keys[Key.Digit1 + i].wasPressedThisFrame) input.Slot = i + 1;
             input.Next = Keys.Down(Act.NextTool) ? 1 : Keys.Down(Act.LastTool) ? -1 : 0;
             input.Drop = Keys.Down(Act.Lift);

@@ -2965,6 +2965,14 @@ namespace WhileYouWereOut.Play
             _shown = true;
         }
 
+        /// <summary>However it is now is how it's been, with nothing breaking or swinging to get there.</summary>
+        public void ShowAfresh(EntityState[] states)
+        {
+            _shown = false;
+            Show(states);
+            Settle();
+        }
+
         bool _shown; // once, so what was already so when it went up isn't shown happening
 
         /// <summary>How long the cash can be seen once the vault starts to open.</summary>
