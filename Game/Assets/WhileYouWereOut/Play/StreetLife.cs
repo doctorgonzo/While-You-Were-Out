@@ -27,7 +27,9 @@ namespace WhileYouWereOut.Play
             public FlashingLights Lights;
             public Light Headlights, OtherLight; // most have the one, down the middle
             public GameObject RoofLight;
-            public AudioSource Engine;
+            public AudioSource Engine, Driving; // most have the one, for both
+            public string Make, Idles, Drives; // sports, luxury, or pickup, for a neighbor's, and what its two engine sounds are called
+            public float Pitch = 1, Loud = 1;
             public Person Out; // the one who was driving, once they've seen something
         }
 

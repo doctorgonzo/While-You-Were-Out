@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Play
                 bool isNew = !_headings.TryGetValue((car.kind, car.id), out var on);
                 if (isNew) _headings[(car.kind, car.id)] = on = new Heading { Honks = car.honks, Bumps = car.bumps };
                 (on.Now, on.Heard, on.Late) = (car, now, car.late);
-                if (car.honks > on.Honks) Sounds.Play("car_horn", transform.TransformPoint(At(car.x, car.z)) + Vector3.up);
+                if (car.honks > on.Honks) Sounds.Play(HornOf(car.kind, car.id), transform.TransformPoint(At(car.x, car.z)) + Vector3.up);
                 if (car.bumps > on.Bumps && now - on.Shook > 1.5f) Shake(on, At(car.x, car.z), true);
                 (on.Honks, on.Bumps) = (car.honks, car.bumps);
             }
@@ -79,6 +79,16 @@ namespace WhileYouWereOut.Play
             foreach (var (id, walk) in _walks) if (now - walk.Heard > 600) _oldWalks.Add(id);
             foreach (int id in _oldWalks) _walks.Remove(id);
         }
+
+        /// <summary>Each make has its own. A police car's is a sedan's, and a work truck's is a pickup's.</summary>
+        string HornOf(int kind, int id)
+        {
+            string make = kind == (int)TripKind.Patrol + 1 ? "luxury" : kind == (int)TripKind.Truck + 1 ? "pickup" : _motoring.TryGetValue(id, out var car) ? car.Make : "sports";
+            return Recorded($"car_{make}_horn", "car_horn");
+        }
+
+        /// <summary>The recordings aren't in git, so a fresh copy of the project makes do.</summary>
+        static string Recorded(string name, string otherwise) => Sounds.IsRecorded(name) ? name : otherwise;
 
         void Shake(Heading on, Vector3 at, bool hard)
         {
@@ -147,7 +157,11 @@ namespace WhileYouWereOut.Play
                 var (at, turn, speed) = Follow((int)TripKind.Motorist + 1, one.Id, At(on.X, on.Y), Road.Turned(one.Along, one.Way > 0 ? 90 : 270), one.Speed, dt);
                 car.Root.SetLocalPositionAndRotation(at, turn);
                 (car.Headlights.enabled, car.OtherLight.enabled) = (dark, dark);
-                car.Engine.pitch = Mathf.MoveTowards(car.Engine.pitch, 0.95f + 0.06f * speed, dt);
+                // Over from the idle to the engine pulling, as it gets going.
+                float going = Mathf.Clamp01(speed / 4);
+                Sounds.Fade(car.Engine, car.Idles, (1 - going) * car.Loud, dt, 0.5f);
+                Sounds.Fade(car.Driving, car.Drives, going * car.Loud, dt, 0.5f);
+                car.Driving.pitch = Mathf.MoveTowards(car.Driving.pitch, car.Pitch * (0.75f + 0.04f * speed + one.Id % 5 * 0.02f), dt);
             }
         }
 
@@ -162,10 +176,22 @@ namespace WhileYouWereOut.Play
             if (!model) model = HouseView.Model("car_parked");
             if (model) HouseView.AddModel(model, root, Vector3.zero, Color.white);
             var car = new Car { Root = root, Headlights = Headlight(root, -wide * 0.65f, @long), OtherLight = Headlight(root, wide * 0.65f, @long) };
-            car.Engine = Sounds.Loop("van_idle", root, Vector3.up * 0.6f);
-            (car.Engine.minDistance, car.Engine.maxDistance, car.Engine.pitch) = (3, 26, 1.1f + who.Id % 5 * 0.07f);
-            car.Engine.Play();
+            car.Make = who.Model.Substring(0, who.Model.IndexOf('_'));
+            (car.Idles, car.Drives) = car.Make == "luxury" ? ("van_idle", "van_drive") : (Recorded("car_pickup_idle", "van_idle"), Recorded("car_pickup_drive", "van_drive"));
+            // The sports car's and the sedan's own recordings rev up and die away, over and over, so they borrow steadier ones.
+            (car.Pitch, car.Loud) = car.Make == "sports" ? (1.35f, 0.9f) : car.Make == "luxury" ? (0.9f, 0.65f) : (1, 1);
+            (car.Engine, car.Driving) = (EngineLoop(car.Idles, root), EngineLoop(car.Drives, root));
+            car.Engine.pitch = car.Pitch * (0.97f + who.Id % 5 * 0.015f);
             return car;
+        }
+
+        static AudioSource EngineLoop(string name, Transform root)
+        {
+            var loop = Sounds.Loop(name, root, Vector3.up * 0.6f);
+            (loop.minDistance, loop.maxDistance, loop.volume) = (3, 26, 0);
+            if (loop.clip) loop.time = UnityEngine.Random.Range(0, loop.clip.length * 0.9f); // or two of them together sound like one
+            loop.Play();
+            return loop;
         }
 
         static Light Headlight(Transform root, float across, float ahead)

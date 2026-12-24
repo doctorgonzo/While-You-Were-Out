@@ -91,7 +91,9 @@ namespace WhileYouWereOut.Play
             "van_idle" => 0.28f,
             "van_drive" => 0.34f,
             "van_brake" => 0.35f,
-            "car_horn" => 0.55f,
+            "car_horn" or "car_sports_horn" or "car_luxury_horn" or "car_pickup_horn" => 0.55f,
+            "car_pickup_idle" => 0.28f,
+            "car_pickup_drive" => 0.36f,
             "car_crash" => 0.9f,
             "van_bump" or "gate_open" or "gate_close" => 0.5f,
             "storage_door_up" or "storage_door_down" => 0.55f,
@@ -295,24 +297,6 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether there's a recording of it, and not only something standing in for one.</summary>
         public static bool IsRecorded(string name) => Versions(name).Count > 0;
 
-        /// <summary>What plays instead of the sounds nobody's made yet. A recording of its own always goes first.</summary>
-        static readonly Dictionary<string, string> Borrowed = new Dictionary<string, string>
-        {
-            ["snare_snap"] = "mousetrap_snap",
-            ["snare_struggle"] = "cans_swing",
-            ["snare_pry_open"] = "lock_open",
-            ["fake_safe_glove_punch"] = "swing",
-            ["cutout_fall"] = "plank_down",
-            ["cutout_knock"] = "cardboard_box_lift",
-            ["light_flood_on"] = "power_on",
-            ["light_off"] = "switch_flip",
-            ["light_hum_loop"] = "transformer_hum",
-            ["strobe_loop"] = "electric_hum",
-            ["beacon_motor_loop"] = "disco_ball_motor",
-            ["searchlight_on"] = "power_on",
-            ["searchlight_turn"] = "disco_ball_motor",
-        };
-
         static List<AudioClip> Versions(string name)
         {
             if (!Recorded.TryGetValue(name, out var versions))
@@ -323,7 +307,6 @@ namespace WhileYouWereOut.Play
                 if (versions.Count == 0 && set && name.StartsWith("rain_")) versions = set.All.FindAll(c => c && c.name == "shower_running"); // which is rain on a window, as it happens
                 if (versions.Count == 0 && set && name.StartsWith("dog_bark")) versions = set.All.FindAll(c => c && IsVersion(c.name, "dog_far")); // far away, for now
                 if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
-                if (versions.Count == 0 && set && Borrowed.TryGetValue(name, out string other)) versions = set.All.FindAll(c => c && (c.name == other || IsVersion(c.name, other)));
                 Recorded[name] = versions;
             }
             return versions;

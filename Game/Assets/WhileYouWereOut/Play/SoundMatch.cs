@@ -36,10 +36,19 @@ namespace WhileYouWereOut.Play
             ["trapdoor_close"] = 1.47f, ["trapdoor_open"] = 1.83f, ["tripwire_snap"] = 1.62f, ["tv_murmur"] = 9.22f, ["typing"] = 2.16f, ["ui_back"] = 0.42f,
             ["ui_denied"] = 0.71f, ["ui_hover"] = 0.42f, ["utility_box_close"] = 0.46f, ["van_back_door"] = 1.47f, ["van_brake"] = 1.58f, ["van_drive_off"] = 1.39f,
             ["van_start"] = 1.94f, ["vault_open"] = 1.46f, ["wagon_inside"] = 2.16f, ["wire_cut"] = 0.70f, ["zap"] = 1.68f,
-            // The ones that are borrowing somebody else's. (Sounds.Borrowed)
-            ["snare_snap"] = 1.29f, ["snare_struggle"] = 0.41f, ["snare_pry_open"] = 0.85f, ["fake_safe_glove_punch"] = 1.64f, ["cutout_fall"] = 0.93f,
-            ["cutout_knock"] = 0.73f, ["light_flood_on"] = 0.30f, ["light_off"] = 0.84f, ["light_hum_loop"] = 0.27f, ["strobe_loop"] = 0.58f,
-            ["beacon_motor_loop"] = 0.70f, ["searchlight_on"] = 0.50f, ["searchlight_turn"] = 0.31f,
+            // The third batch, 2026-12-24: animals, spray cans, chimes, and the traps that were borrowing somebody else's.
+            ["beacon_motor_loop"] = 0.57f, ["cage_rattle"] = 1.43f, ["card_unpin"] = 2.22f, ["cat_hiss"] = 0.45f, ["cat_litter"] = 1.43f,
+            ["crew_invite"] = 1.42f, ["crew_join"] = 0.66f, ["crow_caw"] = 1.46f, ["cutout_fall"] = 0.91f, ["cutout_knock"] = 1.41f,
+            ["fake_safe_glove_punch"] = 1.39f, ["flag_flap_loop"] = 1.30f, ["grass_step_long"] = 1.78f, ["grass_step_short"] = 1.87f,
+            ["groundhog_whistle"] = 1.60f, ["job_off"] = 1.51f, ["left_behind"] = 1.77f, ["light_flood_on"] = 0.59f, ["light_hum_loop"] = 1.44f,
+            ["light_off"] = 0.57f, ["map_close"] = 1.62f, ["opossum_faint"] = 1.43f, ["parakeet_chirp"] = 1.79f, ["parrot_squawk"] = 1.78f,
+            ["parrot_wolf_whistle"] = 1.75f, ["ping_off"] = 3.33f, ["raccoon_chitter"] = 1.67f, ["raccoon_rummage"] = 1.43f, ["rat_squeak"] = 2.45f,
+            ["searchlight_on"] = 0.84f, ["searchlight_turn"] = 1.43f, ["skunk_stomp"] = 0.52f, ["snake_rattle_start"] = 0.61f, ["snake_trip"] = 1.43f,
+            ["snare_pry_open"] = 1.14f, ["snare_struggle"] = 1.40f, ["songbird_blue_jay"] = 2.12f, ["songbird_cardinal"] = 1.81f,
+            ["songbird_goldfinch"] = 1.66f, ["songbird_robin"] = 2.08f, ["songbird_sparrow"] = 2.53f, ["spray_can_drop"] = 1.43f,
+            ["spray_empty"] = 1.43f, ["spray_shake"] = 1.43f, ["spray_shake_loop"] = 1.43f, ["spray_stop"] = 1.43f,
+            ["step_snow"] = 1.41f, ["strobe_loop"] = 1.32f, ["turtle_hide"] = 1.43f, ["wheel_open"] = 2.07f, ["wheel_pick"] = 2.20f,
+            ["wheel_tick"] = 0.66f, ["wings_big"] = 2.09f, ["wings_small"] = 2.07f,
         };
     }
 }
