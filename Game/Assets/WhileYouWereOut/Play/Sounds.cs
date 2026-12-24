@@ -91,6 +91,8 @@ namespace WhileYouWereOut.Play
             "van_idle" => 0.28f,
             "van_drive" => 0.34f,
             "van_brake" => 0.35f,
+            "car_horn" => 0.55f,
+            "car_crash" => 0.9f,
             "van_bump" or "gate_open" or "gate_close" => 0.5f,
             "storage_door_up" or "storage_door_down" => 0.55f,
             "breath_hurry" => 0.3f,
@@ -349,6 +351,8 @@ namespace WhileYouWereOut.Play
                 "grab" or "shove" => Make(name, 0.2f, noise: 0.5f, tone: 0, fade: 14, smooth: 0.8f),
                 "body_fall" or "spill" => Make(name, 0.35f, noise: 0.7f, tone: 70, fade: 14, smooth: 0.93f),
                 "siren" => Wail(name, 4),
+                "car_horn" => Horn(name, 0.55f),
+                "car_crash" => Make(name, 0.7f, noise: 1.2f, tone: 65, fade: 7, smooth: 0.45f),
                 "steak_land" => Make(name, 0.18f, noise: 0.6f, tone: 80, fade: 22, smooth: 0.88f),
                 "dog_paws" => Make(name, 0.05f, noise: 0.5f, tone: 420, fade: 60, smooth: 0.6f),
                 "dog_bite" => Make(name, 0.3f, noise: 0.7f, tone: 110, fade: 10, smooth: 0.8f),
@@ -534,6 +538,21 @@ namespace WhileYouWereOut.Play
             {
                 phase += (900 - 350 * Mathf.Cos(2 * Mathf.PI * i / data.Length)) / Rate;
                 data[i] = Mathf.Clamp(Mathf.Sin(2 * Mathf.PI * phase) * 1.6f, -0.8f, 0.8f);
+            }
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>Two notes at once, until there's a real one.</summary>
+        static AudioClip Horn(string name, float seconds)
+        {
+            var data = new float[(int)(seconds * Rate)];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate, edge = Mathf.Min(1, Mathf.Min(t, seconds - t) * 40);
+                float Note(float pitch) => Mathf.Clamp(Mathf.Sin(2 * Mathf.PI * pitch * t) * 1.8f, -1, 1);
+                data[i] = (Note(415) + Note(349)) * 0.35f * edge;
             }
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);

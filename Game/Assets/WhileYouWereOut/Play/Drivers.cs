@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Play
+{
+    /// <summary>
+    /// The neighbors, driving and on foot. Where they'd be comes from the clock, and near anybody who's playing, the server says what's held
+    /// them up. (Issue 22)
+    /// </summary>
+    public sealed partial class StreetLife
+    {
+        const float HeardFor = 1.5f, DrawnWithin = 170, Notices = 5.5f, KnocksOver = 2.5f, Rams = 4;
+
+        /// <summary>What the server last said about a car, and where that's got to on the screen.</summary>
+        sealed class Heading
+        {
+            public OnlineHouse.DriverText Now;
+            public float Heard, Late, Yaw, Tilt, Shook = -10, Speed;
+            public int Honks, Bumps;
+            public Vector3 At;
+            public bool Placed;
+        }
+
+        sealed class Walk
+        {
+            public OnlineHouse.WalkerText Now;
+            public float Heard, Late, Hit = -10; // the last is when your own van hit them, which the server doesn't know yet
+            public int Yells;
+            public Bystanders.Does Did;
+            public Vector3 At, Thrown;
+            public bool Placed, Dove;
+        }
+
+        readonly Dictionary<(int kind, int id), Heading> _headings = new Dictionary<(int, int), Heading>();
+        readonly List<(int, int)> _oldHeadings = new List<(int, int)>();
+        readonly Dictionary<int, Car> _motoring = new Dictionary<int, Car>();
+        readonly Dictionary<int, Person> _folk = new Dictionary<int, Person>();
+        readonly Dictionary<int, Walk> _walks = new Dictionary<int, Walk>();
+        readonly List<int> _oldWalks = new List<int>();
+        readonly List<Motorist> _drivers = new List<Motorist>();
+        readonly List<Townsperson> _strolling = new List<Townsperson>();
+        Motorists _motorists;
+        Townsfolk _townsfolk;
+        Func<int, float> _driverLate, _walkerLate;
+        Camera _viewer;
+
+        /// <summary>What your van's run into, for the server to hear about: the kind of thing, and which one.</summary>
+        public readonly Queue<(int kind, int id)> Hits = new Queue<(int, int)>();
+
+        /// <summary>How long the road's held something up, from the last time anybody said.</summary>
+        public float HeldUpBy(int kind, int id) => _headings.TryGetValue((kind, id), out var on) ? on.Late : 0;
+
+        public void Hear(OnlineHouse.TrafficText traffic)
+        {
+            float now = Time.unscaledTime;
+            foreach (var car in traffic?.cars ?? Array.Empty<OnlineHouse.DriverText>())
+            {
+                bool isNew = !_headings.TryGetValue((car.kind, car.id), out var on);
+                if (isNew) _headings[(car.kind, car.id)] = on = new Heading { Honks = car.honks, Bumps = car.bumps };
+                (on.Now, on.Heard, on.Late) = (car, now, car.late);
+                if (car.honks > on.Honks) Sounds.Play("car_horn", transform.TransformPoint(At(car.x, car.z)) + Vector3.up);
+                if (car.bumps > on.Bumps && now - on.Shook > 1.5f) Shake(on, At(car.x, car.z), true);
+                (on.Honks, on.Bumps) = (car.honks, car.bumps);
+            }
+            foreach (var person in traffic?.people ?? Array.Empty<OnlineHouse.WalkerText>())
+            {
+                if (!_walks.TryGetValue(person.id, out var walk)) _walks[person.id] = walk = new Walk { Yells = person.yells };
+                (walk.Now, walk.Heard, walk.Late) = (person, now, person.late);
+                if (person.yells > walk.Yells) Yell(person.id, At(person.x, person.z), person.doing == (int)Bystanders.Does.Fume);
+                walk.Yells = person.yells;
+            }
+            // They stay as late as they were, for a while, so nobody's anywhere else when you come back.
+            _oldHeadings.Clear();
+            foreach (var (key, on) in _headings) if (now - on.Heard > 600) _oldHeadings.Add(key);
+            foreach (var key in _oldHeadings) _headings.Remove(key);
+            _oldWalks.Clear();
+            foreach (var (id, walk) in _walks) if (now - walk.Heard > 600) _oldWalks.Add(id);
+            foreach (int id in _oldWalks) _walks.Remove(id);
+        }
+
+        void Shake(Heading on, Vector3 at, bool hard)
+        {
+            on.Shook = Time.unscaledTime;
+            Sounds.Play(hard ? "car_crash" : "van_bump", transform.TransformPoint(at) + Vector3.up);
+        }
+
+        void Yell(int id, Vector3 at, bool angry)
+        {
+            bool woman = _folk.TryGetValue(id, out var person) && person.Body.name.StartsWith("female");
+            string says = !angry ? "gasp" : woman ? "yell_angry_woman" : "yell_angry_man";
+            Sounds.Play(angry && !Sounds.IsRecorded(says) ? "neighbor_shout" : says, transform.TransformPoint(at) + Vector3.up * 1.6f);
+        }
+
+        /// <summary>
+        /// Moves something that drives on to where it is now: where the server has it, or where the clock does if the server hasn't said
+        /// lately. It leans into whichever way it's steering.
+        /// </summary>
+        public (Vector3 at, Quaternion turn, float speed) Follow(int kind, int id, Vector3 at, float yaw, float speed, float dt)
+        {
+            if (!_headings.TryGetValue((kind, id), out var on)) return (at, Quaternion.Euler(0, yaw, 0), speed);
+            float age = Time.unscaledTime - on.Heard;
+            if (age < HeardFor)
+            {
+                (yaw, speed) = (on.Now.yaw, on.Now.speed);
+                at = At(on.Now.x, on.Now.z) + Quaternion.Euler(0, yaw, 0) * Vector3.forward * (speed * Mathf.Min(age, AheadAtMost));
+            }
+            if (!on.Placed || Vector3.Distance(on.At, at) > SnapsPast) (on.At, on.Yaw, on.Tilt, on.Placed) = (at, yaw, 0, true);
+            var was = on.At;
+            on.At = Vector3.Lerp(on.At, at, 1 - Mathf.Exp(-8 * dt));
+            on.Yaw = Mathf.LerpAngle(on.Yaw, yaw, 1 - Mathf.Exp(-9 * dt));
+            on.Speed = speed;
+            var went = Quaternion.Euler(0, -yaw, 0) * (on.At - was) / Mathf.Max(dt, 0.001f);
+            float steers = went.z > 0.7f ? Mathf.Clamp(Mathf.Atan2(went.x, went.z) * Mathf.Rad2Deg, -28, 28) : 0;
+            on.Tilt = Mathf.Lerp(on.Tilt, steers, 1 - Mathf.Exp(-5 * dt));
+            float since = Time.unscaledTime - on.Shook, rocks = since < 1.5f ? Mathf.Exp(-3.5f * since) * Mathf.Sin(since * 17) : 0;
+            return (on.At, Quaternion.Euler(rocks * 2, on.Yaw + on.Tilt, rocks * 5), speed);
+        }
+
+        bool IsInSight(Vector3 at)
+        {
+            if (!_viewer) _viewer = Camera.main;
+            return !_viewer || Vector3.Distance(transform.TransformPoint(at), _viewer.transform.position) < DrawnWithin;
+        }
+
+        void ShowDrivers(DateTime town, bool dark, float dt)
+        {
+            if (_motorists == null || _motorists.PerSide != Patrols.PerSide) _motorists = new Motorists(Patrols.PerSide);
+            _drivers.Clear();
+            foreach (var one in _motorists.At(town, _driverLate ??= id => HeldUpBy((int)TripKind.Motorist + 1, id)))
+            {
+                var at = Road.At(one.Along, one.Left);
+                if (IsInSight(At(at.X, at.Y))) _drivers.Add(one);
+            }
+            _here.Clear();
+            foreach (var one in _drivers) _here.Add(one.Id);
+            foreach (int gone in Gone(_motoring))
+            {
+                Destroy(_motoring[gone].Root.gameObject);
+                _motoring.Remove(gone);
+            }
+            foreach (var one in _drivers)
+            {
+                if (!_motoring.TryGetValue(one.Id, out var car)) _motoring[one.Id] = car = MakeMotorist(one);
+                var on = Road.At(one.Along, one.Left);
+                var (at, turn, speed) = Follow((int)TripKind.Motorist + 1, one.Id, At(on.X, on.Y), Road.Turned(one.Along, one.Way > 0 ? 90 : 270), one.Speed, dt);
+                car.Root.SetLocalPositionAndRotation(at, turn);
+                (car.Headlights.enabled, car.OtherLight.enabled) = (dark, dark);
+                car.Engine.pitch = Mathf.MoveTowards(car.Engine.pitch, 0.95f + 0.06f * speed, dt);
+            }
+        }
+
+        Car MakeMotorist(Motorist who)
+        {
+            var root = new GameObject("Neighbor's car").transform;
+            root.SetParent(transform, false);
+            var (wide, @long, _) = ParkedCars.SizeOf(who.Model);
+            var wheels = Wheels.Add(root, wide, @long);
+            (wheels.Kind, wheels.Id) = ((int)TripKind.Motorist + 1, who.Id);
+            var model = HouseView.Model(who.Model);
+            if (!model) model = HouseView.Model("car_parked");
+            if (model) HouseView.AddModel(model, root, Vector3.zero, Color.white);
+            var car = new Car { Root = root, Headlights = Headlight(root, -wide * 0.65f, @long), OtherLight = Headlight(root, wide * 0.65f, @long) };
+            car.Engine = Sounds.Loop("van_idle", root, Vector3.up * 0.6f);
+            (car.Engine.minDistance, car.Engine.maxDistance, car.Engine.pitch) = (3, 26, 1.1f + who.Id % 5 * 0.07f);
+            car.Engine.Play();
+            return car;
+        }
+
+        static Light Headlight(Transform root, float across, float ahead)
+        {
+            var light = new GameObject("Headlight").AddComponent<Light>();
+            light.transform.SetParent(root, false);
+            light.transform.SetLocalPositionAndRotation(new Vector3(across, 0.65f, ahead), Quaternion.Euler(6, 0, 0));
+            (light.type, light.spotAngle, light.range, light.intensity, light.color) = (LightType.Spot, 55, 18, 20, new Color(1, 0.95f, 0.8f));
+            return light;
+        }
+
+        void ShowFolk(DateTime town, float dt)
+        {
+            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide);
+            _strolling.Clear();
+            foreach (var one in _townsfolk.At(town, _walkerLate ??= id => _walks.TryGetValue(id, out var walk) ? walk.Late : 0))
+                if (IsInSight(At(one.X, one.Z))) _strolling.Add(one);
+            _here.Clear();
+            foreach (var one in _strolling) _here.Add(one.Id);
+            Clear(_folk);
+            float now = Time.unscaledTime;
+            foreach (var one in _strolling)
+            {
+                var person = Find(_folk, one.Id, one.Skin);
+                if (!_walks.TryGetValue(one.Id, out var walk)) _walks[one.Id] = walk = new Walk { Heard = now - HeardFor - 1 };
+                var (to, yaw, doing) = (At(one.X, one.Z), one.Yaw, Bystanders.Does.Walk);
+                bool heard = walk.Now != null && now - walk.Heard < HeardFor;
+                if (heard)
+                {
+                    (yaw, doing) = (walk.Now.yaw, (Bystanders.Does)walk.Now.doing);
+                    to = At(walk.Now.x, walk.Now.z) + Quaternion.Euler(0, yaw, 0) * Vector3.forward * (walk.Now.speed * Mathf.Min(now - walk.Heard, AheadAtMost));
+                }
+                // Your own van's hit them, and the server hasn't had time to say so.
+                bool justHit = now - walk.Hit < 1.2f && doing < Bystanders.Does.Down;
+                if (justHit) (doing, to, yaw) = (Bystanders.Does.Down, walk.Thrown, person.Body.transform.eulerAngles.y - _street.Turn);
+                walk.At = !walk.Placed || Vector3.Distance(walk.At, to) > 6 ? to : Vector3.Lerp(walk.At, to, 1 - Mathf.Exp(-8 * dt));
+                walk.Placed = true;
+                if (doing != walk.Did)
+                {
+                    if (doing == Bystanders.Does.Down && !justHit && now - walk.Hit > 3) Sounds.Play("body_fall", person.Last);
+                    if (doing == Bystanders.Does.Fume) person.Body.Emote("emote_point");
+                    walk.Did = doing;
+                }
+                bool down = doing == Bystanders.Does.Down;
+                Show(person, walk.At, yaw, down ? RobberFlags.Down : 0, dt, IsLookingAway(one.Id, town));
+                if (person.Body.IsDiving && !walk.Dove) Yell(one.Id, walk.At, true); // that was close
+                walk.Dove = person.Body.IsDiving;
+            }
+        }
+
+        /// <summary>Not everybody sees a van coming. It's the same ones in every game, and somebody else a few seconds later.</summary>
+        static bool IsLookingAway(int id, DateTime town)
+        {
+            uint luck = unchecked((uint)id * 2654435761u ^ (uint)(town.Ticks / TimeSpan.TicksPerSecond / 8) * 2246822519u);
+            return (luck >> 13 & 1) == 0;
+        }
+
+        /// <summary>Whoever your van's just driven into goes down. True if there was somebody.</summary>
+        public bool RunOver(Vector3 van, float yaw, float speed)
+        {
+            if (Mathf.Abs(speed) < KnocksOver) return false;
+            bool any = false;
+            var turn = Quaternion.Euler(0, yaw, 0);
+            foreach (var (id, person) in _folk)
+            {
+                if (!_walks.TryGetValue(id, out var walk) || walk.Did >= Bystanders.Does.Down || Time.unscaledTime - walk.Hit < 6 || person.Body.IsDiving) continue;
+                var here = transform.InverseTransformPoint(person.Last);
+                var off = Quaternion.Inverse(turn) * (here - van);
+                if (Mathf.Abs(off.x) > Parking.HalfWide + 0.25f || Mathf.Abs(off.z) > Parking.HalfLong + 0.3f) continue;
+                walk.Hit = Time.unscaledTime;
+                walk.Thrown = here + turn * new Vector3(Mathf.Sign(off.x) * 0.9f, 0, Mathf.Sign(speed) * 1.4f);
+                walk.Thrown.y = Ground;
+                Sounds.Play("van_bump", person.Last + Vector3.up);
+                Sounds.Play("body_fall", person.Last);
+                Sounds.Play("gasp", person.Last + Vector3.up * 1.5f);
+                Hits.Enqueue((4, id));
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>Your van's hit this one. It rocks, and there's a crunch. False if it's nothing the server would know about.</summary>
+        public bool Rammed(Wheels what, float speed)
+        {
+            if (what.Kind == 0 || !_headings.TryGetValue((what.Kind, what.Id), out var on)) return false;
+            if (Time.unscaledTime - on.Shook < 1.2f) return true;
+            Shake(on, transform.InverseTransformPoint(what.transform.position), Mathf.Abs(speed) >= Rams);
+            Hits.Enqueue((what.Kind, what.Id));
+            return true;
+        }
+    }
+}

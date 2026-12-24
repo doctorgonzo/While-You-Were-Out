@@ -40,8 +40,8 @@ namespace WhileYouWereOut.Rules
             return spot % 2 == 0 ? (gap % 3) switch { 0 => Electric, 1 => Telephone, _ => null } : (gap % 5) switch { 1 => Cable, 2 => Gas, 3 => Water, 4 => Oil, _ => null };
         }
 
-        /// <summary>Everyone who's out there now. A longer street can have more than one crew.</summary>
-        public static IEnumerable<CrewVisit> At(DateTime utc, int most)
+        /// <summary>Everyone who's out there now. A longer street can have more than one crew. Late is how long something's held each of them up for.</summary>
+        public static IEnumerable<CrewVisit> At(DateTime utc, int most, Func<int, float> late = null)
         {
             double at = utc.Ticks / (double)TimeSpan.TicksPerSecond - From;
             long day = (long)Math.Floor(at / TownClock.DaySeconds);
@@ -56,7 +56,8 @@ namespace WhileYouWereOut.Rules
                 if (luck.NextDouble() > Chance) continue;
                 string company = Companies[luck.Next(Companies.Length)];
                 int id = luck.Next(), lasts = luck.Next(Shortest, Longest + 1), starts = luck.Next(Shift - lasts + 1);
-                if (at >= starts && at < starts + lasts) yield return new CrewVisit(company, id, (float)(at - starts), lasts);
+                float into = (float)(at - starts) - (late?.Invoke(id) ?? 0);
+                if (into >= 0 && into < lasts) yield return new CrewVisit(company, id, into, lasts);
             }
         }
     }

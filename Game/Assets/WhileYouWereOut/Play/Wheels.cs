@@ -11,6 +11,9 @@ namespace WhileYouWereOut.Play
         public float HalfWide { get; private set; }
         public float HalfLong { get; private set; }
 
+        /// <summary>What the server calls it, if it's something that drives through by itself: the kind it is and which one, or 0.</summary>
+        public int Kind, Id;
+
         public static Wheels Add(Transform to, float halfWide = 1, float halfLong = 2.5f)
         {
             var wheels = to.gameObject.AddComponent<Wheels>();

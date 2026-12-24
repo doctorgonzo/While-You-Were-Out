@@ -1,0 +1,244 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Server;
+
+/// <summary>
+/// The neighbors, driving and on foot, and everybody else who drives through, wherever there's a player to see them. Each has a timetable that
+/// every game knows. This is what holds them up, and everybody's told about it, so they all see the same thing. (Issue 22)
+/// </summary>
+public sealed class Traffic
+{
+    const float Seen = 130, HitsWithin = 8, Rams = 4, Knocks = 2.5f; // meters, and meters a second
+    const float SeesByDay = 32, SeesInDark = 18, CrashLasts = 6;
+
+    public const int HitPatrol = 1, HitMotorist = 2, HitTruck = 3, HitPerson = 4;
+
+    readonly Lock _gate = new(); // over everything below that isn't concurrent. Nothing's asked of a job or a purse while it's held
+    readonly Motoring _motoring = new();
+    readonly Bystanders _bystanders = new();
+    readonly ConcurrentDictionary<int, (float late, Vector2 at, float yaw, bool here)> _patrolling = new(); // police cars. Walls asks with its own lock held, so this needs none
+    readonly Dictionary<long, (Vector2 at, DateTime when, Vector2 going, Vector2 top, DateTime topAt)> _vans = [];
+    readonly Dictionary<long, long> _incidents = []; // who's being chased, and the number their chase goes by
+    readonly List<(Commotion what, DateTime until)> _crashes = [];
+    readonly Walkers _walkers;
+    readonly Walls _walls;
+    readonly Houses _houses;
+    readonly Pursuits _pursuits;
+    readonly bool _on;
+    Motorists? _motorists;
+    Townsfolk? _folk;
+    Kids? _kids;
+    List<InTheRoad> _parked = [];
+    DateTime _sideAsked;
+    long _ran = DateTime.UtcNow.Ticks;
+    int _side;
+    long _numbers;
+
+    public Traffic(Walkers walkers, Walls walls, Houses houses, Pursuits pursuits, IConfiguration settings)
+    {
+        (_walkers, _walls, _houses, _pursuits) = (walkers, walls, houses, pursuits);
+        _on = Town.TestHour == null || settings["testTraffic"] == "true";
+        if (!_on) return;
+        var moved = walkers.Moved;
+        walkers.Moved = () =>
+        {
+            moved();
+            Tick();
+        };
+        walls.LateInTraffic = officer => _patrolling.TryGetValue(officer, out var car) ? car.late : 0;
+        walls.InTraffic = officer => _patrolling.TryGetValue(officer, out var car) && car.here ? (car.at, car.yaw) : null;
+        walkers.Traffic = new Walkers.OnTheRoad(Near, Hit);
+    }
+
+    /// <summary>Everybody's game says where it is several times a second, and that's what keeps this moving.</summary>
+    void Tick()
+    {
+        var now = DateTime.UtcNow;
+        long ran = Interlocked.Read(ref _ran);
+        float dt = (float)TimeSpan.FromTicks(now.Ticks - ran).TotalSeconds;
+        if (dt < 0.09f || Interlocked.CompareExchange(ref _ran, now.Ticks, ran) != ran) return; // everybody's game asks, and it doesn't take that many
+        var answering = _walls.Answering(); // which waits for the break-ins, so nothing's held while it does
+        lock (_gate)
+        {
+            if (now - _sideAsked > TimeSpan.FromSeconds(10))
+            {
+                _sideAsked = now;
+                int side = _houses.PerSide();
+                if (side != _side || _motorists == null)
+                {
+                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side), new Kids(side));
+                    _parked = [.. ParkedCars.On(side).Select(c => new InTheRoad { At = Road.At(c.Along, c.Left), Yaw = Road.Turned(c.Along, c.Yaw), HalfWide = c.HalfWide, HalfLong = c.HalfLong })];
+                }
+            }
+            var town = Town.Now;
+            bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, Seen);
+
+            var others = new List<InTheRoad>(_parked.Where(p => IsNear(p.At)));
+            var things = new List<Commotion>();
+            var driving = new HashSet<long>();
+            foreach (var (account, at, yaw, drives) in _walkers.VansNow())
+            {
+                driving.Add(account);
+                var going = Vector2.Zero;
+                if (_vans.TryGetValue(account, out var was))
+                {
+                    float since = (float)(now - was.when).TotalSeconds;
+                    float far = Vector2.Distance(was.at, at);
+                    // Their game says where it is a few times a second, and this can ask more often than that.
+                    if (far < 0.01f && since < 0.4f) going = was.going;
+                    else
+                    {
+                        going = since > 0 && far < 25 * since + 1 ? (at - was.at) / since : Vector2.Zero;
+                        // The fastest it's been in the last second or so, since one that's just hit something has stopped.
+                        bool tops = going.Length() >= was.top.Length() || (now - was.topAt).TotalSeconds > 1.2;
+                        was = (at, now, going, tops ? going : was.top, tops ? now : was.topAt);
+                        _vans[account] = was;
+                    }
+                }
+                else _vans[account] = (at, now, going, going, now);
+                others.Add(new InTheRoad { At = at, Yaw = yaw, Going = drives ? going : Vector2.Zero, HalfWide = Parking.HalfWide, HalfLong = Parking.HalfLong });
+            }
+            foreach (long gone in _vans.Keys.Where(k => !driving.Contains(k)).ToList()) _vans.Remove(gone);
+
+            var chased = new HashSet<long>();
+            foreach (var (who, at, yaw, speed, siren) in _pursuits.CarsNow())
+            {
+                float turn = yaw * MathF.PI / 180;
+                others.Add(new InTheRoad { At = at, Yaw = yaw, Going = new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * speed, HalfWide = 1, HalfLong = 2.5f, Siren = siren });
+                chased.Add(who);
+                if (!_incidents.TryGetValue(who, out long number)) _incidents[who] = number = ++_numbers;
+                things.Add(new Commotion { Id = number, At = at, Scary = speed > 3 });
+            }
+            foreach (long over in _incidents.Keys.Where(k => k >= 0 && !chased.Contains(k)).ToList()) _incidents.Remove(over);
+            foreach (var (lot, at, yaw, comes, siren) in answering)
+            {
+                // The police at a break-in, and on the way to one.
+                float turn = yaw * MathF.PI / 180;
+                others.Add(new InTheRoad { At = at, Yaw = yaw, Going = comes ? new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * Police.Speed : Vector2.Zero, HalfWide = 1, HalfLong = 2.5f, Siren = siren });
+                things.Add(new Commotion { Id = -1 - lot, At = at });
+            }
+
+            var people = new List<(Vector2, Vector2)>();
+            foreach (var (account, at, _, _, _, _) in _walkers.OnFootNow()) people.Add((at, Vector2.Zero));
+            foreach (var chase in _walls.ChasesNow())
+            {
+                if (chase.Riding || chase.Kind != PatrolKind.OnFoot) others.Add(new InTheRoad { At = chase.Riding ? chase.At : chase.Left, Yaw = chase.Heading, HalfWide = 1, HalfLong = 2.5f });
+                if (!chase.Riding) people.Add((chase.At, Vector2.Zero));
+                if (!chase.Calm) things.Add(new Commotion { Id = (1L << 40) + chase.Officer, At = chase.At });
+            }
+            Vector2 Going(float yaw, float speed) => new Vector2(MathF.Sin(yaw * MathF.PI / 180), MathF.Cos(yaw * MathF.PI / 180)) * speed;
+            var round = _walls.Round();
+            foreach (var (officer, busy) in round)
+            {
+                var at = new Vector2(officer.X, officer.Z);
+                if (busy || !IsNear(at)) continue;
+                if (officer.Kind == PatrolKind.OnFoot) people.Add((at, Going(officer.Yaw, officer.Speed)));
+                else if (IsStill(officer)) others.Add(new InTheRoad { At = at, Yaw = officer.Heading, HalfWide = 1, HalfLong = 2.5f });
+            }
+            foreach (var kid in _kids!.At(town)) people.Add((new Vector2(kid.X, kid.Z), Going(kid.Yaw, kid.Speed)));
+
+            _crashes.RemoveAll(c => c.until < now);
+            foreach (var (what, _) in _crashes) things.Add(what);
+            _bystanders.Run(dt, late => _folk!.At(town, late), things, IsNear);
+            foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
+
+            _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
+            foreach (var car in _motoring.Cars)
+                if (car.Kind == TripKind.Patrol) _patrolling[car.Id] = (car.Late, car.Where, car.Facing, car.Shown);
+            foreach (int gone in _patrolling.Keys.Where(id => _motoring.Find(TripKind.Patrol, id) == null).ToList()) _patrolling.TryRemove(gone, out _);
+        }
+    }
+
+    /// <summary>One that isn't on a round: it's sitting outside somebody's house, or an operator put it there.</summary>
+    static bool IsStill(Officer officer) => officer.Id < 0 || Extra.Is(officer.Id);
+
+    IEnumerable<Trip> Trips(DateTime town, Func<TripKind, int, float> late)
+    {
+        foreach (var (o, busy) in _walls.Round(id => late(TripKind.Patrol, id)))
+            if (o.Kind != PatrolKind.OnFoot && !IsStill(o) && !busy)
+                yield return new Trip { Kind = TripKind.Patrol, Id = o.Id, Along = o.Along, Left = o.Left, Speed = o.Speed, Way = o.Left > 0 ? -1 : 1, HalfWide = 0.97f, HalfLong = 2.5f };
+        foreach (var m in _motorists!.At(town, id => late(TripKind.Motorist, id)))
+        {
+            var (wide, @long, _) = ParkedCars.SizeOf(m.Model);
+            yield return new Trip { Kind = TripKind.Motorist, Id = m.Id, Along = m.Along, Left = m.Left, Speed = m.Speed, Way = m.Way, HalfWide = wide, HalfLong = @long };
+        }
+        foreach (var truck in CrewTruck.For(WhileYouWereOut.Rules.Crews.At(town, Math.Max(1, _side / 4), id => late(TripKind.Truck, id)), _side))
+        {
+            var (along, left) = truck.At(truck.Away(truck.Visit.Into));
+            yield return new Trip { Kind = TripKind.Truck, Id = truck.Visit.Id, Along = along, Left = left, Speed = truck.SpeedAt(truck.Visit.Into), Way = truck.Way, HalfWide = truck.Side, HalfLong = truck.Half };
+        }
+    }
+
+    // What the games hear
+
+    static float Cm(float meters) => MathF.Round(meters, 2);
+
+    object Near(Vector2 here)
+    {
+        lock (_gate)
+            return new
+            {
+                cars = _motoring.Cars.Where(c => (c.Shown || c.Held) && Vector2.Distance(c.Where, here) < Seen + 10).Select(c => new
+                {
+                    kind = (int)c.Kind + 1, id = c.Id, late = Cm(c.Late), x = Cm(c.Where.X), z = Cm(c.Where.Y), yaw = MathF.Round(c.Facing, 1), speed = MathF.Round(c.Speed, 1), honks = c.Honks, bumps = c.Bumps,
+                }).ToArray(),
+                people = _bystanders.People.Where(p => p.Here && Vector2.Distance(p.At, here) < Seen).Select(p => new
+                {
+                    id = p.Id, late = Cm(p.Late), x = Cm(p.At.X), z = Cm(p.At.Y), yaw = MathF.Round(p.Yaw, 1), speed = MathF.Round(p.Speed, 1), doing = (int)p.Doing, yells = p.Yells,
+                }).ToArray(),
+            };
+    }
+
+    // What somebody's van runs into. Their game says so, since it's what knows first, and it's only believed if they were there and going fast enough
+
+    void Hit(long account, int what, int id)
+    {
+        bool wanted = false;
+        (Vector2 at, float yaw, int officer)? comes = null;
+        lock (_gate)
+        {
+            if (!_walkers.IsAtTheWheel(account) || !_vans.TryGetValue(account, out var van)) return;
+            var going = van.top;
+            float fast = going.Length();
+            if (what == HitPerson)
+            {
+                if (fast < Knocks || _bystanders.Find(id) is not { } person || Vector2.Distance(person.At, van.at) > HitsWithin || !_bystanders.Knock(id, van.at, going)) return;
+                Crash(person.At);
+                (wanted, comes) = Witness(person.At);
+                Terminal.Say("WALK", $"{_walkers.LoggedName(account)} ran somebody over{(wanted ? ", and a cop saw it" : "")}", Shade.Loud);
+            }
+            else if (what is HitPatrol or HitMotorist or HitTruck)
+            {
+                var kind = (TripKind)(what - 1);
+                if (fast < 1.5f || _motoring.Find(kind, id) is not { } car || Vector2.Distance(car.Where, van.at) > HitsWithin) return;
+                if (!_motoring.Bump(kind, id, van.at, going) || fast < Rams) return;
+                Crash(car.Where);
+                if (kind != TripKind.Patrol) return;
+                (wanted, comes) = (true, (car.Where, car.Facing, id));
+                Terminal.Say("WALK", $"{_walkers.LoggedName(account)} rammed a police car", Shade.Loud);
+            }
+        }
+        if (wanted) _pursuits.Crime(account, comes);
+    }
+
+    void Crash(Vector2 at) => _crashes.Add((new Commotion { Id = (1L << 41) + ++_numbers, At = at, Scary = true }, DateTime.UtcNow.AddSeconds(CrashLasts)));
+
+    /// <summary>Whether an officer saw that, and which car they're in, if they're in one. One on foot calls it in.</summary>
+    (bool, (Vector2, float, int)?) Witness(Vector2 at)
+    {
+        float reach = Patrols.IsDark(Town.Hour) ? SeesInDark : SeesByDay;
+        (bool, (Vector2, float, int)?) saw = (false, null);
+        float nearest = reach;
+        foreach (var (officer, busy) in _walls.Round())
+        {
+            var from = _patrolling.TryGetValue(officer.Id, out var car) && car.here ? car.at : new Vector2(officer.X, officer.Z);
+            float far = Vector2.Distance(from, at);
+            if (busy || officer.Id == StationRound.Id || far >= nearest || StreetChases.Hidden(from, at, _walls.IsSolid)) continue;
+            nearest = far;
+            saw = (true, officer.Kind == PatrolKind.Car && !IsStill(officer) ? (from, car.here ? car.yaw : officer.Heading, officer.Id) : null);
+        }
+        return saw;
+    }
+}

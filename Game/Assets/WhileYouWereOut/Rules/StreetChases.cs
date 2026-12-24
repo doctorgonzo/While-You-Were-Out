@@ -364,7 +364,7 @@ namespace WhileYouWereOut.Rules
             return far <= reach && !Hidden(from, at, isSolid);
         }
 
-        internal static bool Hidden(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid)
+        public static bool Hidden(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid)
         {
             int steps = Math.Max(2, (int)(Vector2.Distance(from, to) / 0.4f));
             for (int i = 1; i < steps; i++)

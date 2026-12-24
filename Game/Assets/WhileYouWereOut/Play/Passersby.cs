@@ -368,6 +368,7 @@ namespace WhileYouWereOut.Play
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
                 spot.moves = _moves;
+                if (_street.Life.Hits.Count > 0) (spot.hit, spot.hitId) = _street.Life.Hits.Dequeue();
                 spot.phone = PhoneBook.InHand;
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
@@ -404,6 +405,7 @@ namespace WhileYouWereOut.Play
                 _street.Hear(heard.fronts);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 _street.Life.HearPursuit(heard.cars);
+                _street.Life.Hear(heard.traffic);
                 foreach (var car in heard.cars ?? Array.Empty<OnlineHouse.CarText>())
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
                 HearChase(heard.chase);
@@ -642,7 +644,7 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Spot
         {
-            public int key, flags, moves, seat, driver, can; // can is the piece their paint is for, and one more
+            public int key, flags, moves, seat, driver, can, hit, hitId; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

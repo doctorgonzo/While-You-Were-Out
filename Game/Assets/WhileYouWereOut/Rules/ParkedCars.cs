@@ -65,7 +65,7 @@ namespace WhileYouWereOut.Rules
         public static bool IsInTheWay(Vector2 at, float yaw, float gap = 0) => Near(Road.From(at.X, at.Y).along).Any(c =>
             Parking.Overlap(at, yaw, Road.At(c.Along, c.Left), Road.Turned(c.Along, c.Yaw), c.HalfWide, c.HalfLong, gap));
 
-        static (float, float, float) SizeOf(string model) =>
+        public static (float halfWide, float halfLong, float high) SizeOf(string model) =>
             model.StartsWith("sports_wedge") ? (1, 2.29f, 1.12f) : model.StartsWith("sports_coupe") ? (0.88f, 2.34f, 1.28f) :
             model.StartsWith("pickup_classic") ? (1, 2.63f, 1.85f) : (1.06f, 2.88f, 2.2f);
     }

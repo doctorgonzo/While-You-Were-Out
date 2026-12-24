@@ -28,6 +28,7 @@ namespace WhileYouWereOut.Play
         WetLens _lens;
         float _started = -9, _nextBump;
         bool _braking;
+        float _jolted = -10;
         float _yaw, _pitch, _vanYaw, _speed, _strideLeft, _chaseYaw;
         bool _settled;
 
@@ -1421,7 +1422,18 @@ namespace WhileYouWereOut.Play
 
             float yaw = _vanYaw + wheel * _speed / TurningCircle * Mathf.Rad2Deg * Mathf.InverseLerp(TopSpeed * 2.2f, 0, Mathf.Abs(_speed)) * dt;
             var at = _van.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * _speed * dt;
-            if (OnRoad(at, yaw)) Move(at, yaw);
+            _street.Traffic.JustHit = null;
+            if (OnRoad(at, yaw))
+            {
+                Move(at, yaw);
+                if (_street.Life.RunOver(_van.position, _vanYaw, _speed)) (_speed, _jolted) = (_speed * 0.7f, Time.time);
+            }
+            else if (_street.Traffic.JustHit is { } hit && Mathf.Abs(_speed) > 1.5f)
+            {
+                // Into the side of somebody. You both know about it.
+                if (!_street.Life.Rammed(hit, _speed)) Bump();
+                (_speed, _jolted) = (-_speed * 0.3f, Time.time);
+            }
             else if (Scraping(at) is { } along && OnRoad(along, _vanYaw))
             {
                 // Scrape along the kerb.
@@ -1440,7 +1452,8 @@ namespace WhileYouWereOut.Play
             _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
             if (!_settled) _chaseFar = ChaseFar(0);
             _settled = true;
-            Chase(dt, _van.position, _speed, Quaternion.Euler(14, _chaseYaw, 0));
+            float since = Time.time - _jolted, jolt = since < 1 ? Mathf.Exp(-6 * since) * Mathf.Sin(since * 32) : 0;
+            Chase(dt, _van.position, _speed, Quaternion.Euler(14 + jolt * 2.5f, _chaseYaw, jolt * 1.5f));
 
             if (input.Light) Retune();
             if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), KeyCaps.Of(Act.Light) + "next station");

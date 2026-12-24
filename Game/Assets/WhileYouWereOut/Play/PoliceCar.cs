@@ -10,6 +10,7 @@ namespace WhileYouWereOut.Play
         const float StaysFor = 90; // parked out front, once the burglar's gone
 
         BreakIn _job;
+        Neighborhood _street;
         float _left, _parked; // after the job's over, it keeps its own time
         float _drives; // how long it's in sight for, once the job's over
         bool _onStreet;
@@ -81,7 +82,13 @@ namespace WhileYouWereOut.Play
             var van = _job.House.Van.ToUnity();
             // Along the road, from whichever end it's coming.
             var at = Police.Coming(_job.OnLot, _job.House.Van, left * Police.Speed, _job.Answering?.OtherWay == true, out float yaw);
-            transform.SetLocalPositionAndRotation(at.ToUnity(), Quaternion.Euler(0, yaw, 0));
+            var to = at.ToUnity();
+            if (left > 0 && _job.OnLot >= 0)
+            {
+                if (!_street) _street = GetComponentInParent<Neighborhood>();
+                if (_street && _job.OnLot < _street.Lots.Count) Swerve(_street, _street.Lots[_job.OnLot], transform, left, ref to, ref yaw);
+            }
+            transform.SetLocalPositionAndRotation(to, Quaternion.Euler(0, yaw, 0));
             if (!_onStreet) ShowOfficers();
             if (_second || _job.CopsSent > BreakIn.Responders)
             {
@@ -94,6 +101,16 @@ namespace WhileYouWereOut.Play
             if (!_quiet && !_onStreet && !_job.Over && left > 0) _siren.volume = _loud;
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
             if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon(van);
+        }
+
+        /// <summary>Over to one side of whatever's in the road, seen from the lot it's on its way to. The last few meters are its own.</summary>
+        public static void Swerve(Neighborhood street, Neighborhood.Lot lot, Transform car, float left, ref Vector3 at, ref float yaw)
+        {
+            var turn = Quaternion.Euler(0, lot.Yaw, 0);
+            var over = lot.FromStreet(street.Traffic.Swerved(lot.At + turn * at, yaw + lot.Yaw, car.GetComponent<Wheels>(), out float steers));
+            float k = Mathf.Clamp01(left * Police.Speed / 9);
+            at = Vector3.Lerp(at, new Vector3(over.x, at.y, over.z), k);
+            yaw += steers * k;
         }
 
         /// <summary>The other two's car, pulling up behind the first, with its lights going.</summary>

@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         {
             public Transform Root;
             public FlashingLights Lights;
-            public Light Headlights;
+            public Light Headlights, OtherLight; // most have the one, down the middle
             public GameObject RoofLight;
             public AudioSource Engine;
             public Person Out; // the one who was driving, once they've seen something
@@ -223,6 +223,7 @@ namespace WhileYouWereOut.Play
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
             RunPursuit(dark, dt);
+            _inJob = job != null;
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
                     if (!_looks.ContainsKey(id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
@@ -241,7 +242,7 @@ namespace WhileYouWereOut.Play
             if (job != null) police.AddRange(job.Officers);
             else
             {
-                police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
+                police.AddRange(Patrols.At(town, _howLate ??= id => (_late.TryGetValue(id, out float late) ? late : 0) + HeldUpBy((int)TripKind.Patrol + 1, id)));
                 if (_street.Station && _street.Station.IsNear)
                 {
                     var cop = StationRound.At(town, _howLate(StationRound.Id), _street.Station.Noise);
@@ -292,6 +293,9 @@ namespace WhileYouWereOut.Play
             }
             foreach (var officer in police)
                 if (officer.HasDog) ShowDog(officer, job, dt);
+
+            ShowDrivers(town, dark, dt);
+            ShowFolk(town, dt);
 
             var kids = _out;
             kids.Clear();
@@ -349,6 +353,7 @@ namespace WhileYouWereOut.Play
         readonly HashSet<int> _here = new HashSet<int>();
         readonly List<int> _gone = new List<int>();
         Func<int, float> _howLate;
+        bool _inJob; // where the police are is the break-in's business, and not the traffic's
 
         /// <summary>Which of these aren't here any more. It's the same list each time.</summary>
         List<int> Gone<T>(Dictionary<int, T> had)
@@ -380,12 +385,12 @@ namespace WhileYouWereOut.Play
             return new Person { Body = body };
         }
 
-        void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt)
+        void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt, bool blind = false)
         {
             // Out from under any van. Somebody holding on to you, or flat on the ground, stays put.
             if ((flags & RobberFlags.Down) == 0 && person.Body.Doing is not ("shove" or "freeze_point"))
             {
-                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body, person.With);
+                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body, person.With, unseen: blind ? Notices : float.MaxValue);
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             else _street.Traffic.Stand(person.Aside, at, Traffic.Grownup);
@@ -434,11 +439,13 @@ namespace WhileYouWereOut.Play
         void ShowCar(Officer officer, Vector3? caught, bool dark, float dt)
         {
             bool marked = officer.Kind == PatrolKind.Car;
-            if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(marked);
+            if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(marked, officer.Id);
             var at = At(officer.X, officer.Z);
             // It's only whoever's driving who turns to look.
             float yaw = officer.Heading;
-            car.Root.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            var turn = Quaternion.Euler(0, yaw, 0);
+            if (caught == null && !_inJob && officer.Id >= 0) (at, turn, _) = Follow((int)TripKind.Patrol + 1, officer.Id, at, yaw, officer.Speed, dt);
+            car.Root.SetLocalPositionAndRotation(at, turn);
             car.Lights.On = caught != null;
             car.Headlights.enabled = dark;
             if (car.RoofLight) car.RoofLight.SetActive(caught != null);
@@ -471,7 +478,7 @@ namespace WhileYouWereOut.Play
             if (officer.Kind == PatrolKind.OnFoot) person = Find(_officers, officer.Id, officer.Skin);
             else
             {
-                if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(officer.Kind == PatrolKind.Car);
+                if (!_cars.TryGetValue(officer.Id, out var car)) _cars[officer.Id] = car = MakeCar(officer.Kind == PatrolKind.Car, officer.Id);
                 car.Root.SetLocalPositionAndRotation(left, Quaternion.Euler(0, heading, 0));
                 (car.Lights.On, car.Headlights.enabled) = (true, dark);
                 if (car.RoofLight) car.RoofLight.SetActive(true);
@@ -484,11 +491,12 @@ namespace WhileYouWereOut.Play
             return person;
         }
 
-        Car MakeCar(bool marked)
+        Car MakeCar(bool marked, int patrol = 0)
         {
             var root = new GameObject(marked ? "Police car" : "Unmarked car").transform;
             root.SetParent(transform, false);
-            Wheels.Add(root);
+            var wheels = Wheels.Add(root);
+            if (patrol > 0) (wheels.Kind, wheels.Id) = ((int)TripKind.Patrol + 1, patrol);
             var model = HouseView.Model(marked ? "police_car" : "unmarked_car");
             if (!model) model = HouseView.Model("car_parked");
             var car = new Car { Root = root };

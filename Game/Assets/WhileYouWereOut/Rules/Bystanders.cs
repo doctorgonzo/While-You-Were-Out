@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace WhileYouWereOut.Rules
+{
+    /// <summary>Something going on in the street. One that's scary gets run from, and the rest gets stared at.</summary>
+    public struct Commotion
+    {
+        /// <summary>The same for as long as it's the same one, so nobody's surprised by it twice.</summary>
+        public long Id;
+        public Vector2 At;
+        public bool Scary;
+    }
+
+    /// <summary>
+    /// What the neighbors on the sidewalk do about it all: they stop and stare, they run, and they get knocked down, get up again, and have
+    /// something to say about it. Nobody's ever worse off than that. Each has a timetable that every game knows, so it's how far behind it they
+    /// are, or ahead. The server runs it. (Issue 22)
+    /// </summary>
+    public sealed class Bystanders
+    {
+        public enum Does { Walk, Stare, Flee, Down, Rise, Fume }
+
+        const float SeesWithin = 24, ScaredWithin = 15, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f;
+
+        public sealed class Person
+        {
+            public int Id { get; internal set; }
+
+            /// <summary>Seconds behind their timetable, or ahead of it if it's less than nothing.</summary>
+            public float Late { get; internal set; }
+            public Does Doing { get; internal set; }
+            public Vector2 At { get; internal set; }
+            public float Yaw { get; internal set; }
+            public float Speed { get; internal set; }
+
+            /// <summary>Goes up each time they've got something to shout.</summary>
+            public int Yells { get; internal set; }
+            public bool Here { get; internal set; }
+
+            internal Vector2 Off, Look;
+            internal float For, Lasts, Seen;
+            internal int Runs;
+            internal long What;
+            internal readonly HashSet<long> Knows = new HashSet<long>();
+        }
+
+        readonly Dictionary<int, Person> _people = new Dictionary<int, Person>();
+        float _time;
+
+        public IEnumerable<Person> People => _people.Values;
+        public Person Find(int id) => _people.TryGetValue(id, out var person) ? person : null;
+        public float LateBy(int id) => Find(id)?.Late ?? 0;
+
+        public void Run(float dt, Func<Func<int, float>, IEnumerable<Townsperson>> folk, IReadOnlyList<Commotion> things, Func<Vector2, bool> isNear)
+        {
+            dt = Math.Min(dt, 0.6f);
+            _time += dt;
+            foreach (var person in _people.Values) person.Here = false;
+            foreach (var one in folk(LateBy))
+            {
+                var on = new Vector2(one.X, one.Z);
+                bool near = isNear(on), had = _people.TryGetValue(one.Id, out var who);
+                if (!had)
+                {
+                    if (!near) continue;
+                    _people[one.Id] = who = new Person { Id = one.Id };
+                }
+                (who.Here, who.Seen) = (near, _time);
+                if (!near) (who.Doing, who.Off) = (Does.Walk, Vector2.Zero);
+                Go(who, one, on, things, dt);
+            }
+            foreach (int gone in _people.Where(p => _time - p.Value.Seen > 60).Select(p => p.Key).ToList()) _people.Remove(gone);
+        }
+
+        static void Go(Person who, in Townsperson one, Vector2 on, IReadOnlyList<Commotion> things, float dt)
+        {
+            who.At = on + who.Off;
+            who.For += dt;
+            if (who.Doing <= Does.Flee) Notice(who, one, things);
+            if (who.Doing != Does.Walk && who.For > who.Lasts)
+            {
+                who.For = 0;
+                (who.Doing, who.Lasts) = who.Doing == Does.Down ? (Does.Rise, Rises) : who.Doing == Does.Rise ? (Does.Fume, Fumes) : (Does.Walk, 0);
+                if (who.Doing == Does.Fume) who.Yells++;
+            }
+            (who.Yaw, who.Speed) = (one.Yaw, one.Speed);
+            if (who.Doing == Does.Walk)
+            {
+                float off = who.Off.Length();
+                who.Off = off <= WalksBack * dt ? Vector2.Zero : who.Off * (1 - WalksBack * dt / off);
+                return;
+            }
+            if (who.Doing == Does.Flee)
+            {
+                bool forward = who.Runs == one.Way;
+                who.Late += forward ? dt * (1 - Runs / one.Pace) : dt * (1 + Runs / one.Pace);
+                who.Speed = one.Speed > 0 ? Runs : 0;
+                if (!forward && one.Speed > 0) who.Yaw = (one.Yaw + 180) % 360;
+                return;
+            }
+            who.Late += dt;
+            who.Speed = 0;
+            if (Vector2.Distance(who.Look, who.At) > 0.1f) who.Yaw = Route.YawOf(who.Look - who.At);
+        }
+
+        static void Notice(Person who, in Townsperson one, IReadOnlyList<Commotion> things)
+        {
+            foreach (var thing in things)
+            {
+                if (thing.Id == who.What && who.Doing == Does.Stare) who.Look = thing.At; // it moves
+                float far = Vector2.Distance(thing.At, who.At);
+                if (far > (thing.Scary ? ScaredWithin : SeesWithin) || who.Doing == Does.Flee || !thing.Scary && who.Doing != Does.Walk) continue;
+                if (!who.Knows.Add(thing.Id)) continue;
+                var luck = new Luck(who.Id ^ thing.Id * 31, 23);
+                if (!thing.Scary && luck.Next() < 0.2) continue; // seen it before
+                (who.Doing, who.For, who.Look, who.What) = (thing.Scary ? Does.Flee : Does.Stare, 0, thing.At, thing.Id);
+                who.Lasts = thing.Scary ? luck.Next(4, 7) : luck.Next(6, 13);
+                if (!thing.Scary) continue;
+                float turn = Road.YawAt(Road.From(who.At.X, who.At.Y).along) * MathF.PI / 180;
+                who.Runs = Vector2.Dot(who.At - thing.At, new Vector2(MathF.Sin(turn), MathF.Cos(turn))) < 0 ? -1 : 1;
+                if (far < 9) who.Yells++;
+            }
+        }
+
+        /// <summary>A van's hit them, going this way. They go down, and that's all that ever happens to them. False if they're down already, or not here.</summary>
+        public bool Knock(int id, Vector2 from, Vector2 going)
+        {
+            if (!(Find(id) is { Here: true, Doing: Does.Walk or Does.Stare or Does.Flee } who)) return false;
+            (who.Doing, who.For, who.Lasts, who.Look, who.Speed) = (Does.Down, 0, StaysDown, from, 0);
+            if (going.Length() is > 0.1f and var fast) who.Off += going / fast * Math.Min(Thrown, fast * 0.2f);
+            return true;
+        }
+    }
+}

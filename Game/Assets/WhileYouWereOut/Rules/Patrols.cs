@@ -16,6 +16,9 @@ namespace WhileYouWereOut.Rules
         public float X, Z, Yaw, Speed;
         public string Doing, Skin;
 
+        /// <summary>The same spot, measured along the road. Nothing for somebody who isn't on a round.</summary>
+        public float Along, Left;
+
         /// <summary>There's a shepherd walking next to them.</summary>
         public bool HasDog;
 
@@ -127,6 +130,7 @@ namespace WhileYouWereOut.Rules
         {
             var at = Road.At(now.At.X, now.At.Y);
             (who.X, who.Z, who.Yaw, who.Speed, who.Doing) = (at.X, at.Y, Road.Turned(now.At.X, now.Yaw), now.Speed, now.Doing);
+            (who.Along, who.Left) = (now.At.X, now.At.Y);
             who.Heading = Road.Turned(now.At.X, now.At.Y > 0 ? 270 : 90);
             return who;
         }

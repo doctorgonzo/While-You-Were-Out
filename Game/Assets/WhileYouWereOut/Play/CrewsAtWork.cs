@@ -37,11 +37,13 @@ namespace WhileYouWereOut.Play
             return Mathf.Abs(off.x) < j.Half + 0.1f && Mathf.Abs(off.z) < j.Side + 0.1f;
         });
 
+        Func<int, float> _late;
+
         /// <summary>Moves everyone on to where they are at this time. You're whoever is out on the street, or null.</summary>
         public void Run(DateTime town, StreetPlayer you, float dt)
         {
             LookAfter(you);
-            var now = Fixed is { } one ? new List<CrewVisit> { one } : Crews.At(town, Mathf.Max(1, _street.Lots.Count / 8)).ToList();
+            var now = Fixed is { } one ? new List<CrewVisit> { one } : Crews.At(town, Mathf.Max(1, _street.Lots.Count / 8), _late ??= id => _street.Life ? _street.Life.HeldUpBy((int)TripKind.Truck + 1, id) : 0).ToList();
             foreach (var gone in _jobs.Where(j => !now.Any(v => v.Id == j.Id)).ToList())
             {
                 if (gone.Fixture != null)
@@ -127,60 +129,31 @@ namespace WhileYouWereOut.Play
             public AudioSource Engine;
             public readonly List<Worker> Workers = new List<Worker>();
             public Vector3 Parked, Ahead, Curb, Door;
-            public float Half, Side, Comes, Goes, Arrives, Leaves; // the last two are when it stops, and when it sets off again
-        }
-
-        // In the gaps between houses, so that they never take the spot where somebody has to pull up.
-        List<int> SpotsFor(string company)
-        {
-            int along = _street.Lots.Count / 2;
-            var spots = Enumerable.Range(0, along * 2).Where(s => !ParkedCars.IsAt(s));
-            return (company switch
-            {
-                Crews.Telephone => spots.Where(s => s == 1 || Crews.BoxAt(s) == company), // or the phone booth's broken again
-                Crews.Sewer => spots.Where(s => s % 2 == 0 && s / 2 % 2 == 1), // just behind a manhole
-                Crews.Electric or Crews.Gas or Crews.Water or Crews.Oil or Crews.Cable => spots.Where(s => Crews.BoxAt(s) == company),
-                _ => spots,
-            }).ToList();
+            public float Half, Side, Arrives, Leaves; // the last two are when it stops, and when it sets off again
+            public CrewTruck Way;
         }
 
         Job Arrive(CrewVisit visit)
         {
-            var (model, half, side, high) = visit.Company switch
-            {
-                Crews.Electric => ("bucket_truck", 3.85f, 1.2f, 2.5f),
-                Crews.Telephone => ("telecom_van", 2.75f, 1.05f, 2.5f),
-                Crews.Sewer => ("sewer_truck", 4, 1.25f, 2.8f),
-                Crews.Gas => ("gas_truck", 2.75f, 1.05f, 1.9f),
-                Crews.Water => ("water_truck", 2.8f, 1.05f, 2.3f),
-                Crews.Sanitation => ("garbage_truck", 4, 1.4f, 3f),
-                Crews.Oil => ("oil_truck", 3.5f, 1.2f, 2.6f),
-                _ => ("cable_van", 2.75f, 1.05f, 2.5f),
-            };
-            var spots = SpotsFor(visit.Company);
-            if (spots.Count == 0 || !HouseView.Model(model)) return null;
-            int spot = spots[visit.Id % spots.Count];
+            if (!(CrewTruck.Of(visit, _street.Lots.Count / 2) is { } truck) || !HouseView.Model(truck.Model)) return null;
+            var (model, half, side, high, spot) = (truck.Model, truck.Half, truck.Side, truck.High, truck.Spot);
             if (_jobs.Any(j => j.Spot == spot)) return null;
 
             // People drive on the right.
             bool north = spot % 2 == 0, booth = visit.Company == Crews.Telephone && !north;
             var job = new Job { Id = visit.Id, Company = visit.Company, Spot = spot, Half = half, Side = side, Ahead = north ? Vector3.left : Vector3.right, Curb = north ? Vector3.forward : Vector3.back };
             var gap = new Vector3(0, Ground, 0);
-            job.Along = booth ? Neighborhood.PayphoneAt : Road.PlotStart(spot / 2);
-            job.Parked = gap + job.Curb * (Neighborhood.RoadHalf - side - 0.12f) + job.Ahead * (visit.Company == Crews.Electric ? 1.6f : visit.Company == Crews.Sewer ? -0.6f : 0);
+            (job.Way, job.Along, job.Arrives, job.Leaves) = (truck, truck.Gap, truck.Arrives, truck.Leaves);
+            job.Parked = gap + new Vector3(truck.Past, 0, truck.Left);
             job.Door = job.Parked + job.Ahead * (half - 1) + job.Curb * (side + 0.35f);
-            float stops = job.Along + job.Parked.x, end = _street.End + Road.OutOfSight, westEnd = Road.WestEnd - Road.OutOfSight;
-            job.Comes = Mathf.Abs((north ? end : westEnd) - stops);
-            job.Goes = Mathf.Abs((north ? westEnd : end) - stops);
-            job.Arrives = Takes(job.Comes);
-            job.Leaves = visit.Lasts - Takes(job.Goes);
 
             job.Root = new GameObject("Crew from " + visit.Company).transform;
             job.Root.SetParent(transform, false);
             job.Root.SetLocalPositionAndRotation(Neighborhood.OnStreet(job.Along, 0, 0), Quaternion.Euler(0, Road.YawAt(job.Along) - 90, 0));
             job.Truck = new GameObject("Truck").transform;
             job.Truck.SetParent(job.Root, false);
-            Wheels.Add(job.Truck, side, half);
+            var wheels = Wheels.Add(job.Truck, side, half);
+            (wheels.Kind, wheels.Id) = ((int)TripKind.Truck + 1, visit.Id);
             var copy = HouseView.AddModel(HouseView.Model(model), job.Truck, Vector3.zero, Color.white);
             var solid = Look.Box("Solid", job.Truck, new Vector3(0, high / 2, 0), new Vector3(side * 2, high, half * 2), Color.gray);
             solid.GetComponent<Renderer>().enabled = false;
@@ -534,24 +507,25 @@ namespace WhileYouWereOut.Play
             else worker.Screwing.Stop();
         }
 
-        static float Takes(float far) => (far - Speed * Braking / 2) / Speed + Braking;
-
-        /// <summary>How far from its spot, this long before stopping there. It's the same leaving.</summary>
-        static float FarOff(float seconds) => seconds < Braking ? Speed * seconds * seconds / (2 * Braking) : Speed * (seconds - Braking / 2);
-
         void Show(Job job, float into, StreetPlayer you, float dt)
         {
             bool coming = into < job.Arrives, going = into > job.Leaves;
-            float away = coming ? -FarOff(job.Arrives - into) : going ? FarOff(into - job.Leaves) : 0;
-            // Down the middle, past whatever's parked, and in to the curb at the end.
+            float away = job.Way.Away(into);
             Vector3 Along(float forward)
             {
-                var at = job.Parked + job.Ahead * forward;
-                at.z = Mathf.Lerp(job.Parked.z, job.Curb.z * 0.6f, Mathf.SmoothStep(0, 1, Mathf.Abs(forward) / 14));
-                var bent = Neighborhood.OnStreet(job.Along + at.x, at.y, at.z) - job.Root.localPosition;
+                var (along, left) = job.Way.At(forward);
+                var bent = Neighborhood.OnStreet(along, job.Parked.y, left) - job.Root.localPosition;
                 return Quaternion.Inverse(job.Root.localRotation) * bent;
             }
-            job.Truck.SetLocalPositionAndRotation(Along(away), Quaternion.LookRotation(Along(away + 0.5f) - Along(away - 0.5f)));
+            var way = Quaternion.LookRotation(Along(away + 0.5f) - Along(away - 0.5f));
+            job.Truck.SetLocalPositionAndRotation(Along(away), way);
+            if ((coming || going) && Fixed == null && _street.Life)
+            {
+                // Around whatever's in the road, or stopped behind it.
+                var root = job.Root;
+                var (at, turn, _) = _street.Life.Follow((int)TripKind.Truck + 1, job.Id, root.localPosition + root.localRotation * job.Truck.localPosition, (root.localRotation * way).eulerAngles.y, job.Way.SpeedAt(into), dt);
+                job.Truck.SetLocalPositionAndRotation(Quaternion.Inverse(root.localRotation) * (at - root.localPosition), Quaternion.Inverse(root.localRotation) * turn);
+            }
             job.Engine.volume = Mathf.MoveTowards(job.Engine.volume, (coming || going ? 1.4f : 0.5f) * Sounds.Level("van_idle"), dt);
 
             float parked = into - job.Arrives, left = job.Leaves - into;

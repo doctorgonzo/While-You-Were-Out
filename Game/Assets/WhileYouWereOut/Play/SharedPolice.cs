@@ -151,10 +151,12 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        static void Place(Scene scene, float left)
+        void Place(Scene scene, float left)
         {
             var at = Police.Coming(scene.Number, scene.Lot.House.Van, left * Police.Speed, scene.OtherWay, out float yaw);
-            scene.Car.SetLocalPositionAndRotation(at.ToUnity(), Quaternion.Euler(0, yaw, 0));
+            var to = at.ToUnity();
+            if (left > 0) PoliceCar.Swerve(_street, scene.Lot, scene.Car, left, ref to, ref yaw);
+            scene.Car.SetLocalPositionAndRotation(to, Quaternion.Euler(0, yaw, 0));
         }
 
         /// <summary>The car coming down the street, with its siren on if it was an alarm, and the panel beeping inside, as their own game would have them.</summary>

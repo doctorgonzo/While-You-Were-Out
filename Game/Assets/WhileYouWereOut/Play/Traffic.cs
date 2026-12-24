@@ -12,6 +12,7 @@ namespace WhileYouWereOut.Play
         readonly Neighborhood _street;
         readonly Dictionary<int, V2> _was = new Dictionary<int, V2>();
         readonly List<Oncoming> _vans = new List<Oncoming>(); // players' own, which are all that knocks cones over
+        readonly List<Wheels> _whose = new List<Wheels>(); // each of _others
         readonly List<Oncoming> _all = new List<Oncoming>(), _others = new List<Oncoming>();
         readonly Dictionary<Wheels, V2> _wheelsWere = new Dictionary<Wheels, V2>();
         readonly List<Wheels> _left = new List<Wheels>();
@@ -51,6 +52,7 @@ namespace WhileYouWereOut.Play
             if (_street.Passersby)
                 foreach (var (key, at, yaw) in _street.Passersby.VansOut()) Add(key, at, yaw);
             _others.Clear();
+            _whose.Clear();
             foreach (var wheels in Wheels.All)
             {
                 var at = _street.transform.InverseTransformPoint(wheels.transform.position);
@@ -58,6 +60,7 @@ namespace WhileYouWereOut.Play
                 var going = dt > 0 && _wheelsWere.TryGetValue(wheels, out var was) && V2.Distance(was, here) < 3 ? (here - was) / dt : V2.Zero;
                 _wheelsWere[wheels] = here;
                 // They get moved after this, so it's where they're about to be.
+                _whose.Add(wheels);
                 _others.Add(new Oncoming(here + going * dt, wheels.transform.eulerAngles.y - _street.Turn, going, wheels.HalfWide, wheels.HalfLong));
             }
             _left.Clear();
@@ -75,8 +78,34 @@ namespace WhileYouWereOut.Play
         public bool HitsOther(Vector3 p)
         {
             var at = new V2(p.x, p.z);
-            foreach (var one in _others) if (one.Covers(at)) return true;
+            for (int i = 0; i < _others.Count; i++)
+                if (_others[i].Covers(at))
+                {
+                    JustHit = i < _whose.Count ? _whose[i] : null;
+                    return true;
+                }
             return false;
+        }
+
+        /// <summary>The last thing HitsOther found.</summary>
+        public Wheels JustHit;
+
+        /// <summary>
+        /// Where a police car on its way to a call goes, around whatever's in the road. When it gets there's settled already, so it only ever
+        /// moves over. Turn is how much it's steering. (Issue 22)
+        /// </summary>
+        public Vector3 Swerved(Vector3 at, float yaw, Wheels own, out float turn)
+        {
+            var (along, left) = Road.From(at.x, at.z);
+            int way = Mathf.Cos((yaw - Road.YawAt(along)) * Mathf.Deg2Rad) < 0 ? -1 : 1;
+            _mostly.Clear();
+            _mostly.AddRange(_vans);
+            for (int i = 0; i < _others.Count; i++) if (i < _whose.Count && _whose[i] != own) _mostly.Add(_others[i]);
+            foreach (var car in ParkedCars.Near(along)) _mostly.Add(new Oncoming(Road.At(car.Along, car.Left), Road.Turned(car.Along, car.Yaw), V2.Zero, car.HalfWide, car.HalfLong));
+            float over = Swerve.Around(along, left, way, _mostly), soon = Swerve.Around(along + way, left, way, _mostly);
+            turn = Mathf.Atan(over - soon) * way * Mathf.Rad2Deg;
+            var to = Road.At(along, over);
+            return new Vector3(to.X, at.y, to.Y);
         }
 
         /// <summary>Somebody on foot who's staying right where they are, for everybody else to go around.</summary>
@@ -87,8 +116,8 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Where somebody's drawn, on the street, so that they're never under a van or in the middle of somebody else. They say something
         /// about it if it was close, and dive if they've got a body that knows how. with is whoever they're out with, stays is for somebody who's
-        /// busy, and own is a truck they work out of, which they know their way around.</summary>
-        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp", RobberBody body = null, int with = 0, bool stays = false, bool heels = false, Vector3? own = null)
+        /// busy, own is a truck they work out of, which they know their way around, and unseen is how fast a van has to be for them to miss it.</summary>
+        public Vector3 Dodge(Sidestep step, Vector3 at, float dt, out bool leaps, string says = "gasp", RobberBody body = null, int with = 0, bool stays = false, bool heels = false, Vector3? own = null, float unseen = float.MaxValue)
         {
             leaps = false;
             if (_people.Count > 500) _people.Clear(); // nobody's running the street
@@ -101,6 +130,14 @@ namespace WhileYouWereOut.Play
                 minds = _mostly;
                 minds.Clear();
                 foreach (var one in _all) if (V2.Distance(one.At, new V2(truck.x, truck.z)) > 0.5f) minds.Add(one);
+            }
+            if (unseen < float.MaxValue)
+            {
+                // Looking the other way. They'd have noticed a slow one, and it's only players who don't stop for them.
+                minds = _mostly;
+                minds.Clear();
+                foreach (var one in _vans) if (one.Going.Length() < unseen) minds.Add(one);
+                minds.AddRange(_others);
             }
             if (minds.Count == 0 && step.Off == V2.Zero) return at;
             if (step.Step(new V2(at.x, at.z), minds, _isBlocked, dt))

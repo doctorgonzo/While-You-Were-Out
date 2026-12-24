@@ -88,6 +88,21 @@ public sealed class Pursuits
         return true;
     }
 
+    /// <summary>They've run somebody over in front of a cop, or rammed one. Car is the one that comes after them, if there's one right there. (Issue 22)</summary>
+    public void Crime(long who, (Vector2 at, float yaw, int officer)? car)
+    {
+        if (IsWanted(who) || !_walkers.IsAtTheWheel(who)) return;
+        Begin(who, -1, car is { } c ? (c.at, c.yaw, Startled, c.officer) : null, 0, (false, false));
+    }
+
+    const float Startled = 1.2f; // seconds until they've put it in gear
+
+    /// <summary>Every car that's after somebody, for the rest of the traffic to get out of the way of.</summary>
+    public List<(long who, Vector2 at, float yaw, float speed, bool siren)> CarsNow()
+    {
+        lock (_gate) return [.. _going.SelectMany(p => p.Chase.Cars.Select(c => (p.Who, c.At, c.Yaw, c.Speed, !p.Chase.Over && p.Chase.Started && c.Cop == CarChase.CopIs.InCar)))];
+    }
+
     /// <summary>Whoever's after them leaves it.</summary>
     public void CallOff(long who)
     {

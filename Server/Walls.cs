@@ -105,7 +105,44 @@ public sealed partial class Walls
     /// <summary>How far behind an officer is on their round.</summary>
     public float LateBy(int officer)
     {
-        lock (_chases) return _chases.LateBy(officer);
+        lock (_chases) return HowLate(officer);
+    }
+
+    // Filled in by Traffic: how long what's in the road has held a police car up, and where that's put it. (Issue 22)
+    public Func<int, float> LateInTraffic = _ => 0;
+    public Func<int, (Vector2 at, float yaw)?> InTraffic = _ => null;
+
+    float HowLate(int officer) => _chases.LateBy(officer) + LateInTraffic(officer);
+
+    /// <summary>Everybody on a round, where their round has them, and whether they're off it after somebody. More is how much later the traffic's made them, for whoever's working that out.</summary>
+    public List<(Officer officer, bool busy)> Round(Func<int, float>? more = null)
+    {
+        if (Town.TestHour != null) return Town.TestCop is { } still ? [(still, false)] : [];
+        lock (_chases)
+        {
+            if (_patrols == null) _robberies.Brief(_patrols = new Patrols(_side = _houses.PerSide()));
+            more ??= LateInTraffic;
+            return [.. _patrols.At(Town.Now, id => _chases.LateBy(id) + more(id)).Select(o => (o, _chases.Now.Any(c => c.Officer == o.Id)))];
+        }
+    }
+
+    public List<(int Officer, PatrolKind Kind, Vector2 At, Vector2 Left, float Heading, bool Riding, bool Calm)> ChasesNow()
+    {
+        lock (_chases) return [.. _chases.Now.Where(c => c.Officer != StationRound.Id).Select(c => (c.Officer, c.Kind, c.At, c.Left, c.Heading, c.Riding, c.Calm))];
+    }
+
+    /// <summary>The police cars at break-ins, and on the way to them, on the map.</summary>
+    public List<(int lot, Vector2 at, float yaw, bool comes, bool siren)> Answering()
+    {
+        var cars = new List<(int, Vector2, float, bool, bool)>();
+        foreach (var p in _walkers.Police())
+        {
+            bool comes = p.sirens > 0;
+            if (!comes && p.cops.Length <= (p.round != 0 ? 1 : 0)) continue;
+            var at = WhileYouWereOut.Rules.Police.Coming(p.lot, new HouseLayout().Van, comes ? p.sirens * WhileYouWereOut.Rules.Police.Speed : 0, p.otherWay, out float yaw);
+            cars.Add((p.lot, Road.OutOfLot(p.lot, at.X, at.Z), (yaw + Road.Lot(p.lot).yaw) % 360, comes, comes && !p.quiet));
+        }
+        return cars;
     }
 
     /// <summary>The streets that keep getting robbed, a line for each shift, for everybody's rounds to come out the same.</summary>
@@ -386,7 +423,7 @@ public sealed partial class Walls
             if (utc - _sideAsked > TimeSpan.FromSeconds(10)) (_side, _sideAsked) = (_houses.PerSide(), utc);
             if (_patrols?.PerSide != _side) _patrols = new Patrols(_side);
             _robberies.Brief(_patrols);
-            List<Officer> officers = Town.TestHour == null ? [.. _patrols.At(Town.Now, _chases.LateBy)] : Town.TestCop is { } still ? [still, .. _robberies.Extras] : [.. _robberies.Extras];
+            List<Officer> officers = Town.TestHour == null ? [.. _patrols.At(Town.Now, HowLate).Select(InRoad)] : Town.TestCop is { } still ? [still, .. _robberies.Extras] : [.. _robberies.Extras];
             officers.Add(cop);
             foreach (var (account, _) in behind) _trespassing.Add(account);
             while (_rung.TryDequeue(out long rang))
@@ -464,6 +501,14 @@ public sealed partial class Walls
     }
 
     const int Followed = 2;
+
+    /// <summary>A police car that's had to go around something isn't quite where its round has it.</summary>
+    Officer InRoad(Officer officer)
+    {
+        if (officer.Kind == PatrolKind.OnFoot || InTraffic(officer.Id) is not { } car) return officer;
+        (officer.X, officer.Z, officer.Yaw, officer.Heading) = (car.at.X, car.at.Y, car.yaw, car.yaw);
+        return officer;
+    }
 
     /// <summary>What there is to see about somebody out walking. Everything here's kept for a few seconds, since it's asked for many times in each.</summary>
     Looks LooksOf(long account, (float along, float left, RobberFlags flags, bool phone) them)
