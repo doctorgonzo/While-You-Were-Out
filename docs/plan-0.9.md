@@ -88,10 +88,11 @@ Built 2026-12-24, not played.
 
 ### Before strangers come in (the old 0.9)
 The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right after it:
-- A way for players to report somebody, and to delete their own account. I found neither
-- A privacy policy, terms, and an age rating
-- A load test
-- 0.8's own goal: 20 to 50 players, and two weeks with no lost house
+- [x] A way for players to report somebody, and to delete their own account. Written and tested on 2026-12-24, not compiled in Unity or played. Report is on the pause screen and on every card on the crew board, and reports come up in the admin window. Delete account is on the first screen. The admin window can delete one too, for somebody who can't sign in
+- [x] Rude names are turned away when somebody signs in, the same as crews' names were
+- [ ] A privacy policy, terms, and an age rating. Drafts are in [paperwork.md](paperwork.md), waiting on the blanks at the top of it
+- [ ] A load test. Being written on `main`
+- [ ] 0.8's own goal: 20 to 50 players, and two weeks with no lost house
 
 ## Needs a decision
 1. **A light on the TV for a new tape?** The game says nothing on purpose today: "It's up to you to notice". My pick: add the light, and don't say what happened.

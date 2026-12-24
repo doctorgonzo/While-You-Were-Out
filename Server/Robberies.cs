@@ -248,6 +248,26 @@ public sealed partial class Robberies : BackgroundService
     public int? LotIn(long account) => Inside(account)?.Lot ?? _jobs.Values.FirstOrDefault(j => j.Owner == account && j.OwnerIn && !j.Ended)?.Lot ??
         (IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null);
 
+    /// <summary>They're robbing somewhere, proving their own place, or home with a burglar in it.</summary>
+    public bool IsOnJob(long account) => _jobs.Values.Any(j => !j.Ended && (j.Robber == account || j.Owner == account && j.OwnerIn));
+
+    /// <summary>Their account's gone.</summary>
+    public void Forget(long account, IEnumerable<int> lots)
+    {
+        _home.TryRemove(account, out _);
+        _lots.TryRemove(account, out _);
+        _watching.TryRemove(account, out _);
+        _atTheDoor.TryRemove(account, out _);
+        _wentOut.TryRemove(account, out _);
+        NextJob.TryRemove(account, out _);
+        foreach (int lot in lots)
+        {
+            _live.TryRemove(lot, out _);
+            _lastRobbed.TryRemove(lot, out _);
+            _called.TryRemove(lot, out _);
+        }
+    }
+
     public bool IsJobOn(int lot) => _jobs.Values.Any(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving);
 
     /// <summary>Somebody's robbing it right now, and every phone it had is in their hands or their van.</summary>

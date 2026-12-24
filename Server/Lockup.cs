@@ -76,6 +76,9 @@ public sealed partial class Lockup
 
     public bool IsIn(long account) => _in.ContainsKey(account);
 
+    /// <summary>Their account's gone, and the cell's empty.</summary>
+    public void Forget(long account) => _in.TryRemove(account, out _);
+
     /// <summary>Takes them in. Called with the money held, by whatever's just busted them. Somebody who's in already owes both.</summary>
     void Arrest(long account, int fine, bool first)
     {

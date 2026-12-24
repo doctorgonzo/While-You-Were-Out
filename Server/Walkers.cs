@@ -535,6 +535,13 @@ public sealed partial class Walkers(Accounts accounts)
         }
     }
 
+    /// <summary>Their account's gone, so they were never here.</summary>
+    public void Forget(long account)
+    {
+        _people.TryRemove(account, out _);
+        _moved.TryRemove(account, out _);
+    }
+
     static int NearestLot(Spot at)
     {
         var (x, z) = at.How is OnFoot or Riding ? (at.X, at.Z) : (at.VanX, at.VanZ);

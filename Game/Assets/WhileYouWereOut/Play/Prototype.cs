@@ -47,6 +47,7 @@ namespace WhileYouWereOut.Play
         float _ended = -1, _help = 14;
         bool _paused, _sure;
         SettingsScreen _settings;
+        ReportScreen _report;
         OutfitScreen _outfits;
         AdminOptions _admin; // null unless you run the server
         Watcher _watcher; // goes when the street does
@@ -151,6 +152,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The first job's a house of ours that the server's never heard of. After that it's all real, whatever he's still saying.</summary>
         bool OnFirstJob => _first?.At == FirstNight.Stage.Job;
+
+        /// <summary>The lot they're robbing, or -1.</summary>
+        int LotInside => _robbing?.Neighbor?.Lot ?? -1;
 
         /// <summary>Out to the street, unless you've never been here before.</summary>
         async void Begin()
@@ -1366,7 +1370,7 @@ namespace WhileYouWereOut.Play
         float UnderCompass => Street && CrewEyes && SeesCompass ? CrewFinder.Under : 0;
 
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
-        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
+        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_report && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
         Tips _tips;
 
         /// <summary>Good news is green, trouble red, and anything else just said.</summary>
@@ -2007,6 +2011,13 @@ namespace WhileYouWereOut.Play
                 if (Player) Player.Eyes.fieldOfView = Settings.FieldOfView; // out on the street it's looked at every frame
                 return;
             }
+            if (_report)
+            {
+                if (!_report.Done) return;
+                Destroy(_report.gameObject);
+                _report = null;
+                return;
+            }
             if (_outfits)
             {
                 if (!_outfits.Done) return;
@@ -2537,6 +2548,7 @@ namespace WhileYouWereOut.Play
                 else OpenCrewAtHome();
             });
             if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
+            if (_home != null && !OnFirstJob) Add("Report", "warning", () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
             if (_admin != null) Add("Admin options", "admin", () => ShowAdmin(false));
             if (_robbing == null || _job == null) Add("Main menu", "go_out", BackToStart); // on a job, that's giving up
             // Walking out on a robbery is dying in there, so it asks twice.
@@ -2569,7 +2581,7 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _start || _wall || _settings || _outfits) return; // the last three have the whole screen
+            if (Event.current.type != EventType.Repaint || _start || _wall || _settings || _report || _outfits) return; // the last four have the whole screen
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;

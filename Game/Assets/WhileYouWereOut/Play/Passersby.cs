@@ -269,6 +269,13 @@ namespace WhileYouWereOut.Play
             return best;
         }
 
+        /// <summary>Everybody out on foot who isn't in your crew, and where they are.</summary>
+        public IEnumerable<(int key, Vector3 at)> Strangers()
+        {
+            foreach (var pair in _people)
+                if (!pair.Value.Mate && pair.Value.Heard.Count > 0 && pair.Value.Body.gameObject.activeSelf) yield return (pair.Key, pair.Value.Feet + Vector3.up * 1.2f);
+        }
+
         /// <summary>The nearest one on foot that somebody at these eyes could empty a trash can over, or 0. Crewmates too.</summary>
         public int InReachOf(Transform eyes, float reach)
         {

@@ -67,3 +67,11 @@ Nothing gets closed until somebody's seen it work.
 - **Half done:** 74 (the bank's shops restock in 30 to 60 minutes, houses still take hours)
 - **Small asks:** 72 (walk around your own shop), 76 (work trucks in front of houses), 78 (police dogs), 79 (cats)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85
+
+## New in 0.9, before strangers come in
+
+- [ ] Pause, then Report: the people near you are listed with how far and which way, and so is the house you're at
+- [ ] A report shows up in the admin window, and "Find them" finds them
+- [ ] Report on a crew board card takes two presses
+- [ ] Delete account on the first screen, **with a spare account**: it asks for the name, then the lot's empty and you're signed out
+- [ ] The buttons on the first screen still fit with Delete account there

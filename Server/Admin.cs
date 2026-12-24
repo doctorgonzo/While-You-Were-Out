@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Crews crews, Walkers walkers)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Crews crews, Walkers walkers, Leaving leaving, Complaints complaints)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -71,6 +71,9 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         app.MapPost("/admin/close", Close);
         app.MapPost("/admin/close/cancel", CallOff);
         app.MapPost("/admin/say", Say);
+        app.MapPost("/admin/delete", Delete);
+        app.MapGet("/admin/reports", (HttpContext context) => Allowed(context) ? Results.Ok(new { reports = complaints.Waiting() }) : Results.NotFound());
+        app.MapPost("/admin/reports/done", (HttpContext context, IdIn given) => !Allowed(context) ? Results.NotFound() : complaints.Finish(given.Id) ? Results.NoContent() : Results.BadRequest("There's no report like that."));
     }
 
     static bool Allowed(HttpContext context, bool asking = true) => Town.IsThisPc(context) && (!asking || context.Request.Headers[Header] == "1");
@@ -152,6 +155,10 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         Terminal.Say("AUTH", $"account #{given.Id} was {(given.On ? "banned" : "let back in")} from the admin window", Shade.Loud);
         return Results.NoContent();
     }
+
+    /// <summary>For somebody who's asked to be deleted and can't do it from the game, because they're banned or can't sign in.</summary>
+    IResult Delete(HttpContext context, IdIn given) =>
+        !Allowed(context) ? Results.NotFound() : leaving.Erase(given.Id) is { } why ? Results.BadRequest(why) : Results.NoContent();
 
     /// <summary>Off the street and signed out. They can sign straight back in: banning is for keeping them out.</summary>
     IResult Kick(HttpContext context, IdIn given)

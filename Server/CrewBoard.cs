@@ -30,6 +30,12 @@ public sealed partial class Crews
         return Records?.Solo(account) >= EnoughAlone;
     }
 
+    /// <summary>Whose card that is on the board, if it's still up.</summary>
+    public long? WhoseCard(int card)
+    {
+        lock (_gate) return _posted.FirstOrDefault(p => p.Value == card).Key is not 0 and var whose ? whose : null;
+    }
+
     IResult Board(HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();

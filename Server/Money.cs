@@ -132,7 +132,19 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         Write(who, w);
     }
 
-    void Write(long who, Wallet w) => database.Run("""
+    void Write(long who, Wallet w)
+    {
+        try
+        {
+            Put(who, w);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException e) when (e.SqliteErrorCode == 19 && accounts.NameOf(who) == null)
+        {
+            // Somebody who's deleted their account since. There's no wallet to put it in.
+        }
+    }
+
+    void Put(long who, Wallet w) => database.Run("""
         INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days, insured_warned, pearl, rack)
         VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought, $insuredUntil, $fresh, $change, $policeDeaf, $busts, $bustDays, $warned, $pearl, $rack)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
@@ -653,6 +665,18 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 database.Run("DELETE FROM crew_haul WHERE incident = $incident AND leader = $leader", c => c.ExecuteNonQuery(), ("$incident", incident), ("$leader", leader));
     }
 
+    /// <summary>Their account's going, and what's theirs goes with it. What was in a crew's van has been handed on by now.</summary>
+    public void Forget(long account)
+    {
+        _shifts.TryRemove(account, out _);
+        _paid.TryRemove(account, out _);
+        lock (database.Changing)
+        {
+            CrewHaulTable();
+            database.Run("DELETE FROM crew_haul WHERE leader = $leader", c => c.ExecuteNonQuery(), ("$leader", account));
+        }
+    }
+
     /// <summary>How many things of the crew's are in their van.</summary>
     public int CrewHaulIn(long leader)
     {
@@ -685,7 +709,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         var cuts = new Dictionary<long, int>();
         foreach (var group in rows.GroupBy(r => string.Join(",", r.shares)))
         {
-            long[] shares = group.First().shares;
+            long[] shares = [.. group.First().shares.Where(m => accounts.NameOf(m) != null)]; // somebody can have deleted their account since
+            if (shares.Length == 0) shares = [leader];
             int total = group.Sum(r => r.worth), each = total / shares.Length;
             foreach (long m in shares) cuts[m] = cuts.GetValueOrDefault(m) + each;
             cuts[leader] = cuts.GetValueOrDefault(leader) + total - each * shares.Length;

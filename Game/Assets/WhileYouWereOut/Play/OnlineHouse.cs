@@ -913,6 +913,15 @@ namespace WhileYouWereOut.Play
 
         public Task Ban(long id, bool banned) => _online.Ask(HttpMethod.Post, "/operator/ban", JsonUtility.ToJson(new BanText { id = id, banned = banned }));
 
+        /// <summary>Who a report's about, by one of these, and what for.</summary>
+        [Serializable] public sealed class ComplaintText { public string why; public int key, lot = -1, card; public long tape; }
+
+        /// <summary>Tells whoever runs the server about somebody.</summary>
+        public Task Complain(ComplaintText about) => _online.Ask(HttpMethod.Post, "/complain", JsonUtility.ToJson(about));
+
+        /// <summary>The last tape they watched, or 0.</summary>
+        public long LastTape { get; private set; }
+
         /// <summary>Premium, for nothing.</summary>
         public Task Gift(long id, bool given) => _online.Ask(HttpMethod.Post, "/operator/gift", JsonUtility.ToJson(new GiftText { id = id, given = given }));
 
@@ -981,6 +990,7 @@ namespace WhileYouWereOut.Play
         public async Task<Recorded> Watch(long id)
         {
             var found = JsonUtility.FromJson<TapeText>(await _online.Ask(HttpMethod.Get, "/tapes/" + id));
+            LastTape = id;
             var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Outfit = found.outfit, At = DateTimeOffset.FromUnixTimeSeconds(found.at).UtcDateTime, Tapes = Tape.Read(found.tapes) };
             recorded.House.FillSafes(Catalog.EmptySlot, found.house.Contains(HouseLayout.Hiding)); // numbered the way the server numbers things
             recorded.Log.AddRange(ReadLog(found.log));

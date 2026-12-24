@@ -357,6 +357,20 @@ public sealed partial class Walls
         _database.Run("UPDATE graffiti SET gone = 1 WHERE id = $id", c => c.ExecuteNonQuery(), ("$id", id));
     }
 
+    /// <summary>Their account's gone, and so is everything they painted, and everything painted on their place.</summary>
+    public void Forget(long account)
+    {
+        lock (_painting)
+        {
+            foreach (long id in _tags.Where(t => t.Value.Account == account || t.Value.Owner == account).Select(t => t.Key).ToList()) _tags.Remove(id);
+            _version++;
+        }
+        _going.TryRemove(account, out _);
+        _fined.TryRemove(account, out _);
+        _heat.TryRemove(account, out _);
+        _known.TryRemove(account, out _);
+    }
+
     static string Where(int lot) => lot < 0 ? "storage" : $"lot {lot}";
 
     bool HasCan(long account, int? job) => job != null ? _robberies.HasTool(account, Toolbelt.Can) : _money.Has(account, Toolbelt.Can);

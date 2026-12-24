@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -15,6 +16,8 @@ namespace WhileYouWereOut.Play
         float _nextLook;
         int _first; // the row at the top
         bool _looking;
+        int _reporting; // the card they've pressed Report on once
+        readonly HashSet<int> _reported = new HashSet<int>();
 
         public static BoardScreen Open(OnlineHouse home, Passersby street)
         {
@@ -86,9 +89,31 @@ namespace WhileYouWereOut.Play
             {
                 var card = _now.cards[_first * Across + i];
                 bool isCrew = !string.IsNullOrEmpty(card.crew);
+                if (!card.mine) AddReport(At(i), card.card);
                 if (card.mine || card.asked || isCrew && _now.inCrew) continue;
                 AddStyled(Under(At(i)), isCrew ? "Ask to join" : "Invite", isCrew ? "go_in" : "invite", () => Do(() => Home.AskFromBoard(card.card)));
             }
+        }
+
+        /// <summary>All there is to report on a card is the name. It takes a second press.</summary>
+        void AddReport(Rect card, int which)
+        {
+            bool sent = _reported.Contains(which);
+            Add(card.xMax - 112, card.y - 13, 100, sent ? "Sent" : _reporting == which ? "Rude name?" : "Report", () => // over the edge, clear of a long name
+            {
+                if (sent) return;
+                if (_reporting != which)
+                {
+                    _reporting = which;
+                    return;
+                }
+                _reporting = 0;
+                Do(async () =>
+                {
+                    await Home.Complain(new OnlineHouse.ComplaintText { why = "name", card = which });
+                    _reported.Add(which);
+                });
+            });
         }
 
         /// <summary>Where a card's button goes, or what it says instead.</summary>

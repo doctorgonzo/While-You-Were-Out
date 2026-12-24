@@ -502,6 +502,21 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
     void Save(Crew crew) => database.Run("INSERT OR REPLACE INTO crews (id, name, color, code, members) VALUES ($id, $name, $color, $code, $members)", c => c.ExecuteNonQuery(),
         ("$id", crew.Id), ("$name", crew.Name), ("$color", crew.Color), ("$code", crew.Code), ("$members", string.Join(",", crew.Members)));
 
+    /// <summary>Their account's going, so they're out of their crew, off the board, and nobody's asking them anything.</summary>
+    public void Forget(long account)
+    {
+        lock (_gate)
+        {
+            Load();
+            Drop(account, "left");
+            _posted.Remove(account);
+            _ownCodes.Remove(account);
+            _lastOn.Remove(account);
+            _seats.Remove(account);
+            foreach (long to in _invites.Values.Where(i => i.From == account || i.To == account).Select(i => i.To).ToList()) _invites.Remove(to);
+        }
+    }
+
     void Load()
     {
         if (_loaded) return;

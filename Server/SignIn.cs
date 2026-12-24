@@ -103,7 +103,7 @@ public sealed partial class SignIn(Accounts accounts, Money money, Operators ope
         try
         {
             var (subject, name) = await Ask(provider, code, attempt.Verifier);
-            account = accounts.FindOrCreate(provider, subject, name);
+            account = accounts.FindOrCreate(provider, subject, name != null && BadWords.In(name) ? null : name); // then they get asked for another
             Terminal.Say("AUTH", $"{Providers[provider].Name} vouches for {Terminal.Name(account)}", Shade.Loud);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or TaskCanceledException)
@@ -197,7 +197,7 @@ public sealed partial class SignIn(Accounts accounts, Money money, Operators ope
     IResult PickName(NameIn given, HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (Town.Clean(given.Name, 24) is not { } name) return Results.BadRequest("That name won't work. Try another.");
+        if (Town.Clean(given.Name, 24) is not { } name || BadWords.In(name)) return Results.BadRequest("That name won't work. Try another.");
         return accounts.SetName(who.Id, name) ? Results.NoContent() : Results.BadRequest("You've already got a name here.");
     }
 
@@ -222,6 +222,7 @@ public sealed partial class SignIn(Accounts accounts, Money money, Operators ope
         {
             name = Town.Clean(given.Name, 24);
             if (name == null) return Results.NotFound();
+            if (BadWords.In(name)) return Results.BadRequest("That name won't work. Try another.");
             lock (_counting)
             {
                 if (DateTime.UtcNow - _minute > TimeSpan.FromMinutes(1)) (_minute, _made) = (DateTime.UtcNow, 0);

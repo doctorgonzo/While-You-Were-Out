@@ -297,9 +297,33 @@ namespace WhileYouWereOut.Play
             };
             // The key is the whole account. Losing it loses the house.
             if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add((BackUp, ShowKey));
+            buttons.Add(("Delete account", ReallyDelete));
             if (_online.Full) buttons.Insert(1, (Offline, () => Done = true));
             Show(_online.Full ? "The street's full right now." : "Signed in as " + _online.Name, buttons.ToArray());
             if (this) ShowStreet();
+        }
+
+        /// <summary>Said once, and then they type their name, so it's never a slip of the mouse.</summary>
+        void ReallyDelete() => Show("Your house, your money, and everything else here, gone for good.",
+            ("Keep it", Welcome), ("Delete it", () => Type($"Type {_online.Name} to delete it", "", LongestName, Delete, Welcome)));
+
+        async void Delete(string typed)
+        {
+            var at = _at;
+            Show("Deleting it...");
+            try
+            {
+                await _online.DeleteAccount(typed);
+                if (this && at == _at) Offer("It's gone.");
+            }
+            catch (Online.Refused e)
+            {
+                if (this && at == _at) Show(e.Message, ("Back", Welcome));
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                if (this && at == _at) CantReach(e);
+            }
         }
 
         /// <summary>Opens the folder with the key picked out, or just the folder.</summary>
