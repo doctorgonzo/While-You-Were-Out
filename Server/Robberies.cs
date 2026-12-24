@@ -1209,6 +1209,7 @@ public sealed partial class Robberies : BackgroundService
             Metrics?.Note("job", job.Shares.Count > 1 ? "crew" : "solo", stolen.Sum(l => l.Value), Math.Max(1, job.Shares.Count), (DateTime.UtcNow - job.Started).TotalSeconds);
         // Getting away from somebody's shop is getting away, the same as from a house.
         if (theirDoing && result.Outcome is not (Outcome.Escaped or Outcome.Busted)) _money.Caught(job.Robber, job.Owner, job.Lot, belt);
+        else if (theirDoing) _money.WentBack(job.Robber, job.Lot);
     }
 
     /// <summary>A crewmate got caught. They might talk, likelier the louder it got, and then the rest of the crew has a bounty too. (Crews)</summary>

@@ -120,6 +120,10 @@ public sealed class Database
         foreach (string table in new[] { "locked_out", "cleaned_out" })
             if (Run($"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = 'at'", c => (long)c.ExecuteScalar()!) == 0)
                 Run($"ALTER TABLE {table} ADD COLUMN at INTEGER NOT NULL DEFAULT 0", c => c.ExecuteNonQuery());
+        // What they dropped, and whether they've had their one trip back for it.
+        foreach (string column in new[] { "tools TEXT NOT NULL DEFAULT ''", "back INTEGER NOT NULL DEFAULT 0" })
+            if (Run($"SELECT COUNT(*) FROM pragma_table_info('locked_out') WHERE name = '{column.Split(' ')[0]}'", c => (long)c.ExecuteScalar()!) == 0)
+                Run($"ALTER TABLE locked_out ADD COLUMN {column}", c => c.ExecuteNonQuery());
 
         // Our own burglars: when each house is next due a visit, how many there have been since anybody was home, and what they've got.
         Run("""

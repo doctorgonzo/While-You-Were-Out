@@ -5,7 +5,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
-/// <summary>A crew's job goes on until its leader ends it or the last one in there gets away (docs/plan-crews.md, crew rules).</summary>
+/// <summary>A crew's job goes on until its leader ends it, or everybody's got away and nobody who died can still go back (docs/plan-crews.md, crew rules).</summary>
 public sealed class CrewJobTests
 {
     static Player[] CrewOf(TestServer server, params string[] names)
@@ -118,6 +118,33 @@ public sealed class CrewJobTests
         Assert.That(again.Walk(5, -4.5f) && again.Walk(5, -3.5f));
         Assert.That(again.Send("drive"), Has.Some.StartsWith("over Escaped"));
         Assert.That(JobGoing(amy), Is.False);
+    }
+
+    static void GetAway(Body who)
+    {
+        Assert.That(who.Walk(5, -4.5f) && who.Walk(5, -3.5f));
+        Assert.That(who.Send("drive"), Has.Some.StartsWith("over Escaped"));
+    }
+
+    [Test]
+    public void ACrewmateGettingAwayDoesntEndItForSomebodyWhoDied()
+    {
+        using var server = new TestServer();
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Ben");
+        var (amy, ben) = (crew[0], crew[1]);
+        var amys = amy.Rob(owner);
+        var bens = ben.Rob(owner);
+        amys.Send("move 0.1 7 0 -4.5 0 0 0");
+        Assert.That(Die(ben, bens), Does.Contain("van 20"));
+        GetAway(amys);
+        Assert.That(JobGoing(amy), "it waits for Ben");
+        Thread.Sleep(20_000);
+        var job = ben.Need("POST", $"/street/{owner.Lot}/rob");
+        Assert.That(job.GetProperty("time").GetSingle(), Is.GreaterThan(1), "the same break-in, not a new one");
+        GetAway(new Body(ben, "/robbery/" + job.GetProperty("id").GetString(), new Vector3(7, 0, -4.5f)));
+        Assert.That(JobGoing(amy), Is.False, "nobody's left to wait for");
     }
 
     [Test]
@@ -373,6 +400,59 @@ public sealed class CrewJobTests
         foreach (var pile in ToolPile.Read(Piles(owner))) owner.Need("POST", "/home/tools", new { id = pile.Id });
         Assert.That(Owns(owner, "bench"), Is.EqualTo("brick 2,food_apple 1"));
         Assert.That(Piles(owner), Is.Empty);
+    }
+
+    [Test]
+    public void SomebodyWhoDiedGetsOneTripBackForTheirTools()
+    {
+        using var server = new TestServer();
+        var (owner, eve, dan, flo) = (Named(server, "Owner"), Named(server, "Eve"), Named(server, "Dan"), Named(server, "Flo"));
+        owner.MoveIn(ServerTests.House);
+        Pack(server, eve, "brick 2");
+        Pack(server, dan, "");
+        Pack(server, flo, "saw 1");
+        int Closed(Player p) => p.Need("GET", "/street").GetProperty("closed").GetArrayLength();
+        string News(Player p) => p.Need("GET", "/money").GetProperty("news").GetString();
+
+        // Nothing dropped, nothing to go back for, even with somebody else's lying there.
+        Die(eve, eve.Rob(owner));
+        Die(dan, dan.Rob(owner));
+        Assert.That(Refused(dan, owner.Lot), Does.Contain("You died in there"));
+        Assert.That((Closed(dan), Closed(eve)), Is.EqualTo((1, 0)));
+        Assert.That(News(eve), Does.Contain("one trip back for them"));
+
+        // A server that stops partway doesn't use it up, and neither does anything else that isn't their doing.
+        eve.Rob(owner).Send("move 0.1 7 0 -4.5 0 0 0");
+        server.Stop();
+        server.Start();
+        foreach (var p in new[] { eve, dan, flo }) p.IsAt("foot");
+
+        // Dying on the way is it, though they're still lying there.
+        Die(eve, eve.Rob(owner));
+        Assert.That(Lying(Piles(owner)), Is.EqualTo("brick 1,brick 1"));
+        owner.Need("POST", "/home", new { home = false });
+        Assert.That(Refused(eve, owner.Lot), Does.Contain("You died in there"));
+        Assert.That(Closed(eve), Is.EqualTo(1));
+
+        // So is getting away.
+        Die(flo, flo.Rob(owner));
+        var flos = flo.Rob(owner);
+        flos.Send("move 0.1 7 0 -4.5 0 0 0");
+        GetAway(flos);
+        Assert.That(Refused(flo, owner.Lot), Does.Contain("You died in there"));
+    }
+
+    [Test]
+    public void NobodyGoesBackForToolsSomebodyElseTook()
+    {
+        using var server = new TestServer();
+        var (owner, eve) = (Named(server, "Owner"), Named(server, "Eve"));
+        owner.MoveIn(ServerTests.House);
+        Pack(server, eve, "brick 1");
+        Die(eve, eve.Rob(owner));
+        owner.Need("POST", "/home/tools", new { id = ToolPile.Read(Piles(owner))[0].Id });
+        owner.Need("POST", "/home", new { home = false });
+        Assert.That(Refused(eve, owner.Lot), Does.Contain("You died in there"));
     }
 
     [Test]

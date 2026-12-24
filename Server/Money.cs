@@ -465,20 +465,23 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>They died in there. Their tools are on the floor in there, and the homeowner collects the bounty, and they can't try this house again for a while.</summary>
+    /// <summary>They died in there. Their tools are on the floor in there, and the homeowner collects the bounty, and they can't try this house again for a while, apart from one trip back for the tools.</summary>
     public void Caught(long robber, long? owner, int lot, Dictionary<string, int> dropped)
     {
         lock (database.Changing)
         {
             var w = Load(robber);
-            if (dropped.Count > 0) w.Tell($"You dropped {Toolbelt.Describe(dropped)} in there. Go back for {(dropped.Values.Sum() == 1 ? "it" : "them")} before somebody else does.");
+            bool again = ClosedTo(robber).Exists(c => c.Lot == lot); // they'd died in there already, so this was their trip back
+            string them = dropped.Values.Sum() == 1 ? "it" : "them";
+            if (dropped.Count > 0) w.Tell($"You dropped {Toolbelt.Describe(dropped)} in there. {(again ? "That was your one trip back." : $"You get one trip back for {them}, if nobody else gets {them} first.")}");
             w.Purse.Belt.Clear();
             // It comes out of their own money, as far as that goes. Otherwise dying at a friend's would be a way to print it.
             int bounty = owner == null ? 0 : w.Purse.Pay(w.Bounty);
             if (bounty > 0) w.Tell($"The homeowner collected the ${bounty:n0} on your head.");
             if (owner != null) w.Bounty = 0;
             Save(robber, w);
-            database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at) VALUES ($account, $lot, $day, $at)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now));
+            database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at, tools, back) VALUES ($account, $lot, $day, $at, $tools, $back)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now),
+                ("$tools", Toolbelt.Write(dropped)), ("$back", again));
             if (owner is not { } home || bounty == 0) return;
             var theirs = Load(home);
             theirs.Purse.Vault += bounty;
@@ -488,6 +491,20 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }
     }
+
+    /// <summary>What they dropped when they died in there, if they haven't been back in since. Null once they have.</summary>
+    public Dictionary<string, int>? TripBack(long robber, int lot)
+    {
+        if (database.Run("SELECT tools FROM locked_out WHERE account = $account AND lot = $lot AND back = 0", c => c.ExecuteScalar() as string,
+            ("$account", robber), ("$lot", lot)) is not { } dropped) return null;
+        var tools = new Dictionary<string, int>();
+        Toolbelt.Read(dropped, tools);
+        return tools;
+    }
+
+    /// <summary>They've been in there and come out alive. If they'd died in there before, that was their trip back.</summary>
+    public void WentBack(long robber, int lot) =>
+        database.Run("UPDATE locked_out SET back = 1 WHERE account = $account AND lot = $lot", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot));
 
     /// <summary>Stealing from real people puts a price on your head. It only goes up once a day for each house.</summary>
     public void RaiseBounty(long robber, int lot, int stolen)

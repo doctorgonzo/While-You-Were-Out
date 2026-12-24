@@ -18,7 +18,7 @@ sealed class CrewJob
     public readonly ConcurrentDictionary<long, DateTime> Died = [];
     public readonly ConcurrentDictionary<long, bool> Arrested = [];
 
-    /// <summary>The leader ended it, or the last one in there got away.</summary>
+    /// <summary>The leader ended it, or the last one in there got away with nobody left to come back.</summary>
     public bool Over;
 
     /// <summary>Since when there's been none of them in there, if there isn't.</summary>
@@ -32,7 +32,7 @@ sealed class CrewJob
 }
 
 /// <summary>
-/// A crew's job goes on until its leader ends it or the last one in there gets away. Dying only costs you what it always does, and then
+/// A crew's job goes on until its leader ends it, or everybody's got away and nobody who died can still go back. Dying only costs you what it always does, and then
 /// you're back at the van and can walk back in. Getting arrested puts you out of it. (docs/plan-crews.md, crew rules)
 /// </summary>
 public sealed partial class Robberies
@@ -46,8 +46,8 @@ public sealed partial class Robberies
 
     public bool HasJob(int number) => number != 0 && JobsOf(number).Any();
 
-    /// <summary>Whether they died on their crew's job in there and can go back, so their game shouldn't be told it's closed to them.</summary>
-    bool CanGoBack(long account, int lot) => CrewNumber(account) is int n and not 0 && JobsOf(n).Any(j => j.job.Lot == lot && !j.crew.Arrested.ContainsKey(account));
+    /// <summary>Whether they died in there and can go back, on their crew's job or for their tools, so their game shouldn't be told it's closed to them.</summary>
+    bool CanGoBack(long account, int lot) => HasTripBack(account, lot) || CrewNumber(account) is int n and not 0 && JobsOf(n).Any(j => j.job.Lot == lot && !j.crew.Arrested.ContainsKey(account));
 
     /// <summary>They're looking at the dark until they're back at the van, so they aren't gone.</summary>
     bool IsWaitingToGoBack(long account) => CrewNumber(account) is int n and not 0 && JobsOf(n).Any(j => j.crew.SecondsLeft(account) > 0);
@@ -60,8 +60,13 @@ public sealed partial class Robberies
         return crew.SecondsLeft(account) is > 1 and var left ? $"Give it {left} more seconds." : null;
     }
 
+    /// <summary>They died in there, and what they dropped is still on the floor. They get one trip back for it, however it goes.</summary>
+    bool HasTripBack(long account, int lot) => _money.TripBack(account, lot) is { } dropped
+        && ToolPile.Read(_scenes.ToolsAt(lot)).Any(p => p.Only == account || p.Only == 0 && p.Tools.Keys.Any(dropped.ContainsKey));
+
     string? ShutTo(long account, int lot)
     {
+        if (HasTripBack(account, lot)) return null;
         if (_money.ClosedTo(account).Find(c => c.Lot == lot) is not { } shut) return null;
         string until = shut.Left == 0 ? "until tomorrow" : $"{(shut.Left + 59) / 60} min";
         return shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.";
@@ -84,10 +89,12 @@ public sealed partial class Robberies
             job.Reply += $"van {CrewJob.BackAfter}\n";
         }
         if (result.Outcome == Outcome.Busted) crew.Arrested[job.Robber] = result.Me.VanKept = true; // what they'd loaded is the crew's
+        if (result.Outcome == Outcome.Escaped) crew.Died.TryRemove(job.Robber, out _); // they went back, and that's them done
         if (_jobs.Values.Any(j => j != job && !j.Ended && j.Crew == crew)) return back;
-        // None of them are in there now. If the last one got away, that's the job done. If not, it waits for whoever can go back.
+        // None of them are in there now. If they've all got away, that's the job done. If not, it waits for whoever can go back.
+        bool waiting = crew.Died.Keys.Any(m => !crew.Arrested.ContainsKey(m) && CrewNumber(m) == crew.Number);
         bool somebody = back || crew.Died.Keys.Any(m => !crew.Arrested.ContainsKey(m)) || CrewOf(job.Robber).Any(m => !crew.Arrested.ContainsKey(m));
-        if (result.Outcome == Outcome.Escaped || !somebody || !back && crew.Died.Count == 0 && result.Outcome != Outcome.Busted) crew.Over = true;
+        if (result.Outcome == Outcome.Escaped && !waiting || !somebody || !back && crew.Died.Count == 0 && result.Outcome != Outcome.Busted) crew.Over = true;
         else crew.EmptySince = DateTime.UtcNow;
         return back;
     }
