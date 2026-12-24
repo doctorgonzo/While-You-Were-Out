@@ -131,6 +131,12 @@ public sealed class EscapeTests
         Assert.That(Cell(Here(boss, Road.At(300, -4.75f))).Value.GetProperty("open").GetBoolean());
         Assert.That(boss.Ask("POST", "/station/pay").status, Is.EqualTo(400));
         Assert.That(boss.Ask("POST", "/work/start", new { kind = 0 }).text, Does.Contain("after you"));
+        // Not while the officer's walking past the gate, or they're caught right there.
+        for (var began = Stopwatch.StartNew(); Math.Abs(StationRound.At(DateTime.UtcNow, 0, default).X - PoliceStation.LobbyGateX) < 6; Thread.Sleep(100))
+        {
+            Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(40), "the officer never went away");
+            Here(boss, AtLock(cell));
+        }
         Here(boss, new(PoliceStation.LobbyGateX, PoliceStation.HallAt - 0.8f));
         Assert.That(boss.Ask("POST", "/station/open", new { what = "gate" }).text, Does.Contain("other side"));
         var here = Here(boss, new(PoliceStation.LobbyGateX, Mid));
