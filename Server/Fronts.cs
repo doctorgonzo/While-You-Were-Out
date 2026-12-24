@@ -21,9 +21,26 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers, Sc
     public void Map(WebApplication app)
     {
         app.MapPost("/front", Set);
+        app.MapGet("/street/{lot:int}/marks", Marks);
         // Every lot that's ever had a scene goes out, so a game hears when its tape comes down as well as when it goes up. (Issue 34)
-        walkers.Fronts = () => _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys).Union(scenes.Known())
-            .Select(lot => (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot), scenes.Of(lot).Taped));
+        walkers.Fronts = () =>
+        {
+            var shut = scenes.ShutNow();
+            return _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys).Union(scenes.Known()).Union(shut).Select(lot =>
+            {
+                var scene = scenes.Of(lot);
+                return (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot), scene.Taped, shut.Contains(lot), scene.Marks);
+            });
+        };
+    }
+
+    /// <summary>The doors and windows somebody's left broken or open here, for anybody out on the street.</summary>
+    IResult Marks(HttpRequest request, int lot)
+    {
+        if (accounts.WhoIs(request) is null) return Results.Unauthorized();
+        if (!scenes.Known().Contains(lot) || houses.SeenFromStreet(lot) is not { } seen) return Results.Ok(new { marks = 0, left = "" });
+        var (marks, left) = scenes.MarksOn(lot, seen);
+        return Results.Ok(new { marks, left = Leftovers.Write(left) });
     }
 
     IResult Set(HttpRequest request, Change given)

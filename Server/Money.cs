@@ -731,11 +731,20 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>For dying on a job, or walking out on one.</summary>
-    public void ChargeForDying(long robber, string name)
+    /// <param name="vanWaits">Their crew's still on the job and they can go back in, so nobody's towed anything.</param>
+    public void ChargeForDying(long robber, string name, bool vanWaits = false)
     {
         lock (database.Changing)
         {
             var w = Load(robber);
+            if (vanWaits)
+            {
+                int bill = w.Purse.Pay(w.Purse.Cash * Shop.HospitalPercent / 100);
+                w.Tell($"Hospital: ${bill:n0}.");
+                Save(robber, w);
+                Terminal.Say("CASH", $"{name} paid ${bill} to the hospital, and their crew's van is still there. {Sum(w)}");
+                return;
+            }
             int hospital = w.Purse.Pay(w.Purse.Cash * Shop.HospitalPercent / 100), paid = w.Purse.Pay(Shop.ImpoundFee), owed = Shop.ImpoundFee - paid;
             w.Purse.Debt = Math.Min(Shop.MostDebt, w.Purse.Debt + owed);
             w.Tell($"Hospital: ${hospital:n0}. Getting your van back: ${Shop.ImpoundFee:n0}{(owed > 0 ? $", and you owe ${owed:n0} of it" : "")}.");

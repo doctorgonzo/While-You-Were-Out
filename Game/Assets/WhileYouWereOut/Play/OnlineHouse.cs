@@ -671,6 +671,20 @@ namespace WhileYouWereOut.Play
             return (found.look, string.IsNullOrEmpty(found.house) ? null : Claim(HouseFile.Read(found.house), found.yours), found.taped, found.insured);
         }
 
+        /// <summary>The doors and windows somebody's left broken or open on a lot, and the number that goes with them.</summary>
+        public async Task<(int marks, Dictionary<string, EntityState> left)> ReadMarks(int lot)
+        {
+            var found = JsonUtility.FromJson<MarksText>(await _online.Ask(HttpMethod.Get, $"/street/{lot}/marks"));
+            return (found.marks, Leftovers.ReadLines(found.left));
+        }
+
+        /// <summary>A shop as it is for somebody shopping: what's left on the shelves, and what's broken.</summary>
+        public async Task<(HouseLayout house, Dictionary<string, EntityState> damage)> GoShopping(int lot)
+        {
+            var found = JsonUtility.FromJson<VisitedText>(await _online.Ask(HttpMethod.Get, $"/shops/{lot}/look"));
+            return (HouseFile.Read(found.house), Leftovers.ReadLines(found.damage));
+        }
+
         /// <summary>Turns the alarm panel to home or away. It stays like that when you go out.</summary>
         public async Task SetPanel(bool home)
         {
@@ -1086,7 +1100,8 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
-        [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }
+        [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped, shut; public int marks; }
+        [Serializable] sealed class MarksText { public int marks; public string left; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
         [Serializable] sealed class NewsText { public string news; public long tape; public int[] pieces; }
         [Serializable] sealed class NewsTapeText { public string house, tapes, outfit, shop, outcome; public long at; public float hour; }

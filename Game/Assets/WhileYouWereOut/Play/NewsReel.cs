@@ -180,7 +180,7 @@ namespace WhileYouWereOut.Play
                     _view.Show(seen.Entity, seen.State);
                 }
             _shown = target;
-            _view.Robber.gameObject.SetActive(frames[target].SawRobber);
+            _view.Robber.gameObject.SetActive(frames[target].Seen.Exists(s => s.Entity == 0));
             if (jumped) _view.Settle();
         }
     }

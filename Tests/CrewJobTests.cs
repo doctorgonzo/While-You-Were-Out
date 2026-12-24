@@ -98,6 +98,26 @@ public sealed class CrewJobTests
     }
 
     [Test]
+    public void ALeaderWhoCanGoBackInStillHasTheirVanAndTheCrewIsOnOneTape()
+    {
+        using var server = new TestServer();
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Ben");
+        var (amy, ben) = (crew[0], crew[1]);
+        server.Sql("UPDATE money SET van = 'tv_crt 1' WHERE account = $0", amy.Id);
+        var amys = amy.Rob(owner);
+        var bens = ben.Rob(owner);
+        amys.Send("move 0.1 7 0 -4.5 0 0 0");
+        Assert.That(Die(amy, amys), Does.Contain("van 20"));
+        var money = amy.Need("GET", "/money");
+        Assert.That(money.GetProperty("van").GetString(), Does.Contain("tv_crt"));
+        Assert.That(money.GetProperty("news").GetString(), Does.Contain("Hospital").And.Not.Contain("Getting your van back"));
+        GetAway(bens);
+        Assert.That(owner.Need("GET", "/tapes").GetProperty("tapes").GetArrayLength(), Is.EqualTo(1), "one for the lot of them");
+    }
+
+    [Test]
     public void AJobWaitsWhenTheyreAllDeadAndIsOverOnceTheLastOneGetsAway()
     {
         using var server = new TestServer();

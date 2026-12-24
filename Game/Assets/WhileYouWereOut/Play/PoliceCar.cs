@@ -87,7 +87,7 @@ namespace WhileYouWereOut.Play
             if (_second || _job.CopsSent > BreakIn.Responders)
             {
                 _secondLeft = Mathf.Max(0, _secondLeft - Time.deltaTime);
-                SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft);
+                SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft, _quiet);
             }
             bool seen = (!_onStreet || left < _drives) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
             if (_quiet) _siren.volume = 0;
@@ -115,8 +115,8 @@ namespace WhileYouWereOut.Play
             yaw += steers * k;
         }
 
-        /// <summary>The other two's car, pulling up behind the first, with its lights going.</summary>
-        public static void SecondCar(ref Transform car, Transform parent, Neighborhood street, int lot, System.Numerics.Vector3 van, float left)
+        /// <summary>The other two's car, pulling up behind the first. On a quiet call its lights only come on once it's there, like the first one's.</summary>
+        public static void SecondCar(ref Transform car, Transform parent, Neighborhood street, int lot, System.Numerics.Vector3 van, float left, bool quiet)
         {
             if (!car)
             {
@@ -126,9 +126,10 @@ namespace WhileYouWereOut.Play
                 if (!model) model = HouseView.Model("car_parked");
                 if (model) HouseView.AddModel(model, car, Vector3.zero, Color.white);
                 Wheels.Add(car);
-                FlashingLights.Add(car, "police_car").On = true;
+                FlashingLights.Add(car, "police_car");
                 Headlights.WhenDark(car, "police_car");
             }
+            car.GetComponentInChildren<FlashingLights>().On = !quiet || left <= 0;
             Drive(car, street, lot, van, left, BreakIn.SecondCar);
         }
 

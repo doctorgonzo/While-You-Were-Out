@@ -339,7 +339,7 @@ namespace WhileYouWereOut.Play
                 }
             _view.ShowLog(_log, _time);
             _shown = target;
-            _view.Robber.gameObject.SetActive(frames[target].SawRobber);
+            _view.Robber.gameObject.SetActive(frames[target].Seen.Exists(s => s.Entity == 0)); // it could be somebody else it saw
             if (jumped) _view.Settle();
         }
 

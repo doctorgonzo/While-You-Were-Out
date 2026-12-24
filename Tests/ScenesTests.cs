@@ -62,6 +62,63 @@ public class ScenesTests
     }
 
     [Test]
+    public void TapeComesDownWhenTheOwnersHomeOrAfterAWhileWhereNobodyIs()
+    {
+        var scenes = new Scenes(new Database(_path)) { IsNobodys = lot => lot == 1 };
+        foreach (int lot in new[] { 1, 2 })
+        {
+            scenes.Of(lot).Police = Database.Now - Scenes.TapeLasts + 60;
+            Assert.That(scenes.Of(lot).Taped, "the police have been, and not that long ago");
+            scenes.Of(lot).TapedAt = Database.Now - Scenes.TapeLasts - 1;
+        }
+        Assert.That(scenes.Of(1).Taped, Is.False, "nobody's coming home to that one");
+        Assert.That(scenes.Of(2).Taped, "and somebody is to this one");
+        scenes.Tidy(2);
+        Assert.That(scenes.Of(2).Taped, Is.False);
+        Assert.That(new Scenes(new Database(_path)).Of(2).Taped, Is.False, "for good");
+
+        scenes.Of(2).Police = Database.Now + 30;
+        scenes.Tidy(2);
+        Assert.That(scenes.Of(2).IsHot, Is.False, "the police don't tape up a house with its owner in it");
+    }
+
+    [Test]
+    public void EverybodyIsToldAboutTheSameDoorsAndWindows()
+    {
+        int lot = Enumerable.Range(0, 60).First(i => Business.On(i) == null && new BreakIn(StandIns.For(i)).Windows.Count > 1);
+        var plan = new BreakIn(StandIns.For(lot));
+        string Window(int i) => Leftovers.KeyOf(EntityKind.Window, plan.States[plan.Id(EntityKind.Window, i)]);
+        var broken = new EntityState { State = 1 };
+        var scenes = new Scenes(new Database(_path));
+        Assert.That(scenes.Of(lot).Marks, Is.Zero);
+        scenes.Leave(lot, new() { [Window(0)] = broken, ["Window:99.0,1.5,99.0"] = broken, ["SafeDoor:1.0,0.0,1.0"] = broken });
+        var (marks, left) = scenes.MarksOn(lot, StandIns.For(lot));
+        Assert.That(left.Keys, Is.EqualTo(new[] { Window(0) }), "not what's inside, or what can't be seen from out here");
+        Assert.That(marks, Is.Not.Zero);
+        Assert.That(new Scenes(new Database(_path)).Of(lot).Marks, Is.EqualTo(marks), "it's the same after a restart");
+        scenes.Leave(lot, new() { [Window(0)] = broken, [Window(1)] = broken });
+        Assert.That(scenes.Of(lot).Marks, Is.Not.EqualTo(marks).And.Not.Zero);
+        scenes.Repair(lot, Window(0));
+        scenes.Repair(lot, Window(1));
+        Assert.That(scenes.Of(lot).Marks, Is.Zero);
+    }
+
+    [Test]
+    public void ATapeCutShortStartsWithThingsAsTheyWereByThen()
+    {
+        Tape.Sighting Saw(int thing, int state) => new(thing, new EntityState { State = state });
+        var tape = new Tape { Camera = 0, Name = "Hall" };
+        tape.Frames.Add(new Tape.Frame { Time = 1, Signal = true, SawRobber = true, Seen = { Saw(0, 0), Saw(5, 1) } });
+        tape.Frames.Add(new Tape.Frame { Time = 9, Signal = true, Seen = { Saw(6, 1) } });
+        tape.Frames.Add(new Tape.Frame { Time = 12, Signal = true, SawRobber = true, Seen = { Saw(2, 0) } });
+        var cut = Tape.Since([tape], 10, id => id < 4).Single();
+        Assert.That(cut.Frames.Select(f => f.Time), Is.EqualTo(new[] { 0f, 2f }));
+        Assert.That(cut.Frames[0].Seen.Select(s => s.Entity), Is.EqualTo(new[] { 5, 6 }), "the door and the window, and not whoever did it");
+        Assert.That(cut.Frames.Select(f => f.SawRobber), Is.EqualTo(new[] { false, true }));
+        Assert.That(Tape.Since([tape], 0, _ => true).Single(), Is.SameAs(tape));
+    }
+
+    [Test]
     public void AQuietJobLeavesNothingHot()
     {
         var scenes = new Scenes(new Database(_path));

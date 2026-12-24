@@ -104,6 +104,13 @@ namespace WhileYouWereOut.Rules
         public static Dictionary<string, EntityState> DamageIn(IReadOnlyDictionary<string, EntityState> left) =>
             left.Where(l => IsDamage(l.Key, l.Value)).ToDictionary(l => l.Key, l => l.Value);
 
+        /// <summary>Only what's about something in this house as it was built, so nobody's told about a thing they can't see.</summary>
+        public static Dictionary<string, EntityState> In(BreakIn built, IReadOnlyDictionary<string, EntityState> left)
+        {
+            var known = new HashSet<string>(built.Everything().Select(e => KeyOf(e.kind, built.States[e.id])));
+            return left.Where(l => known.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value);
+        }
+
         /// <summary>For the owner's own game: "key|state" a line, the way the server keeps them.</summary>
         public static string Write(IReadOnlyDictionary<string, EntityState> left) => string.Join("\n", left.Select(l => l.Key + "|" + StateText.Write(l.Value)));
 

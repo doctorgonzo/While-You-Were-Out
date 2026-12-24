@@ -22,7 +22,14 @@ public sealed class Scenes
         /// <summary>When the alarm went off and when the police get there, in Unix seconds, or 0.</summary>
         public long Alarm, Police;
 
-        public bool Taped;
+        /// <summary>The police have been, and crossed the front door off. It's only for looks: it doesn't keep anybody out.</summary>
+        public bool Taped => TapedAt != 0;
+
+        /// <summary>When they did, in Unix seconds, or 0. Ones from before this was kept say 1, which is long enough ago.</summary>
+        public long TapedAt;
+
+        /// <summary>A number for how its doors and windows were left, so a game knows when to ask again. 0 if they're all as they were built.</summary>
+        public int Marks;
 
         /// <summary>Doors, windows and the rest as the last burglar left them, and when. (Step 2)</summary>
         public Dictionary<string, EntityState> Left = [];
@@ -37,11 +44,23 @@ public sealed class Scenes
         /// <summary>Dead burglars' tools, which stay until somebody takes them.</summary>
         public string Tools = "";
 
+        /// <summary>When to ask again whether anybody's coming home here, so it isn't asked every time.</summary>
+        public long AskAgain;
+
         public bool IsHot => Police > Database.Now;
     }
 
     readonly Database _database;
     readonly ConcurrentDictionary<int, Scene> _lots = new();
+
+    /// <summary>Whether there's no player to come home to a lot. Filled in by Robberies.</summary>
+    public Func<int, bool> IsNobodys = _ => false;
+
+    /// <summary>The shops that are being robbed right now, which are shut till it's over. Filled in by Robberies.</summary>
+    public Func<HashSet<int>> ShutNow = () => [];
+
+    /// <summary>How long the tape stays up where nobody's coming home to take it down, in seconds.</summary>
+    public const int TapeLasts = 4 * 60 * 60;
 
     /// <summary>Somebody should look at this lot again. The street hears about it with the next walkers.</summary>
     public Action<int> Changed = _ => { };
@@ -59,7 +78,7 @@ public sealed class Scenes
             using var row = c.ExecuteReader();
             while (row.Read())
             {
-                var scene = new Scene { Alarm = row.GetInt64(2), Police = row.GetInt64(3), Taped = row.GetInt64(4) != 0, LeftAt = row.GetInt64(6), Tools = row.GetString(7) };
+                var scene = new Scene { Alarm = row.GetInt64(2), Police = row.GetInt64(3), TapedAt = row.GetInt64(4), LeftAt = row.GetInt64(6), Tools = row.GetString(7) };
                 foreach (var line in row.GetString(5).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var parts = line.Split('|');
@@ -67,6 +86,7 @@ public sealed class Scenes
                 }
                 ReadTimes(row.GetString(1), scene.Gone);
                 ReadTimes(row.GetString(8), scene.Mends);
+                scene.Marks = MarksOf(scene);
                 _lots[row.GetInt32(0)] = scene;
             }
             return 0;
@@ -117,9 +137,19 @@ public sealed class Scenes
             if (scene.Police != 0 && scene.Police <= now)
             {
                 // The police came and went, and crossed the front door off on the way out.
-                (scene.Alarm, scene.Police, scene.Taped) = (0, 0, true);
+                (scene.Alarm, scene.Police, scene.TapedAt) = (0, 0, scene.Police);
                 changed = true;
                 Changed(lot);
+            }
+            if (scene.Taped && scene.TapedAt + TapeLasts <= now && scene.AskAgain <= now)
+            {
+                scene.AskAgain = now + 60;
+                if (IsNobodys(lot))
+                {
+                    scene.TapedAt = 0;
+                    changed = true;
+                    Changed(lot);
+                }
             }
             if (changed) Save(lot, scene);
             return scene;
@@ -181,7 +211,7 @@ public sealed class Scenes
                 long police = start + (long)MathF.Ceiling(result.PoliceAt);
                 if (result.Outcome == Outcome.Busted || police <= now)
                 {
-                    (scene.Alarm, scene.Police, scene.Taped) = (0, 0, true); // they're already here
+                    (scene.Alarm, scene.Police, scene.TapedAt) = (0, 0, now); // they're already here
                     Changed(lot);
                 }
                 else (scene.Alarm, scene.Police) = (Math.Min(now, start + (long)result.AlarmAt), police);
@@ -265,8 +295,9 @@ public sealed class Scenes
         lock (scene)
         {
             var damage = Leftovers.DamageIn(scene.Left);
-            if (damage.Count == scene.Left.Count) return;
-            scene.Left = damage;
+            if (damage.Count == scene.Left.Count && !scene.Taped && scene.Police == 0) return;
+            // They've been in through the front door, and any police still on their way have nobody to come for.
+            (scene.Left, scene.TapedAt, scene.Alarm, scene.Police) = (damage, 0, 0, 0);
             Save(lot, scene);
         }
     }
@@ -299,14 +330,44 @@ public sealed class Scenes
         lock (scene)
         {
             if (!scene.Taped) return;
-            scene.Taped = false;
+            scene.TapedAt = 0;
             Save(lot, scene);
         }
         Changed(lot);
     }
 
-    void Save(int lot, Scene scene) => _database.Run(
+    /// <summary>What can be seen from the street of how it was left: its doors and windows.</summary>
+    static IEnumerable<KeyValuePair<string, EntityState>> OutsideIn(Scene scene) => scene.Left.Where(l => Leftovers.KindOf(l.Key) is EntityKind.Door or EntityKind.Window);
+
+    /// <summary>The same for the same doors and windows, even after a restart.</summary>
+    static int MarksOf(Scene scene)
+    {
+        uint hash = 2166136261;
+        bool any = false;
+        foreach (string line in OutsideIn(scene).Select(l => $"{l.Key}|{l.Value.State}").Order(StringComparer.Ordinal))
+            foreach (char c in line + "\n") (hash, any) = ((hash ^ c) * 16777619, true);
+        return any ? (int)(hash % int.MaxValue) + 1 : 0;
+    }
+
+    /// <summary>How the doors and windows here were left, out of the ones in this house, which is all of it that anybody's told about.</summary>
+    public (int marks, Dictionary<string, EntityState> left) MarksOn(int lot, HouseLayout seen)
+    {
+        var scene = Of(lot);
+        lock (scene)
+        {
+            var left = OutsideIn(scene).ToDictionary(l => l.Key, l => l.Value);
+            return (scene.Marks, left.Count == 0 ? left : Leftovers.In(new BreakIn(seen), left));
+        }
+    }
+
+    void Save(int lot, Scene scene)
+    {
+        scene.Marks = MarksOf(scene);
+        Write(lot, scene);
+    }
+
+    void Write(int lot, Scene scene) => _database.Run(
         "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at, tools, mends) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt, $tools, $mends)", c => c.ExecuteNonQuery(),
-        ("$lot", lot), ("$gone", WriteTimes(scene.Gone)), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.Taped ? 1 : 0),
+        ("$lot", lot), ("$gone", WriteTimes(scene.Gone)), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.TapedAt),
         ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt), ("$tools", scene.Tools), ("$mends", WriteTimes(scene.Mends)));
 }

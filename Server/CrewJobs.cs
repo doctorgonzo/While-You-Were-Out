@@ -14,6 +14,9 @@ sealed class CrewJob
 
     /// <summary>Whoever was in the crew when it started, who split what it gets.</summary>
     public required List<long> Shares;
+
+    /// <summary>The one tape they're all on.</summary>
+    public Footage Film = new();
     public int Cased; // seconds of police time from the crew's photos
     public readonly ConcurrentDictionary<long, DateTime> Died = [];
     public readonly ConcurrentDictionary<long, bool> Arrested = [];

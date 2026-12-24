@@ -353,7 +353,7 @@ namespace WhileYouWereOut.Rules
             new Catalog("tv_wall", "TV wall", 3f, 2f, 0.45f) { Group = ShopFittings },
             new Catalog("repair_bench", "Repair bench", 2f, 1.6f, 0.8f, 0.9f) { Group = ShopFittings },
             new Catalog("pizza_oven", "Pizza oven", 1.6f, 1.9f, 0.75f) { Group = ShopFittings },
-            new Catalog("pizza_table", "Café table", 0.8f, 0.88f, 0.8f, 0.76f) { Group = ShopFittings },
+            new Catalog("pizza_table", "CafÃ© table", 0.8f, 0.88f, 0.8f, 0.76f) { Group = ShopFittings },
             new Catalog("pizza_box_stack", "Pizza boxes", 0.46f, 0.35f, 0.46f) { Group = ShopFittings },
             new Catalog("donut_case", "Donut case", 1.6f, 1.3f, 0.6f, 1.3f) { Group = ShopFittings },
             new Catalog("coffee_urns", "Coffee urns", 1.2f, 1.44f, 0.6f) { Group = ShopFittings },
