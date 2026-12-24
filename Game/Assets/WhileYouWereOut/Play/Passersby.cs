@@ -399,6 +399,7 @@ namespace WhileYouWereOut.Play
                 (Visit, VisitAsked) = (heard.visit, asked);
                 HearSaid(heard.said);
                 HearPhones(heard.phone);
+                if (_street.Balls) _street.Balls.Hear(heard.balls);
                 if (_street.Murals) _street.Murals.Hear(heard.paint, heard.sprays);
                 if (_fined >= 0 && heard.fined > _fined)
                 {
@@ -555,6 +556,9 @@ namespace WhileYouWereOut.Play
             foreach (var (key, person) in _people)
                 if (person.Body && person.Body.gameObject.activeSelf && person.Heard.Count > 0) yield return (key, person.Feet);
         }
+
+        /// <summary>One of them, by the number the server knows them by, or null if they can't be seen.</summary>
+        public RobberBody BodyOf(int key) => _people.TryGetValue(key, out var person) && person.Body && person.Body.gameObject.activeSelf ? person.Body : null;
 
         static System.Numerics.Vector2 OnMap(Vector3 p) => new System.Numerics.Vector2(p.x, p.z);
 

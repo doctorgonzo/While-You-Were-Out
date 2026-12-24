@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
     /// The burglar as other people see them, on tapes and out on the street. Each recorded moment moves the animation on by the
     /// same amount, so the burglar freezes when a tape is paused and keeps step when it's sped up.
     /// </summary>
-    public sealed class RobberBody : MonoBehaviour
+    public sealed partial class RobberBody : MonoBehaviour
     {
         const float FadeTime = 0.15f, PitBottom = -3f, LampHeight = 0.11f, BeltHeight = 1.07f; // over the belt they've already got
 
@@ -829,6 +829,13 @@ namespace WhileYouWereOut.Play
             {
                 return (flags & RobberFlags.Crouched) != 0 ? Had("spray_paint_low", "crouch_idle") : Had("spray_paint", "idle");
             }
+            if (_dance != null)
+            {
+                if (pose == "walk" || pose == "run" && speed < 4.5f) return _dance; // walking's right on the edge of running
+                if (pose == "run") _dance = null;
+                else if (pose == "idle") return Had("dance_idle", pose);
+            }
+            if (HoldsBall && PoseWithBall(pose) is { } plays) return plays;
             if (pose == "idle" || pose == "crouch_idle")
             {
                 if (_risingFor > 0) return Had(_rising, pose);
@@ -845,6 +852,8 @@ namespace WhileYouWereOut.Play
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "sit_bunk": return Had(Doing, pose);
+                case "cones": return pose == "crouch_idle" ? pose : Had("cone_walk", pose); // standing still, it just stops mid-step
+                case { } lays when lays.StartsWith("cone_"): return Had(lays, pose);
                 case "freeze_point" or "radio_talk" or "flashlight_aim" or "pick_lock" when pose == "idle": return Had(Doing, pose);
             }
             if (_police && (flags & RobberFlags.Light) != 0 && pose != "crouch_idle") return Had("flashlight_" + pose, pose);
@@ -917,7 +926,7 @@ namespace WhileYouWereOut.Play
             _did = Doing;
             bool checking = _uniform && (flags & RobberFlags.Checking) != 0; // both hands are on the clipboard
             bool paint = Toolbelt.InHand(flags)?.Id == Toolbelt.Can; // even somebody out for a walk
-            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && _emote == null && !Helping && !Petting && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
+            bool free = (!EmptyHanded || paint) && OnPhone == null && Doing == null && !IsEmoting && !HoldsBall && !Helping && !Petting && (flags & RobberFlags.Carrying) == 0 && !checking, other = false;
             string inHand = free ? Toolbelt.InHand(flags)?.Id : null;
             if (inHand == Toolbelt.Can) PickCan();
             foreach (var tool in _tools)
@@ -933,6 +942,7 @@ namespace WhileYouWereOut.Play
             _asleep = BreakIn.IsAsleep(state) && !_dead;
             MindTheFloor((flags & RobberFlags.Down) != 0 && !_dead, jumped || _dead, time);
             if (_downFor > 0) _emote = null;
+            if ((_danceLeft -= time) <= 0 || _dead || (flags & (RobberFlags.Down | RobberFlags.Crouched | RobberFlags.Airborne | RobberFlags.Carrying | RobberFlags.Swinging)) != 0) _dance = null;
             MindTheDive(_dead || _downFor > 0 || _asleep || jumped, time);
             string wanted = StrungUp ? Had("fall", "jump") : PoseFor(flags, jumped ? 0 : moved / time / Size, position.y);
             if (!_poses.TryGetValue(wanted, out var pose))
@@ -942,7 +952,7 @@ namespace WhileYouWereOut.Play
             }
             LieDown(pose, jumped, time);
             _phoneTake = wanted.StartsWith("phone_");
-            if (pose != _pose && !pose.Loops) pose.Time = 0;
+            if (pose != _pose && !pose.Loops) pose.Time = wanted == "ball_shoot" ? BallPath.LetsGo : 0; // they'd let go of it by the time anybody heard
             _pose = pose;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
             HoldWork(wanted);
@@ -972,6 +982,27 @@ namespace WhileYouWereOut.Play
             Hold(ref _meter, "test_meter", pose == "work_meter", _leftHand);
         }
 
+        const float HangsBelow = 0.73f; // a cone's foot, from the hand that has it by the top
+        float _turnsRight, _turnsLeft;
+
+        /// <summary>The cone or the sign in each hand, or null.</summary>
+        public Transform InRight { get; private set; }
+        public Transform InLeft { get; private set; }
+
+        /// <summary>What's hanging from each hand, and how it's turned from the way they're facing. It's whoever gave it to them who shows and hides it. (Issue 77)</summary>
+        public void Carry((Transform what, float turn)? right, (Transform what, float turn)? left) =>
+            (InRight, _turnsRight, InLeft, _turnsLeft) = (right?.what, right?.turn ?? 0, left?.what, left?.turn ?? 0);
+
+        void HangCones()
+        {
+            void Hang(Transform thing, Transform hand, float turn)
+            {
+                if (thing && hand) thing.SetPositionAndRotation(hand.position + Vector3.down * HangsBelow * Size, transform.rotation * Quaternion.Euler(0, turn, 0));
+            }
+            Hang(InRight, _rightHand, _turnsRight);
+            Hang(InLeft, _leftHand, _turnsLeft);
+        }
+
         /// <summary>The shaft goes through both hands, with the right one lower down and the blade below that.</summary>
         void AimShovel()
         {
@@ -996,10 +1027,24 @@ namespace WhileYouWereOut.Play
         (Vector3 at, Quaternion turn)[] _before;
         readonly Dictionary<string, GameObject> _fingers = new Dictionary<string, GameObject>();
 
-        public bool IsEmoting => _emote != null;
+        public bool IsEmoting => _emote != null || _dance != null;
+
+        // A dance takes the whole body, for as long as they stand or walk. (Issue 81)
+        public const float DancesFor = 10;
+        string _dance;
+        float _danceLeft;
+
+        /// <summary>The way they walk while they're doing it, or null if it's an ordinary emote.</summary>
+        static string DanceOf(string what) => what switch { "emote_air_walk" => "dance_air_walk", "emote_heel_tap" => "dance_heel_walk", _ => null };
+        public static bool IsDance(string what) => DanceOf(what) != null;
 
         /// <summary>Does something off the wheel once: "emote_wave" and so on.</summary>
-        public void Emote(string what) => (_emote, _emoteFor, _clapped) = (_poses.ContainsKey(what) ? what : null, 0, 0);
+        public void Emote(string what)
+        {
+            (_emote, _emoteFor, _clapped) = (_poses.ContainsKey(what) ? what : null, 0, 0);
+            _dance = Doing != "sit_bunk" && DanceOf(what) is { } dance && _poses.ContainsKey(dance) ? dance : null;
+            _danceLeft = DancesFor;
+        }
 
         /// <summary>A slow clap is this many, with the hands meeting this many seconds in.</summary>
         public const int Claps = 4;
@@ -1167,6 +1212,8 @@ namespace WhileYouWereOut.Play
             if (_krampus && _spine && _poses.TryGetValue("carry_walk", out var bent)) _spine.rotation = Quaternion.AngleAxis(Hunch * bent.Weight, transform.right) * _spine.rotation; // or his horns go through the wall over the door
             HangArms();
             AimShovel();
+            HangCones();
+            HoldBall();
             HoldPhone();
             TurnHead();
             // Held between both hands, tipped up toward them.

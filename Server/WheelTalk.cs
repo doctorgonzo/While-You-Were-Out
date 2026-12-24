@@ -4,7 +4,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// The wheel: eight lines and eight emotes for people without a mic (docs/plan-crews.md, stage 7). There's nothing to type, so nothing
+/// The wheel: eight lines and ten emotes for people without a mic (docs/plan-crews.md, stage 7). There's nothing to type, so nothing
 /// to abuse, and it works with strangers. /street/here passes them on to whoever's near enough, and to a crew wherever they are.
 /// </summary>
 public sealed partial class Walkers
@@ -12,7 +12,7 @@ public sealed partial class Walkers
     static readonly HashSet<string> OnTheWheel =
     [
         "chat_cops", "chat_here", "chat_get_out", "chat_grab", "chat_wait", "chat_go", "chat_shh", "chat_nice",
-        "emote_wave", "emote_thumbs_up", "emote_point", "emote_shrug", "emote_shh", "emote_countdown", "emote_cheer", "emote_slow_clap",
+        "emote_wave", "emote_thumbs_up", "emote_point", "emote_shrug", "emote_shh", "emote_countdown", "emote_cheer", "emote_slow_clap", "emote_air_walk", "emote_heel_tap",
     ];
     const float Earshot = 25; // meters
     static readonly TimeSpan SaidFor = TimeSpan.FromSeconds(3), BetweenLines = TimeSpan.FromSeconds(1);

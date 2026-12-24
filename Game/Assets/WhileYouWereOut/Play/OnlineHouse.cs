@@ -579,6 +579,14 @@ namespace WhileYouWereOut.Play
             return (started.tag.Read() ?? want, started.takes);
         }
 
+        /// <summary>Picks up the ball on a court. Both of these give back the number for what's just happened to it.</summary>
+        public async Task<int> TakeBall(int court) =>
+            JsonUtility.FromJson<BallNumber>(await _online.Ask(HttpMethod.Post, "/street/ball/take", JsonUtility.ToJson(new BallText { court = court }))).n;
+
+        public async Task<int> ThrowBall(int court, System.Numerics.Vector3 from, System.Numerics.Vector3 way) =>
+            JsonUtility.FromJson<BallNumber>(await _online.Ask(HttpMethod.Post, "/street/ball/throw",
+                JsonUtility.ToJson(new BallText { court = court, x = from.X, y = from.Y, z = from.Z, wayX = way.X, wayY = way.Y, wayZ = way.Z }))).n;
+
         public Task StopGraffiti() => _online.Ask(HttpMethod.Post, "/graffiti/stop");
 
         public async Task<(Tag tag, long[] covered)> FinishGraffiti()
@@ -1023,7 +1031,11 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; public int robbed, stopped; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars, robbed, stopped; public bool face, marked; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public ExtraText[] extras; public long shift; }
+
+        /// <summary>A basketball: who has it, or how it was last thrown, from the middle of its court. By is whoever that was, and age is how long ago. (Issue 80)</summary>
+        [Serializable] public sealed class BallText { public int court, n, holder, by; public float age, x, y, z, wayX, wayY, wayZ; }
+        [Serializable] sealed class BallNumber { public int n; }
 
         /// <summary>Somebody an operator's put out on the street.</summary>
         [Serializable] public sealed class ExtraText { public int id, kind; public string what, skin; public bool dog, walks; public float x, z, yaw; }

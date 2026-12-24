@@ -395,12 +395,12 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
-            const float courtLong = 20, courtDeep = 11;
-            float courtZ = middle + 9;
+            const float courtLong = Court.Long, courtDeep = Court.Deep; // the ball's bounces are worked out from the same numbers
+            float courtZ = Court.Middle(square).Y;
             Path(courtX - wide / 2, middle + wide / 2, courtX + wide / 2, courtZ - courtDeep / 2);
             Slab("Street", new Rect(courtX - courtLong / 2, courtZ - courtDeep / 2, courtLong, courtDeep), HouseView.StreetColor, above);
             foreach (int side in new[] { -1, 1 })
-                Put("basketball_hoop", new Vector3(courtX + side * (courtLong / 2 - 0.4f), Top, courtZ), side < 0 ? 90 : 270, new Vector3(0.25f, 3, 0.25f));
+                Put("basketball_hoop", new Vector3(courtX + side * (courtLong / 2 - Court.PoleIn), Top, courtZ), side < 0 ? 90 : 270, new Vector3(0.25f, 3, 0.25f));
             foreach (var (model, x, z, yaw, size) in new[]
             {
                 ("grill", courtX - 7, middle - 3.2f, 160f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX - 5.2f, middle - 3.8f, 230, new Vector3(0.6f, 0.45f, 0.55f)),

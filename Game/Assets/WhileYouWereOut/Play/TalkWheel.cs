@@ -23,6 +23,7 @@ namespace WhileYouWereOut.Play
         {
             ("emote_wave", "Wave"), ("emote_thumbs_up", "Thumbs up"), ("emote_point", "Point"), ("emote_shrug", "Shrug"),
             ("emote_shh", "Shush"), ("emote_countdown", "3, 2, 1"), ("emote_cheer", "Cheer"), ("emote_slow_clap", "Slow clap"),
+            ("emote_air_walk", "Air walk"), ("emote_heel_tap", "Heel tap"), // you can walk while you do these (Issue 81)
         };
 
         /// <summary>What a line says, or null if it's an emote, or something from a newer game.</summary>
@@ -55,7 +56,7 @@ namespace WhileYouWereOut.Play
 
         bool _up;
         Vector2 _aim; // y is up, and 1 is all the way out
-        int _over = -1; // 0 to 7 for a line, 8 to 15 for an emote
+        int _over = -1; // 0 to 7 for a line, 8 to 17 for an emote
         string _said;
 
         /// <summary>You've just done an emote. True if you get to see it, so there's no need to say so.</summary>
@@ -88,7 +89,11 @@ namespace WhileYouWereOut.Play
             _aim += Keys.Stick(true) * (4 * Time.unscaledDeltaTime);
             _aim = Vector2.ClampMagnitude(_aim, 1);
             int over = -1;
-            if (_aim.magnitude > Dead) over = Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(_aim.x, _aim.y) * Mathf.Rad2Deg, 360) / 45) % 8 + (_aim.magnitude > Inner ? 0 : 8);
+            if (_aim.magnitude > Dead)
+            {
+                float turn = Mathf.Repeat(Mathf.Atan2(_aim.x, _aim.y) * Mathf.Rad2Deg, 360);
+                over = _aim.magnitude > Inner ? Mathf.RoundToInt(turn / 45) % 8 : 8 + Mathf.RoundToInt(turn / Slice) % Emotes.Length;
+            }
             if (over != _over && over >= 0) Sounds.PlayFlat("wheel_tick");
             _over = over;
         }
@@ -125,19 +130,16 @@ namespace WhileYouWereOut.Play
             if (!_up) return;
             var middle = new Vector2(w / 2, 360);
             Gui.Draw(middle, Half * 2, "wheel_ring", Color.white);
-            if (_over >= 0) Gui.Turned(middle, _over % 8 * 45, () => Gui.Draw(middle, Half * 2, _over < 8 ? "wheel_slice_outer" : "wheel_slice_inner", Color.white));
-            for (int i = 0; i < 8; i++)
-            {
-                float turn = i * 45 * Mathf.Deg2Rad;
-                var way = new Vector2(Mathf.Sin(turn), -Mathf.Cos(turn));
-                Slot(middle + way * Half * (1 + Inner) / 2, 44, Lines[i], 15, _over == i);
-                Slot(middle + way * Half * (Inner + Dead) / 2, 34, Emotes[i], 12, _over == i + 8);
-            }
+            if (_over >= 0) Gui.Turned(middle, _over < 8 ? _over * 45 : (_over - 8) * Slice, () => Gui.Draw(middle, Half * 2, _over < 8 ? "wheel_slice_outer" : "wheel_slice_inner", Color.white));
+            static Vector2 Way(float turn) => new Vector2(Mathf.Sin(turn * Mathf.Deg2Rad), -Mathf.Cos(turn * Mathf.Deg2Rad));
+            for (int i = 0; i < Lines.Length; i++) Slot(middle + Way(i * 45) * Half * (1 + Inner) / 2, 44, Lines[i], 15, _over == i);
+            for (int i = 0; i < Emotes.Length; i++) Slot(middle + Way(i * Slice) * Half * (Inner + Dead) / 2 * 1.06f, 30, Emotes[i], 11, _over == i + 8);
             var dot = middle + new Vector2(_aim.x, -_aim.y) * Half;
             Gui.Fill(new Rect(dot.x - 5, dot.y - 5, 10, 10), Gui.Palette.Bg);
             Gui.Fill(new Rect(dot.x - 4, dot.y - 4, 8, 8), Gui.Palette.Pink);
         }
 
+        static float Slice => 360f / Emotes.Length; // the pictures of the wheel are drawn for ten of these
         const float Half = 290; // from the middle of the wheel to its edge, on a screen 720 high
 
         /// <summary>The picture, with the words under it.</summary>

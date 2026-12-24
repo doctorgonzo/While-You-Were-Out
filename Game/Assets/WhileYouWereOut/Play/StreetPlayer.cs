@@ -946,6 +946,7 @@ namespace WhileYouWereOut.Play
             var storage = _street.Storage;
             if (storage.IsOpening || _drone || here.y > 2.5f) return; // everything's down there
             if (RunStation(input, here, dt)) return;
+            if (PlayBall(input, here, pressed, dt)) return;
 
             // Whoever you're face to face with, unless the crew's full. The key does this before anything else it's for.
             int them = Home != null && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;
