@@ -94,15 +94,21 @@ namespace WhileYouWereOut.Play
             public AudioSource Screwing;
             public float Was, NextBeep; // how far into their work they were, and when their meter's due
             public bool Loaded;
+            public ConeRun Run; // whoever puts the cones out, and takes them in again, or null
         }
 
         /// <summary>A cone or a sign, and how it's been knocked about.</summary>
         sealed class Cone
         {
             public Transform Body;
+            public Vector3 Stand;
             public Quaternion Stood;
             public Toppled Fall;
             public float Wide, High, Ground; // from its middle out, and from the street
+            public float Yaw; // from the job
+            public Worker By; // whoever puts it out
+            public float Down; // how far into their run they let go of it
+            public int Was = -1; // -1 before anybody's looked, and then 0 in the truck, 1 in their hand, and 2 on the ground
         }
 
         /// <summary>A lid, a cover, or a door they open to get at what's inside, and where it goes.</summary>
@@ -167,7 +173,7 @@ namespace WhileYouWereOut.Play
             Headlights.WhenDark(job.Truck, model);
             if (copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "bucket_truck_boom") is { } boom) TakeApart(job, boom);
 
-            PutOut(job, visit.Company, gap);
+            PutOut(job, visit.Company, gap, out var first, out var second);
             SetUp(job, visit, gap, booth);
             if (Crews.BoxAt(spot) == visit.Company && _fixtures.TryGetValue(spot, out job.Fixture)) job.Fixture.InUse = true;
             var luck = new System.Random(visit.Id);
@@ -182,6 +188,8 @@ namespace WhileYouWereOut.Play
                     : Look.Box("Garbage bag", body.transform, new Vector3(0, 1.02f, 0.4f), new Vector3(0.42f, 0.46f, 0.34f), new Color(0.06f, 0.06f, 0.07f), Layers.Robber, collides: false);
                 bag.SetActive(false);
                 job.Workers.Add(new Worker { Body = body, Bag = bag, Starts = 1.5f + i * 2.2f, Round = RoundOf(job, visit.Company, i, gap, booth) });
+                var theirs = i == 0 ? first : second;
+                if (theirs.Count > 0) job.Workers[i].Run = new ConeRun(job, job.Workers[i], theirs, stays: theirs == first);
             }
             return job;
         }
@@ -224,9 +232,98 @@ namespace WhileYouWereOut.Play
 
         const float Manhole = Neighborhood.Plot / 4; // in front of the gap
 
-        /// <summary>Cones, and a sign for whoever's coming up behind them.</summary>
-        static void PutOut(Job job, string company, Vector3 gap)
+        /// <summary>
+        /// Somebody's walk around the truck with the cones: out of the back of it two at a time, and down where each one goes. Taking them
+        /// in again is the same walk backwards. Like everything else here, it only depends on the time. (Issue 77)
+        /// </summary>
+        sealed class ConeRun
         {
+            public const float Grips = 0.6f; // seconds into putting one down that it's on the ground, and into the end of picking one up
+            const float Lays = 1.4f, Loads = 0.9f, Ahead = 0.42f, Beside = 0.38f; // seconds, and then where it lands from whoever's putting it down
+
+            sealed class Step
+            {
+                public Vector3 From, To;
+                public float Starts, Walks, Stands, Yaw;
+                public string Hand; // the end of the animation's name, or null if it's not putting one down
+                public Cone Right, Left; // in their hands on the way, and until they put it down
+            }
+
+            readonly List<Step> _steps = new List<Step>();
+            public float Takes { get; private set; }
+            public Vector3 End => _steps[_steps.Count - 1].To;
+
+            public ConeRun(Job job, Worker who, List<Cone> cones, bool stays)
+            {
+                Vector3 By(float forward, float curb) => job.Parked + job.Ahead * forward + job.Curb * curb;
+                float walk = job.Side + 0.45f; // clear of the truck, on the curb's side
+                Vector3 back = By(-job.Half - 0.7f, walk), front = By(job.Half + 1.1f, walk), at = job.Door;
+                bool ahead = true;
+                Step Go(Vector3 to, float yaw = 0, float stands = 0)
+                {
+                    var step = new Step { From = at, To = to, Starts = Takes, Walks = Vector3.Distance(at, to) / Walking, Stands = stands, Yaw = yaw };
+                    _steps.Add(step);
+                    Takes += step.Walks + stands;
+                    at = to;
+                    return step;
+                }
+                for (int i = 0; i < cones.Count; i += 2)
+                {
+                    Cone right = cones[i], left = i + 1 < cones.Count ? cones[i + 1] : null;
+                    if (i > 0 && ahead) Go(front);
+                    if (ahead) Go(back);
+                    Go(By(-job.Half - 0.75f, 0), YawOf(job.Ahead), Loads);
+                    ahead = false;
+                    foreach (var cone in new[] { right, left })
+                    {
+                        if (cone == null) continue;
+                        var spot = cone.Body.localPosition;
+                        bool further = Vector3.Dot(spot - job.Parked, job.Ahead) > 0;
+                        void Carry(Step step) => (step.Right, step.Left) = (cone == right ? right : null, left);
+                        if (further && !ahead)
+                        {
+                            Carry(Go(back));
+                            Carry(Go(front));
+                            ahead = true;
+                        }
+                        // The sign's as wide as a door, so it's carried and put down side on.
+                        var faces = cone.Body.name == Sign ? job.Curb : further ? job.Ahead : -job.Ahead;
+                        var side = new Vector3(faces.z, 0, -faces.x) * (cone == right ? Beside : -Beside); // to their right, or their left
+                        var step = Go(new Vector3(spot.x, Ground, spot.z) - faces * Ahead - side, YawOf(faces), Lays);
+                        Carry(step);
+                        step.Hand = cone == right ? "" : "_left";
+                        (cone.By, cone.Down) = (who, step.Starts + step.Walks + Grips);
+                    }
+                }
+                if (!stays) Go(ahead ? front : back); // or they'd cut through the truck
+            }
+
+            /// <summary>Where they are this far into it, or this far from the end of it when they're taking them in.</summary>
+            public (Vector3 at, float yaw, string doing, Cone right, Cone left) At(float time, bool takingIn)
+            {
+                time = Mathf.Clamp(time, 0, Takes);
+                var step = _steps.Last(s => s.Starts <= time);
+                time -= step.Starts;
+                bool walks = time < step.Walks;
+                Cone right = step.Right, left = step.Left;
+                if (!walks && step.Hand != null && time >= step.Walks + Grips)
+                {
+                    if (step.Hand == "") right = null;
+                    else left = null;
+                }
+                string doing = !walks && step.Hand != null ? (takingIn ? "cone_pick_up" : "cone_set_down") + step.Hand : right != null || left != null ? "cones" : null;
+                var way = step.To - step.From;
+                float yaw = !walks ? step.Yaw : YawOf(takingIn ? -way : way);
+                return (walks ? step.From + way * (time / step.Walks) : step.To, yaw, doing, right, left);
+            }
+        }
+
+        const string Sign = "utility_work_sign";
+
+        /// <summary>Cones, and a sign for whoever's coming up behind them, and which of the two puts each one out.</summary>
+        static void PutOut(Job job, string company, Vector3 gap, out List<Cone> first, out List<Cone> second)
+        {
+            (first, second) = (new List<Cone>(), new List<Cone>());
             job.Gear = new GameObject("Cones");
             job.Gear.transform.SetParent(job.Root, false);
             void Put(string model, Vector3 at, float yaw = 0)
@@ -242,10 +339,12 @@ namespace WhileYouWereOut.Play
                 var size = parts[0].bounds;
                 foreach (var part in parts) size.Encapsulate(part.bounds);
                 var street = job.Root.localPosition + job.Root.localRotation * at;
+                thing.SetParent(job.Root, false); // they come and go one at a time
+                thing.gameObject.SetActive(false);
                 job.Cones.Add(new Cone
                 {
-                    Body = thing, Stood = thing.localRotation, Fall = new Toppled(new System.Numerics.Vector2(street.x, street.z)),
-                    Wide = Mathf.Min(size.extents.x, size.extents.z), High = size.size.y, Ground = at.y,
+                    Body = thing, Stood = thing.localRotation, Yaw = yaw, Fall = new Toppled(new System.Numerics.Vector2(street.x, street.z)),
+                    Wide = Mathf.Min(size.extents.x, size.extents.z), High = size.size.y, Ground = at.y, Stand = at,
                 });
             }
             Vector3 By(float forward, float curb) => job.Parked + job.Ahead * forward + job.Curb * curb;
@@ -256,10 +355,14 @@ namespace WhileYouWereOut.Play
             }
             Put("traffic_cone", By(-job.Half - 1, -job.Side));
             Put("traffic_cone", By(-job.Half - 2, 0));
-            Put("utility_work_sign", By(-job.Half - 3.4f, 0.3f), Mathf.Atan2(-job.Ahead.x, 0) * Mathf.Rad2Deg);
+            Put(Sign, By(-job.Half - 3.4f, 0.3f), Mathf.Atan2(-job.Ahead.x, 0) * Mathf.Rad2Deg);
+            second.AddRange(job.Cones);
+            if (job.Cones.Count < 3) return; // they haven't been made
             if (company == Crews.Sewer)
-                foreach (var (x, z) in new[] { (-1.2f, 0.6f), (1.6f, 0.6f), (1.6f, 3.1f) }) Put("traffic_cone", new Vector3(gap.x, Ground, 0) + job.Ahead * (Manhole + x) + job.Curb * z);
+                foreach (var (x, z) in new[] { (1.6f, 3.1f), (1.6f, 0.6f), (-1.2f, 0.6f) }) Put("traffic_cone", new Vector3(gap.x, Ground, 0) + job.Ahead * (Manhole + x) + job.Curb * z);
             else Put("traffic_cone", By(job.Half + 1, -job.Side));
+            if (company == Crews.Sewer) first.AddRange(job.Cones.Skip(3).Take(2)); // whoever works down there does the far side of the hole
+            second.Add(job.Cones[job.Cones.Count - 1]);
         }
 
         /// <summary>What a company has standing at a gap, whether or not they're there. Only somebody at work on it opens it. (Andy's props_utility)</summary>
@@ -537,15 +640,27 @@ namespace WhileYouWereOut.Play
                 bool justNow = parked > 7 && parked < 8 || left < 9 && left > 8;
                 if (job.Company == Crews.Sewer && justNow && Near(job.Root.position)) Sounds.Play("manhole_drag", job.Root.TransformPoint(job.Ahead * Manhole + job.Curb * 1.9f));
             }
-            if (job.Gear.activeSelf) foreach (var cone in job.Cones) Show(job, cone, dt);
             if (job.Arm) Raise(job, parked, left);
             Work(job, parked, left);
             foreach (var worker in job.Workers) Show(job, worker, parked, left, dt);
+            foreach (var cone in job.Cones) Show(job, cone, parked, left, dt); // once they've got hold of them, or let go
         }
 
         /// <summary>Standing, or tipped over onto its side and skidding away from whoever hit it. It never stops a van.</summary>
-        void Show(Job job, Cone cone, float dt)
+        void Show(Job job, Cone cone, float parked, float left, float dt)
         {
+            float out_ = parked - cone.By.Starts, in_ = left - TakenIn;
+            bool held = cone.By.Body.isActiveAndEnabled && (cone.By.Body.InRight == cone.Body || cone.By.Body.InLeft == cone.Body), stands = !held && out_ > cone.Down - 0.1f && in_ > cone.Down - 0.1f;
+            int now = held ? 1 : stands ? 2 : 0;
+            if (now != cone.Was)
+            {
+                cone.Body.gameObject.SetActive(now > 0);
+                if (cone.Was >= 0 && Near(cone.Body.position)) // it's wherever it last was
+                    Sounds.PlayVaried(now == 2 ? "cone_down" : "cone_stack", (now == 2 ? job.Root.TransformPoint(cone.Stand) : cone.By.Body.transform.position) + Vector3.up * 0.2f, now == 1 && cone.Was == 2 ? 0 : 1);
+                cone.Was = now;
+                if (stands) cone.Body.SetLocalPositionAndRotation(cone.Stand, cone.Stood);
+            }
+            if (!stands) return;
             if (_street.Traffic.Topple(cone.Fall, cone.Wide, dt)) Sounds.Play("cans_swing", cone.Body.position);
             if (!cone.Fall.IsHit) return;
             var back = Quaternion.Inverse(job.Root.localRotation);
@@ -570,18 +685,36 @@ namespace WhileYouWereOut.Play
 
         void Show(Job job, Worker worker, float parked, float left, float dt)
         {
-            float time = parked - worker.Starts, until = time + left - PackingUp; // when they start back to the truck
+            float cones = worker.Run?.Takes ?? 0;
+            float time = parked - worker.Starts, until = time + left - PackingUp - cones; // when they start back to the truck, or for the cones
             bool here = time > 0 && left > 2;
             if (worker.Body.gameObject.activeSelf != here) worker.Body.gameObject.SetActive(here);
             if (!here) return;
-            var (at, yaw, stop, loaded) = OnRound(job.Door, worker.Round, Mathf.Min(time, until));
+            worker.Body.Carry(null, null);
+            if (worker.Run is { } run && (time < cones || left - TakenIn < cones))
+            {
+                bool takingIn = time >= cones;
+                if (takingIn && left <= TakenIn)
+                {
+                    worker.Body.gameObject.SetActive(false);
+                    return;
+                }
+                var (spot, turned, doing, right, inLeft) = run.At(takingIn ? left - TakenIn : time, takingIn);
+                (Transform, float)? InHand(Cone cone) => cone == null ? null : ((Transform, float)?)(cone.Body, cone.Body.name == Sign ? cone.Yaw - YawOf(job.Curb) : 0);
+                worker.Body.Carry(InHand(right), InHand(inLeft));
+                worker.Body.Doing = doing;
+                Stand(job, worker, spot, turned, 0, doing != null && doing != "cones", dt);
+                return;
+            }
+            var from = worker.Run?.End ?? job.Door;
+            var (at, yaw, stop, loaded) = OnRound(from, worker.Round, Mathf.Min(time, until) - cones);
             bool back = time > until;
             if (back)
             {
-                float far = Vector3.Distance(at, job.Door), pace = Mathf.Max(Walking, far / (PackingUp - 4)), gone = (time - until) * pace;
-                if (far > 0.1f) yaw = YawOf(job.Door - at);
-                at = Vector3.MoveTowards(at, job.Door, gone);
-                if (gone >= far && worker.Body.gameObject.activeSelf)
+                float far = Vector3.Distance(at, from), pace = Mathf.Max(Walking, far / (PackingUp - 4)), gone = (time - until) * pace;
+                if (far > 0.1f) yaw = YawOf(from - at);
+                at = Vector3.MoveTowards(at, from, gone);
+                if (gone >= far && worker.Run == null && worker.Body.gameObject.activeSelf)
                 {
                     worker.Body.gameObject.SetActive(false); // in the truck
                     return;
@@ -597,16 +730,22 @@ namespace WhileYouWereOut.Play
             bool carrying = !back && loaded;
             if (worker.Bag.activeSelf != carrying) worker.Bag.SetActive(carrying);
             worker.Body.Doing = stop?.Doing;
+            Stand(job, worker, at, yaw, carrying ? RobberFlags.Carrying : stop?.Flags ?? 0, stop?.Doing != null, dt);
+            Listen(worker, carrying);
+        }
+
+        const float TakenIn = 3; // seconds before the truck goes that the last cone's in it
+
+        void Stand(Job job, Worker worker, Vector3 at, float yaw, RobberFlags flags, bool stays, float dt)
+        {
             var world = job.Root.TransformPoint(at);
-            var flags = carrying ? RobberFlags.Carrying : stop?.Flags ?? 0;
             if (at.y < 0.5f) // and not up in the bucket
             {
                 world = _street.transform.TransformPoint(_street.Traffic.Dodge(worker.Aside, _street.transform.InverseTransformPoint(world), dt, out bool leaps, body: worker.Body,
-                    stays: stop?.Doing != null, own: _street.transform.InverseTransformPoint(job.Truck.position)));
+                    stays: stays, own: _street.transform.InverseTransformPoint(job.Truck.position)));
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             worker.Body.Show(new EntityState { Position = world.ToRules(), Yaw = yaw + job.Root.eulerAngles.y, State = (int)flags }, dt);
-            Listen(worker, carrying);
         }
 
         static float YawOf(Vector3 way) => Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;

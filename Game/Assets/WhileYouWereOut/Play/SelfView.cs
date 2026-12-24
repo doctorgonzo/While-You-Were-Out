@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     [DefaultExecutionOrder(100)] // whoever's walking has to have moved first
     public sealed class SelfView : MonoBehaviour
     {
-        const float Back = 2.3f, Above = 0.2f, Ball = 0.14f, Enough = 1.9f, TooClose = 0.5f, Longest = 8;
+        const float Near = 2.3f, Dancing = 3.2f, Above = 0.2f, Ball = 0.14f, Enough = 1.9f, TooClose = 0.5f, Longest = RobberBody.DancesFor + 1;
         const float SwayTakes = 150, Sway = 50, SwayMiddle = 25, SwayBack = 2.9f; // seconds there and back, degrees each way, and which way from straight ahead
         const uint Lit = 1 << 1; // the same rendering layer mirrors use, so the light's only on you
 
@@ -36,7 +36,7 @@ namespace WhileYouWereOut.Play
         Light _fill;
         int _sees, _since;
         bool _emote, _closed, _moved;
-        float _age, _way;
+        float _age, _way, _back = Near; // the last is how far off it is, if there's room
         Rect _cell;
         Vector3 _home, _put; // where the camera is in your head, and where it's been put, both from the player
         Quaternion _homeTurn, _putTurn;
@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Play
             if (_now || !still()) return null;
             var view = Open(eyes, state, skin, emptyHanded, still);
             view._emote = true;
+            if (RobberBody.IsDance(what)) view._back = Dancing; // down to their feet
             view._body.Emote(what);
             var now = state();
             view._way = now.Yaw + Angles[0];
@@ -95,11 +96,11 @@ namespace WhileYouWereOut.Play
 
         static Vector3 Middle(EntityState now) => now.Position.ToUnity() + Vector3.up * ((now.State & (int)RobberFlags.Crouched) != 0 ? 0.75f : 1.2f);
 
-        static Vector3 Away(float way) => (Quaternion.Euler(0, way, 0) * Vector3.forward * Back + Vector3.up * Above).normalized;
+        static Vector3 Away(float way) => (Quaternion.Euler(0, way, 0) * Vector3.forward * Near + Vector3.up * Above).normalized;
 
         /// <summary>How far back the camera can get that way. Bars and windows stop it too, or it would look in through them.</summary>
         float Room(EntityState now, float way) =>
-            Physics.SphereCast(Middle(now), Ball, Away(way), out var wall, Back, 1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore) ? wall.distance : Back;
+            Physics.SphereCast(Middle(now), Ball, Away(way), out var wall, _back, 1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore) ? wall.distance : _back;
 
         void Update()
         {
