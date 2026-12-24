@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Server;
 /// works once, and only for the game that started it. So a sign-in link sent to someone else is useless:
 /// it would come back to their computer, not the sender's.
 /// </summary>
-public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, Doors doors, Premium premium, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
+public sealed partial class SignIn(Accounts accounts, Money money, Operators operators, Town town, Doors doors, Premium premium, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
 {
     const string Cookie = "wywo_signin";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
@@ -184,6 +184,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (given is not { Home: { } home, Job: { } job } || !Outfits.CanWear(home, job)) return Results.BadRequest("Nobody has those clothes.");
         if (given.Van != null && !Outfits.CanDrive(given.Van)) return Results.BadRequest("Nobody has that van.");
+        if (given.Van == Outfits.PearlVan && !money.HasPearl(who.Id)) return Results.BadRequest("You haven't bought that paint.");
         if (town.LockPremium && !accounts.HasPremium(who.Id) && !Outfits.IsFree(home, job, given.Van)) return Results.BadRequest("That takes premium.");
         string? voice = string.IsNullOrEmpty(given.Voice) ? null : given.Voice;
         if (voice != null && !Outfits.Voices.Contains(voice)) return Results.BadRequest("Nobody has that voice.");

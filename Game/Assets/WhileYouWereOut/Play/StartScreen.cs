@@ -597,7 +597,7 @@ namespace WhileYouWereOut.Play
                 y += 20;
             }
             if (_hello.HasOwnRules)
-                Gui.Text(new Rect(0, y, w, 22), $"House rules: ${_hello.startingCash:n0} to start, ${_hello.paycheck:n0} a day, police take {_hello.policePercent}% of the usual time.", 15, Gui.Dim, TextAnchor.MiddleCenter);
+                Gui.Text(new Rect(0, y, w, 22), $"House rules: ${_hello.startingCash:n0} to start, ${_hello.paycheck:n0} a real day, police take {_hello.policePercent}% of the usual time.", 15, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
         void OnDestroy()

@@ -57,6 +57,9 @@ namespace WhileYouWereOut.Rules
 
         public readonly Dictionary<string, int> Tools = new Dictionary<string, int>();
 
+        /// <summary>How much fits on their belt. It's more with a rack in their van. (0.9)</summary>
+        public int ToolRoom = Toolbelt.Room;
+
         /// <summary>The loot in their hands, or -1.</summary>
         public int Held = -1;
 

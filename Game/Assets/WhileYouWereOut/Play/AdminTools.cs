@@ -24,6 +24,8 @@ namespace WhileYouWereOut.Play
 
         static readonly (string kind, string name)[] Cops = { ("foot", "On foot"), ("dog", "With a dog"), ("car", "In a car") };
 
+        int ToolRoom => _home?.Purse?.ToolRoom ?? Toolbelt.Room;
+
         /// <summary>It was opened with its key, so shutting it goes back to the game and not the pause screen.</summary>
         public bool ByKey { get; private set; }
 
@@ -103,14 +105,14 @@ namespace WhileYouWereOut.Play
             Add(430, 150, "Bad record", () => Order("record", on: true));
             y += RowHigh + 8;
 
-            labels.Add((new Rect(x, y, RightWide, 24), $"Belt, {Toolbelt.RoomTaken(_belt)} of {Toolbelt.Room}"));
+            labels.Add((new Rect(x, y, RightWide, 24), $"Belt, {Toolbelt.RoomTaken(_belt)} of {ToolRoom}"));
             y += 28;
             const int across = 3;
             const float wide = (RightWide - 2 * 8) / across;
             void Tool(Tool tool, float left)
             {
                 int had = Toolbelt.Count(_belt, tool.Id);
-                Add(left, wide - 32, had > 0 ? $"{tool.Name}  {had}" : tool.Name, () => Order("tool", tool.Id, 1), on: had > 0, off: !Toolbelt.Fits(_belt, tool));
+                Add(left, wide - 32, had > 0 ? $"{tool.Name}  {had}" : tool.Name, () => Order("tool", tool.Id, 1), on: had > 0, off: !Toolbelt.Fits(_belt, tool, ToolRoom));
                 Add(left + wide - 28, 28, "-", () => Order("tool", tool.Id, -1), off: had == 0 || _state.job);
             }
             for (int i = 0; i < Toolbelt.All.Length; i++)

@@ -53,6 +53,7 @@ public sealed class HouseTests
         Assert.That(pairs.All(p => p.Item1.Id != p.Item2.Id));
         Assert.That(pairs.SelectMany(p => new[] { p.Item1.Id, p.Item2.Id }), Does.Contain("pawn").And.Contain("liquor").And.Contain("pharmacy").And.Contain("jeweler").And.Contain(Business.BankId));
         Assert.That(Business.ToOpen.Select(b => b.Id).ToList(), Has.Count.EqualTo(20).And.Unique);
+        Assert.That(pairs.Take(Business.Blocks).SelectMany(p => new[] { p.Item1.Id, p.Item2.Id }), Does.Contain("hardware"), "the smallest street there is has somewhere to buy tools");
     }
 
     [TestCaseSource(nameof(OurHouses))]

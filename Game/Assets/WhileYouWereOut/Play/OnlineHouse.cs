@@ -353,7 +353,7 @@ namespace WhileYouWereOut.Play
         {
             if (money == null) return;
             (Purse.Vault, Purse.Bank, Purse.Change, Purse.Debt) = (money.vault, money.bank, money.change, money.debt);
-            (Purse.HasDrone, Purse.HasDisguise) = (money.drone, money.disguise);
+            (Purse.HasDrone, Purse.HasDisguise, Purse.HasPearl, Purse.HasRack) = (money.drone, money.disguise, money.pearl, money.rack);
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
             CrewHaul = money.crewVan;
@@ -1015,7 +1015,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved, live; public long version; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise, pearl, rack; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }

@@ -82,7 +82,7 @@ namespace WhileYouWereOut.Play
             {
                 var tool = rows[_first + i];
                 float y = Top + i * RowHeight;
-                bool fits = tool.IsSnack ? Toolbelt.SnacksIn(purse.Belt) < Toolbelt.Pocket : Toolbelt.RoomTaken(purse.Belt) + tool.Room <= Toolbelt.Room;
+                bool fits = Toolbelt.Fits(purse.Belt, tool, purse.ToolRoom);
                 yield return (new Rect(Left + 392, y, 40, 34), "<", !_busy && Toolbelt.Count(purse.Belt, tool.Id) > 0, () => Move(tool, false));
                 yield return (new Rect(Left + 438, y, 40, 34), ">", !_busy && fits && Toolbelt.Count(purse.Bench, tool.Id) > 0, () => Move(tool, true));
             }
@@ -159,7 +159,7 @@ namespace WhileYouWereOut.Play
             }
 
             // Room on the belt, with everything taking as many places as it's big. The snack pocket's four of anything.
-            int taken = _onSnacks ? Toolbelt.SnacksIn(purse.Belt) : Toolbelt.RoomTaken(purse.Belt), room = _onSnacks ? Toolbelt.Pocket : Toolbelt.Room;
+            int taken = _onSnacks ? Toolbelt.SnacksIn(purse.Belt) : Toolbelt.RoomTaken(purse.Belt), room = _onSnacks ? Toolbelt.Pocket : purse.ToolRoom;
             for (int i = 0; i < room; i++)
                 Gui.Fill(new Rect(w / 2 - room * 24 + 3 + i * 48, Below, 42, 12), i < taken ? Gui.Accent : new Color(1, 1, 1, 0.14f));
             Gui.Text(new Rect(0, Below + 18, w, 24), _onSnacks ? "Your pocket holds four, of anything" : "Your crowbar always comes along, and it's free", 14, Gui.Dim, TextAnchor.MiddleCenter);

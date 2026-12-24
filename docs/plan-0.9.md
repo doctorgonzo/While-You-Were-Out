@@ -72,12 +72,13 @@ S is under an hour, M an afternoon, L a day or more.
 - Look again at night: pictures from 12-23 show porch lamps burnt out to white, and car and shop windows glowing green. Might be fixed since
 
 ### 6. Money worth having
-- Say what things do at shop counters (S)
-- Snacks go in your pocket, not to your storage unit (S)
-- Ask before buying a $4,000 to $8,000 shop (S)
-- Say whether "a day" is a real day or a town day (S)
-- Get the hardware store onto the street. Its lot doesn't exist yet (M)
-- Two or three expensive things to save up for: one player has over $18,000 and nothing to spend it on (L)
+Built 2026-12-24, not played.
+- Shop counters say what each thing does, and scroll when there's more than nine
+- Snacks go in your pocket, and onto your bench once it's full. The clerk's line says which
+- Buying a shop, a license, a drone, or anything below asks "Sure?" first
+- Pay, debt, shop money, and insurance say "a real day"
+- The hardware store is on the fourth block. It traded places with the laundry, which now comes later. Nobody owned either
+- To save up for, from the man on the phone, both for good: pearl paint for the van ($10,000, no premium needed), and a tool rack for the van ($25,000), which makes room for 9 on your belt instead of 6. The rack is in place of a bigger van, since the van already holds everything
 
 ### 7. Clearing the decks
 - One crash is still happening, nine reports from 0.7.19 to 0.8.22: clicking certain tabs in the builder (`Builder.cs:1644`) (S)

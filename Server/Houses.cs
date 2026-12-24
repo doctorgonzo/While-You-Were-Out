@@ -397,7 +397,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 // The streak's what made the nice things pay. Say what it cost. (0.8)
                 int was = wallet.CleanDays, worth = Without(row.Live) is { } left ? NiceThings.Value(HouseFile.Read(left)) : 0;
                 if (was >= 2 && worth > 0)
-                    wallet.Tell($"That break-in ended {was} clean days. Your nice things are back to paying ${NiceThings.Pay(worth, 0):n0} a day, down from ${NiceThings.Pay(worth, was):n0}.");
+                    wallet.Tell($"That break-in ended {was} clean days. Your nice things are back to paying ${NiceThings.Pay(worth, 0):n0} a real day, down from ${NiceThings.Pay(worth, was):n0}.");
                 wallet.CleanDay = Database.Today;
             }
             money.Save(account, wallet);

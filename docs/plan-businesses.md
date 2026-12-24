@@ -55,7 +55,7 @@ The license to open your own is the same for all of them for now: $3,000, as it 
 ## Which shops are where
 
 The bank's shops go around in one fixed order, two to a block. The order is set once, for all 19 of them (Buzzy's is never the bank's),
-so a block's pair doesn't change later. Until a shop's wave is built, its turn goes to a grocery or a gas station.
+so a block's pair doesn't change later. (It changed once, in 0.9: hardware and laundry traded places, before anybody owned either, so even the smallest street has a hardware store.) Until a shop's wave is built, its turn goes to a grocery or a gas station.
 
 **Watch out:** that means a lot can change from a grocery to something new when a wave ships. A shop somebody bought keeps its own
 building (the saved file says what it is), but before each wave goes out, check that nobody has bought a grocery or gas station on a lot

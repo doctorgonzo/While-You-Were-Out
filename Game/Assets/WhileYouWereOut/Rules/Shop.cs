@@ -25,6 +25,9 @@ namespace WhileYouWereOut.Rules
         public const int DronePrice = 7500; // one is all anybody needs, and it never wears out
         public const string Drone = "drone";
 
+        // Something to save up for. Both are for good, whatever happens to the van. (0.9)
+        public const int PearlPrice = 10000, RackPrice = 25000;
+
         /// <summary>Uniforms, a clipboard, and an afternoon of how to talk to people. It's no use to anybody once they've been caught in it.</summary>
         public const int DisguisePrice = 1000;
         public const string Disguise = "hard_hat"; // the picture of it
@@ -183,7 +186,10 @@ namespace WhileYouWereOut.Rules
     public sealed class Purse
     {
         public int Vault, Bank, Debt;
-        public bool HasDrone, HasDisguise;
+        public bool HasDrone, HasDisguise, HasPearl, HasRack;
+
+        /// <summary>How much goes on their belt: more with a rack in the van.</summary>
+        public int ToolRoom => HasRack ? Toolbelt.RackRoom : Toolbelt.Room;
         public readonly Dictionary<string, int> Storage = new Dictionary<string, int>();
 
         /// <summary>How many of the valuables in the house were paid for. The rest are somebody else's, so they can't be handed back for the full price.</summary>
@@ -201,7 +207,7 @@ namespace WhileYouWereOut.Rules
         public bool TryPack(string id, bool onBelt)
         {
             var (from, to) = onBelt ? (Bench, Belt) : (Belt, Bench);
-            if (Toolbelt.Find(id) is not { } tool || Toolbelt.Count(from, id) == 0 || onBelt && (tool.IsSnack ? Toolbelt.SnacksIn(Belt) >= Toolbelt.Pocket : Toolbelt.RoomTaken(Belt) + tool.Room > Toolbelt.Room)) return false;
+            if (Toolbelt.Find(id) is not { } tool || Toolbelt.Count(from, id) == 0 || onBelt && !Toolbelt.Fits(Belt, tool, ToolRoom)) return false;
             Toolbelt.Add(from, id, -1);
             Toolbelt.Add(to, id, 1);
             return true;

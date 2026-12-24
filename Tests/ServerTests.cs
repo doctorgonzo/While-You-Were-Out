@@ -1580,7 +1580,7 @@ public sealed class ServerTests
         using var server = new TestServer(null, "--testHour", "23");
         var robber = server.Join("Robber");
         robber.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var plan = new BreakIn(StandIns.For(lot));
         var start = (EntityState[])plan.States.Clone();
         int register = plan.House.Loot.FindIndex(l => l.Id == "cash_register");
@@ -1603,7 +1603,7 @@ public sealed class ServerTests
         var (owner, other) = (server.Join("Owner"), server.Join("Other"));
         owner.Need("GET", "/street");
         other.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var shop = StandIns.For(lot);
         shop.Dog = new DogDef(Dogs.Coats[0].id, "Yoak'I");
         shop.Furniture.RemoveAll(f => Dogs.IsHome(f.Id));
@@ -1673,7 +1673,7 @@ public sealed class ServerTests
         using var server = new TestServer(null, "--testHour", "23");
         var (robber, shopper) = (server.Join("Robber"), server.Join("Shopper"));
         robber.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var plan = StandIns.For(lot);
         var taken = plan.Loot.First(l => l.Inside == null && !Catalog.IsCash(l.Id));
         var door = new BreakIn(plan);

@@ -101,7 +101,7 @@ namespace WhileYouWereOut.Play
             if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
                 Once("nudge.tools", "All you've got is a crowbar. The hardware store's got picks, bricks, and masks.");
             else if (purse.Cash >= 3000 && nice < purse.Cash / 2)
-                Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every day nobody robs you.");
+                Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every real day nobody robs you.");
             else if (!house.Cameras.Any(c => c.Smashable))
                 Once("nudge.camera", "No camera? Then you'll never know who it was.");
             else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)

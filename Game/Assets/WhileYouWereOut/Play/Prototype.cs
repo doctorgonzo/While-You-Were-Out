@@ -1245,6 +1245,7 @@ namespace WhileYouWereOut.Play
                     if (!await Street.Swap(lot, job.house) || !this || !walker || Walker != walker) return;
                     lot.Job.StartHour = job.hour;
                     Toolbelt.Read(job.tools, lot.Job.Tools);
+                    lot.Job.Me.ToolRoom = _home.Purse.ToolRoom;
                     _cased = job.cased;
                     _resident = job.resident;
                     _perSide = Mathf.Clamp(job.perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything

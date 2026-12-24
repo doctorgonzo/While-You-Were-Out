@@ -360,7 +360,7 @@ public sealed partial class Robberies : BackgroundService
         lock (job.Gate)
         {
             job.Referee.Use();
-            if (job.Ended || !Toolbelt.Fits(job.Referee.Job.Tools, tool)) return false;
+            if (job.Ended || !Toolbelt.Fits(job.Referee.Job.Tools, tool, job.Referee.Job.Me.ToolRoom)) return false;
             Toolbelt.Add(job.Referee.Job.Tools, tool.Id, 1);
             return true;
         }
@@ -692,6 +692,7 @@ public sealed partial class Robberies : BackgroundService
     IResult JoinIn(Account who, Job lead, (Vector3 at, float yaw)? from = null)
     {
         string tools = _money.BeltOf(who.Id);
+        int toolRoom = _money.ToolRoomOf(who.Id);
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
         lock (lead.Gate)
         {
@@ -715,6 +716,7 @@ public sealed partial class Robberies : BackgroundService
             inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
             inside.Robbers[job.Referee.Robber].Crew = CrewNumber(who.Id);
             inside.Robbers[job.Referee.Robber].Account = who.Id;
+            inside.Robbers[job.Referee.Robber].ToolRoom = toolRoom;
             lock (_starting)
             {
                 if (_jobs.Values.Any(j => j.Robber == who.Id && !j.Ended))
@@ -798,6 +800,7 @@ public sealed partial class Robberies : BackgroundService
             job.Start = (EntityState[])job.Referee.Job.States.Clone();
             job.LeftOver = Leftovers.Put(job.Referee.Job, _scenes.LeftIn(lot));
             job.Referee.Job.Me.Account = who.Id;
+            job.Referee.Job.Me.ToolRoom = _money.ToolRoomOf(who.Id);
             job.Referee.Job.HearPiles(_scenes.ToolsAt(lot), moved: true);
             job.LeftOver += job.Referee.PilesNow();
         }

@@ -23,7 +23,7 @@ namespace WhileYouWereOut.Play
         struct Button
         {
             public Rect Area;
-            public string Label;
+            public string Label, Sure; // what to ask about first, if it takes a second click
             public bool Faded, Lit;
             public Action Press;
         }
@@ -34,7 +34,8 @@ namespace WhileYouWereOut.Play
         string _line = "";
         float _began;
         int _scroll, _toolScroll, _pausedOn = -9, _made;
-        bool _busy, _answered, _bad, _rang, _buying, _sure;
+        string _sure; // what the last click was, if it takes another one
+        bool _busy, _answered, _bad, _rang, _buying;
 
         public bool Done { get; private set; }
 
@@ -137,25 +138,46 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void BuyDrone() => BuyForGood("drone", Shop.DronePrice, "Careful with that. I don't do refunds.");
+        async void BuyDrone() => await BuyForGood("drone", Shop.DronePrice, "Careful with that. I don't do refunds.");
 
-        void BuyDisguise() => BuyForGood("disguise", Shop.DisguisePrice, "Look bored and carry a clipboard. Nobody ever asks.");
+        async void BuyDisguise() => await BuyForGood("disguise", Shop.DisguisePrice, "Look bored and carry a clipboard. Nobody ever asks.");
 
-        async void BuyForGood(string what, int price, string line)
+        /// <summary>It goes straight on the van. If that doesn't work out, it's there to pick with the rest of the paint.</summary>
+        async void BuyPearl()
         {
-            if (_busy) return;
+            if (!await BuyForGood("pearl", Shop.PearlPrice, "It's on the van. Park it where people can see it.")) return;
+            var (home, job, voice) = (Skins.AtHome, Skins.OnJob, Skins.PickedVoice);
+            try
+            {
+                await _home.PickOutfits(home, job, Outfits.PearlVan, voice);
+                Skins.Wear(home, job, Outfits.PearlVan, voice);
+                StreetPlayer.Repaint();
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
+            {
+                if (this) Say("It's yours. Put it on with your outfits.");
+            }
+        }
+
+        async void BuyRack() => await BuyForGood("rack", Shop.RackPrice, "Bolted in. Now you can bring the good stuff.");
+
+        async System.Threading.Tasks.Task<bool> BuyForGood(string what, int price, string line)
+        {
+            if (_busy) return false;
             _busy = true;
             try
             {
                 await _home.MoveMoney(what, null, 1);
-                if (!this) return;
+                if (!this) return true;
                 _made -= price;
                 Say(line);
                 Sounds.PlayFlat("cash_register");
+                return true;
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
                 (_line, _bad) = (e is Online.Refused ? e.Message : "The line went dead. " + Online.Explain(e), true);
+                return false;
             }
             finally
             {
@@ -196,22 +218,24 @@ namespace WhileYouWereOut.Play
             if (wheel != 0 && _buying) _toolScroll = Mathf.Clamp(_toolScroll - wheel, 0, Mathf.Max(0, ForSale().Count - ToolRows));
             else if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
             if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
-            bool sure = _sure;
-            _sure = false; // clicking anything else is a no
+            string sure = _sure;
+            _sure = null; // clicking anything else is a no
             foreach (var b in _buttons)
             {
                 if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
-                if (b.Press == SellEverything && !sure) _sure = true;
+                if (b.Sure != null && b.Sure != sure) _sure = b.Sure;
                 else b.Press();
                 return;
             }
         }
 
+        const string All = "everything";
+
         static float Left => Gui.Width / 2 - 260;
 
         sealed class ForSaleRow
         {
-            public string Picture, Name, Blurb;
+            public string Picture, Name, Blurb, Sure;
             public int Price;
             public bool CantBuy;
             public Action Buy; // null if it's yours for good already
@@ -229,10 +253,15 @@ namespace WhileYouWereOut.Play
                     CantBuy = tool.Price > _home.Purse.Cash || Toolbelt.Count(_home.Purse.Bench, tool.Id) >= Toolbelt.MostOwned,
                 };
             }).ToList();
-            rows.Add(new ForSaleRow { Picture = Shop.Drone, Name = "Drone", Blurb = "Looks in upstairs windows. Yours for good", Price = Shop.DronePrice,
+            rows.Add(new ForSaleRow { Picture = Shop.Drone, Name = "Drone", Blurb = "Looks in upstairs windows. Yours for good", Price = Shop.DronePrice, Sure = "drone",
                 Buy = _home.Purse.HasDrone ? null : BuyDrone, CantBuy = Shop.DronePrice > _home.Purse.Cash });
             rows.Add(new ForSaleRow { Picture = Shop.Disguise, Name = "Utility uniform", Blurb = "Get let in while they're home. Good until you're caught in it", Price = Shop.DisguisePrice,
                 Buy = _home.Purse.HasDisguise ? null : BuyDisguise, CantBuy = Shop.DisguisePrice > _home.Purse.Cash });
+            // For whoever's got everything else. (0.9)
+            rows.Add(new ForSaleRow { Picture = Outfits.PearlVan, Name = "Pearl paint for the van", Blurb = "Changes color as you walk around it. Yours for good", Price = Shop.PearlPrice, Sure = "pearl",
+                Buy = _home.Purse.HasPearl ? null : BuyPearl, CantBuy = Shop.PearlPrice > _home.Purse.Cash });
+            rows.Add(new ForSaleRow { Picture = ToolPictures.Rack, Name = "Tool rack for the van", Blurb = $"Room for {Toolbelt.RackRoom} on your belt, not {Toolbelt.Room}. Yours for good", Price = Shop.RackPrice, Sure = "rack",
+                Buy = _home.Purse.HasRack ? null : BuyRack, CantBuy = Shop.RackPrice > _home.Purse.Cash });
             return rows;
         }
 
@@ -251,13 +280,13 @@ namespace WhileYouWereOut.Play
             {
                 foreach (var item in ForSale().Skip(_toolScroll).Take(ToolRows))
                 {
-                    if (item.Buy != null) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = "Buy", Press = item.Buy, Faded = _busy || item.CantBuy });
+                    if (item.Buy != null) _buttons.Add(new Button { Area = new Rect(Left + 446, row + 6, 74, 28), Label = item.Sure != null && item.Sure == _sure ? "Sure?" : "Buy", Press = item.Buy, Sure = item.Sure, Lit = item.Sure != null && item.Sure == _sure, Faded = _busy || item.CantBuy });
                     row += ToolRow;
                 }
                 return;
             }
             if (_home.Purse.Storage.Count > 0)
-                _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 110, 604, 220, 32), Label = _sure ? "Sure?" : $"Sell everything, ${Worth:n0}", Press = SellEverything, Faded = _busy, Lit = _sure });
+                _buttons.Add(new Button { Area = new Rect(Gui.Width / 2 - 110, 604, 220, 32), Label = _sure == All ? "Sure?" : $"Sell everything, ${Worth:n0}", Press = SellEverything, Sure = All, Faded = _busy, Lit = _sure == All });
             foreach (var (id, count) in Offers())
             {
                 _buttons.Add(new Button { Area = new Rect(Left + 370, row, 70, 26), Label = "Sell 1", Press = () => Sell(id, 1), Faded = _busy });
