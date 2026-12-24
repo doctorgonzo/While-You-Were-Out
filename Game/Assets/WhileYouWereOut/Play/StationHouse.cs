@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
     {
         const float SeeInside = 70, SeeLamps = 90, DeskAt = PoliceStation.Middle - 0.4f, DeskZ = PoliceStation.Front + 3;
         static readonly Color Brick = new Color(0.42f, 0.25f, 0.2f), Plaster = new Color(0.6f, 0.62f, 0.58f), Steel = new Color(0.32f, 0.34f, 0.37f), Tiles = new Color(0.36f, 0.38f, 0.38f),
-            Blue = new Color(0.1f, 0.17f, 0.36f), Wood = new Color(0.36f, 0.25f, 0.16f), Blanket = new Color(0.33f, 0.36f, 0.3f), Pale = new Color(0.93f, 0.92f, 0.88f);
+            Blue = new Color(0.1f, 0.17f, 0.36f), Pale = new Color(0.93f, 0.92f, 0.88f);
 
         readonly List<Light> _outside = new List<Light>();
         readonly List<(RobberBody body, Vector3 at, float yaw)> _officers = new List<(RobberBody, Vector3, float)>();
@@ -116,6 +116,8 @@ namespace WhileYouWereOut.Play
             spot.SetParent(parent, false);
             spot.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
             HouseView.AddModel(HouseView.Model(model), spot, Vector3.zero, Color.white);
+            foreach (var part in spot.GetComponentsInChildren<Renderer>())
+                if (part.name.EndsWith("_glow")) part.sharedMaterial = Look.Material(new Color(0.75f, 0.85f, 1), "Glow");
             return spot;
         }
 
@@ -143,7 +145,13 @@ namespace WhileYouWereOut.Play
             }
             Box("Lintel", transform, door - wide, PoliceStation.DoorHigh, front - half, door + wide, tall, front + half, Brick, true);
             Box("Roof", transform, west - 0.3f, tall, front - 0.3f, east + 0.3f, tall + 0.2f, back + 0.3f, Steel, true);
-            Box("Band", transform, west - half - 0.02f, tall - 0.5f, front - half - 0.02f, east + half + 0.02f, tall - 0.3f, back + half + 0.02f, Blue);
+            // Only around the outside: in one piece, it'd be a ceiling under the ceiling.
+            foreach (var (x0, z0, x1, z1) in new[]
+            {
+                (west - half - 0.02f, front - half - 0.02f, east + half + 0.02f, front - half), (west - half - 0.02f, back + half, east + half + 0.02f, back + half + 0.02f),
+                (west - half - 0.02f, front - half, west - half, back + half), (east + half, front - half, east + half + 0.02f, back + half),
+            })
+                Box("Band", transform, x0, tall - 0.5f, z0, x1, tall - 0.3f, z1, Blue);
             // Windows that are only lit up: nobody sees in, and nobody gets in.
             foreach (float x in new[] { west + 1.9f, door + 3.6f, door + 6.2f, east - 2.6f })
             {
@@ -151,19 +159,18 @@ namespace WhileYouWereOut.Play
                 Box("Window", transform, x - 0.78f, 1.07f, front - half - 0.04f, x + 0.78f, 2.13f, front - half - 0.01f, new Color(0.5f, 0.52f, 0.46f), kind: "Glow");
                 for (float bar = -0.52f; bar < 0.6f; bar += 0.26f) Box("Bar", transform, x + bar - 0.012f, 1.07f, front - half - 0.07f, x + bar + 0.012f, 2.13f, front - half - 0.045f, Steel);
             }
-            // The step, the frame around the door, and a canopy with a lamp on either side.
+            // The frame around the door, and a canopy with a lamp post on either side.
             foreach (int side in new[] { -1, 1 })
             {
                 float x = door + side * (wide + 0.06f);
                 Box("Door frame", transform, x - 0.06f, 0, front - half - 0.05f, x + 0.06f, PoliceStation.DoorHigh + 0.08f, front + half + 0.05f, Blue);
-                Box("Lamp", transform, x + side * 0.3f - 0.1f, 2, front - half - 0.25f, x + side * 0.3f + 0.1f, 2.3f, front - half, new Color(0.35f, 0.5f, 1), kind: "Glow");
+                float post = door + side * 1.95f, step = front - 0.75f; // clear of the canopy
+                Put("police_lamp", transform, new Vector3(post, 0, step), 180);
+                Solid(transform, post - 0.12f, step - 0.12f, post + 0.12f, step + 0.12f, 2.6f, Layers.Glass);
             }
             Box("Canopy", transform, door - 1.5f, PoliceStation.DoorHigh + 0.12f, front - 1.3f, door + 1.5f, PoliceStation.DoorHigh + 0.24f, front - half, Blue, true);
-            var sign = new GameObject("Sign").transform;
-            sign.SetParent(transform, false);
-            sign.localPosition = new Vector3(PoliceStation.Middle + 1.4f, 0, front - half);
-            Look.Box("Board", sign, new Vector3(0, 2.85f, -0.05f), new Vector3(4.6f, 0.75f, 0.08f), Blue, collides: false);
-            StreetSign.Write(sign, "Police", 0.1f, 4, 0.5f, Pale, (Vector3.back, 2.85f));
+            var sign = Put("sign_police", transform, new Vector3(PoliceStation.Middle + 1.4f, 2.46f, front - half), 180);
+            if (sign) sign.localScale = Vector3.one * 1.35f; // to be read from across the road
 
             foreach (var car in PoliceStation.Cars)
             {
@@ -213,14 +220,14 @@ namespace WhileYouWereOut.Play
                 }
             }
 
-            // Everybody's box is on the one shelf, and you only see your own.
+            // Everybody's things are in the one set of lockers, and you only see your own box.
             float shelfX = PoliceStation.Box.X, shelfZ = PoliceStation.Front + half + 0.3f;
-            if (!Put("storage_shelf", _inside, new Vector3(shelfX, 0.01f, shelfZ), 0)) Box("Shelf", _inside, shelfX - 0.6f, 0.7f, shelfZ - 0.25f, shelfX + 0.6f, 0.75f, shelfZ + 0.25f, Steel);
-            Solid(_inside, shelfX - 0.6f, shelfZ - 0.25f, shelfX + 0.6f, shelfZ + 0.25f, 1.8f, Layers.Glass);
+            Put("evidence_lockers", _inside, new Vector3(shelfX, 0.01f, shelfZ), 0);
+            Solid(_inside, shelfX - 0.6f, shelfZ - 0.25f, shelfX + 0.6f, shelfZ + 0.25f, 2, Layers.Glass);
             _box = new GameObject("Your box").transform;
             _box.SetParent(_inside, false);
-            _box.localPosition = new Vector3(shelfX + 0.85f, 0.01f, shelfZ + 0.05f); // on the floor beside it, where it can't miss a shelf
-            if (!Put("cardboard_box", _box, new Vector3(0, 0.15f, 0), 8)) Look.Box("Box", _box, new Vector3(0, 0.2f, 0), new Vector3(0.45f, 0.4f, 0.4f), new Color(0.55f, 0.42f, 0.27f), collides: false);
+            _box.localPosition = new Vector3(shelfX + 0.85f, 0.01f, shelfZ + 0.05f); // on the floor beside them
+            Put("evidence_box", _box, Vector3.zero, 8);
             Lamp(_inside, new Vector3((PoliceStation.EvidenceX + east) / 2, tall - 0.5f, (PoliceStation.Front + hall) / 2), 5, 7, new Color(0.9f, 1, 0.9f));
             Box("Tube", _inside, PoliceStation.RoomDoorX - 0.6f, tall - 0.12f, window - 0.06f, PoliceStation.RoomDoorX + 0.6f, tall - 0.06f, window + 0.06f, new Color(0.9f, 1, 0.9f), kind: "Glow");
         }
@@ -245,13 +252,20 @@ namespace WhileYouWereOut.Play
             BuildBars(west, east, cells, PoliceStation.Thick, Enumerable.Range(0, PoliceStation.Cells).Select(c => (PoliceStation.CellGate(c).X, 1 << c)).ToArray());
 
             // The front desk, with whoever's on behind it.
-            Box("Desk", _inside, DeskAt - 1.7f, 0, DeskZ - 0.35f, DeskAt + 1.7f, 1.05f, DeskZ + 0.35f, Wood, true);
-            Box("Desk top", _inside, DeskAt - 1.8f, 1.05f, DeskZ - 0.42f, DeskAt + 1.8f, 1.1f, DeskZ + 0.42f, Wood * 0.7f);
-            Box("Papers", _inside, DeskAt - 0.9f, 1.1f, DeskZ - 0.2f, DeskAt - 0.6f, 1.13f, DeskZ + 0.2f, Pale);
+            Put("booking_desk", _inside, new Vector3(DeskAt, 0.01f, DeskZ), 180);
+            Solid(_inside, DeskAt - 1.28f, DeskZ - 0.42f, DeskAt + 1.28f, DeskZ + 0.42f, 1.1f, Layers.Glass);
             Put("corkboard", _inside, new Vector3(west + half + 0.05f, 1.5f, front + 2.8f), 90);
-            Box("Bench", _inside, west + 1.4f, 0.4f, hall - 0.75f, west + 4.6f, 0.47f, hall - 0.3f, Wood);
-            foreach (float x in new[] { west + 1.6f, west + 4.3f }) Box("Leg", _inside, x, 0, hall - 0.7f, x + 0.1f, 0.4f, hall - 0.35f, Steel);
-            Solid(_inside, west + 1.4f, hall - 0.75f, west + 4.6f, hall - 0.3f, 0.47f, Layers.Glass);
+            // Two benches, with their backs to the bars.
+            foreach (float x in new[] { west + 1.8f, west + 3.95f })
+            {
+                Put("holding_bench", _inside, new Vector3(x, 0.01f, hall - 0.35f), 180);
+                Solid(_inside, x - 1, hall - 0.57f, x + 1, hall - 0.13f, 0.9f, Layers.Glass);
+            }
+            // Where they take your picture, on the wall past the desk.
+            Put("height_chart", _inside, new Vector3(PoliceStation.EvidenceX - half, 0.01f, front + 3.4f), 270);
+            var camera = new Vector3(PoliceStation.EvidenceX - 1.9f, 0.01f, front + 3.4f);
+            Put("mugshot_camera", _inside, camera, 90);
+            Solid(_inside, camera.x - 0.2f, camera.z - 0.2f, camera.x + 0.2f, camera.z + 0.2f, 1.6f, Layers.Glass);
             var evidence = new GameObject("Evidence sign").transform;
             evidence.SetParent(_inside, false);
             evidence.localPosition = new Vector3(PoliceStation.RoomDoorX, 0, hall + half);
@@ -260,15 +274,11 @@ namespace WhileYouWereOut.Play
             for (int cell = 0; cell < PoliceStation.Cells; cell++)
             {
                 float left = west + cell * PoliceStation.CellWide + half, right = left + PoliceStation.CellWide - 2 * half;
-                // Two bunks, one over the other, along the wall and clear of where people are put.
-                foreach (float y in new[] { 0.42f, 1.5f })
-                {
-                    Box("Bunk", _inside, left, y, back - 2.1f, left + 0.75f, y + 0.06f, back - half, Steel, true);
-                    Box("Mattress", _inside, left + 0.03f, y + 0.06f, back - 2.07f, left + 0.72f, y + 0.17f, back - half - 0.03f, Blanket);
-                    Box("Pillow", _inside, left + 0.1f, y + 0.17f, back - half - 0.45f, left + 0.65f, y + 0.25f, back - half - 0.08f, Pale * 0.8f);
-                }
-                foreach (float z in new[] { back - 2.1f, back - half - 0.06f }) Box("Post", _inside, left + 0.69f, 0, z, left + 0.75f, 1.9f, z + 0.06f, Steel);
-                if (Put("toilet", _inside, new Vector3(right - 0.55f, 0.01f, back - 0.55f), 180)) Solid(_inside, right - 0.8f, back - 0.95f, right - 0.3f, back - half, 0.8f, Layers.Glass);
+                // Two bunks, one over the other, along the wall and clear of where people are put. The pillows are at the back.
+                Put("cell_bunk", _inside, new Vector3(left + 0.44f, 0.01f, back - half - 1), 270);
+                Solid(_inside, left, back - 2.08f, left + 0.86f, back - half, 1.75f, Layers.Glass);
+                Put("cell_toilet", _inside, new Vector3(right - 0.55f, 0.01f, back - half - thin), 180);
+                Solid(_inside, right - 0.85f, back - 0.75f, right - 0.25f, back - half, 0.95f, Layers.Glass);
                 Lamp(_inside, new Vector3((left + right) / 2, tall - 0.5f, (cells + back) / 2), 4.5f, 6, new Color(0.85f, 0.95f, 0.85f));
                 Box("Tube", _inside, (left + right) / 2 - 0.6f, tall - 0.12f, (cells + back) / 2 - 0.06f, (left + right) / 2 + 0.6f, tall - 0.06f, (cells + back) / 2 + 0.06f, new Color(0.85f, 0.95f, 0.85f), kind: "Glow");
             }
@@ -284,6 +294,7 @@ namespace WhileYouWereOut.Play
         {
             const float tall = PoliceStation.Height, wide = PoliceStation.GateWide / 2;
             float from = x0;
+            Box("Beam", _inside, x0, 3, z - 0.06f, x1, tall, z + 0.16f, Steel); // they stop short of the ceiling, and the gates run along under it
             foreach (var (x, bit) in gates)
             {
                 Row(_inside, from, x - wide, z);
@@ -294,8 +305,8 @@ namespace WhileYouWereOut.Play
                 var leaf = new GameObject("Gate").transform;
                 leaf.SetParent(_inside, false);
                 leaf.localPosition = new Vector3(x, 0, z);
-                Row(leaf, -wide, wide, 0.06f);
-                Box("Lock", leaf, wide - 0.2f, 0.95f, 0, wide - 0.02f, 1.2f, 0.11f, Steel * 0.7f);
+                Row(leaf, -wide, wide, 0.09f);
+                Box("Lock", leaf, wide - 0.2f, 0.95f, 0, wide - 0.02f, 1.2f, 0.14f, Steel * 0.7f);
                 var solid = Look.Box("Solid", _inside, new Vector3(x, tall / 2, z), new Vector3(2 * wide, tall, thick), Color.gray, Layers.Glass);
                 solid.GetComponent<Renderer>().enabled = false;
                 _gates.Add((bit, leaf, new Vector3(x, 0, z), solid.GetComponent<Collider>()));
@@ -304,11 +315,13 @@ namespace WhileYouWereOut.Play
             Solid(_inside, from, z - thick / 2, x1, z + thick / 2, tall, Layers.Glass);
         }
 
+        /// <summary>A meter at a time, squeezed a little to come out even.</summary>
         static void Row(Transform parent, float x0, float x1, float z)
         {
-            const float apart = 0.14f, thin = 0.014f;
-            for (float x = x0 + apart / 2; x < x1; x += apart) Box("Bar", parent, x - thin, 0, z - thin, x + thin, PoliceStation.Height, z + thin, Steel);
-            foreach (float y in new[] { 0.12f, 1.1f, 2.15f }) Box("Rail", parent, x0, y - 0.025f, z - 0.02f, x1, y + 0.025f, z + 0.02f, Steel);
+            int count = Mathf.CeilToInt(x1 - x0 - 0.01f);
+            float each = (x1 - x0) / count;
+            for (int i = 0; i < count; i++)
+                if (Put("cell_bars", parent, new Vector3(x0 + (i + 0.5f) * each, 0.01f, z), 180) is { } bars) bars.localScale = new Vector3(each, 1, 1);
         }
 
         void PostOfficers()
