@@ -424,6 +424,10 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         return HouseFile.Write(seen);
     }
 
+    /// <summary>What's on a lot, as anybody can see it from the street. Null if there's nothing there yet.</summary>
+    public HouseLayout? SeenFromStreet(int lot) => OnLot(lot) is { } row ? row.Live == null ? null : HouseFile.Read(OutsideOf(lot, row.Live))
+        : HouseFile.Read(hideouts.On(lot)?.Outside ?? HouseFile.Write(StandIns.For(lot)));
+
     string OutsideOf(int lot, string live)
     {
         if (_outsides.TryGetValue(lot, out var known) && known.live == live) return known.outside;

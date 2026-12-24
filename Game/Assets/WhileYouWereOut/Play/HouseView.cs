@@ -2001,6 +2001,7 @@ namespace WhileYouWereOut.Play
                 var it = Instantiate(model, body.position + body.forward * 0.35f + Vector3.up * 0.45f, body.rotation);
                 it.AddComponent<Popped>().Fly = body.forward * 1.6f + Vector3.up * 1.8f;
             }
+            if (!mousetrap) Burst.Glitter(transform, body.position + body.forward * 0.4f + Vector3.up * 0.45f, body.forward, body.position.y);
         }
 
         sealed class Popped : MonoBehaviour

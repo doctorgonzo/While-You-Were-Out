@@ -430,6 +430,12 @@ namespace WhileYouWereOut.Play
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
                 _toldOnce = true;
                 if (_street.Station) _street.Station.Hear(heard.station);
+                if (_street.OutOfMarks is { } marked)
+                {
+                    var (marks, left) = await _home.ReadMarks(_street.NumberOf(marked));
+                    if (!this) return;
+                    if (_street.OutOfMarks == marked) _street.HearMarks(marked, marks, left); // unless you're in there by now
+                }
                 if (_street.OutOfDate is { } lot)
                 {
                     if (lot.IsMine)

@@ -206,7 +206,10 @@ namespace WhileYouWereOut.Play
                     var from = lines[0].Split(' ');
                     bool counted = long.TryParse(from[0], out _robbed) && lines.Length > 1;
                     (_version, _writer) = counted && from.Length == 3 && long.TryParse(from[1], out long version) ? (version, from[2]) : (-1, NewWriter());
-                    Save(HouseFile.Read(counted ? lines[1] : string.Join("\n", lines)));
+                    var kept = HouseFile.Read(counted ? lines[1] : string.Join("\n", lines));
+                    // The server would only turn it down again, and by now there's no undoing whatever did it.
+                    if (HouseRules.Refusal(kept, kept.Business) != null) HouseRules.Tidy(kept);
+                    Save(kept);
                     return;
                 }
                 catch (Exception e) when (!(e is OperationCanceledException))
@@ -619,7 +622,7 @@ namespace WhileYouWereOut.Play
         public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task EndCrewJob() => TellCrew("end", null);
-        public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
+        public Task KickFromCrew(int slot, string name) => TellCrew("kick", new KickText { slot = slot, name = name });
         public Task NameCrew(string name) => TellCrew("name", new CrewNameText { name = name });
         public Task ColorCrew(int color) => TellCrew("color", new ColorText { color = color });
 
@@ -672,6 +675,20 @@ namespace WhileYouWereOut.Play
         {
             var found = JsonUtility.FromJson<LotText>(await _online.Ask(HttpMethod.Get, $"/street/{lot}/look" + (SeesAll ? "?full=true" : "")));
             return (found.look, string.IsNullOrEmpty(found.house) ? null : Claim(HouseFile.Read(found.house), found.yours), found.taped, found.insured);
+        }
+
+        /// <summary>The doors and windows somebody's left broken or open on a lot, and the number that goes with them.</summary>
+        public async Task<(int marks, Dictionary<string, EntityState> left)> ReadMarks(int lot)
+        {
+            var found = JsonUtility.FromJson<MarksText>(await _online.Ask(HttpMethod.Get, $"/street/{lot}/marks"));
+            return (found.marks, Leftovers.ReadLines(found.left));
+        }
+
+        /// <summary>A shop as it is for somebody shopping: what's left on the shelves, and what's broken.</summary>
+        public async Task<(HouseLayout house, Dictionary<string, EntityState> damage)> GoShopping(int lot)
+        {
+            var found = JsonUtility.FromJson<VisitedText>(await _online.Ask(HttpMethod.Get, $"/shops/{lot}/look"));
+            return (HouseFile.Read(found.house), Leftovers.ReadLines(found.damage));
         }
 
         /// <summary>Turns the alarm panel to home or away. It stays like that when you go out.</summary>
@@ -1083,13 +1100,14 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class KeyText { public int key; }
         [Serializable] sealed class YesText { public bool yes; }
         [Serializable] sealed class CodeText { public string code; }
-        [Serializable] sealed class SlotText { public int slot; }
+        [Serializable] sealed class KickText { public int slot; public string name; }
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
         [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
-        [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped; }
+        [Serializable] public sealed class FrontText { public int lot, look; public float sprinklers; public bool taped, shut; public int marks; }
+        [Serializable] sealed class MarksText { public int marks; public string left; }
         [Serializable] sealed class FrontChange { public string what, id; public bool on; public int value; }
         [Serializable] sealed class NewsText { public string news; public long tape; public int[] pieces; }
         [Serializable] sealed class NewsTapeText { public string house, tapes, outfit, shop, outcome; public long at; public float hour; }

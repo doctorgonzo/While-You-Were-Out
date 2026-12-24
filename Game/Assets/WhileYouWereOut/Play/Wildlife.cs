@@ -294,6 +294,14 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        System.Collections.IEnumerator Spray(Animal one, float when)
+        {
+            yield return new WaitForSeconds(when);
+            if (!one.Body) yield break;
+            var way = Quaternion.Euler(0, one.Yaw + 180, 0) * Vector3.forward; // out from under the tail
+            Burst.Skunk(transform, transform.TransformPoint(one.At + way * 0.2f + Vector3.up * 0.22f), transform.TransformDirection(way));
+        }
+
         void Startle(Animal one, Vector3 me, float away)
         {
             one.Way = Quaternion.Euler(0, Random.Range(-40f, 40f), 0) * Flat(one.At - me).normalized;
@@ -395,6 +403,7 @@ namespace WhileYouWereOut.Play
                 one.Yaw = toMe + 180; // the end that matters
                 (one.Clip, one.Again) = ("spray", true);
                 StartCoroutine(Thrice(one, "skunk_spray", 0.55f));
+                StartCoroutine(Spray(one, 0.55f));
                 return;
             }
             if (Time.time > one.Until) Bolt(one, _street.CoverAt(one.At) >= Cover.Long);

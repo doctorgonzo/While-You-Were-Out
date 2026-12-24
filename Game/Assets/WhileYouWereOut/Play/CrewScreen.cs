@@ -22,6 +22,7 @@ namespace WhileYouWereOut.Play
         OnlineHouse.CrewsText _now;
         float _nextLook, _copied = -9;
         int _opened, _sure = -1; // who's about to be kicked, 0 for leaving, or Ending
+        string _sureOf; // and their name, in case the list moves up under the button
         bool _looking, _naming;
 
         public static CrewScreen Open(OnlineHouse home)
@@ -121,10 +122,12 @@ namespace WhileYouWereOut.Play
             for (int i = 1; i < crew.members.Length; i++)
             {
                 int slot = i;
-                AddStyled(new Rect(Left + Wide - 90, Top + i * Row + 2, 84, 32), _sure == slot ? "Sure?" : "Kick", "kick", () =>
+                string name = crew.members[i].name;
+                bool sure = _sure == slot && _sureOf == name;
+                AddStyled(new Rect(Left + Wide - 90, Top + i * Row + 2, 84, 32), sure ? "Sure?" : "Kick", "kick", () =>
                 {
-                    if (_sure != slot) _sure = slot;
-                    else Do(() => Home.KickFromCrew(slot));
+                    if (!sure) (_sure, _sureOf) = (slot, name);
+                    else Do(() => Home.KickFromCrew(slot, name));
                 });
             }
             for (int i = 0; i < Colors.Length; i++)

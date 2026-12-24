@@ -114,7 +114,7 @@ public sealed class ServerTests
         using var server = new TestServer();
         foreach (var (method, path) in new[]
         {
-            ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
+            ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/street/0/marks"), ("GET", "/shops/3/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
             ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/operator/test"), ("POST", "/station/pay"), ("POST", "/station/free"), ("POST", "/station/open"), ("POST", "/station/take"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
             ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"), ("GET", "/phone/book"), ("POST", "/phone/call"), ("POST", "/phone/answer"), ("POST", "/phone/say"), ("POST", "/phone/invite"), ("POST", "/phone/hangup"),
         })
@@ -984,16 +984,16 @@ public sealed class ServerTests
     }
 
     [Test]
-    public void TwoBurglarsAtOnceMakeOneTape()
+    public void AStrangerWhoComesInAfterSomebodyGetsTheirOwnTape()
     {
-        // Issue 34, step 3.5: the owner gets the one break-in, with everybody on it.
+        // Only a crew shares one.
         using var server = new TestServer();
         server.Join("Runs it");
         var (owner, one, two) = (server.Join("Owner"), server.Join("One"), server.Join("Two"));
         owner.MoveIn(House);
         var first = one.Rob(owner);
-        var second = two.Rob(owner);
         WalkIn(first);
+        var second = two.Rob(owner);
         StealJewelry(first);
         GetAway(first);
         long early = owner.Need("GET", "/tapes").GetProperty("tapes")[0].GetProperty("id").GetInt64();
@@ -1002,11 +1002,14 @@ public sealed class ServerTests
         Assert.That(second.Walk(8.5f, -4.5f) && second.Walk(8.5f, 1.8f) && second.Walk(9.4f, 4) && second.Walk(9.4f, 5.5f), "the door's still open");
         GetAway(second);
         var tapes = owner.Need("GET", "/tapes").GetProperty("tapes");
-        Assert.That(tapes.GetArrayLength(), Is.EqualTo(1), "one tape, not one each");
-        Assert.That(tapes[0].GetProperty("seen").GetBoolean(), Is.False, "there's more on it than when they watched it");
-        var tape = owner.Need("GET", $"/tapes/{tapes[0].GetProperty("id").GetInt64()}");
-        Assert.That(tape.GetProperty("burglars").GetInt32(), Is.EqualTo(2), "with both of them on it");
-        Assert.That(tape.GetProperty("stolen").GetString(), Does.Contain("ewel"), "and what went missing");
+        Assert.That(tapes.GetArrayLength(), Is.EqualTo(2), "one each");
+        Assert.That(tapes[0].GetProperty("seen").GetBoolean(), Is.False, "the new one's new");
+        Assert.That(tapes[1].GetProperty("seen").GetBoolean(), "and the one they watched is as they left it");
+        var (theirs, before) = (owner.Need("GET", $"/tapes/{tapes[0].GetProperty("id").GetInt64()}"), owner.Need("GET", $"/tapes/{early}"));
+        Assert.That(theirs.GetProperty("burglars").GetInt32(), Is.EqualTo(1));
+        Assert.That(theirs.GetProperty("stolen").GetString(), Is.Empty, "what the first one took isn't on them");
+        Assert.That(before.GetProperty("stolen").GetString(), Does.Contain("ewel"));
+        Assert.That(theirs.GetProperty("hour").GetSingle(), Is.Not.EqualTo(before.GetProperty("hour").GetSingle()), "it starts when they came in");
     }
 
     /// <summary>One room with a vault and a jewelry box, and nothing in the way.</summary>
@@ -1662,6 +1665,45 @@ public sealed class ServerTests
         Assert.That(next.Walk(7.5f, 7.3f) && next.Walk(7.5f, -4.5f) && next.Walk(5, -4.5f) && next.Walk(5, -3.5f));
         Assert.That(next.Send("drive"), Has.Some.StartsWith("over Escaped"));
         Assert.That(HasNow(last).van, Does.Contain("jewelry_box"));
+    }
+
+    [Test]
+    public void AShopIsShutWhileItsRobbedAndItsShelvesAreAsTheBurglarLeftThem()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var (robber, shopper) = (server.Join("Robber"), server.Join("Shopper"));
+        robber.Need("GET", "/street");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        var plan = StandIns.For(lot);
+        var taken = plan.Loot.First(l => l.Inside == null && !Catalog.IsCash(l.Id));
+        var door = new BreakIn(plan);
+        string front = Leftovers.KeyOf(EntityKind.Door, door.States[door.Id(EntityKind.Door, door.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor))]);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        server.Stop();
+        server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($0, $1, 0, 0, 0, $2, $3)", lot, $"{WhileYouWereOut.Server.Scenes.KeyOf(taken)} {now + 1000}",
+            Leftovers.Write(new Dictionary<string, EntityState> { [front] = new() { State = DoorState.Smashed }, ["Wall:1.0,0.0,1.0"] = new() { State = 1 } }), now);
+        server.Start();
+
+        var inside = shopper.Need("GET", $"/shops/{lot}/look");
+        Assert.That(HouseFile.Read(inside.GetProperty("house").GetString()).Loot, Has.None.Matches<LootDef>(l => WhileYouWereOut.Server.Scenes.KeyOf(l) == WhileYouWereOut.Server.Scenes.KeyOf(taken)), "it's off the shelf");
+        Assert.That(inside.GetProperty("damage").GetString(), Does.Contain(front));
+        var marks = shopper.Need("GET", $"/street/{lot}/marks");
+        Assert.That(marks.GetProperty("left").GetString(), Does.Contain(front).And.Not.Contain("Wall"), "only what's a door or a window");
+        JsonElement Front() => shopper.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0 }).GetProperty("fronts").EnumerateArray().Single(f => f.GetProperty("lot").GetInt32() == lot);
+        Assert.That(Front().GetProperty("marks").GetInt32(), Is.EqualTo(marks.GetProperty("marks").GetInt32()).And.Not.Zero);
+        Assert.That(Front().GetProperty("shut").GetBoolean(), Is.False);
+
+        var job = robber.Need("POST", $"/street/{lot}/rob");
+        Assert.That(Front().GetProperty("shut").GetBoolean());
+        var (status, why) = shopper.Ask("GET", $"/shops/{lot}/look");
+        Assert.That(status, Is.EqualTo(400));
+        Assert.That(why, Does.Contain("robbing the place"));
+        var body = new Body(robber, "/robbery/" + job.GetProperty("id").GetString(), new System.Numerics.Vector3(7, 0, -4.5f));
+        Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f), "couldn't get to the van");
+        Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
+        Assert.That(Front().GetProperty("shut").GetBoolean(), Is.False, "it's over, so it's open again");
+        shopper.Need("GET", $"/shops/{lot}/look");
+        Assert.That(shopper.Ask("GET", $"/shops/{lot + 1}/look").status, Is.EqualTo(400), "a house isn't a shop");
     }
 
     [Test]

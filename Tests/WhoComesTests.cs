@@ -204,6 +204,33 @@ public sealed class WhoComesTests
     }
 
     [Test]
+    public void ACarThatFindsThemBeforeItLeavesToAnswerStaysOnThem()
+    {
+        var began = new DateTime(2026, 1, 5, 3, 0, 0, DateTimeKind.Utc);
+        int tried = 0;
+        for (int ago = 0; ago < 200; ago += 10)
+        {
+            var job = new BreakIn(StandIns.For(Lot)) { StartHour = 2, PoliceTake = Take, StartedAt = began };
+            job.PutOnBeat(Lot, new Patrols(Road.PerSquare) { Fixed = (PatrolKind.Car, began.AddSeconds(-ago)) });
+            var gone = new List<int>();
+            job.PulledOff = gone.Add;
+            Stand(job, Hidden, 1);
+            job.OtherCalled(1);
+            Stand(job, Hidden, 0.1f);
+            if (job.Answering is not { } answer || job.Officers.Count != 1) continue;
+            tried++;
+            Assert.That(job.SendAfter(job.Officers[0]));
+            while (job.Time < answer.Leaves + 0.3f && !job.Over)
+            {
+                job.MoveRobber(new Vector3(-0.5f, 0, 200), 0, 0, 0, Dt); // nobody's catching them there
+                Assert.That(job.Officers.Select(o => o.Id), Is.EqualTo(new[] { answer.Id }), "still there to be seen");
+            }
+            Assert.That((gone.Count, job.Answering == null), Is.EqualTo((0, true)));
+        }
+        Assert.That(tried, Is.GreaterThan(0));
+    }
+
+    [Test]
     public void TheCarKeepsToTheRoadAllTheWayIn([Values(0, 1, 5, 9, 30)] int lot, [Values] bool otherWay)
     {
         var van = StandIns.For(lot == 30 ? 31 : lot).Van;

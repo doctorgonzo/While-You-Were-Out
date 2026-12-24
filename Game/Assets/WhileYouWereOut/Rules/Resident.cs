@@ -330,6 +330,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>For the burglar's game, which only knows what it's told.</summary>
         public void HearResidentPhone(bool on) => _seenOnPhone = on;
 
+        /// <summary>Walking only gets them as near as there's a way to, which could be the floor below it.</summary>
+        static bool IsByPhone(EntityState them, Vector3 phone) => Flat(phone - them.Position).Length() < OnThePhone + 0.7f && Math.Abs(phone.Y - them.Position.Y) < 2.2f;
+
         Vector3? PhoneToUse(Vector3 from)
         {
             Vector3? best = null;
@@ -407,7 +410,7 @@ namespace WhileYouWereOut.Rules
             if (ResidentKnows) crouched = DealWithIt(ref them, dt);
             else if (Time < _ringsTill && PhoneToUse(Other.Position) is { } phone)
             {
-                _pickedUp = Walk(ref them, phone, ResidentWalks, dt, OnThePhone);
+                _pickedUp = Walk(ref them, phone, ResidentWalks, dt, OnThePhone) && IsByPhone(them, phone);
                 if (_pickedUp) DogLegs.Face(ref them, HouseLayout.YawOf(phone - them.Position), dt);
             }
             else if (Time < _looksTill)
@@ -471,6 +474,11 @@ namespace WhileYouWereOut.Rules
                 if (!Walk(ref them, phone, ResidentRuns, dt, OnThePhone))
                 {
                     _residentDialed = 0;
+                    return false;
+                }
+                if (!IsByPhone(them, phone))
+                {
+                    _outside = true; // there's no getting to it
                     return false;
                 }
                 if (burglar != null) DogLegs.Face(ref them, HouseLayout.YawOf(States[burglar.Id].Position - them.Position), dt);

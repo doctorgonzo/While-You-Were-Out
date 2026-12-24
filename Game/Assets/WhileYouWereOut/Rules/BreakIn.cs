@@ -463,7 +463,7 @@ namespace WhileYouWereOut.Rules
                     continue;
                 }
                 if (state.Pitch >= Hanging.SwingDelay + Hanging.SwingTime) state.State = 2;
-                Swing(i, 0, before, state.Pitch);
+                Swing(i, Me.Id, before, state.Pitch);
                 if (OtherIn) Swing(i, OtherId, before, state.Pitch);
             }
         }
@@ -488,7 +488,7 @@ namespace WhileYouWereOut.Rules
                 if (Math.Abs(Hanging.Rope * MathF.Sin(angle) - along) < 0.4f && high - 0.15f < up + 1.75f && high + 0.15f > up)
                 {
                     _hasHit[i] = true;
-                    if (who == 0) KnockDown(h.Tile.Center);
+                    if (who == Me.Id) KnockDown(h.Tile.Center);
                     else
                     {
                         _otherDownUntil = Time + DownSeconds;

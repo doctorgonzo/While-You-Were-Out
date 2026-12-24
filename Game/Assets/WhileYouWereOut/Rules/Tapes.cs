@@ -79,6 +79,36 @@ namespace WhileYouWereOut.Rules
             return text.ToString();
         }
 
+        /// <summary>
+        /// Only what was filmed from this time on, counting from there. Everything starts out where it had got to by then, so somebody else's
+        /// break-in before it isn't on there. Whoever's a burglar starts out unseen.
+        /// </summary>
+        public static List<Tape> Since(IReadOnlyList<Tape> tapes, float from, Func<int, bool> isBurglar)
+        {
+            if (from <= 0) return tapes.ToList();
+            var cut = new List<Tape>();
+            foreach (var tape in tapes)
+            {
+                var rest = new Tape { Camera = tape.Camera, Name = tape.Name };
+                Frame start = null;
+                var last = new SortedDictionary<int, Sighting>();
+                foreach (var f in tape.Frames.Where(f => f.Time <= from))
+                {
+                    foreach (var s in f.Seen.Where(s => !isBurglar(s.Entity))) last[s.Entity] = s;
+                    start = new Frame { Signal = f.Signal, Eye = f.Eye ?? start?.Eye };
+                }
+                if (start != null)
+                {
+                    start.Seen = last.Values.ToList();
+                    rest.Frames.Add(start);
+                }
+                foreach (var f in tape.Frames.Where(f => f.Time > from))
+                    rest.Frames.Add(new Frame { Time = f.Time - from, Signal = f.Signal, SawRobber = f.SawRobber, Seen = f.Seen, Eye = f.Eye });
+                if (rest.Frames.Count > 0 || !tape.IsBodycam) cut.Add(rest);
+            }
+            return cut;
+        }
+
         public static List<Tape> Read(string text)
         {
             var tapes = new List<Tape>();
@@ -177,16 +207,17 @@ namespace WhileYouWereOut.Rules
             {
                 var state = _job.States[id];
                 bool same = _last[c][id] is EntityState last && last.State == state.State && last.Position == state.Position && last.Yaw == state.Yaw;
-                if (same && id != 0) continue;
+                bool burglar = _job.Entities[id].Kind == EntityKind.Robber;
+                if (same && !burglar) continue;
                 if (!Sees(c, id))
                 {
-                    // An owner or a dog that's walked out of shot isn't standing where they were last seen.
-                    if (id != _job.OtherId && id != _job.DogId || _last[c][id] is { } seen && (seen.State & (int)RobberFlags.Absent) != 0) continue;
+                    // An owner, a dog, or another burglar who's walked out of shot isn't standing where they were last seen.
+                    if (id != _job.OtherId && id != _job.DogId && !(burglar && id != 0) || _last[c][id] is { } seen && (seen.State & (int)RobberFlags.Absent) != 0) continue;
                     state = new EntityState { Position = state.Position, State = (int)RobberFlags.Absent };
                 }
                 frame.Seen.Add(new Tape.Sighting(id, state));
                 _last[c][id] = state;
-                if (_job.Entities[id].Kind == EntityKind.Robber) frame.SawRobber = true;
+                if (burglar && (state.State & (int)RobberFlags.Absent) == 0) frame.SawRobber = true;
             }
             if (keep || before == null || tape.IsBodycam && signal || frame.Seen.Count > 0 || frame.SawRobber != before.SawRobber || frame.Signal != before.Signal ||
                 !frame.Signal && frame.Time > before.Time + 0.5f) frames.Add(frame);

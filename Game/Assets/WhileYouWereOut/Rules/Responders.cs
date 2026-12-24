@@ -85,7 +85,7 @@ namespace WhileYouWereOut.Rules
         float _copsAt = -1, _lastSeen;
         bool _lookedAll; // every room once, since they last saw anybody
         readonly float[] _copMindAt = new float[MostCops], _copBusyUntil = new float[MostCops], _copJoined = new float[MostCops], _copNotesAt = new float[MostCops], _copHolds = new float[MostCops], _copChecked = new float[MostCops];
-        readonly float[] _copDetour = new float[MostCops];
+        readonly float[] _copDetour = new float[MostCops], _copAtVan = new float[MostCops]; // when they got to the van, or 0
         readonly Stride[] _copStride = new Stride[MostCops];
         readonly Vector2[] _copWay = new Vector2[MostCops];
         readonly int[] _copDoor = { -1, -1, -1, -1, -1 }, _copRoom = { -1, -1, -1, -1, -1 }, _copTrap = { -1, -1, -1, -1, -1 }, _copAfter = { -1, -1, -1, -1, -1 }, _copLap = new int[MostCops];
@@ -153,7 +153,7 @@ namespace WhileYouWereOut.Rules
             var at = officer.Kind == PatrolKind.OnFoot ? _beatFrom : _beatFrom + HouseLayout.Facing(toward) * 1.5f;
             at.Y = -0.03f;
             Cops[Beat] = new EntityState { Position = at, Yaw = toward, State = (int)CopMode.Standing };
-            (_copDoor[Beat], _copRoom[Beat], _copTrap[Beat], _copDetour[Beat], _copBusyUntil[Beat], _copHolds[Beat]) = (-1, -1, -1, 0, 0, 0);
+            (_copDoor[Beat], _copRoom[Beat], _copTrap[Beat], _copDetour[Beat], _copBusyUntil[Beat], _copHolds[Beat], _copAtVan[Beat]) = (-1, -1, -1, 0, 0, 0, 0);
             _copAfter[Beat] = Acting;
             (_copStride[Beat], _copWay[Beat]) = (default, Vector2.Zero);
             (Me.CopsKnow, Me.LastKnown, Me.KnownAt, _lastSeen) = (true, me, Time, Time);
@@ -455,9 +455,9 @@ namespace WhileYouWereOut.Rules
                     Show(ref them, atVan ? CopThought(cop) > CopLooksFor * 3 ? CopMode.Standing : CopMode.Looking : CopMode.Walking);
                     if (!atVan) break;
                     if (_noticed.Add(-1)) Say(cop, CopLine.Van);
-                    if (_copHolds[cop] == 0) _copHolds[cop] = Time;
-                    if (cop == VanGuard || Time < _copHolds[cop] + CopLooksFor) break;
-                    _copHolds[cop] = 0;
+                    if (_copAtVan[cop] == 0) _copAtVan[cop] = Time;
+                    if (cop == VanGuard || Time < _copAtVan[cop] + CopLooksFor) break;
+                    _copAtVan[cop] = 0;
                     CopThink(cop, _back >= 0 ? CopMind.Cover : CopMind.Circle);
                     break;
 

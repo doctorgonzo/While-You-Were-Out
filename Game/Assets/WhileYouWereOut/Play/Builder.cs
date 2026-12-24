@@ -111,6 +111,7 @@ namespace WhileYouWereOut.Play
             if (_home?.AtShop == true && !opened) MakeShopTools();
             else MakeTools(opened);
             _mover = MoveTool();
+            _eraser = EraseTool();
             _group = _home?.AtShop == true ? 0 : 1; // past the ready-made houses
             Pick(_groups[_group].tools[0]);
             if (_home == null)
@@ -126,6 +127,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            StopNaming();
             if (_view) Destroy(_view.gameObject);
             if (_ghost) Destroy(_ghost);
             if (_money) Destroy(_money.gameObject);
@@ -225,13 +227,7 @@ namespace WhileYouWereOut.Play
             House.Proved = false;
             string after = HouseFile.Write(House), old = before.Replace("proved\n", "");
             bool same = after == old;
-            string no = same ? null : House.Business?.Refusal(House);
-            if (!same && no == null && HouseRules.CamerasAreDead(House))
-            {
-                // A house from before this rule can still be changed, as long as it doesn't get any worse.
-                var had = HouseFile.Read(before);
-                if (!HouseRules.CamerasAreDead(had) || House.Cameras.Count > had.Cameras.Count) no = "The cameras need the breaker box. Take them out first, or move it instead";
-            }
+            string no = same ? null : HouseRules.Blocks(HouseFile.Read(before), House);
             if (no != null) (_sorry, _sorryUntil, _isGood) = (no, Time.unscaledTime + 4, false);
             if (same || no != null || !Pay(HouseFile.Read(before), House))
             {
@@ -1464,7 +1460,7 @@ namespace WhileYouWereOut.Play
             else if (Keys.Down(Act.FloorDown)) GoTo(_story - 1);
             else if (Keys.Down(Act.FloorUp)) GoTo(_story + 1);
             else if (Keys.Down(Act.Turn)) _turn++;
-            else if (Keys.Down(Act.Remove)) Pick(_groups[_group].tools.Last());
+            else if (Keys.Down(Act.Remove)) Pick(Eraser);
             else if (Keys.Down(Act.WallHeight))
             {
                 _tallWalls = !WallsUp;
@@ -1615,6 +1611,11 @@ namespace WhileYouWereOut.Play
         List<int> Tabs => Enumerable.Range(0, _groups.Count).Where(i => _groups[i].name != "Ready-made").ToList();
 
         /// <summary>What a group has in it to put down. Remove has its own button.</summary>
+        Tool _eraser;
+
+        /// <summary>What Remove picks up. Paint, wallpaper, and floors have none of their own.</summary>
+        Tool Eraser => _groups[_group].tools.FirstOrDefault(t => t.Name == "Remove") ?? _eraser;
+
         List<Tool> Placeable => _groups[_group].tools.Where(t => t.Name != "Remove").ToList();
 
         bool OverPanels() => _panels.Any(p => p.Contains(Gui.Pointer)) || _buttons.Any(b => b.Area.Contains(Gui.Pointer));
@@ -1754,7 +1755,8 @@ namespace WhileYouWereOut.Play
                     {
                         _group = group;
                         _scroll = 0;
-                        Pick(_groups[group].tools.First(t => t.Now == null));
+                        // Paint is all buttons, with nothing to hold.
+                        Pick(_groups[group].tools.FirstOrDefault(t => t.Now == null) ?? _mover);
                     },
                 });
             }
@@ -1797,7 +1799,7 @@ namespace WhileYouWereOut.Play
             Add(new Rect(x, y, 36, 38), "Back up the list", () => _scroll--, Kind.Arrow, faded: _scroll == 0, keeps: true, arrow: 1);
             Add(new Rect(x + 40, y, 36, 38), "Further down the list", () => _scroll++, Kind.Arrow, faded: _scroll >= most, keeps: true, arrow: -1);
             Add(new Rect(x + 84, y, half, 38), "Move", () => Pick(_mover), on: _tool == _mover || _lift != null, key: Keys.OnPad ? null : Keys.Name(Act.Move));
-            Add(new Rect(x + 84 + half + 6, y, half, 38), "Remove", () => Pick(_groups[_group].tools.Last()), on: _tool.Name == "Remove", key: Keys.Name(Act.Remove));
+            Add(new Rect(x + 84 + half + 6, y, half, 38), "Remove", () => Pick(Eraser), on: _tool.Name == "Remove", key: Keys.Name(Act.Remove));
 
             // Top: which story, and undo
             var bar = StoryBar;
@@ -1898,6 +1900,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Swaps in a whole different house. Undo brings the old one back.</summary>
         void Replace(HouseLayout house)
         {
+            if (HouseRules.Blocks(House, house) is { } no)
+            {
+                (_sorry, _sorryUntil, _isGood) = (no, Time.unscaledTime + 4, false);
+                return;
+            }
             if (!Pay(House, house)) return;
             house.Proved &= _home == null;
             _undo.Push(HouseFile.Write(House));

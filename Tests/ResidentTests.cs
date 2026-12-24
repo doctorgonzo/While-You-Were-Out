@@ -165,6 +165,20 @@ public sealed class ResidentTests
     }
 
     [Test]
+    public void APhoneTheyCannotGetToIsNoPhone()
+    {
+        foreach (int lot in Lots.Where(l => StandIns.For(l).Stairs.Count == 0).Take(8))
+        {
+            var house = StandIns.For(lot);
+            foreach (var phone in house.Loot.Where(l => Catalog.IsPhone(l.Id))) phone.Position += Vector3.UnitY * HouseLayout.StoryHeight; // there's no way up
+            var job = Job(house, 12, Temper.Calls);
+            GetSeen(job);
+            Assert.That(Run(job, Curb, 40, () => !job.OtherIn), $"lot {lot} never got out");
+            Assert.That(job.HasCalled, Is.False, $"lot {lot} called from the floor below");
+        }
+    }
+
+    [Test]
     public void SomeHideAndNobodyHearsAboutIt()
     {
         var job = Job(StandIns.For(Lots[0]), 12, Temper.Hides);

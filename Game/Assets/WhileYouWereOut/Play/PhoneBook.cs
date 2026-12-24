@@ -303,7 +303,7 @@ namespace WhileYouWereOut.Play
 
         void BackToBook()
         {
-            (_stage, _note) = (Stage.Book, "");
+            (_stage, _note, _id) = (Stage.Book, "", 0); // or it goes on following the call that's over
             Turn();
             if (_pages == null) Read();
         }

@@ -87,6 +87,12 @@ namespace WhileYouWereOut.Play
             /// <summary>The break-in an operator's being shown in here, as the server names it, or null.</summary>
             public string Watched;
 
+            /// <summary>A shop that's being robbed. Nobody can shop there till it's over.</summary>
+            public bool Shut;
+
+            /// <summary>Which of the server's lists of broken doors and windows this has, and the newest there is. 0 is nothing broken.</summary>
+            public int Marks, NewestMarks;
+
             public Sprinklers Sprinklers;
             public bool SprinklersOn => Sprinklers;
 
@@ -243,8 +249,10 @@ namespace WhileYouWereOut.Play
             {
                 var lot = _lots[i];
                 bool living = lot == _centered && lot.Job.Living && !lot.Job.Shopping;
-                if (lot == _centered && !living) continue;
                 var front = System.Array.Find(fronts, f => f.lot == i);
+                lot.Shut = front?.shut == true; // in there too, for somebody shopping
+                if (lot == _centered && !living) continue;
+                lot.NewestMarks = front?.marks ?? 0;
                 if (front != null) lot.NewestLook = front.look;
                 if (front != null && front.taped != lot.Crossed)
                 {
@@ -314,6 +322,29 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < job.Doors.Count; i++)
                 if (job.StateOf(EntityKind.Door, i) != 0) marks.Add((job.Doors[i], EntityKind.Door, job.States[job.Id(EntityKind.Door, i)]));
             _marks[lot] = marks;
+        }
+
+        /// <summary>One whose doors and windows aren't how the server says somebody's left them, or null.</summary>
+        public Lot OutOfMarks => _lots.Find(l => l.NewestMarks != l.Marks && l != _centered && l.Watched == null && !_swaps.ContainsKey(l));
+
+        /// <summary>What the server says is broken or standing open here, which everybody sees the same.</summary>
+        public void HearMarks(Lot lot, int marks, Dictionary<string, EntityState> left)
+        {
+            lot.Marks = lot.NewestMarks = marks;
+            var plain = new BreakIn(lot.House);
+            var found = new List<(Edge, EntityKind, EntityState)>();
+            foreach (var (kind, index, id) in plain.Everything())
+                if (kind is EntityKind.Door or EntityKind.Window && left.TryGetValue(Leftovers.KeyOf(kind, plain.States[id]), out var state))
+                    found.Add(((kind == EntityKind.Window ? plain.Windows : plain.Doors)[index], kind, state));
+            if (found.Count > 0) _marks[lot] = found;
+            else _marks.Remove(lot);
+            if (lot == _centered || lot.Living || lot.Watched != null || lot.Job.States.Length != plain.States.Length) return; // it's put up with them next time
+            foreach (var (kind, index, id) in plain.Everything())
+                if (kind is EntityKind.Door or EntityKind.Window) lot.Job.States[id] = plain.States[id];
+            LeaveMarks(lot);
+            if (!lot.View) return;
+            foreach (var (kind, index, id) in plain.Everything())
+                if (kind is EntityKind.Door or EntityKind.Window) lot.View.Show(id, lot.Job.States[id]);
         }
 
         static bool Same(Edge a, Edge b) => a.X == b.X && a.Z == b.Z && a.Y == b.Y && a.AlongX == b.AlongX;
@@ -656,7 +687,7 @@ namespace WhileYouWereOut.Play
             {
                 var lot = _lots[i];
                 if (!lot.View) continue;
-                if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null);
+                if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null && !lot.Shut);
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;

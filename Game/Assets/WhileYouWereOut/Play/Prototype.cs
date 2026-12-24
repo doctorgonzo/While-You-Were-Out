@@ -82,6 +82,8 @@ namespace WhileYouWereOut.Play
         float _shoving; // how much longer they'll be at it
         float _otherStride, _spottedFor;
         bool _wasSpotted, _clerkKnew, _clerkDialed;
+        string _clerkSaid;
+        float _clerkTalksTill;
         OnlineJob _job; // the server's side of this break-in, or null offline
         HouseLayout _outside; // how the house being robbed looks to everyone else
         Lived _living = new Lived();
@@ -299,8 +301,30 @@ namespace WhileYouWereOut.Play
         static bool IsOnlineTrouble(System.Exception e) => Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is System.FormatException;
         static string Explain(System.Exception e) => IsOnlineTrouble(e) ? Online.Explain(e) : "Something went wrong.";
 
+        /// <summary>
+        /// Sees somebody through a door. If something goes wrong that nobody planned for, they're left standing outside it to try again.
+        /// Left wanting to go in, they'd be sent through the same trouble every frame.
+        /// </summary>
+        async void AtDoor(System.Func<System.Threading.Tasks.Task> go)
+        {
+            var walker = Walker;
+            try
+            {
+                await go();
+            }
+            catch (System.Exception e)
+            {
+                if (!this) return;
+                Debug.LogException(e);
+                (_goingHome, _askingToRob) = (false, false);
+                if (!walker || Walker != walker) return;
+                Notify(Explain(e), Tone.Bad);
+                walker.NeverMind();
+            }
+        }
+
         /// <summary>Goes in. Online, that means making sure nobody's in there, and finding out what's gone.</summary>
-        async void GoHome()
+        async System.Threading.Tasks.Task GoHome()
         {
             if (_home != null)
             {
@@ -347,7 +371,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Into your own shop. You empty the register and the safe first, and then it's yours to rewire.</summary>
-        async void GoToShop()
+        async System.Threading.Tasks.Task GoToShop()
         {
             var walker = Walker;
             bool opened = walker.Nearby?.Neighbor?.IsOpened == true;
@@ -1182,12 +1206,12 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>From outside, only the outside of a neighbor's house is known. The rest comes once you're robbing it.</summary>
-        async void BeginRobbing(Neighborhood.Lot lot)
+        async System.Threading.Tasks.Task BeginRobbing(Neighborhood.Lot lot)
         {
             var walker = Walker;
             if (walker.WalkingIn && lot.House.Business?.IsOpenAt(Hour) == true)
             {
-                BeginShopping(lot);
+                await BeginShopping(lot);
                 return;
             }
             _outside = lot.House;
@@ -1359,15 +1383,25 @@ namespace WhileYouWereOut.Play
         StoreCounter _counter;
 
         /// <summary>In the front door like anybody else. Nothing's a job until you come back to rob it. (Issue 17, and 27 and 28)</summary>
-        async void BeginShopping(Neighborhood.Lot lot)
+        async System.Threading.Tasks.Task BeginShopping(Neighborhood.Lot lot)
         {
-            var (walker, house) = (Walker, lot.House);
-            house.WalkIn();
+            var (walker, house, before) = (Walker, lot.House, lot.House);
+            Dictionary<string, EntityState> damage = null;
             _askingToRob = true;
-            bool up;
+            bool up = false;
             try
             {
+                if (_home != null)
+                {
+                    (house, damage) = await _home.GoShopping(Street.NumberOf(lot));
+                    if (!this || !walker || Walker != walker) return;
+                }
+                house.WalkIn();
                 up = await Street.Swap(lot, house, shopping: true); // the street's own stays up in the meantime
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                if (this && walker && Walker == walker) Notify(Explain(e), Tone.Bad);
             }
             finally
             {
@@ -1381,7 +1415,8 @@ namespace WhileYouWereOut.Play
                 return;
             }
             var van = walker.Parked;
-            _outside = lot.House;
+            _outside = before;
+            if (damage != null) Leftovers.Put(lot.Job, damage);
             (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(Walker.Feet) });
             (_parked, _help) = (van, 0);
@@ -1394,7 +1429,7 @@ namespace WhileYouWereOut.Play
         Company _guest; // while you're in a crewmate's house
 
         /// <summary>In a crewmate's front door. It's the same as shopping, with nothing for sale: it isn't a job, and nothing in there's yours to take. (Crews)</summary>
-        async void BeginVisiting(Neighborhood.Lot lot)
+        async System.Threading.Tasks.Task BeginVisiting(Neighborhood.Lot lot)
         {
             var (walker, before) = (Walker, lot.House);
             _askingToRob = true;
@@ -1486,6 +1521,13 @@ namespace WhileYouWereOut.Play
                 var lot = _robbing;
                 EndShopping(new StreetPlayer.Pose { At = lot.Doorstep, Yaw = lot.Yaw });
                 Notify(why, Tone.Bad);
+                return true;
+            }
+            if (!_guest && _robbing.Shut)
+            {
+                var lot = _robbing;
+                EndShopping(new StreetPlayer.Pose { At = lot.Doorstep, Yaw = lot.Yaw });
+                Notify("Somebody's robbing the place. Everybody out.", Tone.Bad);
                 return true;
             }
             var at = Player.transform.position;
@@ -1732,6 +1774,7 @@ namespace WhileYouWereOut.Play
             _logged = BreakIn.Log.Count();
             _nextBeep = 0;
             _wasCalled = _wasSpotted = _clerkKnew = _clerkDialed = false;
+            (_clerkSaid, _clerkTalksTill) = (null, 0);
             (_seenOther, _otherStride, _spottedFor) = (new EntityState { State = (int)RobberFlags.Absent }, 0, 0);
             SetPaused(false);
         }
@@ -1776,7 +1819,9 @@ namespace WhileYouWereOut.Play
             if ((_close ? _close as PhoneBook : Walker ? Walker.Phone : null) is { } call && call) call.Paused = paused;
             bool playing = !paused && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
             if (Builder) Builder.enabled = !paused;
-            bool frozen = paused && _job == null && _visit == null && _admin?.Open != true; // the server's clock doesn't stop, and the admin panel's there to watch things happen
+            // The server's clock doesn't stop, and neither does anybody else out on the street. The admin panel's there to watch things happen.
+            bool outOnline = _home != null && Walker && !Walker.HasScreen;
+            bool frozen = paused && _job == null && _visit == null && !outOnline && _admin?.Open != true;
             Time.timeScale = frozen ? 0 : 1;
             AudioListener.pause = frozen;
             Cursor.lockState = playing && Controls == null ? CursorLockMode.Locked : CursorLockMode.None;
@@ -1976,6 +2021,7 @@ namespace WhileYouWereOut.Play
             }
             if (_paused)
             {
+                if (Walker && Street && Time.timeScale > 0) SetSky();
                 if (Keys.Click && PauseButtons().Find(b => b.area.Contains(Gui.Pointer)).act is { } chosen)
                 {
                     chosen();
@@ -2035,19 +2081,19 @@ namespace WhileYouWereOut.Play
                 if (Walker.Wants == StreetPlayer.Wish.Home && !_goingHome)
                 {
                     _goingHome = true;
-                    GoHome();
+                    AtDoor(GoHome);
                 }
                 else if (Walker.Wants == StreetPlayer.Wish.Shop && !_goingHome)
                 {
                     _goingHome = true;
-                    GoToShop();
+                    AtDoor(GoToShop);
                 }
                 else if (_first == null && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0), Passersby && Passersby.Loner);
-                if (Walker.Wants == StreetPlayer.Wish.Visit && !_askingToRob && !_goingHome) BeginVisiting(Walker.Target);
+                if (Walker.Wants == StreetPlayer.Wish.Visit && !_askingToRob && !_goingHome) AtDoor(() => BeginVisiting(Walker.Target));
                 else if (Walker.Wants == StreetPlayer.Wish.Rob && !_askingToRob && !_goingHome)
                 {
                     Settings.Set("told.street", "yes");
-                    BeginRobbing(Walker.Target);
+                    AtDoor(() => BeginRobbing(Walker.Target));
                 }
                 return;
             }
@@ -2337,6 +2383,8 @@ namespace WhileYouWereOut.Play
             else if (!down && _otherWasDown && BreakIn.OtherIn && (now.State & (int)RobberFlags.Dead) == 0 && !Player.JustHelped) Sounds.Play("get_up", at - Vector3.up);
             _otherWasDown = down;
 
+            HearClerk(now.Position.ToUnity() + Vector3.up);
+
             // Only when they turn up out of nowhere, and close. Losing sight of them for a moment doesn't count.
             if (!seen || BreakIn.Over) return;
             if (BreakIn.HasClerk)
@@ -2349,6 +2397,19 @@ namespace WhileYouWereOut.Play
             }
             if (Time.time > _gaspAt && Vector3.Distance(at, Player.transform.position + Vector3.up) < 4) Sounds.Play("gasp", Player.Eyes.transform.position);
             _gaspAt = Time.time + 15;
+        }
+
+        /// <summary>What the clerk has to say when the lights go out, in the dark too, one line at a time.</summary>
+        void HearClerk(Vector3 at)
+        {
+            if (!BreakIn.HasClerk || BreakIn.Over || BreakIn.ClerkSays == _clerkSaid || Time.time < _clerkTalksTill) return;
+            _clerkSaid = BreakIn.ClerkSays;
+            if (_clerkSaid == null) return;
+            // The same voice as on the phone, which goes by the lot.
+            string line = _clerkSaid + "_" + "abc"[Mathf.Max(0, Street && _robbing != null ? Street.NumberOf(_robbing) : 0) % 3];
+            if (!Sounds.IsRecorded(line)) return;
+            Sounds.Play(line, at);
+            _clerkTalksTill = Time.time + Sounds.Length(line);
         }
 
         void OpenTapes()

@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Play
                 }
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
-                if (more && !scene.Second) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind);
+                if (more && !scene.Second) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind, scene.Quiet);
                 for (int i = 0; i < at.cops.Length; i++)
                 {
                     if (i == scene.Cops.Count)
@@ -173,7 +173,7 @@ namespace WhileYouWereOut.Play
             {
                 scene.Second.gameObject.SetActive(scene.Parked);
                 scene.SecondLeft = Mathf.Max(0, scene.SecondLeft - Time.deltaTime);
-                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft);
+                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft, scene.Quiet);
             }
             if (scene.Beeping && Time.time >= scene.NextBeep && scene.Lot.View)
             {
