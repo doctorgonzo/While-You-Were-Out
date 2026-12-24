@@ -154,8 +154,18 @@ namespace WhileYouWereOut.Play
             {
                 var icicles = new List<Vector3>();
                 foreach (var edge in house.GetComponentsInChildren<Transform>().Where(t => t.name == Roofs.Edge && Mathf.Abs(t.localRotation.z) < 0.01f))
-                    for (float x = 0.5f; x <= edge.localScale.x; x++)
-                        if (Season.Any(lot, (int)x, 1) < 0.6) icicles.Add(edge.localPosition + Vector3.right * (x - edge.localScale.x / 2));
+                {
+                    // They come a meter at a time, and an edge is hardly ever a round number of them. Spread out, the last one ends where the roof does.
+                    float wide = edge.localScale.x;
+                    int fit = Mathf.FloorToInt(wide + 0.01f);
+                    for (int i = 0; i < fit; i++)
+                    {
+                        if (Season.Any(lot, i, 1) >= 0.6) continue;
+                        var at = edge.localPosition + Vector3.right * (fit == 1 ? 0 : (i / (fit - 1f) - 0.5f) * (wide - 1));
+                        // Where one roof runs on under the next, its edge is indoors.
+                        if (!layout.Rooms.Contains(new Tile(Mathf.FloorToInt(at.x), Mathf.FloorToInt(at.z), Mathf.FloorToInt(at.y / HouseLayout.StoryHeight)))) icicles.Add(at);
+                    }
+                }
                 Lay("icicles", icicles);
             }
             if (!ours) return;

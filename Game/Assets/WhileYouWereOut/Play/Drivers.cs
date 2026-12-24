@@ -156,7 +156,7 @@ namespace WhileYouWereOut.Play
                 var on = Road.At(one.Along, one.Left);
                 var (at, turn, speed) = Follow((int)TripKind.Motorist + 1, one.Id, At(on.X, on.Y), Road.Turned(one.Along, one.Way > 0 ? 90 : 270), one.Speed, dt);
                 car.Root.SetLocalPositionAndRotation(at, turn);
-                (car.Headlights.enabled, car.OtherLight.enabled) = (dark, dark);
+                car.Headlights.enabled = dark;
                 // Over from the idle to the engine pulling, as it gets going.
                 float going = Mathf.Clamp01(speed / 4);
                 Sounds.Fade(car.Engine, car.Idles, (1 - going) * car.Loud, dt, 0.5f);
@@ -175,7 +175,7 @@ namespace WhileYouWereOut.Play
             var model = HouseView.Model(who.Model);
             if (!model) model = HouseView.Model("car_parked");
             if (model) HouseView.AddModel(model, root, Vector3.zero, Color.white);
-            var car = new Car { Root = root, Headlights = Headlight(root, -wide * 0.65f, @long), OtherLight = Headlight(root, wide * 0.65f, @long) };
+            var car = new Car { Root = root, Headlights = Headlights.Add(root, model ? model.name : "", new Vector3(wide * 0.65f, 0.65f, @long), 6, 55, 18, 20, new Color(1, 0.95f, 0.8f)) };
             car.Make = who.Model.Substring(0, who.Model.IndexOf('_'));
             (car.Idles, car.Drives) = car.Make == "luxury" ? ("van_idle", "van_drive") : (Recorded("car_pickup_idle", "van_idle"), Recorded("car_pickup_drive", "van_drive"));
             // The sports car's and the sedan's own recordings rev up and die away, over and over, so they borrow steadier ones.
@@ -192,15 +192,6 @@ namespace WhileYouWereOut.Play
             if (loop.clip) loop.time = UnityEngine.Random.Range(0, loop.clip.length * 0.9f); // or two of them together sound like one
             loop.Play();
             return loop;
-        }
-
-        static Light Headlight(Transform root, float across, float ahead)
-        {
-            var light = new GameObject("Headlight").AddComponent<Light>();
-            light.transform.SetParent(root, false);
-            light.transform.SetLocalPositionAndRotation(new Vector3(across, 0.65f, ahead), Quaternion.Euler(6, 0, 0));
-            (light.type, light.spotAngle, light.range, light.intensity, light.color) = (LightType.Spot, 55, 18, 20, new Color(1, 0.95f, 0.8f));
-            return light;
         }
 
         void ShowFolk(DateTime town, float dt)

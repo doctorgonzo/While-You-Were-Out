@@ -24,25 +24,26 @@ namespace WhileYouWereOut.Play
             public float Day, Night; // how likely, against the others
             public Cover From = Cover.Lawn, To = Cover.Waist;
             public int Most = 1; // that come together
+            public bool Sleeps; // all winter
         }
 
         static readonly Kind[] Kinds =
         {
             new Kind { Name = "rabbit", Coats = new[] { "rabbit_cottontail", "rabbit_cottontail", "rabbit_cottontail", "rabbit_black", "rabbit_white" }, Walk = 0.55f, Run = 3.8f, Step = 0.44f, Stride = 0.72f, Shy = 8, Day = 2, Night = 2, Most = 2 },
             new Kind { Name = "squirrel", Coats = new[] { "squirrel_grey", "squirrel_red", "squirrel_black" }, Walk = 0.25f, Run = 3, Step = 0.15f, Stride = 0.41f, Shy = 6, Size = 1.2f, Day = 3, Most = 2 },
-            new Kind { Name = "chipmunk", Coats = new[] { "chipmunk_brown" }, Walk = 0.2f, Run = 2.4f, Step = 0.1f, Stride = 0.28f, Shy = 5, Size = 1.3f, Day = 1.5f },
+            new Kind { Name = "chipmunk", Sleeps = true, Coats = new[] { "chipmunk_brown" }, Walk = 0.2f, Run = 2.4f, Step = 0.1f, Stride = 0.28f, Shy = 5, Size = 1.3f, Day = 1.5f },
             new Kind { Name = "raccoon", Coats = new[] { "raccoon_grey" }, Walk = 0.4f, Run = 2.8f, Step = 0.37f, Stride = 1.02f, Shy = 6, Night = 3 },
             new Kind { Name = "opossum", Coats = new[] { "opossum_grey" }, Walk = 0.3f, Run = 1.7f, Step = 0.26f, Stride = 0.73f, Shy = 4.5f, Night = 2 },
             new Kind { Name = "skunk", Coats = new[] { "skunk_striped" }, Walk = 0.28f, Run = 1.6f, Step = 0.25f, Stride = 0.71f, Shy = 5, Night = 2 },
-            new Kind { Name = "groundhog", Coats = new[] { "groundhog_brown" }, Walk = 0.3f, Run = 2.6f, Step = 0.23f, Stride = 0.63f, Shy = 9, Day = 1.2f },
+            new Kind { Name = "groundhog", Sleeps = true, Coats = new[] { "groundhog_brown" }, Walk = 0.3f, Run = 2.6f, Step = 0.23f, Stride = 0.63f, Shy = 9, Day = 1.2f },
             new Kind { Name = "rat", Coats = new[] { "rat_brown", "rat_grey" }, Walk = 0.25f, Run = 2.4f, Step = 0.1f, Stride = 0.27f, Shy = 5, Size = 1.3f, Night = 2, From = Cover.Paved, To = Cover.Lawn, Most = 2 },
-            new Kind { Name = "toad", Coats = new[] { "toad_brown", "toad_green" }, Walk = 0.23f, Run = 0.64f, Step = 0.16f, Stride = 0.3f, Shy = 2.5f, Size = 1.3f, Day = 0.3f, Night = 2, Most = 2 },
-            new Kind { Name = "turtle", Coats = new[] { "turtle_box" }, Walk = 0.05f, Run = 0.1f, Step = 0.07f, Stride = 0.07f, Shy = 3.5f, Day = 0.7f },
+            new Kind { Name = "toad", Sleeps = true, Coats = new[] { "toad_brown", "toad_green" }, Walk = 0.23f, Run = 0.64f, Step = 0.16f, Stride = 0.3f, Shy = 2.5f, Size = 1.3f, Day = 0.3f, Night = 2, Most = 2 },
+            new Kind { Name = "turtle", Sleeps = true, Coats = new[] { "turtle_box" }, Walk = 0.05f, Run = 0.1f, Step = 0.07f, Stride = 0.07f, Shy = 3.5f, Day = 0.7f },
             new Kind { Name = "songbird", Coats = new[] { "songbird_robin", "songbird_cardinal", "songbird_blue_jay", "songbird_sparrow", "songbird_goldfinch" }, Walk = 0.5f, Run = 0.5f, Step = 0.23f, Stride = 0.16f, Shy = 6, Size = 1.25f, Flies = true, Day = 4, To = Cover.Rough, Most = 3 },
             new Kind { Name = "crow", Coats = new[] { "crow_black" }, Walk = 0.25f, Run = 1, Step = 0.2f, Stride = 0.36f, Shy = 9, Flies = true, Day = 1.5f, From = Cover.Paved, To = Cover.Rough, Most = 2 },
             new Kind { Name = "pigeon", Coats = new[] { "pigeon_grey", "pigeon_grey", "pigeon_grey", "pigeon_white" }, Walk = 0.2f, Run = 0.8f, Step = 0.14f, Stride = 0.25f, Shy = 4, Flies = true, Day = 2, From = Cover.Paved, To = Cover.Lawn, Most = 4 },
             new Kind { Name = "chicken", Coats = new[] { "chicken_white", "chicken_red" }, Walk = 0.34f, Run = 2.2f, Step = 0.27f, Stride = 0.49f, Shy = 3, Day = 0.3f, To = Cover.Rough, Most = 3 }, // somebody's let them out again
-            new Kind { Name = "snake", Coats = new[] { "snake_garter", "snake_black", "snake_copperhead", "snake_rattlesnake" }, Walk = 0.55f, Run = 1.8f, Step = 0.73f, Stride = 0.81f, Shy = 3.2f, Day = 0.8f, Night = 0.6f, From = Cover.Rough },
+            new Kind { Name = "snake", Sleeps = true, Coats = new[] { "snake_garter", "snake_black", "snake_copperhead", "snake_rattlesnake" }, Walk = 0.55f, Run = 1.8f, Step = 0.73f, Stride = 0.81f, Shy = 3.2f, Day = 0.8f, Night = 0.6f, From = Cover.Rough },
         };
 
         enum Doing { Minding, Going, Warning, Hiding, Running, Flying }
@@ -119,7 +120,7 @@ namespace WhileYouWereOut.Play
         void TurnUp(Vector3 me, float look, float hour, float rain)
         {
             bool day = hour > 6.3f && hour < 19.5f;
-            var could = Kinds.Where(k => (day ? k.Day : k.Night) > 0 && (rain < 0.4f || !k.Flies)).ToList();
+            var could = Kinds.Where(k => (day ? k.Day : k.Night) > 0 && (rain < 0.4f || !k.Flies) && !(k.Sleeps && Winter.IsHere)).ToList();
             float total = could.Sum(k => day ? k.Day : k.Night), pick = Random.value * total;
             var kind = could[^1];
             foreach (var k in could) if ((pick -= day ? k.Day : k.Night) < 0) { kind = k; break; }

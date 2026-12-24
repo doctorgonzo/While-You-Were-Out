@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         {
             public Transform Root;
             public FlashingLights Lights;
-            public Light Headlights, OtherLight; // most have the one, down the middle
+            public Light Headlights; // turn this one on or off, and the one on the other side goes with it
             public GameObject RoofLight;
             public AudioSource Engine, Driving; // most have the one, for both
             public string Make, Idles, Drives; // sports, luxury, or pickup, for a neighbor's, and what its two engine sounds are called
@@ -508,10 +508,7 @@ namespace WhileYouWereOut.Play
                 car.RoofLight = copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "unmarked_car_roof_light")?.gameObject;
             }
             car.Lights = FlashingLights.Add(root, marked ? "police_car" : "unmarked_car");
-            car.Headlights = new GameObject("Headlights").AddComponent<Light>();
-            car.Headlights.transform.SetParent(root, false);
-            car.Headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.75f, 2.3f), Quaternion.Euler(6, 0, 0));
-            (car.Headlights.type, car.Headlights.spotAngle, car.Headlights.range, car.Headlights.intensity, car.Headlights.color) = (LightType.Spot, 70, 22, 40, new Color(1, 0.95f, 0.8f));
+            car.Headlights = Headlights.Add(root, model ? model.name : "", new Vector3(0.6f, 0.64f, 2.38f), 6, 58, 22, 23, new Color(1, 0.95f, 0.8f));
             car.Engine = Sounds.Loop("van_idle", root, Vector3.up * 0.6f);
             (car.Engine.minDistance, car.Engine.maxDistance, car.Engine.pitch) = (3, 28, 1.25f);
             car.Engine.Play();

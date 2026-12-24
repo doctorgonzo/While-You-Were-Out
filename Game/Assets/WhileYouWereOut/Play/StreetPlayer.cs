@@ -515,14 +515,7 @@ namespace WhileYouWereOut.Play
                 van.gameObject.AddComponent<VanWheels>();
                 Skins.Paint(van, skin);
             }
-            headlights = new GameObject("Headlights").AddComponent<Light>();
-            headlights.transform.SetParent(van, false);
-            headlights.transform.SetLocalPositionAndRotation(new Vector3(0, 0.8f, 2.1f), Quaternion.Euler(9, 0, 0));
-            headlights.type = LightType.Spot;
-            headlights.spotAngle = 75;
-            headlights.range = 30;
-            headlights.intensity = 160;
-            headlights.color = new Color(1f, 0.93f, 0.78f);
+            headlights = Headlights.Add(van, "van", new Vector3(0.62f, 0.78f, 2), 9, 62, 30, 90, new Color(1f, 0.93f, 0.78f));
             headlights.enabled = false;
             return van;
         }
