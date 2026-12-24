@@ -195,6 +195,7 @@ namespace WhileYouWereOut.Play
                 foreach (var part in new[] { item.Body, item.Whole ? item.Whole.transform : null, item.Broken ? item.Broken.transform : null })
                     if (part) loose.Add(part);
             }
+            foreach (var gate in GetComponentsInChildren<SwingGate>()) loose.Add(gate.Door); // or it'd swing without being seen to (Issue 55)
             _merged = gameObject.AddComponent<Merged>();
             foreach (int story in _merged.TakeIn(loose)) yield return story;
         }

@@ -12,6 +12,10 @@ namespace WhileYouWereOut.Play
         public static readonly HashSet<Transform> Walkers = new HashSet<Transform>();
 
         Transform _door;
+
+        /// <summary>The part that moves.</summary>
+        public Transform Door => _door;
+
         Quaternion _shut;
         float _angle, _way = 1;
         bool _open;

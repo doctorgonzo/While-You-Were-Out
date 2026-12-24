@@ -28,6 +28,9 @@ namespace WhileYouWereOut.Play
         Light _bulb;
         int _mine;
 
+        /// <summary>Where the things nobody came back for are, from the middle of the lot. It's just off the pavement.</summary>
+        public static readonly Vector3 Pallet = new Vector3(RowWidth + 1, 0, FrontAt + 0.8f);
+
         /// <summary>Which of the doors is yours, from 1.</summary>
         public int Number => _mine + 1;
 
@@ -126,8 +129,8 @@ namespace WhileYouWereOut.Play
             BuildBoard();
 
             // Somebody never came back for these.
-            float end = RowWidth + 1;
-            if (Put("storage_pallet", transform, new Vector3(end, 0, FrontAt + 0.8f), 6))
+            float end = Pallet.x;
+            if (Put("storage_pallet", transform, Pallet, 6))
                 Hull(false, "Pallet", transform, new Vector3(end, 0.3f, FrontAt + 0.8f), new Vector3(1.2f, 0.6f, 1), Cardboard);
             Put("cardboard_box", transform, new Vector3(end - 0.25f, 0.15f, FrontAt + 0.9f), 14);
             Put("cardboard_box_open", transform, new Vector3(end + 0.3f, 0.15f, FrontAt + 0.7f), -20);

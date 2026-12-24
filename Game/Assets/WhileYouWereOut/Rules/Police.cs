@@ -33,19 +33,25 @@ namespace WhileYouWereOut.Rules
             var spot = van + new Vector3(StopsShort, 0, 0);
             yaw = otherWay ? 90 : 270;
             if (left <= 0) return spot;
+            // They brake for the last of it, and make up for it further back, so they're still there on time.
+            if (left < Brakes) left = left / Brakes * left * (2 - left / Brakes);
             if (lot < 0) return spot + new Vector3(otherWay ? -left : left, 0, 0);
             var stop = Road.OutOfLot(lot, spot.X, spot.Z);
             var (along, side) = Road.From(stop.X, stop.Y);
             int from = lot % 2 == 0 != otherWay ? 1 : -1; // which way along the street they're coming from. They drive on the right
-            float pulls = otherWay ? 4 : 12, k = Math.Clamp(1 - left / pulls, 0, 1);
-            var map = Road.At(along + from * left, from + (side - from) * k * k * (3 - 2 * k));
+            float pulls = otherWay ? 7 : 12, k = Math.Clamp(1 - left / pulls, 0, 1);
+            var map = Road.At(along + from * left, from + (side - from) * k * k * k * (k * (6 * k - 15) + 10));
             var at = Road.InLot(lot, map.X, map.Y);
-            yaw = (Road.Turned(along + from * left, from > 0 ? 270 : 90) - Road.Lot(lot).yaw + 720) % 360;
+            // Pointing the way they're going, and not sliding over sideways. (Issue 48)
+            float steers = MathF.Atan((side - from) * 30 * k * k * (1 - k) * (1 - k) / pulls) * from * 180 / MathF.PI;
+            yaw = (Road.Turned(along + from * left, from > 0 ? 270 : 90) - Road.Lot(lot).yaw + steers + 720) % 360;
             return new Vector3(at.X, van.Y, at.Y);
         }
 
         /// <summary>How far behind the van they stop.</summary>
         public const float StopsShort = 6.5f;
+
+        const float Brakes = 30; // meters
 
         /// <summary>For one break-in. Chance is from 0 to 1.</summary>
         public static float Response(int lot, double chance, bool shop = false) => Average(lot, shop) * (6 + 2 * (float)chance) / 7;

@@ -418,6 +418,15 @@ namespace WhileYouWereOut.Play
             StreetSign.Write(sign.transform, Road.NameOf(eastWest), Road.NameOf(northSouth));
         }
 
+        /// <summary>Across the road from each hydrant, and which side of the road that is.</summary>
+        IEnumerable<(float along, int left)> Drains()
+        {
+            for (int house = 1; house < _perSide; house += Road.PerBlock) yield return (Road.PlotStart(house + 1) + 2, house / Road.PerBlock % 2 == 0 ? 1 : -1);
+        }
+
+        /// <summary>Nothing grows under this.</summary>
+        void KeepBare(Vector3 middle, float halfWide, float halfDeep) => _bare.Add(new Rect(middle.x - halfWide, middle.z - halfDeep, 2 * halfWide, 2 * halfDeep));
+
         /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
         void Furnish()
         {
@@ -427,6 +436,13 @@ namespace WhileYouWereOut.Play
                 {
                     void Curbs(float from, float to)
                     {
+                        // A storm drain is a piece of curb with a slot in it, so it goes in the place of one. (Issue 52)
+                        foreach (float drain in Drains().Where(d => d.left == side && d.along - 0.5f > from && d.along + 0.5f < to).Select(d => d.along).OrderBy(a => a).ToList())
+                        {
+                            Curbs(from, drain - 0.5f);
+                            PutBy("storm_drain", drain, side * (RoadHalf + 0.1f), side > 0 ? 180 : 0);
+                            from = drain + 0.5f;
+                        }
                         int pieces = Mathf.CeilToInt((to - from) / 4);
                         float each = (to - from) / pieces;
                         for (int i = 0; i < pieces; i++) PutBy("curb", from + (i + 0.5f) * each, side * (RoadHalf + 0.1f), side > 0 ? 180 : 0, stretch: each);
@@ -479,6 +495,8 @@ namespace WhileYouWereOut.Play
             Payphone = new GameObject("Phone booth").transform;
             Payphone.SetParent(transform, false);
             Payphone.SetLocalPositionAndRotation(OnStreet(PayphoneAt, Top, -Road.Edge - 0.7f), Quaternion.identity);
+            KeepBare(Payphone.localPosition, 0.65f, 0.65f); // (Issue 45)
+            KeepBare(StorageAt + StorageYard.Pallet, 0.75f, 0.65f); // (Issue 89)
             bool booth = HouseView.Model("phone_booth");
             void Side(string name, Vector3 at, Vector3 size) =>
                 Play.Look.Box(name, Payphone, at, size, new Color(0.1f, 0.2f, 0.45f), Layers.Glass).GetComponent<Renderer>().enabled = !booth;
@@ -504,7 +522,6 @@ namespace WhileYouWereOut.Play
             {
                 int side = house / Road.PerBlock % 2 == 0 ? -1 : 1;
                 PutBy("fire_hydrant", Road.PlotStart(house + 1) - 2, side * (RoadHalf + 0.5f), side > 0 ? 180 : 0, new Vector3(0.35f, 0.75f, 0.35f));
-                PutBy("storm_drain", Road.PlotStart(house + 1) + 2, -side * (RoadHalf - 0.2f), side > 0 ? 0 : 180); // in the gutter across the road
             }
 
             // One at each end, on the right, facing whoever's about to drive off the edge of the world, and two where it crosses itself.

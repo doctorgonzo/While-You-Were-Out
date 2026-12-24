@@ -219,6 +219,32 @@ public sealed class WhoComesTests
     }
 
     [Test]
+    public void TheCarSteersInAndDoesntSlideOver([Values(0, 1, 5, 9)] int lot, [Values] bool otherWay)
+    {
+        // Issue 48: it was across the road in a third of a second, pointing straight ahead the whole way.
+        const float dt = 1 / 60f;
+        var van = StandIns.For(lot).Van;
+        var last = Police.Coming(lot, van, 30, otherWay, out float yawWas); // any further out, and the bends change how fast it goes
+        float crossing = 0, speedWas = Police.Speed;
+        for (float left = 30 - Police.Speed * dt; left > 0; left -= Police.Speed * dt)
+        {
+            var at = Police.Coming(lot, van, left, otherWay, out float yaw);
+            var went = at - last;
+            float turned = Math.Abs(MathF.IEEERemainder(yaw - yawWas, 360)), speed = went.Length() / dt;
+            if (went.Length() > 0.01f)
+                Assert.That(Math.Abs(MathF.IEEERemainder(MathF.Atan2(went.X, went.Z) * 180 / MathF.PI - yaw, 360)), Is.LessThan(6), $"goes sideways {left} m out");
+            Assert.That(turned, Is.LessThan(5), $"spins {left} m out");
+            Assert.That(speed, Is.LessThan(Police.Speed * 1.6f));
+            Assert.That(speed - speedWas, Is.LessThan(1.5f), "no leaps");
+            if (Math.Abs(MathF.IEEERemainder(yaw - (otherWay ? 90 : 270), 360)) > 1) crossing += dt;
+            Assert.That(Parking.Overlap(new Vector2(at.X, at.Z), yaw, new Vector2(van.X, van.Z), 90), Is.False, $"through the van {left} m out");
+            (last, yawWas, speedWas) = (at, yaw, speed);
+        }
+        Assert.That(speedWas, Is.LessThan(1.5f), "and it's slowed down by the time it stops");
+        Assert.That(crossing, Is.GreaterThan(0.7f));
+    }
+
+    [Test]
     public void StreetsThatKeepGettingRobbedFillUpAndQuietOnesDont()
     {
         const int side = Road.PerSquare;
