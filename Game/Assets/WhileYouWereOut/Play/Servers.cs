@@ -64,8 +64,8 @@ namespace WhileYouWereOut.Play
 
         static Entry BuiltIn()
         {
-            string address = Online.Server;
-            return new Entry { Address = address, KnownAs = Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri.Authority.ToLowerInvariant() : address, BuiltIn = true };
+            var home = Online.Home; // which knows what it was called first, if it's moved
+            return new Entry { Address = home.Address, KnownAs = home.KnownAs, BuiltIn = true };
         }
 
         /// <summary>The one the game came with first, then the ones added since.</summary>
@@ -157,11 +157,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The key this server knows you by. It's no use anywhere else.</summary>
-        public static string KeyFor(Entry entry)
-        {
-            using var mac = new HMACSHA256(Encoding.UTF8.GetBytes(Secret()));
-            return Base64Url(mac.ComputeHash(Encoding.UTF8.GetBytes("While You Were Out\n" + entry.KnownAs)));
-        }
+        public static string KeyFor(Entry entry) => Rules.HomeServer.KeyFor(Secret(), entry.KnownAs);
 
         /// <summary>True if this computer has a key already, which means somebody's played on it before.</summary>
         public static bool HasKey => File.Exists(KeyPath);

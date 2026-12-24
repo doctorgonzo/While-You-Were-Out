@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
@@ -17,24 +18,28 @@ namespace WhileYouWereOut.Play
     public sealed class Online : IDisposable
     {
         /// <summary>The server the game came with: the address in server.txt beside the game's files, or a server on this computer.</summary>
-        public static string Server
+        public static string Server => Home.Address;
+
+        /// <summary>The same, with what it was called before it moved, if it has.</summary>
+        internal static HomeServer Home
         {
             get
             {
-                if (_builtIn != null) return _builtIn;
+                if (_builtIn is { } known) return known;
                 const string here = "http://localhost:5180";
                 string set = Environment.GetEnvironmentVariable("WYWO_SERVER"), file = Path.Combine(Application.streamingAssetsPath, "server.txt");
                 try
                 {
-                    return _builtIn = (set ?? (File.Exists(file) ? File.ReadAllText(file) : here)).Trim().TrimEnd('/');
+                    _builtIn = known = HomeServer.Read(set ?? (File.Exists(file) ? File.ReadAllText(file) : here));
+                    return known;
                 }
                 catch (Exception e) when (IsDiskTrouble(e))
                 {
-                    return here; // and it's looked for again next time
+                    return HomeServer.Read(here); // and it's looked for again next time
                 }
             }
         }
-        static string _builtIn;
+        static HomeServer? _builtIn;
 
         // The editor can keep statics from one Play to the next, and the file might have changed.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

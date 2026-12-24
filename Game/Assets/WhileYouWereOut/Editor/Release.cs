@@ -187,7 +187,19 @@ namespace WhileYouWereOut.Editor
             string server = Path.Combine(Application.streamingAssetsPath, "server.txt");
             if (!File.Exists(server) || !File.ReadAllText(server).Trim().StartsWith("https://"))
                 return "failed: Assets/StreamingAssets/server.txt has to hold the server's https address";
-            return PackServer(PlayerSettings.bundleVersion, File.ReadAllText(server).Trim().TrimEnd('/'), out string zip) is string trouble ? "failed: " + trouble : "ok " + zip;
+            return PackServer(PlayerSettings.bundleVersion, Rules.HomeServer.Read(File.ReadAllText(server)).Address, out string zip) is string trouble ? "failed: " + trouble : "ok " + zip;
+        }
+
+        /// <summary>What's wrong with sending players to this server after the one they have now, going by the newest version that's out, or null.</summary>
+        static string Strands(string server, string updates)
+        {
+            string last = Directory.Exists(updates) ? Directory.GetFiles(updates, "*.zip").Where(f => System.Version.TryParse(Path.GetFileNameWithoutExtension(f), out _))
+                .OrderBy(f => System.Version.Parse(Path.GetFileNameWithoutExtension(f))).LastOrDefault() : null;
+            if (last == null) return null; // nobody has it yet
+            using var zip = ZipFile.OpenRead(last);
+            if (zip.Entries.FirstOrDefault(e => e.FullName.EndsWith("/StreamingAssets/server.txt")) is not { } was) return $"there's no server.txt in {Path.GetFileName(last)}, so there's no telling where players are now";
+            using var words = new StreamReader(was.Open());
+            return Rules.HomeServer.Read(server).WhyNotAfter(Rules.HomeServer.Read(words.ReadToEnd()));
         }
 
         /// <summary>Returns "ok" and the version, or "failed:" and why.</summary>
@@ -201,6 +213,7 @@ namespace WhileYouWereOut.Editor
             if (!System.Version.TryParse(version, out _)) return $"failed: the version, {version}, has to be numbers and dots";
             if (File.Exists(Path.Combine(updates, version + ".zip"))) return $"failed: version {version} is already out. Raise the version first";
             if (Sign(version, new string('0', 64), 1) == null) return "failed: the key that signs updates isn't in WhileYouWereOut-secrets, or isn't the one the game checks against";
+            if (Strands(File.ReadAllText(server), updates) is string stranded) return "failed: " + stranded;
             // release.ps1 -SkipTests asks for this, for that one time.
             if (System.Environment.GetEnvironmentVariable("WYWO_SKIP_TESTS") == "1") Debug.LogWarning("Release: the tests were skipped.");
             else if (Test() is string broken) return "failed: " + broken;

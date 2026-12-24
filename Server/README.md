@@ -39,7 +39,25 @@ Run this way, the server only answers on this PC. To give it an address on the i
 1. Point a Cloudflare tunnel's hostname at `http://localhost:5180`. `run.ps1` starts the tunnel if it isn't running.
 2. Make `server.json` beside `signin.json`, holding `{ "address": "https://your.address" }`. The other settings go in the same file.
 3. Allow `https://your.address/signin/discord` and `https://your.address/signin/google` in the developer pages too.
-4. Put the address in `Game/Assets/StreamingAssets/server.txt` before making a build. Git ignores that file.
+4. Put the address in `Game/Assets/StreamingAssets/server.txt` before making a build. Git ignores that file. If it ever changes, see below.
+
+## Moving it
+
+To another computer, at the same address: stop the server, take `data` and the secrets folder along, and point the tunnel at the new one. Nobody
+has to do anything, and nobody notices. That's the move to make if there's a choice.
+
+To another address:
+
+1. Get the new address going at the same server, with the old one still working.
+2. In the Discord and Google developer pages, and on itch.io, allow the return addresses at the new one **as well as** the old. Then put the new one in
+   `server.json` and restart. Accounts from Discord and Google don't go by the address, so they're the same people.
+3. In `Game/Assets/StreamingAssets/server.txt`, put the new address, a space, and what the server was called **first**, before any move:
+   `https://new.address old.address`. A game's key goes by that name, so whoever signs in with one keeps their house. A release stops if it's missing.
+4. Release a new version. Games ask the old address for it, so that has to keep working until everybody's opened the game once. People who run a server of
+   their own have the old address in `updatesFrom`, and need telling.
+5. Keep the old name forever, even once nobody uses it. Games that haven't been opened since would hand their sign-in to whoever gets it next.
+
+Servers that players added themselves have "It has a new address" on the game's first screen, which does the same thing for that one.
 
 ## Settings
 

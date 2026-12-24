@@ -20,7 +20,7 @@ public sealed class TestServer : IDisposable
 
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), "wywo-tests", Guid.NewGuid().ToString("N"));
     public string Database => Path.Combine(Folder, "game.db");
-    public string Address { get; }
+    public string Address { get; private set; }
     public HttpClient Http { get; } = new() { Timeout = TimeSpan.FromSeconds(20) };
     public string Said
     {
@@ -96,6 +96,18 @@ public sealed class TestServer : IDisposable
             _process.Refresh();
             return _process.TotalProcessorTime.TotalSeconds;
         }
+    }
+
+    /// <summary>Starts it again at another address, with everything it had.</summary>
+    public void MoveAway()
+    {
+        Stop();
+        using (var spare = new TcpListener(IPAddress.Loopback, 0))
+        {
+            spare.Start();
+            Address = $"http://localhost:{((IPEndPoint)spare.LocalEndpoint).Port}";
+        }
+        Start();
     }
 
     public void Stop()
