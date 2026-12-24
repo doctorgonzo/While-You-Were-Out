@@ -3,6 +3,24 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.9.0: No assembly required
+
+- **Ready-made traps.** Pick one in the builder and it goes down already wired. It costs what its parts would.
+- **Test your own house.** Rob it yourself before you prove it. The builder also tells you when a trap isn't wired to anything, when burglars still see your old house, and why a click did nothing.
+- **Break-ins explain themselves.** Breaking in at a window smashes it, locked doors say what they need, and you're warned before you walk off and end the job. Afterward you find out what you missed, and which trap got you.
+- **You know when the police are coming.** The screen says when they've been called, and when you have to lose them before you can leave.
+- **Things to save up for:** pearl paint for your van ($10,000), and a tool rack ($25,000) that makes room for nine tools on your belt instead of six. The man on the phone sells both.
+- **Snacks go in your pocket,** shop counters tell you what everything does, and big purchases ask if you're sure.
+- **Trash cans.** Kick them over, carry them off, and dump them on people. The police have opinions about that last one.
+- **Name your cat, and pet it.**
+- **Walk around your own shop** before you change anything. The clerk keeps working.
+- **New for the house:** a bar, stools, a pool table, a dartboard, and a recliner made of antlers, plus eight emblems to fly as flags or spray on walls.
+- **It should run smoother.** The picture doesn't tear, edges are cleaner on Medium and High, and big houses and busy streets are less work for your PC. Going between home, the street, and a job fades instead of jumping.
+- **Report somebody** from the pause screen or the crew board, and **delete your account** from the first screen if you ever want to. Rude names are turned away.
+- The hardware store is on every street now. It traded places with the laundry.
+- There's a new logo, and the pink slip is taped up in the corner of the title screen.
+- Fixes to money, cheating, getting stuck at doors, police on foot, porch lights, tall grass, and settings sliders.
+
 ## 0.8.27: Hoop dreams
 
 - **There's a basketball on every court.** Pick it up, dribble it around, and hold the left mouse button to shoot. Everybody nearby sees the same bounces.
