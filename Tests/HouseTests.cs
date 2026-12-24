@@ -91,6 +91,45 @@ public sealed class HouseTests
         Assert.That(HouseRules.Refusal(house), Is.Null, "the one by the front door doesn't");
     }
 
+    /// <summary>A trap moved onto another that's wired to the same thing, and a floor laid over a pit, used to leave a house the server turned down from then on.</summary>
+    [Test]
+    public void AMoveCannotLeaveTheSameThingTwice()
+    {
+        var house = DemoHouse.Create();
+        house.Settle();
+        HouseRules.Tidy(house);
+        var (wire, pit) = (house.Wires.First(), house.Floors.First(f => f.Y == 0 && !house.Stairs.Any(s => s.Tiles.Contains(f))));
+        int wires = house.Wires.Count;
+        house.Wires.Add(wire);
+        Assert.That(HouseRules.Refusal(house), Does.Contain("two wires"));
+        HouseRules.Tidy(house);
+        Assert.That((HouseRules.Refusal(house), house.Wires.Count), Is.EqualTo(((string)null, wires)));
+        house.Pits.Add(pit);
+        Assert.That(HouseRules.Refusal(house), Is.Not.Null);
+        HouseRules.Tidy(house);
+        Assert.That(HouseRules.Refusal(house), Is.Null);
+        Assert.That(house.Pits, Does.Contain(pit), "the pit was there first");
+    }
+
+    [Test]
+    public void ABuilderIsToldBeforeTheServerSaysNo()
+    {
+        static HouseLayout With(int lamps)
+        {
+            var house = DemoHouse.Create();
+            while (house.Furniture.Count + house.Loot.Count < lamps) house.Furniture.Add(new FurnitureDef { Id = house.Furniture[0].Id, Position = house.Furniture[0].Position, Yaw = house.Furniture[0].Yaw });
+            return house;
+        }
+        Assert.That(HouseRules.Blocks(With(599), With(600)), Is.Null);
+        Assert.That(HouseRules.Blocks(With(600), With(601)), Is.EqualTo("A house can only have 600 pieces of furniture and valuables"));
+        Assert.That(HouseRules.Blocks(With(605), With(604)), Is.Null, "taking things out one at a time");
+
+        var dark = DemoHouse.Create();
+        dark.Gears.RemoveAll(g => g.Kind == GearKind.Breaker);
+        Assert.That(HouseRules.Blocks(DemoHouse.Create(), dark), Does.Contain("breaker box"));
+        Assert.That(HouseRules.Blocks(dark, dark), Is.Null, "a house from before the rule");
+    }
+
     [Test]
     public void AStarterCanBeProvedAsItComes()
     {

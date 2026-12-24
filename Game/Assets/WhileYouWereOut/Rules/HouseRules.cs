@@ -62,11 +62,27 @@ namespace WhileYouWereOut.Rules
         const int MostThings = 600;
 
         /// <summary>Why a house couldn't have come from the game at all, or null if it's fine. For a server, which can't trust what it's sent. Shop is the one it's meant to be, if it isn't a house.</summary>
-        public static string Refusal(HouseLayout house, Business shop = null)
+        public static string Refusal(HouseLayout house, Business shop = null) => Refusal(house, shop, false);
+
+        /// <summary>
+        /// Why a change can't be made, or null if it can. It's what the server would say, asked before anything's paid for. A house that was
+        /// already wrong can still be changed, or there'd be no putting it right.
+        /// </summary>
+        public static string Blocks(HouseLayout before, HouseLayout after)
+        {
+            string no = Refusal(after, after.Business, true);
+            if (no == null || Refusal(before, before.Business, true) == null) return no;
+            if (after.Business?.Refusal(after) is { } shop) return shop;
+            return CamerasAreDead(after) && (!CamerasAreDead(before) || after.Cameras.Count > before.Cameras.Count) ? NeedsBreaker : null;
+        }
+
+        const string NeedsBreaker = "The cameras need the breaker box. Take them out first, or move it instead";
+
+        static string Refusal(HouseLayout house, Business shop, bool building)
         {
             // Anything here means the game let something through that it shouldn't have, so each one says enough to track it down.
-            const string bug = " Undo your last change, or take it out. The game shouldn't have allowed it, so it's a bug worth reporting.";
-            static string Over(int have, int most, string things) => $"This house has {have} {things}, and the most it can have is {most}. Take out {have - most}.";
+            string bug = building ? "" : " Undo your last change, or take it out. The game shouldn't have allowed it, so it's a bug worth reporting.";
+            string Over(int have, int most, string things) => building ? $"A house can only have {most} {things}" : $"This house has {have} {things}, and the most it can have is {most}. Take out {have - most}.";
             string Off(string what, Vector3 at) => FormattableString.Invariant($"The {what} at {at.X:0.#}, {at.Z:0.#} ({Place(at)}) is off the property.") + bug;
             string Twice(string what, Vector3 at) => $"There are two {what} in the same spot ({Place(at)}).{bug}";
 
@@ -106,7 +122,7 @@ namespace WhileYouWereOut.Rules
 
             var breakers = house.Gears.Where(g => g.Kind == GearKind.Breaker).ToList();
             if (breakers.Count > 1) return $"This house has {breakers.Count} breaker boxes, and it can only have one. The second is at {Place(breakers[1].Mount)}.{bug}";
-            if (CamerasAreDead(house)) return "Cameras run off a breaker box, and this house hasn't got one. Pick Breaker box under Wiring and click an inside wall, or take the cameras out.";
+            if (CamerasAreDead(house)) return building ? NeedsBreaker : "Cameras run off a breaker box, and this house hasn't got one. Pick Breaker box under Wiring and click an inside wall, or take the cameras out.";
             foreach (var g in house.Gears)
                 if (g.Seconds < (g.Kind == GearKind.Timer ? 1 : 0) || g.Seconds > Gear.LongestWait) return $"The timer at {Place(g.Mount)} is set to {g.Seconds} seconds. It has to be from 1 to {Gear.LongestWait}.{bug}";
             if (Repeat(house.Wires.Select(w => (w.From, w.To)).ToList()) is int wire && wire >= 0) return Twice("wires", house.Wires[wire].From.Tile.Center);
@@ -201,6 +217,8 @@ namespace WhileYouWereOut.Rules
             var open = new HashSet<Tile>(house.Stairs.SelectMany(s => s.Open).Select(t => t.Above));
             house.Floors.RemoveAll(open.Contains);
             house.Pits.RemoveAll(t => open.Contains(t) || climb.Contains(t));
+            var pits = new HashSet<Tile>(house.Pits);
+            house.Floors.RemoveAll(pits.Contains);
 
             var floors = new HashSet<Tile>(house.Floors);
             house.Stairs.RemoveAll(s => !s.Tiles.All(floors.Contains));
@@ -216,6 +234,9 @@ namespace WhileYouWereOut.Rules
             house.Hangings.RemoveAll(h => !CanHang(house, h));
             var nodes = house.Nodes();
             house.Wires.RemoveAll(w => !nodes.TryGetValue(w.From, out var from) || !from.sends || !nodes.TryGetValue(w.To, out var to) || !to.listens || w.From.Equals(w.To));
+            // Something moved onto another that's wired to the same thing has the same wire twice.
+            var strung = new HashSet<(Node, Node)>();
+            house.Wires.RemoveAll(w => !strung.Add((w.From, w.To)));
             house.Lights.RemoveAll(l => !rooms.Contains(Tile.At(l)));
 
             house.Furniture.RemoveAll(f => !Stands(house, f));

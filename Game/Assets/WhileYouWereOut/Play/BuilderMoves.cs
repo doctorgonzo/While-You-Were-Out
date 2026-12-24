@@ -199,7 +199,7 @@ namespace WhileYouWereOut.Play
                     _lift.Settle = () =>
                     {
                         // The floor they came up through closes, if there's a floor up there at all.
-                        var hole = stairs.Tiles.Select(t => t.Above).Where(t => !House.Floors.Contains(t)).ToList();
+                        var hole = stairs.Open.Select(t => t.Above).Where(t => !House.Floors.Contains(t) && !House.Pits.Contains(t)).ToList();
                         if (House.Floors.Any(f => hole.Any(h => h.Y == f.Y && Mathf.Abs(h.X - f.X) + Mathf.Abs(h.Z - f.Z) == 1))) House.Floors.AddRange(hole);
                     };
                     break;

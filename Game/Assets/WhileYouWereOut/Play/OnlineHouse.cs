@@ -200,7 +200,10 @@ namespace WhileYouWereOut.Play
                     var from = lines[0].Split(' ');
                     bool counted = long.TryParse(from[0], out _robbed) && lines.Length > 1;
                     (_version, _writer) = counted && from.Length == 3 && long.TryParse(from[1], out long version) ? (version, from[2]) : (-1, NewWriter());
-                    Save(HouseFile.Read(counted ? lines[1] : string.Join("\n", lines)));
+                    var kept = HouseFile.Read(counted ? lines[1] : string.Join("\n", lines));
+                    // The server would only turn it down again, and by now there's no undoing whatever did it.
+                    if (HouseRules.Refusal(kept, kept.Business) != null) HouseRules.Tidy(kept);
+                    Save(kept);
                     return;
                 }
                 catch (Exception e) when (!(e is OperationCanceledException))
