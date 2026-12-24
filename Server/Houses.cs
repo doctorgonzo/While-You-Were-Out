@@ -34,7 +34,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     /// Robbed counts how often something's been stolen, so a game that hasn't heard about it can't put things back. Version is the one a save
     /// was made from, so a game that hasn't seen the newest can't put an old one back. It's missing when the game doesn't know.
     /// </summary>
-    public sealed record Text(string? House, long Robbed, bool Disarmed = false, long? Version = null, string? Writer = null);
+    public sealed record Text(string? House, long Robbed, bool Disarmed = false, long? Version = null, string? Writer = null, bool Live = false);
 
     const int LongestWriter = 64;
 
@@ -57,7 +57,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     {
         money.StillInLiveHouse = StillInLive;
         money.LiveHouse = account => Of(account)?.Live;
-        app.MapGet("/house", (HttpRequest r, bool shop = false, bool opened = false) => accounts.WhoIs(r) is { } who ? Find(who, Asked(shop, opened)) is { } row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed, row.Version)) : Results.NotFound() : Results.Unauthorized());
+        app.MapGet("/house", (HttpRequest r, bool shop = false, bool opened = false) => accounts.WhoIs(r) is { } who ? Find(who, Asked(shop, opened)) is { } row ? Results.Ok(new Text(row.House, row.Robbed, row.Disarmed, row.Version, Live: row.Live != null)) : Results.NotFound() : Results.Unauthorized());
         app.MapPut("/house", Save);
         app.MapGet("/street", Street);
         app.MapGet("/street/{lot:int}/look", Look);
@@ -124,7 +124,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             money.Save(who.Id, wallet);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : bill < 0 ? $" and got ${-bill} back" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
-            return Results.Ok(new { house.Proved, version = row.Version + 1, money = money.Show(who.Id, wallet) });
+            return Results.Ok(new { house.Proved, live = house.Proved || row.Live != null, version = row.Version + 1, money = money.Show(who.Id, wallet) });
         }
     }
 

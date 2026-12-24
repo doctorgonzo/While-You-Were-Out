@@ -28,6 +28,11 @@ namespace WhileYouWereOut.Play
             _toSay.Enqueue(line);
         }
 
+        bool HasSaid(string key) => PlayerPrefs.GetInt($"Tip.{_id}.{key}", 0) == 1;
+
+        /// <summary>They got out of their own house, and it's open to burglars.</summary>
+        public void Proved() => Once("test", "It's live. Want to know if it stops anybody? Press Test it, and rob it yourself.");
+
         public void Talk(float dt)
         {
             if (_line != null)
@@ -101,6 +106,8 @@ namespace WhileYouWereOut.Play
                 Once("nudge.camera", "No camera? Then you'll never know who it was.");
             else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)
                 Once("nudge.traps", "Nothing in there to stop anybody. Put a trap between the door and the good stuff.");
+            else if (home.BeenRobbed && !HasSaid("nudge.test"))
+                Once("nudge.test", "Somebody got in here. Next time you're building, press Test it, and rob the place yourself. You'll see what they saw.");
             else if (Toolbelt.Count(purse.Belt, Toolbelt.SkiMask) + Toolbelt.Count(purse.Bench, Toolbelt.SkiMask) == 0 && purse.Cash >= 100)
                 Once("nudge.mask", "Get a ski mask. Without one, whoever you rob sees your face, and they can come for you.");
             else if (PlayerPrefs.GetInt("Tips.HadBestBits", 0) == 1 && PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 0)

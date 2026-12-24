@@ -42,6 +42,8 @@ S is under an hour, M an afternoon, L a day or more.
 - A way back to the main menu, and back online (M)
 
 ### 3. Houses that fight back
+**Built 2026-12-24, not played.** Kits cost what the pieces do, and bring a breaker box if there is none.
+
 - Warn about traps that aren't wired to anything (M)
 - "Burglars still see the old house. Prove it." when there are changes that aren't live (M)
 - "Rob it" becomes "Test it", and works before proving (S)

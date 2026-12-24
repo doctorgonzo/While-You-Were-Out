@@ -188,6 +188,12 @@ namespace WhileYouWereOut.Play
             _online.Dispose();
         }
 
+        /// <summary>There's one that's been proved, for burglars to rob. It isn't always this one.</summary>
+        public bool HasLive { get; private set; }
+
+        /// <summary>Somebody's taken something, some time.</summary>
+        public bool BeenRobbed => _robbed > 0;
+
         /// <summary>Gets your house. The first time, it's an empty lot.</summary>
         public async Task Load()
         {
@@ -218,7 +224,7 @@ namespace WhileYouWereOut.Play
 
         void Take(HouseText found)
         {
-            (_robbed, Disarmed, _version, _writer) = (found.robbed, found.disarmed, found.version, NewWriter());
+            (_robbed, Disarmed, _version, _writer, HasLive) = (found.robbed, found.disarmed, found.version, NewWriter(), found.live);
             if (string.IsNullOrEmpty(found.house)) Save(new HouseLayout());
             else House = HouseFile.Read(found.house);
         }
@@ -279,7 +285,7 @@ namespace WhileYouWereOut.Play
                         failures = 0;
                         // Only the server can say a house has been proved.
                         var saved = JsonUtility.FromJson<SavedText>(answer);
-                        _version = saved.version;
+                        (_version, HasLive) = (saved.version, saved.live);
                         if (_unsent == null) House.Proved = saved.proved;
                         if (_unsent == null) Read(saved.money);
                         if (_unsent == null) Discard();
@@ -976,13 +982,13 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class LabelText { public string label; public bool binned; }
         [Serializable] sealed class KeepText { public string label; public bool binned, kept; }
         [Serializable] sealed class NameText { public string name; }
-        [Serializable] sealed class HouseText { public string house, writer; public long robbed, version; public bool disarmed; }
+        [Serializable] sealed class HouseText { public string house, writer; public long robbed, version; public bool disarmed, live; }
         [Serializable] sealed class TookText { public int took; }
         [Serializable] sealed class DealText { public int lot; }
         [Serializable] sealed class ShopsText { public int mine = -1, takings, opened = -1, openedTakings; public string kind = ""; public bool built; public int[] sale; }
         [Serializable] sealed class PlanText { public string kind; }
         [Serializable] sealed class HospitalText { public int paid; }
-        [Serializable] sealed class SavedText { public bool proved; public long version; public MoneyText money; }
+        [Serializable] sealed class SavedText { public bool proved, live; public long version; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
         [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }

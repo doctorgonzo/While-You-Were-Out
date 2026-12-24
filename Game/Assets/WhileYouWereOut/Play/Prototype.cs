@@ -2194,7 +2194,8 @@ namespace WhileYouWereOut.Play
                 if (proved)
                 {
                     Builder.MarkProved();
-                    _first?.Proved(Builder.House);
+                    if (_first != null) _first.Proved(Builder.House);
+                    else _tips?.Proved();
                     Sounds.PlayFlat("proved");
                 }
                 else _first?.NotProved();
