@@ -42,7 +42,8 @@
 ## Difficulty
 
 - **Police come faster** (decided): the police clock runs a bit faster for each extra burglar inside, since more people means more noise. **15% faster for each extra burglar** (decided), so a full crew of 4 gets about two-thirds of the usual time.
-- **No robbing crewmates** (decided): crewmates' houses are off limits while you're in a crew together. Leave the crew and they're fair game.
+- **No robbing crewmates** (decided): crewmates' houses are off limits while you're in a crew together. Leave the crew and they're fair game, after an hour if you've been inside.
+- **Going in each other's houses** (decided and built 2026-12-24, `Server/Guests.cs`, `Play/Company.cs`): anybody in the crew walks in the front door, even when the owner's out. Doors, lights, TVs, radios, and pets work. Nothing else does, and the traps leave them be. They're put out on the porch if they stop being crewmates, the owner logs off, or somebody breaks in. Anybody who's been in waits an hour after leaving the crew to rob it, unless they're going back for the tools they died with. Later: staying to help fight a burglar. Not tried yet with two real players.
 
 ## Crew rules (decided 2026-12-21, round 2)
 

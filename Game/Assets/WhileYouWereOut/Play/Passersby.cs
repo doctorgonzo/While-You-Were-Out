@@ -288,6 +288,16 @@ namespace WhileYouWereOut.Play
         /// <summary>You, while you're at home.</summary>
         public Homebody Resident { get; set; }
 
+        /// <summary>You, while you're in a crewmate's house.</summary>
+        public Company Guest { get; set; }
+
+        /// <summary>What the server last said about crewmates in the same house, and when it was asked.</summary>
+        public OnlineHouse.VisitText Visit { get; private set; }
+        public float VisitAsked { get; private set; }
+
+        /// <summary>The crewmate whose house this is, or null.</summary>
+        public OnlineHouse.MateText WhoLivesAt(int lot) => Mates == null ? null : Array.Find(Mates, m => m.lives == lot + 1);
+
         public static Passersby Open(Neighborhood street, OnlineHouse home)
         {
             var passersby = new GameObject("Passersby").AddComponent<Passersby>();
@@ -358,11 +368,13 @@ namespace WhileYouWereOut.Play
         {
             _asking = true;
             _wait = SendEvery;
+            float asked = Time.unscaledTime;
             try
             {
                 var spot = new Spot { how = Indoors };
                 if (You) You.Describe(spot);
                 else if (Resident) Resident.Describe(spot);
+                else if (Guest) Guest.Describe(spot);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
@@ -380,6 +392,7 @@ namespace WhileYouWereOut.Play
                         if (!Array.Exists(heard.others, o => o.key == key)) person.LastHeard = float.NegativeInfinity;
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());
                 (Seat, Leash, Paid) = (heard.seat, heard.leash, heard.paid);
+                (Visit, VisitAsked) = (heard.visit, asked);
                 HearSaid(heard.said);
                 HearPhones(heard.phone);
                 if (_street.Murals) _street.Murals.Hear(heard.paint, heard.sprays);

@@ -278,7 +278,7 @@ public sealed partial class Lockup
     }
 
     /// <summary>Everything that starts something somewhere else. Their game doesn't offer it from a cell, so this is for one that's been told to.</summary>
-    [GeneratedRegex("^/(street/-?[0-9]+/(rob|photo)|walkin|work/start|money|shops/.*|graffiti/(start|done|clean)|phone/call|crew/ride|prove|repair|home/tools|front|hospital|station/(open|take|free))/?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("^/(street/-?[0-9]+/(rob|photo)|walkin|visit|work/start|money|shops/.*|graffiti/(start|done|clean)|phone/call|crew/ride|prove|repair|home/tools|front|hospital|station/(open|take|free))/?$", RegexOptions.IgnoreCase)]
     private static partial Regex Elsewhere();
 
     /// <summary>What somebody who's on their way out of there can do about it.</summary>

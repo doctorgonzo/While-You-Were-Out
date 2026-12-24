@@ -546,6 +546,24 @@ namespace WhileYouWereOut.Play
             return best;
         }
 
+        /// <summary>In a crewmate's house, their lamps, TVs, and radios work like your own. What you'd find in a cupboard is their business.</summary>
+        void OfferTo(int appliance, bool other, ref System.Action use)
+        {
+            var kind = _breakIn.KindOf(appliance);
+            if (!kind.Stays || kind.Electric && !_breakIn.Powered) return;
+            int state = _breakIn.StateOf(EntityKind.Appliance, appliance), channel = Appliance.ChannelOf(state);
+            bool on = (state & Appliance.On) != 0;
+            if (!on || kind.TurnOff != null)
+            {
+                Prompt = on ? kind.TurnOff : kind.TurnOn;
+                use = () => _breakIn.TryUse(appliance);
+            }
+            if (!on || kind.ChannelCount < 2) return;
+            int next = (channel + 1) % (kind.IsTv ? TvScreen.ChannelCount : kind.ChannelCount);
+            OtherPrompt = kind.IsRadio ? "Change to " + Stations.Name(next) : "Change the channel";
+            if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", _breakIn.Appliances[appliance].Position.ToUnity());
+        }
+
         void Act(RobberInput input, float dt)
         {
             var target = Aimed(out var seen);
@@ -634,7 +652,7 @@ namespace WhileYouWereOut.Play
                         Prompt = running ? kind.TurnOff : kind.TurnOn;
                         use = () => _breakIn.TryUse(info.Index);
                         break;
-                    case EntityKind.Gear when _breakIn.House.Gears[info.Index].ByHand && _breakIn.IsInReach(EntityKind.Gear, info.Index):
+                    case EntityKind.Gear when !_breakIn.Guest && _breakIn.House.Gears[info.Index].ByHand && _breakIn.IsInReach(EntityKind.Gear, info.Index):
                         bool breaker = _breakIn.House.Gears[info.Index].LooksLikeBreaker;
                         // It goes by its own lever, so a decoy says just what the real one would.
                         bool thrown = _breakIn.StateOf(EntityKind.Gear, info.Index) == 1;
@@ -688,7 +706,7 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Loot:
                         Prompt = "Hands full";
                         break;
-                    case EntityKind.Window when _breakIn.CanClimb(info.Index) && !_breakIn.Visiting:
+                    case EntityKind.Window when _breakIn.CanClimb(info.Index) && !_breakIn.Visiting && !_breakIn.Guest:
                         Prompt = "Climb through";
                         use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(info.Index); };
                         break;
@@ -712,6 +730,8 @@ namespace WhileYouWereOut.Play
                     if (other) _breakIn.TryUse(appliance);
                 }
             }
+
+            if (_breakIn.Guest && appliance >= 0 && _breakIn.CanUse(appliance)) OfferTo(appliance, other, ref use);
 
             if (HasPhones && !Home && target && target.Entity > 0 && OtherPrompt == null && _breakIn.Entities[target.Entity] is { Kind: EntityKind.Loot } phone &&
                 Catalog.IsPhone(_breakIn.House.Loot[phone.Index].Id) && _breakIn.StateOf(EntityKind.Loot, phone.Index) == LootState.Loose)

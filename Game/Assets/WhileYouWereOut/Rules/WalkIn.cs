@@ -38,6 +38,16 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody's just been through here, and this isn't quite the house that's been saved. It's only to look at.</summary>
         public bool HandsOff;
 
+        /// <summary>This one's in a crewmate's house, so none of the owner's traps are for them.</summary>
+        public bool Guest { get; private set; }
+
+        /// <summary>They're a crewmate, come round to see the place. The traps leave them be, and there are boards over the pits.</summary>
+        public void WelcomeIn()
+        {
+            Guest = Disarmed = true;
+            for (int i = 0; i < House.Pits.Count; i++) Set(EntityKind.Pit, i, StateOf(EntityKind.Pit, i) | FloorState.Planked);
+        }
+
         /// <summary>The owner has had a good look at the burglar, or walked into them. There's no hiding after that.</summary>
         public bool Spotted { get => Me.Spotted; set => Me.Spotted = value; }
 

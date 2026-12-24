@@ -356,6 +356,9 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
 
     public Metrics? Metrics;
 
+    /// <summary>Told about every two people who've stopped being crewmates.</summary>
+    public Action<long, long> Parted = (_, _) => { };
+
     /// <summary>Takes somebody out of their crew, as if they'd left. Only for testing.</summary>
     public void LeaveForTesting(long account)
     {
@@ -428,6 +431,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         var crew = _crews[id];
         bool led = crew.Leader == account;
         crew.Members.Remove(account);
+        foreach (long left in crew.Members) Parted(account, left);
         _posted.Remove(account);
         _seats.Remove(account);
         Terminal.Say("CREW", $"{accounts.Logged(account)} {how} {Named(crew)}");

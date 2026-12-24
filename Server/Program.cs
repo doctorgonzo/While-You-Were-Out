@@ -137,6 +137,7 @@ app.Services.GetRequiredService<Crews>().Map(app);
     street.PingsFor = crews.PingsFor;
     street.PaidOf = cash.PaidOf;
     street.NameOf = people.NameOf;
+    crews.Parted = app.Services.GetRequiredService<Robberies>().Parted;
     crews.HasJob = app.Services.GetRequiredService<Robberies>().HasJob;
     crews.IsOnJob = members => members.Any(m => cash.IsOnJob(m));
     app.Services.GetRequiredService<Robberies>().AreCrewmates = crews.Together;

@@ -427,6 +427,7 @@ public sealed partial class Robberies : BackgroundService
         GoThroughOldTapes();
         foreach (int lot in _scenes.Known().ToList())
             if (_houses.OnLot(lot) == null) _scenes.LeaveToMend(lot);
+        MapGuests(app);
         app.MapPost("/home", Home);
         app.MapPost("/hospital", Hospital);
         app.MapPost("/repair", Repair);
@@ -519,6 +520,7 @@ public sealed partial class Robberies : BackgroundService
 
     void GoneIn(long account, int lot)
     {
+        EndVisit(account);
         _lots[account] = lot;
         _home[account] = DateTime.UtcNow;
         _walkers.WentIn(account);
@@ -632,9 +634,11 @@ public sealed partial class Robberies : BackgroundService
         lock (_starting)
         {
             _home.TryRemove(who.Id, out _); // nobody's in two places at once
+            EndVisit(who.Id);
             var row = _houses.OnLot(lot);
             if (row?.Account == who.Id) return No(row.Shop == null ? "That's your own house." : "That's your own shop.");
             if (row != null && AreCrewmates(who.Id, row.Account)) return No(row.Shop == null ? "That's a crewmate's house." : "That's a crewmate's shop.");
+            if (row != null && TooSoon(who.Id, row) is { } soon) return No(soon);
             if (row is { Live: null }) return No("There's nothing there to rob.");
             bool home = row != null && IsIn(row.Account, lot);
             if (undercover && !home) return No("Nobody's answering the door. You'd just be breaking in.");

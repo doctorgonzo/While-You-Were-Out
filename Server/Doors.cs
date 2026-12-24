@@ -66,7 +66,7 @@ public sealed class Doors(Accounts accounts, Database database, Town town)
     }
 
     /// <summary>The ones that make the server read every house, or a whole one.</summary>
-    static bool IsHeavy(HttpRequest request) => request.Path.Value is "/street" or "/house" or "/tapes" or "/grudges" or "/prove" or "/shops" or "/news" or "/operator/people" || request.Path.StartsWithSegments("/tapes") || request.Path.StartsWithSegments("/news");
+    static bool IsHeavy(HttpRequest request) => request.Path.Value is "/street" or "/house" or "/visit" or "/tapes" or "/grudges" or "/prove" or "/shops" or "/news" or "/operator/people" || request.Path.StartsWithSegments("/tapes") || request.Path.StartsWithSegments("/news");
 
     static bool IsSignIn(PathString path) => path.StartsWithSegments("/signin") || path.StartsWithSegments("/session");
     static bool IsDownload(PathString path) => path.StartsWithSegments("/update", out var rest) && rest.HasValue && !rest.Value.EndsWith("/files") || path.StartsWithSegments("/download");

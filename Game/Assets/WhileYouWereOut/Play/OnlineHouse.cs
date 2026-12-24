@@ -501,6 +501,21 @@ namespace WhileYouWereOut.Play
 
         [Serializable] sealed class CellAsked { public int cell; }
 
+        // Crewmates' houses
+
+        /// <summary>In a crewmate's front door. Gives their house as it is, and what's broken in it.</summary>
+        public async Task<(HouseLayout house, Dictionary<string, EntityState> damage)> GoVisiting(int lot)
+        {
+            var theirs = JsonUtility.FromJson<VisitedText>(await _online.Ask(HttpMethod.Post, "/visit", JsonUtility.ToJson(new VisitAsked { lot = lot })));
+            return (HouseFile.Read(theirs.house), Leftovers.ReadLines(theirs.damage));
+        }
+
+        public Task StopVisiting() => _online.Ask(HttpMethod.Delete, "/visit");
+
+        /// <summary>You opened a door, or turned something on or off, and there's somebody else in there to see it. Returns the number the change goes by.</summary>
+        public async Task<int> ShareThing(string key, int state) =>
+            JsonUtility.FromJson<ThingText>(await _online.Ask(HttpMethod.Post, "/visit/thing", JsonUtility.ToJson(new ThingText { key = key, state = state }))).n;
+
         /// <summary>What you got back out of the evidence room, and whether there's more that didn't fit.</summary>
         public async Task<(string took, bool more)> TakeEvidence()
         {
@@ -976,7 +991,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public ExtraText[] extras; public long shift; }
 
         /// <summary>Somebody an operator's put out on the street.</summary>
         [Serializable] public sealed class ExtraText { public int id, kind; public string what, skin; public bool dog, walks; public float x, z, yaw; }
@@ -1020,8 +1035,14 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class SayAsked { public string what; }
         /// <summary>Where the server's put your van, and the number it goes by.</summary>
         [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }
+        /// <summary>For anybody with crewmates in the same house: what's been opened or turned on. Why is for somebody who can't stay in there.</summary>
+        [Serializable] public sealed class VisitText { public bool on; public string why; public ThingText[] things; }
+        /// <summary>A door by where it is, or a lamp, TV, or radio by its name. N goes up with every change to anything.</summary>
+        [Serializable] public sealed class ThingText { public string key; public int state, n; }
+        [Serializable] sealed class VisitAsked { public int lot; }
+        [Serializable] sealed class VisitedText { public string house, damage; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
-        [Serializable] public sealed class MateText { public int key, job; public bool leads, locked; public string name, how, van; public float x, y, z, vanX, vanZ; public int home; }
+        [Serializable] public sealed class MateText { public int key, job; public bool leads, locked; public string name, how, van; public float x, y, z, vanX, vanZ; public int home, lives; } // lives is the lot their house is on, and one more
         /// <summary>A house somebody in your crew has pointed out.</summary>
         [Serializable] public sealed class PingText { public string name; public int lot; public bool mine; }
         [Serializable] sealed class PingAsked { public int lot; }

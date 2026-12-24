@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Play
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
     public sealed partial class StreetPlayer : MonoBehaviour
     {
-        public enum Wish { None, Home, Shop, Rob }
+        public enum Wish { None, Home, Shop, Rob, Visit }
 
         const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
         const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
@@ -967,6 +967,7 @@ namespace WhileYouWereOut.Play
             {
                 string no = Nearby.IsMine ? null : MayGoIn(Nearby);
                 if (Nearby.IsMine) Wants = Wish.Home;
+                else if (MateAt(Nearby) != null) GoVisiting(Nearby);
                 else if (Nearby.IsMyShop && walkedIn) Wants = Wish.Shop; // somebody's had the door off
                 else if (no == null) GoIn(Nearby, IsOpenShop(Nearby), reaching: false);
                 if (Wants != Wish.None)
@@ -1080,6 +1081,11 @@ namespace WhileYouWereOut.Play
         void GoIn(Neighborhood.Lot lot, bool walkingIn, bool reaching, bool knocking = false) =>
             (Target, WalkingIn, Reaching, Knocking, Wants) = (lot, walkingIn, reaching, knocking ? lot : null, Wish.Rob);
 
+        void GoVisiting(Neighborhood.Lot lot) => (Target, Wants) = (lot, Wish.Visit);
+
+        /// <summary>The crewmate who lives here, or null. Theirs is a house to go in, and not one to rob.</summary>
+        OnlineHouse.MateText MateAt(Neighborhood.Lot lot) => _street.Passersby && !lot.IsMine && lot.House.Business == null ? _street.Passersby.WhoLivesAt(_street.NumberOf(lot)) : null;
+
         /// <summary>Why they can't go in there, or null. A crew's leader picks the house, and whoever walks in is in on it. (Crews)</summary>
         string MayGoIn(Neighborhood.Lot lot, bool robbing = false)
         {
@@ -1117,6 +1123,14 @@ namespace WhileYouWereOut.Play
                 if (input.Use) Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
                 return true;
             }
+            if (MateAt(Nearby) is { } mate)
+            {
+                Looking = $"{mate.name}'s house";
+                if (!front) return true;
+                Prompt = way;
+                if (input.Use) GoVisiting(Nearby);
+                return true;
+            }
             if (MayGoIn(Nearby, robbing: !front) is { } no)
             {
                 if (no == "") return false; // yours, or shut for now
@@ -1140,7 +1154,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         bool MindTheDog(Vector3 here, RobberInput input, float dt)
         {
-            if (Nearby.IsMine || Nearby.IsMyShop || !Nearby.View || here.y > 1 || Nearby.Dog is not { } dog || Nearby.House.IsInside(dog.State.Position)) return false;
+            if (Nearby.IsMine || Nearby.IsMyShop || MateAt(Nearby) != null || !Nearby.View || here.y > 1 || Nearby.Dog is not { } dog || Nearby.House.IsInside(dog.State.Position)) return false;
             var way = HeadOf(Nearby) - Eyes.transform.position;
             bool friendly = !input.Move.Sprint && Vector3.Angle(Vector3.ProjectOnPlane(Eyes.transform.forward, Vector3.up), Vector3.ProjectOnPlane(way, Vector3.up)) < 35;
             var me = Nearby.FromStreet(here).ToRules();

@@ -820,6 +820,12 @@ namespace WhileYouWereOut.Rules
                 Breathe(dt);
                 return;
             }
+            if (Guest)
+            {
+                RunAppliances();
+                RunDog(moving, world);
+                return;
+            }
             if (Held >= 0) CarryHeld(yaw);
             Threaten(moving, flags, dt);
             if (world > 0)
@@ -916,7 +922,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>The owner has a key.</summary>
-        public bool IsLocked(int door) => (!Proving || Shopping) && StateOf(EntityKind.Door, door) == DoorState.Locked;
+        public bool IsLocked(int door) => (!Proving || Shopping) && !Guest && StateOf(EntityKind.Door, door) == DoorState.Locked;
 
         public bool TryUseDoor(int door)
         {

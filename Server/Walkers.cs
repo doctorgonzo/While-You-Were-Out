@@ -52,6 +52,7 @@ public sealed partial class Walkers(Accounts accounts)
         public bool Out;
         public int Worn; // what they've got on their belt
         public bool HasDrone;
+        public int Lives; // the lot their house is on, and one more, so 0 is none
         public (string Home, string Job, string Van) Outfits;
         public string Voice = "";
         public DateTime NextLook, WetUntil;
@@ -106,6 +107,8 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
     public Func<long, int?> OwnLot = _ => null; // whether they're in or not
+    public Func<long, bool, int?> GuestLot = (_, _) => null; // the crewmate's house they're in. True when they've just said they're inside
+    public Func<long, object?> VisitFor = _ => null;
 
     // Filled in by Crews: everybody else in their crew, and an invite waiting for them.
     public Func<long, IReadOnlyList<long>> MatesOf = _ => [];
@@ -308,11 +311,13 @@ public sealed partial class Walkers(Accounts accounts)
             Toolbelt.Read(BeltOf(who.Id), belt);
             me.Worn = Toolbelt.Worn(belt);
             me.HasDrone = HasDrone(who.Id);
+            me.Lives = OwnLot(who.Id) + 1 ?? 0;
             me.Outfits = accounts.OutfitsOf(who.Id);
             me.Voice = Outfits.Voice(accounts.VoiceOf(who.Id), Outfits.AtHome(me.Outfits.Home, HomeLot(who.Id) ?? -1));
         }
         if (given.Drone && !me.HasDrone) given = given with { Drone = false };
-        if (given.How == AtHome && HomeLot(who.Id) == null) given = given with { How = Indoors };
+        int? visiting = GuestLot(who.Id, given.How == AtHome);
+        if (given.How == AtHome && (visiting is { } theirs ? !IsOnLot(theirs, given.At) : HomeLot(who.Id) == null)) given = given with { How = Indoors };
         // In somebody's van, they're wherever it is. And only the leader drives while there's a crew.
         int seat = SeatOf(who.Id);
         long? leader = LeaderOf(who.Id);
@@ -368,7 +373,7 @@ public sealed partial class Walkers(Accounts accounts)
         }
 
         var mates = MatesOf(who.Id);
-        var here = locked == null && HomeLot(who.Id) is { } home ? Road.Lot(home).at : me.At!.How is OnFoot or Riding ? me.At.At : me.At.VanAt;
+        var here = locked == null && (visiting ?? HomeLot(who.Id)) is { } home ? Road.Lot(home).at : me.At!.How is OnFoot or Riding ? me.At.At : me.At.VanAt;
         int? myJob = job;
         var near = new List<(float away, long id, Person person, Spot at, bool quiet)>();
         foreach (var (id, person) in _people)
@@ -392,13 +397,13 @@ public sealed partial class Walkers(Accounts accounts)
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (InThere(id, last)?.at ?? last) is var at
-            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = Inside(id)?.Lot + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot, locked = IsInCell(id) }
-            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id) }).ToList();
+            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = Inside(id)?.Lot + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot, locked = IsInCell(id), lives = p.Lives }
+            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id), lives = 0 }).ToList();
         Moved();
         if (given.Hit != 0) Traffic?.Hit(who.Id, given.Hit, given.HitId);
         var (yes, soon) = PromisesOf(who.Id);
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
+        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
             paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By } : null, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }

@@ -443,6 +443,21 @@ public sealed class CrewJobTests
     }
 
     [Test]
+    public void VisitingFirstDoesntKeepYouFromYourTools()
+    {
+        using var server = new TestServer();
+        var (owner, eve, flo) = (Named(server, "Owner"), Named(server, "Eve"), Named(server, "Flo"));
+        owner.MoveIn(ServerTests.House);
+        Pack(server, eve, "brick 2");
+        Pack(server, flo, "");
+        Die(eve, eve.Rob(owner));
+        foreach (var p in new[] { eve, flo })
+            server.Sql("INSERT INTO guests (account, owner, parted) VALUES ($0, $1, unixepoch())", p.Id, owner.Id);
+        Assert.That(Refused(flo, owner.Lot), Does.Contain("You were just in there as a friend"));
+        eve.Rob(owner);
+    }
+
+    [Test]
     public void NobodyGoesBackForToolsSomebodyElseTook()
     {
         using var server = new TestServer();
