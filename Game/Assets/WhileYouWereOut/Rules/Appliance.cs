@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Appliance
     {
-        public const int On = 1, Open = 2, Channels = 16, Stations = 12;
+        public const int On = 1, Open = 2, Channels = 16, Stations = 13;
         const int ChannelShift = 2;
 
         public readonly string Id;

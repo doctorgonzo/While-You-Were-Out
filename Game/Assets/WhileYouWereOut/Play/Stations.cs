@@ -22,6 +22,7 @@ namespace WhileYouWereOut.Play
             ("radio_alt", "91.3 The Basement"),
             ("radio_alt2", "Static 96.5"),
             ("radio_punk", "Spit 94.9"),
+            ("radio_faith", "The Quiet Hour 90.1"),
         };
 
         /// <summary>As many as the rules allow a radio to be turned to.</summary>
