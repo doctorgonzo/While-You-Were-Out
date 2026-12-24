@@ -498,6 +498,31 @@ public sealed class RulesTests
 
     static Vector3 FeetOf(Referee referee) => referee.Job.States[referee.Job.Me.Id].Position;
 
+    /// <summary>What's put down upstairs stays upstairs, unless there's a hole to drop it down.</summary>
+    [Test]
+    public void NothingGoesThroughTheFloorWhenItsPutDown()
+    {
+        var house = Spiral(0);
+        Catalog.Find("vcr").Place(house, new Vector3(9.5f, 3, 9.5f), 0);
+        house.Settle();
+        int vcr = house.Loot.FindIndex(l => l.Id == "vcr");
+        string Drop(float x, float y, float z, Vector3 from)
+        {
+            var referee = new Referee(house, false, 2, "", 600);
+            referee.StartAt(from, 0);
+            referee.Job.States[referee.Job.Id(EntityKind.Loot, vcr)].Position = from + new Vector3(0, 0, 0.6f);
+            Assert.That(referee.Job.TryTake(vcr), "in hand");
+            referee.Hear(FormattableString.Invariant($"drop {x} {y} {z} 0\n"), 100);
+            var at = referee.Job.States[referee.Job.Id(EntityKind.Loot, vcr)].Position;
+            return referee.Job.StateOf(EntityKind.Loot, vcr) == LootState.Loose ? FormattableString.Invariant($"{at.Y:0}") : "held";
+        }
+        var upstairs = new Vector3(9.5f, 3, 9.5f);
+        Assert.That(Drop(9.5f, 0, 8.9f, upstairs), Is.EqualTo("held"), "not to the room underneath");
+        Assert.That(Drop(9.5f, 3, 8.9f, upstairs), Is.EqualTo("3"));
+        Assert.That(Drop(6.5f, 0, 5.5f, new Vector3(7.5f, 3, 5.5f)), Is.EqualTo("0"), "down the stairs is fine");
+        Assert.That(Drop(9.5f, 0, 8.9f, upstairs with { Y = 0 }), Is.EqualTo("0"));
+    }
+
     [Test]
     public void NobodyComesUpThroughACeiling()
     {

@@ -82,6 +82,7 @@ namespace WhileYouWereOut.Play
             LayOut();
             if (_dragging != null)
             {
+                _dragging = _sliders.Find(s => s.Setting == _dragging.Setting) ?? _dragging; // the one laid out just now knows what it's set to
                 if (Keys.ClickHeld) Drag(_dragging);
                 else
                 {

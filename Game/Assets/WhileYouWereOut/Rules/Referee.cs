@@ -372,7 +372,7 @@ namespace WhileYouWereOut.Rules
                 case "drop":
                     var landing = new Vector3(Number(1), Number(2), Number(3));
                     var here = Job.States[Job.Me.Id].Position;
-                    return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 &&
+                    return landing.Y < here.Y + 1.6f && landing.Y > here.Y - 7 && !_solids.IsFloorBetween(here, landing) &&
                         !_solids.Hides(here + Vector3.UnitY, new Vector3(landing.X, here.Y + 1, landing.Z), true, true) && Job.TryDrop(landing, Number(4));
                 case "tools":
                     return Job.PileOf(index) is ToolPile pile && !_solids.Hides(Job.States[Job.Me.Id].Position + Vector3.UnitY * BreakIn.EyeHeight, pile.Position + Vector3.UnitY * 0.15f, true, true) && Job.TryTakeTools(index);

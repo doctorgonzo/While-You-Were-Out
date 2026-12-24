@@ -46,6 +46,7 @@ namespace WhileYouWereOut.Play
             }
             if (!Fetched.TryGetValue(photo, out var fetching)) Fetched[photo] = fetching = Fetch(photo);
             var picture = await fetching;
+            if (!picture) Fetched.Remove(photo); // so it's asked for again next time
             if (this && _showing == photo) Paint(picture);
         }
 
@@ -68,7 +69,6 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
             {
-                Fetched.Remove(photo); // try again next time
                 return null;
             }
         }

@@ -266,6 +266,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The police carry a flashlight, and don't wear one.</summary>
         bool _police;
+        bool _onShift; // a clerk or a worker. Their light's in their hand, and headlamps are for burglars
         GameObject _torch;
         Transform _leftHand, _rightHand, _toolSpot;
         GameObject _controller, _beltModel, _strapModel, _leftHeld;
@@ -291,6 +292,7 @@ namespace WhileYouWereOut.Play
             _krampus = skin == Outfits.Krampus;
             _uniform = skin.Contains("_worker");
             _police = skin.Contains("_police_") || skin.Contains("_detective_");
+            _onShift = skin.Contains("_clerk") || skin.Contains("_worker");
             Size = Skins.IsKid(skin) ? 0.64f : _krampus ? KrampusSize : 1;
             var model = Skins.Body(skin);
             if (model)
@@ -915,7 +917,7 @@ namespace WhileYouWereOut.Play
             if (_headlamp)
             {
                 // Nobody sits around at home in a headlamp. It goes up over a mask, so it doesn't cover an eye.
-                bool worn = (_burglar || _light.enabled && !_police) && !_hat; // there's no room for it with a hat on
+                bool worn = (_burglar || _light.enabled && !_police && !_onShift) && !_hat; // there's no room for it with a hat on
                 if (_headlamp.gameObject.activeSelf != worn) _headlamp.gameObject.SetActive(worn);
                 bool over = _knit || (flags & RobberFlags.Masked) != 0;
                 _headlamp.localPosition = new Vector3(0, over ? 0.165f : LampHeight, _knit ? -0.01f : over ? 0.02f : 0.01f);

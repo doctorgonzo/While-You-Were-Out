@@ -52,6 +52,9 @@ namespace WhileYouWereOut.Play
             {
                 if (at.lot < 0 || at.lot >= _street.Lots.Count) continue;
                 var lot = _street.Lots[at.lot];
+                // The car from a job you've just left has got there, and there are officers out of it. Everybody's sees those from here.
+                bool arrived = lot.View && at.cops != null && at.cops.Length > (at.round != 0 ? 1 : 0) && lot.View.GetComponentInChildren<PoliceCar>() is { HasPulledUp: true };
+                if (arrived) DestroyImmediate(lot.View.GetComponentInChildren<PoliceCar>().gameObject);
                 if (!lot.View || ShownElsewhere(lot))
                 {
                     Forget(at.lot);

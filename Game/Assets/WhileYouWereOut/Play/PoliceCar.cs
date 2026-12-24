@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Play
             return car;
         }
 
+        /// <summary>One that's pulled up after its burglar left. From then on, whoever the server says is there is there.</summary>
+        public bool HasPulledUp => _onStreet && _left <= 0;
+
         public static PoliceCar Send(BreakIn job, Transform parent)
         {
             var car = new GameObject("Police car").AddComponent<PoliceCar>();

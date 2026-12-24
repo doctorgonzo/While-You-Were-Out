@@ -247,6 +247,7 @@ public sealed class GraffitiTests
         Assert.That(amy.Ask("POST", "/graffiti/start", Ask(owner.Lot, "Smile", at, 180)).text, Does.Contain("out of spray paint"));
         server.Sql("UPDATE money SET belt = 'spray_can 2' WHERE account = $0", amy.Id);
         Assert.That(amy.Ask("POST", "/graffiti/start", Ask(owner.Lot, "Smile", Front(11.5f), 0)).status, Is.EqualTo(400), "that side's inside");
+        Assert.That(amy.Ask("POST", "/graffiti/start", Ask(owner.Lot, "Smile", new Vector3(5, 1.4f, 2 + Graffiti.Face), 0)).text, Does.Contain("That's inside"), "not through the wall from the yard");
         int nice = owner.Need("GET", "/money").GetProperty("nice").GetInt32(), before = Stand(owner, owner.Lot, 7, 0).GetProperty("paint").GetInt32();
 
         amy.Need("POST", "/graffiti/start", Ask(owner.Lot, "Smile", at, 180));

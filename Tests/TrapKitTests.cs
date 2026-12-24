@@ -28,6 +28,15 @@ public class TrapKitTests
         return house;
     }
 
+    [Test]
+    public void SomebodyStillComesByWhenTheresNothingToTakeAndNoWayUpToTheDoor()
+    {
+        var house = OneRoom();
+        house.Loot.Clear();
+        house.Start = new Vector3(500, 0, 500);
+        Assert.That(Amateur.Rob(house, 23).Job, Is.Not.Null);
+    }
+
     static readonly Tile JustInside = new(7, 5);
 
     static HouseLayout With(TrapKit kit, Tile at, int turn)

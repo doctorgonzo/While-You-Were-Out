@@ -71,7 +71,7 @@ namespace WhileYouWereOut.Play
             {
                 _raw = new RenderTexture(Wide, High, 24);
                 _graded = new RenderTexture(Wide, High, 0);
-                _screen = new RenderTexture(Wide, High, 0);
+                if (!_screen) _screen = new RenderTexture(Wide, High, 0);
             }
             if (!_cctv) _cctv = new Material(Resources.Load<Shader>("Prototype/Cctv"));
             if (!_lettering) _lettering = new Material(Resources.Load<Shader>("Prototype/NewsOverlay"));

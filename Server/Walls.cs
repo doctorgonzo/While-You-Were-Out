@@ -248,6 +248,7 @@ public sealed partial class Walls
         if (given.Lot != Graffiti.Storage && house == null) return Results.BadRequest("There's nothing there to paint.");
         if (Graffiti.Place(house, given.Lot, new Vector3(given.X, given.Y, given.Z), given.Yaw, given.Piece) is not { } tag) return Results.BadRequest("That won't fit there.");
         if (!InReach(body, tag)) return Results.BadRequest("You're too far away.");
+        if (tag.Inside && body.job != tag.Lot && !_walkers.IsHomeOn(who.Id, tag.Lot)) return Results.BadRequest("That's inside, and you aren't.");
         if (!HasCan(who.Id, body.job)) return Results.BadRequest("You're out of spray paint.");
         List<Tag> covers;
         lock (_painting)

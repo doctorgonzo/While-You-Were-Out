@@ -36,6 +36,12 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         return row.Shop!.TakingsAt(then, at, Database.Now);
     }
 
+    /// <summary>What there is to steal from it right now, in whole dollars.</summary>
+    public int CashIn(int lot)
+    {
+        lock (database.Changing) return houses.OnLot(lot) is { Shop: not null } row ? (int)Takings(row) : 0;
+    }
+
     void Leave(int lot, double takings) => database.Run("UPDATE shops SET takings = $takings, counted = $now WHERE lot = $lot", c => c.ExecuteNonQuery(), ("$takings", Math.Max(0, takings)), ("$now", Database.Now), ("$lot", lot));
 
     /// <summary>The shop as a burglar finds it, with what it's taken in where it's kept.</summary>

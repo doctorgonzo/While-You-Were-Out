@@ -80,11 +80,11 @@ Built 2026-12-24, not played.
 - The hardware store is on the fourth block. It traded places with the laundry, which now comes later. Nobody owned either
 - To save up for, from the man on the phone, both for good: pearl paint for the van ($10,000, no premium needed), and a tool rack for the van ($25,000), which makes room for 9 on your belt instead of 6. The rack is in place of a bigger van, since the van already holds everything
 
-### 7. Clearing the decks
-- One crash is still happening, nine reports from 0.7.19 to 0.8.22: clicking certain tabs in the builder (`Builder.cs:1644`) (S)
-- About 27 of the 58 open issues should already be fixed in 0.8.23 to 0.8.26. Play them, then close them
-- The open bugs in the private bug list, builder and controls first
-- New pictures for the store page. The building one shows menus that are long gone
+### 7. Clearing the decks (built, not played)
+- Done: the crash on certain tabs in the builder. It was the Paint tab, it was fixed in 0.8.27, and nobody's reported it since
+- Done: the open bugs in the private list. Three are left on purpose, and so are the trivial ones and the speed-ups
+- Done: new pictures for the store page, out of the trailer's footage
+- Yours: the issues are sorted in `docs/play-checklist.md`. 36 of the 58 should be fixed. Play them, then close them
 
 ### Before strangers come in (the old 0.9)
 The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right after it:
