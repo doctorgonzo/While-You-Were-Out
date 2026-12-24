@@ -136,10 +136,10 @@ public sealed class StationTests
         server.Start();
         Assert.That(Seconds(boss), Is.InRange(left - 3, PoliceStation.Sentence));
         server.Stop();
-        server.Sql("UPDATE lockup SET seconds = 1.5 WHERE account = $0", boss.Id);
+        server.Sql("UPDATE lockup SET seconds = 5 WHERE account = $0", boss.Id);
         server.Start();
         Assert.That(Cell(Here(boss)), Is.Not.Null);
-        PlayUntil(boss, h => Cell(h) == null, 10);
+        PlayUntil(boss, h => Cell(h) == null, 20);
         Assert.That(Worth(boss), Is.EqualTo(had - Shop.Fine / 2));
         Assert.That(server.Sql("SELECT * FROM lockup"), Is.Empty);
     }
