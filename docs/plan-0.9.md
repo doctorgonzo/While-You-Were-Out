@@ -42,6 +42,8 @@ S is under an hour, M an afternoon, L a day or more.
 - A way back to the main menu, and back online (M)
 
 ### 3. Houses that fight back
+**Built 2026-12-24, not played.** Kits cost what the pieces do, and bring a breaker box if there is none.
+
 - Warn about traps that aren't wired to anything (M)
 - "Burglars still see the old house. Prove it." when there are changes that aren't live (M)
 - "Rob it" becomes "Test it", and works before proving (S)
@@ -50,6 +52,8 @@ S is under an hour, M an afternoon, L a day or more.
 - A reason for every click that does nothing (S)
 
 ### 4. Robbing makes sense
+**Built 2026-12-24, not played.** Also says what killed you ("You stepped on a plate."), and there's no tape when somebody never got in, touched nothing, and no camera saw them.
+
 - "Break in" at a window should break the window (S)
 - "Locked. Needs picks or a sledgehammer", and fix the tip that says a crowbar does it (S)
 - Show "Lose the police first", and fix the tip that says leaving the property is enough (S)
@@ -64,28 +68,32 @@ S is under an hour, M an afternoon, L a day or more.
 - Outdoor sound that carries on into a job (S)
 - Load the chase and alarm sounds ahead of time (S to M; measure first)
 - Low and Medium should turn down shadows properly (S, then measure)
+- **Built 2026-12-24, not played:** everything above, and the porch lamps. Nothing's been seen, heard, or measured yet: compare framerates on Low, Medium, and High, and listen for a hitch when the alarm goes off
 - Look again at night: pictures from 12-23 show porch lamps burnt out to white, and car and shop windows glowing green. Might be fixed since
 
 ### 6. Money worth having
-- Say what things do at shop counters (S)
-- Snacks go in your pocket, not to your storage unit (S)
-- Ask before buying a $4,000 to $8,000 shop (S)
-- Say whether "a day" is a real day or a town day (S)
-- Get the hardware store onto the street. Its lot doesn't exist yet (M)
-- Two or three expensive things to save up for: one player has over $18,000 and nothing to spend it on (L)
+Built 2026-12-24, not played.
+- Shop counters say what each thing does, and scroll when there's more than nine
+- Snacks go in your pocket, and onto your bench once it's full. The clerk's line says which
+- Buying a shop, a license, a drone, or anything below asks "Sure?" first
+- Pay, debt, shop money, and insurance say "a real day"
+- The hardware store is on the fourth block. It traded places with the laundry, which now comes later. Nobody owned either
+- To save up for, from the man on the phone, both for good: pearl paint for the van ($10,000, no premium needed), and a tool rack for the van ($25,000), which makes room for 9 on your belt instead of 6. The rack is in place of a bigger van, since the van already holds everything
 
-### 7. Clearing the decks
-- One crash is still happening, nine reports from 0.7.19 to 0.8.22: clicking certain tabs in the builder (`Builder.cs:1644`) (S)
-- About 27 of the 58 open issues should already be fixed in 0.8.23 to 0.8.26. Play them, then close them
-- The open bugs in the private bug list, builder and controls first
-- New pictures for the store page. The building one shows menus that are long gone
+### 7. Clearing the decks (built, not played)
+- Done: the crash on certain tabs in the builder. It was the Paint tab, it was fixed in 0.8.27, and nobody's reported it since
+- Done: the open bugs in the private list. Three are left on purpose, and so are the trivial ones and the speed-ups
+- Done: new pictures for the store page, out of the trailer's footage
+- Yours: the issues are sorted in `docs/play-checklist.md`. 36 of the 58 should be fixed. Play them, then close them
 
 ### Before strangers come in (the old 0.9)
 The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right after it:
-- A way for players to report somebody, and to delete their own account. I found neither
-- A privacy policy, terms, and an age rating
-- A load test
-- 0.8's own goal: 20 to 50 players, and two weeks with no lost house
+- [x] A way for players to report somebody, and to delete their own account. Written and tested on 2026-12-24, compiled and looked at in Unity the same day, not played by a person. Report is on the pause screen and on every card on the crew board, and reports come up in the admin window. Delete account is on the first screen. The admin window can delete one too, for somebody who can't sign in
+- [ ] **Later:** the last 20 seconds with every report. The server keeps where everybody was in memory and saves the stretch around whoever reports, and it's played back in the game from their eyes. Not real video: that would cost everybody framerate, and it could be faked. Reports about a break-in only need a button that opens the tape. Dots on a map in the admin window would be the quick version. Clips go when their report does, and the privacy policy needs a line about them
+- [x] Rude names are turned away when somebody signs in, the same as crews' names were
+- [ ] A privacy policy, terms, and an age rating. Drafts are in [paperwork.md](paperwork.md), waiting on the blanks at the top of it
+- [x] A load test: twenty people on one street (`LoadTests`, only runs when it's asked for by name). Written on `main`, merged in 2026-12-24
+- [ ] 0.8's own goal: 20 to 50 players, and two weeks with no lost house
 
 ## Needs a decision
 1. **A light on the TV for a new tape?** The game says nothing on purpose today: "It's up to you to notice". My pick: add the light, and don't say what happened.

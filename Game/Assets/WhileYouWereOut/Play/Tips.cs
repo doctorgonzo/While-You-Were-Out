@@ -28,6 +28,11 @@ namespace WhileYouWereOut.Play
             _toSay.Enqueue(line);
         }
 
+        bool HasSaid(string key) => PlayerPrefs.GetInt($"Tip.{_id}.{key}", 0) == 1;
+
+        /// <summary>They got out of their own house, and it's open to burglars.</summary>
+        public void Proved() => Once("test", "It's live. Want to know if it stops anybody? Press Test it, and rob it yourself.");
+
         public void Talk(float dt)
         {
             if (_line != null)
@@ -75,10 +80,10 @@ namespace WhileYouWereOut.Play
         {
             if (job.Proving || job.Over) return;
             if (job.Living) return;
-            Once("job", "Locked doors want picks or a crowbar. Windows want a brick. The hardware store's got all of it.");
+            Once("job", "Locked? Picks or a sledgehammer. Or put your crowbar through a window.");
             if (job.Spotted) Once("seen", "Somebody saw you. Cameras, neighbors, whoever. A mask helps, next time.");
             if (job.AlarmAt >= 0 && !job.HasCalled) Once("alarm", "That beeping's the alarm panel. When it stops, they've called the police.");
-            if (job.PoliceHere) Once("police", "Police. Get far enough away and they lose you. Off the property and you're clear.");
+            if (job.PoliceHere) Once("police", "Police. Break their line of sight and lose them, then get off the property.");
             if (job.Chasing) Once("chase", "They're on you. Run, round the back if you can. They don't do backyards.");
             if (job.Robbers.Count(r => !r.Left) > 1) Once("rival", "You're not alone in there. Whoever grabs it first keeps it.");
             if (job.OtherIn) Once("owner", "Somebody's home. Keep your head down, or go.");
@@ -94,13 +99,15 @@ namespace WhileYouWereOut.Play
             var (purse, house) = (home.Purse, home.House);
             int nice = NiceThings.Value(house);
             if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
-                Once("nudge.tools", "You're robbing houses with your bare hands. The hardware store's got picks and crowbars.");
+                Once("nudge.tools", "All you've got is a crowbar. The hardware store's got picks, bricks, and masks.");
             else if (purse.Cash >= 3000 && nice < purse.Cash / 2)
-                Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every day nobody robs you.");
+                Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every real day nobody robs you.");
             else if (!house.Cameras.Any(c => c.Smashable))
                 Once("nudge.camera", "No camera? Then you'll never know who it was.");
             else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)
                 Once("nudge.traps", "Nothing in there to stop anybody. Put a trap between the door and the good stuff.");
+            else if (home.BeenRobbed && !HasSaid("nudge.test"))
+                Once("nudge.test", "Somebody got in here. Next time you're building, press Test it, and rob the place yourself. You'll see what they saw.");
             else if (Toolbelt.Count(purse.Belt, Toolbelt.SkiMask) + Toolbelt.Count(purse.Bench, Toolbelt.SkiMask) == 0 && purse.Cash >= 100)
                 Once("nudge.mask", "Get a ski mask. Without one, whoever you rob sees your face, and they can come for you.");
             else if (PlayerPrefs.GetInt("Tips.HadBestBits", 0) == 1 && PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 0)

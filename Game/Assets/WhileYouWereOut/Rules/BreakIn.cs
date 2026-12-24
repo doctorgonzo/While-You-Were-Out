@@ -362,6 +362,7 @@ namespace WhileYouWereOut.Rules
                     if (state.State == 0 && power && fed)
                     {
                         (state.State, state.Pitch) = (1, 0);
+                        _because[(EntityKind.Gear, i)] = Blame(gear.Node);
                         Note(gear.Kind == GearKind.Smoke ? "The smoke machine went off" : "Gas let loose");
                     }
                     else if (on && (state.Pitch += dt) >= Gas.Lasts) state.State = 2;
@@ -370,6 +371,7 @@ namespace WhileYouWereOut.Rules
                 else if (gear.Kind == GearKind.Timer)
                 {
                     // Pitch is how long it's been counting, or how long it's been on.
+                    if (!on && fed && state.Pitch == 0) _because[(EntityKind.Gear, i)] = Blame(gear.Node); // whoever it was may be long gone when it's done
                     if (!on && (fed || state.Pitch > 0) && (state.Pitch += dt) >= gear.Seconds) (state.State, state.Pitch) = (1, 0);
                     else if (on && (state.Pitch += dt) >= LiveSeconds && !fed) (state.State, state.Pitch) = (0, 0);
                 }
@@ -391,6 +393,7 @@ namespace WhileYouWereOut.Rules
                 ref var state = ref States[Id(EntityKind.Hanging, i)];
                 if (state.State != 0 || !power || !IsFed(House.Hangings[i].Node)) continue;
                 (state.State, state.Pitch) = (1, 0);
+                _because[(EntityKind.Hanging, i)] = Blame(House.Hangings[i].Node);
                 Note(House.Hangings[i].Kind == HangingKind.Piano ? "The piano came down" : "The paint cans swung");
             }
 
@@ -399,7 +402,9 @@ namespace WhileYouWereOut.Rules
                 int state = StateOf(kind, i), now = power && (state & FloorState.Cut) == 0 && IsFed(tile) ? state | FloorState.On : state & ~FloorState.On;
                 if (now == state) return;
                 Set(kind, i, now);
-                if ((now & FloorState.On) != 0) Note(news);
+                if ((now & FloorState.On) == 0) return;
+                _because[(kind, i)] = Blame(tile);
+                Note(news);
             }
             for (int i = 0; i < House.ElectricFloors.Count; i++) Floor(EntityKind.ElectricFloor, i, House.ElectricFloors[i], "Electric floor live");
             for (int i = 0; i < House.Trapdoors.Count; i++) Floor(EntityKind.Trapdoor, i, House.Trapdoors[i], "Trapdoor opened");
@@ -423,6 +428,7 @@ namespace WhileYouWereOut.Rules
                 if (Armed && SeesMoving(House.Gears[i], from, States[Me.Id].Position, flags, dt))
                 {
                     _sawUntil[i] = Time + LiveSeconds;
+                    _setOff[(EntityKind.Gear, i)] = Acting;
                     if (!was) Note("A motion sensor went off");
                     Trip();
                 }
@@ -855,6 +861,7 @@ namespace WhileYouWereOut.Rules
                 ClerkCarriesOn(world);
                 return;
             }
+            Me.WentIn |= House.IsInside(position);
             if (Held >= 0) CarryHeld(yaw);
             Threaten(moving, flags, dt);
             if (world > 0)
@@ -926,17 +933,18 @@ namespace WhileYouWereOut.Rules
         static bool IsOn(Vector3 feet, Tile tile, float rim = 0) => Math.Abs(feet.Y - tile.Center.Y) < 0.1f && tile.Contains(feet, rim);
 
         /// <summary>Plates go down under anyone.</summary>
-        void Stand(Vector3 feet)
+        void Stand(Vector3 feet, bool owner = false)
         {
             for (int i = 0; i < House.Plates.Count; i++)
                 if (IsOn(feet, House.Plates[i]))
                 {
                     Press(i);
                     _liveUntil[i] = Time + LiveSeconds;
+                    _setOff[(EntityKind.Plate, i)] = owner ? -1 : Acting;
                 }
         }
 
-        void CrossWires(Vector3 from, Vector3 to)
+        void CrossWires(Vector3 from, Vector3 to, bool owner = false)
         {
             for (int i = 0; i < House.Tripwires.Count; i++)
             {
@@ -946,6 +954,7 @@ namespace WhileYouWereOut.Rules
                 if (StateOf(EntityKind.Tripwire, i) != 0 || before > 0 == after > 0 || !wire.Tile.Contains(to) || Math.Abs(to.Y - middle.Y) > TripHeight) continue;
                 Set(EntityKind.Tripwire, i, FloorState.On);
                 _snappedUntil[i] = Time + LiveSeconds;
+                _setOff[(EntityKind.Tripwire, i)] = owner ? -1 : Acting;
                 Write("Somebody walked into a tripwire");
             }
         }
@@ -980,6 +989,7 @@ namespace WhileYouWereOut.Rules
         public bool TryFlip(int gear)
         {
             if (Over || IsStuck || !House.Gears[gear].ByHand || !InReach(EntityKind.Gear, gear)) return false;
+            _setOff[(EntityKind.Gear, gear)] = Acting;
             Flip(gear);
             Did?.Invoke($"flip {gear}");
             return true;
@@ -1012,7 +1022,11 @@ namespace WhileYouWereOut.Rules
             Did?.Invoke($"cut {(int)kind} {index}");
             if (kind == EntityKind.PhoneLine) LineWasCut();
             else if (kind == EntityKind.AlarmWire) WireWasCut();
-            else if (live) Die("Electrocuted", "Electric floor hit someone");
+            else if (live)
+            {
+                Die("Electrocuted", "Electric floor hit someone");
+                HowItHappened = "You cut into a live floor.";
+            }
             else RunWires(0);
             return true;
         }
@@ -1449,7 +1463,10 @@ namespace WhileYouWereOut.Rules
         /// Past the edge of the yard or across the road: off their property, and that's the job done, the same as driving off.
         /// Not with the police on to you, though. You have to lose them first. (Issue 34, step 4)
         /// </summary>
-        public bool OffTheLot(Vector3 p) => p.X < -HouseLayout.Yard || p.X > HouseLayout.LotSize + HouseLayout.Yard || p.Z > HouseLayout.LotSize + HouseLayout.Yard || p.Z < House.Van.Z - WalkOffPastVan;
+        public bool OffTheLot(Vector3 p) => ToTheEdge(p) < 0;
+
+        /// <summary>How far they are from being off the property, or below zero if they are. (0.9)</summary>
+        public float ToTheEdge(Vector3 p) => Math.Min(Math.Min(p.X + HouseLayout.Yard, HouseLayout.LotSize + HouseLayout.Yard - p.X), Math.Min(HouseLayout.LotSize + HouseLayout.Yard - p.Z, p.Z - (House.Van.Z - WalkOffPastVan)));
 
         /// <summary>How far past the van, across the road, counts as gone.</summary>
         public const float WalkOffPastVan = 2.5f;
@@ -1567,7 +1584,11 @@ namespace WhileYouWereOut.Rules
         {
             Outcome = outcome;
             CauseOfDeath = cause;
-            if (outcome == Outcome.Died) States[Me.Id].State |= (int)RobberFlags.Dead;
+            if (outcome == Outcome.Died)
+            {
+                States[Me.Id].State |= (int)RobberFlags.Dead;
+                HowItHappened ??= Explain();
+            }
             CatchOn();
         }
 
@@ -1592,6 +1613,7 @@ namespace WhileYouWereOut.Rules
             Outcome = Outcome.Died;
             CauseOfDeath = cause;
             States[Me.Id].State |= (int)RobberFlags.Dead;
+            HowItHappened = Explain();
             Write(log);
         }
 

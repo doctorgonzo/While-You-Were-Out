@@ -198,6 +198,12 @@ namespace WhileYouWereOut.Play
             _online.Dispose();
         }
 
+        /// <summary>There's one that's been proved, for burglars to rob. It isn't always this one.</summary>
+        public bool HasLive { get; private set; }
+
+        /// <summary>Somebody's taken something, some time.</summary>
+        public bool BeenRobbed => _robbed > 0;
+
         /// <summary>Gets your house. The first time, it's an empty lot.</summary>
         public async Task Load()
         {
@@ -231,7 +237,7 @@ namespace WhileYouWereOut.Play
 
         void Take(HouseText found)
         {
-            (_robbed, Disarmed, _version, _writer) = (found.robbed, found.disarmed, found.version, NewWriter());
+            (_robbed, Disarmed, _version, _writer, HasLive) = (found.robbed, found.disarmed, found.version, NewWriter(), found.live);
             if (string.IsNullOrEmpty(found.house)) Save(new HouseLayout());
             else House = HouseFile.Read(found.house);
         }
@@ -292,7 +298,7 @@ namespace WhileYouWereOut.Play
                         failures = 0;
                         // Only the server can say a house has been proved.
                         var saved = JsonUtility.FromJson<SavedText>(answer);
-                        _version = saved.version;
+                        (_version, HasLive) = (saved.version, saved.live);
                         if (_unsent == null) House.Proved = saved.proved;
                         if (_unsent == null) Read(saved.money);
                         if (_unsent == null) Discard();
@@ -357,7 +363,7 @@ namespace WhileYouWereOut.Play
         {
             if (money == null) return;
             (Purse.Vault, Purse.Bank, Purse.Change, Purse.Debt) = (money.vault, money.bank, money.change, money.debt);
-            (Purse.HasDrone, Purse.HasDisguise) = (money.drone, money.disguise);
+            (Purse.HasDrone, Purse.HasDisguise, Purse.HasPearl, Purse.HasRack) = (money.drone, money.disguise, money.pearl, money.rack);
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
             CrewHaul = money.crewVan;
@@ -917,6 +923,15 @@ namespace WhileYouWereOut.Play
 
         public Task Ban(long id, bool banned) => _online.Ask(HttpMethod.Post, "/operator/ban", JsonUtility.ToJson(new BanText { id = id, banned = banned }));
 
+        /// <summary>Who a report's about, by one of these, and what for.</summary>
+        [Serializable] public sealed class ComplaintText { public string why; public int key, lot = -1, card; public long tape; }
+
+        /// <summary>Tells whoever runs the server about somebody.</summary>
+        public Task Complain(ComplaintText about) => _online.Ask(HttpMethod.Post, "/complain", JsonUtility.ToJson(about));
+
+        /// <summary>The last tape they watched, or 0.</summary>
+        public long LastTape { get; private set; }
+
         /// <summary>Premium, for nothing.</summary>
         public Task Gift(long id, bool given) => _online.Ask(HttpMethod.Post, "/operator/gift", JsonUtility.ToJson(new GiftText { id = id, given = given }));
 
@@ -985,6 +1000,7 @@ namespace WhileYouWereOut.Play
         public async Task<Recorded> Watch(long id)
         {
             var found = JsonUtility.FromJson<TapeText>(await _online.Ask(HttpMethod.Get, "/tapes/" + id));
+            LastTape = id;
             var recorded = new Recorded { House = HouseFile.Read(found.house), Hour = found.hour, Outfit = found.outfit, At = DateTimeOffset.FromUnixTimeSeconds(found.at).UtcDateTime, Tapes = Tape.Read(found.tapes) };
             recorded.House.FillSafes(Catalog.EmptySlot, found.house.Contains(HouseLayout.Hiding)); // numbered the way the server numbers things
             recorded.Log.AddRange(ReadLog(found.log));
@@ -1016,15 +1032,15 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class LabelText { public string label; public bool binned; }
         [Serializable] sealed class KeepText { public string label; public bool binned, kept; }
         [Serializable] sealed class NameText { public string name; }
-        [Serializable] sealed class HouseText { public string house, writer; public long robbed, version; public bool disarmed; }
+        [Serializable] sealed class HouseText { public string house, writer; public long robbed, version; public bool disarmed, live; }
         [Serializable] sealed class TookText { public int took; }
         [Serializable] sealed class DealText { public int lot; }
         [Serializable] sealed class ShopsText { public int mine = -1, takings, opened = -1, openedTakings; public string kind = ""; public bool built; public int[] sale; }
         [Serializable] sealed class PlanText { public string kind; }
         [Serializable] sealed class HospitalText { public int paid; }
-        [Serializable] sealed class SavedText { public bool proved; public long version; public MoneyText money; }
+        [Serializable] sealed class SavedText { public bool proved, live; public long version; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise, pearl, rack; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }

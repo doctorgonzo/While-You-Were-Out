@@ -92,7 +92,6 @@ namespace WhileYouWereOut.Play
         Vector3 _climbFrom, _climbTo;
         int _climbing;
         AudioSource _wheel, _indoors, _air, _breath;
-        Outdoors _outdoors;
         bool _down, _strung; // and whether they're down by way of up
         float _roll, _nextCough;
 
@@ -219,6 +218,49 @@ namespace WhileYouWereOut.Play
         /// <summary>Why walking off didn't end it.</summary>
         public string Warning { get; private set; }
 
+        /// <summary>What they'd be leaving with, when they're on their way off the property. (0.9)</summary>
+        public string Leaving { get; private set; }
+
+        /// <summary>The loot they've had a proper look at, for what they missed. (0.9)</summary>
+        public readonly HashSet<int> Seen = new HashSet<int>();
+
+        const float NearTheEdge = 2.5f, SecondThoughts = 1.5f;
+        float _edge, _outFor, _leavingUntil, _nextLook;
+
+        /// <summary>Says so before they walk off the property, and with nothing on them, gives them a moment to turn round. True once they've gone.</summary>
+        bool WalkingOff()
+        {
+            Warning = Leaving = null;
+            if (!CanWalkOff) return false;
+            float edge = _breakIn.ToTheEdge(transform.position.ToRules());
+            if (edge < NearTheEdge && edge < _edge - 0.001f) _leavingUntil = Time.time + 0.7f;
+            _edge = edge;
+            if (edge >= 0) _outFor = 0;
+            else if (!_breakIn.Chasing && ((_outFor += Time.deltaTime) >= SecondThoughts || _breakIn.Stolen.Any()) && _breakIn.TryWalkOff()) return true;
+            if (edge >= 0 && Time.time >= _leavingUntil) return false;
+            if (_breakIn.Chasing) Warning = "Lose the police first";
+            else Leaving = (_breakIn.KnownValue > 0 ? $"Leaving with ${_breakIn.KnownValue:n0}" : "Leaving with nothing") + (_breakIn.LockedSafes.Any(i => _breakIn.House.Loot[i].IsSafe) ? " and whatever's in the safe" : "");
+            return false;
+        }
+
+        /// <summary>Takes note of what's in front of them, near enough and lit enough to see what it is, with nothing in the way.</summary>
+        void TakeStock()
+        {
+            if (Home || _breakIn.Living || _breakIn.Proving || _breakIn.Visiting || Time.time < _nextLook) return;
+            _nextLook = Time.time + 0.25f;
+            if (!_light.enabled && !_breakIn.Powered) return;
+            Vector3 from = Eyes.transform.position;
+            for (int i = 0; i < _breakIn.House.Loot.Count; i++)
+            {
+                if (Seen.Contains(i) || !_breakIn.IsOutInTheOpen(i)) continue;
+                int id = _breakIn.Id(EntityKind.Loot, i);
+                var way = _breakIn.States[id].Position.ToUnity() + Vector3.up * (_breakIn.House.Loot[i].Box.Y / 2) - from;
+                if (way.magnitude > 8 || Vector3.Angle(Eyes.transform.forward, way) > 30) continue;
+                if (Physics.Raycast(from, way, out var hit, way.magnitude - 0.1f, Layers.SightMask, QueryTriggerInteraction.Ignore) && !(hit.collider.GetComponentInParent<Usable>() is { } thing && thing.Entity == id)) continue;
+                Seen.Add(i);
+            }
+        }
+
         /// <summary>Wants to buy something at the counter of the shop they're in.</summary>
         public bool WantsCounter;
 
@@ -278,7 +320,6 @@ namespace WhileYouWereOut.Play
             _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
             _torchLoop = Sounds.Loop("torch_cutting", Eyes.transform, Vector3.forward);
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
-            _outdoors = new Outdoors(transform);
             _breath = Sounds.FlatLoop("breath_hurry", transform);
             _air = Sounds.FlatLoop("mask_breathing", transform);
             _indoors = Sounds.FlatLoop("house_inside", transform);
@@ -329,7 +370,7 @@ namespace WhileYouWereOut.Play
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             bool inside = _breakIn.House.IsInside(transform.position.ToRules());
-            _outdoors.Hear(!inside, Dark, dt);
+            Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
             Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
             Sounds.Fade(_indoors, "house_inside", inside, dt);
@@ -357,12 +398,8 @@ namespace WhileYouWereOut.Play
                 float ease = 1 - Mathf.Exp(-7 * Time.deltaTime);
                 (Yaw, Pitch) = (Mathf.Repeat(Mathf.LerpAngle(Yaw, toDog.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(Pitch, toDog.x, ease), -85, 85));
             }
-            Warning = null;
-            if (CanWalkOff && _breakIn.OffTheLot(transform.position.ToRules()))
-            {
-                if (_breakIn.Chasing) Warning = "Lose the police first.";
-                else if (_breakIn.TryWalkOff()) return;
-            }
+            if (WalkingOff()) return;
+            TakeStock();
             if (input.Light)
             {
                 _light.enabled = !_light.enabled;
@@ -663,7 +700,11 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Door when _breakIn.Doors[info.Index].Kind == EdgeKind.SlamDoor:
                         break;
                     case EntityKind.Door when _breakIn.IsLocked(info.Index):
-                        ToolPrompt = "Locked";
+                        // At a shop that's shut, it's only locked. (0.9)
+                        ToolPrompt = _breakIn.Living ? "Locked"
+                            : Toolbelt.Count(_breakIn.Tools, Toolbelt.Picks) > 0 ? Tool == Toolbelt.Picks ? "Locked" : "Locked. Switch to your picks"
+                            : Toolbelt.Count(_breakIn.Tools, Toolbelt.Sledge) > 0 ? Tool == Toolbelt.Sledge ? "Locked" : "Locked. Switch to your sledgehammer"
+                            : "Locked. Needs picks or a sledgehammer";
                         break;
                     case EntityKind.Door:
                         Prompt = _breakIn.StateOf(EntityKind.Door, info.Index) == 1 ? "Close" : "Open";
@@ -710,6 +751,17 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Window when _breakIn.CanClimb(info.Index) && !_breakIn.Visiting && !_breakIn.Guest:
                         Prompt = "Climb through";
                         use = () => { if (_breakIn.TryClimb(info.Index)) StartClimb(info.Index); };
+                        break;
+                    case EntityKind.Window when !_breakIn.Living && !_breakIn.Proving && !_breakIn.Visiting && !_breakIn.Guest && _breakIn.CanSwing &&
+                        _breakIn.StateOf(EntityKind.Window, info.Index) == 0 && _breakIn.IsInReach(EntityKind.Window, info.Index):
+                        bool breaks = Tool == Toolbelt.Crowbar || Tool == Toolbelt.Brick;
+                        ToolPrompt = breaks ? Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to smash it" : "Switch to your crowbar to smash it";
+                        if (breaks && Time.time < _reachingUntil)
+                        {
+                            // They said to break in, out on the street. (0.9)
+                            _reachingUntil = 0;
+                            input.Swing = true;
+                        }
                         break;
                 }
             }

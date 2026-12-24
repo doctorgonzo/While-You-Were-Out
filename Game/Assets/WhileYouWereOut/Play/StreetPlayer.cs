@@ -24,7 +24,6 @@ namespace WhileYouWereOut.Play
         int _station; // what the van's radio is on
         float _stationUntil; // how long the station's name stays up after the dial's turned
         const float VanRadio = 0.9f; // of a radio's usual level: right beside you, but over the engine and the score (Issue 19)
-        Outdoors _outdoors;
         WetLens _lens;
         float _started = -9, _nextBump;
         bool _braking;
@@ -450,7 +449,6 @@ namespace WhileYouWereOut.Play
             Eyes.nearClipPlane = 0.05f;
             Eyes.clearFlags = CameraClearFlags.SolidColor;
             Eyes.gameObject.AddComponent<AudioListener>();
-            _outdoors = new Outdoors(transform);
             _idle = Sounds.FlatLoop("van_idle", transform);
             _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
@@ -651,7 +649,7 @@ namespace WhileYouWereOut.Play
             HearThemOut();
             if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
             if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
-            _outdoors.Hear(!InUnit, Dark, dt);
+            Outdoors.Hear(this, !InUnit, Dark, dt);
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
             Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
@@ -1071,7 +1069,11 @@ namespace WhileYouWereOut.Play
         /// <summary>They went to use something, and it's still to be done once the job's started.</summary>
         public bool Reaching { get; private set; }
 
-        public bool LightOn => _flashlight.enabled;
+        public bool LightOn
+        {
+            get => _flashlight.enabled;
+            set => _flashlight.enabled = value;
+        }
 
         /// <summary>Where you're standing and looking, on the street.</summary>
         public Pose Standing => new Pose { At = Feet, Yaw = _yaw, Pitch = _pitch };

@@ -170,7 +170,7 @@ namespace WhileYouWereOut.Play
             ("A TV", "Valuables", "No TV, no tapes", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
             ("A camera", "Security", "Aimed at the good stuff", h.Cameras.Any(c => c.Smashable)),
             ("Something worth stealing", "Valuables", "They'll head straight for it", h.Loot.Any(l => !Catalog.IsPhone(l.Id) && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
-            ("A pit", "Traps", "Between the door and the loot", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Fills) > 0),
+            ("A trap they won't see", "Traps", "Between the door and the loot. A kit does it in one click", LooseWires.HasHiddenTrap(h)),
             ("An alarm panel", "Security", "Calls the police", h.HasAlarmPanel),
             ("Your phone", "Decor", "Call me to sell things", !_online || h.Loot.Any(l => Catalog.IsPhone(l.Id))), // everyone has one in storage
         }.Take(_online ? 6 : 5).ToArray(); // the phone's last
@@ -262,7 +262,8 @@ namespace WhileYouWereOut.Play
         public void Watched()
         {
             if (At != Stage.Tape) return;
-            Finish(_amateur?.Caught == true ? "Your house got one. He never saw it coming, and now he's somebody else's problem."
+            Finish(_amateur?.Caught == true ? "Your house got one. He never looks where he's going, though. The next one will."
+                : _amateur != null && TrapLog.Read(_amateur.Job.Log).Any(t => t.Hit) ? "You flattened him, and he still walked out. Put something worse right after it."
                 : _amateur?.GotThere == true ? "He lost his nerve, so you got lucky. He walked right up to it. Put something in his way."
                 : "He couldn't even get to it. The next one will have better tools.");
         }

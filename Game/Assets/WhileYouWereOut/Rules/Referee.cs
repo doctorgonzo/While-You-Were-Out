@@ -240,7 +240,11 @@ namespace WhileYouWereOut.Rules
                     ok = false;
                 }
                 _deck.Watch();
-                if (ok) continue;
+                if (ok)
+                {
+                    Job.Me.Touched |= BreakIn.Touches(line);
+                    continue;
+                }
                 // Whatever came after this was based on something that didn't happen.
                 Refusals++;
                 _toldPiles = null;

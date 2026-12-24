@@ -18,7 +18,7 @@ namespace WhileYouWereOut.Server;
 /// works once, and only for the game that started it. So a sign-in link sent to someone else is useless:
 /// it would come back to their computer, not the sender's.
 /// </summary>
-public sealed partial class SignIn(Accounts accounts, Operators operators, Town town, Doors doors, Premium premium, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
+public sealed partial class SignIn(Accounts accounts, Money money, Operators operators, Town town, Doors doors, Premium premium, IConfiguration settings, HttpClient http, ILogger<SignIn> log)
 {
     const string Cookie = "wywo_signin";
     static readonly TimeSpan TimeAllowed = TimeSpan.FromMinutes(10);
@@ -103,7 +103,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         try
         {
             var (subject, name) = await Ask(provider, code, attempt.Verifier);
-            account = accounts.FindOrCreate(provider, subject, name);
+            account = accounts.FindOrCreate(provider, subject, name != null && BadWords.In(name) ? null : name); // then they get asked for another
             Terminal.Say("AUTH", $"{Providers[provider].Name} vouches for {Terminal.Name(account)}", Shade.Loud);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or TaskCanceledException)
@@ -184,6 +184,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (given is not { Home: { } home, Job: { } job } || !Outfits.CanWear(home, job)) return Results.BadRequest("Nobody has those clothes.");
         if (given.Van != null && !Outfits.CanDrive(given.Van)) return Results.BadRequest("Nobody has that van.");
+        if (given.Van == Outfits.PearlVan && !money.HasPearl(who.Id)) return Results.BadRequest("You haven't bought that paint.");
         if (town.LockPremium && !accounts.HasPremium(who.Id) && !Outfits.IsFree(home, job, given.Van)) return Results.BadRequest("That takes premium.");
         string? voice = string.IsNullOrEmpty(given.Voice) ? null : given.Voice;
         if (voice != null && !Outfits.Voices.Contains(voice)) return Results.BadRequest("Nobody has that voice.");
@@ -196,7 +197,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
     IResult PickName(NameIn given, HttpRequest request)
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (Town.Clean(given.Name, 24) is not { } name) return Results.BadRequest("That name won't work. Try another.");
+        if (Town.Clean(given.Name, 24) is not { } name || BadWords.In(name)) return Results.BadRequest("That name won't work. Try another.");
         return accounts.SetName(who.Id, name) ? Results.NoContent() : Results.BadRequest("You've already got a name here.");
     }
 
@@ -221,6 +222,7 @@ public sealed partial class SignIn(Accounts accounts, Operators operators, Town 
         {
             name = Town.Clean(given.Name, 24);
             if (name == null) return Results.NotFound();
+            if (BadWords.In(name)) return Results.BadRequest("That name won't work. Try another.");
             lock (_counting)
             {
                 if (DateTime.UtcNow - _minute > TimeSpan.FromMinutes(1)) (_minute, _made) = (DateTime.UtcNow, 0);

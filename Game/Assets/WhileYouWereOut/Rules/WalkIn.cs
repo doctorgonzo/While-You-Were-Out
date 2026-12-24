@@ -171,8 +171,8 @@ namespace WhileYouWereOut.Rules
             _otherLoud = Math.Max(_otherLoud - 25 * dt, Loudness(Flat(position - from).Length() / Math.Max(dt, 0.001f), flags));
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
-            if (grounded) Stand(position);
-            CrossWires(from, position);
+            if (grounded) Stand(position, owner: true);
+            CrossWires(from, position, owner: true);
             for (int i = 0; i < House.Gears.Count; i++)
                 if (House.Gears[i].Kind == GearKind.Sensor && Armed && StateOf(EntityKind.Gear, i) != FloorState.Cut && SeesMoving(House.Gears[i], from, position, flags, dt)) _sawUntil[i] = Time + LiveSeconds;
             Bump();

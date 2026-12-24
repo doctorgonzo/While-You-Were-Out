@@ -128,7 +128,7 @@ namespace WhileYouWereOut.Rules
         public Dictionary<string, int> FitsFrom(ToolPile pile)
         {
             var fits = new Dictionary<string, int>();
-            int room = Toolbelt.Room - Toolbelt.RoomTaken(Tools), pocket = Toolbelt.Pocket - Toolbelt.SnacksIn(Tools);
+            int room = Me.ToolRoom - Toolbelt.RoomTaken(Tools), pocket = Toolbelt.Pocket - Toolbelt.SnacksIn(Tools);
             foreach (var tool in Toolbelt.Every)
             {
                 int some = Math.Min(Toolbelt.Count(pile.Tools, tool.Id), tool.IsSnack ? pocket : room / tool.Room);

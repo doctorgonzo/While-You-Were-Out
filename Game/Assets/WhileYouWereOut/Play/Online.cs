@@ -363,6 +363,16 @@ namespace WhileYouWereOut.Play
             using var reply = await Send(HttpMethod.Delete, "/session", token);
         }
 
+        [Serializable] sealed class GoneText { public string name; }
+
+        /// <summary>Deletes their account, and everything on this server that's theirs. They have to type their name.</summary>
+        public async Task DeleteAccount(string typed)
+        {
+            await Ask(HttpMethod.Post, "/me/delete", JsonUtility.ToJson(new GoneText { name = typed }));
+            Forget();
+            Name = null;
+        }
+
         async Task<HttpResponseMessage> Send(HttpMethod method, string path, string token, string json = null)
         {
             var request = new HttpRequestMessage(method, _server + path);

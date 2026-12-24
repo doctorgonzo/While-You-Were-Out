@@ -60,8 +60,11 @@ namespace WhileYouWereOut.Rules
         public static readonly string[] Vans =
         {
             "van_skin_dave_and_son", "van_skin_kettel", "van_skin_bug_b_gone", "van_skin_mr_fix_it", "van_skin_golden_fleece",
-            "van_skin_lanturn", "van_skin_midnight_rider", "van_skin_party_lion", "van_skin_statik", "van_skin_undertone", "van_skin_snek_nation",
+            "van_skin_lanturn", "van_skin_midnight_rider", "van_skin_party_lion", "van_skin_statik", "van_skin_undertone", "van_skin_snek_nation", PearlVan,
         };
+
+        /// <summary>Pearl paint all over. It's bought with the game's own money, so it has nothing to do with premium. (0.9)</summary>
+        public const string PearlVan = "van_pearl";
 
         public static bool CanDrive(string? van) => Array.IndexOf(Vans, van) >= 0;
 
@@ -141,13 +144,13 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Whether somebody without premium could have these on.</summary>
         public static bool IsFree(string home, string job, string? van) =>
-            Array.IndexOf(FreeHome, home) >= 0 && Array.IndexOf(FreeJob, job) >= 0 && (van == null || van == Vans[0]);
+            Array.IndexOf(FreeHome, home) >= 0 && Array.IndexOf(FreeJob, job) >= 0 && (van == null || van == Vans[0] || van == PearlVan);
 
-        /// <summary>The free ones in the same body as what they'd picked. A woman's outfit stays a woman's.</summary>
-        public static (string home, string job, string van) Plain(string? home, string? job)
+        /// <summary>The free ones in the same body as what they'd picked. A woman's outfit stays a woman's, and pearl paint stays on.</summary>
+        public static (string home, string job, string van) Plain(string? home, string? job, string? van = null)
         {
             static bool Female(string? outfit) => outfit != null && outfit.StartsWith("female_", StringComparison.Ordinal);
-            return (FreeHome[Female(home) ? 1 : 0], FreeJob[Female(job) ? 1 : 0], Vans[0]);
+            return (FreeHome[Female(home) ? 1 : 0], FreeJob[Female(job) ? 1 : 0], van == PearlVan ? PearlVan : Vans[0]);
         }
     }
 }

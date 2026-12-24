@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Play
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
-            _outdoors.Hear(false, Dark, dt);
+            Outdoors.Hear(this, false, Dark, dt);
             Sounds.Fade(_idle, "van_idle", 0, dt, 0.4f);
             Sounds.Fade(_radio, Stations.Sound(_station), 0, dt, 0.8f);
             Sounds.Fade(_hum, "storage_inside", false, dt);

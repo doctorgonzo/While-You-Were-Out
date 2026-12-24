@@ -116,7 +116,7 @@ public sealed class ServerTests
         {
             ("GET", "/me"), ("GET", "/house"), ("PUT", "/house"), ("GET", "/street"), ("GET", "/street/0/look"), ("GET", "/street/0/marks"), ("GET", "/shops/3/look"), ("GET", "/money"), ("POST", "/money"), ("POST", "/home"), ("POST", "/home/tools"), ("POST", "/hospital"),
             ("POST", "/street/0/rob"), ("POST", "/prove"), ("POST", "/robbery/x"), ("GET", "/watch"), ("GET", "/operator/live"), ("POST", "/operator/test"), ("POST", "/station/pay"), ("POST", "/station/free"), ("POST", "/station/open"), ("POST", "/station/take"), ("POST", "/walkin"), ("POST", "/walkin/say"), ("GET", "/tapes"),
-            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"), ("GET", "/phone/book"), ("POST", "/phone/call"), ("POST", "/phone/answer"), ("POST", "/phone/say"), ("POST", "/phone/invite"), ("POST", "/phone/hangup"),
+            ("GET", "/tapes/1"), ("GET", "/tapes/1/log"), ("PUT", "/tapes/1"), ("GET", "/news"), ("GET", "/shops"), ("POST", "/shops/buy"), ("POST", "/shops/open"), ("GET", "/cased"), ("GET", "/grudges"), ("POST", "/street/here"), ("GET", "/street/passing"), ("GET", "/phone/book"), ("POST", "/phone/call"), ("POST", "/phone/answer"), ("POST", "/phone/say"), ("POST", "/phone/invite"), ("POST", "/phone/hangup"), ("POST", "/me/delete"), ("POST", "/complain"),
         })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), server.Address + path);
@@ -1580,7 +1580,7 @@ public sealed class ServerTests
         using var server = new TestServer(null, "--testHour", "23");
         var robber = server.Join("Robber");
         robber.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var plan = new BreakIn(StandIns.For(lot));
         var start = (EntityState[])plan.States.Clone();
         int register = plan.House.Loot.FindIndex(l => l.Id == "cash_register");
@@ -1603,7 +1603,7 @@ public sealed class ServerTests
         var (owner, other) = (server.Join("Owner"), server.Join("Other"));
         owner.Need("GET", "/street");
         other.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var shop = StandIns.For(lot);
         shop.Dog = new DogDef(Dogs.Coats[0].id, "Yoak'I");
         shop.Furniture.RemoveAll(f => Dogs.IsHome(f.Id));
@@ -1673,7 +1673,7 @@ public sealed class ServerTests
         using var server = new TestServer(null, "--testHour", "23");
         var (robber, shopper) = (server.Join("Robber"), server.Join("Shopper"));
         robber.Need("GET", "/street");
-        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "video");
         var plan = StandIns.For(lot);
         var taken = plan.Loot.First(l => l.Inside == null && !Catalog.IsCash(l.Id));
         var door = new BreakIn(plan);

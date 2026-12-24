@@ -53,5 +53,13 @@ public sealed class Frames(Accounts accounts, Houses houses, IConfiguration sett
         return PhotoFrame.IsPhoto(photo) && Find(photo) is { } file ? Results.File(File.ReadAllBytes(file), "image/jpeg") : Results.NotFound();
     }
 
+    /// <summary>Their account's gone, and so are their photos.</summary>
+    public void Forget(long account)
+    {
+        lock (_locks.GetOrAdd(account, _ => new object()))
+            foreach (string photo in Directory.GetFiles(_folder, $"*-{account}.jpg")) File.Delete(photo);
+        _locks.TryRemove(account, out _);
+    }
+
     string? Find(int photo) => Directory.GetFiles(_folder, $"{photo}-*.jpg").FirstOrDefault();
 }

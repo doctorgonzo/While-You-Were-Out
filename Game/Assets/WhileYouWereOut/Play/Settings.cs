@@ -21,7 +21,7 @@ namespace WhileYouWereOut.Play
 
         static readonly Dictionary<string, string> Kept = new Dictionary<string, string>();
         static readonly Dictionary<string, float> Numbers = new Dictionary<string, float>(); // read once, asked for every frame
-        static bool _read;
+        static bool _read, _away; // away is with another window in front
         static (int wide, int high, bool windowed) _window;
 
         /// <summary>Something was changed. Whatever goes by a setting looks again.</summary>
@@ -34,7 +34,9 @@ namespace WhileYouWereOut.Play
         {
             Kept.Clear();
             Numbers.Clear();
-            (_read, _window, Changed) = (false, default, null);
+            (_read, _window, _away, Changed) = (false, default, false, null);
+            Application.focusChanged -= ComeAndGo;
+            Application.focusChanged += ComeAndGo;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -125,8 +127,10 @@ namespace WhileYouWereOut.Play
         public static bool Windowed => Get("window") == "yes";
         public static Detail Quality => (Detail)Mathf.RoundToInt(Number("detail", 2, 0, 3));
 
-        /// <summary>The most frames it draws in a second, or 0 for as many as it can. Fewer keeps a laptop cooler.</summary>
-        public static int MostFrames => Mathf.RoundToInt(Number("fps", 0, 0, 240));
+        /// <summary>The most frames it draws in a second. 0 is as many as the screen shows, and AnyFrames is as many as it can. Fewer keeps a laptop cooler.</summary>
+        public static int MostFrames => Mathf.RoundToInt(Number("fps", 0, AnyFrames, 240));
+        public const int AnyFrames = -1;
+        const int AwayFrames = 30;
 
         /// <summary>Everything written on screen is this many times its usual size.</summary>
         public static float TextSize => Number("text", 1, 0.85f, 1.35f);
@@ -140,6 +144,21 @@ namespace WhileYouWereOut.Play
         /// <summary>How far you can see down the street, as a share of the least.</summary>
         public static float Distance => Quality == Detail.Ultra ? 1.35f : Quality == Detail.High ? 1.25f : Quality == Detail.Medium ? 1.1f : 1;
 
+        static void ComeAndGo(bool here)
+        {
+            _away = !here;
+            Frames();
+        }
+
+        /// <summary>How often to draw. Not while a video's being made, which goes as fast as it can and says when it's done.</summary>
+        internal static void Frames()
+        {
+            if (Application.isEditor || Time.captureFramerate != 0) return;
+            bool away = _away && !Application.isBatchMode;
+            QualitySettings.vSyncCount = MostFrames == 0 && !away ? 1 : 0; // which also stops the picture tearing
+            Application.targetFrameRate = away ? AwayFrames : MostFrames > 0 ? Mathf.Max(MostFrames, 30) : -1;
+        }
+
         /// <summary>Does whatever can be done right away. The rest is asked for by whoever needs it.</summary>
         static void Apply()
         {
@@ -147,14 +166,18 @@ namespace WhileYouWereOut.Play
             Sounds.Rescale();
             Look.Bloom();
             if (Application.isEditor) return; // the rest would change the project's own files, or the editor's window
-            Application.targetFrameRate = MostFrames > 0 ? Mathf.Max(MostFrames, 30) : -1;
+            Frames();
             if (UniversalRenderPipeline.asset is { } pipeline)
             {
                 // On low, the world is drawn smaller and stretched. The writing isn't.
                 pipeline.renderScale = Quality == Detail.Low ? 0.75f : 1;
                 // Ultra smooths the edges of everything, and has finer shadows.
                 pipeline.msaaSampleCount = Quality == Detail.Ultra ? 4 : 1;
-                pipeline.mainLightShadowmapResolution = pipeline.additionalLightsShadowmapResolution = Quality == Detail.Ultra ? 4096 : 2048;
+                pipeline.additionalLightsShadowmapResolution = Quality == Detail.Ultra ? 4096 : 2048;
+                // The sun and the moon draw everything over again for each cascade, as far out as their shadows go.
+                pipeline.mainLightShadowmapResolution = Quality == Detail.Ultra ? 4096 : Quality == Detail.Low ? 1024 : 2048;
+                pipeline.shadowDistance = Quality == Detail.Low ? 25 : Quality == Detail.Medium ? 35 : 50;
+                pipeline.shadowCascadeCount = Quality == Detail.Low ? 1 : Quality == Detail.Medium ? 2 : 4;
                 foreach (var data in pipeline.rendererDataList)
                     foreach (var feature in data.rendererFeatures)
                         if (feature.name == "ScreenSpaceAmbientOcclusion") feature.SetActive(Quality != Detail.Low);

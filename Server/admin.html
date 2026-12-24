@@ -71,6 +71,11 @@
   .menu button:hover { background: var(--line); }
   .menu button:disabled { opacity: .35; cursor: default; background: none; }
 
+  .reports h2 { font-size: 13px; margin: 0 0 8px; color: var(--gold); } .reports h2 span { color: var(--dim); }
+  .report { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; background: var(--gold-dim); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 8px 16px; margin-bottom: 8px; }
+  .report:last-child { margin-bottom: 20px; }
+  .report .meta { flex: 1; color: var(--dim); font-size: 12px; }
+  .report button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .empty { text-align: center; color: var(--dim); padding: 60px 0; }
   .down { position: fixed; inset: auto 0 0 0; background: var(--red); color: var(--bg); font-weight: 650; text-align: center; padding: 7px; font-size: 13px; transform: translateY(100%); transition: transform .2s; }
   .down.show { transform: none; }
@@ -108,7 +113,7 @@
     <button data-f="ban">Banned<span class="n"></span></button>
   </div>
 </div>
-<main><div class="list" id="list"></div></main>
+<main><div class="reports" id="reports"></div><div class="list" id="list"></div></main>
 <div class="down" id="down">Can't reach the server. Is it running?</div>
 <div class="toast" id="toast"></div>
 
@@ -128,7 +133,7 @@ const VIA = { discord: 'Discord', google: 'Google', key: 'Game key' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
 
-let data = null, filter = 'all', armed = null, menuFor = null, editing = null;
+let reports = [], data = null, filter = 'all', armed = null, menuFor = null, editing = null;
 
 async function call(path, body) {
   const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-WYWO-Admin': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -143,7 +148,7 @@ function toast(text, bad) {
 
 async function load() {
   try {
-    data = await call('/admin/accounts');
+    [data, { reports }] = await Promise.all([call('/admin/accounts'), call('/admin/reports')]);
     $('down').classList.remove('show');
     if (!editing) render(); // a refresh mustn't throw away a name being typed
   } catch { $('down').classList.add('show'); }
@@ -157,8 +162,26 @@ function uptime(s) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
+// What players have reported, until somebody's dealt with it. Finding them puts them alone in the list, where the buttons are.
+function renderReports() {
+  $('reports').innerHTML = reports.length ? `<h2>Reports <span>${reports.length}</span></h2>` + reports.map(r => `<div class="report" data-id="${r.id}">
+    <b>${esc(r.why)}</b>
+    <span class="on">${r.about ? `${esc(r.name)} #${r.about}${r.called !== r.name ? ` (was ${esc(r.called)})` : ''}${r.banned ? ', banned' : ''}` : 'One of our own burglars'}</span>
+    <span class="meta">${esc(r.place)} · ${new Date(r.at * 1000).toLocaleString()} · from ${r.by ? `${esc(r.by)} #${r.sender}` : 'somebody who left'}${r.people > 1 ? ` · ${r.people} people have reported them` : ''}</span>
+    ${r.about ? `<button data-find="${r.about}">Find them</button>` : ''}<button data-done="${r.id}">Done</button>
+  </div>`).join('') : '';
+}
+
+$('reports').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.find) { filter = 'all'; document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all')); $('q').value = '#' + b.dataset.find; render(); return; }
+  try { await call('/admin/reports/done', { id: +b.dataset.done }); } catch (err) { toast(err.message, true); }
+  await load();
+});
+
 function render() {
   if (!data) return;
+  renderReports();
   const people = data.people;
   $('town').textContent = (data.name || 'Your street') + (data.version ? ` · ${data.version}` : '') + (data.locked ? ' · premium locked' : '');
   $('s-on').textContent = `${data.on}`;
@@ -204,6 +227,7 @@ function render() {
             <button data-do="rename">${svg('pen', 15)} Rename</button>
             <button data-do="itch" ${p.bought ? '' : 'disabled'}>${svg('undo', 15)} Take back itch purchase</button>
             <button data-do="copy">${svg('copy', 15)} Copy account number</button>
+            <button data-do="delete" ${p.operator ? 'disabled' : ''}>${svg('ban', 15)} ${isArmed('delete') ? 'Really? It can\'t be undone' : 'Delete account'}</button>
           </div>` : ''}
         </div>
       </div>
@@ -219,6 +243,7 @@ async function act(id, what) {
     if (what === 'kick') { await call('/admin/kick', { id }); toast(`Kicked ${p.name}`); }
     if (what === 'money') { await call('/admin/money', { id }); toast(`$10,000 in ${p.name}'s bank`); }
     if (what === 'ban') { await call('/admin/ban', { id, on: !p.banned }); toast(p.banned ? `${p.name} is let back in` : `Banned ${p.name}`); }
+    if (what === 'delete') { await call('/admin/delete', { id }); toast(`${p.name}'s account is gone`); }
     if (what === 'itch') { await call('/admin/itch', { id }); toast(`${p.name}'s itch purchase doesn't count here any more`); }
   } catch (e) { toast(e.message, true); }
   await load();
@@ -229,6 +254,7 @@ $('list').addEventListener('click', e => {
   const id = +b.closest('.row').dataset.id, what = b.dataset.do;
   const p = data.people.find(x => x.id === id);
   if (what === 'menu') { menuFor = menuFor === id ? null : id; armed = null; render(); return; }
+  if (what === 'delete' && !(armed && armed.id === id && armed.what === what)) { armed = { id, what }; render(); return; } // the menu stays up, to ask
   menuFor = null;
   if (what === 'rename') { editing = id; render(); return; }
   if (what === 'copy') { navigator.clipboard.writeText(String(id)); toast(`Copied #${id}`); render(); return; }
@@ -252,7 +278,7 @@ $('list').addEventListener('keydown', async e => {
 });
 $('list').addEventListener('focusout', e => { if (e.target.id === 'rename') setTimeout(() => { if (editing) { editing = null; render(); } }, 150); });
 
-document.addEventListener('click', e => { if (menuFor && !e.target.closest('.menu, [data-do="menu"]')) { menuFor = null; render(); } });
+document.addEventListener('click', e => { if (menuFor && !e.target.closest('.menu, [data-do="menu"]')) { menuFor = null; armed = null; render(); } });
 $('filters').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x === b)); render(); });
 $('q').addEventListener('input', render);
 document.addEventListener('keydown', e => {

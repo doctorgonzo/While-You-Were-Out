@@ -79,9 +79,12 @@ namespace WhileYouWereOut.Rules
                 new[] { "bulk_nail_bins", "paint_mixer", "lumber_rack", "key_cutting_machine", "grocery_shelf_double", "grocery_shelf_wall" }, "nail bins, a paint mixer, lumber, a key cutter or shelves", StandIns.Hardware, Easel),
         };
 
-        /// <summary>The order the bank's shops come in along the street, two to a block. It's set for good, so a block's pair never changes.</summary>
+        /// <summary>
+        /// The order the bank's shops come in along the street, two to a block. It's set for good, so a block's pair never changes. It has once:
+        /// the hardware store and the laundry traded places in 0.9, before anybody owned either, so there's one on every street.
+        /// </summary>
         static readonly string[] Turns =
-            { "grocery", "gas", "pawn", "liquor", "video", "pharmacy", "diner", "laundry", "jeweler", "pizza", "hardware", "records", BankId, "donut", "arcade", "barber", "toys", "florist", "tvrepair" };
+            { "grocery", "gas", "pawn", "liquor", "video", "pharmacy", "diner", "hardware", "jeweler", "pizza", "laundry", "records", BankId, "donut", "arcade", "barber", "toys", "florist", "tvrepair" };
 
         static Business[] _built;
 

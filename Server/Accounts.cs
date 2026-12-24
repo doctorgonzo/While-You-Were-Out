@@ -33,7 +33,7 @@ public sealed class Accounts(Database database, Operators operators)
         var picked = Picked(account);
         if (!LockPremium || HasPremium(account)) return picked;
         if (Outfits.IsFree(picked.Home, picked.Job, picked.Van is "" ? null : picked.Van)) return picked;
-        var (home, job, van) = Outfits.Plain(picked.Home, picked.Job);
+        var (home, job, van) = Outfits.Plain(picked.Home, picked.Job, picked.Van);
         return (home, job, van);
     }
 

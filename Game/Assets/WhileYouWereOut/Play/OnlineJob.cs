@@ -88,6 +88,7 @@ namespace WhileYouWereOut.Play
 
         void Did(string what)
         {
+            Job.Me.Touched |= BreakIn.Touches(what);
             WriteStep();
             _news.Append(what).Append('\n');
         }

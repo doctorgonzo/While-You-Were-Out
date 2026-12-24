@@ -18,14 +18,14 @@ namespace WhileYouWereOut.Play
         struct Button
         {
             public Rect Area;
-            public string Label;
+            public string Label, Sure; // what to ask about first, if it takes a second click
             public bool Faded;
             public Action Press;
         }
 
         readonly List<Button> _buttons = new List<Button>();
         OnlineHouse _home;
-        string _message = "";
+        string _message = "", _sure; // and what the last click was, if it takes another one
         bool _bad, _busy;
         int _scroll, _pausedOn = -9;
         int _kind; // which kind of shop to build is showing
@@ -209,10 +209,13 @@ namespace WhileYouWereOut.Play
             int wheel = Keys.Scroll;
             if (wheel != 0) _scroll = Mathf.Clamp(_scroll - wheel * 2, 0, Mathf.Max(0, _home.Purse.Storage.Count - Rows));
             if (!Keys.Click || Time.frameCount <= _pausedOn + 1) return;
+            string sure = _sure;
+            _sure = null; // clicking anything else is a no
             foreach (var b in _buttons)
             {
                 if (b.Faded || !b.Area.Contains(Gui.Pointer)) continue;
-                b.Press();
+                if (b.Sure != null && b.Sure != sure) _sure = b.Sure;
+                else b.Press();
                 return;
             }
         }
@@ -222,8 +225,8 @@ namespace WhileYouWereOut.Play
         void LayOut()
         {
             _buttons.Clear();
-            void Add(float x, float y, float w, string label, Action press, bool faded = false, bool always = false) =>
-                _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press, Faded = faded || _busy && !always });
+            void Add(float x, float y, float w, string label, Action press, bool faded = false, bool always = false, string sure = null) =>
+                _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = sure != null && sure == _sure ? "Sure?" : label, Sure = sure, Press = press, Faded = faded || _busy && !always });
 
             float x = Left;
             if (_tasks != null)
@@ -256,7 +259,7 @@ namespace WhileYouWereOut.Play
             {
                 int lot = _home.ShopsForSale[i];
                 var shop = Business.On(lot);
-                Add(x + 1030, ShopRow + i * ShopApart, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price);
+                Add(x + 1030, ShopRow + i * ShopApart, 90, $"${shop.Price:n0}", () => Ask(() => _home.BuyShop(lot), $"{shop.Name} is yours. Go by and have a look.", "cash_register"), purse.Cash < shop.Price, sure: "buy " + lot);
             }
             if (_home.Opened < 0)
             {
@@ -267,7 +270,7 @@ namespace WhileYouWereOut.Play
                 // On the line under the name, so they never sit on it. (Issue 12)
                 Add(x + 950, OpenRow + PayBelow, 36, "<", () => _kind = (_kind + kinds - 1) % kinds);
                 Add(x + 990, OpenRow + PayBelow, 36, ">", () => _kind = (_kind + 1) % kinds);
-                Add(x + 1030, OpenRow, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License);
+                Add(x + 1030, OpenRow, 90, $"${kind.License:n0}", () => Ask(() => _home.OpenShop(kind.Id), "", "cash_register", () => $"The lot at {Neighborhood.AddressOfLot(_home.Opened)} is yours. Go and build a {kind.Name} on it."), purse.Cash < kind.License, sure: "build " + kind.Id);
             }
         }
 
@@ -306,7 +309,7 @@ namespace WhileYouWereOut.Play
             if (purse.Debt > 0)
             {
                 Gui.Text(new Rect(x, 392, 300, 26), $"You owe   ${purse.Debt:n0}", 18, Gui.Bad, bold: true);
-                Gui.Text(new Rect(x, 418, 320, 20), $"It grows {Shop.DebtInterestPercent}% a day. Half your pay goes on it", 14, Gui.Dim);
+                Gui.Text(new Rect(x, 418, 320, 20), $"It grows {Shop.DebtInterestPercent}% a real day. Half your pay goes on it", 14, Gui.Dim);
             }
 
             Title(x + 350, "Storage");
@@ -323,18 +326,18 @@ namespace WhileYouWereOut.Play
             else if (purse.Storage.Count > Rows) Gui.Text(new Rect(x + 350, row + 4, 330, 24), $"{purse.Storage.Count} kinds of thing. Scroll for the rest", 14, Gui.Dim);
 
             Title(x + 800, "Day job");
-            Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay:n0} a shift, {_home.ShiftsLeft} left today" : "No more shifts today", 16, Gui.Ink);
+            Gui.Text(new Rect(x + 800, 292, 340, 24), _home.ShiftsLeft > 0 ? $"${DayJob.Pay:n0} a shift, {_home.ShiftsLeft} left today, real time" : "No more shifts today, real time", 16, Gui.Ink);
             Gui.Text(new Rect(x + 800, 316, 340, 24), "Easy, dull, and always hiring", 14, Gui.Dim);
 
             DrawShops(x + 800);
             Title(x + 800, "Paycheck", 372);
-            Gui.Text(new Rect(x + 800, 416, 340, 26), $"${_home.Paycheck + _home.NicePay:n0} a day", 18, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x + 800, 416, 340, 26), $"${_home.Paycheck + _home.NicePay:n0} a real day", 18, Gui.Ink, bold: true);
             Gui.Text(new Rect(x + 800, 444, 340, 22), _home.NicePay > 0 ? $"${_home.NicePay:n0} of it is for your nice things" + (_home.PaintCosts > 0 ? $", after ${_home.PaintCosts:n0} for graffiti" : "") : "It's more with nice things in a house you've proved", 14, Gui.Dim);
             if (_home.NicePay > 0)
             {
                 int days = _home.CleanDays, left = NiceThings.BonusEvery - days % NiceThings.BonusEvery;
-                Gui.Text(new Rect(x + 800, 464, 340, 22), days == 0 ? "It grows every day you aren't robbed" : $"{days} {(days == 1 ? "day" : "days")} without a robbery{(days < NiceThings.MostCleanDays ? ", and growing" : "")}", 14, Gui.Dim);
-                Gui.Text(new Rect(x + 800, 484, 340, 22), $"Bonus in {left} {(left == 1 ? "day" : "days")}", 14, Gui.Accent);
+                Gui.Text(new Rect(x + 800, 464, 340, 22), days == 0 ? "It grows every real day you aren't robbed" : $"{days} real {(days == 1 ? "day" : "days")} without a robbery{(days < NiceThings.MostCleanDays ? ", and growing" : "")}", 14, Gui.Dim);
+                Gui.Text(new Rect(x + 800, 484, 340, 22), $"Bonus in {left} real {(left == 1 ? "day" : "days")}", 14, Gui.Accent);
             }
         }
 
@@ -349,7 +352,7 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(x, 518, 340, 34), "Shops", 24, Gui.Accent, bold: true);
             void Row(float y, string what, Color color) => Gui.Text(new Rect(x, y, 340, 24), what, 15, color, TextAnchor.MiddleLeft);
             void Mine(float y, Business shop, int takings) =>
-                Row(y, takings >= shop.MostTakings ? $"{shop.Name}: ${takings:n0} there, and it's full" : $"{shop.Name}: ${takings:n0} there, ${shop.PerDay:n0} a day", takings >= shop.MostTakings ? Gui.Bad : Gui.Ink);
+                Row(y, takings >= shop.MostTakings ? $"{shop.Name}: ${takings:n0} there, and it's full" : $"{shop.Name}: ${takings:n0} there, ${shop.PerDay:n0} a real day", takings >= shop.MostTakings ? Gui.Bad : Gui.Ink);
             if (_home.MyShop >= 0) Mine(ShopRow, Business.On(_home.MyShop), _home.Takings);
             else for (int i = 0; i < Mathf.Min(ShopsShown, _home.ShopsForSale.Length); i++)
             {
@@ -367,7 +370,7 @@ namespace WhileYouWereOut.Play
             void ForSale(float y, string what, int perDay)
             {
                 Gui.Text(new Rect(x, y, NameWidth, 24), what, 15, Gui.Ink, TextAnchor.MiddleLeft);
-                Gui.Text(new Rect(x, y + PayBelow, 145, 26), $"${perDay:n0} a day", 13, Gui.Dim, TextAnchor.MiddleLeft);
+                Gui.Text(new Rect(x, y + PayBelow, 145, 26), $"${perDay:n0} a real day", 13, Gui.Dim, TextAnchor.MiddleLeft);
             }
         }
 

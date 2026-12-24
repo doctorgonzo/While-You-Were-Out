@@ -19,7 +19,10 @@ namespace WhileYouWereOut.Play
         static void Reset() => Pictures.Clear();
 
         /// <summary>Takes them all. Not from OnGUI.</summary>
-        public static void Take() => Take(Toolbelt.Every.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone).Append(Shop.Disguise));
+        public static void Take() => Take(Toolbelt.Every.Select(t => t.Id).Prepend(Toolbelt.Crowbar).Append(Shop.Drone).Append(Shop.Disguise).Append(Outfits.PearlVan).Append(Rack));
+
+        /// <summary>What the tool rack for the van is shown as.</summary>
+        public const string Rack = Piece + "pegboard";
 
         /// <summary>People, in what they can wear. Not from OnGUI.</summary>
         public static void TakeOutfits(string homeHair, string jobHair) => Take(Outfits.Home.Select(s => Outfits.Join(s, homeHair)).Concat(Outfits.Job.Select(s => ForJob(s, jobHair))));

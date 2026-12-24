@@ -95,13 +95,13 @@ namespace WhileYouWereOut.Play
 
         bool IsShut(string id, bool job) => Locked && Array.IndexOf(job ? Outfits.FreeJob : Outfits.FreeHome, id) < 0;
         bool IsShut(string hair) => Locked && hair != "";
-        bool IsShutVan(string id) => Locked && id != Outfits.Vans[0];
+        bool IsShutVan(string id) => id == Outfits.PearlVan ? _online != null && !_online.Purse.HasPearl : Locked && id != Outfits.Vans[0];
 
         /// <summary>Dimmed, with a tip saying why.</summary>
-        static void Shut(Rect area)
+        static void Shut(Rect area, string why = "Premium")
         {
             Gui.Fill(area, new Color(0, 0, 0, 0.6f));
-            Gui.TipOver(area, "Premium");
+            Gui.TipOver(area, why);
         }
 
         void Update()
@@ -274,7 +274,7 @@ namespace WhileYouWereOut.Play
                 {
                     Gui.Button(area, "", on: id == _van);
                     ToolPictures.Draw(new Rect(area.x + 6, area.y + 2, area.width - 12, area.height - 4), id);
-                    if (IsShutVan(id)) Shut(area);
+                    if (IsShutVan(id)) Shut(area, id == Outfits.PearlVan ? $"Pearl paint. ${Shop.PearlPrice:n0} from the man on the phone" : "Premium");
                 }
                 if (LastVanRow > 0) Gui.Text(new Rect(0, 580, w, 24), _vanRow < LastVanRow ? "Scroll for more" : "Scroll back up for the rest", 15, Gui.Dim, TextAnchor.MiddleCenter);
                 Gui.Tip();

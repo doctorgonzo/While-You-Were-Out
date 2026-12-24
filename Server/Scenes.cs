@@ -323,6 +323,13 @@ public sealed class Scenes
         }
     }
 
+    /// <summary>Nobody lives there any more, so whoever's next moves into a clean lot.</summary>
+    public void Forget(int lot)
+    {
+        _lots.TryRemove(lot, out _);
+        _database.Run("DELETE FROM lot_scenes WHERE lot = $lot", c => c.ExecuteNonQuery(), ("$lot", lot));
+    }
+
     /// <summary>Somebody opened the front door and broke the tape across it.</summary>
     public void BreakTape(int lot)
     {

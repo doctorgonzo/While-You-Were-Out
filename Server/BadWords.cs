@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// Words that can't go in a crew's name, which strangers read in the newspaper. It looks through the usual tricks: numbers for
+/// Words that can't go in a crew's name, which strangers read in the newspaper, or in a player's, which they read on the crew board. It looks through the usual tricks: numbers for
 /// letters, spaces and dots in between, and stretched-out letters. The short ones only count as whole words, so nobody's told
 /// off for Scunthorpe or a cockatoo.
 /// </summary>

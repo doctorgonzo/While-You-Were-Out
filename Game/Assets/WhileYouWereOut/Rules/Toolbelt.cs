@@ -28,7 +28,7 @@ namespace WhileYouWereOut.Rules
     public static class Toolbelt
     {
         public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch", SkiMask = "ski_mask", Can = "spray_can";
-        public const int Room = 6, MostOwned = 20; // of each, on the bench
+        public const int Room = 6, RackRoom = 9, MostOwned = 20; // room on the belt, with a rack in the van to load it from, and the most of each on the bench
 
         public static readonly Tool[] All =
         {
@@ -122,7 +122,7 @@ namespace WhileYouWereOut.Rules
         public static int RoomTaken(Dictionary<string, int> belt) => belt.Sum(t => Find(t.Key).Room * t.Value);
 
         /// <summary>Whether there's room for one more of these.</summary>
-        public static bool Fits(Dictionary<string, int> belt, Tool tool) => tool.IsSnack ? SnacksIn(belt) < Pocket : RoomTaken(belt) + tool.Room <= Room;
+        public static bool Fits(Dictionary<string, int> belt, Tool tool, int room = Room) => tool.IsSnack ? SnacksIn(belt) < Pocket : RoomTaken(belt) + tool.Room <= room;
 
         public static int Count(Dictionary<string, int> tools, string id) => id != null && tools.TryGetValue(id, out int count) ? count : 0;
 

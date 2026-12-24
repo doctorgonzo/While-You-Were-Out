@@ -293,7 +293,7 @@ namespace WhileYouWereOut.Play
                 if (shop == null && Model("porch_step") && !h.Rooms.Contains(Tile.At(step.ToRules())))
                     AddModel(Model("porch_step"), Root("Porch step", step + Vector3.down * 0.19f, Quaternion.LookRotation(out3).eulerAngles.y), Vector3.zero, TrimColor);
                 bool modeled = shop != null || Fixture("porch_light", spot, Quaternion.LookRotation(out3).eulerAngles.y, warm);
-                Lamp("Porch light", spot + out3 * 0.3f, warm, 5f, 8, !modeled);
+                Lamp("Porch light", spot + out3 * 0.7f, warm, 3.5f, 8, !modeled); // any closer, and the wall behind it burns out to white
                 mailbox = door.AlongX && clear ? door.X + 1.4f : mailbox;
             }
 
@@ -656,7 +656,7 @@ namespace WhileYouWereOut.Play
                 if (Model("porch_light") is { } light) AddModel(light, Scaled(Root("Porch light", at + Vector3.up * 1.9f, 0), Vector3.one), Vector3.zero, Color.white).transform.SetParent(root, true);
                 var glow = new GameObject("Porch glow").AddComponent<Light>();
                 glow.transform.SetParent(root, false);
-                glow.transform.localPosition = at + Vector3.up * 2 + o * 0.3f;
+                glow.transform.localPosition = at + Vector3.up * 2 + o * 0.65f;
                 (glow.type, glow.range, glow.intensity, glow.color) = (LightType.Point, 6, 1.6f, new Color(1, 0.8f, 0.55f));
             }
             if (tier >= 2 && Model(ParkedCars.Nice(lot, tier >= 3, Winter.IsHere)) is { } car)

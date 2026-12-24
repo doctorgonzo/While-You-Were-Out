@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Unity.Scripting.LifecycleManagement;
@@ -243,6 +244,26 @@ namespace WhileYouWereOut.Play
             source.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = MuffledAbove;
             source.Play();
             Object.Destroy(source.gameObject, clip.length + 0.1f);
+        }
+
+        /// <summary>What's heard at the worst moments. A sound's read in the first time it plays, and that's no time for a hitch.</summary>
+        static readonly string[] Sudden =
+        {
+            "music_inside", "music_casing", "music_alarm", "music_chase", "music_spotted", "music_sirens_gone", "music_busted", "music_dead",
+            "alarm_beep", "alarm_called", "siren", "breath_hurry", "smash_glass", "door_smash", "gasp", "grab", "struggle", "body_fall",
+            "dog_bark", "dog_growl", "dog_bite", "police_radio", "officer_step", "handcuffs", "busted", "zap", "pit_fall",
+        };
+
+        /// <summary>Reads those in now, one a frame.</summary>
+        public static IEnumerator LoadAhead()
+        {
+            if (Application.isBatchMode) yield break;
+            foreach (string name in Sudden)
+                foreach (var clip in Versions(name).ToArray())
+                {
+                    if (clip && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+                    yield return null;
+                }
         }
 
         /// <summary>A sound itself, and how loud it's meant to be before the player's had a say.</summary>

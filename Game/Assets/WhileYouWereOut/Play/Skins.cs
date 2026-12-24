@@ -137,6 +137,8 @@ namespace WhileYouWereOut.Play
         static Material Wearing(string named, string skin, Material plain)
         {
             if (Materials.TryGetValue(skin, out var known) && known) return known;
+            // Pearl's no picture. It's the paint on a rich house's car, over the whole van. (0.9)
+            if (skin == Outfits.PearlVan) return Resources.Load<Shader>("Prototype/Pearl") is { } shader ? Materials[skin] = new Material(shader) { name = named + " " + skin } : null;
             bool bare = skin.EndsWith(Outfits.Bare);
             string from = bare ? skin.Substring(0, skin.Length - Outfits.Bare.Length) : skin;
             bool shaved = from.EndsWith(Shaved);

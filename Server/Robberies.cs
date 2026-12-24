@@ -248,6 +248,26 @@ public sealed partial class Robberies : BackgroundService
     public int? LotIn(long account) => Inside(account)?.Lot ?? _jobs.Values.FirstOrDefault(j => j.Owner == account && j.OwnerIn && !j.Ended)?.Lot ??
         (IsHome(account) && _lots.TryGetValue(account, out int lot) ? lot : null);
 
+    /// <summary>They're robbing somewhere, proving their own place, or home with a burglar in it.</summary>
+    public bool IsOnJob(long account) => _jobs.Values.Any(j => !j.Ended && (j.Robber == account || j.Owner == account && j.OwnerIn));
+
+    /// <summary>Their account's gone.</summary>
+    public void Forget(long account, IEnumerable<int> lots)
+    {
+        _home.TryRemove(account, out _);
+        _lots.TryRemove(account, out _);
+        _watching.TryRemove(account, out _);
+        _atTheDoor.TryRemove(account, out _);
+        _wentOut.TryRemove(account, out _);
+        NextJob.TryRemove(account, out _);
+        foreach (int lot in lots)
+        {
+            _live.TryRemove(lot, out _);
+            _lastRobbed.TryRemove(lot, out _);
+            _called.TryRemove(lot, out _);
+        }
+    }
+
     public bool IsJobOn(int lot) => _jobs.Values.Any(j => j.Lot == lot && !j.Ended && !j.Referee.Job.Proving);
 
     /// <summary>Somebody's robbing it right now, and every phone it had is in their hands or their van.</summary>
@@ -360,7 +380,7 @@ public sealed partial class Robberies : BackgroundService
         lock (job.Gate)
         {
             job.Referee.Use();
-            if (job.Ended || !Toolbelt.Fits(job.Referee.Job.Tools, tool)) return false;
+            if (job.Ended || !Toolbelt.Fits(job.Referee.Job.Tools, tool, job.Referee.Job.Me.ToolRoom)) return false;
             Toolbelt.Add(job.Referee.Job.Tools, tool.Id, 1);
             return true;
         }
@@ -692,6 +712,7 @@ public sealed partial class Robberies : BackgroundService
     IResult JoinIn(Account who, Job lead, (Vector3 at, float yaw)? from = null)
     {
         string tools = _money.BeltOf(who.Id);
+        int toolRoom = _money.ToolRoomOf(who.Id);
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
         lock (lead.Gate)
         {
@@ -715,6 +736,7 @@ public sealed partial class Robberies : BackgroundService
             inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
             inside.Robbers[job.Referee.Robber].Crew = CrewNumber(who.Id);
             inside.Robbers[job.Referee.Robber].Account = who.Id;
+            inside.Robbers[job.Referee.Robber].ToolRoom = toolRoom;
             lock (_starting)
             {
                 if (_jobs.Values.Any(j => j.Robber == who.Id && !j.Ended))
@@ -798,6 +820,7 @@ public sealed partial class Robberies : BackgroundService
             job.Start = (EntityState[])job.Referee.Job.States.Clone();
             job.LeftOver = Leftovers.Put(job.Referee.Job, _scenes.LeftIn(lot));
             job.Referee.Job.Me.Account = who.Id;
+            job.Referee.Job.Me.ToolRoom = _money.ToolRoomOf(who.Id);
             job.Referee.Job.HearPiles(_scenes.ToolsAt(lot), moved: true);
             job.LeftOver += job.Referee.PilesNow();
         }
@@ -1147,9 +1170,15 @@ public sealed partial class Robberies : BackgroundService
         // Only from when they came in, unless their crew was in there already.
         float from = job.Film.From;
         var footage = Tape.Since(job.Referee.Tapes, from, id => result.Entities[id].Kind == EntityKind.Robber);
+        var noticed = Grudges.Look(result, footage);
+        // Tried the handle and walked off. Unless a camera got them, there's nothing on it to watch. A crew's in it together, so theirs always counts. (0.9)
+        if (result.LeftItAlone && !noticed.Seen && job.Shares.Count <= 1 && job.Film.Tape == 0 && !_jobs.Values.Any(j => j != job && !j.Ended && j.Film == job.Film))
+        {
+            Terminal.Say("TAPE", $"lot {job.Lot}  {job.RobberName} left it alone, so there's no tape");
+            return;
+        }
         byte[] tapes = Squeeze(Tape.Write(footage)), reports = Squeeze(job.Reports.ToString());
         Terminal.Say("TAPE", $"lot {job.Lot}  a tape is waiting for {job.OwnerName}: {Terminal.Size(tapes.Length)} of what the cameras saw, {Terminal.Size(reports.Length)} of everything");
-        var noticed = Grudges.Look(result, footage);
         int card = noticed.Seen ? _cards.For(owner, job.Robber) : 0;
         Terminal.Say("TAPE", $"lot {job.Lot}  {(card == 0 ? "nobody saw who it was" : $"{job.RobberName} is burglar {card} to {job.OwnerName}{(noticed.InPerson ? ", who saw them in person" : "")}")}");
         // The reports are the complete recording: run them past a Referee again and the same thing happens.
