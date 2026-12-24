@@ -198,7 +198,7 @@ namespace WhileYouWereOut.Play
             {
                 if (said.Any(there => Mathf.Abs(there - x) < 44)) return;
                 said.Add(x);
-                Gui.Text(new Rect(x - 40, strip.yMax - 1, 80, 16), Far(away), 11, Gui.Dim, TextAnchor.UpperCenter);
+                Gui.Edged(new Rect(x - 40, strip.yMax - 1, 80, 16), Far(away), 11, Gui.Ink, TextAnchor.UpperCenter);
             }
         }
 

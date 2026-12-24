@@ -415,7 +415,21 @@ namespace WhileYouWereOut.Play
             Dress(size, bold);
             _style.alignment = anchor;
             _style.normal.textColor = new Color(0, 0, 0, color.a * 0.7f);
-            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, _style);
+            // It falls less far from small writing, or it's a second copy next to the first.
+            float by = Mathf.Min(1.5f, _style.fontSize * 0.06f);
+            GUI.Label(new Rect(rect.x + by, rect.y + by, rect.width, rect.height), text, _style);
+            _style.normal.textColor = color;
+            GUI.Label(rect, text, _style);
+        }
+
+        /// <summary>Small writing right on top of the world, with a dark edge all the way around, so it can be read against snow or the sky.</summary>
+        public static void Edged(Rect rect, string text, int size, Color color, TextAnchor anchor = TextAnchor.UpperLeft, bool bold = false)
+        {
+            Dress(size, bold);
+            _style.alignment = anchor;
+            _style.normal.textColor = new Color(0, 0, 0, color.a * 0.6f);
+            const float by = 0.7f;
+            for (int i = 0; i < 4; i++) GUI.Label(new Rect(rect.x + (i % 2 == 0 ? by : -by), rect.y + (i < 2 ? by : -by), rect.width, rect.height), text, _style);
             _style.normal.textColor = color;
             GUI.Label(rect, text, _style);
         }

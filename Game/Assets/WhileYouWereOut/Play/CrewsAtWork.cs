@@ -164,6 +164,7 @@ namespace WhileYouWereOut.Play
             job.Engine.pitch = visit.Company == Crews.Electric || visit.Company == Crews.Sewer ? 0.75f : 1;
             job.Engine.Play();
             if (FlashingLights.Add(job.Truck, model) is { } lights) lights.On = true;
+            Headlights.WhenDark(job.Truck, model);
             if (copy.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "bucket_truck_boom") is { } boom) TakeApart(job, boom);
 
             PutOut(job, visit.Company, gap);

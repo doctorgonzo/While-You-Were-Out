@@ -9,10 +9,10 @@ namespace WhileYouWereOut.Server;
 public sealed partial class Robberies
 {
     const int MostWhileAway = 3; // visits in a row, for somebody who hasn't been home since
-    const float TooNear = 70; // meters. Nobody should see their own front door open by itself
+    const float TooNear = 70; // meters. Nobody should see their own front door open by itself. Where they left their van doesn't matter (Issue 70)
 
     /// <summary>On a robbery, ours are whoever has a number below zero.</summary>
-    static long IdOf(Crook who) => -who.Id;
+    internal static long IdOf(Crook who) => -who.Id;
 
     Task _visiting = Task.CompletedTask;
 
@@ -89,7 +89,7 @@ public sealed partial class Robberies
         lock (_starting)
         {
             // If it isn't a good moment, he'll try again in a bit.
-            if (_houses.OnLot(lot) is not { Shop: null, Live: { } live, IsTaped: false } row || row.Account != owner || IsIn(owner, lot) || IsBeingRobbed(lot) || _walkers.IsNear(owner, lot, TooNear)) return;
+            if (_houses.OnLot(lot) is not { Shop: null, Live: { } live, IsTaped: false } row || row.Account != owner || IsIn(owner, lot) || IsBeingRobbed(lot) || _walkers.IsNear(owner, lot, TooNear, orVan: false)) return;
             var layout = HouseFile.Read(live);
             layout.VaultCash = _money.VaultOf(owner);
             layout.Settle();

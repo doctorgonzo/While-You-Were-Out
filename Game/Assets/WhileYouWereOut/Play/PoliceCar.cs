@@ -6,7 +6,6 @@ namespace WhileYouWereOut.Play
     /// <summary>The police on their way: a siren that gets louder, then lights, then a car pulling up behind the van.</summary>
     public sealed class PoliceCar : MonoBehaviour
     {
-        const float StopsShort = Police.StopsShort;
         const float StaysFor = 90; // parked out front, once the burglar's gone
 
         BreakIn _job;
@@ -18,6 +17,7 @@ namespace WhileYouWereOut.Play
         float _loud;
         AudioSource _siren;
         FlashingLights _lights;
+        Headlights _headlights;
         Wheels _wheels;
         readonly RobberBody[] _cops = new RobberBody[BreakIn.MostCalled];
         readonly BreakIn.CopMind[] _was = new BreakIn.CopMind[BreakIn.MostCalled];
@@ -53,6 +53,7 @@ namespace WhileYouWereOut.Play
             else Look.Box("Body", car.transform, Vector3.up * 0.7f, new Vector3(1.8f, 1.3f, 4.4f), Color.white, collides: false);
             car._wheels = Wheels.Add(car.transform);
             car._lights = FlashingLights.Add(car.transform, "police_car");
+            car._headlights = Headlights.WhenDark(car.transform, "police_car");
             car._siren = Sounds.Loop("siren", car.transform, Vector3.up * 1.5f);
             car._loud = car._siren.volume;
             car._quiet = job.QuietPolice;
@@ -73,34 +74,35 @@ namespace WhileYouWereOut.Play
                 // Out of sight until it would have been heard, and gone again after a while out front.
                 bool coming = left < _drives;
                 foreach (var part in _parts ??= GetComponentsInChildren<Renderer>()) part.enabled = coming;
+                _headlights.Hidden = !coming;
                 _wheels.enabled = coming; // nobody runs into one they can't see
                 if (!coming) _siren.volume = 0;
                 else if (left > 0) _siren.volume = _loud;
                 else _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime / 3); // pulled up: the siren goes off, the lights stay on
                 if (left <= 0 && (_parked += Time.deltaTime) > StaysFor) Destroy(gameObject);
             }
-            var van = _job.House.Van.ToUnity();
-            // Along the road, from whichever end it's coming.
-            var at = Police.Coming(_job.OnLot, _job.House.Van, left * Police.Speed, _job.Answering?.OtherWay == true, out float yaw);
-            var to = at.ToUnity();
-            if (left > 0 && _job.OnLot >= 0)
-            {
-                if (!_street) _street = GetComponentInParent<Neighborhood>();
-                if (_street && _job.OnLot < _street.Lots.Count) Swerve(_street, _street.Lots[_job.OnLot], transform, left, ref to, ref yaw);
-            }
-            transform.SetLocalPositionAndRotation(to, Quaternion.Euler(0, yaw, 0));
+            if (!_street) _street = GetComponentInParent<Neighborhood>();
+            Drive(transform, _street, _job.OnLot, _job.House.Van, left, 0, _job.Answering?.OtherWay == true);
             if (!_onStreet) ShowOfficers();
             if (_second || _job.CopsSent > BreakIn.Responders)
             {
                 _secondLeft = Mathf.Max(0, _secondLeft - Time.deltaTime);
-                SecondCar(ref _second, transform.parent, van, _secondLeft);
+                SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft);
             }
             bool seen = (!_onStreet || left < _drives) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
             if (_quiet) _siren.volume = 0;
             _lights.On = seen;
             if (!_quiet && !_onStreet && !_job.Over && left > 0) _siren.volume = _loud;
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
-            if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon(van);
+            if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon();
+        }
+
+        /// <summary>One of their cars, this many seconds from pulling up, along the road from whichever end it's coming. behind is how far back it stops from the first.</summary>
+        public static void Drive(Transform car, Neighborhood street, int lot, System.Numerics.Vector3 van, float left, float behind = 0, bool otherWay = false)
+        {
+            var to = Police.Coming(lot, van, left * Police.Speed, otherWay, out float yaw, behind).ToUnity();
+            if (left > 0 && street && lot >= 0 && lot < street.Lots.Count) Swerve(street, street.Lots[lot], car, left, ref to, ref yaw);
+            car.SetLocalPositionAndRotation(to, Quaternion.Euler(0, yaw, 0));
         }
 
         /// <summary>Over to one side of whatever's in the road, seen from the lot it's on its way to. The last few meters are its own.</summary>
@@ -114,7 +116,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The other two's car, pulling up behind the first, with its lights going.</summary>
-        public static void SecondCar(ref Transform car, Transform parent, Vector3 van, float left)
+        public static void SecondCar(ref Transform car, Transform parent, Neighborhood street, int lot, System.Numerics.Vector3 van, float left)
         {
             if (!car)
             {
@@ -125,12 +127,13 @@ namespace WhileYouWereOut.Play
                 if (model) HouseView.AddModel(model, car, Vector3.zero, Color.white);
                 Wheels.Add(car);
                 FlashingLights.Add(car, "police_car").On = true;
+                Headlights.WhenDark(car, "police_car");
             }
-            car.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + BreakIn.SecondCar + left * Police.Speed), Quaternion.Euler(0, 270, 0));
+            Drive(car, street, lot, van, left, BreakIn.SecondCar);
         }
 
         /// <summary>Once somebody's in cuffs, the wagon pulls up behind the car to take them away.</summary>
-        void SendWagon(Vector3 van)
+        void SendWagon()
         {
             if (!_wagon)
             {
@@ -140,9 +143,10 @@ namespace WhileYouWereOut.Play
                 HouseView.AddModel(model, _wagon, Vector3.zero, Color.white);
                 Wheels.Add(_wagon, 1, 2.8f);
                 FlashingLights.Add(_wagon, "police_wagon").On = true;
+                Headlights.WhenDark(_wagon, "police_wagon");
             }
             _wagonLeft = Mathf.Max(0, _wagonLeft - Time.deltaTime);
-            _wagon.SetLocalPositionAndRotation(van + Vector3.right * (StopsShort + WagonBehind + (_second ? BreakIn.SecondCar : 0) + _wagonLeft * Police.Speed), Quaternion.Euler(0, 270, 0));
+            Drive(_wagon, _street, _job.OnLot, _job.House.Van, _wagonLeft, WagonBehind + (_second ? BreakIn.SecondCar : 0));
         }
 
 

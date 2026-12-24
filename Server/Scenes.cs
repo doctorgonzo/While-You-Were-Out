@@ -31,6 +31,9 @@ public sealed class Scenes
         /// <summary>Where there's no player to fix it: when each broken thing's put right, by its key in Left. (Issues 75 and 87)</summary>
         public readonly Dictionary<string, long> Mends = [];
 
+        /// <summary>When each thing was last put right here, for a job that started before that and still has it broken. Not kept over a restart.</summary>
+        public readonly Dictionary<string, long> Mended = [];
+
         /// <summary>Dead burglars' tools, which stay until somebody takes them.</summary>
         public string Tools = "";
 
@@ -104,6 +107,7 @@ public sealed class Scenes
             {
                 scene.Mends.Remove(key);
                 scene.Left.Remove(key);
+                scene.Mended[key] = now;
             }
             if (mended.Count > 0)
             {
@@ -195,11 +199,17 @@ public sealed class Scenes
 
     /// <summary>How a job left the place. It started from whatever was left before, so this is all of it.</summary>
     /// <param name="mends">There's no player to fix what's broken, so it gets fixed by itself.</param>
-    public void Leave(int lot, Dictionary<string, EntityState> left, bool mends = false)
+    /// <param name="started">When the job did. Whatever's been put right since then stays right.</param>
+    public void Leave(int lot, Dictionary<string, EntityState> left, bool mends = false, DateTime? started = null)
     {
         var scene = Of(lot);
         lock (scene)
         {
+            if (mends && started is { } since)
+            {
+                long began = new DateTimeOffset(since).ToUnixTimeSeconds();
+                foreach (var (key, at) in scene.Mended) if (at > began && !scene.Left.ContainsKey(key)) left.Remove(key);
+            }
             (scene.Left, scene.LeftAt) = (left, Database.Now);
             if (mends) PlanMending(scene);
             else scene.Mends.Clear();
@@ -216,16 +226,19 @@ public sealed class Scenes
     }
 
     /// <summary>
-    /// Each broken thing's fixed about when what was stolen is back. What was broken already keeps the time it had, or a place that's robbed
+    /// Each broken thing's fixed, and each register and safe shut again, about when what was stolen is back. What was broken already keeps the time it had, or a place that's robbed
     /// every hour would never get fixed. True if anything changed.
     /// </summary>
     static bool PlanMending(Scene scene)
     {
         bool changed = false;
         foreach (string key in scene.Mends.Keys.Where(k => !scene.Left.ContainsKey(k)).ToList()) changed |= scene.Mends.Remove(key);
-        foreach (string key in Leftovers.DamageIn(scene.Left).Keys) changed |= scene.Mends.TryAdd(key, scene.LeftAt + Random.Shared.Next(BackSoonest, BackLatest));
+        foreach (string key in scene.Left.Where(l => MendsItself(l.Key, l.Value)).Select(l => l.Key)) changed |= scene.Mends.TryAdd(key, scene.LeftAt + Random.Shared.Next(BackSoonest, BackLatest));
         return changed;
     }
+
+    /// <summary>Broken, or an open register, which used to stay empty for as long as people kept coming in. (Issues 73 and 75)</summary>
+    static bool MendsItself(string key, EntityState state) => Leftovers.IsDamage(key, state) || Leftovers.KindOf(key) == EntityKind.Appliance && (state.State & Appliance.Open) != 0;
 
     /// <summary>The tools on the floor here, as ToolPile writes them.</summary>
     public string ToolsAt(int lot)

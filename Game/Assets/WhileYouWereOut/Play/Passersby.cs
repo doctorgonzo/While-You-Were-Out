@@ -543,6 +543,13 @@ namespace WhileYouWereOut.Play
                 if (person.Van && person.Van.gameObject.activeSelf && person.Heard.Count > 0) yield return (key, person.Van.localPosition, person.Van.localEulerAngles.y);
         }
 
+        /// <summary>The players who are on foot out there, and where in the world they're drawn.</summary>
+        public IEnumerable<(int key, Vector3 feet)> PeopleOut()
+        {
+            foreach (var (key, person) in _people)
+                if (person.Body && person.Body.gameObject.activeSelf && person.Heard.Count > 0) yield return (key, person.Feet);
+        }
+
         static System.Numerics.Vector2 OnMap(Vector3 p) => new System.Numerics.Vector2(p.x, p.z);
 
         /// <summary>Whether going there puts your van into somebody else's. If they've driven into you, you can still back out of it.</summary>

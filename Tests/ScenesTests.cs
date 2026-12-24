@@ -188,6 +188,35 @@ public class ScenesTests
     }
 
     [Test]
+    public void ARegisterFillsUpAgainHoweverManyPeopleComeIn()
+    {
+        // Issues 73 and 75: every visit started the hour over, so in a busy shop it stayed empty for good.
+        const int lot = 6;
+        const string register = "Appliance:4.0,1.0,6.0", lamp = "Appliance:2.0,1.0,2.0";
+        Dictionary<string, EntityState> Left() => new() { [register] = new EntityState { State = Appliance.Open }, [lamp] = new EntityState { State = 1 } };
+        var scenes = new Scenes(new Database(_path));
+        scenes.Leave(lot, Left(), true, DateTime.UtcNow);
+        long due = scenes.Of(lot).Mends[register];
+        Assert.That(due - Database.Now, Is.InRange(Scenes.BackSoonest - 5, Scenes.BackLatest));
+        Assert.That(scenes.Of(lot).Mends, Has.Count.EqualTo(1), "a lamp that's on isn't anything to fix");
+        due = scenes.Of(lot).Mends[register] = Database.Now + 60;
+        scenes.Leave(lot, Left(), true, DateTime.UtcNow);
+        Assert.That(scenes.Of(lot).Mends[register], Is.EqualTo(due), "somebody else coming in doesn't start it over");
+
+        // Somebody was in there when it was filled, and it's still open to them.
+        var cameIn = DateTime.UtcNow.AddMinutes(-3);
+        scenes.Of(lot).Mends[register] = Database.Now - 1;
+        Assert.That(scenes.LeftIn(lot).Keys, Is.EqualTo(new[] { lamp }));
+        scenes.Leave(lot, Left(), true, cameIn);
+        Assert.That(scenes.LeftIn(lot).Keys, Is.EqualTo(new[] { lamp }), "it stays full when they leave");
+        scenes.Leave(lot, Left(), true, DateTime.UtcNow.AddSeconds(2));
+        Assert.That(scenes.LeftIn(lot), Has.Count.EqualTo(2), "until the next one empties it");
+
+        scenes.Leave(lot, Left());
+        Assert.That(scenes.Of(lot).Mends, Is.Empty, "a player's own shop waits for them");
+    }
+
+    [Test]
     public void WhatWasBrokenBeforeAnythingGotFixedByItselfIsFixedToo()
     {
         const int lot = 6;

@@ -28,17 +28,20 @@ namespace WhileYouWereOut.Rules
         /// Where their car is with this far to go, measured the way the house on that lot is, and the way it's facing. It keeps to the road, bends
         /// and all, and pulls in behind the van at the end. Coming the other way, it cuts across in front of the van. Lot -1 is a street that's never been said.
         /// </summary>
-        public static Vector3 Coming(int lot, Vector3 van, float left, bool otherWay, out float yaw)
+        /// <param name="behind">How far behind the first car this one stops, along the road.</param>
+        public static Vector3 Coming(int lot, Vector3 van, float left, bool otherWay, out float yaw, float behind = 0)
         {
             var spot = van + new Vector3(StopsShort, 0, 0);
             yaw = otherWay ? 90 : 270;
-            if (left <= 0) return spot;
+            if (left <= 0 && behind == 0) return spot;
+            left = Math.Max(0, left);
             // They brake for the last of it, and make up for it further back, so they're still there on time.
             if (left < Brakes) left = left / Brakes * left * (2 - left / Brakes);
-            if (lot < 0) return spot + new Vector3(otherWay ? -left : left, 0, 0);
+            if (lot < 0) return spot + new Vector3((otherWay ? -left : left) + behind, 0, 0);
             var stop = Road.OutOfLot(lot, spot.X, spot.Z);
             var (along, side) = Road.From(stop.X, stop.Y);
             int from = lot % 2 == 0 != otherWay ? 1 : -1; // which way along the street they're coming from. They drive on the right
+            along += from * behind;
             float pulls = otherWay ? 7 : 12, k = Math.Clamp(1 - left / pulls, 0, 1);
             var map = Road.At(along + from * left, from + (side - from) * k * k * k * (k * (6 * k - 15) + 10));
             var at = Road.InLot(lot, map.X, map.Y);

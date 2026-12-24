@@ -65,6 +65,25 @@ public sealed class PassingTests
     }
 
     [Test]
+    public void EverybodyGoesAroundAPlayerWhereverTheyGo([Values(0, 1.6f, 6)] float speed, [Values(20, 60, 144)] int frames)
+    {
+        // Issue 84: they went around each other, and straight through you.
+        foreach (float slant in new[] { 0, 0.05f, -0.2f })
+        {
+            var passing = new Passing();
+            float nearest = float.MaxValue;
+            for (float t = 0; t < 20; t += 1f / frames)
+            {
+                Stroller you = One(1, (speed == 0 ? 0 : 8) - speed * t, slant * t, stays: true), walker = One(2, -10 + 1.4f * t, 0);
+                passing.Step([you, walker], (_, _) => false, 1f / frames);
+                Assert.That(passing.Off(1), Is.EqualTo(Vector2.Zero), "nobody moves the player");
+                nearest = Math.Min(nearest, Vector2.Distance(Drawn(passing, you), Drawn(passing, walker)));
+            }
+            Assert.That(nearest, Is.GreaterThan(0.45f), $"{slant}");
+        }
+    }
+
+    [Test]
     public void ABunchOfKidsInARingGetsWalkedAroundAndNotThrough()
     {
         Stroller Kid(int i) => One(10 + i, MathF.Sin(i * 2.094f) * 0.75f, MathF.Cos(i * 2.094f) * 0.42f, Child, -5);

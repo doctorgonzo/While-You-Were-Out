@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
                         var body = new GameObject("Burglar " + (i + 1)).AddComponent<RobberBody>();
                         body.transform.SetParent(lot.View.transform, false);
                         body.Build(string.IsNullOrEmpty(b.outfit) ? Skins.Burglar : Outfits.Worn(b.outfit));
-                        body.IsPlayer = true;
+                        (body.IsPlayer, body.InHouse) = (true, true); // or they'd be this far from the middle of the world, and not in this house
                         if (i == scene.Burglars.Count) { scene.Burglars.Add(body); scene.Wearing.Add(b.outfit); }
                         else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
                     }
@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Play
                 }
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
-                if (more && !scene.Second) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, lot.House.Van.ToUnity(), scene.SecondLeft = BreakIn.SecondCarBehind);
+                if (more && !scene.Second) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind);
                 for (int i = 0; i < at.cops.Length; i++)
                 {
                     if (i == scene.Cops.Count)
@@ -111,6 +111,7 @@ namespace WhileYouWereOut.Play
             if (HouseView.Model("police_car") is { } model) HouseView.AddModel(model, scene.Car, Vector3.zero, Color.white);
             Wheels.Add(scene.Car);
             scene.Lights = FlashingLights.Add(scene.Car, "police_car");
+            Headlights.WhenDark(scene.Car, "police_car");
             scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
             (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
             return scene;
@@ -151,18 +152,11 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Place(Scene scene, float left)
-        {
-            var at = Police.Coming(scene.Number, scene.Lot.House.Van, left * Police.Speed, scene.OtherWay, out float yaw);
-            var to = at.ToUnity();
-            if (left > 0) PoliceCar.Swerve(_street, scene.Lot, scene.Car, left, ref to, ref yaw);
-            scene.Car.SetLocalPositionAndRotation(to, Quaternion.Euler(0, yaw, 0));
-        }
+        void Place(Scene scene, float left) => PoliceCar.Drive(scene.Car, _street, scene.Number, scene.Lot.House.Van, left, 0, scene.OtherWay);
 
         /// <summary>The car coming down the street, with its siren on if it was an alarm, and the panel beeping inside, as their own game would have them.</summary>
         void Run(Scene scene)
         {
-            var van = scene.Lot.House.Van.ToUnity();
             if (scene.Sirens >= 0)
             {
                 scene.Sirens = Mathf.Max(0, scene.Sirens - Time.deltaTime);
@@ -179,7 +173,7 @@ namespace WhileYouWereOut.Play
             {
                 scene.Second.gameObject.SetActive(scene.Parked);
                 scene.SecondLeft = Mathf.Max(0, scene.SecondLeft - Time.deltaTime);
-                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, van, scene.SecondLeft);
+                PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft);
             }
             if (scene.Beeping && Time.time >= scene.NextBeep && scene.Lot.View)
             {

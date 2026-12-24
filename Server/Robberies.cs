@@ -163,7 +163,7 @@ public sealed partial class Robberies : BackgroundService
             if (!house.StillGoing && !live.job.Together.Crews.Values.Any(c => c.Waits) || !house.Empty)
             {
                 // Settled down: what the police left behind is how the next one finds it.
-                if (house.Empty && live.job.Start.Length > 0) LeaveIt(lot, Leftovers.Take(house, live.job.Start));
+                if (house.Empty && live.job.Start.Length > 0) LeaveIt(lot, Leftovers.Take(house, live.job.Start), live.job.Started);
                 _live.TryRemove(lot, out _);
                 return null;
             }
@@ -290,12 +290,12 @@ public sealed partial class Robberies : BackgroundService
     /// How the last one out left the place. Where there's no player to do it, the phone company and the alarm company fix theirs right away,
     /// and everything else gets fixed within the hour.
     /// </summary>
-    void LeaveIt(int lot, Dictionary<string, EntityState> left)
+    void LeaveIt(int lot, Dictionary<string, EntityState> left, DateTime started)
     {
         bool nobodys = _houses.OnLot(lot) == null;
         if (nobodys)
             foreach (string key in left.Keys.Where(IsBox).ToList()) left.Remove(key);
-        _scenes.Leave(lot, left, nobodys);
+        _scenes.Leave(lot, left, nobodys, started);
     }
 
     /// <summary>
@@ -1069,7 +1069,7 @@ public sealed partial class Robberies : BackgroundService
         bool Restocks(LootDef l) => !Catalog.IsCash(l.Id) && !l.InVault && !job.IsOurs && job.Hoard.Count == 0 && (job.Owner == null || job.Shop is { } sells && (!sells.Opened || l.Id == "cash_register"));
         _scenes.After(job.Lot, job.Started, result, stolen.Where(Restocks));
         if (stolen.Count > 0 || result.HasCalled) _trouble.Add(job.Lot);
-        if (last && job.Start.Length > 0) LeaveIt(job.Lot, Leftovers.Take(result, job.Start));
+        if (last && job.Start.Length > 0) LeaveIt(job.Lot, Leftovers.Take(result, job.Start), job.Started);
         if (last && result.Empty && (result.StillGoing || job.Crew is { Waits: true }) && !result.Undercover) _live[job.Lot] = (job, DateTime.UtcNow); // it carries on without them (Step 3.4)
         if (!job.IsOurs) Settle(job, stolen, insured, theirDoing, belt, caughtWith);
         if (pursued)

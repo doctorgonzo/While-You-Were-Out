@@ -356,4 +356,46 @@ public sealed class WhoComesTests
         Assert.That(looking, Is.SubsetOf(BreakIn.LotsBy(home).Where(Hears).ToList()));
         Assert.That((here.GetProperty("called").ValueKind, here.GetProperty("trouble").ValueKind), Is.EqualTo((JsonValueKind.Array, JsonValueKind.Array)));
     }
+    [Test]
+    public void TheSecondCarAndTheWagonKeepToTheRoadToo([Values(BreakIn.SecondCar, 7, BreakIn.SecondCar + 7)] float behind)
+    {
+        // Issues 22 and 48: they came in on a straight line from the van, which on a corner lot is through people's yards.
+        for (int lot = 0; lot < 40; lot++)
+        {
+            var van = new HouseLayout().Van;
+            var last = Police.Coming(lot, van, 0, false, out float yawWas, behind);
+            Vector2 On(Vector3 at) => Road.OutOfLot(lot, at.X, at.Z);
+            var first = On(Police.Coming(lot, van, 0, false, out _));
+            Assert.That(Vector2.Distance(On(last), first), Is.InRange(behind * 0.7f, behind * 1.5f), $"lot {lot}");
+            for (float left = 0.1f; left < 90; left += 0.1f)
+            {
+                var at = Police.Coming(lot, van, left, false, out float yaw, behind);
+                var (_, side) = Road.From(On(at).X, On(at).Y);
+                Assert.That(Math.Abs(side), Is.LessThan(Road.Half - 0.9f), $"lot {lot}, off the road {left} m out");
+                Assert.That((at - last).Length(), Is.LessThan(0.4f), $"lot {lot} jumps {left} m out");
+                Assert.That(Math.Abs(MathF.IEEERemainder(yaw - yawWas, 360)), Is.LessThan(5), $"lot {lot} spins {left} m out");
+                (last, yawWas) = (at, yaw);
+            }
+        }
+    }
+
+    [Test]
+    public void OneOfOursComesRoundWhileTheVansAtHomeAndTheOwnerIsnt()
+    {
+        // Issue 70: a van parked outside counted as somebody being there to see it.
+        using var server = new TestServer(null, "--testBurglars", "true", "--testBurglar", "1");
+        var owner = server.Join("Owner");
+        owner.MoveIn(HouseFile.Write(StandIns.For(1)));
+        var (van, yaw) = Parking.Outside(owner.Lot);
+        var (along, left) = Road.From(van.X, van.Y);
+        var far = Enumerable.Range(0, 24).Select(l => Road.Lot(l).at).OrderByDescending(at => Vector2.Distance(at, Road.Lot(owner.Lot).at)).First();
+        void Stand(Vector2 at) => owner.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = Road.From(at.X, at.Y).along, y = 0, z = Road.From(at.X, at.Y).left, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw });
+        long Tapes() => (long)server.Sql("SELECT COUNT(*) FROM robberies WHERE owner = $0 AND robber < 0", owner.Id)[0][0];
+        Stand(van);
+        owner.Need("POST", "/home", new { home = false });
+        for (int i = 0; i < 48; i++, Thread.Sleep(250)) Stand(van);
+        Assert.That(Tapes(), Is.Zero, "not while they're right outside");
+        for (int i = 0; i < 80 && Tapes() == 0; i++, Thread.Sleep(250)) Stand(far);
+        Assert.That(Tapes(), Is.EqualTo(1));
+    }
 }

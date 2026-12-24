@@ -72,7 +72,14 @@ namespace WhileYouWereOut.Play
 
             _passing.Step(_people, _isBlocked, dt); // from where they were a moment ago
             _people.Clear();
+            // Whoever's playing goes where they like, so it's everybody else who steps around them. (Issue 84)
+            if (walker && !walker.InVan) Stand(StepOf(Mine), _street.transform.InverseTransformPoint(walker.Feet), Grownup);
+            if (_street.Passersby)
+                foreach (var (key, feet) in _street.Passersby.PeopleOut()) Stand(StepOf(key), _street.transform.InverseTransformPoint(feet), Grownup);
         }
+
+        readonly Dictionary<int, Sidestep> _players = new Dictionary<int, Sidestep>();
+        Sidestep StepOf(int player) => _players.TryGetValue(player, out var step) ? step : _players[player] = new Sidestep();
 
         /// <summary>Whether a police car or a crew's truck is here, for your van to run into. (Issue 22)</summary>
         public bool HitsOther(Vector3 p)

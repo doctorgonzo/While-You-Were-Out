@@ -35,6 +35,7 @@ namespace WhileYouWereOut.Play
 
         readonly Dictionary<int, Person> _officers = new Dictionary<int, Person>(), _kids = new Dictionary<int, Person>();
         readonly Dictionary<int, DogBody> _dogs = new Dictionary<int, DogBody>();
+        readonly List<Sidestep> _robbers = new List<Sidestep>();
         readonly Dictionary<int, (Sidestep aside, Vector3 at)> _heeling = new Dictionary<int, (Sidestep, Vector3)>(); // and where each would be without any vans
         readonly Dictionary<int, Car> _cars = new Dictionary<int, Car>();
         Neighborhood _street;
@@ -226,6 +227,14 @@ namespace WhileYouWereOut.Play
         {
             RunPursuit(dark, dt);
             _inJob = job != null;
+            Headlights.Dark = dark;
+            // People out front go around whoever's on a job, the same as anybody else who's playing.
+            if (job != null)
+                for (int i = 0; i < job.Robbers.Count; i++)
+                {
+                    if (i == _robbers.Count) _robbers.Add(new Sidestep());
+                    if (!job.Robbers[i].Left) _street.Traffic.Stand(_robbers[i], transform.InverseTransformPoint(job.States[job.Robbers[i].Id].Position.ToUnity()), Traffic.Grownup);
+                }
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
                     if (!_looks.ContainsKey(id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
@@ -387,12 +396,12 @@ namespace WhileYouWereOut.Play
             return new Person { Body = body };
         }
 
-        void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt, bool blind = false)
+        void Show(Person person, Vector3 at, float yaw, RobberFlags flags, float dt, bool blind = false, bool busy = false)
         {
             // Out from under any van. Somebody holding on to you, or flat on the ground, stays put.
             if ((flags & RobberFlags.Down) == 0 && person.Body.Doing is not ("shove" or "freeze_point"))
             {
-                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body, person.With, unseen: blind ? Notices : float.MaxValue);
+                at = _street.Traffic.Dodge(person.Aside, at, dt, out bool leaps, person.Body.Size < 1 ? "kid_laugh" : "gasp", person.Body, person.With, stays: busy, unseen: blind ? Notices : float.MaxValue);
                 if (leaps) flags |= RobberFlags.Airborne;
             }
             else _street.Traffic.Stand(person.Aside, at, Traffic.Grownup);
@@ -435,7 +444,7 @@ namespace WhileYouWereOut.Play
             // Their eyes stay on you while the rest of them walks on by.
             person.Body.LookingAt = caught == null && _looks.TryGetValue(officer.Id, out var look) ? transform.TransformPoint(look.At) : (Vector3?)null;
             float yaw = caught is { } them ? Mathf.Atan2(them.x - at.x, them.z - at.z) * Mathf.Rad2Deg : officer.Yaw;
-            Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt);
+            Show(person, at, yaw, dark ? RobberFlags.Light : 0, dt, busy: officer.Speed > 2); // nobody running after somebody steps around them
         }
 
         void ShowCar(Officer officer, Vector3? caught, bool dark, float dt)
@@ -489,7 +498,7 @@ namespace WhileYouWereOut.Play
             }
             person.Body.Doing = doing;
             person.Body.LookingAt = null;
-            Show(person, at, yaw, down ? RobberFlags.Down : dark ? RobberFlags.Light : 0, dt);
+            Show(person, at, yaw, down ? RobberFlags.Down : dark ? RobberFlags.Light : 0, dt, busy: true);
             return person;
         }
 
