@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.25: Make yourself at home
+
+- **Your crew can come over.** Walk in a crewmate's front door, even when they're out. The lights, TV, radio, and pets are yours to play with, and the traps leave you alone. Leave the crew and you have to wait an hour to rob the place.
+- **Traffic looks where it's going.** Cars brake, honk, go around you, and turn around if they have to. Your neighbors drive now, and there are grown-ups out on the sidewalk.
+- **People mind being run into.** Knock somebody down or ram the police, and you'll be chased for it.
+- **Every make of car has its own horn and engine.**
+- **Your crew's job waits for you if you die,** for up to five minutes, so you can get back in.
+- **You get one trip back for the tools you died with,** alone or with your crew.
+- New sounds for the traps, and for walking in snow.
+
 ## 0.8.24: Doing time
 
 - **Every sound in the game is new.** This one's a bigger download than usual because of it.
