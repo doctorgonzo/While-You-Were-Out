@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.26: Lights on
+
+- **Everything that drives has two real headlights,** and the headlights and taillights glow at night. On some sports cars they pop up.
+- **A new radio station: The Quiet Hour 90.1.** Bible readings over soft church music.
+- **Vests sit straight** on police and utility workers, and arms don't poke through them anymore.
+- **Your crew sees the same dog.** When you're in a house together, the dog and the pets do the same thing in everybody's game, and the dog comes to say hello to each of you.
+- **New players are told when their insurance is about to run out,** and tapes show what came back.
+- Snakes, turtles, toads, groundhogs, and chipmunks stay in while there's snow.
+- Icicles don't hang off the end of the roof.
+
 ## 0.8.25: Make yourself at home
 
 - **Your crew can come over.** Walk in a crewmate's front door, even when they're out. The lights, TV, radio, and pets are yours to play with, and the traps leave you alone. Leave the crew and you have to wait an hour to rob the place.
