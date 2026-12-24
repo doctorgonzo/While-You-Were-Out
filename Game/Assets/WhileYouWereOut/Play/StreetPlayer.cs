@@ -918,6 +918,7 @@ namespace WhileYouWereOut.Play
             _motor.Flies = Flies && !InUnit;
             _motor.Ghost = Ghost;
             _motor.IsHeld = down;
+            if (_street.Cans.IsMine) input.Move.Sprint = false; // they're heavy
             _motor.Step(input.Move, _yaw, dt, input.Climb);
             if (!InUnit && !_motor.Flies) MindTheVans(dt);
             var here = _motor.transform.position;
@@ -949,7 +950,7 @@ namespace WhileYouWereOut.Play
             if (PlayBall(input, here, pressed, dt)) return;
 
             // Whoever you're face to face with, unless the crew's full. The key does this before anything else it's for.
-            int them = Home != null && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;
+            int them = Home != null && !_street.Cans.IsMine && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;
             if (them != 0)
             {
                 OtherPrompt = "Ask them to crew up";
@@ -975,6 +976,7 @@ namespace WhileYouWereOut.Play
                     return;
                 }
             }
+            if (UseCans(input, here, them == 0 && pressed, dt)) return;
             if (Spray(input, dt) || Scrub(input, dt)) return;
             if (_paper && Vector3.Distance(Eyes.transform.position, _paper.position) < 2.6f && Vector3.Angle(Eyes.transform.forward, _paper.position - Eyes.transform.position) < 12)
             {

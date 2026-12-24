@@ -31,6 +31,7 @@ namespace WhileYouWereOut.Play
             public AudioSource Engine;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
+            public int Dumped = -1; // how many trash cans they've had emptied on them, last we heard
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
             public string Name; // only operators are told, and crewmates
@@ -268,6 +269,18 @@ namespace WhileYouWereOut.Play
             return best;
         }
 
+        /// <summary>The nearest one on foot that somebody at these eyes could empty a trash can over, or 0. Crewmates too.</summary>
+        public int InReachOf(Transform eyes, float reach)
+        {
+            int best = 0;
+            foreach (var (key, person) in _people)
+            {
+                if (person.Heard.Count == 0 || !person.Body.gameObject.activeSelf || person.Heard[person.Heard.Count - 1].how != OnFoot) continue;
+                if (TrashCans.Reaches(eyes, person.Feet, ref reach)) best = key;
+            }
+            return best;
+        }
+
         /// <summary>The places near enough to hear with a phone ringing, as Phones numbers them.</summary>
         public int[] Ringing { get; private set; } = Array.Empty<int>();
         public bool Rings(int place) => Array.IndexOf(Ringing, place) >= 0;
@@ -400,6 +413,7 @@ namespace WhileYouWereOut.Play
                 HearSaid(heard.said);
                 HearPhones(heard.phone);
                 if (_street.Balls) _street.Balls.Hear(heard.balls);
+                if (_street.Cans) _street.Cans.Hear(heard.cans, heard.dumped);
                 if (_street.Murals) _street.Murals.Hear(heard.paint, heard.sprays);
                 if (_fined >= 0 && heard.fined > _fined)
                 {
@@ -644,6 +658,9 @@ namespace WhileYouWereOut.Play
             if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && PoliceStation.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
             person.Body.CanColor = Graffiti.CanFor(b.can);
+            person.Body.IsDirty = b.dirty;
+            if (person.Dumped >= 0 && b.dumped > person.Dumped) person.Body.ShakeOff();
+            person.Dumped = b.dumped;
             if (!b.phone) person.Body.OnPhone = null;
             else if (person.Body.OnPhone == null)
             {
@@ -678,12 +695,12 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Spot
         {
-            public int key, flags, moves, seat, driver, can, hit, hitId; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
+            public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
-            public bool drone, mate, phone; // the last is one to their ear
+            public bool drone, mate, phone, dirty; // the last is one to their ear
             public float droneX, droneY, droneZ, droneYaw;
         }
     }

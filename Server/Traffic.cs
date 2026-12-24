@@ -49,7 +49,7 @@ public sealed class Traffic
         };
         walls.LateInTraffic = officer => _patrolling.TryGetValue(officer, out var car) ? car.late : 0;
         walls.InTraffic = officer => _patrolling.TryGetValue(officer, out var car) && car.here ? (car.at, car.yaw) : null;
-        walkers.Traffic = new Walkers.OnTheRoad(Near, Hit);
+        walkers.Traffic = new Walkers.OnTheRoad(Near, Hit, Dump);
     }
 
     /// <summary>Everybody's game says where it is several times a second, and that's what keeps this moving.</summary>
@@ -221,6 +221,18 @@ public sealed class Traffic
             }
         }
         if (wanted) _pursuits.Crime(account, comes);
+    }
+
+    /// <summary>Somebody standing there's emptied a trash can over one of the neighbors. Where they are, or null if it didn't get them. (Issue 59)</summary>
+    Vector2? Dump(int id, Vector2 from)
+    {
+        lock (_gate)
+        {
+            if (_bystanders.Find(id) is not { } person || Vector2.Distance(person.At, from) > TrashCan.Throws || !_bystanders.Soak(id, from)) return null;
+            // Everybody else has a good look.
+            _crashes.Add((new Commotion { Id = (1L << 41) + ++_numbers, At = person.At }, DateTime.UtcNow.AddSeconds(CrashLasts)));
+            return person.At;
+        }
     }
 
     void Crash(Vector2 at) => _crashes.Add((new Commotion { Id = (1L << 41) + ++_numbers, At = at, Scary = true }, DateTime.UtcNow.AddSeconds(CrashLasts)));

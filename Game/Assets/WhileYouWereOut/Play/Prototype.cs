@@ -1139,6 +1139,7 @@ namespace WhileYouWereOut.Play
             Passersby = _home == null ? null : Passersby.Open(Street, _home); // it goes when the street does
             if (_home != null) Street.Murals = Murals.Open(Street, _home);
             Street.Balls = BallCourts.Open(Street, _home);
+            Street.Cans.Home = _home;
             if (Passersby) Passersby.Busted = () =>
             {
                 Sounds.PlayFlat("handcuffs");

@@ -68,6 +68,7 @@ namespace WhileYouWereOut.Play
             "chicken_cluck" or "chicken_panic" or "bird_startle" or "wings_small" or "wings_big" or "grass_rustle" or "rabbit_thump" => 0.4f,
             "cat_meow" => 0.3f,
             "ball_bounce" or "ball_bounce_grass" or "ball_rim" or "ball_backboard" or "ball_swish" or "ball_catch" or "cone_down" or "cone_stack" => 0.5f,
+            "trash_can_kick" or "trash_can_fall" or "trash_dump" => 0.65f,
             "cat_purr" or "snake_slither" => 0.35f,
             "snake_rattle" or "snake_rattle_start" or "snake_strike" => 0.9f,
             _ when name.StartsWith("snake_bitten") => 0.5f,

@@ -26,7 +26,7 @@ namespace WhileYouWereOut.Play
         sealed class Walk
         {
             public OnlineHouse.WalkerText Now;
-            public float Heard, Late, Hit = -10; // the last is when your own van hit them, which the server doesn't know yet
+            public float Heard, Late, Hit = -10, Soaked = -100; // the last is when your own van hit them, which the server doesn't know yet
             public int Yells;
             public Bystanders.Does Did;
             public Vector3 At, Thrown;
@@ -217,19 +217,46 @@ namespace WhileYouWereOut.Play
                 // Your own van's hit them, and the server hasn't had time to say so.
                 bool justHit = now - walk.Hit < 1.2f && doing < Bystanders.Does.Down;
                 if (justHit) (doing, to, yaw) = (Bystanders.Does.Down, walk.Thrown, person.Body.transform.eulerAngles.y - _street.Turn);
+                // And the same for your own trash can.
+                if (now - walk.Soaked < 1.2f && doing < Bystanders.Does.Down) (doing, to) = (Bystanders.Does.Soaked, walk.At);
                 walk.At = !walk.Placed || Vector3.Distance(walk.At, to) > 6 ? to : Vector3.Lerp(walk.At, to, 1 - Mathf.Exp(-8 * dt));
                 walk.Placed = true;
                 if (doing != walk.Did)
                 {
                     if (doing == Bystanders.Does.Down && !justHit && now - walk.Hit > 3) Sounds.Play("body_fall", person.Last);
                     if (doing == Bystanders.Does.Fume) person.Body.Emote("emote_point");
+                    if (doing == Bystanders.Does.Soaked) GetSoaked(person, walk, now);
                     walk.Did = doing;
                 }
+                person.Body.IsDirty = now - walk.Soaked < TrashCan.StaysDirty;
                 bool down = doing == Bystanders.Does.Down;
                 Show(person, walk.At, yaw, down ? RobberFlags.Down : 0, dt, IsLookingAway(one.Id, town));
                 if (person.Body.IsDiving && !walk.Dove) Yell(one.Id, walk.At, true); // that was close
                 walk.Dove = person.Body.IsDiving;
             }
+        }
+
+        void GetSoaked(Person person, Walk walk, float now)
+        {
+            if (now - walk.Soaked > 3) walk.Soaked = now; // somebody else did it
+            person.Body.ShakeOff();
+        }
+
+        /// <summary>The nearest neighbor somebody at these eyes could empty a trash can over, or 0.</summary>
+        public int InReachOf(Transform eyes, float reach)
+        {
+            int best = 0;
+            foreach (var (id, person) in _folk)
+                if (_walks.TryGetValue(id, out var walk) && walk.Did < Bystanders.Does.Down && !person.Body.IsDiving && TrashCans.Reaches(eyes, person.Last, ref reach)) best = id;
+            return best;
+        }
+
+        /// <summary>You've just emptied one over them. Where they are on the street.</summary>
+        public Vector3 Soak(int id)
+        {
+            if (!_folk.TryGetValue(id, out var person) || !_walks.TryGetValue(id, out var walk)) return Vector3.zero;
+            walk.Soaked = Time.unscaledTime;
+            return transform.InverseTransformPoint(person.Last);
         }
 
         /// <summary>Not everybody sees a van coming. It's the same ones in every game, and somebody else a few seconds later.</summary>

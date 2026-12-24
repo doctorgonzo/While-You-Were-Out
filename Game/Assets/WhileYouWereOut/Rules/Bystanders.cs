@@ -21,9 +21,9 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Bystanders
     {
-        public enum Does { Walk, Stare, Flee, Down, Rise, Fume }
+        public enum Does { Walk, Stare, Flee, Down, Rise, Fume, Soaked }
 
-        const float SeesWithin = 24, ScaredWithin = 15, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f;
+        const float SeesWithin = 24, ScaredWithin = 15, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f, ShakesOff = 1.6f;
 
         public sealed class Person
         {
@@ -83,8 +83,9 @@ namespace WhileYouWereOut.Rules
             if (who.Doing != Does.Walk && who.For > who.Lasts)
             {
                 who.For = 0;
-                (who.Doing, who.Lasts) = who.Doing == Does.Down ? (Does.Rise, Rises) : who.Doing == Does.Rise ? (Does.Fume, Fumes) : (Does.Walk, 0);
-                if (who.Doing == Does.Fume) who.Yells++;
+                bool soaked = who.Doing == Does.Soaked; // who's had their say already
+                (who.Doing, who.Lasts) = who.Doing == Does.Down ? (Does.Rise, Rises) : who.Doing == Does.Rise || soaked ? (Does.Fume, Fumes) : (Does.Walk, 0);
+                if (who.Doing == Does.Fume && !soaked) who.Yells++;
             }
             (who.Yaw, who.Speed) = (one.Yaw, one.Speed);
             if (who.Doing == Does.Walk)
@@ -123,6 +124,14 @@ namespace WhileYouWereOut.Rules
                 who.Runs = Vector2.Dot(who.At - thing.At, new Vector2(MathF.Sin(turn), MathF.Cos(turn))) < 0 ? -1 : 1;
                 if (far < 9) who.Yells++;
             }
+        }
+
+        /// <summary>Somebody standing there's emptied a trash can over them. False if they've got something worse going on, or aren't here. (Issue 59)</summary>
+        public bool Soak(int id, Vector2 from)
+        {
+            if (!(Find(id) is { Here: true, Doing: Does.Walk or Does.Stare or Does.Flee } who)) return false;
+            (who.Doing, who.For, who.Lasts, who.Look, who.Speed) = (Does.Soaked, 0, ShakesOff, from, 0);
+            return true;
         }
 
         /// <summary>A van's hit them, going this way. They go down, and that's all that ever happens to them. False if they're down already, or not here.</summary>
