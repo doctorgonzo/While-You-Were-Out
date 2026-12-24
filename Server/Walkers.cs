@@ -66,11 +66,28 @@ public sealed partial class Walkers(Accounts accounts)
     readonly ConcurrentDictionary<long, Person> _people = new();
 
     /// <summary>Somebody in a cell: where they were put, how long they've got, what it costs to leave now, and what it costs if they wait.</summary>
-    public sealed record Locked(int Cell, Vector2 At, int Spot, int Seconds, int Fine, int Less, bool First, int N);
+    public sealed record Locked(int Cell, Vector2 At, int Spot, int Seconds, int Fine, int Less, bool First, int N)
+    {
+        /// <summary>They've picked the lock, and the police haven't got them back yet. Held is false once they're really out of the cell.</summary>
+        public bool Open, Held = true;
+
+        /// <summary>How much of the lock's picked, up to 1, and how many more times they can be caught at it.</summary>
+        public float Picked;
+        public int Tries;
+
+        /// <summary>The friend who opened it, if one did.</summary>
+        public string? By;
+    }
 
     // Filled in by Lockup. The first is asked once each time their game's heard from, and that's what runs their time down.
-    public Func<long, Locked?> CellOf = _ => null;
+    public Func<long, Spot, Locked?> CellOf = (_, _) => null;
     public Func<long, bool> IsLockedUp = _ => false;
+
+    /// <summary>Behind a shut gate at the police station, which their crew's told.</summary>
+    public Func<long, bool> IsInCell = _ => false;
+
+    /// <summary>How the station's back rooms are, for somebody near enough to see. Filled in by Evidence.</summary>
+    public Func<long, Vector2, object?> StationFor = (_, _) => null;
 
     // Filled in by Robberies, which knows.
     public Func<long, bool> IsBusy = _ => false;
@@ -287,8 +304,8 @@ public sealed partial class Walkers(Accounts accounts)
         long? leader = LeaderOf(who.Id);
         if (seat > 0 && leader is { } driver && VanOf(driver) is { } ride) given = given with { How = Riding, X = ride.x, Y = 0, Z = ride.z, Yaw = ride.yaw, Drone = false };
         else if (given.How == Riding || given.How == Driving && leader is { } && leader != who.Id) given = given with { How = OnFoot };
-        var locked = CellOf(who.Id);
-        if (locked != null)
+        var locked = CellOf(who.Id, given);
+        if (locked is { Held: true })
         {
             // In a cell, that's where they are, whatever their game says. One that's still busy with something else hasn't said where the van is.
             var at = PoliceStation.IsInCell(locked.Cell, given.At) && given.How == OnFoot ? PoliceStation.KeepIn(locked.Cell, given.At) : locked.At;
@@ -361,14 +378,14 @@ public sealed partial class Walkers(Accounts accounts)
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (InThere(id, last)?.at ?? last) is var at
-            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = Inside(id)?.Lot + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot }
-            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null }).ToList();
+            ? new { key = p.Key, leads = id == leader, van = Outfits.Van(p.Outfits.Van), name = NameOf(id), how = now - p.Heard > GoneAfter && at.How != AtHome ? Indoors : at.How, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), job = Inside(id)?.Lot + 1 ?? 0, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), home = HomeLot(id), robbing = Inside(id)?.Lot, locked = IsInCell(id) }
+            : new { key = 0, leads = id == leader, van = "", name = NameOf(id), how = (string?)null, x = 0f, y = 0f, z = 0f, job = 0, vanX = 0f, vanZ = 0f, home = HomeLot(id), robbing = (int?)null, locked = IsInCell(id) }).ToList();
         Moved();
         var (yes, soon) = PromisesOf(who.Id);
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped }), police, crew, crewColor = ColorOf(who.Id), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N } : null, parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By } : null, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

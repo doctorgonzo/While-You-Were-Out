@@ -17,7 +17,9 @@ namespace WhileYouWereOut.Play
         /// <summary>What the server says about it, or null if you're free.</summary>
         OnlineHouse.CellText Told => _street.Passersby ? _street.Passersby.Cell : null;
 
-        bool _lockedUp, _paying, _paid;
+        bool _lockedUp, _paying, _paid, _picking, _slipped;
+        int _tries;
+        float _picked;
         float _waiting, _rideLeft, _payHeld, _nextRadio;
         Transform _wagon;
         Light _beacon;
@@ -41,6 +43,22 @@ namespace WhileYouWereOut.Play
         bool RunLockedUp()
         {
             var cell = Told;
+            if (_street.Station) _street.Station.Holds = _lockedUp && cell is { open: false } ? cell.cell : -1;
+            if (cell is { open: true })
+            {
+                if (_lockedUp) SlipOut(cell.by);
+                return false; // out and about, until they've lost you or got you
+            }
+            if (_slipped)
+            {
+                _slipped = false;
+                if (cell == null)
+                {
+                    Tell("You got away.");
+                    Freed();
+                    return false;
+                }
+            }
             if (!_lockedUp)
             {
                 if (cell == null)
@@ -74,7 +92,9 @@ namespace WhileYouWereOut.Play
 
         void TakeIn(OnlineHouse.CellText cell)
         {
-            bool rides = !_street.Passersby.CellAtFirst; // somebody who quit and came back has had theirs
+            // Somebody who quit and came back has had theirs, and nobody's driven across the lobby.
+            bool rides = !_street.Passersby.CellAtFirst && Vector2.Distance(new Vector2(Feet.x, Feet.z), new Vector2(PoliceStation.Middle, PoliceStation.Front)) > 40;
+            (_tries, _picked, _picking) = (cell.tries, 0, false);
             if (Phone) Destroy(Phone.gameObject);
             if (Packing) Destroy(Packing.gameObject);
             if (CrewUp) Destroy(CrewUp.gameObject);
@@ -183,11 +203,34 @@ namespace WhileYouWereOut.Play
             }
             Footsteps(dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
-            if (_paying || _paid) return;
-            Prompt = $"Hold to pay ${cell.fine:n0} and leave";
-            _payHeld = input.UseHeld ? _payHeld + dt : 0;
-            HoldProgress = Mathf.Clamp01(_payHeld / PayTakes);
+            if (cell.tries < _tries) Tell(cell.tries > 0 ? $"\"Hands off that.\" The fine's ${cell.fine:n0} now." : $"\"I'm watching you.\" The fine's ${cell.fine:n0} now.");
+            if (cell.tries < _tries) (_picked, _picking) = (0, false);
+            _tries = cell.tries;
+            if (_paying || _paid)
+            {
+                _picking = false;
+                return;
+            }
+            // At the lock, that's what the one key's for, and paying's on the other.
+            string pay = $"Hold to pay ${cell.fine:n0} and leave";
+            bool atLock = cell.tries > 0 && IsBy(_motor.transform.position, PoliceStation.CellGate(cell.cell), PoliceStation.PickReach - 0.1f, 1.1f);
+            bool was = _picking;
+            _picking = atLock && input.UseHeld && !input.CrackHeld;
+            if (_picking && !was) Sounds.PlayFlat("lock_picking");
+            (Prompt, OtherPrompt) = atLock ? ("Hold to pick the lock", pay) : (pay, null);
+            _payHeld = (atLock ? input.CrackHeld : input.UseHeld) ? _payHeld + dt : 0;
+            // The server's the one counting, and this keeps it smooth in between.
+            _picked = _picking ? Mathf.Clamp(_picked + dt / PoliceStation.PickTakes, cell.picked, cell.picked + 0.06f) : cell.picked;
+            HoldProgress = Mathf.Clamp01(_payHeld > 0 ? _payHeld / PayTakes : atLock ? _picked : 0);
             if (_payHeld >= PayTakes) PayUp();
+        }
+
+        /// <summary>The lock's open, and you're on your own from here.</summary>
+        void SlipOut(string by)
+        {
+            (_lockedUp, _picking, _slipped, _payHeld) = (false, false, true, 0);
+            Tell(string.IsNullOrEmpty(by) ? "It's open. Go." : $"{by} got it open. Go.");
+            if (!string.IsNullOrEmpty(by)) Sounds.PlayFlat("alarm_called");
         }
 
         async void PayUp()

@@ -410,6 +410,7 @@ namespace WhileYouWereOut.Play
                 Cell = heard.cell is { on: true } cell ? cell : null;
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
                 _toldOnce = true;
+                if (_street.Station) _street.Station.Hear(heard.station);
                 if (_street.OutOfDate is { } lot)
                 {
                     if (lot.IsMine)

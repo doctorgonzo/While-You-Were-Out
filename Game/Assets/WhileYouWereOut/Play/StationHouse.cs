@@ -17,7 +17,75 @@ namespace WhileYouWereOut.Play
 
         readonly List<Light> _outside = new List<Light>();
         readonly List<(RobberBody body, Vector3 at, float yaw)> _officers = new List<(RobberBody, Vector3, float)>();
-        Transform _inside;
+        Transform _inside, _sideDoor, _pane, _broken, _box;
+        Collider _sideDoorSolid;
+        float _swung, _stepped;
+        Vector3 _copAt;
+        readonly List<(int bit, Transform leaf, Vector3 shut, Collider solid)> _gates = new List<(int, Transform, Vector3, Collider)>();
+
+        /// <summary>The cell whose gate's shut for you, even if somebody else in there has it open. -1 if you're free.</summary>
+        public int Holds = -1;
+        bool _heard;
+
+        /// <summary>What the server says about the back of the place, or null from too far off to be told.</summary>
+        public OnlineHouse.StationText Now { get; private set; }
+        public StationRound.Noise Noise { get; private set; }
+        public bool IsNear => _inside && _inside.gameObject.activeSelf;
+
+        public void Hear(OnlineHouse.StationText now)
+        {
+            var was = Now;
+            Now = now is { on: true } ? now : null;
+            if (Now == null)
+            {
+                _heard = false;
+                return;
+            }
+            Noise = new StationRound.Noise(now.noise, now.from);
+            if (_heard && now.window && was?.window != true) Sounds.Play("smash_glass", transform.TransformPoint(new Vector3(PoliceStation.SideDoor.X, 1.5f, PoliceStation.WindowZ)));
+            if (_heard && now.door != (was?.door == true)) Sounds.Play(now.door ? "door_open" : "door_close", transform.TransformPoint(new Vector3(PoliceStation.SideDoor.X, 1.2f, PoliceStation.SideDoorZ)));
+            int had = was?.gates ?? 0;
+            if (_heard)
+                foreach (var gate in _gates)
+                    if ((gate.bit & now.gates) != (gate.bit & had)) Sounds.Play((gate.bit & now.gates) != 0 ? "lock_open" : "steel_door_slam", transform.TransformPoint(gate.shut + Vector3.up * 1.2f), 0.7f);
+            _heard = true;
+            _pane.gameObject.SetActive(!now.window);
+            _broken.gameObject.SetActive(now.window);
+            _box.gameObject.SetActive(now.box);
+        }
+
+        /// <summary>You've just done that yourself.</summary>
+        public void Opened(string what)
+        {
+            if (Now == null) return;
+            Hear(new OnlineHouse.StationText { on = true, door = Now.door || what == "door", window = Now.window || what == "window", box = Now.box, noise = Now.noise, from = Now.from, hours = Now.hours, mates = Now.mates, gates = Now.gates | (what == "gate" ? PoliceStation.LobbyGate : 0) });
+        }
+
+        /// <summary>You can hear the one in the hall coming.</summary>
+        public void HearSteps(Officer cop)
+        {
+            var at = transform.TransformPoint(new Vector3(cop.X, 0, cop.Z));
+            float moved = Vector3.Distance(at, _copAt);
+            _copAt = at;
+            if (moved > 1) return;
+            if ((_stepped += moved) < 0.75f) return;
+            _stepped = 0;
+            Sounds.Play(RobberPlayer.Underfoot(at), at, 1);
+        }
+
+        /// <summary>You've just let everybody of yours out of that one.</summary>
+        public void Freed(int cell)
+        {
+            if (Now == null) return;
+            Hear(new OnlineHouse.StationText { on = true, door = Now.door, window = Now.window, box = Now.box, noise = Now.noise, from = Now.from, hours = Now.hours, mates = Now.mates & ~(1 << cell), gates = Now.gates | 1 << cell });
+            Sounds.Play("alarm_called", transform.TransformPoint(new Vector3(PoliceStation.Middle, 2.5f, PoliceStation.SideDoorZ)));
+        }
+
+        public void Emptied()
+        {
+            if (Now != null) Now.box = false;
+            _box.gameObject.SetActive(false);
+        }
 
         public static StationHouse Build(Transform street)
         {
@@ -27,8 +95,13 @@ namespace WhileYouWereOut.Play
             station._inside = new GameObject("Inside").transform;
             station._inside.SetParent(station.transform, false);
             station.BuildInside();
-            foreach (var part in new[] { station.transform, station._inside })
-                foreach (int _ in part.gameObject.AddComponent<Merged>().TakeIn(new HashSet<Transform> { station._inside })) { }
+            station.BuildWaysIn();
+            var moves = new HashSet<Transform> { station._inside, station._sideDoor, station._pane, station._broken, station._box };
+            foreach (var gate in station._gates) moves.Add(gate.leaf);
+            foreach (var part in new[] { station.transform, station._inside }.Concat(station._gates.Select(g => g.leaf)))
+                foreach (int _ in part.gameObject.AddComponent<Merged>().TakeIn(moves)) { }
+            station._broken.gameObject.SetActive(false);
+            station._box.gameObject.SetActive(false);
             station._inside.gameObject.SetActive(false);
             return station;
         }
@@ -101,6 +174,57 @@ namespace WhileYouWereOut.Play
             _outside.Add(Lamp(transform, new Vector3(PoliceStation.Middle + 5, 2.9f, front - 2), 8, 10, new Color(1, 0.85f, 0.6f)));
         }
 
+        /// <summary>The side door and the window, and the shelf in the evidence room.</summary>
+        void BuildWaysIn()
+        {
+            const float east = PoliceStation.Middle + PoliceStation.HalfWidth, half = PoliceStation.Thick / 2, tall = PoliceStation.Height, high = PoliceStation.DoorHigh, hall = PoliceStation.HallAt,
+                near = PoliceStation.SideDoorZ - PoliceStation.SideDoorWide / 2, far = PoliceStation.SideDoorZ + PoliceStation.SideDoorWide / 2, left = PoliceStation.RoomDoorX - PoliceStation.RoomDoorWide / 2, right = PoliceStation.RoomDoorX + PoliceStation.RoomDoorWide / 2, window = PoliceStation.WindowZ;
+            Box("Lintel", transform, east - half, high, near, east + half, tall, far, Brick, true);
+            Box("Lintel", _inside, left, high, hall - half, right, tall, hall + half, Plaster, true);
+            foreach (float z in new[] { near, far }) Box("Side frame", transform, east - half - 0.03f, 0, z - 0.05f, east + half + 0.03f, high + 0.05f, z + 0.05f, Steel);
+            foreach (float x in new[] { left, right }) Box("Room frame", _inside, x - 0.05f, 0, hall - half - 0.03f, x + 0.05f, high + 0.05f, hall + half + 0.03f, Steel);
+            Box("Step", transform, east + half, -0.1f, near - 0.1f, east + half + 0.8f, 0.01f, far + 0.1f, Pale * 0.5f, true);
+            Box("Side lamp", transform, east + half, high + 0.2f, PoliceStation.SideDoorZ - 0.12f, east + half + 0.12f, high + 0.35f, PoliceStation.SideDoorZ + 0.12f, new Color(1, 0.85f, 0.6f), kind: "Glow");
+            _outside.Add(Lamp(transform, new Vector3(east + 0.7f, high + 0.1f, PoliceStation.SideDoorZ), 5, 6, new Color(1, 0.85f, 0.6f)));
+
+            // It swings out from its far side.
+            _sideDoor = new GameObject("Side door").transform;
+            _sideDoor.SetParent(transform, false);
+            _sideDoor.localPosition = new Vector3(east, 0, far);
+            float wide = PoliceStation.SideDoorWide;
+            var leaf = Look.Box("Leaf", _sideDoor, new Vector3(0, high / 2, -wide / 2), new Vector3(0.07f, high, wide - 0.04f), Steel * 0.9f);
+            _sideDoorSolid = leaf.GetComponent<Collider>();
+            foreach (int side in new[] { -1, 1 }) Look.Box("Handle", _sideDoor, new Vector3(side * 0.07f, 1.05f, 0.15f - wide), new Vector3(0.06f, 0.05f, 0.16f), Pale * 0.7f, collides: false);
+
+            // The window, the same from both sides. The wall behind it stays, and climbing through is one move.
+            _pane = new GameObject("Pane").transform;
+            _broken = new GameObject("Broken").transform;
+            foreach (var part in new[] { _pane, _broken }) part.SetParent(transform, false);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float face = east + side * (half + 0.03f);
+                Box("Window frame", side < 0 ? _inside : transform, face - 0.02f, 0.95f, window - 0.72f, face + 0.02f, 2.15f, window + 0.72f, Pale);
+                Box("Glass", _pane, face + side * 0.03f - 0.01f, 1.03f, window - 0.64f, face + side * 0.03f + 0.01f, 2.07f, window + 0.64f, new Color(0.22f, 0.28f, 0.32f));
+                Box("Hole", _broken, face + side * 0.03f - 0.01f, 1.03f, window - 0.64f, face + side * 0.03f + 0.01f, 2.07f, window + 0.64f, new Color(0.02f, 0.02f, 0.025f));
+                for (int i = 0; i < 8; i++)
+                {
+                    float z = window - 0.6f + i * 0.17f, size = 0.08f + i % 3 * 0.07f;
+                    Box("Shard", _broken, face + side * 0.045f - 0.005f, 1.03f, z - 0.05f, face + side * 0.045f + 0.005f, 1.03f + size, z + 0.05f, new Color(0.45f, 0.55f, 0.6f));
+                }
+            }
+
+            // Everybody's box is on the one shelf, and you only see your own.
+            float shelfX = PoliceStation.Box.X, shelfZ = PoliceStation.Front + half + 0.3f;
+            if (!Put("storage_shelf", _inside, new Vector3(shelfX, 0.01f, shelfZ), 0)) Box("Shelf", _inside, shelfX - 0.6f, 0.7f, shelfZ - 0.25f, shelfX + 0.6f, 0.75f, shelfZ + 0.25f, Steel);
+            Solid(_inside, shelfX - 0.6f, shelfZ - 0.25f, shelfX + 0.6f, shelfZ + 0.25f, 1.8f, Layers.Glass);
+            _box = new GameObject("Your box").transform;
+            _box.SetParent(_inside, false);
+            _box.localPosition = new Vector3(shelfX + 0.85f, 0.01f, shelfZ + 0.05f); // on the floor beside it, where it can't miss a shelf
+            if (!Put("cardboard_box", _box, new Vector3(0, 0.15f, 0), 8)) Look.Box("Box", _box, new Vector3(0, 0.2f, 0), new Vector3(0.45f, 0.4f, 0.4f), new Color(0.55f, 0.42f, 0.27f), collides: false);
+            Lamp(_inside, new Vector3((PoliceStation.EvidenceX + east) / 2, tall - 0.5f, (PoliceStation.Front + hall) / 2), 5, 7, new Color(0.9f, 1, 0.9f));
+            Box("Tube", _inside, PoliceStation.RoomDoorX - 0.6f, tall - 0.12f, window - 0.06f, PoliceStation.RoomDoorX + 0.6f, tall - 0.06f, window + 0.06f, new Color(0.9f, 1, 0.9f), kind: "Glow");
+        }
+
         void BuildInside()
         {
             const float west = PoliceStation.Middle - PoliceStation.HalfWidth, east = PoliceStation.Middle + PoliceStation.HalfWidth, front = PoliceStation.Front, back = PoliceStation.Back,
@@ -114,10 +238,11 @@ namespace WhileYouWereOut.Play
                 else if (z1 > back) Box("Lining", _inside, west + half, 0, z0 - thin, east - half, tall, z0, Plaster);
                 else if (z0 < front) Box("Lining", _inside, Mathf.Max(x0, west + half), 0, z1, Mathf.Min(x1, east - half), tall, z1 + thin, Plaster);
                 else if (x0 < west) Box("Lining", _inside, x1, 0, front + half, x1 + thin, tall, back - half, Plaster);
-                else Box("Lining", _inside, x0 - thin, 0, front + half, x0, tall, back - half, Plaster);
+                else Box("Lining", _inside, x0 - thin, 0, Mathf.Max(z0, front + half), x0, tall, Mathf.Min(z1, back - half), Plaster);
             }
             Box("Ceiling", _inside, west + half, tall - 0.06f, front + half, east - half, tall - 0.01f, back - half, Pale * 0.75f);
-            foreach (var (x0, z0, x1, z1) in PoliceStation.Bars) BuildBars(x0, x1, (z0 + z1) / 2, z1 - z0);
+            BuildBars(west, PoliceStation.EvidenceX, hall, PoliceStation.Thick, (PoliceStation.LobbyGateX, PoliceStation.LobbyGate));
+            BuildBars(west, east, cells, PoliceStation.Thick, Enumerable.Range(0, PoliceStation.Cells).Select(c => (PoliceStation.CellGate(c).X, 1 << c)).ToArray());
 
             // The front desk, with whoever's on behind it.
             Box("Desk", _inside, DeskAt - 1.7f, 0, DeskZ - 0.35f, DeskAt + 1.7f, 1.05f, DeskZ + 0.35f, Wood, true);
@@ -127,12 +252,10 @@ namespace WhileYouWereOut.Play
             Box("Bench", _inside, west + 1.4f, 0.4f, hall - 0.75f, west + 4.6f, 0.47f, hall - 0.3f, Wood);
             foreach (float x in new[] { west + 1.6f, west + 4.3f }) Box("Leg", _inside, x, 0, hall - 0.7f, x + 0.1f, 0.4f, hall - 0.35f, Steel);
             Solid(_inside, west + 1.4f, hall - 0.75f, west + 4.6f, hall - 0.3f, 0.47f, Layers.Glass);
-            // Where the evidence goes. Nobody gets in there yet.
-            Box("Evidence door", _inside, PoliceStation.EvidenceX + 2, 0, hall + half, PoliceStation.EvidenceX + 3, 2.1f, hall + half + 0.05f, Steel);
             var evidence = new GameObject("Evidence sign").transform;
             evidence.SetParent(_inside, false);
-            evidence.localPosition = new Vector3(PoliceStation.EvidenceX + 2.5f, 0, hall + half);
-            StreetSign.Write(evidence, "Evidence", 0.03f, 1.3f, 0.16f, Blue, (Vector3.forward, 2.35f));
+            evidence.localPosition = new Vector3(PoliceStation.RoomDoorX, 0, hall + half);
+            StreetSign.Write(evidence, "Evidence", 0.03f, 1.3f, 0.16f, Blue, (Vector3.forward, 2.55f));
 
             for (int cell = 0; cell < PoliceStation.Cells; cell++)
             {
@@ -156,23 +279,42 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Floor to ceiling, with a frame where the way through is. It's all one thing to bump into, and you can see past it.</summary>
-        void BuildBars(float x0, float x1, float z, float thick)
+        /// <summary>Floor to ceiling, with gates in them that slide open. You bump into it, and you can see past it.</summary>
+        void BuildBars(float x0, float x1, float z, float thick, params (float x, int bit)[] gates)
         {
-            const float apart = 0.14f, thin = 0.014f, tall = PoliceStation.Height;
-            for (float x = x0 + apart / 2; x < x1; x += apart) Box("Bar", _inside, x - thin, 0, z - thin, x + thin, tall, z + thin, Steel);
-            foreach (float y in new[] { 0.12f, 1.1f, 2.15f }) Box("Rail", _inside, x0, y - 0.025f, z - 0.02f, x1, y + 0.025f, z + 0.02f, Steel);
-            for (float middle = x0 + PoliceStation.CellWide / 2; middle < x1; middle += PoliceStation.CellWide)
+            const float tall = PoliceStation.Height, wide = PoliceStation.GateWide / 2;
+            float from = x0;
+            foreach (var (x, bit) in gates)
             {
-                foreach (int side in new[] { -1, 1 }) Box("Gate", _inside, middle + side * 0.5f - 0.035f, 0, z - 0.035f, middle + side * 0.5f + 0.035f, 2.15f, z + 0.035f, Steel);
-                Box("Lock", _inside, middle + 0.34f, 0.95f, z - 0.05f, middle + 0.5f, 1.2f, z + 0.05f, Steel * 0.7f);
+                Row(_inside, from, x - wide, z);
+                Solid(_inside, from, z - thick / 2, x - wide, z + thick / 2, tall, Layers.Glass);
+                from = x + wide;
+                foreach (int side in new[] { -1, 1 }) Box("Post", _inside, x + side * wide - 0.035f, 0, z - 0.035f, x + side * wide + 0.035f, tall, z + 0.035f, Steel);
+                // It runs along just behind the rest of them.
+                var leaf = new GameObject("Gate").transform;
+                leaf.SetParent(_inside, false);
+                leaf.localPosition = new Vector3(x, 0, z);
+                Row(leaf, -wide, wide, 0.06f);
+                Box("Lock", leaf, wide - 0.2f, 0.95f, 0, wide - 0.02f, 1.2f, 0.11f, Steel * 0.7f);
+                var solid = Look.Box("Solid", _inside, new Vector3(x, tall / 2, z), new Vector3(2 * wide, tall, thick), Color.gray, Layers.Glass);
+                solid.GetComponent<Renderer>().enabled = false;
+                _gates.Add((bit, leaf, new Vector3(x, 0, z), solid.GetComponent<Collider>()));
             }
-            Solid(_inside, x0, z - thick / 2, x1, z + thick / 2, tall, Layers.Glass);
+            Row(_inside, from, x1, z);
+            Solid(_inside, from, z - thick / 2, x1, z + thick / 2, tall, Layers.Glass);
+        }
+
+        static void Row(Transform parent, float x0, float x1, float z)
+        {
+            const float apart = 0.14f, thin = 0.014f;
+            for (float x = x0 + apart / 2; x < x1; x += apart) Box("Bar", parent, x - thin, 0, z - thin, x + thin, PoliceStation.Height, z + thin, Steel);
+            foreach (float y in new[] { 0.12f, 1.1f, 2.15f }) Box("Rail", parent, x0, y - 0.025f, z - 0.02f, x1, y + 0.025f, z + 0.02f, Steel);
         }
 
         void PostOfficers()
         {
-            foreach (var (skin, x, z, yaw) in new[] { ("male_police_sergeant", DeskAt + 0.3f, DeskZ + 0.85f, 190f), ("female_police_officer_2", PoliceStation.Middle + 1.5f, (PoliceStation.HallAt + PoliceStation.CellsAt) / 2, 335f) })
+            // The other one, in the back, is on their round. (StationRound)
+            foreach (var (skin, x, z, yaw) in new[] { ("male_police_sergeant", DeskAt + 0.3f, DeskZ + 0.85f, 190f) })
             {
                 var body = new GameObject(skin).AddComponent<RobberBody>();
                 body.transform.SetParent(_inside, false);
@@ -196,6 +338,18 @@ namespace WhileYouWereOut.Play
         {
             if (!_inside || !_inside.gameObject.activeSelf) return;
             float turn = transform.eulerAngles.y;
+            bool open = Now is { door: true };
+            if (_sideDoorSolid.enabled == open) _sideDoorSolid.enabled = !open; // nobody's shoved by it
+            _swung = Mathf.MoveTowards(_swung, open ? 1 : 0, Time.deltaTime * 3);
+            _sideDoor.localRotation = Quaternion.Euler(0, -105 * Mathf.SmoothStep(0, 1, _swung), 0);
+            int gates = Now?.gates ?? 0;
+            foreach (var (bit, leaf, shut, solid) in _gates)
+            {
+                bool isOpen = (gates & bit) != 0;
+                bool stops = !isOpen || Holds >= 0 && bit == 1 << Holds;
+                if (solid.enabled != stops) solid.enabled = stops;
+                leaf.localPosition = Vector3.MoveTowards(leaf.localPosition, shut + (isOpen ? Vector3.right * (PoliceStation.GateWide - 0.1f) : Vector3.zero), Time.deltaTime * 2.5f);
+            }
             foreach (var (body, at, yaw) in _officers)
                 body.Show(new EntityState { Position = transform.TransformPoint(at).ToRules(), Yaw = yaw + turn }, Time.deltaTime);
         }

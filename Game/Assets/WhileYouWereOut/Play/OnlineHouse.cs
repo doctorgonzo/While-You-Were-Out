@@ -493,6 +493,24 @@ namespace WhileYouWereOut.Play
         /// <summary>Pays the whole fine, and they let you out of the cell. (docs/plan-station.md)</summary>
         public Task PayStation() => _online.Ask(HttpMethod.Post, "/station/pay");
 
+        /// <summary>The side door, with a set of picks from your belt, or the window.</summary>
+        public Task OpenStation(string what) => _online.Ask(HttpMethod.Post, "/station/open", JsonUtility.ToJson(new WayText { what = what }));
+
+        /// <summary>Opens a cell from the hall, for whoever from your crew's in it.</summary>
+        public Task FreeCell(int cell) => _online.Ask(HttpMethod.Post, "/station/free", JsonUtility.ToJson(new CellAsked { cell = cell }));
+
+        [Serializable] sealed class CellAsked { public int cell; }
+
+        /// <summary>What you got back out of the evidence room, and whether there's more that didn't fit.</summary>
+        public async Task<(string took, bool more)> TakeEvidence()
+        {
+            var answer = JsonUtility.FromJson<EvidenceText>(await _online.Ask(HttpMethod.Post, "/station/take"));
+            return (answer.took, answer.more);
+        }
+
+        [Serializable] sealed class WayText { public string what; }
+        [Serializable] sealed class EvidenceText { public string took; public bool more; }
+
         // Phone calls (0.8.11)
 
         public async Task<ListingText[]> ReadPhoneBook() => JsonUtility.FromJson<BookText>(await _online.Ask(HttpMethod.Get, "/phone/book"))?.listings ?? Array.Empty<ListingText>();
@@ -958,7 +976,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
-        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public WantedText chase; public CellText cell; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public WantedText chase; public CellText cell; public StationText station; public ExtraText[] extras; public long shift; }
 
         /// <summary>Somebody an operator's put out on the street.</summary>
         [Serializable] public sealed class ExtraText { public int id, kind; public string what, skin; public bool dog, walks; public float x, z, yaw; }
@@ -988,14 +1006,16 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether they're after you, and the last thing that came of it: "lost", "van" or "busted". N is different for every one.</summary>
         [Serializable] public sealed class WantedText { public bool on, seen; public int n; public string how; }
         /// <summary>Your cell at the police station: the seconds you've got left, what it costs to leave now, and what it costs once they're up. On is false if you're free.</summary>
-        [Serializable] public sealed class CellText { public bool on, first; public int cell, spot, seconds, fine, less, n; }
+        [Serializable] public sealed class CellText { public bool on, first, open; public int cell, spot, seconds, fine, less, n, tries; public float picked; public string by; } // open once you've picked the lock, and until they've lost you or got you
+        /// <summary>The back of the police station, for somebody near it: what's open, the last noise and where along the hall the cop was, and whether there's a box of yours.</summary>
+        [Serializable] public sealed class StationText { public bool on, door, window, box; public long noise; public float from; public int hours, gates, mates; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
         [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }
         /// <summary>Where the server's put your van, and the number it goes by.</summary>
         [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }
         /// <summary>A crewmate, wherever they are. How is null while they're away.</summary>
-        [Serializable] public sealed class MateText { public int key, job; public bool leads; public string name, how, van; public float x, y, z, vanX, vanZ; public int home; }
+        [Serializable] public sealed class MateText { public int key, job; public bool leads, locked; public string name, how, van; public float x, y, z, vanX, vanZ; public int home; }
         /// <summary>A house somebody in your crew has pointed out.</summary>
         [Serializable] public sealed class PingText { public string name; public int lot; public bool mine; }
         [Serializable] sealed class PingAsked { public int lot; }

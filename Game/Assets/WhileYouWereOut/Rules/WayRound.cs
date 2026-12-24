@@ -64,7 +64,8 @@ namespace WhileYouWereOut.Rules
         static Vector2 Start(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid, Func<Vector2, Vector2, bool> isFenced)
         {
             int lot = Road.LotAround(from) is >= 0 and var here ? here : Math.Max(0, Road.LotAround(to));
-            var middle = Road.OutOfLot(lot, 0.5f, 0.5f);
+            // The police station isn't on a lot, and its own squares go through the middle of its doors.
+            var middle = PoliceStation.Contains(from.X, from.Y) || PoliceStation.Contains(to.X, to.Y) ? new Vector2(PoliceStation.RoomDoorX, PoliceStation.SideDoorZ) : Road.OutOfLot(lot, 0.5f, 0.5f);
             var corner = middle + new Vector2(MathF.Floor(from.X - middle.X), MathF.Floor(from.Y - middle.Y));
             var best = from;
             float nearest = float.MaxValue;

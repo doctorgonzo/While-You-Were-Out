@@ -240,6 +240,12 @@ namespace WhileYouWereOut.Play
             else
             {
                 police.AddRange(Patrols.At(town, _howLate ??= id => _late.TryGetValue(id, out float late) ? late : 0));
+                if (_street.Station && _street.Station.IsNear)
+                {
+                    var cop = StationRound.At(town, _howLate(StationRound.Id), _street.Station.Noise);
+                    police.Add(cop);
+                    if (!_chases.ContainsKey(cop.Id)) _street.Station.HearSteps(cop);
+                }
                 if (_away.Count > 0) police.RemoveAll(o => o.Kind == PatrolKind.OnFoot && _away.Contains(o.Id));
             }
             if (job == null)

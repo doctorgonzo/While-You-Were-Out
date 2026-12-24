@@ -16,6 +16,20 @@ namespace WhileYouWereOut.Rules
         // From the front door in, through the lobby, along the hall, and to the cells along the back.
         public const float DoorX = Middle - 4, DoorWide = 1.6f, DoorHigh = 2.3f, HallAt = 15.5f, CellsAt = 19, EvidenceX = Middle + 4;
 
+        // The ways into the back: a side door at the end of the hall, and a window into the evidence room, both on the side by the crossing.
+        // From the hall there's a doorway into the evidence room, with no door in it. (Step 2)
+        public const float SideDoorZ = (HallAt + CellsAt) / 2, SideDoorWide = 1.5f, RoomDoorX = EvidenceX + 2.5f, RoomDoorWide = 1.5f, WindowZ = Front + 3;
+        public static readonly Vector2 SideDoor = new Vector2(Middle + HalfWidth, SideDoorZ), OutsideWindow = new Vector2(Middle + HalfWidth + 0.7f, WindowZ), InsideWindow = new Vector2(Middle + HalfWidth - 0.7f, WindowZ);
+
+        /// <summary>The shelf with everybody's boxes on it.</summary>
+        public static readonly Vector2 Box = new Vector2(RoomDoorX - 0.8f, Front + 0.45f);
+
+        /// <summary>Past the bars, where only the police and whoever they've locked up have any business being.</summary>
+        public static bool IsRestricted(Vector2 at) => IsInside(at.X, at.Y) && (at.Y > HallAt || at.X > EvidenceX);
+
+        /// <summary>In the side door's way.</summary>
+        public static bool IsInSideDoor(Vector2 at) => Math.Abs(at.X - SideDoor.X) < 0.3f && Math.Abs(at.Y - SideDoorZ) < SideDoorWide / 2;
+
         public const int Cells = 4;
         public const float CellWide = 2 * HalfWidth / Cells;
 
@@ -43,8 +57,8 @@ namespace WhileYouWereOut.Rules
             var walls = new List<(float, float, float, float)>
             {
                 Along(west, DoorX - DoorWide / 2, Front), Along(DoorX + DoorWide / 2, east, Front), Along(west, east, Back),
-                Deep(west, Front, Back), Deep(east, Front, Back),
-                Deep(EvidenceX, Front, HallAt), Along(EvidenceX, east, HallAt),
+                Deep(west, Front, Back), Deep(east, Front, SideDoorZ - SideDoorWide / 2), Deep(east, SideDoorZ + SideDoorWide / 2, Back),
+                Deep(EvidenceX, Front, HallAt), Along(EvidenceX, RoomDoorX - RoomDoorWide / 2, HallAt), Along(RoomDoorX + RoomDoorWide / 2, east, HallAt),
             };
             for (int i = 1; i < Cells; i++) walls.Add(Deep(west + i * CellWide, CellsAt, Back));
             return walls.ToArray();
@@ -72,6 +86,32 @@ namespace WhileYouWereOut.Rules
                 if (Math.Abs(at.X - car.X) < CarLong + close && Math.Abs(at.Y - car.Y) < CarWide + close) return true;
             return false;
         }
+
+        // The gates in the bars: one in the front of each cell, and one from the hall into the lobby, which only opens from the hall. Each has a
+        // bit of its own, for saying which are open. (Step 3)
+        public const float GateWide = 1.5f, LobbyGateX = DoorX + 0.5f;
+        public const int LobbyGate = 1 << Cells;
+
+        /// <summary>Which gate this spot's in the way of, or 0.</summary>
+        public static int GateAt(Vector2 at)
+        {
+            const float side = GateWide / 2 - 0.2f, deep = Thick / 2 + 0.2f;
+            if (Math.Abs(at.Y - HallAt) < deep && Math.Abs(at.X - LobbyGateX) < side) return LobbyGate;
+            if (Math.Abs(at.Y - CellsAt) < deep)
+                for (int cell = 0; cell < Cells; cell++)
+                    if (Math.Abs(at.X - CellX(cell)) < side) return 1 << cell;
+            return 0;
+        }
+
+        /// <summary>The lock on a cell.</summary>
+        public static Vector2 CellGate(int cell) => new Vector2(CellX(cell), CellsAt);
+
+        /// <summary>Seconds it takes to pick, how near it they have to be, how many times somebody's caught at it before they're watched, and seconds before an empty cell's noticed.</summary>
+        public const float PickTakes = 10, PickReach = 1.6f, NoticedAfter = 45;
+        public const int PickTries = 3;
+
+        /// <summary>Seconds it takes a friend to open one from the hall, which rings a bell. (Step 4)</summary>
+        public const float FreeTakes = 6;
 
         static float CellX(int cell) => Middle - HalfWidth + (cell + 0.5f) * CellWide;
 

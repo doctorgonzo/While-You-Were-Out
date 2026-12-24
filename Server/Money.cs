@@ -732,11 +732,55 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             int fine = Shop.BustFine(haul, w.Busts, w.BustDays, first, shoved);
             (w.Busts, w.BustDays) = (w.Busts + (shoved ? 2 : 1), 0);
             w.Tell($"Busted. The fine is ${fine:n0}. {(shoved ? $"${Shop.ShoveFine} of that is for shoving a cop. " : "")}It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
-            if (left.Count > 0) w.Tell($"The police kept {Toolbelt.Describe(left)}.");
-            w.Purse.Belt.Clear();
+            ToEvidence(w, robber, left);
             Arrest(robber, fine, first); // before it's saved, so nothing that goes wrong leaves them with no tools and no fine
             Save(robber, w);
             Terminal.Say("CASH", $"{name} has a ${fine} fine to pay, with {w.Busts} on their record. {Sum(w)}");
+        }
+    }
+
+    /// <summary>Filled in by Evidence, which has a box for it.</summary>
+    public Action<long, Dictionary<string, int>> Kept = (_, _) => { };
+
+    /// <summary>Everything off their belt, and into the evidence room for a day. What's to eat doesn't make it that far. Called with the money held.</summary>
+    void ToEvidence(Wallet w, long who, Dictionary<string, int> left)
+    {
+        var tools = left.Where(t => t.Value > 0 && Toolbelt.Find(t.Key) is { IsSnack: false }).ToDictionary(t => t.Key, t => t.Value);
+        if (tools.Count > 0)
+        {
+            Kept(who, tools);
+            w.Tell($"The police kept {Toolbelt.Describe(tools)}. It's in the evidence room for 24 hours.");
+        }
+        if (Toolbelt.SnacksIn(left) > 0) w.Tell("They ate your snacks.");
+        w.Purse.Belt.Clear();
+    }
+
+    /// <summary>For an operator trying out the station: what's on their belt goes the way it would.</summary>
+    public void KeepBelt(long who)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            ToEvidence(w, who, new Dictionary<string, int>(w.Purse.Belt));
+            Save(who, w);
+        }
+    }
+
+    /// <summary>As much of this as fits goes on their belt. Returns what did.</summary>
+    public Dictionary<string, int> TakeBack(long who, Dictionary<string, int> tools)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(who);
+            var took = new Dictionary<string, int>();
+            foreach (var (id, count) in tools)
+                for (int i = 0; i < count && Toolbelt.Find(id) is { } tool && Toolbelt.Fits(w.Purse.Belt, tool); i++)
+                {
+                    Toolbelt.Add(w.Purse.Belt, id, 1);
+                    Toolbelt.Add(took, id, 1);
+                }
+            if (took.Count > 0) Save(who, w);
+            return took;
         }
     }
 

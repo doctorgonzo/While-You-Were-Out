@@ -304,7 +304,7 @@ namespace WhileYouWereOut.Play
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z, bool solid = false)
             {
-                if (PoliceStation.Contains(x, z))
+                if (PoliceStation.Contains(x, z) || x > PoliceStation.Middle && x < PoliceStation.SideDoor.X + 3 && z > Road.Edge && z < PoliceStation.Back) // and the way round to the side door
                 {
                     // There used to be some here. The rest still stand where they always have.
                     Any(0, 360);

@@ -607,6 +607,7 @@ namespace WhileYouWereOut.Play
             if (_motor && _motor.Crouched) flags |= RobberFlags.Crouched;
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
             if (IsDown) flags |= RobberFlags.Down;
+            if (_lockedUp && _picking) flags |= RobberFlags.Swinging; // which in a cell is being at the lock
             if (_flashlight.enabled) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
@@ -932,6 +933,7 @@ namespace WhileYouWereOut.Play
             }
             var storage = _street.Storage;
             if (storage.IsOpening || _drone || here.y > 2.5f) return; // everything's down there
+            if (RunStation(input, here, dt)) return;
 
             // Whoever you're face to face with, unless the crew's full. The key does this before anything else it's for.
             int them = Home != null && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;

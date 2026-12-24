@@ -1,6 +1,6 @@
 # The police station
 
-**Status:** designed with the user, 2026-12-23. Step 1 (the building, the ride, the cell, and paying or waiting) is written and its server half is tested, and it compiles in Unity, but nobody's played it. Steps 2 to 4 aren't started. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
+**Status:** designed with the user, 2026-12-23. Step 1 (the building, the ride, the cell, and paying or waiting) is out in 0.8.22. Step 2 (the evidence room) is written, tested on the server, and compiles in Unity, but nobody's played it. Step 3 (escaping) is the same. Step 4 (crew jailbreaks) is the same. What's marked **decided** is the user's call. Everything else is a suggestion, and the numbers are guesses.
 
 **The goal:** getting arrested takes you somewhere, instead of to a black screen. It should sting, give you something to do, and never be boring the third time.
 
@@ -78,6 +78,14 @@ Read out of the code on 2026-12-23.
 - **Being seen past the desk is a crime,** and they come after you like any others. Getting caught there is a bust, and the box stays where it is, with the clock still running.
 - **It has to be doable with what you've got left,** which may be nothing. The back window can be broken, but it's loud. Picks make it quiet.
 
+**Built, 2026-12-23** (`StationRound.cs`, `Evidence.cs`, `StationRaid.cs`):
+
+- **Two ways in, both on the side by the crossing.** The side door takes 3 seconds and a set of lock picks. The window's free, but it's loud: the cop waits 4 seconds, then comes to look.
+- **One cop,** on a round everybody sees the same: along the hall, a look in at the evidence, and back. After dark they don't see as far.
+- **It takes 2.5 seconds to take your box.** What doesn't fit on your belt stays, with its clock still running.
+- **Measured in the tests,** for somebody who runs and doesn't hesitate: the window works about 2 times in 3. The door has about 6 seconds in every round when starting is safe, and going in blind works about 1 time in 4. Hanging around never works.
+- **Snacks don't go in the box.** The police eat them.
+
 ## 5. Escaping
 
 **Decided:**
@@ -94,11 +102,30 @@ Read out of the code on 2026-12-23.
 - **You're out once you've lost them,** by the rules for any foot chase. Caught before that, you're back in the cell with the bigger fine.
 - Going past the evidence room on the way out is allowed, and greedy.
 
+**Built, 2026-12-23** (`Lockup.cs`, `EscapeTests.cs`, `LockedUp.cs`). Some of it's different from what was suggested:
+
+- **The one to watch is the officer in the hall,** not the desk. You can see and hear them coming, so there's no timer to guess at. They notice somebody at a lock from 9 meters, if they're facing that way.
+- **It takes 10 seconds, and it keeps your progress** until you're caught at it. Every catch adds half of the first fine and starts the time over. After three, you're watched.
+- **Two ways out.** The side door is quiet. A new gate from the hall into the lobby only opens from the hall, and the desk always sees whoever comes through it.
+- **They always come after you.** The officer in the hall is sent as soon as you're in the lobby or outside, or 45 seconds after you open the cell. Any other cop who sees you after that joins in.
+- **You're free once nobody's after you.** Getting into a van counts, as it does with any foot chase. No police cars come after it.
+- **Caught on the way out:** back in the same cell, half of the first fine on top, and one try fewer. Anything on your belt goes back in the box.
+- **Quitting halfway** puts you back in the cell, and so does a restart.
+
 ## 6. Crew jailbreaks
 
 **Decided:** friends can break you out, but it comes last.
 
 **Suggested:** they get in the same ways as for the evidence room, and open the cell from outside in about 3 seconds. Everybody who's seen is wanted, and anybody caught gets a cell of their own. The rest needs designing once the first three steps have been played.
+
+**Built, 2026-12-23** (`Lockup.cs`, `JailbreakTests.cs`, `StationRaid.cs`):
+
+- **Crewmates only.** Holding for 6 seconds at the cell, from the hall, lets out everybody in it who's in your crew. Strangers in there stay put.
+- **It rings a bell,** and the officer in the hall comes straight for whoever opened it. The suggested 3 seconds and no bell worked every time for a crew that broke the window first.
+- **Measured with human delays:** getting the prisoner out works about 1 time in 4 to 1 in 2 with the best plan for that cell. Getting both out is rarer. Just running in never works for the cell farthest from the side door.
+- **Nobody's fined for a friend's idea.** An open cell isn't an escape until you step out of it. If you never do, it's shut again after 45 seconds, and nothing's added. That goes for picking it yourself, too.
+- **The crew list** says who's locked up.
+- **Caught helping** is a bust like any other in the back: a cell of your own, and your belt goes to the evidence room.
 
 ## Watch out for
 
