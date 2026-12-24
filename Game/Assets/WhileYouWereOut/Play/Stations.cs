@@ -16,7 +16,10 @@ namespace WhileYouWereOut.Play
             ("radio_power", "Power 92"),
             ("radio_metal", "KDTH 66.6, The Pit"),
             ("radio_ballad", "WHRT 96.9, The Heart"),
-            ("radio_retro", "Retro 88.1"), // every song the first five stations started out with
+            ("radio_retro", "Retro 88.1"), // the old songs, from before every station was made again
+            ("radio_rap", "The Block 88.7"),
+            ("radio_edm", "Pulse 107.9"),
+            ("radio_alt", "91.3 The Basement"),
         };
 
         /// <summary>As many as the rules allow a radio to be turned to.</summary>

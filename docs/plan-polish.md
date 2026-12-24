@@ -116,8 +116,7 @@ what the brief changes.
 
 ## Phase 3: Sound
 
-Note: recorded audio isn't in git (`.gitignore` leaves out `Game/Assets/Sounds/` and `Sounds.asset`, under the
-Sonniss licence). A fresh clone only has what `Sounds.cs`, `Tunes.cs` and the others synthesize.
+Note: recorded audio isn't in git (`.gitignore` leaves out `Game/Assets/Sounds/` and `Sounds.asset`). A fresh clone only has what `Sounds.cs`, `Tunes.cs` and the others synthesize.
 
 | # | Item | Effort |
 |---|---|---|

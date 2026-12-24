@@ -25,7 +25,7 @@ Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.or
   the news. A patrol that sees you at it will chase you.
 - **Bring friends.** Crews of up to four ride in one van, rob one house together, and split the money evenly. There's a wheel for talking, a map,
   and a compass.
-- **Live there.** Real neighbors, shops you can walk into or own, weather, patrols, seven radio stations, and lawns that sway. Rabbits, raccoons, and
+- **Live there.** Real neighbors, shops you can walk into or own, weather, patrols, ten radio stations, and lawns that sway. Rabbits, raccoons, and
   a dozen other animals live around the street. You can pet any dog that isn't a police dog. Watch where you step in the long grass.
 
 It's one shared world. A house stays how the last burglar left it, and whoever's inside is really in there with you. A few of the burglars
@@ -56,5 +56,4 @@ To play it from here, open the project in Unity and pick **While You Were Out > 
 
 Open `Game/` in Unity 6000.7.0f1. Install [Git LFS](https://git-lfs.com) before cloning, since the art is stored with it.
 
-The recorded sounds aren't here: most are made from the [Sonniss GDC bundle](https://sonniss.com/gdc-bundle-license/),
-whose license allows them in the game but not in a public repository. Without them the game plays simple stand-ins.
+The recorded sounds aren't here. Without them the game plays simple stand-ins. `docs/sound-credits.md` says how they were made.

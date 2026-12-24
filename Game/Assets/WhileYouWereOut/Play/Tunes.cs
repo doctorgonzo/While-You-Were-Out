@@ -85,12 +85,12 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
-        /// Stand-ins for the score: every mood is the same song, 16 bars of A minor, F, C and G at 96 beats a minute, so the game can
-        /// fade from any one to any other at a bar line. The short ones don't have to keep time.
+        /// Stand-ins for the score: every mood is the same song, 16 bars of A minor, F, C and G at 96 beats a minute, so that
+        /// they go together. The short ones don't have to keep time.
         /// </summary>
         public static AudioClip Mood(string name)
         {
-            const float beat = Score.Beat, bar = Score.Bar;
+            const float beat = 60f / 96, bar = beat * 4;
             const int bars = 16;
             int[] roots = name == "music_home" ? new[] { 48, 45, 41, 43 } : new[] { 45, 41, 48, 43 };
             int Third(int root) => root % 12 is 2 or 4 or 9 ? 3 : 4;

@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A radio station, or the music channel on the TV.</summary>
         static bool IsStation(string name) => name switch
         {
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or Stations.TvMusic => true,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or Stations.TvMusic => true,
             _ => false,
         };
 
@@ -52,7 +52,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>How loud each sound is. The files all peak at the same level, so the balance is here.</summary>
-        static float Loud(string name) => Louds.TryGetValue(name, out float known) ? known : Louds[name] = HowLoud(name);
+        static float Loud(string name) => Louds.TryGetValue(name, out float known) ? known : Louds[name] = Mathf.Min(1, HowLoud(name) * SoundMatch.Of(IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name));
         static readonly Dictionary<string, float> Louds = new Dictionary<string, float>(); // it's asked every frame, and never changes
 
         static float HowLoud(string name) => (IsVersion(name, name.Substring(0, Mathf.Max(0, name.Length - 3))) ? name.Substring(0, name.Length - 3) : name) switch
@@ -141,7 +141,7 @@ namespace WhileYouWereOut.Play
             "light_flood_on" or "light_off" or "searchlight_on" => 0.5f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" => 0.35f, // over the score, from across the room (Issue 20)
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" => 0.35f, // over the score, from across the room (Issue 20)
             "radio_tune" => 0.3f,
             // Krampus.
             "krampus_bells" => 0.6f,
@@ -293,6 +293,24 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether there's a recording of it, and not only something standing in for one.</summary>
         public static bool IsRecorded(string name) => Versions(name).Count > 0;
 
+        /// <summary>What plays instead of the sounds nobody's made yet. A recording of its own always goes first.</summary>
+        static readonly Dictionary<string, string> Borrowed = new Dictionary<string, string>
+        {
+            ["snare_snap"] = "mousetrap_snap",
+            ["snare_struggle"] = "cans_swing",
+            ["snare_pry_open"] = "lock_open",
+            ["fake_safe_glove_punch"] = "swing",
+            ["cutout_fall"] = "plank_down",
+            ["cutout_knock"] = "cardboard_box_lift",
+            ["light_flood_on"] = "power_on",
+            ["light_off"] = "switch_flip",
+            ["light_hum_loop"] = "transformer_hum",
+            ["strobe_loop"] = "electric_hum",
+            ["beacon_motor_loop"] = "disco_ball_motor",
+            ["searchlight_on"] = "power_on",
+            ["searchlight_turn"] = "disco_ball_motor",
+        };
+
         static List<AudioClip> Versions(string name)
         {
             if (!Recorded.TryGetValue(name, out var versions))
@@ -303,6 +321,7 @@ namespace WhileYouWereOut.Play
                 if (versions.Count == 0 && set && name.StartsWith("rain_")) versions = set.All.FindAll(c => c && c.name == "shower_running"); // which is rain on a window, as it happens
                 if (versions.Count == 0 && set && name.StartsWith("dog_bark")) versions = set.All.FindAll(c => c && IsVersion(c.name, "dog_far")); // far away, for now
                 if (versions.Count == 0 && set && name == "step_wet") versions = set.All.FindAll(c => c && IsVersion(c.name, "step_path"));
+                if (versions.Count == 0 && set && Borrowed.TryGetValue(name, out string other)) versions = set.All.FindAll(c => c && (c.name == other || IsVersion(c.name, other)));
                 Recorded[name] = versions;
             }
             return versions;
@@ -333,7 +352,7 @@ namespace WhileYouWereOut.Play
                 "steak_land" => Make(name, 0.18f, noise: 0.6f, tone: 80, fade: 22, smooth: 0.88f),
                 "dog_paws" => Make(name, 0.05f, noise: 0.5f, tone: 420, fade: 60, smooth: 0.6f),
                 "dog_bite" => Make(name, 0.3f, noise: 0.7f, tone: 110, fade: 10, smooth: 0.8f),
-                // Recorded, but not in git (the licence), so a fresh copy of the project still needs something to hear.
+                // Not in git, so a fresh copy of the project still needs something to hear.
                 "dog_growl" => Make(name, 1, noise: 0.45f, tone: 85, fade: 0, smooth: 0.92f),
                 "dog_whine" or "dog_happy" => Make(name, 0.6f, noise: 0.05f, tone: 950, fade: 4, smooth: 0.3f),
                 "dog_pant" or "dog_sniff" => Make(name, 0.5f, noise: 0.6f, tone: 0, fade: 2, smooth: 0.5f),
@@ -391,7 +410,7 @@ namespace WhileYouWereOut.Play
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
                 "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
-                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or Stations.TvMusic => Tunes.Make(name),
+                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or Stations.TvMusic => Tunes.Make(name),
                 _ when name.StartsWith("music_") => Tunes.Mood(name),
                 "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
                 "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),

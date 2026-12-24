@@ -33,7 +33,7 @@ Server/data/
 # Other people's programs that ship with the server's download. Server/README.md says where each comes from.
 Server/tools/
 
-# Sounds made from the Sonniss bundle. Its license allows them in the game, but not in a public repo.
+# The recorded sounds. docs/sound-credits.md says how they were made.
 Game/Assets/Sounds/
 Game/Assets/Sounds.meta
 Game/Assets/WhileYouWereOut/Resources/Prototype/Sounds.asset*

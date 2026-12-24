@@ -74,8 +74,8 @@ UPDATES
 
 WHAT'S IN THIS FOLDER, AND WHY
 {files}
-  Most of the sounds were made from the Sonniss GDC Game Audio Bundle, which is royalty-free for
-  use in games. The voices were made with Flite, a speech program from Carnegie Mellon University.
+  Most of the sounds were made with Stable Audio 3 (Powered by Stability AI), and the songs with
+  ACE-Step 1.5. The voices were made with Flite, a speech program from Carnegie Mellon University.
 
 WHAT THE GAME KEEPS ON YOUR COMPUTER
   In AppData\LocalLow\DefaultCompany\While You Were Out, in your user folder: your sign-in for
