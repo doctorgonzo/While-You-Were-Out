@@ -39,6 +39,7 @@ namespace WhileYouWereOut.Play
         MenuStreet _live; // the real street, over the picture of one
         string _looking; // whose street it is, or was asked for
         TitleNote _note;
+        Texture2D _logo;
 
         // Something being typed: an address or a name.
         bool _hearing;
@@ -67,6 +68,7 @@ namespace WhileYouWereOut.Play
             screen._music = Sounds.FlatLoop("music_start", screen.transform);
             screen._note = new TitleNote();
             screen._street = Resources.Load<Texture2D>("Title/title_background");
+            screen._logo = Resources.Load<Texture2D>("Title/logo");
             screen.Connect(Servers.Current());
             return screen;
         }
@@ -552,8 +554,10 @@ namespace WhileYouWereOut.Play
                 GUI.DrawTexture(new Rect(0, 0, 760, 720), _shade);
                 GUI.color = Color.white;
             }
-            if (_note.Picture(_online?.Name) is { } note) GUI.DrawTexture(new Rect(middle - 290, 10, 580, 290), note, ScaleMode.ScaleToFit);
-            else Gui.Text(new Rect(middle - 320, 180, 640, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
+            if (_logo) GUI.DrawTexture(new Rect(middle - 250, 24, 500, 250), _logo, ScaleMode.ScaleToFit);
+            // The slip's taped up in the corner, if the window's wide enough for both.
+            if (w - 400 > middle + 235 && _note.Picture(_online?.Name) is { } note) GUI.DrawTexture(new Rect(w - 400, 14, 390, 195), note, ScaleMode.ScaleToFit);
+            if (!_logo) Gui.Text(new Rect(middle - 320, 180, 640, 70), "While You Were Out", 54, Gui.Accent, TextAnchor.MiddleCenter, true);
             string message = _updating ? $"Getting version {_updater.NewVersion}: {Mathf.FloorToInt(_updater.Progress * 100)}%" : _message;
             Gui.Text(new Rect(middle - 320, 304, 640, 30), message, 20, Gui.Ink, TextAnchor.MiddleCenter);
             if (Typing)
