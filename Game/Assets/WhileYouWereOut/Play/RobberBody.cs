@@ -498,7 +498,7 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name.StartsWith("work_"),
+                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
                     Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
                 };
             }

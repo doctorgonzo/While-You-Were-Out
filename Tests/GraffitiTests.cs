@@ -144,7 +144,7 @@ public sealed class GraffitiTests
         other.Can = 1;
         Assert.That(first.Hear(move, 1), Does.Contain("can 1 1\n"));
         Assert.That(Graffiti.CanFor(13), Is.EqualTo("green"));
-        Assert.That(new[] { 0, -1, 26 }.Select(Graffiti.CanFor), Is.All.Null);
+        Assert.That(new[] { 0, -1, Graffiti.Pieces.Length + 1 }.Select(Graffiti.CanFor), Is.All.Null);
     }
 
     static Officer Cop(float x, float z, float yaw) => new() { Id = 7, Kind = PatrolKind.OnFoot, X = x, Z = z, Yaw = yaw, Heading = yaw };

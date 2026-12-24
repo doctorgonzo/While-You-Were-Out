@@ -75,7 +75,7 @@ public sealed class FrameTests
     public void FlagsAndPostersCanBeBoughtHungAndSaved()
     {
         var all = Catalog.All.Where(c => c.Group is Catalog.Flags or Catalog.Posters).ToList();
-        Assert.That(all, Has.Count.EqualTo(9 * 3 + 13));
+        Assert.That(all, Has.Count.EqualTo(17 * 3 + 13));
         Assert.That(all.All(c => Shop.PriceOf(c.Id) > 0 && !c.IsLoot), Is.True);
         Assert.That(all.Where(c => c.Id.StartsWith("flag_yard")).All(c => c.Outdoors && !c.OnWall), Is.True);
         var house = DemoHouse.Create();
