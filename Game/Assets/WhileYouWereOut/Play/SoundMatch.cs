@@ -49,6 +49,10 @@ namespace WhileYouWereOut.Play
             ["spray_empty"] = 1.43f, ["spray_shake"] = 1.43f, ["spray_shake_loop"] = 1.43f, ["spray_stop"] = 1.43f,
             ["step_snow"] = 1.41f, ["strobe_loop"] = 1.32f, ["turtle_hide"] = 1.43f, ["wheel_open"] = 2.07f, ["wheel_pick"] = 2.20f,
             ["wheel_tick"] = 0.66f, ["wings_big"] = 2.09f, ["wings_small"] = 2.07f,
+            // The new voices, 2026-12-24. The ones that everybody has are all as loud as each other now, so theirs are in Sounds.HowLoud.
+            ["fence_mumble"] = 0.65f, ["parrot_talk_burglar"] = 0.58f, ["parrot_talk_hello"] = 0.62f, ["parrot_talk_not_home"] = 0.67f,
+            ["parrot_talk_pretty_bird"] = 0.52f, ["parrot_talk_whos_there"] = 0.65f, ["phone_out_of_service"] = 1.95f, ["hall_hands_off_a"] = 1.57f,
+            ["hall_hands_off_b"] = 1.76f, ["hall_watching_a"] = 1.78f, ["hall_watching_b"] = 1.55f, ["hall_who_b"] = 2.09f, ["desk_quiet_night"] = 1.41f,
         };
     }
 }

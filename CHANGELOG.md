@@ -11,7 +11,8 @@ What's new in each version, newest first. The plan for what comes next is in
 - **Every make of car has its own horn and engine.**
 - **Your crew's job waits for you if you die,** for up to five minutes, so you can get back in.
 - **You get one trip back for the tools you died with,** alone or with your crew.
-- New sounds for the traps, and for walking in snow.
+- **Everybody has a real voice now,** from your crew to the clerks to the parrot. Your neighbors have a few things to say about your driving.
+- New sounds for crashes, for the traps, and for walking in snow.
 
 ## 0.8.24: Doing time
 

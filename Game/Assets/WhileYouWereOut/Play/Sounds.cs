@@ -103,7 +103,7 @@ namespace WhileYouWereOut.Play
             "phone_bell" or "payphone_bell" => 0.8f,
             "phone_book_page" or "dive_whoosh" => 0.45f,
             "dive_roll" => 0.6f,
-            _ when name.StartsWith("call_") || name.StartsWith("resident_") || name.StartsWith("clerk_") || name.StartsWith("911_") => name.EndsWith("_a") ? 0.65f : 0.5f, // each "a" is recorded quieter
+            _ when name.StartsWith("call_") || name.StartsWith("resident_") || name.StartsWith("clerk_") || name.StartsWith("911_") => !name.StartsWith("call_breathing") ? 0.8f : name.EndsWith("_a") ? 0.65f : 0.5f,
             "cash_register" or "coins" or "flashlight" => 0.42f,
             "typing" or "ui_click" or "ui_back" => 0.35f,
             "ui_denied" => 0.28f,
@@ -172,9 +172,8 @@ namespace WhileYouWereOut.Play
             "wheel_tick" => 0.16f,
             "ping" => 0.4f,
             "card_pin" or "card_unpin" or "map_open" or "map_close" or "flag_flap_loop" => 0.45f,
-            "cheer_a" => 0.4f, // as if it slipped out
-            "cheer_b" or "cheer_c" or "cheer_d" => 0.36f,
-            _ when name.StartsWith("chat_") => name.StartsWith("chat_shh") || name.EndsWith("_a") || name.EndsWith("_b") ? 0.7f : 0.5f, // the women are recorded louder
+            "cheer_a" or "cheer_b" or "cheer_c" or "cheer_d" => 0.45f, // as if it slipped out
+            _ when name.StartsWith("chat_") => name.StartsWith("chat_shh") ? 0.7f : 0.75f,
             "clap" or "help_up" or "get_up" or "take_the_wheel" or "repair_done" => 0.6f,
             _ => 0.7f,
         };
