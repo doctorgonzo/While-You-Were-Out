@@ -30,14 +30,14 @@ public sealed class Hideouts(Database database, Town town)
     readonly Dictionary<int, (string key, Place place)> _places = [];
 
     /// <summary>All of them, with anybody whose house has been taken moved somewhere else first.</summary>
-    public List<Place> All()
+    public List<Place> All() => database.Remember<List<Place>>(("hideouts", DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute), () => // some of them are only around at some times of year
     {
         lock (_places)
         {
             var homes = Homes();
             return homes.Count == 0 ? [] : [.. homes.Select(h => PlaceOf(h.who, h.lot))];
         }
-    }
+    });
 
     public Place? On(int lot) => All().Find(p => p.Lot == lot);
 

@@ -284,7 +284,9 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
-            var within = _street.Lots.FirstOrDefault(_street.IsCentered);
+            Neighborhood.Lot within = null;
+            for (int i = 0; i < _street.Lots.Count && within == null; i++)
+                if (_street.IsCentered(_street.Lots[i])) within = _street.Lots[i];
             if (within != _within)
             {
                 // The pieces on the walls indoors are only told to whoever's in there, once the server knows they are.
@@ -296,7 +298,7 @@ namespace WhileYouWereOut.Play
             if (_version != _wanted && !_reading && (_again < 0 || _version == -1)) Read();
 
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            foreach (int key in _going.Keys.ToList())
+            if (_going.Count > 0) foreach (int key in _going.Keys.ToList())
             {
                 var going = _going[key];
                 if (Time.unscaledTime - going.Heard > 1)

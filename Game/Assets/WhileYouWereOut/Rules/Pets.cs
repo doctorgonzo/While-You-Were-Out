@@ -23,8 +23,19 @@ namespace WhileYouWereOut.Rules
         {
             var coats = home.Id switch { CatBed or CatTree => Cats, Stand => Parrots, Cage => Caged, Tank => Snakes, _ => null };
             if (coats == null) return null;
+            if (home.Coat != null && Array.IndexOf(coats, home.Coat) >= 0) return home.Coat;
             int spot = SpotOf(home);
             return coats[(spot % coats.Length + coats.Length) % coats.Length];
+        }
+
+        public static bool HasCat(Placed home) => home?.Id is CatBed or CatTree;
+        public static bool IsCat(string coat) => Array.IndexOf(Cats, coat) >= 0;
+
+        /// <summary>Gives the cat that lives in this a name. From then on it's that one, wherever its bed's moved to. (Issue 79)</summary>
+        public static void Name(Placed home, string name)
+        {
+            if (!HasCat(home) || Dogs.Keep(name) is not { Length: > 0 } kept) return;
+            (home.Coat, home.Called) = (CoatOf(home), kept);
         }
 
         public static int SpotOf(Placed home) => (int)MathF.Round(home.Position.X * 2) * 31 + (int)MathF.Round(home.Position.Z * 2) * 17 + (int)MathF.Round(home.Position.Y) * 7;

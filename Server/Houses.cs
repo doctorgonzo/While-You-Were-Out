@@ -134,7 +134,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         full &= SeesAll(who);
         Claim(who);
-        var rows = Rows("");
+        var rows = database.Remember("everybody", () => Rows(""));
         long? yard = YardOfTheMonth(rows);
         var thieves = cards.HoldersFor(who.Id);
         var marked = cards.Marked(who.Id); // (0.8)
@@ -148,7 +148,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
             // Nice things show from the street: worth keeping, and worth taking. (0.8)
             even = row.Shop == null && marked.TryGetValue(row.Account, out int card) ? card : 0,
-            rich = row.Shop == null && row.Live != null ? NiceThings.Tier(NiceThings.Value(HouseFile.Read(row.Live))) : 0,
+            rich = row.Shop == null && row.Live != null ? NiceThings.Tier(NiceThingsIn(row)) : 0,
         }).ToList();
         // Our burglars' houses look like any other house of ours, apart from what's in them.
         lots.AddRange(hideouts.All().Select(p => new
@@ -275,9 +275,20 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     public void LooksDifferent(int lot) => Changed.AddOrUpdate(lot, 1, (_, n) => n + 1);
 
     /// <summary>Whoever has gone longest without a robbery gets the sign, if they have anything worth taking.</summary>
-    static long? YardOfTheMonth(List<Row> rows) => rows
+    long? YardOfTheMonth(List<Row> rows) => rows
         .Where(r => r.Shop == null && r.Live != null && r.CleanDay > 0 && Database.Today - r.CleanDay >= NiceThings.YardDays).OrderBy(r => r.CleanDay)
-        .FirstOrDefault(r => NiceThings.Value(HouseFile.Read(r.Live!)) >= NiceThings.YardValue)?.Account;
+        .FirstOrDefault(r => NiceThingsIn(r) >= NiceThings.YardValue)?.Account;
+
+    readonly ConcurrentDictionary<int, (string live, int value)> _nice = new();
+
+    /// <summary>What the nice things in somebody's live house come to. Reading a whole house takes a while, so it's only done when it's changed.</summary>
+    int NiceThingsIn(Row row)
+    {
+        if (_nice.TryGetValue(row.Lot, out var known) && known.live == row.Live) return known.value;
+        int value = NiceThings.Value(HouseFile.Read(row.Live!));
+        _nice[row.Lot] = (row.Live!, value);
+        return value;
+    }
 
     public Row Find(Account who) => Claim(who);
 
@@ -285,9 +296,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     public Row? Find(Account who, Which which) => which == Which.House ? Claim(who) : Of(who.Id, which);
 
     /// <summary>Where their house is, or their empty lot. Null for somebody who's never seen the street.</summary>
-    public int? LotOf(long account) => database.Run("SELECT lot FROM houses WHERE account = $account", c => c.ExecuteScalar() is long lot ? (int?)lot : null, ("$account", account));
+    public int? LotOf(long account) => database.Remember(("lot of", account), () => database.Run("SELECT lot FROM houses WHERE account = $account", c => c.ExecuteScalar() is long lot ? (int?)lot : null, ("$account", account)));
 
-    Row? Of(long account, Which which = Which.House) => Rows("WHERE h.account = $account AND h.shop = $shop", ("$account", account), ("$shop", (int)which)).FirstOrDefault();
+    Row? Of(long account, Which which = Which.House) => database.Remember(("place of", account, which), () => Rows("WHERE h.account = $account AND h.shop = $shop", ("$account", account), ("$shop", (int)which)).FirstOrDefault());
 
     public bool HasPhone(long account) => Of(account) is { } row && (row.House ?? "").Split('\n').Any(l => l.StartsWith("item ") && Catalog.IsPhone(l.Split(' ')[1]));
 
@@ -296,12 +307,18 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         database.Run("UPDATE houses SET disarmed = $home WHERE account = $account", c => c.ExecuteNonQuery(), ("$home", home), ("$account", account));
 
     /// <summary>Every lot that's somebody's.</summary>
-    public HashSet<int> Taken() => [.. Rows("").Select(r => r.Lot)];
+    public IReadOnlySet<int> Taken() => database.Remember("taken", () => database.Run("SELECT lot FROM houses UNION SELECT lot FROM shops", command =>
+    {
+        using var row = command.ExecuteReader();
+        var lots = new HashSet<int>();
+        while (row.Read()) lots.Add(row.GetInt32(0));
+        return lots;
+    }));
 
     /// <summary>Every house of somebody's that can be robbed.</summary>
     public List<(long Account, int Lot)> Built() => [.. Rows("WHERE h.shop = 0 AND h.live IS NOT NULL").Select(r => (r.Account, r.Lot))];
 
-    public Row? OnLot(int lot) => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault();
+    public Row? OnLot(int lot) => database.Remember(("lot", lot), () => Rows("WHERE h.lot = $lot", ("$lot", lot)).FirstOrDefault());
 
     /// <summary>The owner has made it through this version, so it's the one that gets robbed from now on.</summary>
     public void GoLive(long account, string house, Which which)
@@ -460,7 +477,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     }
 
     /// <summary>How many houses there are along each side of the street. It's what every game works out for itself.</summary>
-    public int PerSide() => Patrols.SideOf(Taken().DefaultIfEmpty(0).Max());
+    public int PerSide() => database.Remember("per side", () => Patrols.SideOf(Taken().DefaultIfEmpty(0).Max()));
 
     List<Row> Rows(string where, params (string, object)[] values) => database.Run(
         $"SELECT h.account, h.lot, h.house, h.live, a.name, h.robbed, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.clean_day, 0) END, CASE WHEN h.shop THEN 0 ELSE COALESCE(m.taped_until, 0) END, h.disarmed, a.provider, a.subject, h.shop, h.kind, h.version, h.writer FROM (SELECT account, lot, house, live, robbed, disarmed, 0 AS shop, '' AS kind, version, writer FROM houses UNION ALL SELECT account, lot, house, live, robbed, 0, CASE WHEN kind = '' THEN 1 ELSE 2 END, kind, version, writer FROM shops) h JOIN accounts a ON a.id = h.account LEFT JOIN money m ON m.account = h.account {where} ORDER BY h.lot", command =>

@@ -148,6 +148,16 @@ namespace WhileYouWereOut.Play
             return took;
         }
 
+        /// <summary>Back to your own house, with nothing about the shop left loaded.</summary>
+        public Task LeaveShop() => AtShop ? GoTo(false) : Task.CompletedTask;
+
+        /// <summary>Says you're walking around in your shop, or that you've left. Gives what's broken in there. (Issue 72)</summary>
+        public async Task<Dictionary<string, EntityState>> MindShop(bool there, bool opened)
+        {
+            var answer = JsonUtility.FromJson<HomeText>(await _online.Ask(HttpMethod.Post, opened ? "/home?shop=true&opened=true" : "/home?shop=true", JsonUtility.ToJson(new AtHome { home = there })));
+            return Leftovers.ReadLines(answer.damage ?? "");
+        }
+
         /// <summary>The lot your shop's on, or -1, and what's in there. If you haven't got one, the lots of the ones the bank's selling.</summary>
         public int MyShop { get; private set; } = -1;
         public int Takings { get; private set; }

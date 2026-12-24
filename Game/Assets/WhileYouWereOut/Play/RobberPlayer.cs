@@ -353,7 +353,7 @@ namespace WhileYouWereOut.Play
             if (_petting > PetTime - 0.7f)
             {
                 // Look at it, at least to begin with.
-                var toDog = Quaternion.LookRotation(DogsHead - Eyes.transform.position).eulerAngles;
+                var toDog = Quaternion.LookRotation(PettedHead - Eyes.transform.position).eulerAngles;
                 float ease = 1 - Mathf.Exp(-7 * Time.deltaTime);
                 (Yaw, Pitch) = (Mathf.Repeat(Mathf.LerpAngle(Yaw, toDog.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(Pitch, toDog.x, ease), -85, 85));
             }
@@ -832,13 +832,20 @@ namespace WhileYouWereOut.Play
                     if (use == null && IsFacingDog(2.4f)) (Prompt, hold, use) = ("Pet " + name, 0, () =>
                     {
                         if (!_breakIn.TryPet()) return;
-                        _petting = PetTime;
+                        (_petting, _cat) = (PetTime, null);
                         Sounds.Play("dog_pet", _breakIn.Dog.Position.ToUnity());
                         if (_breakIn.DogThinks == BreakIn.DogMind.Pet) Sounds.Play("dog_happy", _breakIn.Dog.Position.ToUnity()); // let it sleep
                     });
                 }
                 else if (!_breakIn.Living) ToolPrompt = name; // it's on the collar
             }
+            else if (use == null && Prompt == null && _breakIn.Held < 0 && !_breakIn.Over && !_breakIn.IsDown && HousePet.CatBefore(Eyes.transform, CatReach) is { } cat)
+                (Prompt, hold, use) = ("Pet " + cat.Called, 0, () =>
+                {
+                    (_petting, _cat) = (PetTime, cat);
+                    cat.Pet(PetTime);
+                    Sounds.Play("dog_pet", cat.Head);
+                });
 
             var floor = FloorLookedAt(seen);
             if (use == null && floor is Tile gap && _breakIn.TryGetHole(gap, out var hole, out int which) && _breakIn.CanLift(hole, which))
@@ -848,7 +855,7 @@ namespace WhileYouWereOut.Play
             }
 
             // Whoever's behind the counter of a shop that's open will sell you what it sells. (Issues 27 and 28)
-            if (_breakIn.Shopping && use == null && Prompt == null && _breakIn.HasClerk && !_breakIn.IsOtherDown && Toolbelt.SoldAt(_breakIn.House.Business).Any())
+            if (_breakIn.Shopping && !_breakIn.Guest && use == null && Prompt == null && _breakIn.HasClerk && !_breakIn.IsOtherDown && Toolbelt.SoldAt(_breakIn.House.Business).Any())
             {
                 var across = _breakIn.Other.Position - _breakIn.States[_breakIn.Me.Id].Position;
                 if (new Vector2(across.X, across.Z).magnitude < 3)
@@ -1330,7 +1337,10 @@ namespace WhileYouWereOut.Play
         Vector3 _right = RightRests, _left = LeftRests;
         Quaternion _rightTurn = Quaternion.Euler(-10, 0, 0), _leftTurn = Quaternion.Euler(-10, 0, 0);
         const float PetTime = 2.4f;
+        const float CatReach = 2.2f;
         float _petting; // seconds left
+        HousePet _cat; // that's getting it, if it isn't the dog
+        Vector3 PettedHead => _cat ? _cat.Head : DogsHead;
         float _touched, _shoved, _stepping; // the first two are seconds left
         const float TouchTime = 0.35f, ShoveTime = 0.4f;
 
@@ -1341,12 +1351,13 @@ namespace WhileYouWereOut.Play
             float quick = 14;
             _touched = Mathf.Max(0, _touched - dt);
             _shoved = Mathf.Max(0, _shoved - dt);
-            _petting = _breakIn.CanPet && _breakIn.Held < 0 ? Mathf.Max(0, _petting - dt) : 0;
+            bool there = _cat ? !_breakIn.Over && !_breakIn.IsDown && (_cat.Head - Eyes.transform.position).magnitude < CatReach + 0.3f : _breakIn.CanPet;
+            _petting = there && _breakIn.Held < 0 ? Mathf.Max(0, _petting - dt) : 0;
             if (_petting > 0)
             {
                 // Flat on its head, and back along its neck.
                 float stroke = Mathf.Sin((PetTime - _petting) * 7);
-                var to = _hands.InverseTransformPoint(DogsHead);
+                var to = _hands.InverseTransformPoint(PettedHead);
                 left = Vector3.ClampMagnitude(to, 0.85f) + new Vector3(0.09f, 0.24f, 0) + new Vector3(0, 0.05f, -0.02f) * stroke;
                 leftTurn = new Vector3(18 + stroke * 8, 8, 0);
                 quick = 14;

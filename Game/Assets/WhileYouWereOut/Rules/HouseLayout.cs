@@ -171,6 +171,7 @@ namespace WhileYouWereOut.Rules
         public float Yaw; // which way its front faces
         public Vector3 Box; // stands in until there's a model
         public int? Left; // how it was left, for something that works. Null if nobody's touched it
+        public string Called, Coat; // the name of the cat that comes with it, and which one it is. Null until somebody names it
 
         /// <summary>How many small things fit in it.</summary>
         public int Room => Catalog.IsSafe(Id) ? HouseLayout.SafeRoom : Appliance.Of(Id)?.Hides != null ? 1 : 0;

@@ -35,25 +35,40 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>What's on the ground at a spot on the street.</summary>
-        public Cover CoverAt(Vector3 p)
+        public Cover CoverAt(Vector3 p) => CoverAt(p, out _);
+
+        /// <summary>The middle of what counts as mown, rough, long, and waist high, in how wild it is, from 0 to 1. (Issue 49)</summary>
+        public static readonly float[] Middles = { 0.15f, 0.41f, 0.62f, 0.86f };
+
+        /// <summary>From outside a rectangle to the nearest edge of it.</summary>
+        static float Gap(Rect r, Vector2 p) => new Vector2(p.x - Mathf.Clamp(p.x, r.xMin, r.xMax), p.y - Mathf.Clamp(p.y, r.yMin, r.yMax)).magnitude;
+
+        /// <summary>And how wild it is there, which changes a little at a time: it gets longer the farther it is from anywhere that's mown.</summary>
+        public Cover CoverAt(Vector3 p, out float wild)
         {
+            wild = Middles[0];
             var at = new Vector2(p.x, p.z);
+            float mown = float.MaxValue; // meters to the nearest that is
             for (int i = 0; i < _lots.Count; i++)
+            {
+                float gap = Gap(PlotOf(i), at);
                 if (PlotOf(i).Contains(at)) return CoverOn(_lots[i], _lots[i].FromStreet(p));
+                mown = Mathf.Min(mown, gap);
+            }
             if (Mathf.Abs(p.x - StorageAt.x) < StorageYard.HalfWidth + 0.5f && p.z > 0 && p.z < StorageYard.FrontAt + 6.8f) return p.z > StorageYard.FrontAt - 0.5f ? Cover.Building : Cover.Paved;
             if (PoliceStation.Contains(p.x, p.z)) return p.z > PoliceStation.Front - 0.3f ? Cover.Building : Cover.Paved;
             if (Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge + 0.1f) return Cover.Paved;
-            bool beside = false;
             foreach (var bare in _bare)
             {
                 if (bare.Contains(at)) return Cover.Paved;
-                beside |= at.x > bare.xMin - 1.2f && at.x < bare.xMax + 1.2f && at.y > bare.yMin - 1.2f && at.y < bare.yMax + 1.2f;
+                mown = Mathf.Min(mown, Mathf.Max(0, Gap(bare, at) - 1)); // somebody mows along the paths
             }
-            if (beside) return Cover.Lawn; // somebody mows along the paths
-            float wild = Mathf.PerlinNoise(p.x * 0.07f + 131, p.z * 0.07f + 57);
+            wild = Mathf.Clamp01(Mathf.PerlinNoise(p.x * 0.045f + 131, p.z * 0.045f + 57)); // no quick ups and downs
             _areas ??= Road.Areas(_perSide);
-            bool woods = !_areas.Exists(a => p.x > a.x0 && p.x < a.x1 && p.z > a.z0 && p.z < a.z1);
-            if (woods) return wild > 0.55f ? Cover.Waist : Cover.Long;
+            float woods = float.MaxValue; // meters into them
+            foreach (var (x0, z0, x1, z1) in _areas) woods = Mathf.Min(woods, Gap(Rect.MinMaxRect(x0, z0, x1, z1), at));
+            wild = Mathf.Lerp(wild, 0.54f + wild * 0.36f, woods / 6);
+            wild = Mathf.Clamp(wild, Middles[0], Middles[0] + mown * 0.12f);
             return wild > 0.72f ? Cover.Waist : wild > 0.52f ? Cover.Long : wild > 0.3f ? Cover.Rough : Cover.Lawn;
         }
 

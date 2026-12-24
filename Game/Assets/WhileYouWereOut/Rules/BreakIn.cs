@@ -633,17 +633,45 @@ namespace WhileYouWereOut.Rules
             return best;
         }
 
-        /// <summary>Whether gas could get across this line right now.</summary>
-        bool LetsGasBy((int, int, int, bool) line, EntityState[] states)
+        /// <summary>Whether gas could get past this door, window, or wall right now.</summary>
+        bool IsOpenToGas(int id, EntityState[] states)
         {
-            if (!_lines.TryGetValue(line, out var edge)) return true;
-            int state = states[Id(edge.kind, edge.index)].State;
-            return edge.kind == EntityKind.Door ? state is DoorState.Open or DoorState.Wedged or DoorState.Smashed : state == 1;
+            int state = states[id].State;
+            return Entities[id].Kind == EntityKind.Door ? state is DoorState.Open or DoorState.Wedged or DoorState.Smashed : state == 1;
         }
 
         /// <summary>Everywhere one of the gas boxes has filled this long after it opened, with everything else how it is in states.</summary>
-        public List<Tile> GasFrom(int gear, float time, EntityState[] states) =>
-            Gas.Spread(House, House.Gears[gear].Tile, time, line => LetsGasBy(line, states), House.Gears[gear].Kind == GearKind.Smoke ? Gas.LeakySmoke : Gas.LeakyGas);
+        public List<Tile> GasFrom(int gear, float time, EntityState[] states)
+        {
+            var fill = FillOf(gear, states);
+            return fill.tiles.GetRange(0, ReachOf(gear, fill, time));
+        }
+
+        int ReachOf(int gear, (List<Tile> tiles, bool leaky, List<(int id, bool open)> asked) fill, float time) =>
+            Gas.Reach(fill.tiles.Count, fill.leaky, time, House.Gears[gear].Kind == GearKind.Smoke ? Gas.LeakySmoke : Gas.LeakyGas);
+
+        readonly Dictionary<int, (List<Tile> tiles, bool leaky, List<(int id, bool open)> asked)> _fills = new Dictionary<int, (List<Tile>, bool, List<(int, bool)>)>();
+
+        /// <summary>Everywhere it's going to get to. Worked out once, and again when something it went by, or was stopped by, opens or shuts.</summary>
+        (List<Tile> tiles, bool leaky, List<(int id, bool open)> asked) FillOf(int gear, EntityState[] states)
+        {
+            if (_fills.TryGetValue(gear, out var had))
+            {
+                bool same = true;
+                foreach (var (id, open) in had.asked) same &= IsOpenToGas(id, states) == open;
+                if (same) return had;
+            }
+            var asked = new List<(int, bool)>();
+            var tiles = Gas.Fill(House, House.Gears[gear].Tile, line =>
+            {
+                if (!_lines.TryGetValue(line, out var edge)) return true;
+                int id = Id(edge.kind, edge.index);
+                bool open = IsOpenToGas(id, states);
+                asked.Add((id, open));
+                return open;
+            }, out bool leaky);
+            return _fills[gear] = (tiles, leaky, asked);
+        }
 
         /// <summary>Breathing it in right now, or would be without the mask.</summary>
         public bool InGas { get => Me.InGas; private set => Me.InGas = value; }
@@ -662,7 +690,7 @@ namespace WhileYouWereOut.Rules
         bool IsIn(GearKind kind, Vector3 at)
         {
             for (int i = 0; i < House.Gears.Count; i++)
-                if (House.Gears[i].Kind == kind && StateOf(EntityKind.Gear, i) == 1 && GasFrom(i, States[Id(EntityKind.Gear, i)].Pitch, States).Contains(Tile.At(at))) return true;
+                if (House.Gears[i].Kind == kind && StateOf(EntityKind.Gear, i) == 1 && FillOf(i, States) is var fill && fill.tiles.IndexOf(Tile.At(at)) is int far && far >= 0 && far < ReachOf(i, fill, States[Id(EntityKind.Gear, i)].Pitch)) return true;
             return false;
         }
 
@@ -824,6 +852,7 @@ namespace WhileYouWereOut.Rules
             {
                 RunAppliances();
                 RunDog(moving, world);
+                ClerkCarriesOn(world);
                 return;
             }
             if (Held >= 0) CarryHeld(yaw);

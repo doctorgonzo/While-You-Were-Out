@@ -37,14 +37,14 @@ public sealed class Accounts(Database database, Operators operators)
         return (home, job, van);
     }
 
-    (string Home, string Job, string Van) Picked(long account) => database.Run("SELECT home_outfit, job_outfit, van FROM accounts WHERE id = $id", command =>
+    (string Home, string Job, string Van) Picked(long account) => database.Remember(("clothes", account), () => database.Run("SELECT home_outfit, job_outfit, van FROM accounts WHERE id = $id", command =>
     {
         using var row = command.ExecuteReader();
         return row.Read() ? (row.GetString(0), row.GetString(1), row.GetString(2)) : ("", "", "");
-    }, ("$id", account));
+    }, ("$id", account)));
 
     /// <summary>The voice they picked, which is never premium, or empty until they do.</summary>
-    public string VoiceOf(long account) => database.Run("SELECT voice FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string ?? "", ("$id", account));
+    public string VoiceOf(long account) => database.Remember(("voice", account), () => database.Run("SELECT voice FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string ?? "", ("$id", account)));
 
     /// <summary>The van and the voice stay how they are if there's no telling how they want them.</summary>
     public void Wear(long account, string home, string job, string? van, string? voice = null) => database.Run("UPDATE accounts SET home_outfit = $home, job_outfit = $job, van = COALESCE($van, van), voice = COALESCE($voice, voice) WHERE id = $id",
@@ -75,12 +75,17 @@ public sealed class Accounts(Database database, Operators operators)
     public static string? Token(HttpRequest request) =>
         AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header) && header.Scheme == "Bearer" ? header.Parameter : null;
 
-    Account? WhoIs(string token) => database.Run("""
-        SELECT a.id, a.name, a.provider, a.subject, a.unnamed FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND s.expires > $now AND a.banned = 0
-        """, Read, ("$token", Fingerprint(token)), ("$now", Database.Now));
+    Account? WhoIs(string token)
+    {
+        string print = Fingerprint(token);
+        var (who, until) = database.Remember(("session", print), () => database.Run("""
+            SELECT a.id, a.name, a.provider, a.subject, a.unnamed, s.expires FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = $token AND a.banned = 0
+            """, ReadUntil, ("$token", print)));
+        return until > Database.Now ? who : null;
+    }
 
     /// <summary>Their name, as other players see it. Null if there's nobody with that number.</summary>
-    public string? NameOf(long account) => database.Run("SELECT name FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string, ("$id", account));
+    public string? NameOf(long account) => database.Remember(("name", account), () => database.Run("SELECT name FROM accounts WHERE id = $id", c => c.ExecuteScalar() as string, ("$id", account)));
 
     /// <summary>Them, for the window: their name and number, or "somebody" when it's anonymous.</summary>
     public string Logged(long account) => Terminal.Full ? $"{NameOf(account)}#{account}" : "somebody";
@@ -93,7 +98,7 @@ public sealed class Accounts(Database database, Operators operators)
     /// <summary>Premium from whoever runs the place, for nothing. Taking it back leaves premium that was bought. False if there's nobody with that number.</summary>
     public bool Gift(long account, bool given) => database.Run("UPDATE accounts SET gifted = $given WHERE id = $id", c => c.ExecuteNonQuery() > 0, ("$given", given ? 1 : 0), ("$id", account));
 
-    public bool HasPremium(long account) => database.Run("SELECT gifted != 0 OR itch != '' FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long has && has != 0, ("$id", account));
+    public bool HasPremium(long account) => database.Remember(("premium", account), () => database.Run("SELECT gifted != 0 OR itch != '' FROM accounts WHERE id = $id", c => c.ExecuteScalar() is long has && has != 0, ("$id", account)));
 
     public bool IsOperator(long account) => database.Run("SELECT provider, subject FROM accounts WHERE id = $id", command =>
     {
@@ -143,6 +148,12 @@ public sealed class Accounts(Database database, Operators operators)
     public static string NewSecret() => Base64Url(RandomNumberGenerator.GetBytes(32));
     public static string Fingerprint(string secret) => Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
     static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    (Account? who, long until) ReadUntil(SqliteCommand command)
+    {
+        using var row = command.ExecuteReader();
+        return row.Read() ? (new Account(row.GetInt64(0), row.GetString(1), operators.Has(row.GetString(2), row.GetString(3)), row.GetInt64(4) != 0), row.GetInt64(5)) : (null, 0);
+    }
 
     Account? Read(SqliteCommand command)
     {
