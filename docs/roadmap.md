@@ -129,7 +129,7 @@ once 0.8 is done and the paperwork is.
 - Open sign-up, and a deliberate load test first.
 - Cheating, second accounts, rude names and rude houses: reporting, banning, and tools to look into it.
 - The paperwork: privacy policy, terms, deleting an account, an age rating.
-- A decision, announced early, on whether beta houses survive into 1.0.
+- Beta houses carry on into 1.0 (decided 2026-12-24). Say so early, and don't clear the database to fix the economy.
 
 **Done when:** a month of strangers hasn't found a way to break the economy.
 

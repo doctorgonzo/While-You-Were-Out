@@ -9,8 +9,7 @@ Before any of it goes up:
 1. Fill in what's in [square brackets]: who you are, where you live, and an address people can write to. Use one made for the game.
 2. Old copies of the database kept by hand (`before-0.6.0.db` and the rest, next to the real one) never get thrown out by themselves.
    The policy promises nothing's kept over a year, so those have to go for that to be true.
-3. Decide whether beta houses survive into 1.0. The terms have both answers, and you cross one out.
-4. Have somebody who does this for a living read it, if a lot of people are coming or if premium's selling.
+3. Have somebody who does this for a living read it, if a lot of people are coming or if premium's selling.
 
 ---
 
@@ -86,7 +85,7 @@ By playing on the servers run by [your name or company] you agree to this.
 - **Your stuff can be stolen.** That's the point, so we don't put back what another player took. Nothing in the game is worth real
   money, and you can't sell it for any.
 - **It isn't finished.** It can break, lose things, or be switched off. We'll do our best, and we don't promise.
-- **Your house in the beta.** [Pick one: *Houses carry on into 1.0.* / *Everybody starts over at 1.0.*]
+- **Your house in the beta.** You keep it when 1.0 comes out. Prices and rules can still change along the way.
 - **Premium** is clothes and van paint, and doesn't make you better at anything. itch.io sells it, and refunds go through them. If a
   refund goes through, premium goes with it.
 - **What you make is yours.** You let us keep it on the server and show it to other players, and to use tapes and pictures of the game,
