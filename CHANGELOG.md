@@ -3,6 +3,18 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.24: Doing time
+
+- **Every sound in the game is new.** This one's a bigger download than usual because of it.
+- **Three new radio stations:** The Block 88.7, Pulse 107.9, and 91.3 The Basement. That makes ten.
+- **The music fades from one mood to the next** when things go wrong, instead of jumping.
+- **You can sit on the bunk and wait out your sentence.** It's exactly as exciting as it sounds.
+- **You get to see your own emotes.** The camera swings around in front of you until you're done.
+- **The police station looks a lot better,** from the cells to the inside of the wagon, and you can see an alarm bell go off.
+- **Police cars and work trucks are solid.** You can't walk or drive through them, and people get out of their way.
+- People on the street step around each other.
+- Shop signs aren't covered up by their shutters, and the bush looks like a bush.
+
 ## 0.8.23: He sees you when you're sleeping
 
 - **It's Christmas on the street.** There's snow, lights, and lawn decorations, and things to buy for your own place. Presents can be stolen.
