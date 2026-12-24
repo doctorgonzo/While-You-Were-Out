@@ -144,7 +144,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             // Only on houses: the same flags on a shop would say whose shop it is.
             insured = row.Shop == null && insured.Contains(row.Account),
             yard = row.Shop == null && row.Account == yard, taped = row.IsTaped,
-            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideOf(row.Lot, row.Live),
+            row.Lot, name = who.Operator ? row.Name : null, row.Number, look = Changed.GetValueOrDefault(row.Lot), mine = row.Account == who.Id && row.Shop == null, shop = row.Account == who.Id && row.Shop != null, opened = row.Account == who.Id && row.Which == Which.Opened, home = IsIn(row.Account, row.Lot), house = row.Account == who.Id && row.Shop == null || row.Live == null ? null : full ? row.Live : OutsideFor(who, row),
             yours = !full && thieves.Contains(row.Account) ? YoursIn(who.Id, row) : [], ours = false,
             // Nice things show from the street: worth keeping, and worth taking. (0.8)
             even = row.Shop == null && marked.TryGetValue(row.Account, out int card) ? card : 0,
@@ -167,7 +167,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     IResult Look(HttpRequest request, int lot, bool full = false) => accounts.WhoIs(request) is not { } who ? Results.Unauthorized()
         : OnLot(lot) == null && hideouts.On(lot) is { } place ? Results.Ok(new { insured = false, look = Changed.GetValueOrDefault(lot), house = full && SeesAll(who) ? place.Live : place.Outside, taped = false, yours = full && SeesAll(who) ? [] : YoursIn(who.Id, place) })
         : full && SeesAll(who) ? Results.Ok(new { look = Changed.GetValueOrDefault(lot), house = OnLot(lot)?.Live, taped = OnLot(lot)?.IsTaped == true, yours = Array.Empty<int>() })
-        : Results.Ok(new { insured = OnLot(lot) is { Shop: null } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: { } live } row ? OutsideOf(row.Lot, live) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
+        : Results.Ok(new { insured = OnLot(lot) is { Shop: null } whose && money.Insured().Contains(whose.Account), look = Changed.GetValueOrDefault(lot), house = OnLot(lot) is { Live: not null } row ? OutsideFor(who, row) : null, taped = OnLot(lot)?.IsTaped == true, yours = OnLot(lot) is { } at ? YoursIn(who.Id, at) : [] });
 
     /// <summary>Which of the things anyone can see in this house from outside were stolen from them, as places in its list of loot.</summary>
     int[] YoursIn(long victim, Row row)
@@ -409,6 +409,16 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
     {
         int In(string? text) => text == null ? 0 : Shop.Count(HouseFile.Read(text)).GetValueOrDefault(id);
         return Rows("WHERE h.account = $account", ("$account", account)).Sum(row => Math.Max(0, In(row.Live) - In(row.House)));
+    }
+
+    /// <summary>The same, but you know what your own shop's dog is called. (Issue 93)</summary>
+    string OutsideFor(Account who, Row row)
+    {
+        string outside = OutsideOf(row.Lot, row.Live!);
+        if (row.Account != who.Id || row.Shop == null || !outside.Contains("\ndog ")) return outside;
+        var (seen, whole) = (HouseFile.Read(outside), HouseFile.Read(row.Live!));
+        if (whole.Dog != null) seen.Dog = whole.Dog;
+        return HouseFile.Write(seen);
     }
 
     string OutsideOf(int lot, string live)

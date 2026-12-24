@@ -638,7 +638,7 @@ namespace WhileYouWereOut.Play
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
-                    if (lot.Dog?.Round != day) lot.Dog = new DogOutside(day);
+                    if (lot.Dog?.Round != day) lot.Dog = lot.Dog?.On(day) ?? new DogOutside(day); // still as far behind as it was (Issue 92)
                     var dog = lot.Dog.Run(BreakIn.ShiftTime(hour), near && lot.House.Business?.IsOpenAt(hour) != true, dt);
                     // The phone's ringing in there. One that's on its way somewhere barks as it goes.
                     bool barks = false;

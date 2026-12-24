@@ -8,7 +8,7 @@
 
 - **Rivals:** strangers in the same building, first come first served. They can't hurt each other directly.
 - **Police bodycams:** every cop films while on a call or a chase, and it goes on the news.
-- **Restocking:** shops and houses nobody owns get stolen things back slowly, over a few real hours. Player houses don't: what's gone is gone.
+- **Restocking:** shops and houses nobody owns get stolen things back within a real hour (it was 2 to 4 hours until 2026-12-23). Player houses don't: what's gone is gone.
 - **A hot scene can be walked into:** the alarm keeps ringing and the police keep coming.
 - **The street never shows which lots were hit lately.**
 - **Police tape stays on the door** until somebody breaks it by opening the door.

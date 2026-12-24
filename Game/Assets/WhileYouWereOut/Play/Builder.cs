@@ -372,14 +372,14 @@ namespace WhileYouWereOut.Play
                 new Tool { Name = "Steel wall", Pieces = new[] { "steel_wall" }, Tip = "Drag along the grid lines. Looks like any wall, until somebody tries to saw through it", Drags = true, Preview = ShowWalls,
                     Use = () => { foreach (var e in DraggedWalls().ToList()) if (!House.Edges.Any(o => o.SamePlace(e) && !o.IsWall)) AddEdge(new Edge(e.X, e.Z, e.AlongX, EdgeKind.SteelWall, e.Y), true); } },
                 EdgeTool("Window", "Click a grid line", EdgeKind.Window),
-                DriveThruTool(),
+                shop ? DriveThruTool() : null, // (Issue 51)
                 EdgeTool("Doorway", "Click a grid line", EdgeKind.Doorway),
                 EdgeTool("Door", "Click a grid line", EdgeKind.Door),
                 EdgeTool("Locked door", "Click a grid line. You have the key. A burglar needs picks, or another way in", EdgeKind.LockedDoor),
                 new Tool { Name = "Stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs four floor tiles, and opens the floor above them", Preview = () => ShowStairs(false), Use = () => AddStairs(false) },
                 new Tool { Name = "Spiral stairs", Pieces = new[] { "stairs" }, Tip = "Click to place    R turn    Needs a square of four floor tiles", Preview = () => ShowStairs(true), Use = () => AddStairs(true) },
                 EraseTool(),
-            }));
+            }.Where(t => t != null).ToArray()));
             _groups.Add(("Outside", new[]
             {
                 FenceTool("Wood fence", "Blocks the view. Leave a gap or a gate to get in through", FenceStyle.Wood),

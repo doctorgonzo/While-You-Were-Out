@@ -123,7 +123,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed partial class BreakIn
     {
-        const float ClerkRuns = 3.4f, ClerkTurns = 260, Dialing = 3, Patience = 1.5f, LooksFor = 3.5f;
+        const float ClerkRuns = 3.4f, ClerkTurns = 260, Dialing = 3, Patience = 1.5f, LooksFor = 3.5f, Startled = 2, InTheDark = 1.8f;
 
         /// <summary>Somebody's at work in here.</summary>
         public bool HasClerk { get; private set; }
@@ -143,7 +143,9 @@ namespace WhileYouWereOut.Rules
         bool _clerkCalled;
         float _shiftAt, _dialed, _suspicion, _looksUntil, _looksToward;
         int _behind;
-        bool _leftPost;
+        bool _leftPost, _offPath, _cantFix;
+        float _darkFor;
+        readonly List<(int door, int was)> _clerkOpened = new List<(int, int)>();
 
         /// <summary>The clerk's phone is ringing, or they're on it, and it's down to the server whether it is.</summary>
         public bool ClerkIsWanted => HasClerk && Time < _ringsTill;
@@ -184,6 +186,7 @@ namespace WhileYouWereOut.Rules
             var (at, yaw, behind) = shop.Shift.At(_shiftAt);
             _behind = behind;
             States[OtherId] = new EntityState { Position = at, Yaw = yaw };
+            _homeLegs = new DogLegs(this, WaysAround());
         }
 
         /// <summary>Where they'd be if nothing was the matter, for anyone looking in from the street. Null if it's shut.</summary>
@@ -263,7 +266,18 @@ namespace WhileYouWereOut.Rules
             bool phone = ClerkIsWanted && !ClerkKnows;
             _pickedUp &= phone;
             if (_leftPost && !phone && HasLight && !ClerkKnows && clerk.Position == shop.Shift.Path[0]) (_leftPost, _shiftAt) = (false, 0); // back to work, and a shift starts at the register
-            if (ClerkKnows || !HasLight || _leftPost || phone)
+            _darkFor = Powered ? 0 : _darkFor + dt;
+            _cantFix &= !Powered;
+            bool fixes = _darkFor > Startled && !_cantFix && !ClerkKnows && !phone;
+            ShutBehindClerk(clerk.Position);
+            if (fixes || _offPath)
+            {
+                (_leftPost, _dialed) = (true, 0);
+                if (fixes) SeeToThePower(ref clerk, dt);
+                else if (ClerkWalks(ref clerk, shop.Shift.Path[_behind], ClerkKnows ? ClerkRuns : InTheDark, dt)) _offPath = false;
+                yaw = clerk.Yaw;
+            }
+            else if (ClerkKnows || !HasLight || _leftPost || phone)
             {
                 // Back to the register. In the dark they get a flashlight out, and on the phone they keep an eye on whoever it is.
                 _leftPost = true;
@@ -304,6 +318,53 @@ namespace WhileYouWereOut.Rules
             clerk.Yaw += Math.Clamp(turn, -ClerkTurns * dt, ClerkTurns * dt);
             clerk.State = HasLight ? 0 : (int)RobberFlags.Light;
             if (!ClerkKnows && _behind == 0 && Flat(clerk.Position - shop.Shift.Path[0]).Length() < 0.3f && HasLight && RegisterWasRobbed()) ClerkCatchesOn("The clerk found the register empty");
+        }
+
+        /// <summary>Off to the breaker box to turn the power back on, wherever it is, and whoever's back there. (Issue 42)</summary>
+        void SeeToThePower(ref EntityState clerk, float dt)
+        {
+            _offPath = true;
+            var box = States[Id(EntityKind.Gear, _breaker)].Position;
+            bool there = ClerkWalks(ref clerk, House.Gears[_breaker].Tile.Center, InTheDark, dt);
+            if (Flat(box - clerk.Position).Length() < 1.2f && Math.Abs(box.Y - clerk.Position.Y) < 2.2f && !Solid.Hides(clerk.Position + Vector3.UnitY, new Vector3(box.X, clerk.Position.Y + 1, box.Z), true, true))
+            {
+                clerk.Yaw = HouseLayout.YawOf(box - clerk.Position);
+                // A burglar's game hears it from the server, or the two could each have it the other way around.
+                if (PoliceTake == null && !Shopping) return;
+                Flip(_breaker);
+                ResidentDid.Add(Id(EntityKind.Gear, _breaker));
+            }
+            else if (there) _cantFix = true; // it's somewhere they can't get to
+        }
+
+        /// <summary>Off the path they work along, so they have to find the way, and open what's shut. True once they're as near as they can get.</summary>
+        bool ClerkWalks(ref EntityState clerk, Vector3 goal, float speed, float dt)
+        {
+            if (Time < _doorTill) return false;
+            if (_homeDoor >= 0)
+            {
+                _clerkOpened.Add((_homeDoor, StateOf(EntityKind.Door, _homeDoor)));
+                Set(EntityKind.Door, _homeDoor, DoorState.Open);
+                ResidentDid.Add(Id(EntityKind.Door, _homeDoor));
+                _homeDoor = -1;
+                _homeLegs.Forget();
+            }
+            return Walk(ref clerk, goal, speed, dt, 0.05f);
+        }
+
+        /// <summary>They leave the doors how they found them, once nobody's in the way.</summary>
+        void ShutBehindClerk(Vector3 clerk)
+        {
+            for (int i = _clerkOpened.Count - 1; i >= 0; i--)
+            {
+                var (door, was) = _clerkOpened[i];
+                var at = Doors[door].Center;
+                if (Flat(at - clerk).Length() < 1.3f || Robbers.Any(r => !r.Left && Flat(at - States[r.Id].Position).Length() < 1.2f)) continue;
+                _clerkOpened.RemoveAt(i);
+                if (StateOf(EntityKind.Door, door) != DoorState.Open) continue;
+                Set(EntityKind.Door, door, was);
+                ResidentDid.Add(Id(EntityKind.Door, door));
+            }
         }
 
         /// <summary>No panel to count down, and no power to cut. Somebody's telling them all about it.</summary>

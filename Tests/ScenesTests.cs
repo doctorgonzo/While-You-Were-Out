@@ -31,7 +31,7 @@ public class ScenesTests
         Assert.That(next.Loot.Any(l => Scenes.KeyOf(l) == Scenes.KeyOf(taken)), Is.False, "the next burglar doesn't find it");
         Assert.That(next.Loot.Count, Is.EqualTo(StandIns.For(lot).Loot.Count - 1 - StandIns.For(lot).Loot.Count(l => l.Inside == taken)), "and everything else is there");
         long back = scenes.Of(lot).Gone[Scenes.KeyOf(taken)] - Database.Now;
-        Assert.That(back, Is.InRange(Scenes.BackSoonest - 5, Scenes.BackLatest), "it's back in a few hours");
+        Assert.That(back, Is.InRange(Scenes.BackSoonest - 5, Scenes.BackLatest), "it's back within the hour");
 
         scenes.Of(lot).Gone[Scenes.KeyOf(taken)] = Database.Now - 1;
         Assert.That(scenes.Strip(lot, StandIns.For(lot)).Loot.Count, Is.EqualTo(StandIns.For(lot).Loot.Count), "and then it's back");
@@ -75,6 +75,49 @@ public class ScenesTests
     // Step 2: doors, windows and the rest stay how they were left.
 
     [Test]
+    public void ARegisterThatsBackIsntStillOpenFromLastTime()
+    {
+        // Issue 73: it was stolen with its drawer open, and the one that replaced it couldn't be shut, emptied, or taken.
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        BreakIn Laundry() => new(StandIns.For(lot));
+        int IndexOf(BreakIn job) => job.House.Loot.FindIndex(l => l.Id == "cash_register");
+        int DrawerOf(BreakIn job) => job.Id(EntityKind.Appliance, job.ApplianceOf(job.House.Loot[IndexOf(job)]));
+        var first = Laundry();
+        var start = (EntityState[])first.States.Clone();
+        first.States[DrawerOf(first)].State |= Appliance.Open;
+        var open = Leftovers.Take(first, start);
+        Assert.That(open.Keys.Single(), Does.StartWith("Appliance:"), "one that's only been opened stays open");
+        Assert.That(Leftovers.IsLeftOpen(first.House.Loot[IndexOf(first)], open));
+        var still = Laundry();
+        Leftovers.Put(still, open);
+        Assert.That(still.IsOpened(still.House.Loot[IndexOf(still)]));
+
+        first.States[first.Id(EntityKind.Loot, IndexOf(first))].State = LootState.InVan;
+        first.States[DrawerOf(first)].Position = new System.Numerics.Vector3(6.1f, 0.9f, -5.3f);
+        Assert.That(Leftovers.Take(first, start), Is.Empty, "nothing's left of one that's gone");
+
+        // What the server saved before this was fixed.
+        var stale = new Dictionary<string, EntityState> { [open.Keys.Single()] = first.States[DrawerOf(first)] };
+        var next = Laundry();
+        next.House.FillSafes(Catalog.UnknownSlot);
+        Assert.That(Leftovers.Put(next, stale), Is.Empty);
+        Assert.That(Leftovers.IsLeftOpen(next.House.Loot[IndexOf(next)], stale), Is.False);
+        Assert.That(next.IsOpened(next.House.Loot[IndexOf(next)]), Is.False);
+        next.States[next.Me.Id].Position = next.House.Loot[IndexOf(next)].Position with { Y = 0 } + new System.Numerics.Vector3(0, 0, 0.9f);
+        Assert.That(next.CanTake(IndexOf(next)), "and it's there to take");
+        Assert.That(next.CanUse(next.ApplianceOf(next.House.Loot[IndexOf(next)])), "or open");
+
+        // Moved across the room with its drawer open, it's the same one.
+        var moves = Laundry();
+        moves.States[moves.Id(EntityKind.Loot, IndexOf(moves))].Position += new System.Numerics.Vector3(1, 0, 0);
+        moves.States[DrawerOf(moves)].Position += new System.Numerics.Vector3(1, 0, 0);
+        moves.States[DrawerOf(moves)].State |= Appliance.Open;
+        var after = Laundry();
+        Leftovers.Put(after, Leftovers.Take(moves, start));
+        Assert.That(after.IsOpened(after.House.Loot[IndexOf(after)]));
+    }
+
+    [Test]
     public void TheNextBurglarFindsItHowTheLastOneLeftIt()
     {
         int lot = Enumerable.Range(0, 60).First(i => Business.On(i) == null && new BreakIn(StandIns.For(i)).Windows.Count > 0 && StandIns.For(i).Loot.Count(l => l.Inside == null && l.Id != Catalog.Vault) > 1);
@@ -108,11 +151,54 @@ public class ScenesTests
         Assert.That(again.LeftIn(lot).Keys, Is.EqualTo(new[] { windowKey }), "the owner put things back, but the window's still broken");
         again.Leave(lot, left);
         again.Of(lot).LeftAt = Database.Now - Scenes.BackLatest - 1;
-        Assert.That(again.LeftIn(lot).Keys, Is.EqualTo(new[] { windowKey }), "and a few hours on, it still is");
+        Assert.That(again.LeftIn(lot).Keys, Is.EqualTo(new[] { windowKey }), "and later on, it still is");
 
         Assert.That(again.Repair(lot, "Loot:1,2,3"), Is.False, "nothing to fix there");
         Assert.That(again.Repair(lot, windowKey), "until the owner takes a hammer to it");
         Assert.That(new Scenes(new Database(_path)).LeftIn(lot), Is.Empty, "and it stays fixed");
+    }
+
+    [Test]
+    public void APlaceWithNoOwnerGetsFixedByItself()
+    {
+        // Issues 75 and 87: shops stayed smashed up for good, with the safe standing open and nothing to be seen in it.
+        const int lot = 6;
+        const string door = "Door:8.5,1.0,9.0", window = "Window:12.5,1.5,15.0", safe = "SafeDoor:13.6,0.3,9.6";
+        var broken = new EntityState { State = DoorState.Smashed };
+        var open = new EntityState { State = 1 };
+        var scenes = new Scenes(new Database(_path));
+        scenes.Leave(lot, new() { [door] = broken, [safe] = open }, mends: true);
+        foreach (long at in scenes.Of(lot).Mends.Values) Assert.That(at - Database.Now, Is.InRange(Scenes.BackSoonest - 5, Scenes.BackLatest));
+        Assert.That(scenes.LeftIn(lot), Has.Count.EqualTo(2), "but not right away");
+
+        // Robbed again before then: what was broken already doesn't start over.
+        long due = scenes.Of(lot).Mends[safe] = Database.Now + 60;
+        scenes.Leave(lot, new() { [door] = broken, [safe] = open, [window] = open }, mends: true);
+        Assert.That(scenes.Of(lot).Mends[safe], Is.EqualTo(due));
+        Assert.That(scenes.Of(lot).Mends, Has.Count.EqualTo(3));
+
+        var again = new Scenes(new Database(_path)); // after a restart
+        Assert.That(again.Of(lot).Mends[safe], Is.EqualTo(due));
+        bool looked = false;
+        again.Changed = _ => looked = true;
+        again.Of(lot).Mends[safe] = Database.Now - 1;
+        Assert.That(again.LeftIn(lot).Keys, Is.EquivalentTo(new[] { door, window }), "the safe's shut again, and the rest is still to do");
+        Assert.That(looked, "and the street hears about it");
+        Assert.That(new Scenes(new Database(_path)).LeftIn(lot), Has.Count.EqualTo(2), "and it stays fixed");
+    }
+
+    [Test]
+    public void WhatWasBrokenBeforeAnythingGotFixedByItselfIsFixedToo()
+    {
+        const int lot = 6;
+        const string window = "Window:12.5,1.5,15.0";
+        var scenes = new Scenes(new Database(_path));
+        scenes.Leave(lot, new() { [window] = new EntityState { State = 1 } });
+        Assert.That(scenes.Of(lot).Mends, Is.Empty, "a player's place waits for its owner");
+        scenes.Of(lot).LeftAt = Database.Now - Scenes.BackLatest - 1;
+        Assert.That(scenes.LeftIn(lot), Has.Count.EqualTo(1));
+        scenes.LeaveToMend(lot);
+        Assert.That(scenes.LeftIn(lot), Is.Empty, "and one with no owner is long overdue");
     }
 
     [Test]

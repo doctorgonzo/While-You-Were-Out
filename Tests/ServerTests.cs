@@ -1047,6 +1047,33 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void EveryBreakInGetsATapeOfItsOwn()
+    {
+        // Issue 83: the same person, over and over, with the first tape already watched.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(HouseFile.Write(Shack()));
+        int Tapes() => owner.Need("GET", "/tapes").GetProperty("tapes").GetArrayLength();
+        TakeItAll(robber, owner);
+        Assert.That(Tapes(), Is.EqualTo(1));
+        owner.Need("GET", $"/tapes/{owner.Need("GET", "/tapes").GetProperty("tapes")[0].GetProperty("id").GetInt64()}");
+
+        var nothing = robber.Rob(owner);
+        Assert.That(nothing.Walk(7.5f, -4.5f) && nothing.Walk(7.5f, 5) && nothing.Walk(7.5f, -4.5f) && nothing.Walk(5, -4.5f) && nothing.Walk(5, -3.5f));
+        Assert.That(nothing.Send("drive"), Has.Some.StartsWith("over Escaped"));
+        Assert.That(Tapes(), Is.EqualTo(2), "even with nothing taken");
+
+        var quits = robber.Rob(owner);
+        Assert.That(quits.Walk(7.5f, -4.5f) && quits.Walk(7.5f, 5));
+        robber.Ask("DELETE", quits.Path);
+        var tapes = owner.Need("GET", "/tapes").GetProperty("tapes");
+        Assert.That(tapes.GetArrayLength(), Is.EqualTo(3), "and when their game goes away");
+        Assert.That(tapes[0].GetProperty("seen").GetBoolean(), Is.False, "newest first");
+        Assert.That(tapes[2].GetProperty("seen").GetBoolean(), Is.True);
+    }
+
+    [Test]
     public void ASecondAccountsStartingMoneyIsWorthNothing()
     {
         using var server = new TestServer();
@@ -1386,6 +1413,139 @@ public sealed class ServerTests
         server.Sql("UPDATE houses SET lot = $0 WHERE account = $1", lot, other.Id);
         var left = Ours(victim).Select(l => l.GetProperty("lot").GetInt32()).ToList();
         Assert.That(left, Has.Count.EqualTo(Crook.All.Length).And.No.Member(lot));
+    }
+
+    [Test]
+    public void AShopNobodyOwnsGetsPutBackInOrder()
+    {
+        // Issues 75 and 87, starting from a server that never fixed anything.
+        using var server = new TestServer(null, "--testHour", "23");
+        var (robber, owner) = (server.Join("Robber"), server.Join("Owner"));
+        robber.Need("GET", "/street");
+        owner.MoveIn(House);
+        const int lot = 3, other = 6;
+        string Smashed(int at)
+        {
+            var plan = new BreakIn(StandIns.For(at));
+            var start = (EntityState[])plan.States.Clone();
+            plan.States[plan.Id(EntityKind.SafeDoor, plan.House.Loot.FindIndex(l => l.IsSafe))].State = 1;
+            plan.States[plan.Id(EntityKind.Window, 0)].State = 1;
+            return Leftovers.Write(Leftovers.Take(plan, start));
+        }
+        string inside = "";
+        bool SafeOpen(int at)
+        {
+            var job = robber.Need("POST", $"/street/{at}/rob");
+            inside = robber.Need("POST", "/robbery/" + job.GetProperty("id").GetString(), new { number = 1, text = "" }).GetProperty("reply").GetString();
+            robber.Need("DELETE", "/robbery/" + job.GetProperty("id").GetString());
+            return job.GetProperty("scene").GetString()!.Split('\n').Any(l => l.StartsWith((int)EntityKind.SafeDoor + " "));
+        }
+        server.Stop();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        void Leave(int at, string left, long when) => server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($0, '', 0, 0, 0, $1, $2)", at, left, when);
+        Leave(lot, Smashed(lot), now - 24 * 3600);
+        Leave(other, Smashed(other), now);
+        Leave(owner.Lot, "Window:1.0,1.5,2.0|1 1.5 2 0 0 1", now - 24 * 3600);
+        server.Start();
+        Assert.That(SafeOpen(lot), Is.False, "a day later the safe's shut, so there's money to find in it");
+        Assert.That(inside, Does.Not.Contain("reveal "), "which nobody can see until they've cracked it");
+        Assert.That(SafeOpen(other), "one from just now is still open");
+        Assert.That(inside, Does.Contain("reveal ").And.Not.Contain("cash").And.Not.Contain("deposit_bag"), "and cleaned out, or it'd be free money until it's fixed");
+        Assert.That((string)server.Sql("SELECT left FROM lot_scenes WHERE lot = $0", owner.Lot)[0][0], Does.StartWith("Window"), "and a player's window waits for them");
+    }
+
+    [Test]
+    public void AnOpenRegisterNobodyOwnsHasNothingLeftInIt()
+    {
+        // Issue 73. It can be taken once the game's been told that there's nothing in it.
+        using var server = new TestServer(null, "--testHour", "23");
+        var robber = server.Join("Robber");
+        robber.Need("GET", "/street");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        var plan = new BreakIn(StandIns.For(lot));
+        var start = (EntityState[])plan.States.Clone();
+        int register = plan.House.Loot.FindIndex(l => l.Id == "cash_register");
+        plan.States[plan.Id(EntityKind.Appliance, plan.ApplianceOf(plan.House.Loot[register]))].State |= Appliance.Open;
+        server.Stop();
+        server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($0, '', 0, 0, 0, $1, $2)", lot, Leftovers.Write(Leftovers.Take(plan, start)), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        server.Start();
+        var job = robber.Need("POST", $"/street/{lot}/rob");
+        string reply = robber.Need("POST", "/robbery/" + job.GetProperty("id").GetString(), new { number = 1, text = "" }).GetProperty("reply").GetString()!;
+        Assert.That(job.GetProperty("scene").GetString(), Does.Contain((int)EntityKind.Appliance + " "), "it's still open");
+        Assert.That(reply, Does.Contain($" {Catalog.EmptySlot}").And.Not.Contain("till_cash"));
+    }
+
+    [Test]
+    public void OnlyTheOwnerIsToldWhatAShopsDogIsCalled()
+    {
+        // Issue 93
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, other) = (server.Join("Owner"), server.Join("Other"));
+        owner.Need("GET", "/street");
+        other.Need("GET", "/street");
+        int lot = Enumerable.Range(0, 200).First(i => Business.On(i)?.Id == "laundry");
+        var shop = StandIns.For(lot);
+        shop.Dog = new DogDef(Dogs.Coats[0].id, "Yoak'I");
+        shop.Furniture.RemoveAll(f => Dogs.IsHome(f.Id));
+        for (float z = -2; shop.DogHome == null || Outside.Of(shop).Dog == null; z += 0.5f)
+        {
+            Assert.That(z, Is.LessThan(20), "nowhere for a dog that anybody can see");
+            shop.Furniture.RemoveAll(f => Dogs.IsHome(f.Id));
+            Catalog.Find(Dogs.House).Place(shop, new System.Numerics.Vector3(3, 0, z), 180);
+        }
+        string house = HouseFile.Write(shop);
+        server.Sql("INSERT INTO shops (lot, account, house, live, counted) VALUES ($0, $1, $2, $2, $3)", lot, owner.Id, house, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        string Seen(Player who) => who.Need("GET", "/street").GetProperty("lots").EnumerateArray().Single(l => l.GetProperty("lot").GetInt32() == lot).GetProperty("house").GetString()!;
+        Assert.That(HouseFile.Read(Seen(owner)).Dog.Name, Is.EqualTo("Yoak'I"));
+        Assert.That(Seen(other), Does.Not.Contain("Yoak'I"));
+        Assert.That(HouseFile.Read(Seen(other)).Dog, Is.Not.Null);
+        Assert.That(HouseFile.Read(Seen(owner)).Loot.Count, Is.EqualTo(HouseFile.Read(Seen(other)).Loot.Count), "and nothing else is different");
+    }
+
+    [Test]
+    public void WhatsInASafeThatsOpenAlreadyIsThereToTake()
+    {
+        // Issue 75: only whoever cracked it ever got to see what was in it, so a safe with a broken lock kept things safer than one that worked.
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, one, two, later, last) = (server.Join("Owner"), server.Join("One"), server.Join("Two"), server.Join("Later"), server.Join("Last"));
+        server.Sql("UPDATE money SET insured_until = 1 WHERE account = $0", owner.Id);
+        var house = Shack(jewelry: false);
+        Catalog.Find("safe").Place(house, new System.Numerics.Vector3(5.3f, 0, 7.5f), 90);
+        house.Store(house.Loot.Last(), Catalog.Find("jewelry_box"));
+        owner.MoveIn(HouseFile.Write(house));
+        var plan = HouseFile.Read(HouseFile.Write(house));
+        plan.Settle();
+        plan.FillSafes(Catalog.EmptySlot);
+        int safe = plan.Loot.FindIndex(l => l.IsSafe), box = plan.Loot.FindIndex(l => l.Id == "jewelry_box");
+        string found = $"reveal {box} jewelry_box";
+
+        var cracks = one.Rob(owner);
+        var watches = two.Rob(owner);
+        watches.Stay(0.3f);
+        Assert.That(cracks.Walk(7.5f, -4.5f) && cracks.Walk(7.5f, 7.3f) && cracks.Walk(6.3f, 7.3f), "couldn't get to the safe");
+        cracks.Stay(6.5f, 270);
+        Assert.That(watches.Heard.Concat(cracks.Heard), Has.None.StartsWith("reveal"), "it's a secret till it's open");
+        Assert.That(cracks.Send($"crack {safe}"), Does.Contain(found));
+        watches.Stay(0.3f);
+        Assert.That(watches.Heard.Count(l => l == found), Is.EqualTo(1), "somebody else in there finds out too, once");
+        Assert.That(cracks.Heard.Count(l => l == found), Is.EqualTo(1));
+        var joins = later.Rob(owner);
+        joins.Stay(0.3f);
+        Assert.That(joins.Heard, Does.Contain(found), "and so does somebody who comes in after");
+        foreach (var body in new[] { cracks, watches, joins }) (body == cracks ? one : body == watches ? two : later).Ask("DELETE", body.Path);
+
+        // Everybody's gone, and the owner hasn't fixed the lock.
+        var next = last.Rob(owner);
+        next.Stay(0.3f);
+        Assert.That(next.Heard, Does.Contain(found), "the next one sees it");
+        Assert.That(next.Walk(7.5f, -4.5f) && next.Walk(7.5f, 7.3f) && next.Walk(6.3f, 7.3f));
+        next.Stay(0.3f, 270);
+        next.Send($"take {box}");
+        Assert.That(next.Walk(7.5f, 7.3f) && next.Walk(7.5f, -4.5f) && next.Walk(5, -4.5f) && next.Walk(5, -3.5f));
+        Assert.That(next.Send("drive"), Has.Some.StartsWith("over Escaped"));
+        Assert.That(HasNow(last).van, Does.Contain("jewelry_box"));
     }
 
     [Test]

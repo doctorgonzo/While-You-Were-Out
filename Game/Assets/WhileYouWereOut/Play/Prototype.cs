@@ -62,6 +62,7 @@ namespace WhileYouWereOut.Play
         OnlineHouse _home; // your house on the server, or null offline
         Homebody _atHome; // while you're just in your own house
         (Vector3 at, float yaw)? _backTo; // where you were standing in there, while you're building or watching something
+        (int lot, StreetPlayer.Pose van)? _fromShop; // the shop of yours you're building in, and where the van was left
         StreetPlayer.Pose? _parked; // where the van was left, on the map. Null is outside your house
         bool _hasBeenIn, _offlineDisarmed;
         string _who, _waitingFor, _notice;
@@ -346,10 +347,12 @@ namespace WhileYouWereOut.Play
         {
             var walker = Walker;
             bool opened = walker.Nearby?.Neighbor?.IsOpened == true;
+            var from = walker.Nearby != null ? (Street.NumberOf(walker.Nearby), walker.Parked) : ((int, StreetPlayer.Pose)?)null;
             try
             {
                 int took = await _home.GoInShop(opened);
                 if (!this || !walker || Walker != walker) return;
+                _fromShop = from;
                 GoBuild();
                 Sounds.PlayFlat(took > 0 ? "coins" : "door_open");
                 Notify(took > 0 ? $"You emptied the register and the safe. That's ${took:n0} for your vault." : opened && !_home.House.Proved ? "Build it, then prove it, and it opens." : "Nothing in the register yet.", took > 0 ? Tone.Good : Tone.Info);
@@ -358,7 +361,11 @@ namespace WhileYouWereOut.Play
             {
                 if (!this || !walker || Walker != walker) return;
                 Notify(Explain(e), Tone.Bad);
-                if (_home.AtShop) GoOutside(); // it got as far as the door
+                if (_home.AtShop)
+                {
+                    _fromShop = from;
+                    GoOutside(); // it got as far as the door
+                }
                 else walker.NeverMind();
             }
             finally
@@ -1098,7 +1105,12 @@ namespace WhileYouWereOut.Play
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
             if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing && !_shopping || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
-            GoWalking(null);
+            // Out of your own shop is outside your shop, with the van where you left it. (Issue 71)
+            StreetPlayer.Pose? at = null;
+            if (_fromShop is { } shop && plan != null && Street.Lots.FirstOrDefault(l => Street.NumberOf(l) == shop.lot && l.IsMyShop) is { } mineToo)
+                (at, _parked) = (new StreetPlayer.Pose { At = mineToo.Doorstep, Yaw = mineToo.Yaw + 180 }, shop.van);
+            _fromShop = null;
+            GoWalking(null, at);
         }
 
         /// <summary>How it's going with the police who came after your van. (docs/plan-cops.md)</summary>

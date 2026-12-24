@@ -703,13 +703,14 @@ namespace WhileYouWereOut.Play
             var at = new GameObject("Police tape").transform;
             at.SetParent(transform, false);
             at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.16f, Quaternion.LookRotation(-outward.ToUnity()));
-            Cordon(at, door.Center.ToUnity(), outward.ToUnity());
             if (Model("police_tape_door"))
             {
                 at.SetLocalPositionAndRotation(door.Center.ToUnity() + outward.ToUnity() * 0.13f, Quaternion.LookRotation(outward.ToUnity()));
                 AddModel(Model("police_tape_door"), at, Vector3.zero, Color.yellow);
+                Cordon(at, door.Center.ToUnity(), outward.ToUnity()); // once the tape's turned the right way, or they'd turn with it, into the backyard (Issue 46)
                 return;
             }
+            Cordon(at, door.Center.ToUnity(), outward.ToUnity());
             var yellow = new Color(1, 0.8f, 0.05f);
             foreach (var (height, tilt) in new[] { (0.95f, 14f), (1.25f, -18f), (1.65f, 6f) })
             {

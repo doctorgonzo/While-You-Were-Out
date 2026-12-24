@@ -100,6 +100,52 @@ public sealed class ClerkPhoneTests
     }
 
     [Test]
+    public void WhenThePowersCutTheyGoAndTurnItBackOn()
+    {
+        // Issue 42: all they did was get a light out. Every kind of shop, wherever its breaker box is.
+        var seen = new HashSet<string>();
+        for (int lot = 0; lot < 400; lot++)
+        {
+            if (Business.On(lot) is not { Shift: not null } shop || !seen.Add(shop.Id)) continue;
+            foreach (bool decides in new[] { true, false })
+            {
+                var job = new BreakIn(StandIns.For(lot)) { StartHour = shop.Opens + 1, PoliceTake = decides ? 300 : null };
+                job.StartShift();
+                Run(job, 1);
+                int breaker = job.House.Gears.FindIndex(g => g.Kind == GearKind.Breaker);
+                var doors = Enumerable.Range(0, job.Doors.Count).Select(d => job.StateOf(EntityKind.Door, d)).ToArray();
+                job.States[job.Id(EntityKind.Gear, breaker)].State = 1;
+                Assert.That(job.Powered, Is.False);
+                var last = job.Other.Position;
+                float took = 0;
+                bool Step()
+                {
+                    Assert.That((job.Other.Position - last).Length(), Is.LessThan(3.5f * Dt), $"{shop.Id} jumped");
+                    last = job.Other.Position;
+                    took += Dt;
+                    return job.Powered;
+                }
+                Run(job, 60, Step);
+                if (!decides)
+                {
+                    Assert.That(job.Powered, Is.False, "a burglar's game waits to hear it from the server");
+                    continue;
+                }
+                Assert.That(job.Powered, $"{shop.Id} on lot {lot}: still dark");
+                Assert.That(took, Is.InRange(2, 40), shop.Id);
+                Assert.That((job.ClerkKnows, job.NeverRobbed), Is.EqualTo((false, true)), "and nobody's robbed anybody");
+                var fixedAt = job.Other.Position;
+                bool works = false;
+                Run(job, 90, () => { Step(); return works = (job.Other.Position - fixedAt).Length() > 1 && job.Other.Position == shop.Shift.Path[0]; });
+                Assert.That(works, $"{shop.Id}: back to the register");
+                Run(job, 5, () => { Step(); return false; });
+                Assert.That(Enumerable.Range(0, job.Doors.Count).Select(d => job.StateOf(EntityKind.Door, d)), Is.EqualTo(doors), $"{shop.Id}: and the doors are how they were");
+            }
+        }
+        Assert.That(seen, Has.Count.GreaterThan(10));
+    }
+
+    [Test]
     public void TheyCanStillSeeYouAndDropItIfYouGiveThemAReason()
     {
         var shop = Business.Grocery;

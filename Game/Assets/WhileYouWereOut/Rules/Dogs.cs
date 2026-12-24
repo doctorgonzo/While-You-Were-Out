@@ -91,8 +91,20 @@ namespace WhileYouWereOut.Rules
         public const float Reach = 2.2f, Patience = 6;
         const float SitsFor = 3.5f, LikesYouFor = 1.5f, Sees = 9, SeesLow = 4.5f, SeesAsleep = 0.6f, Forgets = 3, Hurries = 2;
 
-        public readonly DogRound Round;
+        public DogRound Round { get; private set; }
         public DogOutside(DogRound round) => Round = round;
+
+        /// <summary>
+        /// The same dog, when its house has been put up again. If it had stopped for somebody, it's still that far behind, or it'd be
+        /// somewhere else all of a sudden. If the house has changed so much that it goes some other way now, it starts over. (Issue 92)
+        /// </summary>
+        public DogOutside On(DogRound round)
+        {
+            var (was, now) = (Round.At(_clock), round.At(_clock));
+            if (!_started || was.hidden || now.hidden || (was.state.Position - now.state.Position).Length() > 0.3f) return new DogOutside(round);
+            Round = round;
+            return this;
+        }
 
         /// <summary>Where it is and what it's up to.</summary>
         public EntityState State;
@@ -111,7 +123,7 @@ namespace WhileYouWereOut.Rules
         public bool IsAsleep => (DogMode)State.State == DogMode.Asleep;
 
         Vector3 _them;
-        float _clock, _petting, _likesYou, _sure, _gone;
+        float _clock, _petting, _likesYou, _sure, _gone, _stood;
         bool _started, _seen, _late; // it stopped for somebody, and it's still catching up with its day
 
         /// <summary>The next moment of its day. Time is what second of the day it is, and here is false when nobody can see it anyway.</summary>
@@ -127,11 +139,12 @@ namespace WhileYouWereOut.Rules
             _seen = false;
             if (!_started) _clock = time;
             bool stays = _started && (Petted || Barks) && !IsAsleep;
-            if (stays) _late = true;
+            if (stays) (_late, _stood) = (true, _stood + dt);
             else if (_late)
             {
                 float behind = Round.Between(_clock, time), step = Hurries * dt;
-                if (behind <= step || behind > Round.Around - 5) (_clock, _late) = (time, false);
+                // Nearly all the way around is only the clock being put back a little, unless it's been standing there for that long. (Issue 92)
+                if (behind <= step || behind > Round.Around - 5 && _stood < 5) (_clock, _late, _stood) = (time, false, 0);
                 else _clock += step;
             }
             else _clock = time;

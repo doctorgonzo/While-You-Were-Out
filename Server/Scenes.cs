@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Server;
 public sealed class Scenes
 {
     /// <summary>How long, in seconds, before something stolen from a shop or a house nobody owns is back. Each thing picks its own time in here.</summary>
-    public const int BackSoonest = 2 * 3600, BackLatest = 4 * 3600;
+    public const int BackSoonest = 30 * 60, BackLatest = 60 * 60;
 
     public sealed class Scene
     {
@@ -27,6 +27,9 @@ public sealed class Scenes
         /// <summary>Doors, windows and the rest as the last burglar left them, and when. (Step 2)</summary>
         public Dictionary<string, EntityState> Left = [];
         public long LeftAt;
+
+        /// <summary>Where there's no player to fix it: when each broken thing's put right, by its key in Left. (Issues 75 and 87)</summary>
+        public readonly Dictionary<string, long> Mends = [];
 
         /// <summary>Dead burglars' tools, which stay until somebody takes them.</summary>
         public string Tools = "";
@@ -46,7 +49,9 @@ public sealed class Scenes
         database.Run("CREATE TABLE IF NOT EXISTS lot_scenes (lot INTEGER PRIMARY KEY, gone TEXT NOT NULL, alarm INTEGER NOT NULL, police INTEGER NOT NULL, taped INTEGER NOT NULL, left TEXT NOT NULL DEFAULT '', left_at INTEGER NOT NULL DEFAULT 0, tools TEXT NOT NULL DEFAULT '')", c => c.ExecuteNonQuery());
         if (database.Run("SELECT COUNT(*) FROM pragma_table_info('lot_scenes') WHERE name = 'tools'", c => (long)c.ExecuteScalar()!) == 0)
             database.Run("ALTER TABLE lot_scenes ADD COLUMN tools TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
-        database.Run("SELECT lot, gone, alarm, police, taped, left, left_at, tools FROM lot_scenes", c =>
+        if (database.Run("SELECT COUNT(*) FROM pragma_table_info('lot_scenes') WHERE name = 'mends'", c => (long)c.ExecuteScalar()!) == 0)
+            database.Run("ALTER TABLE lot_scenes ADD COLUMN mends TEXT NOT NULL DEFAULT ''", c => c.ExecuteNonQuery());
+        database.Run("SELECT lot, gone, alarm, police, taped, left, left_at, tools, mends FROM lot_scenes", c =>
         {
             using var row = c.ExecuteReader();
             while (row.Read())
@@ -57,16 +62,24 @@ public sealed class Scenes
                     var parts = line.Split('|');
                     if (parts.Length == 2) try { scene.Left[parts[0]] = StateText.Read(parts[1].Split(' '), 0); } catch (FormatException) { }
                 }
-                foreach (var line in row.GetString(1).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    int space = line.LastIndexOf(' ');
-                    if (space > 0 && long.TryParse(line[(space + 1)..], out long back)) scene.Gone[line[..space]] = back;
-                }
+                ReadTimes(row.GetString(1), scene.Gone);
+                ReadTimes(row.GetString(8), scene.Mends);
                 _lots[row.GetInt32(0)] = scene;
             }
             return 0;
         });
     }
+
+    static void ReadTimes(string text, Dictionary<string, long> times)
+    {
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int space = line.LastIndexOf(' ');
+            if (space > 0 && long.TryParse(line[(space + 1)..], out long at)) times[line[..space]] = at;
+        }
+    }
+
+    static string WriteTimes(Dictionary<string, long> times) => string.Join("\n", times.Select(t => $"{t.Key} {t.Value}"));
 
     /// <summary>The same thing in the same place, however the house gets built again.</summary>
     public static string KeyOf(LootDef loot) => string.Create(CultureInfo.InvariantCulture, $"{loot.Id}@{loot.Position.X:0.0},{loot.Position.Y:0.0},{loot.Position.Z:0.0}");
@@ -82,9 +95,20 @@ public sealed class Scenes
             foreach (var back in scene.Gone.Where(g => g.Value <= now).Select(g => g.Key).ToList()) changed |= scene.Gone.Remove(back);
             if (scene.Left.Count > 0 && scene.LeftAt + BackLatest <= now && scene.Left.Any(l => !Leftovers.IsDamage(l.Key, l.Value)))
             {
-                // Somebody's been round and put it straight. Anything broken stays broken until the owner fixes it.
+                // Somebody's been round and put it straight. Anything broken stays broken until it's fixed.
                 scene.Left = Leftovers.DamageIn(scene.Left);
                 changed = true;
+            }
+            var mended = scene.Mends.Where(m => m.Value <= now).Select(m => m.Key).ToList();
+            foreach (string key in mended)
+            {
+                scene.Mends.Remove(key);
+                scene.Left.Remove(key);
+            }
+            if (mended.Count > 0)
+            {
+                changed = true;
+                Changed(lot);
             }
             if (scene.Police != 0 && scene.Police <= now)
             {
@@ -170,14 +194,37 @@ public sealed class Scenes
     }
 
     /// <summary>How a job left the place. It started from whatever was left before, so this is all of it.</summary>
-    public void Leave(int lot, Dictionary<string, EntityState> left)
+    /// <param name="mends">There's no player to fix what's broken, so it gets fixed by itself.</param>
+    public void Leave(int lot, Dictionary<string, EntityState> left, bool mends = false)
     {
         var scene = Of(lot);
         lock (scene)
         {
             (scene.Left, scene.LeftAt) = (left, Database.Now);
+            if (mends) PlanMending(scene);
+            else scene.Mends.Clear();
             Save(lot, scene);
         }
+    }
+
+    /// <summary>For a lot with no player to fix it, robbed before anything there got fixed by itself.</summary>
+    public void LeaveToMend(int lot)
+    {
+        var scene = Of(lot);
+        lock (scene)
+            if (PlanMending(scene)) Save(lot, scene);
+    }
+
+    /// <summary>
+    /// Each broken thing's fixed about when what was stolen is back. What was broken already keeps the time it had, or a place that's robbed
+    /// every hour would never get fixed. True if anything changed.
+    /// </summary>
+    static bool PlanMending(Scene scene)
+    {
+        bool changed = false;
+        foreach (string key in scene.Mends.Keys.Where(k => !scene.Left.ContainsKey(k)).ToList()) changed |= scene.Mends.Remove(key);
+        foreach (string key in Leftovers.DamageIn(scene.Left).Keys) changed |= scene.Mends.TryAdd(key, scene.LeftAt + Random.Shared.Next(BackSoonest, BackLatest));
+        return changed;
     }
 
     /// <summary>The tools on the floor here, as ToolPile writes them.</summary>
@@ -226,6 +273,7 @@ public sealed class Scenes
         {
             if (!scene.Left.TryGetValue(key, out var state) || !Leftovers.IsDamage(key, state)) return false;
             scene.Left.Remove(key);
+            scene.Mends.Remove(key);
             Save(lot, scene);
             return true;
         }
@@ -245,7 +293,7 @@ public sealed class Scenes
     }
 
     void Save(int lot, Scene scene) => _database.Run(
-        "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at, tools) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt, $tools)", c => c.ExecuteNonQuery(),
-        ("$lot", lot), ("$gone", string.Join("\n", scene.Gone.Select(g => $"{g.Key} {g.Value}"))), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.Taped ? 1 : 0),
-        ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt), ("$tools", scene.Tools));
+        "INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at, tools, mends) VALUES ($lot, $gone, $alarm, $police, $taped, $left, $leftAt, $tools, $mends)", c => c.ExecuteNonQuery(),
+        ("$lot", lot), ("$gone", WriteTimes(scene.Gone)), ("$alarm", scene.Alarm), ("$police", scene.Police), ("$taped", scene.Taped ? 1 : 0),
+        ("$left", string.Join("\n", scene.Left.Select(l => $"{l.Key}|{StateText.Write(l.Value)}"))), ("$leftAt", scene.LeftAt), ("$tools", scene.Tools), ("$mends", WriteTimes(scene.Mends)));
 }

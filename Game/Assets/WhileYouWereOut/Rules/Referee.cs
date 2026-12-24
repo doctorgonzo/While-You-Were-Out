@@ -253,6 +253,7 @@ namespace WhileYouWereOut.Rules
                 reply.Append("back ").Append(StateText.Write(Job.States[Job.Me.Id])).Append('\n');
                 break;
             }
+            TellOpened(reply);
             TellBurglar(reply);
             string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
             if (piles != _toldPiles) reply.Append("piles ").Append(_toldPiles = piles).Append('\n');
@@ -550,8 +551,19 @@ namespace WhileYouWereOut.Rules
         bool IsSecret(EntityKind kind, int index) =>
             !Job.Proving && kind == EntityKind.Loot && Job.House.Loot[index].Inside is { } box && !Job.IsOpened(box);
 
+        /// <summary>What's in anything that's open already: from the last burglar, or by somebody else in here. It can't be cracked twice to find out. (Issue 75)</summary>
+        void TellOpened(StringBuilder reply)
+        {
+            if (Job.Proving) return;
+            foreach (var box in Job.House.Loot.Select(l => l.Inside).Where(b => b != null).Distinct().ToList())
+                if (!_toldInside.Contains(box) && Job.IsOpened(box)) Reveal(box, reply);
+        }
+
+        readonly HashSet<Placed> _toldInside = new HashSet<Placed>();
+
         void Reveal(Placed box, StringBuilder reply)
         {
+            _toldInside.Add(box);
             for (int i = 0; i < Job.House.Loot.Count; i++)
                 if (Job.House.Loot[i].Inside == box)
                     reply.Append(FormattableString.Invariant($"reveal {i} {Job.House.Loot[i].Id}{(Job.House.Loot[i].Yours ? " yours" : "")}\n"));

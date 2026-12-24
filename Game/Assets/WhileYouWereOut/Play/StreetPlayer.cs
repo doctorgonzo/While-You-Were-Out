@@ -1121,7 +1121,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         bool MindTheDog(Vector3 here, RobberInput input, float dt)
         {
-            if (Nearby.IsMine || !Nearby.View || here.y > 1 || Nearby.Dog is not { } dog || Nearby.House.IsInside(dog.State.Position)) return false;
+            if (Nearby.IsMine || Nearby.IsMyShop || !Nearby.View || here.y > 1 || Nearby.Dog is not { } dog || Nearby.House.IsInside(dog.State.Position)) return false;
             var way = HeadOf(Nearby) - Eyes.transform.position;
             bool friendly = !input.Move.Sprint && Vector3.Angle(Vector3.ProjectOnPlane(Eyes.transform.forward, Vector3.up), Vector3.ProjectOnPlane(way, Vector3.up)) < 35;
             var me = Nearby.FromStreet(here).ToRules();
@@ -1150,7 +1150,7 @@ namespace WhileYouWereOut.Play
             var way = HeadOf(lot) - Eyes.transform.position;
             if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
             if (_petting && _petting.IsOut) return true;
-            Prompt = "Pet " + (lot.IsMine && lot.House.Dog != null ? lot.House.Dog.Name : "the dog");
+            Prompt = "Pet " + ((lot.IsMine || lot.IsMyShop) && lot.House.Dog != null ? lot.House.Dog.Name : "the dog");
             if (!input.Use || !dog.TryPet(lot.FromStreet(here).ToRules())) return true;
             if (!_petting) _petting = PettingHand.Build(Eyes.transform);
             _petting.Begin();

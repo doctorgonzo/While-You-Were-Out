@@ -31,6 +31,35 @@ public class DogTests
         }
     }
 
+    [Test]
+    public void ItDoesntJumpAheadWhenItsHousePutsUpAgain()
+    {
+        // Issue 92: it had stopped to be petted, so it was behind, and then all at once it wasn't.
+        foreach (var (lot, round, at) in Awake())
+        {
+            var dog = new DogOutside(round);
+            float time = at;
+            var last = dog.Run(time, true, 0.05f).Position;
+            void Go(float seconds, bool pets)
+            {
+                for (float t = 0; t < seconds; t += 0.05f)
+                {
+                    if (pets) dog.TryPet(dog.State.Position);
+                    var now = dog.Run(time += 0.05f, true, 0.05f).Position;
+                    Assert.That((now - last).Length(), Is.LessThan(0.2f), $"lot {lot} jumped");
+                    last = now;
+                }
+            }
+            Go(12, true);
+            var again = BreakIn.RoundOf(StandIns.For(lot));
+            dog = dog.On(again);
+            Assert.That(dog.Round, Is.SameAs(again));
+            Go(60, false);
+            Go(round.Around - 3, true); // nearly all the way around
+            Go(10, false);
+        }
+    }
+
     static bool Clear() => true;
     static bool IsOnProperty(Vector3 p) => Math.Min(p.X, p.Z) > -HouseLayout.Yard && Math.Max(p.X, p.Z) < HouseLayout.LotSize + HouseLayout.Yard;
     static Vector3 Front(DogOutside dog, float far) => dog.State.Position + HouseLayout.Facing(dog.State.Yaw) * far;

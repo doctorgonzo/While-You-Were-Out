@@ -28,10 +28,12 @@ namespace WhileYouWereOut.Rules
                 case EntityKind.Camera:
                 case EntityKind.SafeDoor:
                 case EntityKind.Wall:
-                case EntityKind.Appliance:
                 case EntityKind.Hanging: // a piano on the floor stays on the floor (Step 3.4)
                 case EntityKind.Trapdoor:
                     return now.State != start.State;
+                case EntityKind.Appliance:
+                    // If it was stolen, the next one there is another one. (Issue 73)
+                    return now.State != start.State && !(job.Appliances[index] is LootDef thing && job.StateOf(EntityKind.Loot, job.House.Loot.IndexOf(thing)) != LootState.Loose);
                 case EntityKind.Tripwire:
                     return now.State == FloorState.Spent;
                 case EntityKind.Snare:
@@ -146,6 +148,19 @@ namespace WhileYouWereOut.Rules
             return left;
         }
 
+        /// <summary>Whether this is about the thing that's there now. A register that went off in a van with its drawer open has been replaced since. (Issue 73)</summary>
+        static bool IsAbout(Placed thing, EntityState was, IReadOnlyDictionary<string, EntityState> left)
+        {
+            if (!(thing is LootDef)) return true;
+            var at = left.TryGetValue(KeyOf(EntityKind.Loot, new EntityState { Position = thing.Position }), out var moved) ? moved.Position : thing.Position;
+            return (was.Position - at).Length() < 0.05f;
+        }
+
+        /// <summary>Whether somebody's left this safe or register open, before there's a job to ask.</summary>
+        public static bool IsLeftOpen(LootDef box, IReadOnlyDictionary<string, EntityState> left) => box.IsSafe
+            ? left.ContainsKey(KeyOf(EntityKind.SafeDoor, new EntityState { Position = box.Position + System.Numerics.Vector3.UnitY * 0.25f }))
+            : left.TryGetValue(KeyOf(EntityKind.Appliance, new EntityState { Position = box.Position }), out var was) && (was.State & Appliance.Open) != 0 && IsAbout(box, was, left);
+
         /// <summary>Makes a new job's house the way it was left. Returns the same, to send to the burglar's game.</summary>
         public static string Put(BreakIn job, IReadOnlyDictionary<string, EntityState> left)
         {
@@ -154,6 +169,7 @@ namespace WhileYouWereOut.Rules
             foreach (var (kind, index, id) in job.Everything().ToList())
             {
                 if (!left.TryGetValue(KeyOf(kind, job.States[id]), out var was)) continue;
+                if (kind == EntityKind.Appliance && !IsAbout(job.Appliances[index], was, left)) continue;
                 job.States[id] = was;
                 told.Append((int)kind).Append(' ').Append(index).Append(' ').Append(StateText.Write(was)).Append('\n');
             }

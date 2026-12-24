@@ -286,12 +286,16 @@ public sealed partial class Robberies : BackgroundService
 
     const float InTheYard = 30;
 
-    /// <summary>How the last one out left the place. The phone company and the alarm company fix theirs by themselves where there's no player to do it.</summary>
+    /// <summary>
+    /// How the last one out left the place. Where there's no player to do it, the phone company and the alarm company fix theirs right away,
+    /// and everything else gets fixed within the hour.
+    /// </summary>
     void LeaveIt(int lot, Dictionary<string, EntityState> left)
     {
-        if (_houses.OnLot(lot) == null)
+        bool nobodys = _houses.OnLot(lot) == null;
+        if (nobodys)
             foreach (string key in left.Keys.Where(IsBox).ToList()) left.Remove(key);
-        _scenes.Leave(lot, left);
+        _scenes.Leave(lot, left, nobodys);
     }
 
     /// <summary>
@@ -421,6 +425,8 @@ public sealed partial class Robberies : BackgroundService
     public void Map(WebApplication app)
     {
         GoThroughOldTapes();
+        foreach (int lot in _scenes.Known().ToList())
+            if (_houses.OnLot(lot) == null) _scenes.LeaveToMend(lot);
         app.MapPost("/home", Home);
         app.MapPost("/hospital", Hospital);
         app.MapPost("/repair", Repair);
@@ -726,6 +732,13 @@ public sealed partial class Robberies : BackgroundService
             _scenes.Strip(lot, layout);
             if (next.dog) Dogs.MoveIn(layout);
             house = HouseFile.Write(layout);
+            // Cash isn't kept track of like the rest of what's stolen, so where nobody owns the place, it's back once somebody's
+            // fixed the safe or shut the register. Or anybody could empty the same open one over and over. (Issues 73 and 75)
+            if (owner == null)
+            {
+                var left = _scenes.LeftIn(lot);
+                foreach (var cash in layout.Loot.Where(l => Catalog.IsCash(l.Id) && l.Inside is LootDef box && Leftovers.IsLeftOpen(box, left))) cash.Id = Catalog.EmptySlot;
+            }
         }
         layout.VaultCash = owner != null ? _money.VaultOf(owner.Account) : Shop.StandInCash;
         layout.Settle();
