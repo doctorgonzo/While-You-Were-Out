@@ -3,6 +3,23 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.8.27: Hoop dreams
+
+- **There's a basketball on every court.** Pick it up, dribble it around, and hold the left mouse button to shoot. Everybody nearby sees the same bounces.
+- **Two dances on the talk wheel,** Air walk and Heel tap. You can walk while you do them.
+- **The rest of the headlights.** The last notes said everything that drives had them. Police on a call, the wagon, and work trucks didn't, and now they do.
+- **Getting robbed matters more.** A light on your TV means there's a tape you haven't seen. It tells you what each trap did, and anybody whose face you saw gets a red X on their door until you're even.
+- **Burglars come by while your van's at home,** as long as you aren't near.
+- **A better first hour,** with a clearer intro and sign-in screen.
+- **A shop closes while it's being robbed,** and an emptied register always fills up again. Cut the power and the clerk has something to say about it.
+- **Strangers who break in after somebody else get their own tape.** Only a crew shares one.
+- **The builder says no before you pay** for something that won't work, and tells you why.
+- **Skunks spray a cloud, and glitter bombs throw glitter.** You're welcome.
+- Work crews put out their own cones, and pack them up again.
+- Police cars steer in better, and people on the street step around you.
+- Fixes to crews, the bank, the phone book, dogs, paint cans, police tape, and grass that went missing up close.
+- There's a new nativity, and small text is easier to read on light backgrounds.
+
 ## 0.8.26: Lights on
 
 - **Everything that drives has two real headlights,** and the headlights and taillights glow at night. On some sports cars they pop up.
