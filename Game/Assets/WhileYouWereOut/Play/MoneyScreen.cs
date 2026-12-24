@@ -49,7 +49,7 @@ namespace WhileYouWereOut.Play
         DayJobKind _job;
         Texture2D _workplace;
         string _typed = "";
-        float _began;
+        float _began, _tryAgain;
         bool _hearing;
 
         public bool Done { get; private set; }
@@ -139,9 +139,8 @@ namespace WhileYouWereOut.Play
             {
                 // The server won't believe anyone's faster than this.
                 if (_busy || Time.unscaledTime - _began < DayJob.FastestShift + 0.5f) return;
-                var answers = _answers.ToArray();
-                EndShift();
-                Ask(() => _home.FinishShift(answers), $"That's ${DayJob.Pay:n0}. Same time tomorrow.", "cash_register");
+                if (Time.unscaledTime < _tryAgain) return;
+                Ask(HandIn, $"That's ${DayJob.Pay:n0}. Same time tomorrow.", "cash_register");
                 return;
             }
             if (!Keys.Enter || _typed.Trim() == "") return;
@@ -158,6 +157,26 @@ namespace WhileYouWereOut.Play
                 Sounds.PlayFlat("boss_grumble");
             }
             _typed = "";
+        }
+
+        /// <summary>The answers are kept until the server's had them, and it tries again if it can't be reached.</summary>
+        async System.Threading.Tasks.Task HandIn()
+        {
+            try
+            {
+                await _home.FinishShift(_answers.ToArray());
+            }
+            catch (Exception e) when (Online.Unreachable(e))
+            {
+                _tryAgain = Time.unscaledTime + 4;
+                throw;
+            }
+            catch
+            {
+                if (this) EndShift(); // it won't have them, now or later
+                throw;
+            }
+            if (this) EndShift();
         }
 
         static string Grumble()
@@ -203,8 +222,8 @@ namespace WhileYouWereOut.Play
         void LayOut()
         {
             _buttons.Clear();
-            void Add(float x, float y, float w, string label, Action press, bool faded = false) =>
-                _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press, Faded = faded || _busy });
+            void Add(float x, float y, float w, string label, Action press, bool faded = false, bool always = false) =>
+                _buttons.Add(new Button { Area = new Rect(x, y, w, 26), Label = label, Press = press, Faded = faded || _busy && !always });
 
             float x = Left;
             if (_tasks != null)
@@ -214,7 +233,7 @@ namespace WhileYouWereOut.Play
             }
 
             var purse = _home.Purse;
-            Add(x, 640, 140, _back, () => Done = true);
+            Add(x, 640, 140, _back, () => Done = true, always: true);
             // Every button says where the money goes, so nobody sends it the wrong way. (Issue 36)
             void Amounts(float y, string what, string to, int most)
             {

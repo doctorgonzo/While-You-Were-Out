@@ -103,7 +103,14 @@ namespace WhileYouWereOut.Play
             for (int x = x0; x <= x1; x++)
                 for (int z = z0; z <= z1; z++)
                     if (Away(new Rect(x * Side, z * Side, Side, Side), here) < far) Draw((x, z, 0), here, eyes);
-            if (_pieces.Count > 400) _pieces.Clear(); // it's all the same when it grows back
+            if (_pieces.Count > 400) Clear(here, far);
+        }
+
+        /// <summary>Lets the farthest of it go. It's all the same when it grows back.</summary>
+        void Clear(Vector3 here, float far)
+        {
+            float From((int a, int b, int c) p) => Away(p.c < 0 ? _street.PlotOf(p.a) : new Rect(p.a * Side, p.b * Side, Side, Side), here);
+            foreach (var (piece, _) in _pieces.Keys.Select(p => (p, away: From(p))).Where(p => p.away > far).OrderByDescending(p => p.away).Take(_pieces.Count - 300).ToList()) _pieces.Remove(piece);
         }
 
         static float Away(Rect r, Vector3 p) => new Vector2(p.x - Mathf.Clamp(p.x, r.xMin, r.xMax), p.z - Mathf.Clamp(p.z, r.yMin, r.yMax)).magnitude;

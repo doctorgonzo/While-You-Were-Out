@@ -294,7 +294,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
         return Results.NoContent();
     }
 
-    public sealed record KickIn(int Slot); // where they are in the list /crew gives, counting from 0
+    public sealed record KickIn(int Slot, string? Name = null); // where they are in the list /crew gives, counting from 0, and who that was when they looked
 
     IResult Kick(HttpRequest request, KickIn given)
     {
@@ -304,6 +304,7 @@ public sealed partial class Crews(Database database, Accounts accounts, Doors do
             if (!_crewOf.TryGetValue(who.Id, out long id) || _crews[id] is not { } crew || crew.Leader != who.Id) return Results.BadRequest("Only the leader can do that.");
             if (given.Slot < 1 || given.Slot >= crew.Members.Count) return Results.BadRequest("They're not in your crew.");
             long them = crew.Members[given.Slot];
+            if (given.Name != null && given.Name != (accounts.NameOf(them) ?? "?")) return Results.BadRequest("Your crew's changed. Have another look.");
             if (IsOnJob(crew.Members)) return Results.BadRequest("Not in the middle of a job.");
             Drop(them, $"was kicked out by {Terminal.Name(who)}");
             if (!_crews.ContainsKey(id)) return Results.NoContent();

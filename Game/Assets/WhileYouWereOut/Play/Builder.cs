@@ -124,6 +124,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            StopNaming();
             if (_view) Destroy(_view.gameObject);
             if (_ghost) Destroy(_ghost);
             if (_money) Destroy(_money.gameObject);

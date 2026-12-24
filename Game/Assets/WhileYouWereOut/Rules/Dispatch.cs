@@ -67,6 +67,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Once somebody's called, the nearest patrol car that would beat the ones from the station goes instead.</summary>
         void SendNearest()
         {
+            if (Answering is { } picked && !_pulledOff && Time >= picked.Leaves && IsAfterThem(picked.Id)) Answering = null; // it found them by itself, and it's busy
             if (Answering is { } going && !_pulledOff && Time >= going.Leaves)
             {
                 _pulledOff = true;

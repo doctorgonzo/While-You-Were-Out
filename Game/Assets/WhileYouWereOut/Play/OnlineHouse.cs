@@ -616,7 +616,7 @@ namespace WhileYouWereOut.Play
         public Task PointOut(int lot) => TellCrew("ping", new PingAsked { lot = lot });
         public Task LeaveCrew() => TellCrew("leave", null);
         public Task EndCrewJob() => TellCrew("end", null);
-        public Task KickFromCrew(int slot) => TellCrew("kick", new SlotText { slot = slot });
+        public Task KickFromCrew(int slot, string name) => TellCrew("kick", new KickText { slot = slot, name = name });
         public Task NameCrew(string name) => TellCrew("name", new CrewNameText { name = name });
         public Task ColorCrew(int color) => TellCrew("color", new ColorText { color = color });
 
@@ -1094,7 +1094,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class KeyText { public int key; }
         [Serializable] sealed class YesText { public bool yes; }
         [Serializable] sealed class CodeText { public string code; }
-        [Serializable] sealed class SlotText { public int slot; }
+        [Serializable] sealed class KickText { public int slot; public string name; }
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
         [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }

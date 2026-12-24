@@ -142,7 +142,8 @@ public sealed class CrewTests
         Assert.That(Crew(ben).GetProperty("color").GetInt32(), Is.EqualTo(5));
         Assert.That(ben.Ask("POST", "/crew/kick", new { slot = 3 }).status, Is.EqualTo(400));
         Assert.That(amy.Ask("POST", "/crew/kick", new { slot = 0 }).status, Is.EqualTo(400), "the leader leaves, and doesn't kick themselves");
-        amy.Need("POST", "/crew/kick", new { slot = 3 });
+        Assert.That(amy.Ask("POST", "/crew/kick", new { slot = 3, name = "Cal" }).status, Is.EqualTo(400), "that's where Cal was, and it's Dee now");
+        amy.Need("POST", "/crew/kick", new { slot = 3, name = "Dee" });
         Assert.That(Crew(dee).ValueKind, Is.EqualTo(JsonValueKind.Null));
 
         // The leader leaving hands it to whoever joined next.

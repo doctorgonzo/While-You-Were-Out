@@ -235,6 +235,67 @@ public class CopSearchTests
     }
 
     [Test]
+    public void OneWhoWasLookingAtTheVanTakesAsLongToCuffSomebodyAsTheRest()
+    {
+        int held = 0;
+        foreach (int side in new[] { 0, 90, 180, 270 })
+        {
+            var job = Called(TwoRooms(), 12);
+            Stay(job, Elsewhere, 60, until: () => job.CopThinks[1] == BreakIn.CopMind.Van && job.Cops[1].State == (int)CopMode.Looking);
+            Assert.That(job.CopThinks[1], Is.EqualTo(BreakIn.CopMind.Van));
+            Stay(job, Elsewhere, 0.5f);
+            job.Me.CopsKnow = true; // or they're only somebody on the sidewalk
+            var beside = job.Cops[1].Position + HouseLayout.Facing(side) * 0.6f; // the van's on one of these
+            Stay(job, beside, 4, until: () => job.Cops[1].State == (int)CopMode.Cuffing);
+            if (job.Cops[1].State != (int)CopMode.Cuffing) continue;
+            held++;
+            Assert.That(job.Over, Is.False, "there's a moment to shove them off");
+            Stay(job, beside, 0.4f);
+            Assert.That(job.Over, Is.False, "and it's a moment long");
+        }
+        Assert.That(held, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void APaintCanHitsWhoeverItSwingsInto()
+    {
+        var job = new BreakIn(TwoRooms(h => h.Hangings.Add(new Hanging(HangingKind.Cans, new Tile(5, 5), 0)))) { StartHour = 2 };
+        Assert.That(job.House.Hangings, Has.Count.EqualTo(1));
+        int second = job.Join(new Tile(5, 5).Center, 0);
+        job.States[job.Id(EntityKind.Hanging, 0)].State = 1;
+        // The first of them is nowhere near it.
+        for (float t = 0; t < 4; t += Step)
+        {
+            job.Acting = 0;
+            job.MoveRobber(Elsewhere, 0, 0, 0, Step);
+            job.Acting = second;
+            job.MoveRobber(new Tile(5, 5).Center, 0, 0, 0, Step * 2);
+            if (job.IsDown) break;
+        }
+        Assert.That(job.IsDown, "it went right through them");
+        job.Acting = 0;
+        Assert.That(job.IsDown, Is.False);
+    }
+
+    [Test]
+    public void ADogFinishesOneTreatBeforeTheNext()
+    {
+        var job = new BreakIn(TwoRooms(h => Catalog.Find(Dogs.Bed).Place(h, new Vector3(5, 0, 12), 0))) { StartHour = 12, PoliceTake = 300 };
+        Assert.That(job.HasDog);
+        Toolbelt.Read($"food_chips_bag 1,{Toolbelt.Steak} 1", job.Tools);
+        var at = new Vector3(7, 0, 11);
+        Stay(job, at, 0.2f);
+        Assert.That(job.TryThrowSteak(new Vector3(6, 0, 11.5f), "food_chips_bag"));
+        Stay(job, Elsewhere, 20, until: () => job.DogThinks == BreakIn.DogMind.Eat);
+        Assert.That(job.DogThinks, Is.EqualTo(BreakIn.DogMind.Eat));
+        Stay(job, at, 0.05f);
+        Assert.That(job.TryThrowSteak(new Vector3(6, 0, 11.5f)), Is.False);
+        Assert.That(Toolbelt.Count(job.Tools, Toolbelt.Steak), Is.EqualTo(1), "and it isn't wasted");
+        Stay(job, Elsewhere, 60, until: () => job.DogThinks != BreakIn.DogMind.Eat);
+        Assert.That(job.DogThinks, Is.Not.EqualTo(BreakIn.DogMind.Drugged), "chips don't");
+    }
+
+    [Test]
     public void TheBurglarsGameHearsAboutAllFour()
     {
         var theirs = new BreakIn(TwoRooms()) { StartHour = 2 };

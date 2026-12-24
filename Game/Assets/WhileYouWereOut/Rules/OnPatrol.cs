@@ -58,7 +58,7 @@ namespace WhileYouWereOut.Rules
             foreach (var one in _patrols.At(started.AddSeconds(Time), LateBy))
             {
                 var officer = one;
-                if (Answering is { } a && a.Id == officer.Id && Time >= a.Leaves) continue; // they're the ones on their way
+                if (Answering is { } a && a.Id == officer.Id && Time >= a.Leaves && !IsAfterThem(officer.Id)) continue; // they're the ones on their way
                 if (IsAfterThem(officer.Id))
                 {
                     // Off their round until they've lost them and walked back to it.

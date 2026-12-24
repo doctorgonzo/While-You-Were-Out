@@ -382,7 +382,10 @@ namespace WhileYouWereOut.Rules
         public bool CanThrowSteak => CanThrowTreat(Toolbelt.Steak);
 
         /// <summary>The steak, or chips or a hot dog to keep a dog busy for a bit.</summary>
-        public bool CanThrowTreat(string id) => !Over && CanSwing && Toolbelt.Count(Tools, id) > 0 && (id == Toolbelt.Steak || Food.Effects.TryGetValue(id, out var e) && e.IsThrown);
+        public bool CanThrowTreat(string id) => !Over && CanSwing && !IsDogOnTreat && Toolbelt.Count(Tools, id) > 0 && (id == Toolbelt.Steak || Food.Effects.TryGetValue(id, out var e) && e.IsThrown);
+
+        /// <summary>It's eating one, or on its way to it. There's only ever one down at a time, and another would take its place.</summary>
+        bool IsDogOnTreat => SteakIsThere && (DogThinks is DogMind.Steak or DogMind.Eat || States[DogId].State == (int)DogMode.Eating || _ateAt >= 0 && !LooseDogSleeps);
 
         /// <summary>Throws it, and it lands here.</summary>
         public bool TryThrowSteak(Vector3 landing, string treat = Toolbelt.Steak)

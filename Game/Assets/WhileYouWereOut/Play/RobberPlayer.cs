@@ -87,6 +87,7 @@ namespace WhileYouWereOut.Play
         float _lineCut;
         EntityKind _cuts = EntityKind.PhoneLine; // or the alarm's wire
         float _picked;
+        (Usable what, string prompt, int safe) _holding; // what E or the crowbar's being held on
         float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
         Vector3 _climbFrom, _climbTo;
         int _climbing;
@@ -867,6 +868,14 @@ namespace WhileYouWereOut.Play
                 // They pressed it out on the street. A door that turns out to be open is left alone.
                 _reachingUntil = 0;
                 input.Use |= hold <= 0 && !(target.Entity > 0 && _breakIn.Entities[target.Entity] is { Kind: EntityKind.Door } way && _breakIn.IsOpen(way.Index));
+            }
+
+            // Going from one thing to the next with it still held down starts over.
+            if (_holding != (target, Prompt, safe))
+            {
+                _holding = (target, Prompt, safe);
+                _crackTime = 0;
+                if (mate == 0) _holdTime = 0;
             }
 
             if (hold > 0 && input.UseHeld && use != null)
