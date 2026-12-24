@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A radio station, or the music channel on the TV.</summary>
         static bool IsStation(string name) => name switch
         {
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or Stations.TvMusic => true,
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or "radio_alt2" or "radio_punk" or Stations.TvMusic => true,
             _ => false,
         };
 
@@ -141,7 +141,7 @@ namespace WhileYouWereOut.Play
             "light_flood_on" or "light_off" or "searchlight_on" => 0.5f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" => 0.35f, // over the score, from across the room (Issue 20)
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or "radio_alt2" or "radio_punk" => 0.35f, // over the score, from across the room (Issue 20)
             "radio_tune" => 0.3f,
             // Krampus.
             "krampus_bells" => 0.6f,
@@ -410,7 +410,7 @@ namespace WhileYouWereOut.Play
                 "gas_hiss" => Make(name, 3, noise: 0.5f, tone: 0, fade: 1, smooth: 0.1f),
                 "mask_breathing" => Make(name, 2.4f, noise: 0.5f, tone: 0, fade: 1.6f, smooth: 0.8f),
                 "music_start" or "music_job" or "music_radio" => Tunes.Make(name),
-                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or Stations.TvMusic => Tunes.Make(name),
+                "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or "radio_alt2" or "radio_punk" or Stations.TvMusic => Tunes.Make(name),
                 _ when name.StartsWith("music_") => Tunes.Mood(name),
                 "radio_tune" => Make(name, 0.7f, noise: 0.8f, tone: 900, fade: 3, smooth: 0.15f),
                 "radio_click" => Make(name, 0.08f, noise: 0.4f, tone: 1600, fade: 50, smooth: 0.2f),

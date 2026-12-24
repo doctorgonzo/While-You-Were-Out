@@ -6,7 +6,7 @@ What's new in each version, newest first. The plan for what comes next is in
 ## 0.8.24: Doing time
 
 - **Every sound in the game is new.** This one's a bigger download than usual because of it.
-- **Three new radio stations:** The Block 88.7, Pulse 107.9, and 91.3 The Basement. That makes ten.
+- **Five new radio stations:** The Block 88.7, Pulse 107.9, 91.3 The Basement, Static 96.5, and Spit 94.9. That makes twelve.
 - **The music fades from one mood to the next** when things go wrong, instead of jumping.
 - **You can sit on the bunk and wait out your sentence.** It's exactly as exciting as it sounds.
 - **You get to see your own emotes.** The camera swings around in front of you until you're done.
