@@ -39,7 +39,46 @@ namespace WhileYouWereOut.Play
             var pet = new GameObject("Pet").AddComponent<HousePet>();
             pet.transform.SetParent(root, false);
             pet.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-            (pet._house, pet._home, pet._coat, pet._spot) = (house, home.Id, coat, Pets.SpotOf(home));
+            (pet._house, pet._place, pet._home, pet._coat, pet._spot) = (house, home, home.Id, coat, Pets.SpotOf(home));
+        }
+
+        static readonly System.Collections.Generic.List<HousePet> All = new System.Collections.Generic.List<HousePet>();
+        Placed _place;
+        float _pettedTill;
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>What a cat's called, once somebody's named it.</summary>
+        public string Called => _place?.Called ?? "the cat";
+
+        /// <summary>The top of its head, about.</summary>
+        public Vector3 Head => transform.position + transform.forward * 0.1f + Vector3.up * 0.2f;
+
+        /// <summary>The cat somebody's looking at, if there's one near enough to pet, or null. (Issue 79)</summary>
+        public static HousePet CatBefore(Transform eyes, float reach)
+        {
+            HousePet found = null;
+            float best = 0.85f;
+            foreach (var pet in All)
+            {
+                if (!Pets.HasCat(pet._place) || !pet._body) continue;
+                var way = pet.Head - eyes.position;
+                float facing = Vector3.Dot(eyes.forward, way.normalized);
+                if (way.magnitude > reach || facing < best) continue;
+                // What it's lying on doesn't count as being in the way.
+                if (Physics.Raycast(eyes.position, way, out var hit, way.magnitude - 0.1f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(pet.transform.parent)) continue;
+                (found, best) = (pet, facing);
+            }
+            return found;
+        }
+
+        /// <summary>It likes that, whoever you are.</summary>
+        public void Pet(float seconds)
+        {
+            Do("happy", seconds);
+            _pettedTill = Time.time + seconds;
+            _nextWord = Time.time + seconds + 12;
         }
 
         bool IsMuted => _house && _house.DogIsMuted || _lookedAt < Time.frameCount - 2;
@@ -131,7 +170,7 @@ namespace WhileYouWereOut.Play
                 Hum("snake_rattle", rattles && _doing == "alert");
                 return;
             }
-            if (!IsBird) Hum("cat_purr", !_stranger && away < 2 && _doing != "hiss");
+            if (!IsBird) Hum("cat_purr", (!_stranger || Time.time < _pettedTill) && away < 2.5f && _doing != "hiss");
             if (Time.time < _nextWord) return;
             if (IsBird && away < 5)
             {

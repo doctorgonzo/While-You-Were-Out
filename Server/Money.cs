@@ -398,10 +398,10 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         lock (database.Changing) return Load(who).Purse.Vault;
     }
 
-    public bool HasDrone(long who)
+    public bool HasDrone(long who) => database.Remember(("drone", who), () =>
     {
         lock (database.Changing) return Load(who).Purse.HasDrone;
-    }
+    });
 
     public bool HasPearl(long who)
     {
@@ -471,10 +471,10 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     /// <summary>What they've packed for a job.</summary>
-    public string BeltOf(long who)
+    public string BeltOf(long who) => database.Remember(("belt", who), () =>
     {
         lock (database.Changing) return Toolbelt.Write(Load(who).Purse.Belt);
-    }
+    });
 
     /// <summary>They got away, with whatever tools they didn't use.</summary>
     public void ComeBack(long robber, Dictionary<string, int> left)

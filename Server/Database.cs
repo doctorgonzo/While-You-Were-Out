@@ -189,6 +189,40 @@ public sealed class Database
 
     public static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
+    // What's been asked since the last time anything was written. SQLite says when that was, whoever wrote it, so nobody has to remember to say.
+    readonly Lock _remembering = new();
+    SqliteCommand? _version;
+    long _asOf = -1;
+    Dictionary<object, object?> _remembered = [];
+    const int MostRemembered = 20_000; // or made-up sign-ins could fill it
+
+    /// <summary>
+    /// The answer from last time, if nothing in the database has changed since, and otherwise a new one. Whoever gets it mustn't change it,
+    /// and it can't depend on anything that isn't in the database, like the time.
+    /// </summary>
+    public T Remember<T>(object question, Func<T> ask)
+    {
+        Dictionary<object, object?> now;
+        lock (_remembering)
+        {
+            if (_version == null)
+            {
+                var watching = new SqliteConnection(_connection);
+                watching.Open();
+                _version = watching.CreateCommand();
+                _version.CommandText = "PRAGMA data_version"; // goes up when any other connection writes, and this one never does
+            }
+            long version = (long)_version.ExecuteScalar()!;
+            if (version != _asOf || _remembered.Count > MostRemembered) (_asOf, _remembered) = (version, []);
+            now = _remembered;
+            if (now.TryGetValue(question, out object? known)) return (T)known!;
+        }
+        // Read after the version was, so at worst it's newer than it says and gets asked again.
+        var answer = ask();
+        lock (_remembering) now[question] = answer;
+        return answer;
+    }
+
     public T Run<T>(string sql, Func<SqliteCommand, T> use, params (string, object)[] values)
     {
         using var connection = new SqliteConnection(_connection);

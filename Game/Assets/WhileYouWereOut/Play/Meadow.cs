@@ -23,7 +23,7 @@ namespace WhileYouWereOut.Play
         sealed class Patch
         {
             public Vector3 At;
-            public float Yaw, Size, FlatUntil, FlatYaw;
+            public float Yaw, Size, FlatUntil, FlatYaw, Wild;
             public Cover Cover;
             public bool Dry, Second;
             public bool Flat;
@@ -145,6 +145,30 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        readonly float[] _tall = new float[4]; // how high each kind of grass comes up as it was made
+
+        float TallOf(Cover cover)
+        {
+            int i = cover - Cover.Lawn;
+            if (_tall[i] > 0) return _tall[i];
+            string name = "grass_" + (cover == Cover.Lawn ? "short" : cover == Cover.Rough ? "medium" : cover == Cover.Long ? "long" : "waist") + "_patch";
+            if (Find(name) is not { } blade) return _tall[i] = 1;
+            var size = blade.Mesh.bounds.size;
+            var row = blade.Within.GetRow(1);
+            return _tall[i] = Mathf.Max(0.01f, Mathf.Abs(row.x) * size.x + Mathf.Abs(row.y) * size.y + Mathf.Abs(row.z) * size.z);
+        }
+
+        /// <summary>How much to stretch a kind of grass, so it's as high as how wild it is there, and there's no step up to the next kind. (Issue 49)</summary>
+        float Stretch(Cover cover, float wild)
+        {
+            var middles = Neighborhood.Middles;
+            int over = 1;
+            while (over < middles.Length - 1 && wild > middles[over]) over++;
+            float part = Mathf.InverseLerp(middles[over - 1], middles[over], wild);
+            float tall = Mathf.Lerp(TallOf(Cover.Lawn + over - 1), TallOf(Cover.Lawn + over), part);
+            return Mathf.Clamp(tall / TallOf(cover), 0.5f, 2.5f);
+        }
+
         /// <summary>Works out what goes where in a piece, by which model it is.</summary>
         void Arrange(Piece piece, bool near)
         {
@@ -162,7 +186,7 @@ namespace WhileYouWereOut.Play
                 string name = "grass_" + (cover == Cover.Lawn ? "short" : cover == Cover.Rough ? "medium" : cover == Cover.Long ? "long" : "waist") + (dry ? "_dry" : "")
                     + (flat ? "_patch_flat" : near ? "_patch" : second ? "_b" : "_a"); // further off, a clump's enough to stand for a patch
                 if (Find(name) is not { } blade) continue;
-                var at = kind.Select(p => here * Matrix4x4.TRS(p.At, Quaternion.Euler(0, p.Flat ? p.FlatYaw : p.Yaw, 0), new Vector3(p.Size, p.Size, p.Size)) * blade.Within).ToArray();
+                var at = kind.Select(p => here * Matrix4x4.TRS(p.At, Quaternion.Euler(0, p.Flat ? p.FlatYaw : p.Yaw, 0), new Vector3(p.Size, p.Flat ? p.Size : p.Size * Stretch(p.Cover, p.Wild), p.Size)) * blade.Within).ToArray();
                 piece.Drawn.Add((blade, cover, at));
             }
             var middle = here.MultiplyPoint3x4(piece.Around.center);
@@ -182,13 +206,13 @@ namespace WhileYouWereOut.Play
         /// <summary>The longest that doesn't show. Under snow, that's everything but what's up to your knees.</summary>
         static Cover Buried => Winter.IsHere ? Cover.Rough : Cover.Paved;
 
-        static Patch Grow(Vector3 at, Cover cover)
+        static Patch Grow(Vector3 at, Cover cover, float wild)
         {
             int x = Mathf.FloorToInt(at.x * 2), z = Mathf.FloorToInt(at.z * 2);
             return new Patch
             {
-                At = new Vector3(at.x, Ground, at.z), Cover = cover, Yaw = Mathf.Floor(Any(x, z, 1) * 4) * 90, Size = 1, Second = Any(x, z, 2) > 0.5f,
-                Dry = Winter.IsHere || Mathf.PerlinNoise(at.x * 0.045f + 11, at.z * 0.045f + 83) + (Any(x, z, 3) - 0.5f) * 0.16f > (cover == Cover.Lawn ? 0.74f : 0.6f),
+                At = new Vector3(at.x, Ground, at.z), Cover = cover, Wild = wild, Yaw = Mathf.Floor(Any(x, z, 1) * 4) * 90, Size = 1, Second = Any(x, z, 2) > 0.5f,
+                Dry = Winter.IsHere || Mathf.PerlinNoise(at.x * 0.045f + 11, at.z * 0.045f + 83) + (Any(x, z, 3) - 0.5f) * 0.16f > Mathf.Lerp(0.74f, 0.6f, Mathf.InverseLerp(Neighborhood.Middles[0], Neighborhood.Middles[2], wild)),
             };
         }
 
@@ -204,7 +228,7 @@ namespace WhileYouWereOut.Play
                 {
                     var on = new Vector3(x + 0.5f, 0, z + 0.5f);
                     var cover = _street.CoverOn(lot, on);
-                    if (cover > Buried) piece.Patches.Add(Grow(lot.ToStreet(on), cover));
+                    if (cover > Buried) piece.Patches.Add(Grow(lot.ToStreet(on), cover, Neighborhood.Middles[0]));
                 }
             Vector3 a = lot.ToStreet(new Vector3(x0, 0, z0)), b = lot.ToStreet(new Vector3(x0 + half, 0, z0 + half));
             piece.Around.SetMinMax(Vector3.Min(a, b), Vector3.Max(a, b));
@@ -219,9 +243,9 @@ namespace WhileYouWereOut.Play
                 {
                     var at = new Vector3(x + 0.5f, 0, z + 0.5f);
                     if (IsYard(at)) continue;
-                    var cover = _street.CoverAt(at);
+                    var cover = _street.CoverAt(at, out float wild);
                     // A patch is a meter across, so its corners have to be on grass as well.
-                    if (cover > Buried && Corners.All(c => _street.CoverAt(at + c) > Cover.Paved)) piece.Patches.Add(Grow(at, cover));
+                    if (cover > Buried && Corners.All(c => _street.CoverAt(at + c) > Cover.Paved)) piece.Patches.Add(Grow(at, cover, wild));
                 }
             piece.Around.SetMinMax(new Vector3(px * Side, 0, pz * Side), new Vector3((px + 1) * Side, 0, (pz + 1) * Side));
             return piece;

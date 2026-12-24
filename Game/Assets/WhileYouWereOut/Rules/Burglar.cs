@@ -679,6 +679,16 @@ namespace WhileYouWereOut.Rules
             var inTheWay = house.Furniture.Cast<Placed>().Concat(house.Loot.Where((l, i) => l.Inside == null && !l.InVault && Job.StateOf(EntityKind.Loot, i) == LootState.Loose))
                 .Where(f => Catalog.Find(f.Id) is { } kind && !kind.Flat && !kind.OnWall && !kind.OnWindow)
                 .Select(f => (at: f.Position, half: HouseRules.Footprint(f.Box, f.Yaw) / 2)).ToList();
+            // Which of it's anywhere near each tile, or every spot would have to look at all of it.
+            var near = new Dictionary<(int, int), List<(Vector3 at, Vector3 half)>>();
+            foreach (var (at, half) in inTheWay)
+                for (int x = (int)MathF.Floor(at.X - half.X - 0.2f); x <= (int)MathF.Floor(at.X + half.X + 0.2f); x++)
+                    for (int z = (int)MathF.Floor(at.Z - half.Z - 0.2f); z <= (int)MathF.Floor(at.Z + half.Z + 0.2f); z++)
+                    {
+                        if (!near.TryGetValue((x, z), out var here)) near[(x, z)] = here = new List<(Vector3, Vector3)>();
+                        here.Add((at, half));
+                    }
+            var beside = new[] { new Vector3(0.3f, 0, 0), new Vector3(-0.3f, 0, 0), new Vector3(0, 0, 0.3f), new Vector3(0, 0, -0.3f) };
 
             var supports = new Dictionary<(int, int, int), float>();
             float SupportAt(Vector3 p)
@@ -692,11 +702,11 @@ namespace WhileYouWereOut.Rules
                 var key = KeyOf(p);
                 if (prices.TryGetValue(key, out float known)) return known;
                 float price = avoids.Contains(Tile.At(p)) ? -1 : 1;
-                foreach (var (at, half) in inTheWay)
+                if (price > 0 && near.TryGetValue(((int)MathF.Floor(p.X), (int)MathF.Floor(p.Z)), out var those)) foreach (var (at, half) in those)
                     if (at.Y > p.Y - 0.5f && at.Y < p.Y + 1.5f && MathF.Abs(p.X - at.X) < half.X + 0.15f && MathF.Abs(p.Z - at.Z) < half.Z + 0.15f) price = -1;
                 // Not along the walls, if there's room.
                 if (price > 0)
-                    foreach (var side in new[] { new Vector3(0.3f, 0, 0), new Vector3(-0.3f, 0, 0), new Vector3(0, 0, 0.3f), new Vector3(0, 0, -0.3f) })
+                    foreach (var side in beside)
                         if (solids.StopsWalking(p, p + side, -1)) price = 3;
                 return prices[key] = price;
             }
@@ -737,9 +747,8 @@ namespace WhileYouWereOut.Rules
                 {
                     int x = (int)MathF.Floor(to.X / Step), z = (int)MathF.Floor(to.Z / Step);
                     if (x < From || z < From || x > To || z > To || solids.StopsWalking(p, to, window)) return;
-                    if (corner)
-                        foreach (var by in new[] { new Vector3(to.X, p.Y, p.Z), new Vector3(p.X, p.Y, to.Z) })
-                            if (solids.StopsWalking(p, by, -1) || solids.StopsWalking(by, to, -1) || avoids.Contains(Tile.At(by))) return;
+                    bool Clips(Vector3 by) => solids.StopsWalking(p, by, -1) || solids.StopsWalking(by, to, -1) || avoids.Contains(Tile.At(by));
+                    if (corner && (Clips(new Vector3(to.X, p.Y, p.Z)) || Clips(new Vector3(p.X, p.Y, to.Z)))) return;
                     to.Y = SupportAt(to);
                     bool up = p.Y - HouseLayout.StoryOf(p.Y) * HouseLayout.StoryHeight > 0.4f; // on a counter, say, which he can hop down from
                     if (MathF.Abs(to.Y - p.Y) > 0.4f && !((up || here == first) && to.Y < p.Y && to.Y > p.Y - 1.2f)) return;

@@ -62,7 +62,19 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where it has got to after this long. passes says whether a line on the grid lets it by.</summary>
         public static List<Tile> Spread(HouseLayout house, Tile from, float time, Func<(int x, int z, int y, bool alongX), bool> passes, float leakyFor = LeakyGas)
         {
-            bool leaky = false;
+            var filled = Fill(house, from, passes, out bool leaky);
+            int reached = Reach(filled.Count, leaky, time, leakyFor);
+            filled.RemoveRange(reached, filled.Count - reached);
+            return filled;
+        }
+
+        /// <summary>How many of the tiles it's ever going to fill are full by now.</summary>
+        public static int Reach(int filled, bool leaky, float time, float leakyFor) => leaky && time > leakyFor ? 0 : Math.Min(filled, 1 + (int)(time * TilesPerSecond));
+
+        /// <summary>Everywhere it's going to get to, nearest first, and whether any of it gets out of the house.</summary>
+        public static List<Tile> Fill(HouseLayout house, Tile from, Func<(int x, int z, int y, bool alongX), bool> passes, out bool leaky)
+        {
+            leaky = false;
             var filled = new List<Tile> { from };
             var seen = new HashSet<Tile> { from };
             for (int i = 0; i < filled.Count; i++)
@@ -80,9 +92,6 @@ namespace WhileYouWereOut.Rules
                     if (filled.Count < MostTiles && seen.Add(next)) filled.Add(next);
                 }
             }
-            if (leaky && time > leakyFor) return new List<Tile>();
-            int reached = Math.Min(filled.Count, 1 + (int)(time * TilesPerSecond));
-            filled.RemoveRange(reached, filled.Count - reached);
             return filled;
         }
     }

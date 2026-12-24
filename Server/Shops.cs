@@ -137,7 +137,7 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
     {
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (houses.Find(who, Houses.Asked(true, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
-        if (!walkers.IsOnFootBy(who.Id, row.Lot)) return Results.BadRequest("You're not there.");
+        if (!walkers.IsOnFootBy(who.Id, row.Lot) && !houses.IsIn(who.Id, row.Lot)) return Results.BadRequest("You're not there.");
         if (!TryGoIn(who.Id, row.Lot)) return Results.BadRequest("It's locked from the inside, and somebody's moving around in there.");
         lock (database.Changing)
         {

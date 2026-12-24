@@ -88,6 +88,16 @@ public sealed class TestServer : IDisposable
     /// <summary>Whether it's still up, and not stopped by itself.</summary>
     public bool Running => _process is { HasExited: false };
 
+    /// <summary>How much processor time it has used since it started.</summary>
+    public double CpuSeconds
+    {
+        get
+        {
+            _process.Refresh();
+            return _process.TotalProcessorTime.TotalSeconds;
+        }
+    }
+
     public void Stop()
     {
         if (_process == null) return;

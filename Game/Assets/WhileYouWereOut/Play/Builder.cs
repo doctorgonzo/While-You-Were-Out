@@ -405,7 +405,7 @@ namespace WhileYouWereOut.Play
             bool IsFitting(Catalog c) => c.Id == "cash_register" || c.Group == Catalog.ShopFittings && (kind == null || kind.Fits(c.Id));
             if (shop) _groups.Add((Catalog.ShopFittings, Catalog.All.Where(IsFitting).OrderBy(c => Business.IsCounter(c.Id) ? 0 : c.IsLoot ? 1 : 2).Select(ItemTool).Append(EraseTool()).ToArray()));
             MakeTrapTools();
-            foreach (var group in Catalog.All.Where(c => !c.IsShut && (!c.IsTrophy || _home != null && _home.Purse.Stored(c.Id) > 0 || _home?.House?.Furniture.Any(f => f.Id == c.Id) == true) && c.Group != Catalog.ShopFittings && (c.Group != Catalog.Christmas || Season.IsChristmas(DateTime.UtcNow)) && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : new Tool[0]).Append(EraseTool()).ToArray()));
+            foreach (var group in Catalog.All.Where(c => !c.IsShut && (!c.IsTrophy || _home != null && _home.Purse.Stored(c.Id) > 0 || _home?.House?.Furniture.Any(f => f.Id == c.Id) == true) && c.Group != Catalog.ShopFittings && (c.Group != Catalog.Christmas || Season.IsChristmas(DateTime.UtcNow)) && !(shop && (c.Id == Catalog.Vault || c.Id == "cash_register" || Catalog.IsCash(c.Id)))).GroupBy(c => c.Group)) _groups.Add((group.Key, group.Select(ItemTool).Concat(group.Key == Dogs.Group ? DogTools() : group.Key == Pets.Group ? new[] { CatTool() } : new Tool[0]).Append(EraseTool()).ToArray()));
         }
 
         /// <summary>In a shop it's only the back that's yours to change.</summary>
@@ -619,6 +619,20 @@ namespace WhileYouWereOut.Play
             return false;
         }
 
+        /// <summary>Names the cat in whichever bed or tree gets clicked. (Issue 79)</summary>
+        Tool CatTool() => new Tool
+        {
+            Name = "Name a cat", Tip = "Click its bed or its tree",
+            Preview = () =>
+            {
+                if (CatUnderMouse() is { } home) Block(home.Position.ToUnity() + Vector3.up * home.Box.Y / 2, home.Box.ToUnity() + Vector3.one * 0.06f, Good, home.Yaw);
+            },
+            Use = () => { if (CatUnderMouse() is { } home) StartNaming(home); },
+        };
+
+        Placed CatUnderMouse() => FindMovable()?.Thing is Placed thing && Pets.HasCat(thing) ? thing : null;
+
+        Placed _cat; // whose name it is, or null for the dog's
         string _naming;
 
         /// <summary>Your keys are going somewhere else.</summary>
@@ -634,10 +648,11 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
-        void StartNaming()
+        void StartNaming(Placed cat = null)
         {
             if (_naming == null) Keys.Typed += TypeName;
-            _naming = House.Dog.Name;
+            _cat = cat;
+            _naming = cat != null ? cat.Called ?? "" : House.Dog.Name;
         }
 
         void StopNaming()
@@ -652,14 +667,15 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>True while somebody's typing, so that nothing else hears the keys. Clicking anywhere is as good as Enter.</summary>
-        bool NameTheDog()
+        bool NameThePet()
         {
             if (_naming == null) return false;
             if (Keys.Backspace && _naming.Length > 0) _naming = _naming.Substring(0, _naming.Length - 1);
             if (!Keys.Enter && !Keys.Click) return true;
             string name = _naming;
             StopNaming();
-            if (House.Dog != null && name.Trim() != "") Change(() => House.Dog = new DogDef(House.Dog.Coat, Dogs.Clean(name)));
+            if (_cat != null) Change(() => Pets.Name(_cat, name));
+            else if (House.Dog != null && name.Trim() != "") Change(() => House.Dog = new DogDef(House.Dog.Coat, Dogs.Clean(name)));
             return true;
         }
 
@@ -1451,7 +1467,7 @@ namespace WhileYouWereOut.Play
             Photograph();
             LayOutButtons();
 
-            if (NameTheDog()) return;
+            if (NameThePet()) return;
             HearPutBack();
             if (_lift != null && Keys.Down(Act.Undo)) PutBack();
             else if (Keys.Down(Act.Undo)) Step(_undo, _redo);

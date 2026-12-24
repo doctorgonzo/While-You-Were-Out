@@ -92,7 +92,7 @@ The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right 
 - [ ] **Later:** the last 20 seconds with every report. The server keeps where everybody was in memory and saves the stretch around whoever reports, and it's played back in the game from their eyes. Not real video: that would cost everybody framerate, and it could be faked. Reports about a break-in only need a button that opens the tape. Dots on a map in the admin window would be the quick version. Clips go when their report does, and the privacy policy needs a line about them
 - [x] Rude names are turned away when somebody signs in, the same as crews' names were
 - [ ] A privacy policy, terms, and an age rating. Drafts are in [paperwork.md](paperwork.md), waiting on the blanks at the top of it
-- [ ] A load test. Being written on `main`
+- [x] A load test: twenty people on one street (`LoadTests`, only runs when it's asked for by name). Written on `main`, merged in 2026-12-24
 - [ ] 0.8's own goal: 20 to 50 players, and two weeks with no lost house
 
 ## Needs a decision

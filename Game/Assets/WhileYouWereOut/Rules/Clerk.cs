@@ -225,6 +225,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Something nobody does in a shop. If it wasn't seen it might still be heard, this many meters off.</summary>
         void Crime(float heard)
         {
+            if (Guest) return;
             _crimeAt = Time;
             PatrolsHear(heard);
             DogHears(heard);
@@ -258,6 +259,18 @@ namespace WhileYouWereOut.Rules
         }
 
         bool LooksLikeTrouble => HasBothHandsFull || (MyFlags & RobberFlags.Swinging) != 0;
+
+        /// <summary>It's only the owner in there, so it's a day like any other. (Issue 72)</summary>
+        void ClerkCarriesOn(float dt)
+        {
+            if (!HasClerk) return;
+            ref var clerk = ref States[OtherId];
+            _shiftAt += dt;
+            float yaw;
+            (clerk.Position, yaw, _behind) = House.Business.Shift.At(_shiftAt);
+            float turn = ((yaw - clerk.Yaw) % 360 + 540) % 360 - 180;
+            clerk.Yaw += Math.Clamp(turn, -ClerkTurns * dt, ClerkTurns * dt);
+        }
 
         void RunClerk(float dt)
         {

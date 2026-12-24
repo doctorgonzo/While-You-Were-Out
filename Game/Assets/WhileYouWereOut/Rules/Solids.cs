@@ -20,6 +20,7 @@ namespace WhileYouWereOut.Rules
         public const float Nothing = -10;
 
         readonly BreakIn _job;
+        readonly int _firstLoot; // it's all in a row
         readonly Dictionary<(int, int, int, bool), (EdgeKind kind, int index)> _edges = new Dictionary<(int, int, int, bool), (EdgeKind, int)>();
         readonly Dictionary<(int, int, bool), Fence> _fences = new Dictionary<(int, int, bool), Fence>();
         readonly HashSet<Tile> _floors, _roofs, _columns;
@@ -36,6 +37,7 @@ namespace WhileYouWereOut.Rules
         {
             _job = job;
             var house = job.House;
+            _firstLoot = house.Loot.Count > 0 ? job.Id(EntityKind.Loot, 0) : 0;
             foreach (var e in house.Edges) _edges[(e.X, e.Z, e.Y, e.AlongX)] = (e.Kind, -1);
             for (int i = 0; i < job.Doors.Count; i++) Number(job.Doors[i], i);
             for (int i = 0; i < job.Windows.Count; i++) Number(job.Windows[i], i);
@@ -99,6 +101,8 @@ namespace WhileYouWereOut.Rules
         /// <summary>True if something's in the way. Shut doors only count for those who don't open them on their way.</summary>
         public bool StopsWalking(Vector3 from, Vector3 to, int climbing, bool throughDoors = false)
         {
+            // Most steps don't cross a line on the grid, and there's nothing in the way anywhere else.
+            if (MathF.Floor(from.X) == MathF.Floor(to.X) && MathF.Floor(from.Z) == MathF.Floor(to.Z)) return false;
             foreach (var (t, x, z, alongX, _) in Crossings(from, to))
             {
                 float feet = from.Y + (to.Y - from.Y) * t;
@@ -151,13 +155,17 @@ namespace WhileYouWereOut.Rules
         public float Support(Vector3 at)
         {
             float best = Nothing, reach = at.Y + StepUp;
+            int midX = (int)MathF.Floor(at.X), midZ = (int)MathF.Floor(at.Z);
             for (int i = 0; i < 5; i++)
             {
                 var p = at + new Vector3(i == 1 ? 0.1f : i == 2 ? -0.1f : 0, 0, i == 3 ? 0.1f : i == 4 ? -0.1f : 0);
                 int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
-                if (!IsOverHouse(p)) Hold(-0.03f);
-                for (int y = 0; y <= HouseLayout.MaxStories; y++)
-                    if (HasFloor(new Tile(x, z, y)) || _roofs.Contains(new Tile(x, z, y))) Hold(y * HouseLayout.StoryHeight);
+                if (i == 0 || x != midX || z != midZ) // the first one's already looked at the rest of its own tile
+                {
+                    if (!IsOverHouse(p)) Hold(-0.03f);
+                    for (int y = 0; y <= HouseLayout.MaxStories; y++)
+                        if (HasFloor(new Tile(x, z, y)) || _roofs.Contains(new Tile(x, z, y))) Hold(y * HouseLayout.StoryHeight);
+                }
                 // Windowsills can be perched on.
                 foreach (var e in _sills[(x, z)])
                 {
@@ -186,9 +194,12 @@ namespace WhileYouWereOut.Rules
             }
             for (int i = 0; i < _job.House.Loot.Count; i++)
             {
+                // Nearly all of it is somewhere else, so that comes first.
+                ref var state = ref _job.States[_firstLoot + i];
                 var loot = _job.House.Loot[i];
-                if (_job.StateOf(EntityKind.Loot, i) != LootState.Loose || loot.InVault) continue;
-                var state = _job.States[_job.Id(EntityKind.Loot, i)];
+                float far = loot.Box.X + loot.Box.Z + 1;
+                if (Math.Abs(state.Position.X - at.X) > far || Math.Abs(state.Position.Z - at.Z) > far) continue;
+                if (state.State != LootState.Loose || loot.InVault) continue;
                 if (IsIn(state.Position, state.Yaw, loot.Box, at, 0.25f)) Hold(state.Position.Y + loot.Box.Y);
             }
             return best;

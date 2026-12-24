@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Play
             public GameObject Extra; // whatever a burglar has left there
             public float Since = -1; // seconds since it was set off, or less than nothing
             public Collider[] Colliders;
+            public bool Hidden; // on a story that isn't made while building, so there's nothing to show
         }
 
         HouseLayout _house;
@@ -205,7 +206,30 @@ namespace WhileYouWereOut.Play
         {
             Robber.gameObject.SetActive(false);
             for (int id = 1; id < _items.Length; id++)
-                if (_items[id].Info.Kind != EntityKind.Wall && !Shown(HouseLayout.StoryOf(_items[id].Body.localPosition.y))) _items[id].Body.gameObject.SetActive(false);
+                if (!_items[id].Hidden && _items[id].Info.Kind != EntityKind.Wall && !Shown(HouseLayout.StoryOf(_items[id].Body.localPosition.y))) _items[id].Body.gameObject.SetActive(false);
+        }
+
+        /// <summary>Which story something's on, or -1 for what's never left out.</summary>
+        int StoryOf(EntityInfo info, BreakIn breakIn)
+        {
+            int At(System.Numerics.Vector3 p) => HouseLayout.StoryOf(p.Y);
+            switch (info.Kind)
+            {
+                case EntityKind.Loot: return At((_house.Loot[info.Index].Inside ?? _house.Loot[info.Index]).Position);
+                case EntityKind.Appliance: return At(breakIn.Appliances[info.Index].Position);
+                case EntityKind.Door: return breakIn.Doors[info.Index].Y;
+                case EntityKind.Window: return breakIn.Windows[info.Index].Y;
+                case EntityKind.Plate: return _house.Plates[info.Index].Y;
+                case EntityKind.ElectricFloor: return _house.ElectricFloors[info.Index].Y;
+                case EntityKind.Tripwire: return _house.Tripwires[info.Index].Tile.Y;
+                case EntityKind.Snare: return _house.Snares[info.Index].Y;
+                case EntityKind.Trapdoor: return _house.Trapdoors[info.Index].Y;
+                case EntityKind.Pit: return _house.Pits[info.Index].Y;
+                case EntityKind.Gear: return At(_house.Gears[info.Index].Mount);
+                case EntityKind.Hanging: return _house.Hangings[info.Index].Tile.Y;
+                case EntityKind.Camera: return At(_house.Cameras[info.Index].Mount);
+                default: return -1;
+            }
         }
 
         /// <summary>A copy of a model to show where it would go, with nothing to bump into.</summary>
@@ -778,11 +802,11 @@ namespace WhileYouWereOut.Play
 
         void BuildFloors()
         {
-            if (!Building && !TileByTile && Model("floor_plain") is { } plain)
+            if (!TileByTile && Model("floor_plain") is { } plain)
             {
                 // The same as below, laid all at once.
-                var tiles = _house.Floors.Where(t => !_house.Trapdoors.Contains(t)).ToList();
-                Slabs.Solid(transform, "Floor", tiles, Slab);
+                var tiles = _house.Floors.Where(t => Shown(t.Y) && !_house.Trapdoors.Contains(t)).ToList();
+                if (!Building) Slabs.Solid(transform, "Floor", tiles, Slab); // nobody stands on it in the builder
                 bool electric = Model("floor_electric");
                 Slabs.Lay(transform, "Floor", plain, tiles.Where(t => !electric || !_house.ElectricFloors.Contains(t))
                     .Select(t => (t.Center.ToUnity(), (t.X + t.Z) % 2 == 0 ? FloorColor : FloorColor * 1.12f)));
@@ -951,8 +975,11 @@ namespace WhileYouWereOut.Play
                 }
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
-                    var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
-                    if (model) box.GetComponent<Renderer>().enabled = false;
+                    if (!Building || !model) // only to bump into once there's a model, and there's nobody to do that in the builder
+                    {
+                        var box = Look.Box(name, piece, new Vector3(x, (bottom + top) / 2, 0), new Vector3(width, top - bottom, Wall), color);
+                        if (model) box.GetComponent<Renderer>().enabled = false;
+                    }
                     foreach (var tile in new[] { edge.Front, edge.Back })
                         if (paper.TryGetValue(tile, out var material)) Paper(piece, tile, material, x, bottom, top, width);
                 }
@@ -989,6 +1016,11 @@ namespace WhileYouWereOut.Play
                 if (built++ % (WallsAStep * 2) == 0) yield return built;
                 var post = Root("Post", new Vector3(at.Key.x, at.Key.y * Story, at.Key.z), 0);
                 post.localScale = new Vector3(1, HeightOn(at.Key.y), 1);
+                if (Building && Model("post_corner") is { } corner)
+                {
+                    AddModel(corner, post, Vector3.zero, TrimColor);
+                    continue;
+                }
                 var box = Look.Box("Post", post, Vector3.up * Story / 2, new Vector3(Post, Story, Post), TrimColor);
                 Dress(box, Model("post_corner"), post, Vector3.zero, TrimColor);
             }
@@ -1768,6 +1800,16 @@ namespace WhileYouWereOut.Play
                 if (_walls.TryGetValue((wall.X, wall.Z, wall.Y, wall.AlongX), out var piece)) item.Body = piece;
                 return item;
             }
+            if (Building && StoryOf(info, breakIn) is var story && story >= 0 && !Shown(story))
+            {
+                // In a tower that's most of it, and it's all made again at every change.
+                item.Hidden = true;
+                item.Body = new GameObject(info.Kind + " " + info.Index).transform;
+                item.Body.SetParent(_inside, false);
+                item.Body.gameObject.SetActive(false);
+                item.Colliders = new Collider[0];
+                return item;
+            }
             if (info.Kind == EntityKind.Appliance && BuildAppliance(item, breakIn.Appliances[info.Index], id)) return item;
             var root = new GameObject(info.Kind + " " + info.Index);
             bool loose = info.Kind == EntityKind.Loot || info.Kind == EntityKind.Plate || info.Kind == EntityKind.ElectricFloor || info.Kind == EntityKind.Tripwire || info.Kind == EntityKind.Snare || info.Kind == EntityKind.Gear;
@@ -2476,12 +2518,13 @@ namespace WhileYouWereOut.Play
 
         static readonly Color LampOn = new Color(0.3f, 1f, 0.35f), LampOff = new Color(0.16f, 0.05f, 0.04f);
 
-        void ShowGear(Item item, int state)
+        bool _sawPower, _powered = true, _blackout;
+
+        /// <summary>Whether there's power, for all of the gear at once, and only when some of it has changed.</summary>
+        void SeePower()
         {
-            var gear = _house.Gears[item.Info.Index];
-            bool breaker = gear.LooksLikeBreaker;
-            if (gear.Kind == GearKind.Sensor) item.Body.localRotation = Quaternion.Euler(0, gear.Yaw, state == FloorState.Cut ? 24 : 0); // after a brick, it's hanging by one screw
-            if (item.Hinge) _hinges[item.Hinge] = Quaternion.Euler(state == 1 == breaker ? 35 : -35, 0, 0);
+            if (_sawPower) return;
+            _sawPower = _items[^1] != null; // or the rest of the lights are still to come
             bool power = true, dark = false;
             for (int i = 0; i < _house.Gears.Count; i++)
             {
@@ -2489,16 +2532,26 @@ namespace WhileYouWereOut.Play
                 power &= !on || _house.Gears[i].Kind != GearKind.Breaker;
                 dark |= on && _house.Gears[i].Kind == GearKind.Blackout;
             }
-            bool lit = power && state == 1 != breaker;
-            if (item.Glowing != null) item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
+            (_powered, _blackout) = (power, dark);
             for (int i = 0; i < _house.Gears.Count; i++) // all of them, since a blackout takes these out too
                 if (_house.Gears[i].IsLight && _items[_ids.Id(EntityKind.Gear, i)]?.Body is Transform body && body && body.TryGetComponent(out GearLight light))
                     light.Show(!Building && !dark && power && _now[_ids.Id(EntityKind.Gear, i)].State == 1);
             if (_lightsOut == (dark || !power) && _powerOut == !power) return;
             (_lightsOut, _powerOut) = (dark || !power, !power);
             foreach (var each in _items)
-                if (each.Info.Kind == EntityKind.Appliance) ShowAppliance(each);
+                if (each?.Info.Kind == EntityKind.Appliance) ShowAppliance(each);
             if (!_onStreet) foreach (var lamp in _roomLamps) lamp.enabled = !_lightsOut && !Building;
+        }
+
+        void ShowGear(Item item, int state)
+        {
+            var gear = _house.Gears[item.Info.Index];
+            bool breaker = gear.LooksLikeBreaker;
+            if (gear.Kind == GearKind.Sensor) item.Body.localRotation = Quaternion.Euler(0, gear.Yaw, state == FloorState.Cut ? 24 : 0); // after a brick, it's hanging by one screw
+            if (item.Hinge) _hinges[item.Hinge] = Quaternion.Euler(state == 1 == breaker ? 35 : -35, 0, 0);
+            SeePower();
+            bool lit = _powered && state == 1 != breaker;
+            if (item.Glowing != null) item.Glowing[0].sharedMaterial = lit ? Look.Material(LampOn, "Glow") : Look.Material(LampOff);
         }
 
         /// <summary>A plank over a hole, with its ends on whatever floor there is.</summary>
@@ -2633,7 +2686,9 @@ namespace WhileYouWereOut.Play
         public void Show(int id, EntityState state)
         {
             var item = _items[id];
+            if (item.Info.Kind == EntityKind.Gear && _now[id].State != state.State) _sawPower = false;
             _now[id] = state;
+            if (item.Hidden) return;
             switch (item.Info.Kind)
             {
                 case EntityKind.Robber when item.Info.Index > 0:

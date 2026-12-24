@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Rules
     /// <summary>Saves a house as text, one piece to a line, and reads it back.</summary>
     public static class HouseFile
     {
-        const string Coal = "coal", Card = "card", RoofLights = "lights", Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", OpenDoors = "opendoors", DriveThru = "drivethru", WatchedAlarm = "alarmwatched", AlarmBox = "alarmbox";
+        const string Coal = "coal", Card = "card", RoofLights = "lights", Header = "house 1", Look = "look", PaintLine = "paint", PaperLine = "paper", FlooringLine = "flooring", Left = "left", Ajar = "ajar", Shop = "business", Own = "own", Dog = "dog", Called = "called", OpenDoors = "opendoors", DriveThru = "drivethru", WatchedAlarm = "alarmwatched", AlarmBox = "alarmbox";
 
         public static string Write(HouseLayout house)
         {
@@ -44,6 +44,7 @@ namespace WhileYouWereOut.Rules
                 Line("item", item.Id, item.Position, item.Yaw);
                 if (item.Left is int left && Appliance.Of(item.Id) is { } kind && left != kind.AtFirst) Line(Left, left);
                 else if (item.Left is int photo && item.Id == Catalog.Frame && PhotoFrame.IsPhoto(photo)) Line(Left, photo); // which photo is in it
+                if (item.Called != null) Line(Called, item.Coat, item.Called);
                 foreach (var thing in house.StoredIn(item)) Line("stored", thing.Id); // in whatever's just above
             }
             foreach (var c in house.Cameras.Where(c => c.Smashable)) Line("camera", c.Mount, c.MountYaw, c.LookAt, c.FieldOfView, c.Name);
@@ -74,7 +75,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>The same text without what's only for looks or left on, so repainting doesn't mean proving the house again.</summary>
-        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Coal + " ") && !l.StartsWith(Card + " ") && !l.StartsWith(Look + " ") && !l.StartsWith(PaintLine + " ") && !l.StartsWith(PaperLine + " ") && !l.StartsWith(FlooringLine + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && l != Ajar));
+        public static string WithoutLook(string text) => string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(Coal + " ") && !l.StartsWith(Card + " ") && !l.StartsWith(Look + " ") && !l.StartsWith(PaintLine + " ") && !l.StartsWith(PaperLine + " ") && !l.StartsWith(FlooringLine + " ") && !l.StartsWith(Left + " ") && !l.StartsWith(Dog + " ") && !l.StartsWith(Called + " ") && l != Ajar));
 
         static string Show(object value) => value switch
         {
@@ -150,6 +151,12 @@ namespace WhileYouWereOut.Rules
                         if (last?.Id == Catalog.Frame && PhotoFrame.IsPhoto(left)) last.Left = left;
                         else if (last == null || Appliance.Of(last.Id)?.CanBe(left) != true) throw new FormatException("Can't be left like that: " + line);
                         else last.Left = left;
+                        break;
+                    case Called:
+                        string cat = Word();
+                        if (!Pets.HasCat(last) || !Pets.IsCat(cat)) throw new FormatException("No such cat: " + line);
+                        last.Coat = cat;
+                        Pets.Name(last, string.Join(" ", words.Skip(at)));
                         break;
                     case Dog:
                         string coat = Word();

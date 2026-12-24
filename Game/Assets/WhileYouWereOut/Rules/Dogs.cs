@@ -75,11 +75,11 @@ namespace WhileYouWereOut.Rules
         public static string NameFor(int luck) => Names[(luck % Names.Length + Names.Length) % Names.Length];
 
         /// <summary>Letters, numbers and not much else.</summary>
-        public static string Clean(string name)
-        {
-            var kept = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '\'' || c == '-' || c == '.').Take(LongestName).ToArray()).Trim();
-            return kept == "" ? Plain.Name : kept;
-        }
+        public static string Clean(string name) => Keep(name) is var kept && kept == "" ? Plain.Name : kept;
+
+        /// <summary>The same, and nothing at all if there's nothing left.</summary>
+        public static string Keep(string name) =>
+            new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '\'' || c == '-' || c == '.').Take(LongestName).ToArray()).Trim();
     }
 
     /// <summary>
