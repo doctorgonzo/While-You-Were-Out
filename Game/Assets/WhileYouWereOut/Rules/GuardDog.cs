@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 
@@ -99,6 +100,7 @@ namespace WhileYouWereOut.Rules
         {
             (DogThinks, _mindAt) = (mind, Time);
             _stuckSince = -1;
+            if (mind != DogMind.Greet) DogGreets = null;
             _dogLegs?.Forget();
         }
 
@@ -143,7 +145,7 @@ namespace WhileYouWereOut.Rules
         void RunDog(float speed, float dt)
         {
             if (!_dogOut) LetDogOut();
-            if (!HasDog || _round.Legs.Count == 0) return;
+            if (!HasDog || _round.Legs.Count == 0 || DogIsTold) return;
             ref var dog = ref States[DogId];
             void Show(ref EntityState it, DogMode mode) => it.State = (int)mode;
 
@@ -267,9 +269,10 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case DogMind.Greet:
-                    bool near = Flat(me - dog.Position).Length() < 1.3f && Math.Abs(me.Y - dog.Position.Y) < 1;
-                    bool stuck = !near && _dogLegs.Go(ref dog, me, TrotsAt, dt);
-                    if (near) DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
+                    var whom = DogGreets ?? me;
+                    bool near = Flat(whom - dog.Position).Length() < 1.3f && Math.Abs(whom.Y - dog.Position.Y) < 1;
+                    bool stuck = !near && _dogLegs.Go(ref dog, whom, TrotsAt, dt);
+                    if (near) DogLegs.Face(ref dog, HouseLayout.YawOf(whom - dog.Position), dt);
                     Show(ref dog, near || stuck ? DogMode.Sitting : DogMode.Walking);
                     if (near && _stuckSince < 0) _stuckSince = Time;
                     if (Thought > 25 || _stuckSince >= 0 && Time > _stuckSince + 6 || stuck && !_dogLegs.Reaches && Thought > 3) Think(DogMind.Return);
@@ -297,7 +300,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>A phone's ringing in here. Said again every so often for as long as it is. A dog with nothing better to do barks at it.</summary>
         public void PhoneRings()
         {
-            if (!_dogOut || Over || LineCut || !HasDog || !IsDogHere) return;
+            if (!_dogOut || Over || LineCut || !HasDog || !IsDogHere || DogIsTold) return;
             Vector3? at = House.Loot.Any(l => Catalog.IsPhone(l.Id)) ? PhoneToUse(States[DogId].Position) : new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f); // a shop's is behind the counter
             if (at == null) return; // it's been ripped off the wall
             _bellTill = Time + 2;
@@ -403,11 +406,72 @@ namespace WhileYouWereOut.Rules
             if (!CanPet) return false;
             if (DogIs is not (DogMode.Asleep or DogMode.Drugged) && DogThinks is not (DogMind.Eat or DogMind.Drugged))
             {
-                DogGoal = States[Me.Id].Position;
-                Think(DogMind.Pet);
+                PetBy(States[Me.Id].Position);
+                _petHere = Time;
             }
+            TimesPetted++;
             if (!Proving) Did?.Invoke("pet");
             return true;
+        }
+
+        // Crewmates in the same house (docs/plan-crews.md). One of their games runs the dog, and it's told to the rest.
+
+        const float ToldFor = 1.5f, PetTravels = 0.7f;
+        float _toldAt = float.MinValue, _petHere = float.MinValue;
+
+        /// <summary>Somebody else's game is running it, so this one doesn't.</summary>
+        public bool DogIsTold => Time < _toldAt + ToldFor;
+
+        /// <summary>How many times it's been petted from here.</summary>
+        public int TimesPetted { get; private set; }
+
+        /// <summary>Whoever it's gone to say hello to, if that isn't whoever's playing.</summary>
+        public Vector3? DogGreets { get; private set; }
+
+        /// <summary>What it's thinking, where it's headed, and where it is, to tell the others. Null if there isn't one.</summary>
+        public string DogText => _dogOut && HasDog && _round.Legs.Count > 0
+            ? FormattableString.Invariant($"{(int)DogThinks} {DogGoal.X:0.##} {DogGoal.Y:0.##} {DogGoal.Z:0.##} ") + StateText.Write(States[DogId]) : null;
+
+        /// <summary>The same, if every bit of it makes sense.</summary>
+        public static bool TryReadDog(string text, out DogMind mind, out Vector3 goal, out EntityState dog)
+        {
+            (mind, goal, dog) = (default, default, default);
+            var words = text == null || text.Length > 160 ? Array.Empty<string>() : text.Split(' ');
+            if (words.Length != 10 || !int.TryParse(words[0], NumberStyles.None, CultureInfo.InvariantCulture, out int thinks) || thinks > (int)DogMind.Bell) return false;
+            if (!int.TryParse(words[9], NumberStyles.None, CultureInfo.InvariantCulture, out int state) || state > (int)DogMode.Drugged) return false;
+            var n = new float[8];
+            for (int i = 0; i < n.Length; i++)
+                if (!float.TryParse(words[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out n[i]) || !(Math.Abs(n[i]) < (i < 6 ? 200 : 100000))) return false;
+            (mind, goal) = ((DogMind)thinks, new Vector3(n[0], n[1], n[2]));
+            dog = new EntityState { Position = new Vector3(n[3], n[4], n[5]), Yaw = n[6], Pitch = n[7], State = state };
+            return true;
+        }
+
+        /// <summary>What it's doing in the game that's running it.</summary>
+        public void TellDog(DogMind mind, EntityState dog, Vector3 goal)
+        {
+            if (!_dogOut) LetDogOut();
+            if (!HasDog || _dogLegs == null || Time < _petHere + PetTravels && mind != DogMind.Pet) return; // they haven't heard it's being petted yet
+            _toldAt = Time;
+            if (DogThinks != mind) Think(mind);
+            (DogGoal, States[DogId]) = (goal, dog);
+        }
+
+        /// <summary>Somebody else has come in. It goes to see who it is, unless it has something better to do. Said again as they move.</summary>
+        public void GreetToo(Vector3 them, bool justIn)
+        {
+            if (!_dogOut || !HasDog) return;
+            if (justIn && DogThinks is DogMind.Round or DogMind.Return) Think(DogMind.Greet);
+            else if (DogGreets == null) return;
+            DogGreets = them;
+        }
+
+        /// <summary>Somebody's petting it, here or in another game.</summary>
+        public void PetBy(Vector3 them)
+        {
+            if (!_dogOut || !HasDog || DogIs is DogMode.Asleep or DogMode.Drugged || DogThinks is DogMind.Eat or DogMind.Drugged) return;
+            DogGoal = them;
+            Think(DogMind.Pet);
         }
 
         // What a server says about it

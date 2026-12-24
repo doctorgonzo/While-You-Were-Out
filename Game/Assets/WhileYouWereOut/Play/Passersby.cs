@@ -291,6 +291,9 @@ namespace WhileYouWereOut.Play
         /// <summary>You, while you're in a crewmate's house.</summary>
         public Company Guest { get; set; }
 
+        /// <summary>The same for the dog, whether it's your house or theirs.</summary>
+        public Company Together { get; set; }
+
         /// <summary>What the server last said about crewmates in the same house, and when it was asked.</summary>
         public OnlineHouse.VisitText Visit { get; private set; }
         public float VisitAsked { get; private set; }
@@ -375,6 +378,7 @@ namespace WhileYouWereOut.Play
                 if (You) You.Describe(spot);
                 else if (Resident) Resident.Describe(spot);
                 else if (Guest) Guest.Describe(spot);
+                if (Together) Together.DescribeDog(spot);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
@@ -659,6 +663,7 @@ namespace WhileYouWereOut.Play
         {
             public int key, flags, moves, seat, driver, can, hit, hitId; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
+            public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
             public bool drone, mate, phone; // the last is one to their ear

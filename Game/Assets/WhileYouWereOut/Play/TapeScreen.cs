@@ -563,8 +563,9 @@ namespace WhileYouWereOut.Play
             }
             foreach (var loot in _stolen)
             {
-                Gui.Text(new Rect(x, y, w, 24), loot.Name, 17, Gui.Ink);
-                Gui.Text(new Rect(x, y, w, 24), $"${loot.Value:n0}", 17, Gui.Bad, TextAnchor.UpperRight);
+                bool back = loot.Name.EndsWith(Shop.Returned);
+                Gui.Text(new Rect(x, y, w, 24), back ? loot.Name.Substring(0, loot.Name.Length - Shop.Returned.Length) : loot.Name, 17, Gui.Ink);
+                Gui.Text(new Rect(x, y, w, 24), back ? "Came back, insured" : $"${loot.Value:n0}", 17, back ? Gui.Accent : Gui.Bad, TextAnchor.UpperRight);
                 y += 22;
             }
             y += 22;

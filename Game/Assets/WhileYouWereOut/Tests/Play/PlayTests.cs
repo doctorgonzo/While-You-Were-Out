@@ -1543,7 +1543,7 @@ public sealed class PlayTests
         for (int i = 0; i < 30; i++)
         {
             yield return null;
-            HousePet.LookFrom(eyes.transform.position, false, false);
+            HousePet.LookFrom(eyes.transform.position, false, false, System.DateTime.UtcNow);
         }
         Assert.AreEqual(5, view.GetComponentsInChildren<CritterBody>().Length, "somebody's missing");
         Shoot(eyes, "wild-pets");

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using NUnit.Framework;
 using WhileYouWereOut.Rules;
@@ -182,5 +183,141 @@ public sealed class VisitTests
         Assert.That(Enumerable.Range(0, plan.Pits.Count).All(i => job.IsPlanked(EntityKind.Pit, i)), "and the pits are boarded over");
         Assert.That(Enumerable.Range(0, job.Doors.Count).Any(job.IsLocked), Is.False);
         Assert.That(plan.Loot.Where((_, i) => job.CanTake(i)), Is.Empty);
+    }
+
+    static JsonElement InHouse(Player p, Player owner, string dog, string near)
+    {
+        var at = Road.OutOfLot(owner.Lot, 8, 8);
+        var (along, left) = Road.From(at.X, at.Y);
+        return p.Need("POST", "/street/here", new { how = "home", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = along, y = 0, z = left, yaw = 0, pitch = 0, flags = 0, vanX = 0, vanZ = 0, vanYaw = 0, dog, near }).GetProperty("visit");
+    }
+
+    [Test]
+    public void OneGameRunsTheDogForEverybodyInThere()
+    {
+        const string amys = "0 1 0 1 4 0 4 90 0 1", bens = "1 2 0 2 6 0 6 45 0 2";
+        using var server = new TestServer();
+        var (_, amy, ben) = Crew(server);
+        Assert.That(Visit(amy, ben).status, Is.EqualTo(200));
+
+        var hers = InHouse(amy, ben, amys, "0 5 0 5");
+        Assert.That(hers.GetProperty("lead").GetBoolean(), "there's nobody else to");
+        Assert.That(hers.GetProperty("dog").GetString(), Is.Null);
+
+        Thread.Sleep(1200);
+        // Ben gets home. He's told what it's doing first, and then it's his.
+        ben.Need("POST", "/home", new { home = true });
+        var his = InHouse(ben, ben, bens, "0 7 0 7");
+        Assert.That((his.GetProperty("lead").GetBoolean(), his.GetProperty("dog").GetString()), Is.EqualTo((false, amys)));
+        Thread.Sleep(1200);
+        InHouse(amy, ben, amys, "2 5 0 5.5");
+        his = InHouse(ben, ben, bens, "0 7 0 7");
+        Assert.That(his.GetProperty("lead").GetBoolean());
+        var other = his.GetProperty("others").EnumerateArray().Single();
+        Assert.That((other.GetProperty("pets").GetInt32(), other.GetProperty("z").GetSingle()), Is.EqualTo((2, 5.5f)));
+        hers = InHouse(amy, ben, amys, "2 5 0 5.5");
+        Assert.That((hers.GetProperty("lead").GetBoolean(), hers.GetProperty("dog").GetString()), Is.EqualTo((false, bens)));
+
+        // Nonsense isn't passed on, and a game that's stopped saying loses it.
+        foreach (string bad in new[] { "99 2 0 2 6 0 6 45 0 2", "1 2 0 2 NaN 0 6 45 0 2", "1 2 0 2 1e9 0 6 45 0 2", "hello", null })
+        {
+            InHouse(ben, ben, bad, "0 7 0 7");
+            Assert.That(InHouse(amy, ben, amys, "2 5 0 5.5").GetProperty("dog").GetString(), Is.EqualTo(bens), bad);
+        }
+        Thread.Sleep(3100);
+        InHouse(ben, ben, null, "0 7 0 7");
+        Assert.That(InHouse(amy, ben, amys, "2 5 0 5.5").GetProperty("lead").GetBoolean(), "his has stopped");
+    }
+
+    [TestCase(Dogs.Bed), TestCase(Dogs.House)]
+    public void TheDogsInTheSamePlaceInBothGames(string home)
+    {
+        var plans = Enumerable.Range(0, 240).Select(StandIns.For).Where(h => h.DogHome?.Id == home && BreakIn.RoundOf(h).Legs.Count > 0).Take(4).ToList();
+        Assert.That(plans, Is.Not.Empty);
+        foreach (var plan in plans)
+        {
+            // The same as the games do it: ten times a second, and a while on the way.
+            var owner = new BreakIn(HouseFile.Read(HouseFile.Write(plan)), living: true) { StartHour = 9 };
+            var guest = new BreakIn(HouseFile.Read(HouseFile.Write(plan)), shopping: true) { StartHour = 15 };
+            guest.WelcomeIn();
+            plan.TryGetFrontDoor(out var door, out var outward);
+            var (inside, outside) = (door.Center - outward * 1.5f, door.Center + outward);
+            var sent = new Queue<(float at, string text)>();
+            const float dt = 1 / 30f, late = 0.15f;
+            float next = 0;
+            void Run(float seconds, string when)
+            {
+                for (float t = 0; t < seconds; t += dt)
+                {
+                    owner.MoveRobber(inside, 0, 0, RobberFlags.None, dt);
+                    guest.MoveRobber(outside, 0, 0, RobberFlags.None, dt);
+                    if (owner.Time >= next) { sent.Enqueue((owner.Time + late, owner.DogText)); next = owner.Time + 0.1f; }
+                    while (sent.Count > 0 && sent.Peek().at <= owner.Time)
+                    {
+                        Assert.That(BreakIn.TryReadDog(sent.Dequeue().text, out var mind, out var goal, out var dog));
+                        guest.TellDog(mind, dog, goal);
+                    }
+                    if (guest.DogIsTold) Assert.That((owner.Dog.Position - guest.Dog.Position).Length(), Is.LessThan(1.1f), when);
+                }
+            }
+            Run(1, "coming in");
+            Assert.That(guest.DogIsTold);
+            Run(40, "saying hello");
+            Assert.That(owner.DogThinks, Is.EqualTo(BreakIn.DogMind.Round).Or.EqualTo(BreakIn.DogMind.Return));
+            owner.GreetToo(outside, true);
+            Assert.That((owner.DogThinks, owner.DogGreets), Is.EqualTo((BreakIn.DogMind.Greet, (Vector3?)outside)));
+            Run(40, "greeting them");
+            Assert.That(owner.DogGreets, Is.Null);
+            Run(60, "going about its day");
+            Assert.That(guest.DogThinks, Is.EqualTo(owner.DogThinks));
+
+            // Nobody's saying any more, so it carries on by itself from there.
+            var was = guest.Dog.Position;
+            for (int i = 0; i < 90; i++)
+            {
+                guest.MoveRobber(outside, 0, 0, RobberFlags.None, dt);
+                Assert.That((guest.Dog.Position - was).Length(), Is.LessThan(0.6f), "it jumped");
+                was = guest.Dog.Position;
+            }
+            Assert.That(guest.DogIsTold, Is.False);
+        }
+    }
+
+    [Test]
+    public void PettingItInOneGamePetsItInTheOther()
+    {
+        var plan = Enumerable.Range(0, 240).Select(StandIns.For).First(h => h.DogHome != null && BreakIn.RoundOf(h).Legs.Count > 0);
+        var (owner, guest) = (new BreakIn(plan, living: true), new BreakIn(plan, shopping: true));
+        guest.WelcomeIn();
+        var far = new Vector3(0, 0, -6);
+        owner.MoveRobber(far, 0, 0, RobberFlags.None, 0.03f);
+        guest.MoveRobber(far, 0, 0, RobberFlags.None, 0.03f);
+        var awake = new EntityState { Position = guest.Dog.Position, State = (int)DogMode.Sitting };
+        guest.TellDog(BreakIn.DogMind.Greet, awake, default);
+        guest.MoveRobber(awake.Position + Vector3.UnitX, 0, 0, RobberFlags.None, 0.03f);
+        Assert.That(guest.TryPet());
+        Assert.That((guest.TimesPetted, guest.DogThinks), Is.EqualTo((1, BreakIn.DogMind.Pet)));
+        guest.TellDog(BreakIn.DogMind.Greet, awake, default); // from before the other game knew
+        Assert.That(guest.DogThinks, Is.EqualTo(BreakIn.DogMind.Pet));
+        owner.TellDog(BreakIn.DogMind.Greet, awake, default); // so it isn't asleep
+        owner.PetBy(awake.Position + Vector3.UnitX);
+        Assert.That(owner.DogThinks, Is.EqualTo(BreakIn.DogMind.Pet));
+        Assert.That(owner.DogGoal, Is.EqualTo(awake.Position + Vector3.UnitX));
+    }
+
+    [Test]
+    public void TheOtherPetsKeepTheSameTimeEverywhere()
+    {
+        double clock = DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond;
+        var rolls = new List<float>();
+        for (int i = 0; i < 2000; i++)
+        {
+            var (roll, along) = Pets.Mood(i % 7 * 31 - 60, clock + i * 6, 6);
+            Assert.That(along, Is.InRange(0, 6.001f));
+            // Two games never look at quite the same moment.
+            if (along < 5.8f) Assert.That(Pets.Mood(i % 7 * 31 - 60, clock + i * 6 + 0.1, 6).roll, Is.EqualTo(roll));
+            rolls.Add(roll);
+        }
+        for (int tenth = 0; tenth < 10; tenth++) Assert.That(rolls.Count(r => (int)(r * 10) == tenth), Is.InRange(130, 270), "they do a bit of everything");
     }
 }

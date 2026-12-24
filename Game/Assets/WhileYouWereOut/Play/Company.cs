@@ -32,6 +32,10 @@ namespace WhileYouWereOut.Play
         readonly Dictionary<string, Thing> _things = new Dictionary<string, Thing>();
         bool _together;
 
+        readonly Dictionary<int, int> _pets = new Dictionary<int, int>(); // everybody else who's in there, and how often they've petted the dog
+        float _heardDog, _dogTime = -1, _dogMoved;
+        int _greeting;
+
         /// <summary>Why you've been put out, or null while you can stay.</summary>
         public string PutOut { get; private set; }
 
@@ -46,6 +50,7 @@ namespace WhileYouWereOut.Play
                 if (job.Doors[i].Kind is not (EdgeKind.FrontDoor or EdgeKind.SlamDoor)) company.Add(Leftovers.KeyOf(EntityKind.Door, built[job.Id(EntityKind.Door, i)]), job.Id(EntityKind.Door, i), built, true);
             for (int i = 0; i < job.Appliances.Count; i++)
                 if (job.KindOf(i).Stays) company.Add(Appliance.NameOf(job.Appliances[i]), job.Id(EntityKind.Appliance, i), built, false);
+            if (street.Passersby) street.Passersby.Together = company;
             return company;
         }
 
@@ -64,6 +69,7 @@ namespace WhileYouWereOut.Play
             var visit = street.Visit;
             if (visit is not { on: true })
             {
+                _pets.Clear();
                 if (_guest) PutOut ??= string.IsNullOrEmpty(visit?.why) ? "You lost touch with the server, so you're back outside." : visit.why;
                 else if (_together)
                 {
@@ -73,6 +79,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             _together = true;
+            HearDog(visit, street.VisitAsked);
             foreach (var told in visit.things ?? Array.Empty<OnlineHouse.ThingText>())
                 if (told.key != null && _things.TryGetValue(told.key, out var thing) && !thing.Saying && told.n > thing.Heard) Hear(thing, told);
             if ((_wait -= Time.unscaledDeltaTime) > 0) return;
@@ -82,6 +89,36 @@ namespace WhileYouWereOut.Play
                 if (thing.Saying || now == thing.State || thing.IsDoor && now is not (DoorState.Shut or DoorState.Open)) continue;
                 Say(key, thing, now);
             }
+        }
+
+        /// <summary>If this is the game that runs the dog, it's for everybody in there. If it isn't, the dog does what it's told.</summary>
+        void HearDog(OnlineHouse.VisitText visit, float asked)
+        {
+            if (asked <= _heardDog) return;
+            _heardDog = asked;
+            if (!visit.lead && BreakIn.TryReadDog(visit.dog, out var mind, out var goal, out var dog)) _job.TellDog(mind, dog, goal);
+            foreach (var other in visit.others ?? Array.Empty<OnlineHouse.InsideText>())
+            {
+                var at = new System.Numerics.Vector3(other.x, other.y, other.z);
+                bool known = _pets.TryGetValue(other.id, out int pets);
+                if (visit.lead)
+                {
+                    if (!known) _greeting = other.id;
+                    if (_greeting == other.id) _job.GreetToo(at, !known);
+                    if (known && other.pets > pets) _job.PetBy(at);
+                }
+                _pets[other.id] = other.pets;
+            }
+        }
+
+        /// <summary>What the dog's doing here, unless this game's stopped, and somebody else's had better run it.</summary>
+        public void DescribeDog(Passersby.Spot spot)
+        {
+            if (!_player || _job.Over) return;
+            var me = _job.States[_job.Me.Id].Position;
+            spot.near = FormattableString.Invariant($"{_job.TimesPetted} {me.X:0.##} {me.Y:0.##} {me.Z:0.##}");
+            if (_job.Time != _dogTime) (_dogTime, _dogMoved) = (_job.Time, Time.unscaledTime);
+            if (Time.unscaledTime < _dogMoved + 1) spot.dog = _job.DogText;
         }
 
         void Hear(Thing thing, OnlineHouse.ThingText told)

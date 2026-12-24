@@ -23,8 +23,27 @@ namespace WhileYouWereOut.Rules
         {
             var coats = home.Id switch { CatBed or CatTree => Cats, Stand => Parrots, Cage => Caged, Tank => Snakes, _ => null };
             if (coats == null) return null;
-            int spot = (int)MathF.Round(home.Position.X * 2) * 31 + (int)MathF.Round(home.Position.Z * 2) * 17 + (int)MathF.Round(home.Position.Y) * 7;
+            int spot = SpotOf(home);
             return coats[(spot % coats.Length + coats.Length) % coats.Length];
+        }
+
+        public static int SpotOf(Placed home) => (int)MathF.Round(home.Position.X * 2) * 31 + (int)MathF.Round(home.Position.Z * 2) * 17 + (int)MathF.Round(home.Position.Y) * 7;
+
+        /// <summary>
+        /// What mood one's in, from 0 to 1, and how many seconds it's been in it. It has a new one every so often, by the town's clock and the
+        /// spot it's in, so it's doing the same thing in everybody's game.
+        /// </summary>
+        public static (float roll, float along) Mood(int spot, double clock, float every)
+        {
+            clock += (spot % 97 + 97) % 97 * 0.37; // they don't all change their minds at once
+            long turn = (long)Math.Floor(clock / every);
+            unchecked
+            {
+                uint mixed = (uint)turn * 2654435761 + (uint)spot * 40503;
+                mixed = (mixed ^ mixed >> 15) * 2246822519;
+                mixed = (mixed ^ mixed >> 13) * 3266489917;
+                return ((mixed ^ mixed >> 16) / 4294967296f, (float)(clock - turn * (double)every));
+            }
         }
     }
 }

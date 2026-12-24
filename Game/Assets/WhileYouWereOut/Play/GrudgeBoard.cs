@@ -96,7 +96,7 @@ namespace WhileYouWereOut.Play
         static string EndOf(OnlineHouse.Sighting visit) => visit.outcome switch
         {
             "Died" => "Died in there", "Busted" => "The police got them", "Left" => "Just left",
-            _ => visit.stolen == "" ? "Took nothing" : "Took " + string.Join(", ", visit.stolen.Split('\n').Select(l => l.Substring(l.IndexOf(' ') + 1).ToLowerInvariant())),
+            _ => visit.stolen == "" ? "Took nothing" : "Took " + string.Join(", ", visit.stolen.Split('\n').Select(l => l.Substring(l.IndexOf(' ') + 1).ToLowerInvariant().Replace(Shop.Returned, " (came back)"))),
         };
 
         static int Worth(string stolen) => stolen.Split('\n').Sum(l => int.TryParse(l.Split(' ')[0], out int value) ? value : 0);

@@ -1627,7 +1627,7 @@ namespace WhileYouWereOut.Play
             if (Walker && Walker.InVan) _standing.Add(Walker.VanAt); // it flattens no grass, but he sees it coming
             Street.Prowling.Run(TownTime, eyes.transform.position, _standing, Time.deltaTime);
             Street.Wildlife.Run(eyes, Walker, hour, snows ? 0 : fall, Time.deltaTime);
-            HousePet.LookFrom(eyes.transform.position, _robbing != null && !BreakIn.Living, dark);
+            HousePet.LookFrom(eyes.transform.position, _robbing != null && !BreakIn.Living, dark, TownTime);
             if (Street.Murals) Street.Murals.Eyes = eyes;
             Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);

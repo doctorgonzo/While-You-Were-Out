@@ -6,14 +6,16 @@ namespace WhileYouWereOut.Play
     /// <summary>Whoever lives in a cage, on a cat tree, or in a tank. They're there for company, and don't change how a break-in goes. (0.8.9)</summary>
     public sealed class HousePet : MonoBehaviour
     {
-        const float Near = 14;
+        const float Near = 14, Turn = 6; // seconds until it does something else
 
         static Vector3 _eyes;
         static bool _stranger, _night;
         static int _lookedAt = -99;
+        static double _clock;
 
         HouseView _house;
         string _home, _coat;
+        int _spot;
         CritterBody _body;
         string _doing = "idle";
         float _until, _nextWord, _nextLook;
@@ -22,7 +24,8 @@ namespace WhileYouWereOut.Play
         string _looping;
 
         /// <summary>Where whoever's playing is looking from, and whether they've any business being there.</summary>
-        public static void LookFrom(Vector3 eyes, bool stranger, bool night) => (_eyes, _stranger, _night, _lookedAt) = (eyes, stranger, night, Time.frameCount);
+        public static void LookFrom(Vector3 eyes, bool stranger, bool night, System.DateTime town) =>
+            (_eyes, _stranger, _night, _lookedAt, _clock) = (eyes, stranger, night, Time.frameCount, town.Ticks / (double)System.TimeSpan.TicksPerSecond);
 
         public static void MoveIn(HouseView house, Transform root, Placed home)
         {
@@ -36,7 +39,7 @@ namespace WhileYouWereOut.Play
             var pet = new GameObject("Pet").AddComponent<HousePet>();
             pet.transform.SetParent(root, false);
             pet.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-            (pet._house, pet._home, pet._coat) = (house, home.Id, coat);
+            (pet._house, pet._home, pet._coat, pet._spot) = (house, home.Id, coat, Pets.SpotOf(home));
         }
 
         bool IsMuted => _house && _house.DogIsMuted || _lookedAt < Time.frameCount - 2;
@@ -75,7 +78,7 @@ namespace WhileYouWereOut.Play
                 _nextLook = Time.time + 1;
                 _body = CritterBody.Make(_coat, transform);
                 if (!_body) return;
-                Do(Resting, Random.Range(2f, 6f));
+                Do(Resting, 0);
             }
             if (away > Near * 2 || !_body.Seen && away > 6) return;
             if (Time.time > _until) Think(away);
@@ -87,13 +90,16 @@ namespace WhileYouWereOut.Play
         bool IsBird => _home == Pets.Cage || _home == Pets.Stand;
         string Resting => IsBird && _night || _home == Pets.CatBed ? "sleep" : "idle";
 
+        /// <summary>What it does by itself goes by the town's clock, so it's the same for everybody who's looking.</summary>
         void Think(float away)
         {
-            float roll = Random.value;
+            var (roll, along) = Pets.Mood(_spot, _clock, Turn);
+            float left = Turn - along;
+            bool begins = along < 0.5f; // the short ones are only done from the start
             if (IsBird)
             {
-                if (_night && away > 4) Do("sleep", 6);
-                else if (roll < 0.45f) Do("idle", Random.Range(2f, 5f));
+                if (_night && away > 4) Do("sleep", left);
+                else if (roll < 0.45f || !begins) Do("idle", left);
                 else if (roll < 0.65f) Do("preen", 2.5f);
                 else if (roll < 0.8f) Do("dance", 2.4f);
                 else
@@ -103,9 +109,9 @@ namespace WhileYouWereOut.Play
                     else Say(roll < 0.88f ? "parrot_mumble" : roll < 0.92f ? "parrot_wolf_whistle" : roll < 0.96f ? "parrot_talk_pretty_bird" : "parrot_talk_not_home");
                 }
             }
-            else if (_home == Pets.Tank) Do("idle", 3);
-            else if (_home == Pets.CatBed) Do(roll < 0.85f ? "sleep" : "groom", 6);
-            else Do(roll < 0.4f ? "sleep" : roll < 0.7f ? "sit" : "groom", Random.Range(4f, 9f));
+            else if (_home == Pets.Tank) Do("idle", left);
+            else if (_home == Pets.CatBed) Do(roll < 0.85f ? "sleep" : "groom", left);
+            else Do(roll < 0.4f ? "sleep" : roll < 0.7f ? "sit" : "groom", left);
         }
 
         void React(float away)

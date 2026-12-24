@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Numerics;
 using WhileYouWereOut.Rules;
 
@@ -30,7 +31,22 @@ public sealed partial class Robberies
         public required HouseLayout House;
         public required HashSet<string> Doors;
         public readonly Dictionary<string, (int state, int n)> Things = [];
+        public readonly Dictionary<long, Insider> People = [];
+        public int CameIn;
     }
+
+    /// <summary>Somebody in there, with the dog as their game has it. One of their games runs it for everybody, so it's in one place.</summary>
+    sealed class Insider
+    {
+        public required int Id;
+        public required bool Owner;
+        public DateTime Since = DateTime.UtcNow, Heard, DogHeard;
+        public string? Dog;
+        public int Pets;
+        public float X, Y, Z;
+    }
+
+    static readonly TimeSpan InsideLasts = TimeSpan.FromSeconds(3), SettledIn = TimeSpan.FromSeconds(1);
 
     readonly ConcurrentDictionary<long, Guest> _guests = new();
     readonly ConcurrentDictionary<int, Room> _rooms = new();
@@ -76,6 +92,9 @@ public sealed partial class Robberies
             // Where things are hidden is the owner's business, and so is what's in the safe.
             house.Loot.RemoveAll(l => l.Inside != null);
             var room = _rooms.GetOrAdd(row.Lot, _ => new Room { House = house, Doors = DoorsOf(house) });
+            // An owner who's in already has the dog doing something, so it's theirs from the start.
+            lock (room)
+                if (room.People.Count == 0 && IsHome(row.Account)) room.People[row.Account] = new Insider { Id = ++room.CameIn, Owner = true, Since = DateTime.MinValue };
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} came round to see a crewmate");
             string text = string.Join("\n", HouseFile.Write(house).Split('\n').Where(l => !l.StartsWith("stored ")));
             return Results.Ok(new { house = text, damage = Leftovers.Write(DamageTo(row.Lot)), things = ThingsIn(room) });
@@ -100,6 +119,7 @@ public sealed partial class Robberies
     void EndVisit(long account)
     {
         if (!_guests.TryRemove(account, out var guest)) return;
+        if (_rooms.TryGetValue(guest.Lot, out var room)) lock (room) room.People.Remove(account);
         if (!HasGuests(guest.Lot)) _rooms.TryRemove(guest.Lot, out _);
     }
 
@@ -123,7 +143,7 @@ public sealed partial class Robberies
     }
 
     /// <summary>For /street/here: what's changed in the house they're visiting, or in their own while they have visitors, and why they were put out.</summary>
-    object? VisitFor(long account)
+    object? VisitFor(long account, string? dog, string? near)
     {
         int? visiting = GuestLot(account);
         if (visiting == null && _shownOut.TryGetValue(account, out var told))
@@ -132,9 +152,39 @@ public sealed partial class Robberies
             _shownOut.TryRemove(account, out _);
         }
         if ((visiting ?? (IsHome(account) && _lots.TryGetValue(account, out int own) ? own : null)) is not { } lot || !_rooms.TryGetValue(lot, out var room)) return null;
-        if (HasGuests(lot)) return new { on = true, things = ThingsIn(room) };
+        if (HasGuests(lot))
+        {
+            var (lead, theirs, others) = ShareDog(room, account, visiting == null, dog, near);
+            return new { on = true, things = ThingsIn(room), lead, dog = theirs, others };
+        }
         _rooms.TryRemove(lot, out _);
         return null;
+    }
+
+    /// <summary>
+    /// The dog's run by the owner's game if they're in, or by whoever's been in there longest. Somebody who's just come in hears what it's doing
+    /// for a moment before it's theirs to run, so it carries on from where it was.
+    /// </summary>
+    static (bool lead, string? dog, object[] others) ShareDog(Room room, long account, bool owner, string? dog, string? near)
+    {
+        var now = DateTime.UtcNow;
+        lock (room)
+        {
+            foreach (long gone in room.People.Where(p => p.Key != account && p.Value.Heard != default && now - p.Value.Heard > InsideLasts).Select(p => p.Key).ToList()) room.People.Remove(gone);
+            var words = near is { Length: <= 60 } ? near.Split(' ') : [];
+            var at = new float[3];
+            if (words.Length == 4 && int.TryParse(words[0], NumberStyles.None, CultureInfo.InvariantCulture, out int pets)
+                && Enumerable.Range(0, 3).All(i => float.TryParse(words[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out at[i]) && Math.Abs(at[i]) < 200))
+            {
+                if (!room.People.TryGetValue(account, out var me)) room.People[account] = me = new Insider { Id = ++room.CameIn, Owner = owner };
+                (me.Heard, me.Pets, me.X, me.Y, me.Z) = (now, pets, at[0], at[1], at[2]);
+                if (BreakIn.TryReadDog(dog, out _, out _, out _)) (me.Dog, me.DogHeard) = (dog, now);
+            }
+            long lead = room.People.Where(p => p.Value.Dog != null && now - p.Value.DogHeard < InsideLasts)
+                .OrderByDescending(p => now - p.Value.Since > SettledIn).ThenByDescending(p => p.Value.Owner).ThenBy(p => p.Value.Id).Select(p => p.Key).FirstOrDefault();
+            return (lead == account, lead == 0 || lead == account ? null : room.People[lead].Dog,
+                [.. room.People.Where(p => p.Key != account && p.Value.Heard != default).Select(p => new { id = p.Value.Id, pets = p.Value.Pets, x = p.Value.X, y = p.Value.Y, z = p.Value.Z })]);
+        }
     }
 
     public sealed record ThingText(string? Key, int State);

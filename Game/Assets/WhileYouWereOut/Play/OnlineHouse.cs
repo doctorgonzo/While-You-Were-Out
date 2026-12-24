@@ -1036,7 +1036,15 @@ namespace WhileYouWereOut.Play
         /// <summary>Where the server's put your van, and the number it goes by.</summary>
         [Serializable] public sealed class PutText { public int moves; public float x, z, yaw; public bool crews; }
         /// <summary>For anybody with crewmates in the same house: what's been opened or turned on. Why is for somebody who can't stay in there.</summary>
-        [Serializable] public sealed class VisitText { public bool on; public string why; public ThingText[] things; }
+        [Serializable] public sealed class VisitText
+        {
+            public bool on, lead; // lead is for whoever's game runs the dog
+            public string why, dog; // dog is what it's doing there, for everybody else
+            public ThingText[] things;
+            public InsideText[] others;
+        }
+        /// <summary>Somebody else in there, by the number they came in as: how often they've petted the dog, and where they are in the house.</summary>
+        [Serializable] public sealed class InsideText { public int id, pets; public float x, y, z; }
         /// <summary>A door by where it is, or a lamp, TV, or radio by its name. N goes up with every change to anything.</summary>
         [Serializable] public sealed class ThingText { public string key; public int state, n; }
         [Serializable] sealed class VisitAsked { public int lot; }

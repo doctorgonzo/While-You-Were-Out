@@ -1099,6 +1099,26 @@ public sealed class ServerTests
         Assert.That(alt.Need("GET", "/house").GetProperty("house").GetString(), Does.Not.Contain("jewelry_box"));
     }
 
+    [Test]
+    public void NewPlayersAreToldOnTheirLastDayOfInsurance()
+    {
+        using var server = new TestServer();
+        var p = server.Join("New");
+        string News() => p.Need("GET", "/money").GetProperty("news").GetString();
+        void Left(int seconds, bool told = false) => server.Sql("UPDATE money SET insured_until = unixepoch() + $0, insured_warned = $1 WHERE account = $2", seconds, told ? 1 : 0, p.Id);
+        News();
+        Left(90000);
+        Assert.That(News(), Does.Not.Contain("insurance"), "there's more than a day of it");
+        Left(8 * 3600);
+        Assert.That(News(), Does.Contain("runs out in 8 hours"));
+        Assert.That(News(), Does.Not.Contain("insurance"), "once is enough");
+        Left(1500);
+        Assert.That(News(), Does.Contain("runs out in 25 minutes"));
+        Left(-1, told: true);
+        Assert.That(News(), Does.Contain("Your insurance has run out"));
+        Assert.That(News(), Does.Not.Contain("insurance"));
+    }
+
     /// <summary>However it's moved about, starting cash is still starting cash.</summary>
     [Test]
     public void BuyingAndReturningThingsDoesntMakeNewMoneyOld()
