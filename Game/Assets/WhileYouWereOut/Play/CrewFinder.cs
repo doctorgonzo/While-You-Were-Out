@@ -146,9 +146,9 @@ namespace WhileYouWereOut.Play
             var from = eyes.transform.position;
             var said = new List<float>(); // where there's a distance already, so they never run into each other
             // The nearest place is in front, and the crew's in front of all of them. Only what's ahead of you is on there, so the ends are for the crew.
-            var places = Places(street).Select(p => (p.icon, at: Bearing(p.at, out float off, out float away), off, away))
+            var places = Places(street).Select(p => (p.icon, p.even, at: Bearing(p.at, out float off, out float away), off, away))
                 .Where(p => p.away > Arrived && Mathf.Abs(p.off) < Sees - 4).OrderByDescending(p => p.away).ToList();
-            foreach (var place in places) Gui.Draw(new Vector2(place.at, strip.center.y), PlaceSide, place.icon, Color.white);
+            foreach (var place in places) Gui.Draw(new Vector2(place.at, strip.center.y), PlaceSide, place.icon, place.even ? Gui.Bad : Color.white);
             if (body is { } dead)
             {
                 // It stays at the end of the strip when it's behind you, the same as the crew.
@@ -204,12 +204,13 @@ namespace WhileYouWereOut.Play
 
         const float PingSide = 26, PlaceSide = 26, Arrived = 13; // meters from the middle of a place, where there's no more need to point
 
-        /// <summary>What's always on the compass: your house, any shops you own, and self storage. (0.8.11)</summary>
-        static IEnumerable<(string icon, Vector3 at)> Places(Neighborhood street)
+        /// <summary>What's always on the compass: your house, any shops you own, self storage, and in red, anybody you've got to get even with. (0.8.11)</summary>
+        static IEnumerable<(string icon, Vector3 at, bool even)> Places(Neighborhood street)
         {
-            if (street.Storage) yield return ("compass_storage", street.transform.TransformPoint(street.Storage.Outside));
+            if (street.Storage) yield return ("compass_storage", street.transform.TransformPoint(street.Storage.Outside), false);
             foreach (var lot in street.Lots)
-                if (lot.IsMine || lot.IsMyShop) yield return (lot.IsMine ? "compass_home" : "compass_shop", Over(street, lot));
+                if (lot.IsMine || lot.IsMyShop) yield return (lot.IsMine ? "compass_home" : "compass_shop", Over(street, lot), false);
+                else if (lot.Neighbor is { Even: > 0 }) yield return ("compass_home", Over(street, lot), true);
         }
 
         /// <summary>A crewmate, with the first letter of their name where the face would be, which is what's at this spot.</summary>
@@ -257,6 +258,7 @@ namespace WhileYouWereOut.Play
                 bool job = inCrew && others.Mates.Any(m => m.job == i + 1);
                 Paint(house, lot.IsMine ? Gui.Palette.Pink : lot.House.Business != null ? Gui.Palette.Faint : Roof);
                 if (job && Near(at, -20)) jobs.Add(at);
+                if (lot.Neighbor is { Even: > 0 } && Near(at, -10)) Gui.Text(new Rect(at.x - 20, at.y - 20, 40, 40), "X", 28, Gui.Bad, TextAnchor.MiddleCenter, true);
             }
             foreach (var at in jobs) Gui.Draw(at, 38, "map_job", color);
             for (int name = 0; name * Road.PerBlock < perSide; name++)

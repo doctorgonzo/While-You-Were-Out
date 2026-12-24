@@ -155,7 +155,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         {
             insured = false, yard = false, taped = false, p.Lot, name = (string?)null, Number = 0, look = Changed.GetValueOrDefault(p.Lot), mine = false, shop = false, opened = false, home = false,
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
-            even = 0, rich = 0, // our hideouts keep their heads down
+            even = marked.GetValueOrDefault(Robberies.IdOf(p.Who)), rich = 0, // marked like anybody else's, once they've shown their face
         }));
         return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Town.ShiftMs, shift = Town.ShiftMs, policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
     }

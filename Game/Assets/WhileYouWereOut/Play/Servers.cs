@@ -33,7 +33,8 @@ namespace WhileYouWereOut.Play
         }
 
         static string ListPath => Path.Combine(Folder, "servers.txt");
-        static string KeyPath => Path.Combine(Folder, "key.txt");
+        /// <summary>The whole account, for whoever plays without one anywhere else.</summary>
+        public static string KeyPath => Path.Combine(Folder, "key.txt");
 
         /// <summary>The folder key.txt is in, and everything else the game keeps.</summary>
         public static string Folder => _folder ??= FindFolder();

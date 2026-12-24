@@ -36,8 +36,11 @@ namespace WhileYouWereOut.Play
         }
         bool _asking;
 
-        /// <summary>There's something on tape. It doesn't say what, or whether it's new.</summary>
+        /// <summary>There's something on tape.</summary>
         public bool HasTapes { get; set; }
+
+        /// <summary>There's one you haven't watched. It doesn't say what's on it.</summary>
+        public bool HasNewTape { get; set; }
 
         /// <summary>It's already in the TV, so it doesn't have to come off a shelf.</summary>
         public bool IsTapeIn { get; set; }
@@ -107,6 +110,7 @@ namespace WhileYouWereOut.Play
             homebody.Arranging = new Arranging(homebody._job, street.Mine.View, homebody.transform);
             homebody._enclosed = homebody._job.House.Enclosed();
             LiveCameras.Open(homebody._job.House, street.Mine.View, homebody.transform);
+            TapeLight.Open(street.Mine.View, homebody, () => homebody._job.Powered);
             homebody.Photos = PhotoChannel.Open(street.Mine.View, homebody.transform, player, home?.Id ?? "offline", street.NameOfLot);
             return homebody;
         }
@@ -296,7 +300,7 @@ namespace WhileYouWereOut.Play
                     if (_job.TryChangeChannel(index, 0)) Remember(index);
                 };
                 if (Carried != null && !Has("vcr")) (offer.OtherPrompt, offer.Other) = ("Put the tape in", PutIn); // it has a slot of its own
-                else if (HasTapes && (IsTapeIn || !Has(Catalog.TapeShelf))) (offer.OtherPrompt, offer.Other) = ("Play your tapes", PlayTapes);
+                else if (HasTapes) (offer.OtherPrompt, offer.Other) = (HasNewTape ? "Play the new tape" : "Play your tapes", PlayTapes);
                 else if (on && next < TvScreen.ChannelCount) (offer.OtherPrompt, offer.Other) = (kind.TurnOff, Turn);
             }
             if (kind.IsRadio && powered && on && !_job.Visiting)

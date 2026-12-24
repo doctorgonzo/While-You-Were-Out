@@ -30,6 +30,21 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Whether you've seen this one before.</summary>
         public string Who = "";
+
+        /// <summary>Whether you saw their face, and how the house has done so far. Empty if there's nothing to say.</summary>
+        public string Face = "", Tally = "";
+
+        /// <summary>Which of your tapes this is, newest first, and how many there are. None, if it isn't one of those.</summary>
+        public int Which, OutOf;
+
+        /// <summary>The one they want to watch instead.</summary>
+        public int? WantsWhich { get; private set; }
+
+        bool HasOlder => _cameHome && Which >= 0 && Which + 1 < OutOf;
+        bool HasNewer => _cameHome && Which > 0 && OutOf > 0;
+        static readonly Rect OlderAt = new Rect(965, 660, 88, 38), NewerAt = new Rect(1061, 660, 88, 38);
+
+        List<TrapLog.Did> _traps;
         Camera _camera, _eyes;
         Transform _monitorScreen;
         RenderTexture _raw, _picture;
@@ -486,6 +501,8 @@ namespace WhileYouWereOut.Play
             }
             else if (click && !_recording && SavedTo != null && ShowItAt.Contains(p)) ShowInFolder();
             if (_recording && (NextAt(0).Contains(p) || NextAt(1).Contains(p))) click = false; // stop it first
+            if (click && HasOlder && OlderAt.Contains(p)) WantsWhich = Which + 1;
+            else if (click && HasNewer && NewerAt.Contains(p)) WantsWhich = Which - 1;
             // What to do next is written at the bottom right, and it's clicked like anything else.
             if (_cameHome) WantsOut |= Keys.Enter && !_recording || click && NextAt(0).Contains(p);
             else if (keys != null && keys.rKey.wasPressedThisFrame && !_recording || click && NextAt(0).Contains(p)) WantsAnotherGo = true;
@@ -500,6 +517,7 @@ namespace WhileYouWereOut.Play
 
         static Rect NextAt(int which) => new Rect(775 + which * 190, 660, 180, 38);
 
+        const int MostMissing = 9, MostTraps = 6;
         const float Scale = 1355; // screen units per meter of monitor
         static readonly Color Background = new Color(0.07f, 0.07f, 0.08f);
         static readonly Rect Picture = new Rect(375 - 0.2f * Scale, 262 - 0.155f * Scale, 0.4f * Scale, 0.31f * Scale);
@@ -544,15 +562,27 @@ namespace WhileYouWereOut.Play
 
             float x = 775, w = Gui.Width - x - 24, y = 40;
             Gui.Text(new Rect(x, y, w, 34), "While you were out", 26, Gui.Ink, bold: true);
+            Gui.Text(new Rect(x, y + 6, w, 24), Tally, 14, Gui.Dim, TextAnchor.UpperRight);
             y += 36;
             if (!string.IsNullOrEmpty(Address))
             {
                 Gui.Text(new Rect(x, y - 4, w, 24), Address, 16, Gui.Dim);
                 y += 24;
             }
+            if (_cameHome && FilmedAt is { } filmed)
+            {
+                Gui.Text(new Rect(x, y - 4, w, 24), System.DateTime.SpecifyKind(filmed, System.DateTimeKind.Utc).ToLocalTime().ToString("ddd, MMM d, h:mm tt"), 16, Gui.Dim);
+                if (OutOf > 1 && Which >= 0) Gui.Text(new Rect(x, y - 4, w, 24), $"{Which + 1} of {OutOf}", 16, Gui.Dim, TextAnchor.UpperRight);
+                y += 24;
+            }
             Gui.Text(new Rect(x, y, w, 26), _headline, 17, Gui.Accent);
             Gui.Text(new Rect(x, y + 22, w, 24), Who, 15, Gui.Ink);
             y += 54;
+            if (Face != "")
+            {
+                Gui.Text(new Rect(x, y - 12, w, 24), Face, 15, Gui.Bad, bold: true);
+                y += 20;
+            }
 
             Gui.Text(new Rect(x, y, w, 24), "MISSING", 14, Gui.Dim, bold: true);
             y += 22;
@@ -561,14 +591,35 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x, y, w, 24), "Nothing", 17, Gui.Ink);
                 y += 22;
             }
-            foreach (var loot in _stolen)
+            int listed = _stolen.Count > MostMissing ? MostMissing - 1 : _stolen.Count; // there's the rest of it to fit in as well
+            foreach (var loot in _stolen.Take(listed))
             {
                 bool back = loot.Name.EndsWith(Shop.Returned);
                 Gui.Text(new Rect(x, y, w, 24), back ? loot.Name.Substring(0, loot.Name.Length - Shop.Returned.Length) : loot.Name, 17, Gui.Ink);
                 Gui.Text(new Rect(x, y, w, 24), back ? "Came back, insured" : $"${loot.Value:n0}", 17, back ? Gui.Accent : Gui.Bad, TextAnchor.UpperRight);
                 y += 22;
             }
-            y += 22;
+            if (listed < _stolen.Count)
+            {
+                Gui.Text(new Rect(x, y, w, 24), $"And {_stolen.Count - listed} more", 17, Gui.Ink);
+                Gui.Text(new Rect(x, y, w, 24), $"${_stolen.Skip(listed).Sum(l => l.Value):n0}", 17, Gui.Bad, TextAnchor.UpperRight);
+                y += 22;
+            }
+            y += 14;
+
+            _traps ??= TrapLog.Read(_log);
+            if (_traps.Count > 0)
+            {
+                Gui.Text(new Rect(x, y, w, 24), "YOUR TRAPS", 14, Gui.Dim, bold: true);
+                y += 22;
+                foreach (var trap in _traps.Take(MostTraps))
+                {
+                    Gui.Text(new Rect(x, y, w, 22), trap.Trap, 15, Gui.Ink);
+                    Gui.Text(new Rect(x, y, w, 22), trap.What + (trap.Times > 1 ? $" x{trap.Times}" : ""), 15, trap.Hit ? Gui.Accent : Gui.Dim, TextAnchor.UpperRight);
+                    y += 19;
+                }
+                y += 14;
+            }
 
             Gui.Text(new Rect(x, y, w, 24), "ALARM LOG", 14, Gui.Dim, bold: true);
             y += 22;
@@ -582,6 +633,8 @@ namespace WhileYouWereOut.Play
             }
             Gui.Button(NextAt(0), Saving ? "Cancel" : _cameHome ? "Done" : "Rob it again", 18, faded: _recording);
             if (!_cameHome && !Saving) Gui.Button(NextAt(1), "Build", 18);
+            if (HasOlder && !Saving) Gui.Button(OlderAt, "Older", 18, faded: _recording);
+            if (HasNewer && !Saving) Gui.Button(NewerAt, "Newer", 18, faded: _recording);
         }
 
         /// <summary>The keys that switch from one camera to another: the shoulders, or the number keys for as many as there are.</summary>

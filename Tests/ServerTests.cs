@@ -996,11 +996,14 @@ public sealed class ServerTests
         WalkIn(first);
         StealJewelry(first);
         GetAway(first);
+        long early = owner.Need("GET", "/tapes").GetProperty("tapes")[0].GetProperty("id").GetInt64();
+        owner.Need("GET", $"/tapes/{early}");
         // The first one left the front door open, so the second just walks in.
         Assert.That(second.Walk(8.5f, -4.5f) && second.Walk(8.5f, 1.8f) && second.Walk(9.4f, 4) && second.Walk(9.4f, 5.5f), "the door's still open");
         GetAway(second);
         var tapes = owner.Need("GET", "/tapes").GetProperty("tapes");
         Assert.That(tapes.GetArrayLength(), Is.EqualTo(1), "one tape, not one each");
+        Assert.That(tapes[0].GetProperty("seen").GetBoolean(), Is.False, "there's more on it than when they watched it");
         var tape = owner.Need("GET", $"/tapes/{tapes[0].GetProperty("id").GetInt64()}");
         Assert.That(tape.GetProperty("burglars").GetInt32(), Is.EqualTo(2), "with both of them on it");
         Assert.That(tape.GetProperty("stolen").GetString(), Does.Contain("ewel"), "and what went missing");
@@ -1071,6 +1074,99 @@ public sealed class ServerTests
         Assert.That(tapes.GetArrayLength(), Is.EqualTo(3), "and when their game goes away");
         Assert.That(tapes[0].GetProperty("seen").GetBoolean(), Is.False, "newest first");
         Assert.That(tapes[2].GetProperty("seen").GetBoolean(), Is.True);
+    }
+
+    [Test]
+    public void AWatchedTapeSaysHowTheHouseIsDoingAndWhoseDoorIsMarked()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(HouseFile.Write(Shack()));
+        robber.MoveIn(HouseFile.Write(Shack()));
+        TakeItAll(robber, owner);
+        var nothing = robber.Rob(owner);
+        Assert.That(nothing.Walk(7.5f, -4.5f) && nothing.Walk(7.5f, 5) && nothing.Walk(7.5f, -4.5f) && nothing.Walk(5, -4.5f) && nothing.Walk(5, -3.5f));
+        Assert.That(nothing.Send("drive"), Has.Some.StartsWith("over Escaped"));
+
+        (int, int) Tally(JsonElement said) => (said.GetProperty("robbed").GetInt32(), said.GetProperty("stopped").GetInt32());
+        (bool, bool) Face(JsonElement said) => (said.GetProperty("face").GetBoolean(), said.GetProperty("marked").GetBoolean());
+        int Even() => owner.Need("GET", "/street").GetProperty("lots").EnumerateArray().Single(l => l.GetProperty("lot").GetInt32() == robber.Lot).GetProperty("even").GetInt32();
+        var list = owner.Need("GET", "/tapes");
+        Assert.That(Tally(list), Is.EqualTo((0, 0)), "a new tape isn't given away");
+        long[] ids = [.. list.GetProperty("tapes").EnumerateArray().Select(t => t.GetProperty("id").GetInt64())];
+        // The shack has no cameras, so somebody else has to say one of them saw a face.
+        server.Sql("INSERT OR IGNORE INTO cards (owner, number, robber) VALUES ($0, 1, $1)", owner.Id, robber.Id);
+        server.Sql("UPDATE robberies SET face = (id = $0), card = 1, met = 0", ids[0]);
+
+        var first = owner.Need("GET", $"/tapes/{ids[1]}");
+        Assert.That((Tally(first), Face(first), Even()), Is.EqualTo(((1, 0), (false, false), 0)));
+        var second = owner.Need("GET", $"/tapes/{ids[0]}");
+        Assert.That((Tally(second), Face(second), Even()), Is.EqualTo(((2, 1), (true, true), 1)));
+        Assert.That(second.GetRawText(), Does.Not.Contain("\"robber\""), "it still doesn't say who");
+
+        server.Sql("UPDATE cards SET evened = 9999999999");
+        Assert.That((Face(owner.Need("GET", $"/tapes/{ids[0]}")), Even()), Is.EqualTo(((true, false), 0)), "they're even");
+
+        server.Sql("UPDATE robberies SET seen = 0");
+        int Unwatched() => owner.Need("GET", "/grudges").GetProperty("unwatched").GetInt32();
+        Assert.That(Unwatched(), Is.EqualTo(2));
+        owner.Need("PUT", $"/tapes/{ids[0]}", new { label = "", binned = true });
+        Assert.That(Unwatched(), Is.EqualTo(1), "it's in the bin");
+    }
+
+    [Test]
+    public void OneOfOursIsMarkedOnceSeenUntilTheyreEven()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var (victim, other) = (server.Join("Victim"), server.Join("Other"));
+        foreach (var who in new[] { victim, other }) who.Need("GET", "/street");
+        const int lot = 4;
+        const string item = "big_screen_tv";
+        server.Sql("UPDATE hideouts SET lot = 1000 + crook");
+        server.Sql("INSERT OR REPLACE INTO hideouts (crook, lot) VALUES (2, $0)", lot);
+        server.Sql("INSERT INTO hoards (crook, item, victim, at) VALUES (2, $0, $1, 1)", item, other.Id);
+        server.Sql("INSERT INTO cards (owner, number, robber) VALUES ($0, 1, -2)", victim.Id);
+        server.Sql("INSERT INTO robberies (owner, robber, at, hour, outcome, house, log, stolen, tapes, reports, card, face) VALUES ($0, -2, 100, 23, 'Escaped', '', '', '', x'', x'', 1, 1)", victim.Id);
+        int Even(Player p) => p.Need("GET", "/street").GetProperty("lots").EnumerateArray().Single(l => l.GetProperty("lot").GetInt32() == lot).GetProperty("even").GetInt32();
+        Assert.That(Even(victim), Is.Zero, "not till they've watched it");
+        server.Sql("UPDATE robberies SET seen = 1");
+        Assert.That((Even(victim), Even(other)), Is.EqualTo((1, 0)), "and only for whoever he robbed");
+
+        var house = StandIns.For(lot);
+        Stash.Put(house, [item]);
+        house.VaultCash = Shop.StandInCash;
+        house.Settle();
+        var practice = new Referee(house, false, 23, "", 150);
+        string[] moves = Burglar.Rob(Crook.All.First(c => c.Wants == Wants.TheTv), practice, 1).Reports.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(practice.Job.Stolen.Select(l => l.Id), Does.Contain(item));
+        string path = "/robbery/" + victim.Need("POST", $"/street/{lot}/rob").GetProperty("id").GetString();
+        int number = 0;
+        foreach (var part in moves.Chunk(20))
+        {
+            Thread.Sleep(part.Count(m => m.StartsWith("move")) * 50);
+            victim.Need("POST", path, new { number = ++number, text = string.Join("\n", part) });
+        }
+        Assert.That(victim.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain("You got even with Burglar 1"));
+        Assert.That(Even(victim), Is.Zero);
+    }
+
+    [Test]
+    public void TheTapeSaysWhatEachTrapDid()
+    {
+        static List<LogLine> Log(params string[] lines) => [.. lines.Select((l, i) => new LogLine(i, l))];
+        static string Says(List<LogLine> log) => string.Join(", ", TrapLog.Read(log).Select(d => $"{d.Trap}: {d.What} {d.Times}"));
+        Assert.That(Says(Log("Front door opened", "Somebody walked into a tripwire", "The paint cans swung", "Somebody took a paint can to the head", "The paint cans swung", "Somebody took a paint can to the head", "Somebody picked up a cardboard TV")),
+            Is.EqualTo("Paint cans: Knocked them down 2, Cardboard TV: Fooled them 1, Tripwire: Set off 1"));
+        Assert.That(TrapLog.WhySoSoon(Log("The piano came down")), Is.EqualTo("Your traps ran them off."));
+        Assert.That(TrapLog.WhySoSoon(Log("The dog started barking", "A motion sensor went off")), Is.EqualTo("Your dog ran them off."));
+        Assert.That(TrapLog.WhySoSoon(Log("A motion sensor went off")), Is.EqualTo("The alarm ran them off."));
+        Assert.That(TrapLog.WhySoSoon(Log("Front door opened")), Is.EqualTo("They left with nothing."));
+        Assert.That((Grudges.Tally(0, 0), Grudges.Tally(1, 1), Grudges.Tally(6, 4), Grudges.Tally(3, 0)), Is.EqualTo(("", "Robbed once, stopped it", "Robbed 6 times, stopped 4", "Robbed 3 times")));
+
+        // Every line it knows has to be one the game really writes.
+        string rules = string.Concat(Directory.GetFiles(Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../Game/Assets/WhileYouWereOut/Rules"), "*.cs").Where(f => !f.EndsWith("Grudges.cs")).Select(File.ReadAllText));
+        foreach (var line in TrapLog.Lines) Assert.That(rules, Does.Contain(line));
     }
 
     [Test]

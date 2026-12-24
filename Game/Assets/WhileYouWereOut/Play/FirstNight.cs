@@ -29,6 +29,8 @@ namespace WhileYouWereOut.Play
 
         public Stage At { get; private set; }
 
+        bool _online; // there's somebody to call
+
         FirstNight(string key, Stage at) => (_key, At) = (key, at);
 
         /// <summary>Null for anybody who's been here before. A new player is one with nothing on their lot.</summary>
@@ -42,7 +44,7 @@ namespace WhileYouWereOut.Play
                 at = isNew ? 0 : (int)Stage.Done;
                 PlayerPrefs.SetInt(key, at);
             }
-            return at >= (int)Stage.Done ? null : new FirstNight(key, (Stage)at);
+            return at >= (int)Stage.Done ? null : new FirstNight(key, (Stage)at) { _online = home != null };
         }
 
         public void MoveOn(Stage to)
@@ -155,6 +157,7 @@ namespace WhileYouWereOut.Play
 
         public void StartBuilding(OnlineHouse home)
         {
+            _said.Remove(Unfinished); // and he'll say it again, if they go out again
             if (_toldToBuild) return;
             _toldToBuild = true;
             Say((home != null ? $"Nice work. There's ${home.Purse.Cash:n0} with your name on it, and a house to go with it." : "Nice work. Now you get a house of your own."), 1);
@@ -162,14 +165,15 @@ namespace WhileYouWereOut.Play
             Say("So I left you a note on the fridge.");
         }
 
-        static (string what, string tab, string why, bool done)[] Wanted(HouseLayout h) => new[]
+        (string what, string tab, string why, bool done)[] Wanted(HouseLayout h) => new[]
         {
             ("A TV", "Valuables", "No TV, no tapes", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
             ("A camera", "Security", "Aimed at the good stuff", h.Cameras.Any(c => c.Smashable)),
             ("Something worth stealing", "Valuables", "They'll head straight for it", h.Loot.Any(l => !Catalog.IsPhone(l.Id) && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
             ("A pit", "Traps", "Between the door and the loot", h.Pits.Count + h.ElectricFloors.Count + h.Trapdoors.Count + h.Hangings.Count + h.Gears.Count(g => g.Fills) > 0),
             ("An alarm panel", "Security", "Calls the police", h.HasAlarmPanel),
-        };
+            ("Your phone", "Decor", "Call me to sell things", !_online || h.Loot.Any(l => Catalog.IsPhone(l.Id))), // everyone has one in storage
+        }.Take(_online ? 6 : 5).ToArray(); // the phone's last
 
         /// <summary>The note on the fridge, with which tab to look in and what's done crossed off. Why comes up when it's pointed at.</summary>
         public void DrawNote(HouseLayout house, Rect paper)
@@ -179,12 +183,13 @@ namespace WhileYouWereOut.Play
             int done = wanted.Count(i => i.done);
             if (_ticked >= 0 && done > _ticked) Sounds.PlayFlat("pen_write");
             _ticked = done;
+            if (done == wanted.Length) Say("Now prove it. Touch everything you own, and get out alive. If you can't, it doesn't count.");
             float row = Mathf.Min(24, (paper.height - 32) / wanted.Length), y = paper.y + 26;
             paper.height = 32 + row * wanted.Length;
             int size = row < 18 ? 13 : 15;
             Gui.Fill(new Rect(paper.x + 3, paper.y + 4, paper.width, paper.height), new Color(0, 0, 0, 0.3f));
             Gui.Fill(paper, new Color(0.97f, 0.9f, 0.55f));
-            Gui.Print(new Rect(paper.x + 12, paper.y + 4, paper.width - 24, 22), done == wanted.Length ? "Now press Prove it" : "Five things, before you go:", 15, TextAnchor.MiddleLeft);
+            Gui.Print(new Rect(paper.x + 12, paper.y + 4, paper.width - 24, 22), done == wanted.Length ? "Now press Prove it" : (_online ? "Six" : "Five") + " things, before you go:", 15, TextAnchor.MiddleLeft);
             for (int i = 0; i < wanted.Length; i++)
             {
                 var (what, tab, why, isDone) = wanted[i];
@@ -216,16 +221,30 @@ namespace WhileYouWereOut.Play
             Say("Now go out for a bit. Being home won't stop anybody, but there's nothing on a tape you watched happen.");
         }
 
+        /// <summary>Their own house got them. It's back to the builder, and he says why.</summary>
+        public void NotProved()
+        {
+            if (At != Stage.Build) return;
+            const string line = "Your own house got you. Leave yourself a way through, and prove it again.";
+            Interrupt(line);
+            _said.Remove(line);
+        }
+
         // Going out, and coming home
+
+        const string Unfinished = "Your house isn't finished. Go home. The note's still on the fridge.";
+        const string BeenRobbed = "Word is somebody was just in your house. Go home and look at your tape. It's on the TV.";
 
         public void Outside(Vector3 at, Vector3 doorstep, float dt)
         {
+            if (At == Stage.Build) Say(Unfinished, 1.5f);
+            if (At == Stage.Tape) Say(BeenRobbed, 1.5f); // for whoever quit before going home to it
             if (At != Stage.Out) return;
             Say("Take the van around the block. See what the neighbors have got.");
             _away += dt;
             if (_away < LongEnough && (at - doorstep).magnitude < FarEnough) return;
             MoveOn(Stage.Tape);
-            Interrupt("Word is somebody was just in your house. Go home and look at your tape. It's on the TV.");
+            Interrupt(BeenRobbed);
         }
 
         public bool HasTape => At == Stage.Tape;

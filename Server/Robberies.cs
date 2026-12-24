@@ -1097,12 +1097,7 @@ public sealed partial class Robberies : BackgroundService
         if (stolen.Count > 0 && !job.IsOurs) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
         // Getting even: robbing somebody you've seen the face of, who robbed you. Half as much again. (0.8)
         int haul = stolen.Where(l => !l.Yours).Sum(l => l.Value);
-        if (job.Shop == null && result.Outcome == Outcome.Escaped && haul > 0 && _cards.GotEven(job.Robber, owner) is { } even)
-        {
-            int bonus = haul / 2;
-            _money.Bonus(job.Robber, bonus, $"You got even with {even}. ${bonus:n0} on top.");
-            Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName} got even: ${bonus} bonus");
-        }
+        if (job.Shop == null) GetEven(job, owner, haul);
         if (job.Shop == null) _houses.Lose(owner, stolen);
         else if (stolen.Count > 0)
         {
@@ -1127,13 +1122,15 @@ public sealed partial class Robberies : BackgroundService
             """, c => (long)c.ExecuteScalar()!, ("$incident", leader),
             ("$owner", owner), ("$robber", job.Robber), ("$at", new DateTimeOffset(job.Started).ToUnixTimeSeconds()), ("$hour", job.Hour),
             ("$outcome", result.Outcome.ToString()), ("$house", job.House + Hiding),
-            ("$log", string.Join("\n", result.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")))),
+            ("$log", LogOf(result)),
             ("$stolen", string.Join("\n", stolen.Select(l => $"{l.Value} {l.Name}").Concat(insured.Select(l => $"0 {l.Name}{Shop.Returned}")))), ("$tapes", tapes), ("$reports", reports),
             ("$crew", job.Shares.Count > 1 ? CrewName(job.Robber) ?? "" : ""), ("$card", card), ("$met", noticed.InPerson), ("$tools", noticed.Tools), ("$entry", noticed.Entry), ("$outfit", job.Outfit), ("$face", noticed.Face));
         if (leader == 0) job.Together.Tape = id;
         else if (last)
         {
-            _database.Run("UPDATE robberies SET tapes = $tapes, outcome = $outcome WHERE id = $id", c => c.ExecuteNonQuery(), ("$tapes", tapes), ("$outcome", result.Outcome.ToString()), ("$id", leader));
+            // There's more on it now than there was, so it's a new tape again, even if they've had a look at it already.
+            _database.Run("UPDATE robberies SET tapes = $tapes, outcome = $outcome, log = $log, seen = 0 WHERE id = $id", c => c.ExecuteNonQuery(),
+                ("$tapes", tapes), ("$outcome", result.Outcome.ToString()), ("$log", LogOf(result)), ("$id", leader));
             Terminal.Say("TAPE", $"lot {job.Lot}  that's everybody: one tape for the lot of them");
         }
     }
@@ -1166,9 +1163,21 @@ public sealed partial class Robberies : BackgroundService
         return found == null ? Results.BadRequest("That's old news.") : Results.Ok(found);
     }
 
+    static string LogOf(BreakIn job) => string.Join("\n", job.Log.Select(l => FormattableString.Invariant($"{l.Time:0.##} {l.Text}")));
+
+    /// <summary>Robbing somebody who robbed them, whose face they've seen: half as much again, and the mark comes off the door.</summary>
+    void GetEven(Job job, long with, int haul)
+    {
+        if (job.Referee.Job.Outcome != Outcome.Escaped || haul <= 0 || _cards.GotEven(job.Robber, with) is not { } even) return;
+        int bonus = haul / 2;
+        _money.Bonus(job.Robber, bonus, $"You got even with {even}. ${bonus:n0} on top.");
+        Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName} got even: ${bonus} bonus");
+    }
+
     /// <summary>They've robbed a house of ours. If one of our burglars lives there, what he stole is gone from it for good.</summary>
     void TakeFromOurs(Job job, List<LootDef> stolen)
     {
+        if (_hideouts.On(job.Lot) is { } home) GetEven(job, IdOf(home.Who), stolen.Where(l => !l.Yours).Sum(l => l.Value));
         var hoard = stolen.Where(job.Hoard.ContainsKey).ToList();
         foreach (var item in hoard)
         {
@@ -1342,7 +1351,23 @@ public sealed partial class Robberies : BackgroundService
             while (row.Read()) found.Add(new { id = row.GetInt64(0), at = row.GetInt64(1), seen = row.GetBoolean(2), label = row.GetString(3), hour = row.GetFloat(4), kept = row.GetBoolean(5) });
             return found;
         }, ("$owner", who.Id));
-        return Results.Ok(new { tapes });
+        var (robbed, stopped) = Tally(who.Id);
+        return Results.Ok(new { tapes, robbed, stopped });
+    }
+
+    /// <summary>How many times they've been robbed, and how many of those got nothing. Only what they've watched, so a new tape isn't given away.</summary>
+    (int robbed, int stopped) Tally(long owner)
+    {
+        var rows = _database.Run("SELECT id, incident, stolen != '' FROM robberies WHERE owner = $owner AND seen", command =>
+        {
+            using var row = command.ExecuteReader();
+            var found = new List<(long id, long incident, bool took)>();
+            while (row.Read()) found.Add((row.GetInt64(0), row.GetInt64(1), row.GetBoolean(2)));
+            return found;
+        }, ("$owner", owner));
+        var lost = rows.Where(r => r.took).Select(r => r.incident == 0 ? r.id : r.incident).ToHashSet(); // the crew's all on the one
+        var mine = rows.Where(r => r.incident == 0).ToList();
+        return (mine.Count, mine.Count(r => !lost.Contains(r.id)));
     }
 
     /// <summary>Writes on a tape, keeps it for good, or throws it out. What was on it still counts for the cork board.</summary>
@@ -1371,26 +1396,25 @@ public sealed partial class Robberies : BackgroundService
     IResult Tapes(HttpRequest request, long id)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card, outfit, at", command =>
+        var found = _database.Run("UPDATE robberies SET seen = 1 WHERE id = $id AND owner = $owner RETURNING hour, outcome, house, log, stolen, tapes, card, outfit, at, face, robber", command =>
         {
             using var row = command.ExecuteReader();
             return !row.Read() ? null : new
             {
-                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6), outfit = row.GetString(7), at = row.GetInt64(8),
+                hour = row.GetFloat(0), outcome = row.GetString(1), house = row.GetString(2), log = row.GetString(3), stolen = row.GetString(4), tapes = Unsqueeze((byte[])row.GetValue(5)), card = row.GetInt32(6), outfit = row.GetString(7), at = row.GetInt64(8), face = row.GetBoolean(9), robber = row.GetInt64(10),
             };
         }, ("$id", id), ("$owner", who.Id));
         if (found != null) Terminal.Say("TAPE", $"{Terminal.Name(who)} is watching tape {id}");
         if (found == null) return Results.BadRequest("There's no such tape.");
         // Anybody else who was in on it: what they took, and who they were if the owner knows them. (Step 3.5)
-        var others = _database.Run("UPDATE robberies SET seen = 1 WHERE incident = $id AND owner = $owner RETURNING stolen, card, robber", command =>
+        var others = _database.Run("UPDATE robberies SET seen = 1 WHERE incident = $id AND owner = $owner RETURNING stolen, card, robber, face", command =>
         {
             using var row = command.ExecuteReader();
-            var list = new List<(string stolen, int card, long robber)>();
-            while (row.Read()) list.Add((row.GetString(0), row.GetInt32(1), row.GetInt64(2)));
+            var list = new List<(string stolen, int card, long robber, bool face)>();
+            while (row.Read()) list.Add((row.GetString(0), row.GetInt32(1), row.GetInt64(2), row.GetBoolean(3)));
             return list;
         }, ("$id", id), ("$owner", who.Id));
         // Somebody who died and came back is on it once for each time, and still only one of them.
-        long first = _database.Run("SELECT robber FROM robberies WHERE id = $id", c => (long)c.ExecuteScalar()!, ("$id", id));
         string stolen = string.Join("\n", others.Select(o => o.stolen).Prepend(found.stolen).Where(s => s != ""));
         var also = others.Where(o => o.card > 0).Select(o => Grudges.NameOf(o.card, _database.Run("SELECT name FROM cards WHERE owner = $owner AND number = $card",
             c => c.ExecuteScalar() as string ?? "", ("$owner", who.Id), ("$card", o.card)))).Distinct().ToArray();
@@ -1400,8 +1424,15 @@ public sealed partial class Robberies : BackgroundService
             using var row = command.ExecuteReader();
             return row.Read() ? (row.GetString(0), row.GetInt32(1)) : ("", 0);
         }, ("$id", id), ("$owner", who.Id), ("$card", found.card));
-        return Results.Ok(new { found.hour, found.outcome, found.house, found.log, stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit, found.at, also, burglars = others.Select(o => o.robber).Append(first).Distinct().Count() });
+        // Whether it shows a face, and if it does, whether that's put a red X on a door.
+        var faces = others.Where(o => o.face).Select(o => o.robber).Concat(found.face ? [found.robber] : []).ToHashSet();
+        bool marked = faces.Count > 0 && _cards.Marked(who.Id).Keys.Any(r => faces.Contains(r) && HasDoor(r));
+        var (robbed, stopped) = Tally(who.Id);
+        return Results.Ok(new { robbed, stopped, face = faces.Count > 0, marked, found.hour, found.outcome, found.house, found.log, stolen, found.tapes, who = found.card <= 0 ? "" : Grudges.NameOf(found.card, name), times, found.outfit, found.at, also, burglars = others.Select(o => o.robber).Append(found.robber).Distinct().Count() });
     }
+
+    /// <summary>Whether there's a house out there to put an X on. Ours have hideouts, apart from the one who only comes for Christmas.</summary>
+    bool HasDoor(long robber) => robber < 0 ? _hideouts.LotOf((int)-robber) != null : _houses.LotOf(robber) is { } lot && _houses.OnLot(lot)?.Live != null;
 
     static byte[] Squeeze(string text)
     {

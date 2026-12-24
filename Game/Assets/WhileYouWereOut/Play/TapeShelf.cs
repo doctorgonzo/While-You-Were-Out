@@ -90,6 +90,7 @@ namespace WhileYouWereOut.Play
         {
             Gui.Fill(new Rect(0, 0, w, 720), Behind);
             Gui.Text(new Rect(Left, 40, 600, 40), "Your tapes", 28, Gui.Ink, bold: true);
+            Gui.Text(new Rect(Left + 190, 40, 450, 40), Home.Tally, 17, Gui.Dim, TextAnchor.MiddleLeft);
             if (_tapes.Count == 0) Gui.Text(new Rect(0, 300, w, 40), "No tapes", 22, Gui.Ink, TextAnchor.MiddleCenter, true);
             foreach (var (tape, y) in Shown())
             {

@@ -58,6 +58,18 @@ namespace WhileYouWereOut.Play
             if (loner) Once("crew", "Still working alone? There's a board at the storage place, for finding a crew.");
         }
 
+        int _loaded, _stored;
+
+        /// <summary>The first sale: out of the van, into the unit, and then a call. Every frame, out on the street. (Issue 53)</summary>
+        public void Selling(Purse purse)
+        {
+            int loaded = purse.InVan, stored = purse.Storage.Values.Sum();
+            if (loaded > 0) Once("sale.van", "What you took is no good to us in the van. Drive it to the storage lot, past the west end.");
+            // Emptied into the unit, and not by the police.
+            else if (_loaded > 0 && stored > _stored) Once("sale.call", "It's in your unit. There's a phone in there. Call me, and I'll take it off your hands.");
+            (_loaded, _stored) = (loaded, stored);
+        }
+
         /// <summary>Every frame of somebody else's house, or your own with somebody in it.</summary>
         public void OnJob(BreakIn job)
         {

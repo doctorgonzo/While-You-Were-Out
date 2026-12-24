@@ -899,7 +899,7 @@ namespace WhileYouWereOut.Play
             public HouseLayout House;
             public float Hour;
             public DateTime At;
-            public string Headline, Outfit, Who = "Nobody saw who it was.";
+            public string Headline, Outfit, Who = "Nobody saw who it was.", Face = "", Tally = "";
             public List<Tape> Tapes;
             public readonly List<LogLine> Log = new List<LogLine>();
             public readonly List<LootDef> Stolen = new List<LootDef>();
@@ -908,8 +908,15 @@ namespace WhileYouWereOut.Play
         static string Nth(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
         /// <summary>Break-ins at your house, newest first.</summary>
-        public async Task<List<Taped>> ListTapes() =>
-            new List<Taped>(JsonUtility.FromJson<TapeList>(await _online.Ask(HttpMethod.Get, "/tapes")).tapes ?? Array.Empty<Taped>());
+        public async Task<List<Taped>> ListTapes()
+        {
+            var found = JsonUtility.FromJson<TapeList>(await _online.Ask(HttpMethod.Get, "/tapes"));
+            Tally = Grudges.Tally(found.robbed, found.stopped);
+            return new List<Taped>(found.tapes ?? Array.Empty<Taped>());
+        }
+
+        /// <summary>How many times you've been robbed, and how many of those got nothing, going by the tapes you've watched.</summary>
+        public string Tally { get; private set; } = "";
 
         /// <summary>Writes on a tape, or throws it out.</summary>
         public Task LabelTape(long id, string label, bool binned) => _online.Ask(HttpMethod.Put, "/tapes/" + id, JsonUtility.ToJson(new LabelText { label = label, binned = binned }));
@@ -947,7 +954,9 @@ namespace WhileYouWereOut.Play
                 if (words.Length == 2) recorded.Stolen.Add(new LootDef { Value = int.Parse(words[0]), Name = words[1] });
             }
             bool died = found.outcome == nameof(Outcome.Died) && !found.log.Contains(BreakIn.JustLeft);
-            recorded.Headline = found.outcome == nameof(Outcome.Busted) ? "The police got one." : died ? recorded.House.Business != null ? "Your shop got one." : "Your house got one." : recorded.Stolen.Count > 0 ? "Someone's been here." : "Someone had a look around.";
+            recorded.Headline = found.outcome == nameof(Outcome.Busted) ? "The police got one." : died ? recorded.House.Business != null ? "Your shop got one." : "Your house got one." : recorded.Stolen.Count > 0 ? "Someone's been here." : TrapLog.WhySoSoon(recorded.Log);
+            recorded.Face = !found.face ? "" : found.marked ? "You saw their face. Their door's marked." : "You saw their face.";
+            recorded.Tally = Grudges.Tally(found.robbed, found.stopped);
             if (found.times > 0) recorded.Who = found.times == 1 ? $"Somebody new. That's {found.who}." : $"That's {found.who}, for the {Nth(found.times)} time.";
             // More than one of them at once. (Issue 34, step 3.5)
             if (found.burglars > 1)
@@ -989,8 +998,8 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
-        [Serializable] sealed class TapeList { public Taped[] tapes; }
-        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars; }
+        [Serializable] sealed class TapeList { public Taped[] tapes; public int robbed, stopped; }
+        [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars, robbed, stopped; public bool face, marked; }
         [Serializable] public sealed class OthersText { public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public ExtraText[] extras; public long shift; }
 
         /// <summary>Somebody an operator's put out on the street.</summary>

@@ -49,6 +49,23 @@ namespace WhileYouWereOut.Play
             return tv;
         }
 
+        /// <summary>What it's part of, and the corner of the screen where the little light goes, from there.</summary>
+        public Transform Body => _light.transform.parent;
+        public Vector3 Corner
+        {
+            get
+            {
+                var glass = _screen.localBounds;
+                Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+                for (int i = 0; i < 8; i++)
+                {
+                    var at = Body.InverseTransformPoint(_screen.transform.TransformPoint(glass.center + Vector3.Scale(glass.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1))));
+                    (low, high) = (Vector3.Min(low, at), Vector3.Max(high, at));
+                }
+                return new Vector3(low.x + 0.03f, low.y + 0.03f, high.z); // models face forward, so that's the bottom right to anybody watching
+            }
+        }
+
         static List<Texture2D> _sheets;
         static ModelSet _sheetsFrom;
 

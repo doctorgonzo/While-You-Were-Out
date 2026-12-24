@@ -57,6 +57,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), Wood);
             Gui.Fill(new Rect(14, 14, w - 28, 692), Cork);
             Gui.Text(new Rect(Left, 32, 600, 40), "Who keeps robbing you", 28, Gui.Ink, bold: true);
+            Gui.Text(new Rect(w - Left - 500, 32, 500, 40), Home.Tally, 17, Gui.Ink, TextAnchor.MiddleRight, true);
             if (_board == null) return;
             if (_board.cards.Length == 0)
                 Gui.Text(new Rect(0, 300, w, 40), _board.unwatched > 0 ? "Nothing up here yet. Watch your tapes" : "Nothing up here yet", 22, Gui.Ink, TextAnchor.MiddleCenter, true);

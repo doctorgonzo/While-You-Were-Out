@@ -1,0 +1,93 @@
+# 0.9: the polish plan
+
+Written 2026-12-24, from six read-throughs of the code (0.8.25), the live server's records, the crash reports, the open GitHub issues, and some
+pictures of the game from the day before. Nobody played the game for this. Anything about how it feels still needs playing.
+
+**Nothing here is agreed yet.** The full findings, with file and line for each, are in `polish-0.9/`, one file per part of the game.
+
+## What the live server says
+
+| | |
+|---|---|
+| Real houses / with a serious set of traps | 6 / 2 |
+| Recorded jobs, any kind of house | 91, half of them 33 seconds or less, longest under two minutes |
+| Players who got away from another player's house | 31 of 34 (four break-ins left out that look like a test: all in one house, all dead within a second of each other) |
+| Of those 31, got away with nothing | 15. In 9 of the 15, a trap or a sensor had gone off |
+| Computer-run burglars caught | 0 of 9 |
+| Tapes opened | 9 of 42 |
+| Burglars nicknamed / evened up with | 0 / 0, of 27 cards |
+| Players still insured | 7 of 9 accounts |
+
+Small numbers from a handful of testers, so read them as hints. The pattern's still clear: build, get robbed, watch the tape, get even is the game, and
+most of that loop isn't happening. Traps do chase people off, but the game calls it "Someone had a look around" and moves on.
+
+## The steps, in order
+
+S is under an hour, M an afternoon, L a day or more.
+
+### 1. Getting robbed matters (built, not played)
+- A light on the TV when there's a tape you haven't seen, and "Play the new tape" (M)
+- Say so when the house won: "Your traps ran them off", not "Someone had a look around" (S)
+- What each trap did, on the tape, and "Robbed 6 times, stopped 4" at home (M)
+- "You saw their face. Their door's marked", and the red X on the map and compass until you're even (S to M)
+- Older tapes from the TV, without needing a shelf (M, issue 83)
+- A tape shelf shouldn't take "Play your tapes" off the TV (S)
+
+### 2. The first hour (built, not played)
+- Stop throwing away the game's messages during the intro (S)
+- Teach the first sale: van, storage lot, phone (S, issue 53). The intro says "call me", but the phone's still boxed up in storage
+- Say what "Prove it" is (S)
+- Help for somebody who leaves the builder too early (S)
+- A heading and clearer buttons on the sign-in screen, and a warning that "No account" lives on that PC (S)
+- A way back to the main menu, and back online (M)
+
+### 3. Houses that fight back
+- Warn about traps that aren't wired to anything (M)
+- "Burglars still see the old house. Prove it." when there are changes that aren't live (M)
+- "Rob it" becomes "Test it", and works before proving (S)
+- The intro teaches a hidden trap with a wire, not a pit you can see (M)
+- Ready-made traps, already wired, placed in one click (L)
+- A reason for every click that does nothing (S)
+
+### 4. Robbing makes sense
+- "Break in" at a window should break the window (S)
+- "Locked. Needs picks or a sledgehammer", and fix the tip that says a crowbar does it (S)
+- Show "Lose the police first", and fix the tip that says leaving the property is enough (S)
+- Warn before you walk off the lot and end the job (M)
+- "Police called" on screen, even if you never cased the house (S)
+- Hint at what you missed (M)
+
+### 5. Look, sound, and speed
+- VSync on, and fewer frames when the game's in the background (S)
+- Smooth edges on Medium and High (S)
+- Fade between home, street, and jobs in place of hard cuts (S to M)
+- Outdoor sound that carries on into a job (S)
+- Load the chase and alarm sounds ahead of time (S to M; measure first)
+- Low and Medium should turn down shadows properly (S, then measure)
+- Look again at night: pictures from 12-23 show porch lamps burnt out to white, and car and shop windows glowing green. Might be fixed since
+
+### 6. Money worth having
+- Say what things do at shop counters (S)
+- Snacks go in your pocket, not to your storage unit (S)
+- Ask before buying a $4,000 to $8,000 shop (S)
+- Say whether "a day" is a real day or a town day (S)
+- Get the hardware store onto the street. Its lot doesn't exist yet (M)
+- Two or three expensive things to save up for: one player has over $18,000 and nothing to spend it on (L)
+
+### 7. Clearing the decks
+- One crash is still happening, nine reports from 0.7.19 to 0.8.22: clicking certain tabs in the builder (`Builder.cs:1644`) (S)
+- About 27 of the 58 open issues should already be fixed in 0.8.23 to 0.8.26. Play them, then close them
+- The open bugs in the private bug list, builder and controls first
+- New pictures for the store page. The building one shows menus that are long gone
+
+### Before strangers come in (the old 0.9)
+The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right after it:
+- A way for players to report somebody, and to delete their own account. I found neither
+- A privacy policy, terms, and an age rating
+- A load test
+- 0.8's own goal: 20 to 50 players, and two weeks with no lost house
+
+## Needs a decision
+1. **A light on the TV for a new tape?** The game says nothing on purpose today: "It's up to you to notice". My pick: add the light, and don't say what happened.
+2. **Can you get even with the computer-run burglars?** They're hidden on purpose. My pick: yes, mark their hideout once you've seen a face.
+3. **Do new ideas wait?** Carnival, gangs, bars, trading, chat, and so on. My pick: all of them wait until after 0.9. Ready-made traps and things to save up for are the two exceptions.

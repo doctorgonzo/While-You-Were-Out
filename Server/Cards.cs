@@ -76,7 +76,7 @@ public sealed class Cards(Database database, Accounts accounts)
                 }));
             return found;
         }, ("$owner", who.Id));
-        var (unknown, unwatched) = database.Run("SELECT COALESCE(SUM(card = 0 AND seen), 0), COALESCE(SUM(NOT seen), 0) FROM robberies WHERE owner = $owner", command =>
+        var (unknown, unwatched) = database.Run("SELECT COALESCE(SUM(card = 0 AND seen), 0), COALESCE(SUM(NOT seen AND NOT binned AND incident = 0), 0) FROM robberies WHERE owner = $owner", command =>
         {
             using var row = command.ExecuteReader();
             row.Read();

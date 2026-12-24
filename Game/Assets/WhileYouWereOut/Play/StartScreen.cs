@@ -12,6 +12,16 @@ namespace WhileYouWereOut.Play
     public sealed class StartScreen : MonoBehaviour
     {
         const int LongestAddress = 200, LongestName = 24;
+        const string NoAccount = "Without an account", BackUp = "Back up my key", Offline = "Play offline";
+
+        /// <summary>What a button doesn't say itself, for whoever points at it.</summary>
+        static string HintFor(string label) => label switch
+        {
+            Offline => "Just you, and a different house. Nothing carries over",
+            NoAccount => "Your house is tied to this PC",
+            BackUp => "Copy key.txt somewhere safe. Without it, your house is gone",
+            _ => null,
+        };
 
         readonly List<(string label, Action act)> _buttons = new List<(string, Action)>();
         Servers.Entry _at;
@@ -33,7 +43,7 @@ namespace WhileYouWereOut.Play
         // Something being typed: an address or a name.
         bool _hearing;
         SettingsScreen _settings;
-        string _typed;
+        string _typed, _typedNote;
         int _longest;
         Action<string> _then;
 
@@ -134,7 +144,7 @@ namespace WhileYouWereOut.Play
             else OfferUpdate($"Version {_updater.NewVersion} is out. You need it to play here.");
         }
 
-        void OfferUpdate(string message) => Show(message, ("Update", GetUpdate), ("Play offline", () => Done = true));
+        void OfferUpdate(string message) => Show(message, ("Update", GetUpdate), (Offline, () => Done = true));
 
         async void GetUpdate()
         {
@@ -194,7 +204,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Online.Refused e)
             {
-                if (this && at == _at) Show(e.Message, ("Try again", Greet), ("Another server", ChooseServer), ("Play offline", () => Done = true));
+                if (this && at == _at) Show(e.Message, ("Try again", Greet), ("Another server", ChooseServer), (Offline, () => Done = true));
             }
             catch (Exception e) when (Online.Unreachable(e))
             {
@@ -206,7 +216,7 @@ namespace WhileYouWereOut.Play
         {
             var buttons = new List<(string, Action)> { ("Try again", Greet) };
             if (!_at.BuiltIn) buttons.Add(("It has a new address", AskNewAddress));
-            buttons.Add(("Play offline", () => Done = true));
+            buttons.Add((Offline, () => Done = true));
             Show(e == null ? "Can't reach the server." : Online.Explain(e), buttons.ToArray());
             ShowStreet();
         }
@@ -217,9 +227,9 @@ namespace WhileYouWereOut.Play
             var ways = _hello?.signin ?? Array.Empty<string>();
             if (ways.Contains("discord")) buttons.Add(("Discord", () => SignIn("discord")));
             if (ways.Contains("google")) buttons.Add(("Google", () => SignIn("google")));
-            if (ways.Contains("key")) buttons.Add((buttons.Count == 0 ? "Sign in" : "No account", () => SignInWithKey()));
-            buttons.Add(("Play offline", () => Done = true));
-            Show(message, buttons.ToArray());
+            if (ways.Contains("key")) buttons.Add((buttons.Count == 0 ? "Sign in" : NoAccount, () => SignInWithKey()));
+            buttons.Add((Offline, () => Done = true));
+            Show(message == "" && ways.Length > 0 ? "Sign in to play online" : message, buttons.ToArray());
             if (this) ShowStreet();
         }
 
@@ -284,16 +294,29 @@ namespace WhileYouWereOut.Play
                 ("Sign out", SignOut),
             };
             // The key is the whole account. Losing it loses the house.
-            if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add(("Back up my key", () => Application.OpenURL("file:///" + Servers.Folder.Replace('\\', '/'))));
-            if (_online.Full) buttons.Insert(1, ("Play offline", () => Done = true));
+            if (_hello != null && _hello.signin.Contains("key") && Servers.HasKey) buttons.Add((BackUp, ShowKey));
+            if (_online.Full) buttons.Insert(1, (Offline, () => Done = true));
             Show(_online.Full ? "The street's full right now." : "Signed in as " + _online.Name, buttons.ToArray());
             if (this) ShowStreet();
+        }
+
+        /// <summary>Opens the folder with the key picked out, or just the folder.</summary>
+        static void ShowKey()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{Servers.KeyPath.Replace('/', '\\')}\"");
+            }
+            catch (Exception)
+            {
+                Application.OpenURL("file:///" + Servers.Folder.Replace('\\', '/'));
+            }
         }
 
         async void Recall()
         {
             var at = _at;
-            Show("Signing in...", ("Play offline", () => Done = true));
+            Show("Signing in...", (Offline, () => Done = true));
             try
             {
                 await _online.Check();
@@ -348,7 +371,7 @@ namespace WhileYouWereOut.Play
             {
                 bool known = await _online.SignInWithKey(Servers.KeyFor(at), name);
                 if (!this || at != _at) return;
-                if (!known) Type("What should this street call you?", "", LongestName, typed => SignInWithKey(typed), () => Offer());
+                if (!known) Type("What should this street call you?", "", LongestName, typed => SignInWithKey(typed), () => Offer(), "Your house is tied to this PC. Back up key.txt to move it.");
                 else if (_online.Name != null) Welcome();
                 else Offer("That didn't work. Try again.");
             }
@@ -418,9 +441,10 @@ namespace WhileYouWereOut.Play
 
         // Typing
 
-        void Type(string prompt, string start, int longest, Action<string> then, Action back)
+        void Type(string prompt, string start, int longest, Action<string> then, Action back, string note = null)
         {
             Show(prompt, ("OK", Typed), ("Back", back));
+            _typedNote = note;
             (_typed, _longest, _then, _hearing) = (start ?? "", longest, then, true);
             Keys.Typed += Hear;
         }
@@ -538,6 +562,7 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(box, new Color(0.05f, 0.05f, 0.07f, 0.92f));
                 string shown = _typed.Length > 44 ? "…" + _typed.Substring(_typed.Length - 43) : _typed;
                 Gui.Text(box, shown + (Time.unscaledTime % 1 < 0.5f ? "|" : " "), 20, Gui.Accent, TextAnchor.MiddleCenter, true);
+                if (_typedNote != null) Gui.Text(new Rect(middle - 320, ButtonAt(_buttons.Count - 1).yMax + 10, 640, 26), _typedNote, 17, Gui.Palette.Gold, TextAnchor.MiddleCenter, true);
             }
             for (int i = 0; i < _buttons.Count; i++)
             {
@@ -545,6 +570,7 @@ namespace WhileYouWereOut.Play
                 bool over = Gui.Over(at, _buttons[i].label);
                 Gui.Fill(at, over ? Gui.Accent : new Color(0.12f, 0.12f, 0.16f, 0.85f));
                 Gui.Text(at, _buttons[i].label, _buttons.Count > 5 ? 17 : 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
+                if (HintFor(_buttons[i].label) is { } hint) Gui.TipOver(at, hint);
             }
             DrawNotes(w);
             Gui.Text(QuitAt, "Quit", 18, Gui.Over(QuitAt) ? Gui.Accent : Gui.Dim);
@@ -553,6 +579,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(ServerAt, (string.IsNullOrEmpty(_hello?.name) ? "" : _hello.name + "   ") + Short(_at.Host, 40) + (CanChange ? "   change" : ""), 15,
                     CanChange && Gui.Over(ServerAt) ? Gui.Accent : Gui.Dim, TextAnchor.MiddleCenter);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
+            Gui.Tip();
         }
 
         /// <summary>What whoever runs this server has set that a player ought to know before moving in.</summary>
