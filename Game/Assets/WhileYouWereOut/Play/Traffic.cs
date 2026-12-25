@@ -108,7 +108,7 @@ namespace WhileYouWereOut.Play
             _mostly.Clear();
             _mostly.AddRange(_vans);
             for (int i = 0; i < _others.Count; i++) if (i < _whose.Count && _whose[i] != own) _mostly.Add(_others[i]);
-            foreach (var car in ParkedCars.Near(along)) _mostly.Add(new Oncoming(Road.At(car.Along, car.Left), Road.Turned(car.Along, car.Yaw), V2.Zero, car.HalfWide, car.HalfLong));
+            foreach (var car in ParkedCars.Near(along)) if (_street.IsAtCurb(car)) _mostly.Add(new Oncoming(Road.At(car.Along, car.Left), Road.Turned(car.Along, car.Yaw), V2.Zero, car.HalfWide, car.HalfLong));
             float over = Swerve.Around(along, left, way, _mostly), soon = Swerve.Around(along + way, left, way, _mostly);
             turn = Mathf.Atan(over - soon) * way * Mathf.Rad2Deg;
             var to = Road.At(along, over);

@@ -10,7 +10,8 @@ Four steps, each worth having without the ones after it:
 3. **Reactions.** What kind of person they are, and what they do when they see a burglar.
 4. **Memory.** They know your face the next time.
 
-The questions at the end were all decided on 2026-12-25. Step 1 is written, compiled in Unity, and looked at once with a robbery going on. The two bugs that turned up then (a shut door, and the first night's clock) are fixed and tested outside Unity.
+The questions at the end were all decided on 2026-12-25. Step 1 is written, compiled in Unity, and looked at once with a robbery going on. The two bugs that turned up then (a shut door, and the first night's clock) are fixed and tested outside Unity. The cars
+and the walks down side streets that come after step 1 are written and tested outside Unity, and nobody's seen them yet.
 
 ## What there is now
 
@@ -68,6 +69,23 @@ warn you.
 - `Townsfolk` hands these out along with its own. The joggers, the mail, and a few people passing through stay, but about half as many as now.
 - The server calls `ComeHome` when they get to the door of a house that's being robbed. Somebody inside when a break-in starts stays in it until it's over.
 - When a player moves in on a lot, whoever lived there is gone the next time nobody can see them.
+
+### And their cars (right after step 1)
+
+- **Not every house has one.** It's the cars that were at the curb already, about one house in six. Everybody else goes on foot, off the end of town, and that's where buses
+  would come in later. (Decided on 2026-12-25.)
+- **They drive to work and back.** They walk out to the car, get in, and drive off the way it's facing. They come back in from the other end, so it's parked the same way around
+  as before, and then they walk in. If somebody at home has a car, an empty curb means they're out. A car that's there might still belong to somebody out for a walk.
+- **They're part of the traffic.** They stop for people, give way to sirens, get held up, and can be run into. Somebody who's held up is late home, and that counts in a
+  break-in too.
+- **If your van's in their spot** they stop in the road next to it, go in anyway, and pull over once it's gone.
+- `Rules/OwnersCars.cs` has where each one is, from the clock. `Server/Traffic.cs` and `Play/Drivers.cs` both go by it.
+
+### And walks down the side streets
+
+People passing through only ever went straight along the main road. `Rules/Rambles.cs` has some who turn down side streets, by whichever roads and junctions there are, so new
+streets get walked down as soon as they're on the map. There are more of them the more street there is. Tried on step 3 of docs/plan-map.md, that's about 10 people out at a time
+in place of 3, and they get to every road there except the last stretch out through the woods.
 
 In a town of 64 lots, with every house one of ours, about 6 of them are on foot at once, and 27 at the busiest moment of the day. They're spread over the whole town, and a game only draws who's in sight.
 
@@ -184,7 +202,7 @@ one's tested on paper, then looked at in Unity once, with somebody robbing a hou
 
    Most of them are asleep from 11, so a quiet burglar still has a chance.
 2. **Can you tell when somebody's away? Yes, their mail piles up.** That's the only sign. Lights and TV still aren't.
-3. **Do they drive? Not at first, but right after step 1.** The cars at the curb never move now, and making them somebody's is a job of its own. It'd be the best sign
-   there is that somebody's home.
+3. **Do they drive? Not at first, but right after step 1.** The cars at the curb never moved before, and making them somebody's is a job of its own. It'd be the best sign
+   there is that somebody's home. Not everybody gets one, and there might be buses later.
 4. **Can they be hurt? Like now.** They're knocked down, and never killed.
 5. **How long do they remember? One real day**, and three for the house you robbed.

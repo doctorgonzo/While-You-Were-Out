@@ -107,6 +107,9 @@ namespace WhileYouWereOut.Rules
         public IEnumerable<Car> Cars => _cars.Values;
 
         public Car Find(TripKind kind, int id) => _cars.TryGetValue((kind, id), out var car) ? car : null;
+
+        /// <summary>Whether one that's got where it's going is still out in the road, next to whatever's in its spot.</summary>
+        public bool IsBeside(TripKind kind, int id) => Find(kind, id) is { Here: true } car && Math.Abs(car.Side) > 0.02f;
         public float LateBy(TripKind kind, int id) => Find(kind, id)?.Late ?? 0;
 
         /// <summary>Where a trip is with its car off to the side by this much.</summary>
@@ -261,7 +264,12 @@ namespace WhileYouWereOut.Rules
             if (trip.Speed < 0.05f)
             {
                 // Stopped where it means to be.
-                (car.Speed, car.Waits, car.Side) = (0, 0, Toward(car.Side, 0, 0.4f * dt));
+                (car.Speed, car.Waits) = (0, 0);
+                if (car.Side == 0) return;
+                // The rest of the way over to the curb, unless somebody's in the spot.
+                float over = Toward(car.Side, 0, 0.4f * dt);
+                Look(car, others, people);
+                if (car.Kind == TripKind.Truck || !Hits(car, trip, trip.Left + over + Math.Sign(over - car.Side) * Close)) car.Side = over;
                 return;
             }
             Look(car, others, people);
@@ -442,7 +450,7 @@ namespace WhileYouWereOut.Rules
         void Honk(Car car)
         {
             car.Honks++;
-            car.NextHonk = _time + HonksAgain * (0.8f + car.Id % 7 * 0.1f) * (1 + car.Waits * 0.12f); // even they get tired of it
+            car.NextHonk = _time + HonksAgain * (0.8f + Math.Abs(car.Id % 7) * 0.1f) * (1 + car.Waits * 0.12f); // even they get tired of it
         }
 
         /// <summary>Fast enough to still stop in this much road.</summary>

@@ -33,15 +33,36 @@ namespace WhileYouWereOut.Rules
         };
 
         readonly int _perSide;
-        readonly float _far;
-        readonly Dictionary<long, (Townsperson who, Route route, float starts)?> _out = new Dictionary<long, (Townsperson, Route, float)?>();
+        readonly float _far, _rambles;
+        readonly Dictionary<long, (Townsperson who, Route route, float starts, Ramble ramble)?> _out = new Dictionary<long, (Townsperson, Route, float, Ramble)?>();
+
+        readonly List<long> _old = new List<long>();
 
         public int PerSide => _perSide;
+
+        const int Apart = 1000000000; // the ones who go down the side streets have their own numbers, this far below the rest's
+
+        /// <summary>And whoever turns down a side street, on top of everybody who goes straight through. (Ramble)</summary>
+        (Townsperson, Route, float, Ramble)? Rambles(long slot)
+        {
+            var luck = new Luck(slot, 52);
+            var leaves = new DateTime(slot * Slot * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+            float hour = TownClock.HourAt(leaves);
+            if (luck.Next() > Chance(hour) * _rambles * (Weather.RainAt(leaves) > 0 ? 0.2f : 1)) return null;
+            bool jogs = luck.Next() < 0.25;
+            float pace = jogs ? Jogging * luck.Next(0.92f, 1.08f) : luck.Next(Slowest, Strolling + 0.15f);
+            if (!(Ramble.Pick(slot, _perSide, pace) is { } ramble)) return null;
+            var who = new Townsperson { Id = (int)((slot & 0x7FFFFFFF) - Apart), Pace = pace, Way = 1, Skin = jogs ? Joggers[luck.Next(Joggers.Length)] : Walkers[luck.Next(Walkers.Length)] };
+            return (who, ramble.Route, luck.Next(0, Slot), ramble);
+        }
 
         /// <summary>Whether one of ours lives on a lot, and not a player or a burglar. Without it, nobody's from here. (docs/plan-people.md)</summary>
         public Func<int, bool> LivesThere;
 
-        public Townsfolk(int perSide) => (_perSide, _far) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest);
+        /// <summary>How late the road's made somebody who's driving home, by lot. They can't walk in before they've parked. (OwnersCars)</summary>
+        public Func<int, float> CarLate;
+
+        public Townsfolk(int perSide) => (_perSide, _far, _rambles) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest, Ramble.Share(perSide));
 
         static float Chance(float hour) => hour < 5.5f ? 0.01f : hour < 8 ? 0.18f : hour < 18 ? 0.25f : hour < 21 ? 0.15f : hour < 23 ? 0.05f : 0.02f;
 
@@ -49,27 +70,39 @@ namespace WhileYouWereOut.Rules
         {
             double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
             long slot = (long)Math.Floor(now / Slot);
-            int back = 2 + (int)(_far / Slowest * 1.6f / Slot);
-            for (long s = slot - back; s <= slot; s++)
+            int back = 2 + (int)(Math.Max(_far / Slowest, Ramble.Lasts) * 1.6f / Slot);
+            // Two to a slot. The ones who go down the side streets are under the same number, less than none.
+            for (long n = 2 * (slot - back); n <= 2 * slot + 1; n++)
             {
-                if (!_out.TryGetValue(s, out var one))
+                long s = n >> 1, key = (n & 1) == 0 ? s : -s;
+                if (!_out.TryGetValue(key, out var one))
                 {
-                    if (_out.Count > back * 3) _out.Clear();
-                    _out[s] = one = SetsOut(s);
+                    if (_out.Count > back * 6)
+                    {
+                        _old.Clear();
+                        foreach (long was in _out.Keys) if (Math.Abs(was) < slot - back) _old.Add(was);
+                        if (_old.Count < back) _out.Clear(); // it's some other time altogether
+                        foreach (long was in _old) _out.Remove(was);
+                    }
+                    _out[key] = one = key > 0 ? SetsOut(s) : Rambles(s);
                 }
                 if (!(one is { } going)) continue;
                 float into = (float)(now - s * (double)Slot) - going.starts - (late?.Invoke(going.who.Id) ?? 0);
                 if (into < 0 || into >= going.route.Lasts) continue;
                 var (who, m) = (going.who, going.route.At(into));
-                var at = Road.At(m.At.X, m.At.Y);
-                (who.X, who.Z, who.Yaw, who.Speed) = (at.X, at.Y, Road.Turned(m.At.X, m.Yaw), m.Speed);
+                if (going.ramble != null) (who.X, who.Z, who.Yaw, who.Speed, who.Way) = (m.At.X, m.At.Y, m.Yaw, m.Speed, going.ramble.WayAt(into));
+                else
+                {
+                    var at = Road.At(m.At.X, m.At.Y);
+                    (who.X, who.Z, who.Yaw, who.Speed) = (at.X, at.Y, Road.Turned(m.At.X, m.Yaw), m.Speed);
+                }
                 yield return who;
             }
             if (LivesThere == null) yield break;
-            foreach (var one in Lives.Out(utc, _perSide, LivesThere, late)) yield return one;
+            foreach (var one in Lives.Out(utc, _perSide, LivesThere, late, CarLate)) yield return one;
         }
 
-        (Townsperson, Route, float)? SetsOut(long slot)
+        (Townsperson, Route, float, Ramble)? SetsOut(long slot)
         {
             var luck = new Luck(slot, 22);
             var leaves = new DateTime(slot * Slot * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
@@ -93,7 +126,8 @@ namespace WhileYouWereOut.Rules
                     route.Go(new Vector2(Road.PlotStart(house) + 0.5f * Road.Plot, side), pace).Stay(luck.Next(2, 4.5f), side > 0 ? 0 : 180);
                 }
             route.Go(new Vector2(eastward ? east : west, side), pace);
-            return (who, route, luck.Next(0, Slot));
+            float starts = luck.Next(0, Slot);
+            return (who, route, starts, null);
         }
     }
 }

@@ -76,7 +76,8 @@ namespace WhileYouWereOut.Rules
             }
             foreach (var one in folk(LateBy))
                 if (_people.TryGetValue(one.Id, out var who)) who.At = new Vector2(one.X, one.Z) + who.Off;
-            foreach (int left in _people.Where(p => _time - p.Value.Seen > 60).Select(p => p.Key).ToList()) _people.Remove(left);
+            // Whoever lives here gets remembered for longer, since their car's as late as they were.
+            foreach (int left in _people.Where(p => _time - p.Value.Seen > (p.Key < 0 ? 600 : 60)).Select(p => p.Key).ToList()) _people.Remove(left);
         }
 
         static void Go(Person who, in Townsperson one, Vector2 on, IReadOnlyList<Commotion> things, float dt)

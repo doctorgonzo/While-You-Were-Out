@@ -106,8 +106,9 @@ public sealed class LivesTests
                 }
                 else if (last.Count > 0)
                 {
-                    // Out of nowhere only means from past one end of the road.
+                    // Out of nowhere only means from past one end of the road, or out of their car.
                     var (along, _) = Road.From(at.X, at.Y);
+                    if (ParkedCars.Of(lot) is { } car && MathF.Abs(car.Along - along) < 1) continue;
                     Assert.That(along < Road.FootWest + 3 || along > Road.NorthEnd(PerSide) + Road.OutOfSight - 3, $"lot {lot} turned up at {along}");
                 }
             last = here;

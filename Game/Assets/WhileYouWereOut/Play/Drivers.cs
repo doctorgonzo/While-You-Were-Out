@@ -165,6 +165,7 @@ namespace WhileYouWereOut.Play
                 var at = Road.At(one.Along, one.Left);
                 if (IsInSight(At(at.X, at.Y))) _drivers.Add(one);
             }
+            ShowOwners(town + PeopleAhead);
             _here.Clear();
             foreach (var one in _drivers) _here.Add(one.Id);
             foreach (int gone in Gone(_motoring))
@@ -184,6 +185,37 @@ namespace WhileYouWereOut.Play
                 Sounds.Fade(car.Engine, car.Idles, 1 - going, dt, 0.5f);
                 Sounds.Fade(car.Driving, car.Drives, going, dt, 0.5f);
                 car.Driving.pitch = Mathf.MoveTowards(car.Driving.pitch, 0.75f + 0.04f * speed + one.Id % 5 * 0.02f, dt);
+            }
+        }
+
+        readonly Dictionary<int, CarIs> _ownersWere = new Dictionary<int, CarIs>();
+
+        /// <summary>How late the road's made somebody who's driving home.</summary>
+        public float LateHome(int lot) => HeldUpBy((int)TripKind.Motorist + 1, OwnersCars.ComingId(lot));
+
+        /// <summary>The cars at the curb, which go to work with whoever they belong to. One that's on the road is drawn with the rest of the traffic. (OwnersCars)</summary>
+        void ShowOwners(DateTime town)
+        {
+            double clock = Lives.Clock(town);
+            foreach (var (car, root) in _street.Curb)
+            {
+                if (!root || !(car.Owner is int lot)) continue;
+                var (where, going) = (CarIs.Parked, default(Motorist));
+                if (_street.IsOurs(lot) && !IsKeptIn(Lives.IdOf(lot)))
+                {
+                    where = OwnersCars.At(car, Patrols.PerSide, clock, LateBy(Lives.IdOf(lot)), _driverLate, out going);
+                    // The server goes on about it for as long as there's something in its spot, and it's next to that.
+                    if (where == CarIs.Parked && _headings.TryGetValue(((int)TripKind.Motorist + 1, OwnersCars.ComingId(lot)), out var on) && on.Told && Time.unscaledTime - on.Heard < HeardFor)
+                        (where, going) = (CarIs.Driving, OwnersCars.Standing(car, lot));
+                }
+                if (root.activeSelf != (where == CarIs.Parked)) root.SetActive(where == CarIs.Parked);
+                bool sight = IsInSight(root.transform.localPosition);
+                // They get in, or they get out.
+                if (_ownersWere.TryGetValue(lot, out var was) && was != where && was != CarIs.Gone && where != CarIs.Gone && sight) Sounds.Play("van_door", root.transform.position + Vector3.up);
+                _ownersWere[lot] = where;
+                if (where != CarIs.Driving) continue;
+                var at = Road.At(going.Along, going.Left);
+                if (IsInSight(At(at.X, at.Y))) _drivers.Add(going);
             }
         }
 
@@ -226,7 +258,7 @@ namespace WhileYouWereOut.Play
 
         void ShowFolk(DateTime town, float dt)
         {
-            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide) { LivesThere = lot => _street.IsOurs(lot) };
+            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide) { LivesThere = lot => _street.IsOurs(lot), CarLate = LateHome };
             _strolling.Clear();
             foreach (var one in _townsfolk.At(town, _walkerLate ??= LateBy))
                 if (IsInSight(At(one.X, one.Z)) && !IsKeptIn(one.Id)) _strolling.Add(one);

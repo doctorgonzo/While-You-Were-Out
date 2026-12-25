@@ -5,18 +5,21 @@ using System.Numerics;
 
 namespace WhileYouWereOut.Rules
 {
-    /// <summary>A car that's always at the curb. Along and left are along the road, like everything on the street.</summary>
+    /// <summary>A car at the curb, and where it parks. Along and left are along the road, like everything on the street.</summary>
     public readonly struct ParkedCar
     {
         public readonly string Model;
         public readonly float Along, Left, Yaw, HalfWide, HalfLong, High;
 
-        public ParkedCar(string model, float along, float left, float yaw, (float halfWide, float halfLong, float high) size) =>
-            (Model, Along, Left, Yaw, HalfWide, HalfLong, High) = (model, along, left, yaw, size.halfWide, size.halfLong, size.high);
+        /// <summary>The lot that whoever drives it lives on, or null if it's only shops around it.</summary>
+        public readonly int? Owner;
+
+        public ParkedCar(string model, float along, float left, float yaw, (float halfWide, float halfLong, float high) size, int? owner = null) =>
+            (Model, Along, Left, Yaw, HalfWide, HalfLong, High, Owner) = (model, along, left, yaw, size.halfWide, size.halfLong, size.high, owner);
     }
 
     /// <summary>
-    /// The neighbors' cars, which never go anywhere. They're between two lots, where nobody's van stops, at gaps where no crew has
+    /// The neighbors' cars, when they're at home. OwnersCars has where they go. Not every house has one. They're between two lots, where nobody's van stops, at gaps where no crew has
     /// anything to do. Nice ones are only outside the houses of people with money, so you can still tell those from the street. (Andy's props_cars)
     /// </summary>
     public static class ParkedCars
@@ -48,7 +51,24 @@ namespace WhileYouWereOut.Rules
         {
             int gap = spot / 2, side = spot % 2 == 0 ? 1 : -1, which = side > 0 ? gap / 6 * 2 : gap / 5 * 2 - 1;
             string model = Everyday[(which * 5 + 4) % Everyday.Length];
-            return new ParkedCar(model, Road.PlotStart(gap) + side * Over, side * FromMiddle, side > 0 ? 270 : 90, SizeOf(model));
+            return new ParkedCar(model, Road.PlotStart(gap) + side * Over, side * FromMiddle, side > 0 ? 270 : 90, SizeOf(model), OwnerOf(spot));
+        }
+
+        /// <summary>Whoever's house it's nearest, or the one on the other side of the gap if that's a shop.</summary>
+        static int? OwnerOf(int spot)
+        {
+            int next = spot, before = spot - 2;
+            foreach (int lot in spot % 2 == 0 ? new[] { next, before } : new[] { before, next })
+                if (lot >= 0 && Business.On(lot) == null && (lot / 2 == spot / 2 || lot / 2 / Road.PerBlock == spot / 2 / Road.PerBlock)) return lot;
+            return null;
+        }
+
+        /// <summary>The one that belongs to whoever lives there, or null. It's hardly ever anywhere but right outside.</summary>
+        public static ParkedCar? Of(int lot)
+        {
+            foreach (int spot in new[] { lot, lot + 2 })
+                if (IsAt(spot) && At(spot) is var car && car.Owner == lot) return car;
+            return null;
         }
 
         public static IEnumerable<ParkedCar> On(int perSide) => Enumerable.Range(0, perSide * 2).Where(IsAt).Select(At);

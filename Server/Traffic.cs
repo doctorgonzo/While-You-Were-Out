@@ -36,7 +36,7 @@ public sealed class Traffic
     Motorists? _motorists;
     Townsfolk? _folk;
     Kids? _kids;
-    List<InTheRoad> _parked = [];
+    List<(ParkedCar car, InTheRoad box)> _parked = [];
     DateTime _sideAsked;
     readonly long _began = DateTime.UtcNow.Ticks;
     long _ran = DateTime.UtcNow.Ticks, _drove = DateTime.UtcNow.Ticks; // when it was last asked to, and when everybody's where they are
@@ -78,8 +78,8 @@ public sealed class Traffic
                 _ours = [.. Enumerable.Range(0, Town.Residents ? side * 2 : 0).Where(l => Business.On(l) == null && _houses.OnLot(l) == null && _hideouts.On(l) == null)];
                 if (side != _side || _motorists == null)
                 {
-                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side) { LivesThere = l => _ours.Contains(l) && !_keptIn.ContainsKey(l) }, new Kids(side));
-                    _parked = [.. ParkedCars.On(side).Select(c => new InTheRoad { At = Road.At(c.Along, c.Left), Yaw = Road.Turned(c.Along, c.Yaw), HalfWide = c.HalfWide, HalfLong = c.HalfLong })];
+                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side) { LivesThere = IsOurs, CarLate = LateHome }, new Kids(side));
+                    _parked = [.. ParkedCars.On(side).Select(c => (c, new InTheRoad { At = Road.At(c.Along, c.Left), Yaw = Road.Turned(c.Along, c.Yaw), HalfWide = c.HalfWide, HalfLong = c.HalfLong }))];
                 }
             }
             var town = Town.Now;
@@ -90,7 +90,7 @@ public sealed class Traffic
             bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, CarsSeen);
             bool IsWalkedNear(Vector2 at) => _walkers.IsAnybodyNear(at, Seen);
 
-            var others = new List<InTheRoad>(_parked.Where(p => IsNear(p.At)));
+            var others = new List<InTheRoad>(_parked.Where(p => IsNear(p.box.At) && IsAtCurb(p.car, town)).Select(p => p.box));
             var things = new List<Commotion>();
             var driving = new HashSet<long>();
             foreach (var (account, at, yaw, drives) in _walkers.VansNow())
@@ -158,8 +158,9 @@ public sealed class Traffic
             foreach (var (what, _) in _crashes) things.Add(what);
             _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear);
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
-            foreach (int lot in _heldUp.Keys) if (_bystanders.LateBy(Lives.IdOf(lot)) == 0) _heldUp.TryRemove(lot, out _);
-            foreach (var person in _bystanders.People) if (person.Id < 0 && person.Late != 0) _heldUp[-1 - person.Id] = person.Late;
+            foreach (int lot in _ours)
+                if (_bystanders.LateBy(Lives.IdOf(lot)) + LateHome(lot) is var late && late != 0) _heldUp[lot] = late;
+                else _heldUp.TryRemove(lot, out _);
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
             _drove = now.Ticks;
@@ -167,6 +168,30 @@ public sealed class Traffic
                 if (car.Kind == TripKind.Patrol) _patrolling[car.Id] = (car.Late, car.Where, car.Facing, car.Shown);
             foreach (int gone in _patrolling.Keys.Where(id => _motoring.Find(TripKind.Patrol, id) == null).ToList()) _patrolling.TryRemove(gone, out _);
         }
+    }
+
+    /// <summary>One of our own lives there, and a burglar isn't keeping them in.</summary>
+    bool IsOurs(int lot) => _ours.Contains(lot) && !_keptIn.ContainsKey(lot);
+
+    float LateHome(int lot) => _motoring.LateBy(TripKind.Motorist, OwnersCars.ComingId(lot));
+
+    /// <summary>Where somebody's own car is. One that couldn't get into its spot stands in the road next to it. (OwnersCars)</summary>
+    CarIs WhereIs(in ParkedCar car, DateTime town, Func<int, float> late, out Motorist going)
+    {
+        going = default;
+        if (car.Owner is not { } lot || !IsOurs(lot)) return CarIs.Parked;
+        var where = OwnersCars.At(car, _side, Lives.Clock(town), _bystanders.LateBy(Lives.IdOf(lot)), late, out going);
+        if (where != CarIs.Parked || !_motoring.IsBeside(TripKind.Motorist, OwnersCars.ComingId(lot))) return where;
+        going = OwnersCars.Standing(car, lot);
+        return CarIs.Driving;
+    }
+
+    /// <summary>In its spot, for everybody else to go around. While it's on the road, it's one of the traffic.</summary>
+    bool IsAtCurb(in ParkedCar car, DateTime town)
+    {
+        if (WhereIs(car, town, id => _motoring.LateBy(TripKind.Motorist, id), out _) != CarIs.Parked) return false;
+        // It might have only just stopped, and it's not in its own way.
+        return car.Owner is not { } lot || _motoring.Find(TripKind.Motorist, OwnersCars.ComingId(lot)) is not { Shown: true };
     }
 
     /// <summary>One that isn't on a round: it's sitting outside somebody's house, or an operator put it there.</summary>
@@ -182,6 +207,9 @@ public sealed class Traffic
             var (wide, @long, _) = ParkedCars.SizeOf(m.Model);
             yield return new Trip { Kind = TripKind.Motorist, Id = m.Id, Along = m.Along, Left = m.Left, Speed = m.Speed, Way = m.Way, HalfWide = wide, HalfLong = @long };
         }
+        foreach (var (car, _) in _parked)
+            if (WhereIs(car, town, id => late(TripKind.Motorist, id), out var going) == CarIs.Driving)
+                yield return new Trip { Kind = TripKind.Motorist, Id = going.Id, Along = going.Along, Left = going.Left, Speed = going.Speed, Way = going.Way, HalfWide = car.HalfWide, HalfLong = car.HalfLong };
         foreach (var truck in CrewTruck.For(WhileYouWereOut.Rules.Crews.At(town, Math.Max(1, _side / 4), id => late(TripKind.Truck, id)), _side))
         {
             var (along, left) = truck.At(truck.Away(truck.Visit.Into));

@@ -713,7 +713,7 @@ namespace WhileYouWereOut.Play
                 }
                 if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
                 var shop = lot.House.Business;
-                float late = shop == null ? Life.LateBy(Lives.IdOf(i)) : 0;
+                float late = shop == null ? Life.LateBy(Lives.IdOf(i)) + Life.LateHome(i) : 0;
                 if (shop == null)
                 {
                     lot.View.LetThrough(lot.Closed == null && Lives.IsDoorOpen(i, clock - late) && !Life.IsKeptIn(Lives.IdOf(i)));
@@ -740,11 +740,17 @@ namespace WhileYouWereOut.Play
 
         readonly List<(ParkedCar car, GameObject root)> _cars = new List<(ParkedCar, GameObject)>();
 
+        /// <summary>Every car that parks along here, whether or not it's in right now. (OwnersCars)</summary>
+        internal IReadOnlyList<(ParkedCar car, GameObject root)> Curb => _cars;
+
+        /// <summary>Whether it's in its spot.</summary>
+        public bool IsAtCurb(ParkedCar car) => _cars.Exists(c => c.car.Along == car.Along && c.car.Left == car.Left && c.root.activeSelf);
+
         /// <summary>True if one of the parked cars is here.</summary>
         public bool HitsCar(Vector3 p)
         {
             var (along, left) = Road.From(p.x, p.z);
-            return Crews.IsInTheWay(p) || _cars.Any(c => Mathf.Abs(along - c.car.Along) < c.car.HalfLong + 0.1f && Mathf.Abs(left - c.car.Left) < c.car.HalfWide + 0.1f);
+            return Crews.IsInTheWay(p) || _cars.Any(c => c.root.activeSelf && Mathf.Abs(along - c.car.Along) < c.car.HalfLong + 0.1f && Mathf.Abs(left - c.car.Left) < c.car.HalfWide + 0.1f);
         }
 
         /// <summary>A police car or a crew's truck, which can drive into you as well as you into it. (Issue 22)</summary>

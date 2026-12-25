@@ -24,14 +24,28 @@ namespace WhileYouWereOut.Rules
         public readonly bool Stroll;
 
         (int perSide, Route there, Route back, float pace)? _way;
+        ParkedCar? _car;
+
+        /// <summary>When their car sets off, and when it's back in its spot, or null if they go on foot.</summary>
+        public (double starts, double stops)? Drives(int perSide)
+        {
+            var way = Way(perSide);
+            return _car == null || Stroll ? ((double, double)?)null : (Leaves + way.there.Lasts + OwnersCars.GetsIn, Back - way.back.Lasts - OwnersCars.GetsIn);
+        }
+
+        (int perSide, Route there, Route back, float pace) Way(int perSide)
+        {
+            var way = _way is { } known && known.perSide == perSide ? known : MakeWay(perSide);
+            _way = way;
+            return way;
+        }
 
         public Outing(int lot, double leaves, double back, bool away = false, bool stroll = false) => (Lot, Leaves, Back, Away, Stroll) = (lot, leaves, back, away, stroll);
 
         /// <summary>Where they are, if they're somewhere they can be seen. The first number's how far along the road that is, and the second's how far to the left.</summary>
         public Route.Moment? Seen(double now, int perSide, out float pace)
         {
-            var way = _way is { } known && known.perSide == perSide ? known : MakeWay(perSide);
-            _way = way;
+            var way = Way(perSide);
             pace = way.pace;
             if (now < Leaves || now >= Back) return null;
             if (now - Leaves < way.there.Lasts) return way.there.At((float)(now - Leaves));
@@ -69,6 +83,14 @@ namespace WhileYouWereOut.Rules
                 int way = curb.X - far < Road.FootWest + Road.OutOfSight + 2 ? 1 : curb.X + far > Road.NorthEnd(perSide) - 2 ? -1 : luck.Next() < 0.5 ? 1 : -1;
                 return (perSide, Returning(Leaving(pace).Go(new Vector2(curb.X + way * far, walk), pace), pace), null, pace);
             }
+            _car = ParkedCars.Of(Lot);
+            if (_car is { } car)
+            {
+                // Along the sidewalk to it, and over to the door.
+                var by = new Vector2(car.Along, walk);
+                var door = new Vector2(car.Along, side * AtCar);
+                return (perSide, Leaving(pace).Go(by, pace).Go(door, pace), Returning(new Route(door).Go(by, pace), pace), pace);
+            }
             // Whichever end of town's nearer. In a big one, somebody in the middle has to step on it.
             float to = curb.X - west < east - curb.X ? west : east, all = MathF.Abs(to - curb.X) + inYard;
             pace = Math.Clamp(all * 2 / (lasts * 0.9f), pace, Hurrying);
@@ -76,7 +98,7 @@ namespace WhileYouWereOut.Rules
             return (perSide, Leaving(pace).Go(end, pace), Returning(new Route(end), pace), pace);
         }
 
-        const float Sidewalk = 4.75f;
+        const float Sidewalk = 4.75f, AtCar = 4.35f;
     }
 
     /// <summary>
@@ -221,14 +243,14 @@ namespace WhileYouWereOut.Rules
                 : new Vector2(along + Road.Plot - HouseLayout.Yard - p.X, -Road.ToLot - p.Z)).ToList();
         });
 
-        /// <summary>Everybody who's out on foot from one of these houses, and in sight.</summary>
-        public static IEnumerable<Townsperson> Out(DateTime utc, int perSide, Func<int, bool> livesThere, Func<int, float> late)
+        /// <summary>Everybody who's out on foot from one of these houses, and in sight. carLate is how late the road's made somebody who's driving home, by lot.</summary>
+        public static IEnumerable<Townsperson> Out(DateTime utc, int perSide, Func<int, bool> livesThere, Func<int, float> late, Func<int, float> carLate = null)
         {
             double clock = Clock(utc);
             for (int lot = 0; lot < perSide * 2; lot++)
             {
                 if (Business.On(lot) != null || !livesThere(lot)) continue;
-                double then = clock - (late?.Invoke(IdOf(lot)) ?? 0);
+                double then = clock - (late?.Invoke(IdOf(lot)) ?? 0) - (carLate?.Invoke(lot) ?? 0);
                 if (!(OutNow(lot, then) is { } outing) || !(outing.Seen(then, perSide, out float pace) is { } m)) continue;
                 var at = Road.At(m.At.X, m.At.Y);
                 yield return new Townsperson

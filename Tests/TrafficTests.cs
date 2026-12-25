@@ -151,7 +151,7 @@ public sealed class TrafficTests
 
     static Vector2 Ahead(float yaw) => new(MathF.Sin(yaw * MathF.PI / 180), MathF.Cos(yaw * MathF.PI / 180));
 
-    static bool AnyIn(InTheRoad a, InTheRoad b) => !new[] { a.Yaw, a.Yaw + 90, b.Yaw, b.Yaw + 90 }.Any(yaw =>
+    internal static bool AnyIn(InTheRoad a, InTheRoad b) => !new[] { a.Yaw, a.Yaw + 90, b.Yaw, b.Yaw + 90 }.Any(yaw =>
     {
         var way = Ahead(yaw);
         float Reach(InTheRoad one) => one.HalfLong * MathF.Abs(Vector2.Dot(Ahead(one.Yaw), way)) + one.HalfWide * MathF.Abs(Vector2.Dot(Ahead(one.Yaw + 90), way));
@@ -466,7 +466,7 @@ public sealed class TrafficTests
 
     // On the server
 
-    static JsonElement Here(Player p, string how, float along, float left, float yaw, int hit = 0, int hitId = 0) => p.Need("POST", "/street/here", new
+    internal static JsonElement Here(Player p, string how, float along, float left, float yaw, int hit = 0, int hitId = 0) => p.Need("POST", "/street/here", new
     {
         how, time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves = 0, hit, hitId,
     });
@@ -477,7 +477,7 @@ public sealed class TrafficTests
         var folk = new Townsfolk(Patrols.SideOf(2));
         for (int shift = 0; shift < 24 * 3600; shift += 20)
         {
-            List<Townsperson> Out(int more) => [.. folk.At(DateTime.UtcNow.AddSeconds(shift + more)).Where(p => Road.HouseAt(Road.From(p.X, p.Z).along) >= 0)];
+            List<Townsperson> Out(int more) => [.. folk.At(DateTime.UtcNow.AddSeconds(shift + more)).Where(p => p.Id > 1000000000 && Road.HouseAt(Road.From(p.X, p.Z).along) >= 0)]; // and not down a side street
             var later = Out(20);
             foreach (var one in Out(8)) if (later.Any(p => p.Id == one.Id)) return (one, shift);
         }
