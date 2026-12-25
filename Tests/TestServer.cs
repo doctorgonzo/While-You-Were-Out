@@ -30,6 +30,9 @@ public sealed class TestServer : IDisposable
         }
     }
 
+    // The tests hold on to a thread while they wait for a server. A machine with few cores starts with few of them, and then everything stops for half a minute.
+    static TestServer() => ThreadPool.SetMinThreads(64, 64);
+
     /// <param name="prepare">Puts something in the folder before the server first starts.</param>
     /// <param name="more">More settings for it, after the usual ones.</param>
     public TestServer(Action<string> prepare = null, params string[] more)
