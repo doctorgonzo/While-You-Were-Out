@@ -49,6 +49,47 @@ public sealed class SidestepTests
     }
 
     [Test]
+    public void TheyOnlyDiveOnceItsNearlyOnThem([Values(5f, 8f, 10f)] float speed)
+    {
+        var step = new Sidestep();
+        for (float z = -30; z < 0; z += speed / 60)
+        {
+            if (!step.Step(new Vector2(0.3f, 0), [new Oncoming(new Vector2(0, z), 0, new Vector2(0, speed))], (_, _) => false, 1 / 60f)) continue;
+            Assert.That(-z - Parking.HalfLong, Is.InRange(speed * 0.3f, speed * 0.6f), "how far off it was");
+            return;
+        }
+        Assert.Fail("they never jumped");
+    }
+
+    /// <summary>Somebody driving along next to the sidewalk, and not very straight.</summary>
+    [Test]
+    public void AWobbleDoesntSendTheWholeSidewalkDiving()
+    {
+        int dove = 0, all = 0;
+        foreach (float speed in new[] { 8f, 10f })
+            foreach (float wobble in new[] { 4f, 8f, 12f })
+                for (int i = 0; i < 40; i++)
+                {
+                    var (step, x, z, into) = (new Sidestep(), 2.3f + i % 8 * 0.15f, -40f, i * 0.4f);
+                    bool jumped = false;
+                    float nearest = float.MaxValue;
+                    while (z < 6)
+                    {
+                        float yaw = wobble * MathF.Sin(into += 2.2f / 60), turn = yaw * MathF.PI / 180;
+                        var going = new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * speed;
+                        (x, z) = (x + going.X / 60, z + going.Y / 60);
+                        if (MathF.Abs(z) < 2.3f) nearest = MathF.Min(nearest, MathF.Abs(x) - Parking.HalfWide);
+                        jumped |= step.Step(Vector2.Zero, [new Oncoming(new Vector2(x, z), yaw, going)], (_, _) => false, 1 / 60f);
+                    }
+                    if (nearest < 0.6f) continue; // fair enough
+                    all++;
+                    if (jumped) dove++;
+                }
+        Assert.That(all, Is.GreaterThan(100));
+        Assert.That(dove, Is.LessThan(all * 0.03f), $"{dove} of {all} who were never in danger");
+    }
+
+    [Test]
     public void TheyJumpAwayFromAWall()
     {
         // The wall's just to the right of the van, which is the side they're on.

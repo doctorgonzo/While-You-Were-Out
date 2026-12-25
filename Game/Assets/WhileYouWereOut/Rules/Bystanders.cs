@@ -23,7 +23,7 @@ namespace WhileYouWereOut.Rules
     {
         public enum Does { Walk, Stare, Flee, Down, Rise, Fume, Soaked }
 
-        const float SeesWithin = 24, ScaredWithin = 15, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f, ShakesOff = 1.6f;
+        const float SeesWithin = 16, ScaredWithin = 10, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f, ShakesOff = 1.6f;
 
         public sealed class Person
         {
@@ -59,7 +59,8 @@ namespace WhileYouWereOut.Rules
             dt = Math.Min(dt, 0.6f);
             _time += dt;
             foreach (var person in _people.Values) person.Here = false;
-            foreach (var one in folk(LateBy))
+            float gone = dt; // everybody starts from where they were back then, like the cars do
+            foreach (var one in folk(id => LateBy(id) + gone))
             {
                 var on = new Vector2(one.X, one.Z);
                 bool near = isNear(on), had = _people.TryGetValue(one.Id, out var who);
@@ -72,7 +73,9 @@ namespace WhileYouWereOut.Rules
                 if (!near) (who.Doing, who.Off) = (Does.Walk, Vector2.Zero);
                 Go(who, one, on, things, dt);
             }
-            foreach (int gone in _people.Where(p => _time - p.Value.Seen > 60).Select(p => p.Key).ToList()) _people.Remove(gone);
+            foreach (var one in folk(LateBy))
+                if (_people.TryGetValue(one.Id, out var who)) who.At = new Vector2(one.X, one.Z) + who.Off;
+            foreach (int left in _people.Where(p => _time - p.Value.Seen > 60).Select(p => p.Key).ToList()) _people.Remove(left);
         }
 
         static void Go(Person who, in Townsperson one, Vector2 on, IReadOnlyList<Commotion> things, float dt)
@@ -122,7 +125,7 @@ namespace WhileYouWereOut.Rules
                 if (!thing.Scary) continue;
                 float turn = Road.YawAt(Road.From(who.At.X, who.At.Y).along) * MathF.PI / 180;
                 who.Runs = Vector2.Dot(who.At - thing.At, new Vector2(MathF.Sin(turn), MathF.Cos(turn))) < 0 ? -1 : 1;
-                if (far < 9) who.Yells++;
+                if (far < 7) who.Yells++;
             }
         }
 

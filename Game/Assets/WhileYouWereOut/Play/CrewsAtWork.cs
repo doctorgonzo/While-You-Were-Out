@@ -230,7 +230,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        const float Manhole = Neighborhood.Plot / 4; // in front of the gap
+        const float Manhole = CrewTruck.Manhole; // in front of the gap
 
         /// <summary>
         /// Somebody's walk around the truck with the cones: out of the back of it two at a time, and down where each one goes. Taking them

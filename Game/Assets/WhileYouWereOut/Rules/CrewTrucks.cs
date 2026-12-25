@@ -74,6 +74,22 @@ namespace WhileYouWereOut.Rules
             return (Gap + Past + Way * away, Left + (-Way * 0.6f - Left) * k);
         }
 
+        /// <summary>How far in front of the gap the manhole is.</summary>
+        public const float Manhole = Road.Plot / 4;
+        const float Out = 7, In = 3; // seconds after it stops, and before it goes
+
+        /// <summary>
+        /// The bit of road that's theirs while they work, cones, sign, manhole, and all: how far it goes past the front and the back of the
+        /// truck, and out into the road. CrewsAtWork stands the things in it.
+        /// </summary>
+        public (float before, float behind, float beside) Cones(float into)
+        {
+            if (into < Arrives + Out || into > Leaves - In || Visit.Company == Crews.Sanitation) return (0, 0, 0);
+            if (Visit.Company != Crews.Sewer) return (1.3f, 3.8f, 0.2f);
+            // From the furthest cone past the hole, and the nearest one to the middle of the road.
+            return (Manhole + 1.6f + 0.3f - Way * Past - Half, 3.8f, Road.Half - Off - 2 * Side - 0.6f + 0.2f);
+        }
+
         /// <summary>One crew's, or null if there's nothing on this street for them to work on.</summary>
         public static CrewTruck Of(CrewVisit visit, int perSide)
         {

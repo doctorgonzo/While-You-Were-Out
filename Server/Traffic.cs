@@ -32,7 +32,8 @@ public sealed class Traffic
     Kids? _kids;
     List<InTheRoad> _parked = [];
     DateTime _sideAsked;
-    long _ran = DateTime.UtcNow.Ticks;
+    readonly long _began = DateTime.UtcNow.Ticks;
+    long _ran = DateTime.UtcNow.Ticks, _drove = DateTime.UtcNow.Ticks; // when it was last asked to, and when everybody's where they are
     int _side;
     long _numbers;
 
@@ -145,6 +146,7 @@ public sealed class Traffic
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
+            _drove = now.Ticks;
             foreach (var car in _motoring.Cars)
                 if (car.Kind == TripKind.Patrol) _patrolling[car.Id] = (car.Late, car.Where, car.Facing, car.Shown);
             foreach (int gone in _patrolling.Keys.Where(id => _motoring.Find(TripKind.Patrol, id) == null).ToList()) _patrolling.TryRemove(gone, out _);
@@ -167,11 +169,15 @@ public sealed class Traffic
         foreach (var truck in CrewTruck.For(WhileYouWereOut.Rules.Crews.At(town, Math.Max(1, _side / 4), id => late(TripKind.Truck, id)), _side))
         {
             var (along, left) = truck.At(truck.Away(truck.Visit.Into));
-            yield return new Trip { Kind = TripKind.Truck, Id = truck.Visit.Id, Along = along, Left = left, Speed = truck.SpeedAt(truck.Visit.Into), Way = truck.Way, HalfWide = truck.Side, HalfLong = truck.Half };
+            var (before, behind, beside) = truck.Cones(truck.Visit.Into);
+            yield return new Trip { Kind = TripKind.Truck, Id = truck.Visit.Id, Along = along, Left = left, Speed = truck.SpeedAt(truck.Visit.Into), Way = truck.Way, HalfWide = truck.Side, HalfLong = truck.Half, Before = before, Behind = behind, Beside = beside };
         }
     }
 
     // What the games hear
+
+    /// <summary>In seconds, since the server started, which is short enough for a game to do sums with.</summary>
+    double Clock(long ticks) => TimeSpan.FromTicks(ticks - _began).TotalSeconds;
 
     static float Cm(float meters) => MathF.Round(meters, 2);
 
@@ -180,6 +186,7 @@ public sealed class Traffic
         lock (_gate)
             return new
             {
+                time = Math.Round(Clock(_drove), 3),
                 cars = _motoring.Cars.Where(c => (c.Shown || c.Held) && Vector2.Distance(c.Where, here) < Seen + 10).Select(c => new
                 {
                     kind = (int)c.Kind + 1, id = c.Id, late = Cm(c.Late), x = Cm(c.Where.X), z = Cm(c.Where.Y), yaw = MathF.Round(c.Facing, 1), speed = MathF.Round(c.Speed, 1), honks = c.Honks, bumps = c.Bumps,

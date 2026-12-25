@@ -1092,7 +1092,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over.</summary>
         [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copZ, copYaw, copSpeed; public bool siren, isOut, holds; }
         /// <summary>The neighbors near you, driving and on foot, and everybody else who drives through. (Issue 22)</summary>
-        [Serializable] public sealed class TrafficText { public DriverText[] cars; public WalkerText[] people; }
+        [Serializable] public sealed class TrafficText { public double time; public DriverText[] cars; public WalkerText[] people; }
         /// <summary>Kind is a TripKind and one more. Late is how long it's been held up, and honks and bumps go up by one each time.</summary>
         [Serializable] public sealed class DriverText { public int kind, id, honks, bumps; public float late, x, z, yaw, speed; }
         /// <summary>Doing is one of Bystanders.Does.</summary>

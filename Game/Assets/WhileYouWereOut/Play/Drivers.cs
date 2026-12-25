@@ -17,7 +17,8 @@ namespace WhileYouWereOut.Play
         sealed class Heading
         {
             public OnlineHouse.DriverText Now;
-            public float Heard, Late, Yaw, Tilt, Shook = -10, Speed;
+            public readonly Playback Been = new Playback();
+            public float Heard, Late, Yaw, Shook = -10;
             public int Honks, Bumps;
             public Vector3 At;
             public bool Placed;
@@ -26,6 +27,7 @@ namespace WhileYouWereOut.Play
         sealed class Walk
         {
             public OnlineHouse.WalkerText Now;
+            public readonly Playback Been = new Playback();
             public float Heard, Late, Hit = -10, Soaked = -100; // the last is when your own van hit them, which the server doesn't know yet
             public int Yells;
             public Bystanders.Does Did;
@@ -41,6 +43,8 @@ namespace WhileYouWereOut.Play
         readonly List<int> _oldWalks = new List<int>();
         readonly List<Motorist> _drivers = new List<Motorist>();
         readonly List<Townsperson> _strolling = new List<Townsperson>();
+        readonly ServerClock _clock = new ServerClock();
+        int _clockRan;
         Motorists _motorists;
         Townsfolk _townsfolk;
         Func<int, float> _driverLate, _walkerLate;
@@ -55,11 +59,13 @@ namespace WhileYouWereOut.Play
         public void Hear(OnlineHouse.TrafficText traffic)
         {
             float now = Time.unscaledTime;
+            if (traffic != null) _clock.Hear(traffic.time, Time.unscaledTimeAsDouble);
             foreach (var car in traffic?.cars ?? Array.Empty<OnlineHouse.DriverText>())
             {
                 bool isNew = !_headings.TryGetValue((car.kind, car.id), out var on);
                 if (isNew) _headings[(car.kind, car.id)] = on = new Heading { Honks = car.honks, Bumps = car.bumps };
                 (on.Now, on.Heard, on.Late) = (car, now, car.late);
+                on.Been.Hear(traffic.time, new System.Numerics.Vector2(car.x, car.z), car.yaw, car.speed);
                 if (car.honks > on.Honks) Sounds.Play(HornOf(car.kind, car.id), transform.TransformPoint(At(car.x, car.z)) + Vector3.up);
                 if (car.bumps > on.Bumps && now - on.Shook > 1.5f) Shake(on, At(car.x, car.z), true);
                 (on.Honks, on.Bumps) = (car.honks, car.bumps);
@@ -68,6 +74,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!_walks.TryGetValue(person.id, out var walk)) _walks[person.id] = walk = new Walk { Yells = person.yells };
                 (walk.Now, walk.Heard, walk.Late) = (person, now, person.late);
+                walk.Been.Hear(traffic.time, new System.Numerics.Vector2(person.x, person.z), person.yaw, person.speed);
                 if (person.yells > walk.Yells) Yell(person.id, At(person.x, person.z), person.doing == (int)Bystanders.Does.Fume);
                 walk.Yells = person.yells;
             }
@@ -105,27 +112,30 @@ namespace WhileYouWereOut.Play
 
         /// <summary>
         /// Moves something that drives on to where it is now: where the server has it, or where the clock does if the server hasn't said
-        /// lately. It leans into whichever way it's steering.
+        /// lately. The server says which way it's steering, too, since that's who knows what its corners have room for.
         /// </summary>
         public (Vector3 at, Quaternion turn, float speed) Follow(int kind, int id, Vector3 at, float yaw, float speed, float dt)
         {
             if (!_headings.TryGetValue((kind, id), out var on)) return (at, Quaternion.Euler(0, yaw, 0), speed);
             float age = Time.unscaledTime - on.Heard;
-            if (age < HeardFor)
-            {
-                (yaw, speed) = (on.Now.yaw, on.Now.speed);
-                at = At(on.Now.x, on.Now.z) + Quaternion.Euler(0, yaw, 0) * Vector3.forward * (speed * Mathf.Min(age, AheadAtMost));
-            }
-            if (!on.Placed || Vector3.Distance(on.At, at) > SnapsPast) (on.At, on.Yaw, on.Tilt, on.Placed) = (at, yaw, 0, true);
-            var was = on.At;
-            on.At = Vector3.Lerp(on.At, at, 1 - Mathf.Exp(-8 * dt));
-            on.Yaw = Mathf.LerpAngle(on.Yaw, yaw, 1 - Mathf.Exp(-9 * dt));
-            on.Speed = speed;
-            var went = Quaternion.Euler(0, -yaw, 0) * (on.At - was) / Mathf.Max(dt, 0.001f);
-            float steers = went.z > 0.7f ? Mathf.Clamp(Mathf.Atan2(went.x, went.z) * Mathf.Rad2Deg, -28, 28) : 0;
-            on.Tilt = Mathf.Lerp(on.Tilt, steers, 1 - Mathf.Exp(-5 * dt));
+            if (age < HeardFor && on.Been.At(ServerTime(dt), out var been, out float turned, out float went)) (at, yaw, speed) = (At(been.X, been.Y), turned, went);
+            if (!on.Placed || Vector3.Distance(on.At, at) > SnapsPast) (on.At, on.Yaw, on.Placed) = (at, yaw, true);
+            // It's even already. This only takes the edge off going over to the clock's idea of it and back.
+            on.At = Vector3.Lerp(on.At, at, 1 - Mathf.Exp(-18 * dt));
+            on.Yaw = Mathf.LerpAngle(on.Yaw, yaw, 1 - Mathf.Exp(-14 * dt));
             float since = Time.unscaledTime - on.Shook, rocks = since < 1.5f ? Mathf.Exp(-3.5f * since) * Mathf.Sin(since * 17) : 0;
-            return (on.At, Quaternion.Euler(rocks * 2, on.Yaw + on.Tilt, rocks * 5), speed);
+            return (on.At, Quaternion.Euler(rocks * 2, on.Yaw, rocks * 5), speed);
+        }
+
+        /// <summary>What everybody the server's told us about is drawn at. It moves on once a frame, whoever asks first.</summary>
+        double ServerTime(float dt)
+        {
+            if (_clockRan != Time.frameCount)
+            {
+                _clockRan = Time.frameCount;
+                _clock.Run(Time.unscaledTimeAsDouble, dt);
+            }
+            return _clock.Now;
         }
 
         bool IsInSight(Vector3 at)
@@ -211,8 +221,8 @@ namespace WhileYouWereOut.Play
                 bool heard = walk.Now != null && now - walk.Heard < HeardFor;
                 if (heard)
                 {
-                    (yaw, doing) = (walk.Now.yaw, (Bystanders.Does)walk.Now.doing);
-                    to = At(walk.Now.x, walk.Now.z) + Quaternion.Euler(0, yaw, 0) * Vector3.forward * (walk.Now.speed * Mathf.Min(now - walk.Heard, AheadAtMost));
+                    doing = (Bystanders.Does)walk.Now.doing;
+                    if (walk.Been.At(ServerTime(dt), out var been, out yaw, out _)) to = At(been.X, been.Y);
                 }
                 // Your own van's hit them, and the server hasn't had time to say so.
                 bool justHit = now - walk.Hit < 1.2f && doing < Bystanders.Does.Down;

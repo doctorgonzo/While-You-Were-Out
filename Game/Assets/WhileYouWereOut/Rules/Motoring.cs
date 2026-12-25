@@ -17,6 +17,9 @@ namespace WhileYouWereOut.Rules
         public int Id;
         public float Along, Left, Speed, HalfWide, HalfLong;
         public int Way;
+
+        /// <summary>What a crew's put out around its truck: how far that goes past the front and the back of it, and out into the road. (CrewTruck.Cones)</summary>
+        public float Before, Behind, Beside;
     }
 
     /// <summary>Anything else on wheels, on the map: a van, a parked car, or the police after somebody.</summary>
@@ -46,6 +49,8 @@ namespace WhileYouWereOut.Rules
         const float SirenWithin = 45;
         const float JammedAfter = 7, JammedWithin = 150; // seconds, and meters
         const float GivesFor = 8, MakesRoom = 10; // seconds, and meters
+        const float TurnsMost = 28, TurnsBy = 70; // degrees, and degrees a second
+        const float CatchesUp = 0.6f, Hiccup = 5; // seconds: the most it drives them on at once, and the longest gap that they stand still for the rest of
 
         public sealed class Car
         {
@@ -78,7 +83,7 @@ namespace WhileYouWereOut.Rules
 
             /// <summary>Waiting out of sight until there's room for it. Anybody drawing it needs to know how late that makes it.</summary>
             public bool Held { get; internal set; }
-            public float Facing => Yaw;
+            public float Facing => Yaw + Turn;
             public InTheRoad Box => new InTheRoad { At = At, Yaw = Yaw, HalfWide = Trip.HalfWide, HalfLong = Trip.HalfLong, Going = Ahead(Yaw) * Speed };
 
             internal float Swing, NextHonk, Stunned, Knocked, Seen;
@@ -86,7 +91,7 @@ namespace WhileYouWereOut.Rules
             internal bool Going, Here, Beside; // the last is if it's going past something that's parked
             internal Trip Trip;
             internal Vector2 At;
-            internal float Yaw;
+            internal float Yaw, Turn; // the way the road goes, and how much it's steering, which is only as far as its corners have room for
             internal int Way => Trip.Way;
         }
 
@@ -110,7 +115,15 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public void Run(float dt, Func<Func<TripKind, int, float>, IEnumerable<Trip>> trips, IReadOnlyList<InTheRoad> others, IReadOnlyList<(Vector2 at, Vector2 going)> people, Func<Vector2, bool> isNear)
         {
-            for (float left = Math.Min(dt, 0.6f); left > 0.001f; left -= Tick) Step(Math.Min(left, Tick), trips(LateBy), others, people, isNear);
+            if (dt > CatchesUp && dt < Hiccup)
+                foreach (var car in _cars.Values)
+                    if (car.Here) car.Late += dt - CatchesUp;
+            for (float left = Math.Min(dt, CatchesUp); left > 0.001f; left -= Tick)
+            {
+                // A step starts from where they were back then. From where they'd be by now, they'd jump whenever two gaps weren't the same.
+                float ago = left;
+                Step(Math.Min(left, Tick), trips((kind, id) => LateBy(kind, id) + ago), others, people, isNear);
+            }
         }
 
         void Step(float dt, IEnumerable<Trip> trips, IReadOnlyList<InTheRoad> others, IReadOnlyList<(Vector2 at, Vector2 going)> people, Func<Vector2, bool> isNear)
@@ -156,7 +169,45 @@ namespace WhileYouWereOut.Rules
             foreach (var car in _cars.Values)
                 if (!car.Going && car.Turned) (car.Turned, car.Here, car.Side, car.Late) = (false, false, 0, car.Late + 60); // off the end of the street. It'll try again
             foreach (var gone in _cars.Where(c => !c.Value.Going && _time - c.Value.Seen > 600).Select(c => c.Key).ToList()) _cars.Remove(gone);
-            foreach (var car in _here) Drive(car, others, people, dt);
+            foreach (var car in _here)
+            {
+                float along = car.Trip.Along, left = car.Trip.Left + car.Side;
+                int way = car.Way;
+                _boxes.Clear(); // it might not look, if it isn't going anywhere
+                Drive(car, others, people, dt);
+                Steer(car, (car.Trip.Along - along) * way, car.Trip.Left + car.Side - left, way, dt);
+            }
+        }
+
+        /// <summary>Turns it the way it's just gone, as far as that leaves its corners out of everything.</summary>
+        void Steer(Car car, float moved, float over, int way, float dt)
+        {
+            if (car.Way != way || car.Swing > 0) car.Turn = 0;
+            else if (car.Trip.Speed < 0.05f) car.Turn = Toward(car.Turn, 0, TurnsBy * dt);
+            else if (Math.Abs(moved) > 0.01f)
+            {
+                float to = moved < 0 ? 0 : Math.Clamp(MathF.Atan2(over, moved) * 180 / MathF.PI, -TurnsMost, TurnsMost);
+                car.Turn = Toward(car.Turn, -way * to, TurnsBy * dt);
+            }
+            // One that's stopped halfway around, too, if somebody's coming by.
+            while (car.Turn != 0 && Clips(car, moved, car.Turn)) car.Turn = Math.Abs(car.Turn) > 0.5f ? car.Turn * 0.8f : 0;
+        }
+
+        /// <summary>Whether a corner's in something, once it's gone that far and turned that much.</summary>
+        bool Clips(Car car, float moved, float turn)
+        {
+            float lean = -car.Way * turn * MathF.PI / 180, cos = MathF.Cos(lean), sin = MathF.Sin(lean), half = car.Trip.HalfWide + 0.05f, front = car.Trip.HalfLong;
+            float deep = front * cos + half * Math.Abs(sin), wide = half * cos + front * Math.Abs(sin), mine = car.Trip.Left + car.Side;
+            foreach (var box in _boxes)
+            {
+                if (box.Crosses || box.Siren || car.GivenUp && box.IsTraffic) continue;
+                float spare = box.Car == null ? 0 : box.Car.Trip.HalfLong * MathF.Sin(Math.Abs(box.Car.Turn) * MathF.PI / 180); // that one's corners, too
+                float from = box.From + Math.Min(0, box.Speed - car.Speed) * 0.25f; // and it's nearer in a moment
+                float on = (from + box.To) / 2 - moved, to = (box.Low + box.High) / 2 - mine, far = (box.To - from) / 2, side = (box.High - box.Low) / 2 + spare;
+                if (Math.Abs(on) < far + deep && Math.Abs(to) < side + wide && Math.Abs(on * cos + to * sin) < front + far * cos + side * Math.Abs(sin) &&
+                    Math.Abs(to * cos - on * sin) < half + side * cos + far * Math.Abs(sin)) return true;
+            }
+            return false;
         }
 
         /// <summary>Whether there's a line of them getting nowhere by here already. Nobody else would join it.</summary>
@@ -488,7 +539,14 @@ namespace WhileYouWereOut.Rules
             _boxes.Clear();
             foreach (var one in others) Add(car, one.At, one.Yaw, one.Going, one.HalfWide, one.HalfLong, null, one.Siren);
             foreach (var one in _here)
-                if (one != car) Add(car, one.At, one.Yaw, Ahead(one.Yaw) * one.Speed, one.Trip.HalfWide, one.Trip.HalfLong, one, false);
+                if (one != car)
+                {
+                    // With whatever's been put out around it. That's on the road's side, which is on the left of anybody parked on the right.
+                    var trip = one.Trip;
+                    var ahead = Ahead(one.Yaw);
+                    var at = one.At + ahead * ((trip.Before - trip.Behind) / 2) + new Vector2(-ahead.Y, ahead.X) * (trip.Beside / 2);
+                    Add(car, at, one.Yaw, ahead * one.Speed, trip.HalfWide + trip.Beside / 2, trip.HalfLong + (trip.Before + trip.Behind) / 2, one, false);
+                }
             foreach (var (at, going) in people)
                 if (Vector2.Distance(at, car.At) < SeesPeople && Place(car, at, out float ahead, out float left, out _))
                 {

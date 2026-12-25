@@ -18,6 +18,7 @@ namespace WhileYouWereOut.Play
         {
             var wheels = to.gameObject.AddComponent<Wheels>();
             (wheels.HalfWide, wheels.HalfLong) = (halfWide, halfLong);
+            to.gameObject.AddComponent<VanWheels>(); // the ones it rolls on
             return wheels;
         }
 

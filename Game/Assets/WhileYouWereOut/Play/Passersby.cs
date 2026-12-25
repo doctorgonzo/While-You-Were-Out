@@ -51,7 +51,7 @@ namespace WhileYouWereOut.Play
         Online _watching; // from the menu, where nobody's told you're there
         float Behind => _watching != null ? 0.9f : 0.25f;
         float _wait;
-        bool _asking;
+        bool _asking, _fetching;
 
         /// <summary>You, or null while you're in a house and only your van can be seen.</summary>
         public StreetPlayer You { get; set; }
@@ -452,6 +452,25 @@ namespace WhileYouWereOut.Play
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
                 _toldOnce = true;
                 if (_street.Station) _street.Station.Hear(heard.station);
+                if (!_fetching) CatchUp();
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
+            {
+                _wait = 2; // they fade out of sight until the server's back
+                if (this) HearPhones(null);
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+
+        /// <summary>Fetches whatever's changed about a house. It can take a while, and the rest of the street doesn't stop for it.</summary>
+        async void CatchUp()
+        {
+            _fetching = true;
+            try
+            {
                 if (_street.OutOfMarks is { } marked)
                 {
                     var (marks, left) = await _home.ReadMarks(_street.NumberOf(marked));
@@ -478,12 +497,11 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
             {
-                _wait = 2; // they fade out of sight until the server's back
-                if (this) HearPhones(null);
+                await System.Threading.Tasks.Task.Delay(2000); // and then it's asked for again
             }
             finally
             {
-                _asking = false;
+                _fetching = false;
             }
         }
 

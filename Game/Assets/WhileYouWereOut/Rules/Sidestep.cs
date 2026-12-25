@@ -25,6 +25,7 @@ namespace WhileYouWereOut.Rules
     {
         const float Shoulder = 0.3f, Berth = 0.6f; // from the side of the van, standing still and going by
         const float Notices = 0.9f, Scary = 2; // seconds before it gets here, and meters a second
+        const float Startled = 0.25f, Near = 0.4f; // seconds to spare for a dive, and how close to their side one has to be coming by for them to need it
         const float Leaps = 5.5f, Steps = 2.2f, Back = 2.2f; // meters a second
         const float High = 0.3f;
 
@@ -94,7 +95,7 @@ namespace WhileYouWereOut.Rules
             }
             var to = Beside(_side);
             float far = Vector2.Distance(here, to);
-            bool jumps = scary && _dive < 0 && far > 0.35f && ComesIn(van, here, walks) < Notices;
+            bool jumps = scary && _dive < 0 && far > 0.35f && ComesIn(van, here, walks) < float.MaxValue;
             if (jumps) (_dive, Way) = (0, Vector2.Normalize(to - here));
             // Quicker, if that's what it takes to be out of the way by the time it gets here.
             float speed = scary ? Math.Max(Leaps, far / Math.Max(0.05f, soonest)) : Steps;
@@ -142,12 +143,14 @@ namespace WhileYouWereOut.Rules
             var (ahead, right) = Ways(van.Yaw);
             float speed = Vector2.Dot(van.Going - walks, ahead), across = Math.Abs(Vector2.Dot(at - van.At, right)), along = Vector2.Dot(at - van.At, ahead);
             bool scary = van.Going.Length() > Scary;
-            if (across >= van.HalfWide + (scary ? Berth : Shoulder)) return float.MaxValue;
+            float reach = van.HalfWide + (scary ? Near : Shoulder);
+            if (across >= reach) return float.MaxValue;
             float gap = Math.Abs(along) - van.HalfLong - Shoulder;
             if (gap <= 0) return 0;
             if (along * speed <= 0) return float.MaxValue;
             float when = gap / Math.Abs(speed);
-            return when < Notices ? when : float.MaxValue;
+            // They stand their ground until it's nearly on them. Whoever's driving could still turn, and any sooner they'd dive for a wobble.
+            return when < (scary ? Startled + (van.HalfWide + Berth - across) / Leaps : Notices) ? when : float.MaxValue;
         }
 
         static (Vector2 ahead, Vector2 right) Ways(float yaw)

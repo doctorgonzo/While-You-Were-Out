@@ -21,8 +21,16 @@ Everybody has a timetable that comes from the clock, so every game knows where t
 Near a player, the server works out how late each one is, and how far over to the side (`Rules/Motoring.cs`, `Bystanders.cs`, run by `Server/Traffic.cs`).
 Games draw what they hear, and go by the timetable otherwise (`Play/Drivers.cs`). A player's own game says what their van hit, and the server checks it before it believes it.
 
+What the server says turns up unevenly, so games draw cars and people a moment behind, between two things they've been told (`Rules/Playback.cs`). The server also
+says how far each car's turned, since it knows what the corners have room for. The road around a work truck is closed off while its cones are out (`CrewTruck.Cones`).
+
+People on the sidewalk dive once a van's half a second or less away, run from a crash or a fast chase within 10 meters, and stare at anything else within 16.
+
+Everything that drives rolls its wheels as far as it's gone (`Play/VanWheels.cs`). Trucks and police cars come in one piece, so the game cuts theirs off first (`Rules/WheelCut.cs`).
+
 ## Known limits
 
+- Knocking a cone over doesn't open the road up again. Cones only fall over in the game of whoever's looking, and the server doesn't know.
 - A car that's been stuck for over a minute stops minding other cars, so it can drive through one. With an open road that's a few times in two days. With a van left across
   the road for an hour, it's a lot more.
 - `car_horn` and `car_crash` are made up by the game, and the yelling is borrowed, until sound brief 25 is done.

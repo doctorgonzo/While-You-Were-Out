@@ -140,6 +140,213 @@ public sealed class TrafficTests
         Assert.That(seen, Has.Count.GreaterThan(20), "there was some traffic");
     }
 
+    // Nobody's connection is even, so neither is anything the server's asked
+
+    static float Uneven(Random luck) => 0.1f + 0.15f * luck.NextSingle() + (luck.Next(25) == 0 ? 0.3f : 0);
+
+    static Trip Neighbor(int way, float into) =>
+        new() { Kind = TripKind.Motorist, Id = 1, Along = Mid - way * 40 + way * 7 * into, Left = -way * Motorists.Lane, Speed = 7, Way = way, HalfWide = 1.06f, HalfLong = 2.88f };
+
+    static InTheRoad Drawn(Motoring.Car car) => new() { At = car.Where, Yaw = car.Facing, HalfWide = 1.06f, HalfLong = 2.88f };
+
+    static Vector2 Ahead(float yaw) => new(MathF.Sin(yaw * MathF.PI / 180), MathF.Cos(yaw * MathF.PI / 180));
+
+    static bool AnyIn(InTheRoad a, InTheRoad b) => !new[] { a.Yaw, a.Yaw + 90, b.Yaw, b.Yaw + 90 }.Any(yaw =>
+    {
+        var way = Ahead(yaw);
+        float Reach(InTheRoad one) => one.HalfLong * MathF.Abs(Vector2.Dot(Ahead(one.Yaw), way)) + one.HalfWide * MathF.Abs(Vector2.Dot(Ahead(one.Yaw + 90), way));
+        return MathF.Abs(Vector2.Dot(b.At - a.At, way)) >= Reach(a) + Reach(b);
+    });
+
+    [Test]
+    public void ACarGoesAsFarAsItsSpeedSaysHoweverUnevenlyItsAsked([Values(1, -1)] int way)
+    {
+        var (road, luck) = (new Motoring(), new Random(3));
+        Vector2? was = null;
+        for (float t = 0; t < 8;)
+        {
+            float gap = Uneven(luck), now = t += gap;
+            road.Run(gap, late => [Neighbor(way, now - late(TripKind.Motorist, 1))], [], [], _ => true);
+            var car = road.Find(TripKind.Motorist, 1);
+            if (was is { } from && t > 4) Assert.That(Vector2.Distance(from, car.Where), Is.EqualTo(7 * gap).Within(0.05f), $"{t:0.0}");
+            was = car.Where;
+        }
+    }
+
+    [Test]
+    public void ACarThatsStoppedStaysPut()
+    {
+        var (road, luck) = (new Motoring(), new Random(4));
+        InTheRoad[] shut = [Van(Mid, 2.2f, 90), Van(Mid, -2.2f, 90)];
+        Vector2? stood = null;
+        for (float t = 0; t < 14;)
+        {
+            float gap = Uneven(luck), now = t += gap;
+            road.Run(gap, late => [Neighbor(1, now - late(TripKind.Motorist, 1))], shut, [], _ => true);
+            var car = road.Find(TripKind.Motorist, 1);
+            if (t < 9) continue;
+            stood ??= car.Where;
+            Assert.That(Vector2.Distance(stood.Value, car.Where), Is.LessThan(0.02f), $"{t:0.0}");
+        }
+    }
+
+    [Test]
+    public void AHiccupHoldsACarUpAndDoesntThrowItDownTheRoad()
+    {
+        var road = new Motoring();
+        float t = 0;
+        void Go(float gap)
+        {
+            float now = t += gap;
+            road.Run(gap, late => [Neighbor(1, now - late(TripKind.Motorist, 1))], [], [], _ => true);
+        }
+        for (int i = 0; i < 30; i++) Go(Dt);
+        var was = road.Find(TripKind.Motorist, 1).Where;
+        Go(2);
+        Assert.That(Vector2.Distance(was, road.Find(TripKind.Motorist, 1).Where), Is.InRange(7 * 0.55f, 7 * 0.6f * 1.25f), "it's late now, so it hurries");
+    }
+
+    /// <summary>The longest car there is, between a van and a truck, turning as it goes.</summary>
+    [Test]
+    public void ACarsCornersStayOutOfWhatItSqueezesPast([Values(1, -1)] int way, [Values(-2.7f, -2.2f, -1.6f)] float van, [Values(5.5f, 7, 9, 11)] float further)
+    {
+        var (road, luck) = (new Motoring(), new Random(5));
+        InTheRoad[] things = [Van(Mid, van * way), new() { At = Road.At(Mid + way * further, 2.83f * way), Yaw = Road.YawAt(Mid), HalfWide = 1.05f, HalfLong = 2.75f }];
+        float most = 0, along = 0;
+        for (float t = 0; t < 25 && (along - Mid) * way < 18 || t < 1;)
+        {
+            float gap = Uneven(luck), now = t += gap;
+            road.Run(gap, late => [Neighbor(way, now - late(TripKind.Motorist, 1))], things, [], _ => true);
+            var car = road.Find(TripKind.Motorist, 1);
+            foreach (var thing in things) Assert.That(AnyIn(Drawn(car), thing), Is.False, $"in it, {t:0.0} seconds in");
+            along = Road.From(car.Where.X, car.Where.Y).along;
+            most = MathF.Max(most, MathF.Abs(car.Facing - Road.Turned(along, way > 0 ? 90 : 270)));
+        }
+        Assert.That((along - Mid) * way, Is.GreaterThan(17.9f), "it got by");
+        Assert.That(most, Is.GreaterThan(4), "and it steered, and didn't slide over sideways");
+    }
+
+    /// <summary>An hour of neighbors both ways, past a van at the curb and a truck with its cones out, turning as they go.</summary>
+    [Test]
+    public void NobodysCornersEndUpInAnybodyElse()
+    {
+        InTheRoad van = Van(Mid, -2.7f), truck = new() { At = Road.At(Mid + 5, 2.83f), Yaw = Road.YawAt(Mid), HalfWide = 1.05f, HalfLong = 2.75f };
+        var middle = Road.At(Mid, 0);
+        float inside = 0, most = 0;
+        for (int half = 0; half < 4; half++)
+        {
+            var (road, motorists, luck) = (new Motoring(), new Motorists(32) { Busy = 1.2f }, new Random(half));
+            var start = new DateTime(2026, 12, 24, 8, 15, 0, DateTimeKind.Utc).AddMinutes(half * 30);
+            for (float t = 0; t < 900;)
+            {
+                float gap = Uneven(luck);
+                var now = start.AddSeconds(t += gap);
+                road.Run(gap, late =>
+                [
+                    .. motorists.At(now, id => late(TripKind.Motorist, id)).Select(m =>
+                    {
+                        var (wide, @long, _) = ParkedCars.SizeOf(m.Model);
+                        return new Trip { Kind = TripKind.Motorist, Id = m.Id, Along = m.Along, Left = m.Left, Speed = m.Speed, Way = m.Way, HalfWide = wide, HalfLong = @long };
+                    }),
+                    new Trip { Kind = TripKind.Truck, Id = 9, Along = Mid + 5, Left = 2.83f, Way = -1, HalfWide = 1.05f, HalfLong = 2.75f, Before = 1.3f, Behind = 3.8f, Beside = 0.2f },
+                ], [van], [], at => Vector2.Distance(at, middle) < 130);
+                InTheRoad Turned(Motoring.Car car) => car.Box with { Yaw = car.Facing, HalfWide = car.Box.HalfWide - 0.03f, HalfLong = car.Box.HalfLong - 0.03f };
+                var cars = road.Cars.Where(c => c.Shown && c.Kind == TripKind.Motorist && Vector2.Distance(c.Where, middle) < 45).ToList();
+                foreach (var car in cars)
+                {
+                    most = MathF.Max(most, MathF.Abs(car.Facing - car.Box.Yaw));
+                    if (AnyIn(Turned(car), van) || AnyIn(Turned(car), truck) || cars.Any(o => o.Id > car.Id && AnyIn(Turned(car), Turned(o)))) inside += gap;
+                }
+            }
+        }
+        Assert.That(most, Is.GreaterThan(10), "they do turn");
+        Assert.That(inside, Is.LessThan(1), "seconds, in an hour");
+    }
+
+    [Test]
+    public void CarsGoAroundTheConesAndNotOverThem([Values(Crews.Electric, Crews.Cable, Crews.Sewer)] string company, [Values(1, -1)] int way)
+    {
+        // One on a straight bit of road.
+        var truck = Enumerable.Range(0, 200).SelectMany(i => CrewTruck.For([new CrewVisit(company, i, 60, 400)], 32))
+            .First(t => MathF.Abs(Road.YawAt(t.Gap - 28) - Road.YawAt(t.Gap + 28)) < 0.1f && MathF.Abs(Road.YawAt(t.Gap - 28) - Road.YawAt(t.Gap)) < 0.1f);
+        var (before, behind, beside) = truck.Cones((truck.Arrives + truck.Leaves) / 2);
+        Assert.That(new[] { before, behind, beside }, Is.All.GreaterThan(0));
+        Assert.That(new[] { truck.Cones(truck.Arrives - 1), truck.Cones(truck.Leaves + 1) }, Is.All.EqualTo((0f, 0f, 0f)), "nothing's out while it's driving");
+
+        // Where CrewsAtWork stands them: two behind it, and one at its front corner, or around the manhole.
+        float at = truck.Gap + truck.Past, inside = truck.Left + truck.Way * truck.Side;
+        var cones = new List<Vector2> { Road.At(at - truck.Way * (truck.Half + 1), inside), Road.At(at - truck.Way * (truck.Half + 2), truck.Left) };
+        if (company == Crews.Sewer) foreach (var (x, z) in new[] { (1.6f, 3.1f), (1.6f, 0.6f), (-1.2f, 0.6f) }) cones.Add(Road.At(truck.Gap + truck.Way * (CrewTruck.Manhole + x), -truck.Way * z));
+        else cones.Add(Road.At(at + truck.Way * (truck.Half + 1), inside));
+
+        var road = new Motoring();
+        float along = truck.Gap - way * 28;
+        for (float t = 0; t < 40 && (along - truck.Gap) * way < 15; t += Dt)
+        {
+            float now = t;
+            road.Run(Dt, late =>
+            [
+                new Trip { Kind = TripKind.Truck, Id = 9, Along = at, Left = truck.Left, Way = truck.Way, HalfWide = truck.Side, HalfLong = truck.Half, Before = before, Behind = behind, Beside = beside },
+                new Trip { Kind = TripKind.Motorist, Id = 1, Along = truck.Gap - way * 28 + way * 7 * (now - late(TripKind.Motorist, 1)), Left = -way * Motorists.Lane, Speed = 7, Way = way, HalfWide = 1.06f, HalfLong = 2.88f },
+            ], [], [], _ => true);
+            var car = road.Find(TripKind.Motorist, 1);
+            foreach (var cone in cones)
+                Assert.That(AnyIn(Drawn(car), new InTheRoad { At = cone, HalfWide = 0.1f, HalfLong = 0.1f }), Is.False, $"over a cone, {t:0.0} seconds in");
+            along = Road.From(car.Where.X, car.Where.Y).along;
+        }
+        Assert.That((along - truck.Gap) * way, Is.GreaterThan(14.9f), "it got by");
+    }
+
+    /// <summary>What's drawn, from messages that turn up late and unevenly.</summary>
+    [Test]
+    public void ACarIsDrawnGoingSmoothly([Values(0.05f, 0.15f, 0.3f)] float trip)
+    {
+        var (clock, been, luck, mail) = (new ServerClock(), new Playback(), new Random(6), new Queue<(double said, double comes)>());
+        double next = 0;
+        Vector2? was = null;
+        int drawn = 0;
+        for (int frame = 0; frame < 60 * 30; frame++)
+        {
+            double here = 500 + frame / 60.0, there = frame / 60.0; // the two clocks have nothing to do with each other
+            if (there >= next)
+            {
+                double takes = trip * (1 + 0.5 * luck.NextDouble());
+                mail.Enqueue((there, here + takes / 2));
+                next = there + Math.Max(0.1, takes);
+            }
+            while (mail.Count > 0 && mail.Peek().comes <= here)
+            {
+                var (said, comes) = mail.Dequeue();
+                clock.Hear(said, comes);
+                been.Hear(said, new Vector2(0, (float)(7 * said)), 0, 7);
+            }
+            clock.Run(here, 1 / 60f);
+            if (!been.At(clock.Now, out var at, out _, out _)) continue;
+            if (was is { } from && frame > 300)
+            {
+                drawn++;
+                Assert.That((at.Y - from.Y) * 60, Is.EqualTo(7).Within(0.8f), $"at {there:0.00} seconds");
+                Assert.That(7 * there - at.Y, Is.InRange(0, 7 * (0.15 + 2.5 * trip)), "and not far behind");
+            }
+            was = at;
+        }
+        Assert.That(drawn, Is.GreaterThan(1000));
+    }
+
+    [Test]
+    public void ATurnIsPlayedBackTheShortWayAroundAndAFreshServerStartsOver()
+    {
+        var been = new Playback();
+        Assert.That(been.At(1, out _, out _, out _), Is.False);
+        been.Hear(10, Vector2.Zero, 350, 5);
+        been.Hear(11, new Vector2(4, 0), 10, 7);
+        Assert.That(been.At(10.5, out var at, out float yaw, out float speed));
+        Assert.That((at.X, yaw % 360, speed), Is.EqualTo((2f, 0f, 6f)));
+        been.Hear(1, new Vector2(9, 9), 0, 0);
+        been.At(1, out at, out _, out _);
+        Assert.That(at, Is.EqualTo(new Vector2(9, 9)));
+    }
+
     [Test]
     public void WorkTrucksStopWhereTheyAlwaysHave()
     {
