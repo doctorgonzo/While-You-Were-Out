@@ -3,6 +3,14 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.9.1: Wheels that turn
+
+- **Traffic drives smoothly.** Cars don't jerk down the road, freeze, or jump ahead anymore.
+- **Drivers are better at getting around things.** They stay out of the cones around a work truck, take corners they have room for, and don't drive through trucks in the distance.
+- **No more ghost cars.** One that turned around and left used to come straight back through everybody.
+- **People wait until you're nearly on them to dive out of the way,** instead of jumping from half a block off.
+- **Wheels turn on everything that drives.** Trucks, police cars, and the neighbors' cars used to glide.
+
 ## 0.9.0: No assembly required
 
 - **Ready-made traps.** Pick one in the builder and it goes down already wired. It costs what its parts would.
