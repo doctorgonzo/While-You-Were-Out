@@ -275,8 +275,13 @@ namespace WhileYouWereOut.Play
                 foreach (int deep in new[] { -1, 1 })
                     if (!benched) Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
             if (!pegged) Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
-            // Hung up between jobs, so that it faces out.
-            if (Put("toolbelt", _bench, new Vector3(-0.62f, 1.72f, -BenchDepth / 2 + PegsOut + 0.08f)) is { } belt) belt.localRotation = Quaternion.Euler(90, 0, 0);
+            // Hung up between jobs.
+            if (Put("toolbelt", _bench, new Vector3(-0.72f, 1.86f, -BenchDepth / 2 + PegsOut + 0.065f)) is { } belt)
+            {
+                // It's made to go around somebody. Off them it hangs flat, from a peg, in the corner the saws don't reach. (Issue 116)
+                belt.localScale = new Vector3(0.86f, 1, 0.32f);
+                foreach (int x in new[] { -1, 1 }) Box("Peg", _bench, new Vector3(-0.72f + x * 0.09f, 1.9f, -BenchDepth / 2 + PegsOut + 0.03f), new Vector3(0.015f, 0.015f, 0.1f), Steel, false);
+            }
             foreach (float x in new[] { -0.6f, 0.6f }) if (!lit) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
             if (!lit) Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
 
@@ -380,13 +385,26 @@ namespace WhileYouWereOut.Play
                 Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + PegsOut + 0.04f), Quaternion.identity);
 
             // The rest goes on the low shelf, in a row, with what's packed up on the bench.
-            string[] others = { Toolbelt.Cutters, Toolbelt.Picks, Toolbelt.Doorstop, Toolbelt.Mask, Toolbelt.Steak };
+            // The bench's model has a case, cans, and a toolbox on that shelf already, so they lie along the front of it, clear of those
+            // and of the legs, and in piles. up is how far above what it's on, high how much each one adds, and off where its middle is. (Issue 115)
+            const float shelf = 0.16f, front = 0.19f;
+            var flat = Quaternion.Euler(90, 0, 0);
+            var others = new[]
+            {
+                (id: Toolbelt.Cutters, at: new Vector3(-0.36f, shelf, front), off: 0.045f, up: 0.012f, high: 0.021f, most: 4, turn: flat),
+                (id: Toolbelt.Picks, at: new Vector3(-0.06f, shelf, front), off: 0.025f, up: 0.012f, high: 0.021f, most: 4, turn: flat),
+                (id: Toolbelt.Doorstop, at: new Vector3(0.16f, shelf, front), off: 0, up: 0.036f, high: 0.071f, most: 2, turn: flat),
+                (id: Toolbelt.Mask, at: new Vector3(0.62f, shelf, 0.12f), off: 0, up: 0.116f, high: 0, most: 1, turn: Quaternion.identity),
+                (id: Toolbelt.Steak, at: new Vector3(0.36f, shelf, front), off: 0, up: 0.016f, high: 0.038f, most: 4, turn: Quaternion.identity),
+            };
             for (int t = 0; t < others.Length; t++)
             {
-                for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, others[t]), 4); i++)
-                    Put(others[t], new Vector3(-0.72f + t * 0.4f + i * 0.1f, 0.3f, 0.2f), Quaternion.Euler(90, i * 23 % 11 - 5, 0));
-                for (int i = 0; i < Toolbelt.Count(purse.Belt, others[t]); i++)
-                    Put(others[t], new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + 0.02f + i * 0.02f, 0.02f), Quaternion.Euler(90, 0, 0));
+                var (id, at, off, up, high, most, turn) = others[t];
+                var lengthwise = turn == flat ? Quaternion.Euler(0, 90, 0) : Quaternion.identity; // the long ones lie the long way
+                for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, id), most); i++)
+                    Put(id, at + new Vector3(-off, up + i * high, 0), Quaternion.Euler(0, i * 23 % 7 - 3, 0) * lengthwise * turn);
+                for (int i = 0; i < Toolbelt.Count(purse.Belt, id); i++)
+                    Put(id, new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + up + i * 0.02f, 0.02f), turn);
             }
             for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Plank), 4); i++)
                 Put(Toolbelt.Plank, new Vector3(1.08f, 0.52f, -0.2f + i * 0.045f), Quaternion.Euler(-6, 0, 0)); // leaning on the wall at the end

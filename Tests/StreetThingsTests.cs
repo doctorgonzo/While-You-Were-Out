@@ -44,6 +44,27 @@ public sealed class StreetThingsTests
         Assert.That(cone.At.Y, Is.InRange(0.1f, 1));
     }
 
+    /// <summary>One's two meters long, and a van can catch it by either end. (Issue 112)</summary>
+    [Test]
+    public void ABarricadeGoesOverWhereverItIsHit([Values(-1.9f, -1, 0, 1, 1.9f)] float across, [Values(2, 12)] float speed)
+    {
+        var along = new Vector2(1, 0);
+        var barricade = new Toppled(new Vector2(across, 0));
+        const float dt = 1 / 60f;
+        for (float t = 0; t < 14 / speed + 3; t += dt)
+        {
+            float z = Math.Min(-7 + speed * t, 7);
+            var van = new Oncoming(new Vector2(0, z), 0, z < 7 ? new Vector2(0, speed) : Vector2.Zero);
+            barricade.Step(new[] { van }, (_, _) => false, 0.3f, dt, along);
+        }
+        Assert.That(barricade.IsHit);
+        Assert.That(barricade.Down, Is.EqualTo(1));
+        Assert.That(barricade.At.Length(), Is.LessThan(30));
+        var missed = new Toppled(new Vector2(3.5f, 0));
+        missed.Step(new[] { new Oncoming(Vector2.Zero, 0, new Vector2(0, 12)) }, (_, _) => false, 0.3f, dt, along);
+        Assert.That(missed.IsHit, Is.False, "going by it isn't hitting it");
+    }
+
     [Test]
     public void EveryCompanyHasSomewhereToWork()
     {

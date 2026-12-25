@@ -25,8 +25,8 @@ namespace WhileYouWereOut.Rules
 
         public Toppled(Vector2 at) => At = at;
 
-        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle.</summary>
-        public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt)
+        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle, and along is from there to one end, for something long.</summary>
+        public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt, Vector2 along = default)
         {
             _quiet -= dt;
             bool heard = false;
@@ -35,6 +35,9 @@ namespace WhileYouWereOut.Rules
                 float speed = van.Going.Length();
                 if (speed < Hits) continue;
                 var out_ = Sidestep.Out(At, van, size) - At;
+                // Once it's over, only its middle counts, or it'd never get out from under.
+                for (int end = -1; end <= 1 && !IsHit && out_ == Vector2.Zero && along != Vector2.Zero; end += 2)
+                    out_ = Sidestep.Out(At + along * end, van, size) - (At + along * end);
                 if (out_ == Vector2.Zero) continue;
                 // Along with the van, a little faster than it's going, and off to the nearer side.
                 _going = van.Going * 1.15f + Vector2.Normalize(out_) * Aside;

@@ -158,7 +158,10 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Moves a cone on, on the map. True if a van just hit it.</summary>
-        public bool Topple(Toppled cone, float size, float dt) => cone.Step(_vans, _isBlocked, size, dt);
+        public bool Topple(Toppled cone, float size, float dt, V2 along = default) => cone.Step(_vans, _isBlocked, size, dt, along);
+
+        /// <summary>The way out from in front of a car that's nearly here, for an animal, or null if there isn't one. (Issue 105)</summary>
+        public Vector3? WayOut(Vector3 at) => Fright.WayOut(_all, new V2(at.x, at.z)) is { } way ? new Vector3(way.X, 0, way.Y) : (Vector3?)null;
 
         /// <summary>How far whoever's playing has to be shoved to be out of somebody else's van, or of a police car or a truck, on the street. Those aren't solid any other way, so they count standing still too.</summary>
         public Vector3 Shove(Vector3 at)

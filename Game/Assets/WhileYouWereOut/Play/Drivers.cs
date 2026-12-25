@@ -152,7 +152,7 @@ namespace WhileYouWereOut.Play
 
         bool IsInSight(Vector3 at)
         {
-            if (!_viewer) _viewer = Camera.main;
+            if (!_viewer || !_viewer.isActiveAndEnabled) _viewer = Camera.main;
             return !_viewer || Vector3.Distance(transform.TransformPoint(at), _viewer.transform.position) < DrawnWithin;
         }
 

@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Fixed and live. Somebody has to see it work, then it's closed | 41 | The list in [play-checklist.md](play-checklist.md) |
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
-| **Bugs to fix now** | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
+| Written and tested 2026-12-25, not compiled in Unity or seen yet | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
 | Waiting for art | 4 | 110, 111, 113, 114 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
@@ -28,7 +28,7 @@ Small, and none of them depends on another.
 | --- | --- | --- |
 | 99 | The barricade goes 2.6 m out from the door, right where the mailbox is | Move it over to the far side of the walk when they'd touch |
 | 100 | House number digits are always 0.15 m apart, however wide they are | Space them by their real width |
-| 106 | There's a ball in the road, and none on the court | **Cause not found.** The code does put it on the court, so this one needs a look in Unity. The first suspect is that it's drawn where it was made |
+| 106 | There's a ball in the road, and none on the court | **Cause found.** Nothing the player looks through was tagged as the main camera, so `Camera.main` was always null, and everything that asks where you're looking from gave up. The ball never moved off the middle of the map. The same thing kept the trash cans, the skunk's cloud, and the glitter from ever being drawn, cones quiet, and getting dumped on from doing anything. One line in `Look.Bloom` |
 | 108 | One piece of dropped curb alone in a 24 m opening | Take it out now. The proper one is in art brief 30 |
 | 109 | The kid's bike floats | Set it down by its lowest point. Then it doesn't matter where the model's pivot is |
 | 115 | Tools on the low shelf are laid out in a row that runs into the bench leg, at a height that isn't the shelf's | Measure the shelf, and stop the row before the leg |

@@ -61,6 +61,7 @@ namespace WhileYouWereOut.Play
         Transform _van, _parent, _inside;
         bool _onStreet;
         Vector3? _byDoor; // where the house number goes
+        Vector3? _mailbox;
         Vector3 _doorOut;
         readonly List<Light> _porchLamps = new List<Light>(), _roomLamps = new List<Light>();
         readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
@@ -300,7 +301,11 @@ namespace WhileYouWereOut.Play
             BuildFences();
 
             if (shop != null) BuildOutside(shop);
-            else AddProp("mailbox", Root("Mailbox", new Vector3(mailbox, top, -2.7f), 180), Layers.Solid);
+            else
+            {
+                _mailbox = new Vector3(mailbox, top, -2.7f);
+                AddProp("mailbox", Root("Mailbox", _mailbox.Value, 180), Layers.Solid);
+            }
             if (shop == null && !_onStreet) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) }.Where(b => shop == null || b.Item2 > shop.Front))
                 AddProp("bush", Root("Bush", new Vector3(x, top, z), yaw), Layers.Solid);
@@ -645,8 +650,16 @@ namespace WhileYouWereOut.Play
                 thing.SetLocalPositionAndRotation(new Vector3(at.x, 0, at.z), facing);
                 thing.SetParent(tape, true);
                 AddModel(found, thing, Vector3.zero, Color.white);
+                Barricade.Open(thing);
             }
-            Put("police_barricade", door + outward * 2.6f, flat);
+            var across = door + outward * 2.6f;
+            if (_mailbox is { } box) // it's right beside the walk, so the barricade goes toward the other side of it (Issue 99)
+            {
+                var clear = Placing.ClearOf(new System.Numerics.Vector2(across.x, across.z), new System.Numerics.Vector2(outward.x, outward.z),
+                    new System.Numerics.Vector2(1, 0.33f), new System.Numerics.Vector2(box.x, box.z), 0.4f);
+                (across.x, across.z) = (clear.X, clear.Y);
+            }
+            Put("police_barricade", across, flat);
             var curb = _house.Van.ToUnity();
             Put("road_closed", new Vector3(curb.x + 3.5f, 0, curb.z), Quaternion.Euler(0, 90, 0));
         }
@@ -766,12 +779,15 @@ namespace WhileYouWereOut.Play
         {
             if (_house.Business != null || !(_byDoor is Vector3 spot)) return;
             string digits = number.ToString();
-            const float size = 1.4f, apart = 0.15f;
+            const float size = 1.4f, apart = 0.035f;
             var right = Vector3.Cross(Vector3.up, -_doorOut);
+            var models = digits.Select(d => Model("house_number_" + d)).ToArray();
+            // A 1 is a lot thinner than the rest. (Issue 100)
+            var middles = Placing.InARow(models.Select(m => m && m.GetComponentInChildren<MeshFilter>() is { } shape && shape && shape.sharedMesh ? shape.sharedMesh.bounds.size.x * size : 0.168f).ToArray(), apart);
             for (int i = 0; i < digits.Length; i++)
             {
-                var model = Model("house_number_" + digits[i]);
-                if (model) AddModel(model, Scaled(Root("Number", spot + right * apart * (i - (digits.Length - 1) / 2f), Quaternion.LookRotation(_doorOut).eulerAngles.y), Vector3.one * size), Vector3.zero, LootColor);
+                var model = models[i];
+                if (model) AddModel(model, Scaled(Root("Number", spot + right * middles[i], Quaternion.LookRotation(_doorOut).eulerAngles.y), Vector3.one * size), Vector3.zero, LootColor);
             }
         }
 
@@ -1543,7 +1559,7 @@ namespace WhileYouWereOut.Play
             return upright == Quaternion.identity ? copy : parent.gameObject;
         }
 
-        static bool IsVehicle(string model) => Vehicles.Contains(model) || ParkedCars.Is(model);
+        internal static bool IsVehicle(string model) => Vehicles.Contains(model) || ParkedCars.Is(model);
 
         /// <summary>Anything with a windshield. Their glass is darker, and shinier, than a window's. (Reflections)</summary>
         static readonly HashSet<string> Vehicles = new HashSet<string>

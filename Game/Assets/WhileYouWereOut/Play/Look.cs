@@ -42,9 +42,13 @@ namespace WhileYouWereOut.Play
 
         static readonly List<Camera> Eyes = new List<Camera>();
 
-        /// <summary>Has bright things glow for somebody looking through this. Not for security cameras, which aren't that good.</summary>
+        /// <summary>
+        /// Has bright things glow for somebody looking through this. Not for security cameras, which aren't that good. It's also what makes it
+        /// Camera.main, which is how everything on the street knows where somebody's looking from. (Issue 106)
+        /// </summary>
         public static void Bloom(Camera eyes)
         {
+            eyes.tag = "MainCamera";
             Eyes.Add(eyes);
             Bloom();
         }

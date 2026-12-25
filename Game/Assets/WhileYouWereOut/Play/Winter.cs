@@ -43,27 +43,38 @@ namespace WhileYouWereOut.Play
             {
                 var mesh = filter.sharedMesh;
                 if (!mesh || !mesh.isReadable || !filter.TryGetComponent(out MeshRenderer shown)) continue;
-                if (!Capped.TryGetValue(mesh, out var capped) || !capped) Capped[mesh] = capped = Whiten(mesh, filter.transform);
+                bool drives = HouseView.IsVehicle(model.name);
+                if (drives && filter.name.Contains("_wheel")) continue;
+                if (!Capped.TryGetValue(mesh, out var capped) || !capped)
+                    Capped[mesh] = capped = Whiten(mesh, filter.transform, shown.sharedMaterials, drives ? copy.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix : (Matrix4x4?)null);
                 if (capped == mesh) continue;
                 filter.sharedMesh = capped;
                 shown.sharedMaterials = shown.sharedMaterials.Take(mesh.subMeshCount).Append(Look.Material(Snow)).ToArray();
             }
         }
 
-        static Mesh Whiten(Mesh mesh, Transform placed)
+        /// <summary>None goes on glass. toCar is for something with wheels, which have to be found first, because none goes on those either. (Issue 107)</summary>
+        static Mesh Whiten(Mesh mesh, Transform placed, Material[] made, Matrix4x4? toCar)
         {
             var points = mesh.vertices;
+            var plain = toCar is { } turn ? points.Select(p => turn.MultiplyPoint3x4(p)).Select(p => new System.Numerics.Vector3(p.x, p.y, p.z)).ToArray() : null;
             var white = new List<int>();
             var rest = new List<int>[mesh.subMeshCount];
             for (int part = 0; part < rest.Length; part++)
             {
                 rest[part] = new List<int>();
                 var order = mesh.GetTriangles(part);
+                if (part < made.Length && made[part] && IsGlass(made[part].name))
+                {
+                    rest[part].AddRange(order);
+                    continue;
+                }
+                var wheels = new HashSet<int>(plain == null ? Enumerable.Empty<int>() : WheelCut.Find(plain, order).SelectMany(w => w.Triangles));
                 for (int i = 0; i < order.Length; i += 3)
                 {
                     Vector3 a = points[order[i]], b = points[order[i + 1]], c = points[order[i + 2]];
                     var way = placed.TransformDirection(Vector3.Cross(b - a, c - a).normalized);
-                    var to = way.y > Level ? white : rest[part];
+                    var to = way.y > Level && !wheels.Contains(i) ? white : rest[part];
                     for (int j = 0; j < 3; j++) to.Add(order[i + j]);
                 }
             }
@@ -75,6 +86,8 @@ namespace WhileYouWereOut.Play
             capped.SetTriangles(white, rest.Length);
             return capped;
         }
+
+        static bool IsGlass(string material) => material.StartsWith("palette_glass") || material.StartsWith("windshield") || material.StartsWith("window") || material.StartsWith("painted window");
 
         /// <summary>Around the edges of a pane, on both sides of it. It goes when the glass does.</summary>
         public static void Frost(Transform glass, float middle, float wide, float tall)

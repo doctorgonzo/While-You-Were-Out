@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Play
                 var middle = Court.Middle(square);
                 var one = new One { Court = square, Middle = new Vector3(middle.X, 0, middle.Y), Ball = new GameObject("Basketball").transform };
                 one.Ball.SetParent(courts.transform, false);
+                one.Ball.localPosition = one.Middle + one.Flight.At.ToUnity(); // or it's in the road until somebody looks (Issue 106)
                 HouseView.AddModel(HouseView.Model("basketball"), one.Ball, Vector3.zero, new Color(0.9f, 0.45f, 0.1f));
                 courts._all.Add(one);
             }

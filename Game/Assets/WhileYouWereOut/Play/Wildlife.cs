@@ -53,7 +53,7 @@ namespace WhileYouWereOut.Play
             public Kind Kind;
             public CritterBody Body;
             public Vector3 At, Goal, Way;
-            public float Yaw, Until, Since, NextSound, Turned;
+            public float Yaw, Until, Since, NextSound, Turned, Hurries; // the last: out of the way of a car, until then
             public Doing Doing;
             public string Clip = "idle";
             public bool Again, Perched, Flown, Bites, Bit; // the last two: it's in the middle of striking, and it got somebody
@@ -186,6 +186,7 @@ namespace WhileYouWereOut.Play
         {
             string name = one.Kind.Name;
             float moved = 0;
+            if (!one.Perched && one.Doing != Doing.Hiding && _street.Traffic.WayOut(one.At) is { } way) Scatter(one, way);
             bool wild = one.Doing == Doing.Minding || one.Doing == Doing.Going;
             if (wild && away < Bravery(one) && me.y < 8) Startle(one, me, away);
             else if (wild)
@@ -223,7 +224,7 @@ namespace WhileYouWereOut.Play
                     var from = Flat(one.At - me).normalized;
                     if (Time.time > one.Turned) one.Way = Quaternion.Euler(0, Random.Range(-35f, 35f), 0) * from;
                     if (Time.time > one.Turned) one.Turned = Time.time + Random.Range(0.6f, 1.3f);
-                    moved = Go(one, one.Way, one.Kind.Run, 540, dt);
+                    moved = Go(one, one.Way, Time.time < one.Hurries ? Mathf.Max(one.Kind.Run, 2) : one.Kind.Run, 540, dt);
                     if (away > Bravery(one) + 10 && time > 4) Mind(one);
                     break;
                 case Doing.Flying:
@@ -352,6 +353,30 @@ namespace WhileYouWereOut.Play
                     return;
             }
             Bolt(one, grown);
+        }
+
+        /// <summary>There's a car coming. Nobody stands their ground against one of those, and there's no time to think about it. (Issue 105)</summary>
+        void Scatter(Animal one, Vector3 way)
+        {
+            if (one.Loop) Destroy(one.Loop.gameObject);
+            one.Loop = null;
+            if (one.Doing == Doing.Flying)
+            {
+                if (one.At.y < 2.5f) one.Way = way;
+                return;
+            }
+            (one.Way, one.Turned, one.Hurries) = (way, Time.time + 0.8f, Time.time + 0.8f);
+            if (one.Kind.Flies)
+            {
+                Do(one, Doing.Flying, "takeoff", 9);
+                Say(one, "bird_startle");
+            }
+            else if (one.Doing != Doing.Running)
+            {
+                Do(one, Doing.Running, "run", 9);
+                Say(one, one.Kind.Name == "chicken" ? "chicken_panic" : "small_scurry");
+            }
+            else if (one.Clip == "startle") one.Clip = "run";
         }
 
         void Bolt(Animal one, bool grown)

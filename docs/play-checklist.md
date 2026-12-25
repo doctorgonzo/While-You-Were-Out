@@ -89,3 +89,15 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] Put a gate in a chain link fence, a picket fence, and a hedge. Each one looks like its fence, swings open for you, and shuts behind you. (Issue 101)
 - [ ] The mailbox has a door and a handle. (Issue 103)
 - [ ] Fences and gates have their good side to the street and the neighbors, and their rails to the house. (Issue 102)
+
+## The eleven bugs, after 0.9.2
+
+- [ ] The basketball's on the court, and it bounces. (Issue 106)
+- [ ] **Never once worked before, same cause:** trash cans are out by the houses, and can be kicked and dumped. A skunk's cloud and a glitter bomb can be seen. Cones make a noise when they're put down
+- [ ] Animals in the road get out of the way of cars, yours and everybody else's. (Issue 105)
+- [ ] No snow on windshields or tires. Still some on roofs and hoods. (Issue 107)
+- [ ] Drive into a barricade and a road closed sign at a taped-off house: they go over. (Issue 112)
+- [ ] The barricade's clear of the mailbox (99), house numbers have gaps (100), and there's no lone piece of curb at the storage lot (108)
+- [ ] The kid's bike by the court lies on the ground. (Issue 109)
+- [ ] In the storage unit: the tools are on the shelf and clear of the leg (115), and the belt hangs flat on the board, clear of the saws (116)
+- [ ] With the server stopped for more than 10 seconds: "The server's gone" across the top, and nothing moves. Started again: it carries on by itself. (Issue 117)

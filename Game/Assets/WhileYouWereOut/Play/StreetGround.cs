@@ -404,8 +404,20 @@ namespace WhileYouWereOut.Play
             {
                 ("grill", courtX - 7, middle - 3.2f, 160f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX - 5.2f, middle - 3.8f, 230, new Vector3(0.6f, 0.45f, 0.55f)),
                 ("lawn_chair", courtX - 8.6f, middle - 4.3f, 110, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 6.9f, middle - 5.4f, 10, new Vector3(0.6f, 0.45f, 0.55f)),
-                ("kids_bike", courtX + 5, courtZ - courtDeep / 2 - 1.2f, 70, default),
             }) Put(model, new Vector3(x, Top, z), yaw, size);
+            if (Put("kids_bike", new Vector3(courtX + 5, Top, courtZ - courtDeep / 2 - 1.2f), 70) is { } bike) LetFall(bike.transform);
+        }
+
+        /// <summary>Has something that's been left lying down lie on the ground, whatever its model was made resting on. (Issue 109)</summary>
+        static void LetFall(Transform root)
+        {
+            var corners = new List<System.Numerics.Vector3>();
+            foreach (var part in root.GetComponentsInChildren<MeshFilter>())
+                if (part.sharedMesh && part.sharedMesh.isReadable)
+                    foreach (var corner in part.sharedMesh.vertices) corners.Add(root.InverseTransformPoint(part.transform.TransformPoint(corner)).ToRules());
+            var (tip, low) = Placing.AtRest(corners);
+            root.localRotation *= Quaternion.Euler(0, 0, tip);
+            root.localPosition += Vector3.down * low;
         }
 
         /// <summary>A street sign with the names of two streets that cross or meet there, one running each way.</summary>
@@ -450,8 +462,6 @@ namespace WhileYouWereOut.Play
                     {
                         Curbs(start, StorageAt.x - StorageYard.HalfWidth);
                         Curbs(StorageAt.x + StorageYard.HalfWidth, end);
-                        // The dropped curb the vans drive in over. (docs/plan-unused-models.md)
-                        PutBy("curb_driveway", StorageAt.x, side * (RoadHalf + 0.1f), 180);
                     }
                     else Curbs(start, end);
                 }

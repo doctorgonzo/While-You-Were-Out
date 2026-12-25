@@ -667,10 +667,8 @@ namespace WhileYouWereOut.Play
             var at = back * (new Vector3(cone.Fall.At.X, 0, cone.Fall.At.Y) - job.Root.localPosition);
             at.y = cone.Ground;
             var way = back * new Vector3(cone.Fall.Way.X, 0, cone.Fall.Way.Y);
-            // Over the edge of its base, until the top's on the ground.
-            float rest = 90 + Mathf.Atan2(cone.Wide * 0.8f, cone.High) * Mathf.Rad2Deg, over = rest * cone.Fall.Down * cone.Fall.Down;
-            var tip = Quaternion.AngleAxis(over, Vector3.Cross(Vector3.up, way));
-            cone.Body.SetLocalPositionAndRotation(at + way * cone.Wide - tip * (way * cone.Wide), tip * cone.Stood);
+            var (lies, turn) = Barricade.Lie(at, way, cone.Fall.Down, cone.Wide, cone.High, cone.Stood);
+            cone.Body.SetLocalPositionAndRotation(lies, turn);
         }
 
         static bool Touches(Job job, StreetPlayer you)
