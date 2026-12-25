@@ -1,9 +1,12 @@
 # Issues to play, then close
 
-Sorted on 2026-12-24: 58 open. 36 should be fixed in 0.8.27, which is live. 2 are fixed but not out yet. 20 are still to do.
+Sorted on 2026-12-24, and brought up to 0.9.1, which is live. 41 issues should be fixed.
 Nothing gets closed until somebody's seen it work.
 
-## Should be fixed in 0.8.27
+The street is four blocks long until more people move in, so First Penny Savings and Suds City aren't on it. 73 and 91 can't be seen on the live server yet.
+Christmas decorations come down after New Year's Day, and the snow goes after January.
+
+## Should be fixed
 
 **Walking down the street, by day**
 
@@ -21,6 +24,8 @@ Nothing gets closed until somebody's seen it work.
 - [ ] 77 Utility workers put out their own cones, and pick them up
 - [ ] 80 Basketball
 - [ ] 81 A dance you can walk with
+- [ ] 59 Trash cans you can kick, carry, and dump
+- [ ] 49 Grass gets taller gradually, with no hard lines
 
 **After dark**
 
@@ -31,12 +36,14 @@ Nothing gets closed until somebody's seen it work.
 
 - [ ] 43 The ice machine says ICE
 - [ ] 50 You can read the snake tank
-- [ ] 91 The Penny Savings sign isn't covered
+- [ ] 91 The Penny Savings sign isn't covered. Not on the street yet
 - [ ] 42 The clerk does something when you cut the power
-- [ ] 73 The register at Suds City can be stolen
+- [ ] 73 The register at Suds City can be stolen. Not on the street yet
 - [ ] 75 Shops have cash again within the hour
 - [ ] 87 The gas station gets fixed
 - [ ] 71 Leaving your own shop puts you outside it
+- [ ] 72 You can walk around your own shop
+- [ ] 88 Clerks don't wear a headlamp when the power goes out
 
 **At home and in the builder**
 
@@ -47,6 +54,7 @@ Nothing gets closed until somebody's seen it work.
 - [ ] 86 The doghouse dishes are outside it
 - [ ] 92 The dog stays where it was
 - [ ] 93 The dog's name shows when you go to pet it
+- [ ] 79 Cats can be named and petted
 - [ ] 83 Every break-in has its own tape
 - [ ] 70 Other burglars do rob houses. This one takes a few days of watching
 
@@ -56,16 +64,11 @@ Nothing gets closed until somebody's seen it work.
 - [ ] 46 No roadblocks in backyards
 - [ ] 53 The intro teaches selling. Needs a new player
 
-## Fixed, not out yet
-
-- 59 Trash cans you can kick, carry, and dump (on main)
-- 88 Clerks with no hat wore a headlamp when the power went out (on the 0.9 branch)
-
 ## Still to do
 
-- **Bugs:** 49 (uneven grass), 54 (bounties after an arrest)
+- **Bugs:** 54 (bounties after an arrest)
 - **Half done:** 74 (the bank's shops restock in 30 to 60 minutes, houses still take hours)
-- **Small asks:** 72 (walk around your own shop), 76 (work trucks in front of houses), 78 (police dogs), 79 (cats)
+- **Small asks:** 76 (work trucks in front of houses), 78 (police dogs)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85
 
 ## New in 0.9, before strangers come in
