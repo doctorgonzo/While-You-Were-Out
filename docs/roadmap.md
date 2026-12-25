@@ -1,6 +1,6 @@
 # The road to 1.0
 
-Where the game is now: **0.9.3**, which is [the polish](plan-0.9.md). Everything in 0.2 to 0.7 is out, apart from the store page and its trailer, and so are three things that
+Where the game is now: **0.9.4**, which is [the polish](plan-0.9.md). Everything in 0.2 to 0.7 is out, apart from the store page and its trailer, and so are three things that
 weren't planned for 1.0: one shared world with no private copies of anything, crews of up to four, and shops you can own.
 
 What's left of 0.8 is the part that isn't code: getting 20 to 50 people in, and two weeks without a lost house. [The four-player checklist](crews-checklist.md) for

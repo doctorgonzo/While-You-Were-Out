@@ -3,6 +3,13 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.9.4: Heads up
+
+- **Falling pianos hit people again.** They'd been nudging you out of the way and landing next to you. Paint cans did a bit of the same.
+- **A piano squashes whoever it lands on,** and they stay squashed. You can watch it on tape, too.
+- **Police walk around mailboxes and streetlights,** and not through them.
+- **Police open a door before they walk into it.** They used to stand halfway through it while they did.
+
 ## 0.9.3: One world, one of you
 
 - **Nobody vanishes when they walk into a shop.** You see each other through the glass and inside, owners in their own shops included.
