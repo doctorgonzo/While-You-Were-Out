@@ -181,7 +181,7 @@ namespace WhileYouWereOut.Play
             _pick = FirstPick.For(_home);
             _tips = new Tips(_home); // once the first night's over, he keeps teaching (the tutorial, 0.8)
             if (_first?.At == FirstNight.Stage.Job) BeginFirstJob(false);
-            else if (_first?.At == FirstNight.Stage.Build) GoBuild();
+            else if (_first?.At == FirstNight.Stage.Build || _first?.At == FirstNight.Stage.Note && NeedsStarter) GoBuild(); // the note's no reason to keep whoever skipped indoors
             else GoOutside();
         }
 
@@ -238,15 +238,18 @@ namespace WhileYouWereOut.Play
             GoBuild();
         }
 
+        /// <summary>They skipped, and quit before they were given their house.</summary>
+        bool NeedsStarter => _home == null ? Builder.NothingSaved : (_home.House?.Floors.Count ?? 0) == 0;
+
+        /// <summary>It's only the lessons that go. Whoever's still on the practice job goes straight to their new house, and anybody else stays where they are.</summary>
         void SkipFirstNight()
         {
-            _first.MoveOn(FirstNight.Stage.Done);
-            _first = null;
+            bool needsHouse = _first.Skip();
+            _pick = FirstPick.For(_home);
             (FixedHour, FixedRain) = (null, null);
-            ClearAway();
-            if (Builder) Destroy(Builder.gameObject);
-            Builder = null;
-            GoOutside();
+            if (_atHome) _atHome.IsTapeIn = false; // that was only for the lesson
+            if (needsHouse) GoBuild();
+            else SetPaused(false);
         }
 
         /// <summary>The tape of the one who came by while you were out. He's one of ours, so it was never on the server.</summary>
@@ -277,7 +280,7 @@ namespace WhileYouWereOut.Play
                 GoOutside();
                 return;
             }
-            if (_first?.At == FirstNight.Stage.Build)
+            if (_first?.HasNote == true)
             {
                 Builder.GiveStarter();
                 _first.StartBuilding(_home);
@@ -1828,6 +1831,8 @@ namespace WhileYouWereOut.Play
             }
             _walkedFrom = null;
             if (lit) Walker.LightOn = true;
+            // Whoever's crew is still in there keeps the van, and going back in for your things isn't the end of it.
+            if (job.Outcome == Outcome.Died && !job.Proving && _home != null && !rides && !leftBehind && !back && _job is not { WasCut: true }) _tips?.Died();
             if (job.Outcome == Outcome.Busted && _home != null && Passersby && _job is not { WasCut: true }) Walker.AwaitCell(); // straight from the cuffs to the wagon
             CountMoney();
         }
@@ -2124,7 +2129,7 @@ namespace WhileYouWereOut.Play
                 SetPaused(_paused);
             }
 
-            if (Builder) Builder.HasNote = _first?.At == FirstNight.Stage.Build;
+            if (Builder) Builder.HasNote = _first?.HasNote == true;
             if (_first != null && !_waitingEyes)
             {
                 if (!_paused) _first.Talk(Time.unscaledDeltaTime);
@@ -2132,9 +2137,15 @@ namespace WhileYouWereOut.Play
             }
             // One man, one mouth: a tip waits until he's done with the rest.
             if (_tips != null && !_waitingEyes && !_paused && _first?.IsTalking != true) _tips.Talk(Time.unscaledDeltaTime);
-            if (_first == null && _tips != null && !_waitingEyes && !_paused)
+            if (_tips != null && _home != null && Walker && !_waitingEyes && !_paused)
+            {
+                if (Walker.InCell is { } held) _tips.InCell(held.first);
+                else if (_home.Bounty > 0 && !Walker.LockedUp) _tips.Wanted();
+            }
+            if (_first?.Teaches != true && _tips != null && !_waitingEyes && !_paused)
             {
                 if (Tapes) _tips.OnTape(Tapes.HasBestBits);
+                if (Tapes && _home != null && Tapes.HasInsured) _tips.Insured();
                 if (_atHome && !Builder && _robbing == null && !Tapes) _tips.AtHome(_home, Time.unscaledDeltaTime);
                 else _tips.LeftHome();
             }
@@ -2262,10 +2273,10 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             if (Walker)
             {
-                if (_home != null && _first == null) _tips?.Selling(_home.Purse);
+                if (_home != null && _first?.Teaches != true) _tips?.Selling(_home.Purse);
                 _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
                 if (!Walker.HasScreen) _first?.Selling();
-                if (_first == null && _tips != null && !Walker.HasScreen) _pick?.Run(Street, Walker.Eyes.transform.position, TownClock.DayAt(TownTime), Hour, _tips);
+                if (_first?.Teaches != true && _tips != null && !Walker.HasScreen) _pick?.Run(Street, Walker.Eyes.transform.position, TownClock.DayAt(TownTime), Hour, _tips);
                 bool onScreen = Walker.HasScreen;
                 if (_onScreen != onScreen)
                 {
@@ -2282,7 +2293,7 @@ namespace WhileYouWereOut.Play
                     _goingHome = true;
                     AtDoor(GoToShop);
                 }
-                else if (_first == null && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0), Passersby && Passersby.Loner);
+                else if (_first?.Teaches != true && _tips != null) _tips.OnStreet(Street && Street.Lots.Any(l => l.Neighbor?.Even > 0), Passersby && Passersby.Loner);
                 if (Walker.Wants == StreetPlayer.Wish.Visit && !_askingToRob && !_goingHome) AtDoor(() => BeginVisiting(Walker.Target));
                 else if (Walker.Wants == StreetPlayer.Wish.Rob && !_askingToRob && !_goingHome)
                 {
@@ -2710,7 +2721,7 @@ namespace WhileYouWereOut.Play
                 if (Walker) Walker.OpenCrew();
                 else OpenCrewAtHome();
             });
-            if (_first != null && _first.At != FirstNight.Stage.Done) Add("Skip the intro", "resume", SkipFirstNight);
+            if (_first != null && _first.At is not (FirstNight.Stage.Done or FirstNight.Stage.Note)) Add("Skip the intro", null, SkipFirstNight);
             if (_home != null && !OnFirstJob) Add("Report", null, () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
             if (_admin != null) Add("Admin options", "admin", () => ShowAdmin(false));
             if (_robbing == null || _job == null) Add("Main menu", "go_out", BackToStart); // on a job, that's giving up

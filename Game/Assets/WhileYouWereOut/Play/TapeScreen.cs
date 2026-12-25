@@ -260,6 +260,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether there's anything on these tapes worth saving: a trap, something breaking, somebody on the floor.</summary>
         public bool HasBestBits => _moments.Count > 0;
 
+        /// <summary>Something they took went straight back, because it was insured.</summary>
+        public bool HasInsured => _stolen.Any(l => l.Name.EndsWith(Shop.Returned));
+
         /// <summary>On to the next good part, on whichever camera saw it best. After the last one, it's the first again.</summary>
         void GoToGoodPart()
         {

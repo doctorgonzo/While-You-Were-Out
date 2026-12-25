@@ -89,6 +89,20 @@ namespace WhileYouWereOut.Play
             if (job.OtherIn) Once("owner", "Somebody's home. Keep your head down, or go.");
         }
 
+        // Losses: the first time each happens, what it cost them and what to do about it, since that's when people give up.
+
+        /// <summary>They died in somebody else's house, and they've had the bill.</summary>
+        public void Died() => Once("lost.died", $"Dying costs you a tenth of your cash, and ${Shop.ImpoundFee:n0} to get the van back. Anything in it's gone, so sell what you've got before the next job.");
+
+        /// <summary>In a cell, with the clock going.</summary>
+        public void InCell(bool first) => Once("lost.jail", (first ? "First one's cheap. " : "") + $"The next one costs more, until you've kept clean for {Shop.RecordFades} days. They've got your tools too, in the evidence room, for a day.");
+
+        /// <summary>There's a price on their head.</summary>
+        public void Wanted() => Once("lost.bounty", "There's a price on your head now. Die or get arrested, and it comes out of your cash. Keep robbing people, and it goes up.");
+
+        /// <summary>Watching a tape where some of what was taken came back.</summary>
+        public void Insured() => Once("lost.insured", $"See what came back? New players are insured for {Shop.InsuredDays} days. After that, whatever they take is gone, so get your traps in now.");
+
         // Nudges: at home, he points out what you've got and aren't using. One at a time, each once. (0.8)
 
         float _home;
@@ -98,7 +112,9 @@ namespace WhileYouWereOut.Play
             if (home == null || (_home += dt) < 4 || IsTalking) return;
             var (purse, house) = (home.Purse, home.House);
             int nice = NiceThings.Value(house);
-            if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
+            if (home.BeenRobbed && !HasSaid("lost.robbed"))
+                Once("lost.robbed", "You've been robbed, and what they took is gone. Check your tapes for who it was, then put the good stuff further in, behind something nasty.");
+            else if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
                 Once("nudge.tools", "All you've got is a crowbar. The hardware store's got picks, bricks, and masks.");
             else if (purse.Cash >= 3000 && nice < purse.Cash / 2)
                 Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every real day nobody robs you.");

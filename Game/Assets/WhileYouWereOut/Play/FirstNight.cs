@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class FirstNight
     {
-        public enum Stage { Job = 0, Build = 1, Out = 2, Tape = 3, Done = 4, Sell = 5 } // Sell comes before Done, but Done was already saved on everybody's PC as 4
+        public enum Stage { Job = 0, Build = 1, Out = 2, Tape = 3, Done = 4, Sell = 5, Note = 6 } // Sell comes before Done, but Done was already saved on everybody's PC as 4. Note is only for whoever skipped the rest
 
         /// <summary>The hour of the first job. It's always night for that.</summary>
         public const float Hour = 22.5f;
@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
                 at = isNew ? 0 : (int)Stage.Done;
                 PlayerPrefs.SetInt(key, at);
             }
-            return at == (int)Stage.Done || at > (int)Stage.Sell ? null : new FirstNight(key, (Stage)at) { _home = home };
+            return at == (int)Stage.Done || at > (int)Stage.Note ? null : new FirstNight(key, (Stage)at) { _home = home };
         }
 
         public void MoveOn(Stage to)
@@ -54,6 +54,27 @@ namespace WhileYouWereOut.Play
             At = to;
             PlayerPrefs.SetInt(_key, (int)to);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>There's a note on the fridge, whether or not he's teaching them.</summary>
+        public bool HasNote => At is Stage.Build or Stage.Note;
+
+        /// <summary>He's walking them through it, so anything else he'd have to say can wait.</summary>
+        public bool Teaches => At is not (Stage.Note or Stage.Done) || IsTalking;
+
+        /// <summary>
+        /// No lessons, then. They still get a house, the note, and somewhere good to rob, or they'd be out on the street with an empty
+        /// lot and no idea. True if they haven't been given the house yet.
+        /// </summary>
+        public bool Skip()
+        {
+            bool needsHouse = At == Stage.Job, needsNote = needsHouse || At == Stage.Build;
+            MoveOn(needsNote ? Stage.Note : Stage.Done);
+            FirstPick.Begin(_home);
+            _toSay.Clear();
+            (_line, _lineLeft, _gap) = (null, 0, 0);
+            if (needsNote) Say("Suit yourself. You've got a house, and what it needs is on the fridge.", 0.5f);
+            return needsHouse;
         }
 
         // The man on the phone
@@ -162,7 +183,7 @@ namespace WhileYouWereOut.Play
         public void StartBuilding(OnlineHouse home)
         {
             _said.Remove(Unfinished); // and he'll say it again, if they go out again
-            if (_toldToBuild) return;
+            if (_toldToBuild || At != Stage.Build) return;
             _toldToBuild = true;
             Say((home != null ? $"Nice work. There's ${home.Purse.Cash:n0} with your name on it, and a house to go with it." : "Nice work. Now you get a house of your own."), 1);
             if (HasTv) Say($"That TV you took is yours now. Put it in your own place, and you've saved ${Shop.PriceOf(Tv):n0}.");
@@ -189,7 +210,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The note on the fridge, with which tab to look in and what's done crossed off. Why comes up when it's pointed at.</summary>
         public void DrawNote(HouseLayout house, Rect paper)
         {
-            if (At != Stage.Build) return;
+            if (!HasNote) return;
             var wanted = Wanted(house);
             int done = wanted.Count(i => i.done);
             if (_ticked >= 0 && done > _ticked) Sounds.PlayFlat("pen_write");
@@ -221,10 +242,15 @@ namespace WhileYouWereOut.Play
         /// <summary>The house has been proved. It's only time to go out if there'll be something to see afterwards.</summary>
         public void Proved(HouseLayout house)
         {
-            if (At != Stage.Build) return;
+            if (!HasNote) return;
             if (Wanted(house).FirstOrDefault(i => !i.done) is { what: { } missing })
             {
                 Say($"You got out, fine. You're still missing something, though. {missing}.");
+                return;
+            }
+            if (At == Stage.Note)
+            {
+                MoveOn(Stage.Done);
                 return;
             }
             MoveOn(Stage.Out);
@@ -235,7 +261,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Their own house got them. It's back to the builder, and he says why.</summary>
         public void NotProved()
         {
-            if (At != Stage.Build) return;
+            if (!HasNote) return;
             const string line = "Your own house got you. Leave yourself a way through, and prove it again.";
             Interrupt(line);
             _said.Remove(line);
