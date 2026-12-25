@@ -127,6 +127,7 @@ Nothing new goes in. Everything gets fixed. The polish is out in 0.9.0, with rep
 once 0.8 is done and the paperwork is.
 
 - Open sign-up, and a deliberate load test first.
+- The server moves off the PC at home first. [The plan](plan-cloud.md) is written, and nothing in it is started.
 - Cheating, second accounts, rude names and rude houses: reporting, banning, and tools to look into it.
 - The paperwork: privacy policy, terms, deleting an account, an age rating.
 - Everything players have in the beta carries on into 1.0: houses, money, and belongings (decided 2026-12-24). Say so early, and don't clear the database to fix the economy.
