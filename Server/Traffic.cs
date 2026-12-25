@@ -10,7 +10,8 @@ namespace WhileYouWereOut.Server;
 /// </summary>
 public sealed class Traffic
 {
-    const float Seen = 130, HitsWithin = 8, Rams = 4, Knocks = 2.5f; // meters, and meters a second
+    // The first is for whoever's on foot. Cars are drawn from 170 away, and nobody should see one drive through another.
+    const float Seen = 130, CarsSeen = 180, HitsWithin = 8, Rams = 4, Knocks = 2.5f; // meters, and meters a second
     const float SeesByDay = 32, SeesInDark = 18, CrashLasts = 6;
 
     public const int HitPatrol = 1, HitMotorist = 2, HitTruck = 3, HitPerson = 4;
@@ -74,7 +75,8 @@ public sealed class Traffic
                 }
             }
             var town = Town.Now;
-            bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, Seen);
+            bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, CarsSeen);
+            bool IsWalkedNear(Vector2 at) => _walkers.IsAnybodyNear(at, Seen);
 
             var others = new List<InTheRoad>(_parked.Where(p => IsNear(p.At)));
             var things = new List<Commotion>();
@@ -142,7 +144,7 @@ public sealed class Traffic
 
             _crashes.RemoveAll(c => c.until < now);
             foreach (var (what, _) in _crashes) things.Add(what);
-            _bystanders.Run(dt, late => _folk!.At(town, late), things, IsNear);
+            _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear);
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
@@ -187,7 +189,7 @@ public sealed class Traffic
             return new
             {
                 time = Math.Round(Clock(_drove), 3),
-                cars = _motoring.Cars.Where(c => (c.Shown || c.Held) && Vector2.Distance(c.Where, here) < Seen + 10).Select(c => new
+                cars = _motoring.Cars.Where(c => (c.Shown || c.Held || c.Gone) && Vector2.Distance(c.Where, here) < CarsSeen + 10).Select(c => new
                 {
                     kind = (int)c.Kind + 1, id = c.Id, late = Cm(c.Late), x = Cm(c.Where.X), z = Cm(c.Where.Y), yaw = MathF.Round(c.Facing, 1), speed = MathF.Round(c.Speed, 1), honks = c.Honks, bumps = c.Bumps,
                 }).ToArray(),

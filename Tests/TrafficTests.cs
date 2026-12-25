@@ -527,4 +527,32 @@ public sealed class TrafficTests
         over.Over(new Vector2(0, 0), false, 0.02f);
         Assert.That(over.Over(new Vector2(0, 50), true, 0.02f), Is.EqualTo(new Vector2(0, 50)));
     }
+
+    /// <summary>It used to be nobody's business that it had gone, so games that still had it only a little late drew it driving straight back in, through everybody.</summary>
+    [Test]
+    public void EverybodyHearsAboutACarThatTurnedAroundAndLeft()
+    {
+        var road = new Motoring();
+        const float starts = Mid - 60, speed = 7;
+        InTheRoad[] shut = [Van(Mid, 2.6f, 90), Van(Mid, -2.6f, 90), Van(Mid, 0, 90)];
+        bool turned = false, left = false;
+        float back = 0;
+        for (float t = 1; t < 200 && back == 0; t += Dt)
+        {
+            float now = t;
+            road.Run(Dt, late => now - late(TripKind.Motorist, 1) is var into && into < 0 ? []
+                : [new Trip { Kind = TripKind.Motorist, Id = 1, Along = starts + speed * into, Left = -Motorists.Lane, Speed = speed, Way = 1, HalfWide = 1, HalfLong = 2.5f }], shut, [], _ => true);
+            var car = road.Find(TripKind.Motorist, 1);
+            turned |= car.Turned;
+            Assert.That(car.Shown || car.Held || car.Gone, $"{t:0.0} seconds in, nobody's said where it is");
+            if (car.Gone)
+            {
+                left = true;
+                Assert.That(now - car.Late, Is.LessThan(Dt), "going by that, it hasn't set out yet");
+            }
+            else if (left) back = t;
+        }
+        Assert.That((turned, left), Is.EqualTo((true, true)));
+        Assert.That(back, Is.GreaterThan(0), "and later it has another go");
+    }
 }

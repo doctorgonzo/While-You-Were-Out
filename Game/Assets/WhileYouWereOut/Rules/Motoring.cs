@@ -83,6 +83,9 @@ namespace WhileYouWereOut.Rules
 
             /// <summary>Waiting out of sight until there's room for it. Anybody drawing it needs to know how late that makes it.</summary>
             public bool Held { get; internal set; }
+
+            /// <summary>It turned around and drove off the end of the street, and won't be back for a while. Anybody drawing it needs to know that, too, or it's on its way back in already.</summary>
+            public bool Gone { get; internal set; }
             public float Facing => Yaw + Turn;
             public InTheRoad Box => new InTheRoad { At = At, Yaw = Yaw, HalfWide = Trip.HalfWide, HalfLong = Trip.HalfLong, Going = Ahead(Yaw) * Speed };
 
@@ -167,7 +170,8 @@ namespace WhileYouWereOut.Rules
                 }
             }
             foreach (var car in _cars.Values)
-                if (!car.Going && car.Turned) (car.Turned, car.Here, car.Side, car.Late) = (false, false, 0, car.Late + 60); // off the end of the street. It'll try again
+                if (car.Going) car.Gone = false;
+                else if (car.Turned) (car.Turned, car.Here, car.Side, car.Late, car.Gone) = (false, false, 0, car.Late + 60, true); // off the end of the street. It'll try again
             foreach (var gone in _cars.Where(c => !c.Value.Going && _time - c.Value.Seen > 600).Select(c => c.Key).ToList()) _cars.Remove(gone);
             foreach (var car in _here)
             {
