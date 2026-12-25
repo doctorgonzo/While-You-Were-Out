@@ -46,6 +46,8 @@ namespace WhileYouWereOut.Play
         readonly List<Choice> _choices = new List<Choice>();
         readonly List<Cell> _cells = new List<Cell>();
         readonly List<(Rect area, string text, int size, Color color, TextAnchor anchor)> _words = new List<(Rect, string, int, Color, TextAnchor)>();
+        readonly List<string> _notes = new List<string>(); // under the rows, one after another
+        float _notesTop;
         Tab _tab;
         Slider _dragging;
         (Keys.Row row, int which)? _waiting;
@@ -141,6 +143,7 @@ namespace WhileYouWereOut.Play
             _choices.Clear();
             _cells.Clear();
             _words.Clear();
+            _notes.Clear();
             _trouble = null;
             float w = Gui.Width, x = Left, y = 176;
             string[] tabs = { "Sound", "Picture", "Looking around", "Keys" };
@@ -175,7 +178,7 @@ namespace WhileYouWereOut.Play
                     Slide("Outdoors and indoors", "volume.surroundings", 0, 1, 0.05f, Settings.Surroundings, Percent(Settings.Surroundings));
                     Slide("TV, tapes, and music", "volume.shows", 0, 1, 0.05f, Settings.Shows, Percent(Settings.Shows));
                     Slide("Radios", "volume.radios", 0, 1, 0.05f, Settings.Radios, Percent(Settings.Radios));
-                    Say(new Rect(x, y + 8, Wide, 24), "Footsteps, doors, and alarms are under \"What people do\". You'll want to hear those.", 15, Gui.Dim);
+                    _notes.Add("Footsteps, doors, and alarms are under \"What people do\". You'll want to hear those.");
                     break;
                 case Tab.Picture:
                     Choose("Screen", ("Full screen", !Settings.Windowed, () => Settings.Set("window", null)), ("Window", Settings.Windowed, () => Settings.Set("window", "yes")));
@@ -186,8 +189,8 @@ namespace WhileYouWereOut.Play
                         .Select(size => (size.Item1, Mathf.Approximately(Settings.TextSize, size.Item2), (Action)(() => Settings.Set("text", size.Item2)))).ToArray());
                     Choose("Speed and connection", ("Hide", !ConnectionNote.IsOn, () => Settings.Set(ConnectionNote.Setting, null)), ("Show", ConnectionNote.IsOn, () => Settings.Set(ConnectionNote.Setting, "yes")));
                     Choose("If the game breaks", ("Tell the makers", !CrashReports.IsOff, () => CrashReports.Allow(true)), ("Keep quiet", CrashReports.IsOff, () => CrashReports.Allow(false)));
-                    Say(new Rect(x, y + 34, Wide, 24), "Telling us sends what broke and what sort of PC it was on. Never who you are.", 15, Gui.Dim);
-                    Say(new Rect(x, y + 8, Wide, 24), "Low detail is for an older laptop: fewer shadows, and less in the houses down the street.", 15, Gui.Dim);
+                    _notes.Add("Low detail is for an older laptop: fewer shadows, and less in the houses down the street.");
+                    _notes.Add("Telling us sends what broke and what sort of PC it was on. Never who you are.");
                     break;
                 case Tab.Looking:
                     Slide("Mouse", "look.mouse", 0.2f, 3, 0.05f, Settings.MouseSpeed, Settings.MouseSpeed.ToString("0.00") + "×");
@@ -199,6 +202,7 @@ namespace WhileYouWereOut.Play
                     break;
             }
 
+            _notesTop = y + 8;
             bool keys = _tab == Tab.Keys;
             _choices.Add(new Choice { Area = new Rect(x, 650, 220, 44), Label = keys ? "The usual keys" : "The usual settings", Pick = () =>
             {
@@ -252,6 +256,13 @@ namespace WhileYouWereOut.Play
             if (lines.Count > shown) Say(new Rect(x, ListBottom + 2, Wide, 20), _scroll + shown < lines.Count ? "More below. Scroll with the wheel, or the right stick." : "That's all of them.", 13, Gui.Dim, TextAnchor.MiddleCenter);
         }
 
+        /// <summary>The biggest a label can be, up to this, without coming out the sides of its button. Larger writing needs it.</summary>
+        static int Fits(string label, float wide, int size)
+        {
+            while (size > 9 && Gui.Measure(label, size, true).x > wide - 10) size--;
+            return size;
+        }
+
         void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return; // whoever opened it stops drawing until it's done
@@ -260,6 +271,13 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0.02f, 0.02f, 0.04f, 0.94f));
             Gui.Text(new Rect(0, 30, w, 50), "Settings", 34, Gui.Ink, TextAnchor.MiddleCenter, true);
             foreach (var (area, text, size, color, anchor) in _words) Gui.Text(area, text, size, color, anchor);
+            float noteY = _notesTop;
+            foreach (string note in _notes)
+            {
+                float tall = Gui.TallnessOf(note, Wide, 15); // two lines, with larger writing
+                Gui.Plain(new Rect(Left, noteY, Wide, tall), note, 15, Gui.Dim, wrap: true);
+                noteY += tall + 6;
+            }
             foreach (var slider in _sliders)
             {
                 float share = Mathf.InverseLerp(slider.Least, slider.Most, slider.Now);
@@ -267,11 +285,11 @@ namespace WhileYouWereOut.Play
                 Gui.Fill(new Rect(slider.Bar.x, slider.Bar.y, slider.Bar.width * share, slider.Bar.height), Gui.Accent);
                 Gui.Fill(new Rect(slider.Bar.x + slider.Bar.width * share - 6, slider.Bar.y - 8, 12, slider.Bar.height + 16), slider == _dragging ? Color.white : Gui.Ink);
             }
-            foreach (var choice in _choices) Gui.Button(choice.Area, choice.Label, choice.Area.height > 40 ? 18 : 16, choice.On, choice.Faded);
+            foreach (var choice in _choices) Gui.Button(choice.Area, choice.Label, Fits(choice.Label, choice.Area.width, choice.Area.height > 40 ? 18 : 16), choice.On, choice.Faded);
             foreach (var cell in _cells)
             {
                 if (cell.Fixed) Gui.Text(cell.Area, cell.Label, 15, Gui.Dim, TextAnchor.MiddleCenter);
-                else Gui.Button(cell.Area, cell.Label, 15, cell.Label == "Press it now");
+                else Gui.Button(cell.Area, cell.Label, Fits(cell.Label, cell.Area.width, 15), cell.Label == "Press it now");
             }
             if (_tab != Tab.Keys) return;
             string under = _waiting != null ? $"{Keys.PauseName} leaves it as it is.     Delete takes it off." : _trouble;
