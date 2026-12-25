@@ -75,7 +75,7 @@ namespace WhileYouWereOut.Play
     public sealed class PettingHand : MonoBehaviour
     {
         const float Takes = 2.4f, Reach = 1.15f; // seconds, and meters from your eyes
-        static readonly Vector3 Fingers = new Vector3(-0.013f, 0.006f, 0.094f), Shoulder = new Vector3(-0.22f, -0.4f, -0.05f); // the underside of them from the wrist, and yours from your eyes
+        static readonly Vector3 Fingers = new Vector3(-0.013f, -0.024f, 0.094f), Shoulder = new Vector3(-0.22f, -0.4f, -0.05f); // the underside of them from the wrist, and yours from your eyes
         static readonly Vector3 Rests = new Vector3(-0.24f, -0.28f, 0.42f), Away = Vector3.down * 0.5f;
         Transform _left;
         FpRig _rig;

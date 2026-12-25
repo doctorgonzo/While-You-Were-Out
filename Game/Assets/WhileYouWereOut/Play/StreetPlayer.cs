@@ -1247,7 +1247,7 @@ namespace WhileYouWereOut.Play
         {
             if (!_petting) return;
             bool police = _policeDog != 0 && _street.Life, there = police ? _street.Life.DogInReach(here) == _policeDog : _petted != null && _petted.View && _petted.Dog is { } dog && dog.CanPet(_petted.FromStreet(here).ToRules());
-            var head = !there ? Vector3.zero : police ? _street.Life.HeadOf(_policeDog) : HeadOf(_petted);
+            var head = !there ? Vector3.zero : police ? _street.Life.HeadOf(_policeDog) : _petted.View.DogsHead ?? HeadOf(_petted);
             if (there && police && _petting.IsOut) _street.Life.Hold(_policeDog);
             if (there && _petting.IsNew)
             {

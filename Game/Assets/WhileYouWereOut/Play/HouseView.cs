@@ -2653,6 +2653,9 @@ namespace WhileYouWereOut.Play
         /// <summary>You can see it, or hear where it is.</summary>
         public bool DogIsOut => _dog && _dog.gameObject.activeInHierarchy;
 
+        /// <summary>The top of its head, or null if it can't be seen.</summary>
+        public Vector3? DogsHead => DogIsOut ? _dog.Head : (Vector3?)null;
+
         /// <summary>The dog that lives here, this long after the last time.</summary>
         public void ShowDog(EntityState state, float time, bool happy = false, bool petted = false, bool barks = false)
         {
