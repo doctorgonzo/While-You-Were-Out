@@ -52,6 +52,7 @@ public sealed partial class Walkers(Accounts accounts)
         public bool Out;
         public int Worn; // what they've got on their belt
         public bool HasDrone;
+        public int? Shop; // the lot of the one they're walking around in
         public int Lives; // the lot their house is on, and one more, so 0 is none
         public (string Home, string Job, string Van) Outfits;
         public string Voice = "";
@@ -230,7 +231,7 @@ public sealed partial class Walkers(Accounts accounts)
     public (Vector2 at, float y)? BodyOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot or AtHome } at && DateTime.UtcNow - p.Heard < GoneAfter ? (at.At, at.Y) : null;
 
     /// <summary>Whether they're walking around inside the house on this lot, theirs or a crewmate's.</summary>
-    public bool IsHomeOn(long account, int lot) => _people.TryGetValue(account, out var p) && p.At is { How: AtHome } && (GuestLot(account, true) ?? HomeLot(account)) == lot;
+    public bool IsHomeOn(long account, int lot) => _people.TryGetValue(account, out var p) && p is { At.How: AtHome } && (p.Shop == null || p.Shop == HomeLot(account)) && (GuestLot(account, true) ?? HomeLot(account)) == lot;
 
     /// <summary>Where they are and which way they're facing, by their van if they're driving it.</summary>
     public (Vector2 at, float yaw, string how)? SpotOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: { } how } at && DateTime.UtcNow - p.Heard < GoneAfter
@@ -325,7 +326,9 @@ public sealed partial class Walkers(Accounts accounts)
         }
         if (given.Drone && !me.HasDrone) given = given with { Drone = false };
         int? visiting = GuestLot(who.Id, given.How == AtHome);
-        if (given.How == AtHome && (visiting is { } theirs ? !IsOnLot(theirs, given.At) : HomeLot(who.Id) == null)) given = given with { How = Indoors };
+        // Anybody can walk around a shop, and everybody sees them in there. There's only the one neighborhood.
+        int? shop = given.How == AtHome ? ShopAt(given) : null;
+        if (given.How == AtHome && shop == null && (visiting is { } theirs ? !IsOnLot(theirs, given.At) : HomeLot(who.Id) == null)) given = given with { How = Indoors };
         // In somebody's van, they're wherever it is. And only the leader drives while there's a crew.
         int seat = SeatOf(who.Id);
         long? leader = LeaderOf(who.Id);
@@ -374,19 +377,19 @@ public sealed partial class Walkers(Accounts accounts)
                 else me.Believed = now;
             }
             else me.Believed = now;
-            (me.At, me.Heard, me.Out) = (spot, now, true);
+            (me.At, me.Heard, me.Out, me.Shop) = (spot, now, true, spot.How == AtHome ? shop : null);
             _people.TryAdd(who.Id, me); // Tidy can have forgotten them since this began: until now, they'd not been heard from
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);
             string place = $"by lot {NearestLot(spot)}";
             if (isNew)
-                Terminal.Say("WALK", $"{me.Name} {(spot.How == OnFoot ? "is out on foot" : spot.How == Driving ? "is at the wheel" : spot.How == Riding ? "is riding in the crew van" : spot.How == AtHome ? "is walking around at home" : "has left the van outside")} {place}");
+                Terminal.Say("WALK", $"{me.Name} {(spot.How == OnFoot ? "is out on foot" : spot.How == Driving ? "is at the wheel" : spot.How == Riding ? "is riding in the crew van" : me.Shop != null ? "is in a shop" : spot.How == AtHome ? "is walking around at home" : "has left the van outside")} {place}");
             else if (now > me.NextLine && spot.How is OnFoot or Driving)
                 Terminal.Say("WALK", FormattableString.Invariant($"{me.Name} {spot.How,-4} x {(spot.How == Driving ? spot.VanX : spot.X),6:0.0}  z {(spot.How == Driving ? spot.VanZ : spot.Z),6:0.0}  {place}"), Shade.Chatter);
             if (isNew || now > me.NextLine) me.NextLine = now.AddSeconds(5);
         }
 
         var mates = MatesOf(who.Id);
-        var here = locked == null && (visiting ?? HomeLot(who.Id)) is { } home ? Road.Lot(home).at : me.At!.How is OnFoot or Riding ? me.At.At : me.At.VanAt;
+        var here = locked == null && (me.Shop ?? visiting ?? HomeLot(who.Id)) is { } home ? Road.Lot(home).at : me.At!.How is OnFoot or Riding ? me.At.At : me.At.VanAt;
         int? myJob = job;
         var near = new List<(float away, long id, Person person, Spot at, bool quiet)>();
         foreach (var (id, person) in _people)
@@ -396,6 +399,8 @@ public sealed partial class Walkers(Accounts accounts)
             if (quiet && !Stays(id)) continue;
             if (Inside(id) is { } there && there.Lot == myJob) continue; // in there with us: the robbery draws them already
             if (InThere(id, at) is { } robbing) (at, quiet) = (robbing.at, false);
+            // Planning their place out, their game's got nothing to say, but they're still standing in it.
+            if (quiet && at.How == AtHome && HomeLot(id) is { } lives && IsOnLot(lives, at.At)) quiet = false;
             float away = Math.Min(Vector2.Distance(at.How is OnFoot or AtHome or Riding ? at.At : at.VanAt, here), Vector2.Distance(at.VanAt, here));
             if (away <= FarthestSeen) near.Add((away, id, person, at, quiet));
         }
@@ -458,6 +463,15 @@ public sealed partial class Walkers(Accounts accounts)
         return Results.Ok(new { others = near.OrderBy(n => n.away).Take(MostSeen).Select(n => n.shown) });
     }
 
+    /// <summary>The shop they're in, or null if there isn't one where they say they are.</summary>
+    static int? ShopAt(Spot at)
+    {
+        int nearest = Road.NearestHouse(at.X);
+        for (int lot = Math.Max(0, nearest - 1) * 2; lot <= nearest * 2 + 3; lot++)
+            if (Business.On(lot) != null && Road.InLot(lot, at.At.X, at.At.Y) is { X: > 0 and < HouseLayout.LotSize, Y: > 0 and < HouseLayout.LotSize }) return lot;
+        return null;
+    }
+
     static bool IsOnLot(int lot, Vector2 at)
     {
         var p = Road.InLot(lot, at.X, at.Y);
@@ -492,7 +506,7 @@ public sealed partial class Walkers(Accounts accounts)
     }
 
     /// <summary>Walking around in their own house, and not building or asleep in front of the TV.</summary>
-    public bool IsUpAndAbout(long account) => _people.TryGetValue(account, out var p) && p.At is { How: AtHome } && DateTime.UtcNow - p.Heard < GoneAfter;
+    public bool IsUpAndAbout(long account) => _people.TryGetValue(account, out var p) && p is { At.How: AtHome } && (p.Shop == null || p.Shop == HomeLot(account)) && DateTime.UtcNow - p.Heard < GoneAfter;
 
     /// <summary>At the storage lot, or inside a unit there.</summary>
     public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How is not (Driving or Riding) && StorageLot.Contains(at.At.X, at.At.Y);

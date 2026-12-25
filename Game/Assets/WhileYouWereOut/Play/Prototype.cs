@@ -1459,6 +1459,7 @@ namespace WhileYouWereOut.Play
             (_parked, _help) = (van, 0);
             _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
             _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
             Physics.SyncTransforms();
             _lastAt = Player.transform.position;
         }
@@ -1537,6 +1538,7 @@ namespace WhileYouWereOut.Play
             (_parked, _help) = (van, 8);
             _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
             _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
             Physics.SyncTransforms();
             _lastAt = Player.transform.position;
             return true;

@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Play
         const string OnFoot = "foot", Indoors = "in";
         public const string Driving = "van", Riding = "ride";
 
-        /// <summary>In their own house, where they can be seen if somebody's looking in.</summary>
+        /// <summary>In their own house, a crewmate's, or a shop, where they can be seen if somebody's looking in.</summary>
         public const string AtHome = "home";
 
         sealed class Person
@@ -311,6 +311,23 @@ namespace WhileYouWereOut.Play
         /// <summary>You, while you're in a crewmate's house.</summary>
         public Company Guest { get; set; }
 
+        /// <summary>You, while you're in a shop, and where you left your van.</summary>
+        public RobberPlayer Shopper { get; set; }
+        public StreetPlayer.Pose ShopperVan { get; set; }
+
+        /// <summary>Everybody else sees you in there, through the glass or right next to you.</summary>
+        void DescribeShopper(Spot spot)
+        {
+            var at = _street.transform.InverseTransformPoint(Shopper.transform.position);
+            spot.how = AtHome;
+            (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (at.x, at.y, at.z, Shopper.Yaw - _street.Turn, Shopper.Pitch);
+            (spot.vanX, spot.vanZ, spot.vanYaw) = (ShopperVan.At.x, ShopperVan.At.z, ShopperVan.Yaw);
+            var flags = RobberFlags.None;
+            if (Shopper.Motor.Crouched) flags |= RobberFlags.Crouched;
+            if (Shopper.LightOn) flags |= RobberFlags.Light;
+            spot.flags = (int)flags;
+        }
+
         /// <summary>The same for the dog, whether it's your house or theirs.</summary>
         public Company Together { get; set; }
 
@@ -398,6 +415,7 @@ namespace WhileYouWereOut.Play
                 if (You) You.Describe(spot);
                 else if (Resident) Resident.Describe(spot);
                 else if (Guest) Guest.Describe(spot);
+                else if (Shopper) DescribeShopper(spot);
                 if (Together) Together.DescribeDog(spot);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
