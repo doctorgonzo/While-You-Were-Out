@@ -360,6 +360,36 @@ public sealed class TrafficTests
         }
     }
 
+    [Test]
+    public void WorkTrucksPullUpOutsideAHouse()
+    {
+        int moved = 0;
+        foreach (string company in Crews.Companies)
+            for (int id = 0; id < 200; id++)
+            {
+                if (CrewTruck.Of(new CrewVisit(company, id, 100, 400), 32) is not { } truck) continue;
+                float past = truck.Way * truck.Past, at = truck.Gap + truck.Past;
+                if (company is Crews.Electric or Crews.Sewer || truck.IsAtBooth) continue; // they have to be where the work is
+                if (truck.IsNorth && truck.Spot / 2 % Road.PerBlock == 0)
+                {
+                    Assert.That(past, Is.Zero, "there's only a corner ahead");
+                    continue;
+                }
+                moved++;
+                int lot = truck.IsNorth ? truck.Spot - 2 : truck.Spot;
+                Assert.That(Road.HouseAt(at), Is.EqualTo(lot / 2), "outside the house it's facing");
+                Assert.That(past + truck.Half, Is.GreaterThan(HouseLayout.Yard + 2), "and past the edge of the yard");
+
+                // Clear of the van, and of the first police car, which stops behind it.
+                var box = (at: Road.At(at, truck.Left), yaw: Road.Turned(at, truck.Way > 0 ? 90 : 270));
+                var (van, yaw) = Parking.Outside(lot);
+                var behind = Road.OutOfLot(lot, new HouseLayout().Van.X + 6.5f, new HouseLayout().Van.Z);
+                foreach (var (spot, halfWide, halfLong) in new[] { (van, Parking.HalfWide, Parking.HalfLong), (behind, 1f, 2.5f) })
+                    Assert.That(AnyIn(new InTheRoad { At = spot, Yaw = yaw, HalfWide = halfWide, HalfLong = halfLong }, new InTheRoad { At = box.at, Yaw = box.yaw, HalfWide = truck.Side, HalfLong = truck.Half }), Is.False, $"{company} at {truck.Spot}");
+            }
+        Assert.That(moved, Is.GreaterThan(500));
+    }
+
     // People
 
     static Bystanders WithSomebody(out Func<Func<int, float>, IEnumerable<Townsperson>> walk, Func<float> time)

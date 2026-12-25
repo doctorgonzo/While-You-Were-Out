@@ -46,12 +46,22 @@ namespace WhileYouWereOut.Rules
                 _ => ("cable_van", 2.75f, 1.05f, 2.5f),
             };
             Gap = IsAtBooth ? Booth : Road.PlotStart(spot / 2);
-            Past = Way * (visit.Company == Crews.Electric ? 1.6f : visit.Company == Crews.Sewer ? -0.6f : 0);
+            // The bucket has to reach the pole, and the sewer truck keeps cars off whoever's down the hole. Everybody else pulls up outside the next house.
+            Past = Way * (visit.Company == Crews.Electric ? 1.6f : visit.Company == Crews.Sewer ? -0.6f : IsAtBooth || !HasHouseAhead ? 0 : PoliceStop - Half);
             Left = -Way * (Road.Half - Side - Off);
             float stops = Gap + Past, east = Road.NorthEnd(perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight;
             Arrives = Takes(Math.Abs((IsNorth ? east : west) - stops));
             Leaves = visit.Lasts - Takes(Math.Abs((IsNorth ? west : east) - stops));
         }
+
+        /// <summary>
+        /// How far on from the gap the front of the truck can be. The first police car to a robbery there stops just past it, and then there's
+        /// the van. (Issue 76)
+        /// </summary>
+        const float PoliceStop = 5.75f;
+
+        /// <summary>Whether there's a house next to the gap, the way it's going, and not a corner.</summary>
+        bool HasHouseAhead => !IsNorth || Spot / 2 % Road.PerBlock != 0;
 
         static float Takes(float far) => (far - Speed * Braking / 2) / Speed + Braking;
 

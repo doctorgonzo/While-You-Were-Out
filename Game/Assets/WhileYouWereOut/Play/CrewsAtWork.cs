@@ -222,13 +222,16 @@ namespace WhileYouWereOut.Play
                     // Back and forth between the cans and the back of the truck.
                     float near = who == 0 ? 0 : 1.1f;
                     var rear = job.Parked - job.Ahead * (job.Half + 0.8f) + job.Curb * (who == 0 ? 0.5f : -0.5f);
-                    var cans = gap + job.Curb * 4.75f - job.Ahead * (job.Half + 1.6f + near);
+                    var cans = CurbBy(job) + job.Curb * 4.75f - job.Ahead * (job.Half + 1.6f + near);
                     return new[] { new Stop(cans, cans + job.Curb, 2.5f), new Stop(rear, rear + job.Ahead, 2, carries: true) };
                 case Crews.Oil when who == 0: return new[] { new Stop(On(-1.2f, 5.1f), On(-1.2f, 9), 38, kneel, kneels), new Stop(On(0.6f, 5), On(0.6f, 9), 12, doing: meter) };
                 case Crews.Oil: return new[] { new Stop(back.At, job.Parked, 26, doing: meter), new Stop(On(-2.1f, 4.9f), On(-1.2f, 5.1f), 15) };
                 default: return new[] { back, new Stop(On(-2.6f, 4.9f), On(-0.8f, 5.3f), 25, doing: meter) };
             }
         }
+
+        /// <summary>The middle of the road, level with their truck. The trash goes by where it stops, and not by the gap.</summary>
+        static Vector3 CurbBy(Job job) => new Vector3(job.Parked.x, Ground, 0);
 
         const float Manhole = CrewTruck.Manhole; // in front of the gap
 
@@ -350,7 +353,7 @@ namespace WhileYouWereOut.Play
             Vector3 By(float forward, float curb) => job.Parked + job.Ahead * forward + job.Curb * curb;
             if (company == Crews.Sanitation)
             {
-                for (int i = 0; i < 3; i++) Put("trash_can", gap + job.Curb * 5.3f - job.Ahead * (job.Half + 1.4f + i * 0.75f));
+                for (int i = 0; i < 3; i++) Put("trash_can", CurbBy(job) + job.Curb * 5.3f - job.Ahead * (job.Half + 1.4f + i * 0.75f));
                 return; // they don't stay long enough for cones
             }
             Put("traffic_cone", By(-job.Half - 1, -job.Side));
@@ -537,7 +540,7 @@ namespace WhileYouWereOut.Play
                     break;
                 case Crews.Oil: Bag(On(-0.4f, 5.1f)); break;
                 case Crews.Sanitation: // the pile's there before they are, so it isn't with the cones
-                    if (HouseView.Model("garbage_bag_pile")) Stand("garbage_bag_pile", job.Root, gap + job.Curb * 5.2f - job.Ahead * (job.Half + 3.8f), front);
+                    if (HouseView.Model("garbage_bag_pile")) Stand("garbage_bag_pile", job.Root, CurbBy(job) + job.Curb * 5.2f - job.Ahead * (job.Half + 3.8f), front);
                     break;
                 default:
                     Put("wire_spool", On(0.7f, 5.9f), front + 200);
