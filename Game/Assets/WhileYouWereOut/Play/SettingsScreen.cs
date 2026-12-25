@@ -173,8 +173,9 @@ namespace WhileYouWereOut.Play
                     Slide("Everything", "volume", 0, 1, 0.05f, Settings.Volume, Percent(Settings.Volume));
                     Slide("What people do", "volume.noises", 0, 1, 0.05f, Settings.Noises, Percent(Settings.Noises));
                     Slide("Outdoors and indoors", "volume.surroundings", 0, 1, 0.05f, Settings.Surroundings, Percent(Settings.Surroundings));
-                    Slide("TV, tapes and music", "volume.shows", 0, 1, 0.05f, Settings.Shows, Percent(Settings.Shows));
-                    Say(new Rect(x, y + 8, Wide, 24), "Footsteps, doors and alarms are under \"What people do\". You'll want to hear those.", 15, Gui.Dim);
+                    Slide("TV, tapes, and music", "volume.shows", 0, 1, 0.05f, Settings.Shows, Percent(Settings.Shows));
+                    Slide("Radios", "volume.radios", 0, 1, 0.05f, Settings.Radios, Percent(Settings.Radios));
+                    Say(new Rect(x, y + 8, Wide, 24), "Footsteps, doors, and alarms are under \"What people do\". You'll want to hear those.", 15, Gui.Dim);
                     break;
                 case Tab.Picture:
                     Choose("Screen", ("Full screen", !Settings.Windowed, () => Settings.Set("window", null)), ("Window", Settings.Windowed, () => Settings.Set("window", "yes")));

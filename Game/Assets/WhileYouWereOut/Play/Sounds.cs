@@ -17,17 +17,19 @@ namespace WhileYouWereOut.Play
 
         // Loops that are playing, so a turn of a slider is heard at once.
         static readonly List<(AudioSource source, string name, bool faded)> Loops = new List<(AudioSource, string, bool)>();
-        static float _noises = 1, _surroundings = 1, _shows = 1;
+        static float _noises = 1, _surroundings = 1, _shows = 1, _radios = 1;
 
         /// <summary>How loud a sound is, after the player's had a say.</summary>
         public static float Level(string name) => Loud(name) * Share(name);
 
-        /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
+        /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, every radio is the third, and the rest is the fourth.</summary>
         static float Share(string name) => name switch
         {
             "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "shop_diner_inside" or "shop_store_inside" or "shop_arcade_inside" or "shop_laundry_inside" or "shop_quiet_inside" or "shop_shut_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "transformer_hum" => _surroundings,
-            "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
-            _ when IsStation(name) || name.StartsWith("music_") => _shows,
+            "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or Stations.TvMusic => _shows,
+            "music_radio" or "radio_tune" => _radios,
+            _ when IsStation(name) => _radios,
+            _ when name.StartsWith("music_") => _shows,
             _ => _noises,
         };
 
@@ -43,7 +45,7 @@ namespace WhileYouWereOut.Play
         {
             Loops.RemoveAll(l => !l.source);
             var before = Loops.Select(l => Share(l.name)).ToList();
-            (_noises, _surroundings, _shows) = (Settings.Noises, Settings.Surroundings, Settings.Shows);
+            (_noises, _surroundings, _shows, _radios) = (Settings.Noises, Settings.Surroundings, Settings.Shows, Settings.Radios);
             for (int i = 0; i < Loops.Count; i++)
             {
                 var (source, name, faded) = Loops[i];
@@ -199,7 +201,7 @@ namespace WhileYouWereOut.Play
             Recorded.Clear();
             Last.Clear();
             Loops.Clear();
-            (_noises, _surroundings, _shows) = (1, 1, 1);
+            (_noises, _surroundings, _shows, _radios) = (1, 1, 1, 1);
             AudioListener.pause = false;
             if (Application.isBatchMode) AudioListener.volume = 0; // test runs with no window stay silent
         }

@@ -76,6 +76,8 @@ namespace WhileYouWereOut.Play
         public static void Set(string name, string value, bool keep = true)
         {
             Read();
+            // From here on the radios have their own, and don't go along with the TV.
+            if (name == "volume.shows" && !Kept.ContainsKey("volume.radios")) Kept["volume.radios"] = Radios.ToString("0.###", CultureInfo.InvariantCulture);
             if (value == null) Kept.Remove(name);
             else Kept[name] = value;
             Numbers.Clear();
@@ -111,6 +113,9 @@ namespace WhileYouWereOut.Play
         public static float Noises => Number("volume.noises", 1, 0, 1);
         public static float Surroundings => Number("volume.surroundings", 1, 0, 1);
         public static float Shows => Number("volume.shows", 1, 0, 1);
+
+        /// <summary>Every radio, in a van or a house. They used to go by the TV's slider, so that's where theirs starts.</summary>
+        public static float Radios => Number("volume.radios", Shows, 0, 1);
 
         // Looking around
         public static float MouseSpeed => Number("look.mouse", 1, 0.2f, 3);
