@@ -39,7 +39,9 @@ namespace WhileYouWereOut.Rules
             if (!(car.Owner is int lot)) return CarIs.Parked;
             double coming = clock - (late?.Invoke(ComingId(lot)) ?? 0);
             // One that's been held up can still be on its way when it's past the time they'd have been in.
-            if (!((Lives.OutNow(lot, clock) ?? Lives.OutNow(lot, coming)) is { } outing) || !(outing.Drives(perSide) is { } times)) return CarIs.Parked;
+            var outing = Lives.OutNow(lot, clock);
+            if (outing == null || outing.What != Errand.None) outing = Lives.OutNow(lot, coming);
+            if (!(outing?.Drives(perSide) is { } times)) return CarIs.Parked;
             float speed = SpeedOf(lot);
             int way = car.Left > 0 ? -1 : 1;
             float west = Road.WestEnd - Road.OutOfSight, east = Road.NorthEnd(perSide) + Road.OutOfSight;

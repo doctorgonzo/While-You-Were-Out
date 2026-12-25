@@ -23,36 +23,52 @@ namespace WhileYouWereOut.Rules
         /// <summary>Only around the block, so they're on the sidewalk for all of it.</summary>
         public readonly bool Stroll;
 
-        (int perSide, Route there, Route back, float pace)? _way;
+        /// <summary>What it's for, if it isn't work, and which lot that's to do with: the shop's, or their neighbor's. -1 for neither. (Errands)</summary>
+        public readonly Errand What;
+        public readonly int Other = -1;
+
+        /// <summary>When the two of them start talking, and for how many seconds.</summary>
+        public readonly double Meets;
+        public readonly float Talks;
+
+        (int perSide, Route there, Route back, float pace)? _way, _instead;
         ParkedCar? _car;
 
         /// <summary>When their car sets off, and when it's back in its spot, or null if they go on foot.</summary>
         public (double starts, double stops)? Drives(int perSide)
         {
+            if (What != Errand.None || Stroll) return null;
             var way = Way(perSide);
-            return _car == null || Stroll ? ((double, double)?)null : (Leaves + way.there.Lasts + OwnersCars.GetsIn, Back - way.back.Lasts - OwnersCars.GetsIn);
+            return _car == null ? ((double, double)?)null : (Leaves + way.there.Lasts + OwnersCars.GetsIn, Back - way.back.Lasts - OwnersCars.GetsIn);
         }
 
-        (int perSide, Route there, Route back, float pace) Way(int perSide)
+        (int perSide, Route there, Route back, float pace) Way(int perSide, bool instead = false)
         {
-            var way = _way is { } known && known.perSide == perSide ? known : MakeWay(perSide);
-            _way = way;
+            var way = (instead ? _instead : _way) is { } known && known.perSide == perSide ? known : MakeWay(perSide, instead);
+            if (instead) _instead = way;
+            else _way = way;
             return way;
         }
 
         public Outing(int lot, double leaves, double back, bool away = false, bool stroll = false) => (Lot, Leaves, Back, Away, Stroll) = (lot, leaves, back, away, stroll);
 
-        /// <summary>Where they are, if they're somewhere they can be seen. The first number's how far along the road that is, and the second's how far to the left.</summary>
-        public Route.Moment? Seen(double now, int perSide, out float pace)
+        internal Outing(int lot, double leaves, double back, Errand what, int other = -1, double meets = 0, float talks = 0) =>
+            (Lot, Leaves, Back, What, Other, Meets, Talks, Stroll) = (lot, leaves, back, what, other, meets, talks, what == Errand.Walk);
+
+        /// <summary>
+        /// Where they are, if they're somewhere they can be seen. The first number's how far along the road that is, and the second's how far to the left.
+        /// isThere is whether a shop or a house is still one of ours. If a player has it now, they go for a walk instead, for as long.
+        /// </summary>
+        public Route.Moment? Seen(double now, int perSide, out float pace, Func<int, bool> isThere = null)
         {
-            var way = Way(perSide);
+            var way = Way(perSide, Other >= 0 && isThere?.Invoke(Other) == false);
             pace = way.pace;
             if (now < Leaves || now >= Back) return null;
             if (now - Leaves < way.there.Lasts) return way.there.At((float)(now - Leaves));
             return way.back != null && Back - now <= way.back.Lasts ? way.back.At(way.back.Lasts - (float)(Back - now)) : (Route.Moment?)null;
         }
 
-        (int perSide, Route there, Route back, float pace) MakeWay(int perSide)
+        (int perSide, Route there, Route back, float pace) MakeWay(int perSide, bool instead)
         {
             var luck = new Luck(Lot * 1000003L + (long)(Leaves / 60), 47);
             var yard = Lives.WayOut(Lot);
@@ -77,7 +93,12 @@ namespace WhileYouWereOut.Rules
 
             float west = Road.FootWest, east = Road.NorthEnd(perSide) + Road.OutOfSight;
             float lasts = (float)(Back - Leaves);
-            if (Stroll)
+            if (What != Errand.None && !Stroll && !instead)
+            {
+                var errand = Errands.WayFor(this, yard, walk, ref pace);
+                return (perSide, errand, null, pace);
+            }
+            if (Stroll || instead)
             {
                 float far = lasts * pace / 2 - inYard;
                 int way = curb.X - far < Road.FootWest + Road.OutOfSight + 2 ? 1 : curb.X + far > Road.NorthEnd(perSide) - 2 ? -1 : luck.Next() < 0.5 ? 1 : -1;
@@ -126,7 +147,10 @@ namespace WhileYouWereOut.Rules
         public static double Clock(int day, float hour) => day * (double)TownClock.DaySeconds + hour * Hour;
         public static double Clock(DateTime utc) => TownClock.DayAt(utc) * (double)TownClock.DaySeconds + utc.Ticks / (double)TimeSpan.TicksPerSecond % TownClock.DaySeconds;
 
-        static float HourOf(double clock) => (float)((clock % TownClock.DaySeconds + TownClock.DaySeconds) % TownClock.DaySeconds / Hour);
+        /// <summary>And back again. The days are counted from 1940 or so, and start over a long time from now.</summary>
+        public static DateTime Utc(double clock) => new DateTime((long)((17_000_000.0 * TownClock.DaySeconds + clock) * TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+
+        public static float HourOf(double clock) => (float)((clock % TownClock.DaySeconds + TownClock.DaySeconds) % TownClock.DaySeconds / Hour);
 
         public static Routine RoutineOf(int lot)
         {
@@ -145,7 +169,9 @@ namespace WhileYouWereOut.Rules
         static bool IsAway(int lot, int day, out int into) => new Luck(StretchOf(lot, day, out into) * 100003L + lot, 48).Next() < AwayShare;
 
         /// <summary>Every time they go out that starts on this day.</summary>
-        static IEnumerable<Outing> From(int lot, int day)
+        static IEnumerable<Outing> From(int lot, int day) => day < 0 ? Enumerable.Empty<Outing>() : Work(lot, day);
+
+        static IEnumerable<Outing> Work(int lot, int day)
         {
             double Time(float hour, int which)
             {
@@ -176,13 +202,17 @@ namespace WhileYouWereOut.Rules
 #pragma warning disable UAL0010, UAL0013 // it only ever comes out the same
         static readonly ConcurrentDictionary<int, (int day, Outing[] outings)> Known = new ConcurrentDictionary<int, (int, Outing[])>();
         static readonly ConcurrentDictionary<int, IReadOnlyList<Vector2>> Ways = new ConcurrentDictionary<int, IReadOnlyList<Vector2>>();
+        static readonly ConcurrentDictionary<int, (Vector2 box, IReadOnlyList<Vector2> way)> MailWays = new ConcurrentDictionary<int, (Vector2, IReadOnlyList<Vector2>)>();
 #pragma warning restore UAL0010, UAL0013
+
+        /// <summary>Every time they go to work or away that has anything to do with this day.</summary>
+        public static IEnumerable<Outing> Going(int lot, int day) => Enumerable.Range(day - Stretch, Stretch + 1).SelectMany(d => From(lot, d)).Where(o => o.Back > Clock(day, 0) - GetsReady);
 
         /// <summary>Every time they go out that has anything to do with this day.</summary>
         static Outing[] On(int lot, int day)
         {
             if (Known.TryGetValue(lot, out var known) && known.day == day) return known.outings;
-            var found = Enumerable.Range(day - Stretch, Stretch + 1).SelectMany(d => From(lot, d)).Where(o => o.Back > Clock(day, 0) - GetsReady).ToArray();
+            var found = Going(lot, day).Concat(Errands.On(lot, day)).ToArray(); // nobody's out on an errand at midnight
             // The same ones as before, if it had them, since they've worked out which way they go.
             for (int i = 0; known.outings != null && i < found.Length; i++) found[i] = Array.Find(known.outings, o => o.Leaves == found[i].Leaves) ?? found[i];
             Known[lot] = (day, found);
@@ -200,11 +230,23 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Whether they're in. Late is how long something on the street has held them up.</summary>
-        public static bool IsHome(int lot, double clock, float late = 0)
+        public static bool IsHome(int lot, double clock, float late = 0) => OutNow(lot, clock - late) == null;
+
+        /// <summary>Whether they're in, on time or late, and aren't about to go anywhere. Then nobody can tell how late they are, and it can be forgotten.</summary>
+        public static bool IsSettled(int lot, double clock, float late)
         {
-            if (OutNow(lot, clock) != null) return false;
-            return late <= 0 || !(OutNow(lot, clock - late) is { } was) || was.Leaves > clock - late - 1;
+            double from = Math.Min(clock, clock - late) - GetsReady - 1, to = Math.Max(clock, clock - late) + GetsReady + 1;
+            bool Clear(double when)
+            {
+                foreach (var outing in On(lot, when))
+                    if (outing.Leaves < to && outing.Back > from) return false;
+                return true;
+            }
+            return Clear(clock) && Clear(clock - late);
         }
+
+        /// <summary>Whether they're only out front, with the alarm off behind them. (Errands)</summary>
+        public static bool IsOutFront(int lot, double clock) => OutNow(lot, clock) is { } trip && Errands.IsOutFront(trip.What);
 
         /// <summary>Full days' worth of mail that's piled up, or 0 if they've been in.</summary>
         public static int MailAt(int lot, double clock) => OutNow(lot, clock) is { Away: true } trip ? (int)((clock - trip.Leaves) / TownClock.DaySeconds + 0.6) : 0;
@@ -238,24 +280,56 @@ namespace WhileYouWereOut.Rules
         /// </summary>
         public static IReadOnlyList<Vector2> WayOut(int lot) => Ways.GetOrAdd(lot, l =>
         {
-            float along = Road.PlotStart(l / 2);
-            return BreakIn.WayOut(StandIns.For(l)).Select(p => l % 2 == 0 ? new Vector2(along + HouseLayout.Yard + p.X, Road.ToLot + p.Z)
-                : new Vector2(along + Road.Plot - HouseLayout.Yard - p.X, -Road.ToLot - p.Z)).ToList();
+            return BreakIn.WayOut(StandIns.For(l)).Select(p => OnRoad(l, new Vector2(p.X, p.Z))).ToList();
         });
 
+        /// <summary>A spot on a lot, going by how far along the road it is and how far to the left.</summary>
+        internal static Vector2 OnRoad(int lot, Vector2 p)
+        {
+            float along = Road.PlotStart(lot / 2);
+            return lot % 2 == 0 ? new Vector2(along + HouseLayout.Yard + p.X, Road.ToLot + p.Y) : new Vector2(along + Road.Plot - HouseLayout.Yard - p.X, -Road.ToLot - p.Y);
+        }
+
+        /// <summary>Where their mailbox is, and the way to it from just inside the front door.</summary>
+        internal static (Vector2 box, IReadOnlyList<Vector2> way) WayToMail(int lot) => MailWays.GetOrAdd(lot, l =>
+        {
+            var box = OnRoad(l, FrontYard.Mailbox(StandIns.For(l)) ?? default);
+            return (box, WayTo(l, box));
+        });
+
+        /// <summary>Works out every way there is through a yard or a shop. It takes a while, so it's for a thread that has nothing better to do.</summary>
+        public static void FindWays(int perSide)
+        {
+            for (int lot = 0; lot < perSide * 2; lot++)
+                if (Business.On(lot) is { } shop) ShopFloor.Of(shop);
+                else
+                {
+                    WayOut(lot);
+                    WayToMail(lot);
+                }
+        }
+
+        /// <summary>From just inside the front door to as near as they can stand to a spot in the front yard.</summary>
+        internal static List<Vector2> WayTo(int lot, Vector2 spot)
+        {
+            float along = Road.PlotStart(lot / 2);
+            var on = lot % 2 == 0 ? new Vector2(spot.X - along - HouseLayout.Yard, spot.Y - Road.ToLot) : new Vector2(along + Road.Plot - HouseLayout.Yard - spot.X, -Road.ToLot - spot.Y);
+            return BreakIn.WayOut(StandIns.For(lot), on).Select(p => OnRoad(lot, new Vector2(p.X, p.Z))).ToList();
+        }
+
         /// <summary>Everybody who's out on foot from one of these houses, and in sight. carLate is how late the road's made somebody who's driving home, by lot.</summary>
-        public static IEnumerable<Townsperson> Out(DateTime utc, int perSide, Func<int, bool> livesThere, Func<int, float> late, Func<int, float> carLate = null)
+        public static IEnumerable<Townsperson> Out(DateTime utc, int perSide, Func<int, bool> livesThere, Func<int, float> late, Func<int, float> carLate = null, Func<int, bool> isThere = null)
         {
             double clock = Clock(utc);
             for (int lot = 0; lot < perSide * 2; lot++)
             {
                 if (Business.On(lot) != null || !livesThere(lot)) continue;
                 double then = clock - (late?.Invoke(IdOf(lot)) ?? 0) - (carLate?.Invoke(lot) ?? 0);
-                if (!(OutNow(lot, then) is { } outing) || !(outing.Seen(then, perSide, out float pace) is { } m)) continue;
+                if (!(OutNow(lot, then) is { } outing) || !(outing.Seen(then, perSide, out float pace, isThere) is { } m)) continue;
                 var at = Road.At(m.At.X, m.At.Y);
                 yield return new Townsperson
                 {
-                    Id = IdOf(lot), Skin = Outfits.AtHome(Outfits.Resident(lot), lot), X = at.X, Z = at.Y, Yaw = Road.Turned(m.At.X, m.Yaw), Speed = m.Speed, Pace = pace, Way = m.Yaw < 180 && m.Yaw >= 0 ? 1 : -1,
+                    Id = IdOf(lot), Skin = Outfits.AtHome(Outfits.Resident(lot), lot), X = at.X, Z = at.Y, Yaw = Road.Turned(m.At.X, m.Yaw), Speed = m.Speed, Doing = m.Doing, Pace = pace, Way = m.Yaw < 180 && m.Yaw >= 0 ? 1 : -1,
                 };
             }
         }
@@ -263,33 +337,55 @@ namespace WhileYouWereOut.Rules
 
     public sealed partial class BreakIn
     {
-        /// <summary>The way from just inside the front door to the front edge of the yard, for whoever lives there.</summary>
-        internal static List<Vector3> WayOut(HouseLayout house)
+        /// <summary>The way from just inside the front door to the front edge of the yard, for whoever lives there. Or to as near as they can stand to a spot out there.</summary>
+        internal static List<Vector3> WayOut(HouseLayout house, Vector2? spot = null)
         {
             var way = new List<Vector3>();
             if (!house.TryGetFrontDoor(out var door, out var outward)) return way;
-            var job = new BreakIn(house);
-            var map = new DogMap(job, job.Solid, true) { ThroughDoors = true, OnRoad = _ => false };
+            var map = FloorOf(house);
             var from = map.PointOf(map.NodeAt(door.Center - outward * 0.6f));
             way.Add(from);
-            // As straight out as there is.
             var reach = map.Reach(map.NodeAt(from));
+            if (spot is { } want)
+            {
+                float Off(Tile t) => Vector2.Distance(new Vector2(map.PointOf(t).X, map.PointOf(t).Z), want);
+                // Not in the way of whatever it is.
+                var by = reach.Keys.Where(t => t.Y == 0 && t.Z < 0 && t.Z >= -HouseLayout.Yard && !house.IsInside(t.Center) && Off(t) > 0.45f).OrderBy(t => MathF.Round(Off(t), 1)).ThenBy(t => reach[t].steps).ThenBy(t => t.X).ThenBy(t => t.Z).ToList();
+                if (by.Count > 0) way.AddRange(Straightened(map, from, by[0]));
+                return way;
+            }
+            // As straight out as there is.
             float first = (door.Center + outward).X;
             var edge = reach.Keys.Where(t => t.Y == 0 && t.Z == -HouseLayout.Yard && t.X >= -1 && t.X <= HouseLayout.LotSize).OrderBy(t => reach[t].steps + MathF.Abs(t.Center.X - first) * 0.1f).ThenBy(t => t.X).ToList();
             if (edge.Count == 0) return way;
-            var rest = map.Path(map.NodeAt(from), edge[0], out _).Select(map.PointOf).ToList();
+            way.AddRange(Straightened(map, from, edge[0]));
+            return way;
+        }
+
+        /// <summary>Where somebody can walk in and around a house, opening the doors they come to.</summary>
+        internal static DogMap FloorOf(HouseLayout house)
+        {
+            var job = new BreakIn(house);
+            return new DogMap(job, job.Solid, true) { ThroughDoors = true, OnRoad = _ => false };
+        }
+
+        /// <summary>The way from one spot to another, without the first, and with no more corners than it needs.</summary>
+        internal static List<Vector3> Straightened(DogMap map, Vector3 from, Tile to)
+        {
+            var way = new List<Vector3>();
+            var rest = map.Path(map.NodeAt(from), to, out _).Select(map.PointOf).ToList();
             // Whichever's the farthest along that they can walk straight to, and again from there.
             for (int i = 0; i < rest.Count;)
             {
-                int to = i;
+                int next = i;
                 for (int j = rest.Count - 1; j > i; j--)
-                    if (map.IsClear(way[^1], rest[j]))
+                    if (map.IsClear(way.Count > 0 ? way[^1] : from, rest[j]))
                     {
-                        to = j;
+                        next = j;
                         break;
                     }
-                way.Add(rest[to]);
-                i = to + 1;
+                way.Add(rest[next]);
+                i = next + 1;
             }
             return way;
         }

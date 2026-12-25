@@ -30,6 +30,7 @@ public sealed class Traffic
     readonly Robberies _robberies;
     readonly Hideouts _hideouts;
     HashSet<int> _ours = []; // the lots with one of our own people on them
+    HashSet<int> _shops = []; // the ones that nobody's bought
     readonly Dictionary<int, double> _keptIn = []; // the ones who'd be out if there weren't a burglar in there, and until when on the town's clock
     readonly ConcurrentDictionary<int, float> _heldUp = new(); // by lot. Robberies asks with a job's lock held, so this needs none
     readonly bool _on;
@@ -76,9 +77,10 @@ public sealed class Traffic
                 _sideAsked = now;
                 int side = _houses.PerSide();
                 _ours = [.. Enumerable.Range(0, Town.Residents ? side * 2 : 0).Where(l => Business.On(l) == null && _houses.OnLot(l) == null && _hideouts.On(l) == null)];
+                _shops = [.. Enumerable.Range(0, side * 2).Where(l => Business.On(l) != null && _houses.OnLot(l) == null)];
                 if (side != _side || _motorists == null)
                 {
-                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side) { LivesThere = IsOurs, CarLate = LateHome }, new Kids(side));
+                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side) { LivesThere = IsOurs, CarLate = LateHome, IsThere = l => _ours.Contains(l) || _shops.Contains(l) }, new Kids(side));
                     _parked = [.. ParkedCars.On(side).Select(c => (c, new InTheRoad { At = Road.At(c.Along, c.Left), Yaw = Road.Turned(c.Along, c.Yaw), HalfWide = c.HalfWide, HalfLong = c.HalfLong }))];
                 }
             }
@@ -159,8 +161,16 @@ public sealed class Traffic
             _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear);
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
             foreach (int lot in _ours)
+            {
+                // Or everybody who's ever stopped to stare would be that much later for the rest of their lives.
+                if (_heldUp.TryGetValue(lot, out float was) && Lives.IsSettled(lot, Lives.Clock(town), was))
+                {
+                    _bystanders.Forgive(Lives.IdOf(lot));
+                    _motoring.Forgive(TripKind.Motorist, OwnersCars.ComingId(lot));
+                }
                 if (_bystanders.LateBy(Lives.IdOf(lot)) + LateHome(lot) is var late && late != 0) _heldUp[lot] = late;
                 else _heldUp.TryRemove(lot, out _);
+            }
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
             _drove = now.Ticks;

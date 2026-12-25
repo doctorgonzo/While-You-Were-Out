@@ -828,6 +828,9 @@ public sealed partial class Robberies : BackgroundService
         layout.Settle();
         // In the front door of a shop that's open, like anybody else. (Issue 17)
         if (walkIn && !proving && !undercover && layout.Business?.IsOpenAt(hour) == true) layout.WalkIn();
+        // Whoever lives here is only out front, and they've left the alarm off. (Errands)
+        bool ours = !proving && owner == null && shop == null && hideout == null && Town.Residents;
+        disarmed |= ours && Lives.IsOutFront(lot, Town.Clock - ResidentLate(lot));
         disarmed = undercover || disarmed && layout.HasAlarmPanel;
         string? company = undercover ? Outfits.Companies[Random.Shared.Next(Outfits.Companies.Length)] : null;
         string outfit = Outfits.OnJob(_accounts.OutfitsOf(who.Id).Job);
@@ -847,7 +850,7 @@ public sealed partial class Robberies : BackgroundService
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
-        if (!proving && owner == null && shop == null && (next.home || Town.Residents && Residents.IsHome(lot, Town.Day, hour))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
+        if (!proving && owner == null && shop == null && (next.home || Town.Residents && Lives.IsHome(lot, Town.Clock, ResidentLate(lot)))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
         if (IsClerkOnPhone(lot)) job.Referee.Job.ResidentWasOnPhone();
         job.TheyreOut = !proving && owner == null && shop == null && hideout == null && Town.Residents && !job.Referee.Job.HasResident;
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased, Film = job.Film };
