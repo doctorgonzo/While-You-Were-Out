@@ -147,7 +147,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The top of its head, about.</summary>
-        public Vector3 HeadOf(int officer) => _dogs.TryGetValue(officer, out var dog) ? dog.transform.TransformPoint(new Vector3(0, 0.75f, 0.28f)) : Vector3.zero;
+        public Vector3 HeadOf(int officer) => _dogs.TryGetValue(officer, out var dog) ? dog.Head : Vector3.zero;
 
         int _held;
         float _heldAt;
@@ -373,6 +373,7 @@ namespace WhileYouWereOut.Play
             pace = Mathf.Lerp(pace, dt > 0 ? Vector3.Distance(stood, beside) / dt : 0, 1 - Mathf.Exp(-6 * dt));
             _paces[officer.Id] = (beside, pace);
             bool moving = officer.Speed > 0 && pace > 0.2f || away > 0.05f;
+            dog.Happy = officer.Id == _held && Time.unscaledTime - _heldAt < 0.3f; // it doesn't mind at all
             var way = beside - now;
             float yaw = officer.Speed > 0 || away < 0.05f ? officer.Yaw : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
             _heeling[officer.Id] = (aside, at);

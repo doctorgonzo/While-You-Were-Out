@@ -74,6 +74,19 @@ namespace WhileYouWereOut.Play
         }
 
         public bool IsSmall => _small < 1;
+
+        Transform _head;
+
+        /// <summary>The top of its head, wherever that is just now.</summary>
+        public Vector3 Head
+        {
+            get
+            {
+                if (!_head) _head = GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
+                return _head ? _head.position + Vector3.up * 0.1f : transform.TransformPoint(new Vector3(0, 0.75f, 0.28f) * _small);
+            }
+        }
+
         void OnEnable() => Crowd.Dogs.Add(this);
 
         void OnDestroy()

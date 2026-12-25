@@ -418,7 +418,11 @@ public sealed partial class Walls
         ExtrasGoHome();
         var behind = _walkers.OnFootNow().Where(p => PoliceStation.IsRestricted(p.at) && _robberies.Inside(p.account) == null).Select(p => (p.account, p.at)).ToList();
         var runaways = Runaways().ToList();
-        if (Town.TestHour != null && Town.TestCop == null && _extras.IsEmpty && behind.Count == 0 && runaways.Count == 0 && Array.IndexOf(_chasing, StationRound.Id) < 0) return; // nobody's on patrol
+        if (Town.TestHour != null && Town.TestCop == null && _extras.IsEmpty && behind.Count == 0 && runaways.Count == 0 && Array.IndexOf(_chasing, StationRound.Id) < 0)
+        {
+            _heat.Clear();
+            return; // nobody's on patrol
+        }
         Park();
         var painting = _going.Where(g => !g.Value.Job && !g.Value.Tag.Inside).Select(g => (g.Key, Body(g.Key)?.at)).Where(g => g.at != null).Select(g => (g.Key, g.at!.Value)).ToList();
         painting.AddRange(behind); // being in there's as bad as a can of paint

@@ -924,6 +924,7 @@ namespace WhileYouWereOut.Play
             _motor.Ghost = Ghost;
             _motor.IsHeld = down;
             if (_street.Cans.IsMine) input.Move.Sprint = false; // they're heavy
+            StepUpToDog(ref input.Move);
             _motor.Step(input.Move, _yaw, dt, input.Climb);
             if (!InUnit && !_motor.Flies) MindTheVans(dt);
             var here = _motor.transform.position;
@@ -1202,6 +1203,18 @@ namespace WhileYouWereOut.Play
             if (!dog.IsAsleep) Sounds.Play("dog_happy", way + Eyes.transform.position); // let it sleep
             return true;
         }
+
+        /// <summary>A step nearer to a police dog, or the hand wouldn't reach it.</summary>
+        void StepUpToDog(ref MoveInput move)
+        {
+            if (_policeDog == 0 || !_petting || !_petting.IsOut || !_street.Life || _street.Life.DogInReach(Feet) != _policeDog || move.Direction != Vector2.zero) return;
+            var way = Vector3.ProjectOnPlane(_street.Life.HeadOf(_policeDog) - Feet, Vector3.up);
+            if (way.magnitude < ArmsLength) return;
+            var ahead = Quaternion.Euler(0, -_yaw, 0) * way.normalized * 0.6f;
+            (move.Direction, move.Sprint) = (new Vector2(ahead.x, ahead.z), false);
+        }
+
+        const float ArmsLength = 0.65f;
 
         int _policeDog, _pats; // whose dog it is, and how many it's had lately
         float _lastPat;

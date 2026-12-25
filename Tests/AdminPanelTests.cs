@@ -159,6 +159,42 @@ public sealed class AdminPanelTests
         Assert.That((here.GetProperty("extras").GetArrayLength(), here.GetProperty("cops").GetArrayLength()), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>Pet its dog for too long and it follows you, and clearing the street lets you off. (Issue 78)</summary>
+    [Test]
+    public void ACopWhoseDogIsPettedTooMuchFollowsUntilTheStreetIsCleared()
+    {
+        using var server = new TestServer();
+        var boss = server.Join("Runs it");
+        Try(boss, "hour", n: 13);
+        Stand(boss);
+        Try(boss, "cop", "dog");
+        var cop = Stand(boss).GetProperty("extras")[0];
+        var (along, left) = Road.From(cop.GetProperty("x").GetSingle(), cop.GetProperty("z").GetSingle());
+        JsonElement By(RobberFlags flags, float off = 1) =>
+            boss.Need("POST", "/street/here", new { how = "foot", time = Environment.TickCount64 / 1000.0, x = along + off, y = 0, z = left, yaw = 90, pitch = 0, flags = (int)flags, vanX = Along, vanZ = -3, vanYaw = 90, moves = 0 });
+        int Heat(JsonElement here) => here.GetProperty("heat").GetInt32();
+        var began = DateTime.UtcNow;
+        double watched = 0, followed = 0;
+        while (followed == 0 && (DateTime.UtcNow - began).TotalSeconds < 25)
+        {
+            int heat = Heat(By(RobberFlags.Petting));
+            double so = (DateTime.UtcNow - began).TotalSeconds;
+            if (heat == 1 && watched == 0) watched = so;
+            if (heat == 2) followed = so;
+            Thread.Sleep(60);
+        }
+        Assert.That(watched, Is.InRange(0.01, 2), "they look around at once");
+        Assert.That(followed, Is.InRange(5, 20), "and it takes a few pats before they come along");
+        Try(boss, "clear");
+        int last = 9;
+        for (int i = 0; i < 10; i++)
+        {
+            last = Heat(By(RobberFlags.None, 60)); // and off somewhere else, the way it was in the game
+            Thread.Sleep(60);
+        }
+        Assert.That(last, Is.Zero);
+    }
+
     [Test]
     public void AHostileCopChasesAVan()
     {
