@@ -47,7 +47,7 @@ Small, and none of them depends on another.
 
 - **74, restocking:** done since 0.8.23. Shops and houses nobody lives in both restock in 30 to 60 minutes, down from 2 to 4 hours. Close it once played.
 - **76, work trucks:** written, tested, and compiled 2026-12-25. All six kinds were seen in the right place. They pull up along the front of the next house, as far as the first police car's spot allows. The bucket truck, the sewer truck, and the van at the phone booth stay by their work.
-- **78, police dogs:** written, tested, and compiled 2026-12-25. The prompt, both lines, and being followed all worked in the game. You step up to it, the dog looks happy, and an officer out walking stops for it, then carries on. The hand goes on top of its head. The arm that stretched from your shoulder is gone again, back to the short floating one, and neither that nor petting a dog in its yard has been seen. You can pet a calm one that's out with its officer, who stops and watches. One pat's fine. Keep at it, and they follow you. One that's let loose on you at a house still goes for a steak, chips, or a hot dog.
+- **78, police dogs:** written, tested, and compiled 2026-12-25. The prompt, both lines, and being followed all worked in the game. You step up to it, the dog looks happy, and an officer out walking stops for it, then carries on. The hand goes on top of its head, on a short floating arm, seen on a police dog and on a Lab in its yard. Petting a terrier hasn't been seen. You can pet a calm one that's out with its officer, who stops and watches. One pat's fine. Keep at it, and they follow you. One that's let loose on you at a house still goes for a steak, chips, or a hot dog.
 
 ## Step 5: one compile, then one look
 
