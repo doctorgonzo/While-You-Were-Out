@@ -1607,6 +1607,7 @@ namespace WhileYouWereOut.Play
                 }
             }
             copy.layer = layer;
+            if (layer == 0) return copy; // only to look at: a falling piano with a box on it shoves people out from under itself
             var box = copy.AddComponent<BoxCollider>();
             box.center = bounds.center;
             // Tiny things get a bit extra, so they can be pointed at.

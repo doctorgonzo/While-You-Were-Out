@@ -337,6 +337,18 @@ public class CopSearchTests
         Assert.That(job.IsDown, Is.False);
     }
 
+    /// <summary>The model used to shove people out from under it, which is Unity's side of this. Here, whoever stays under it is dead.</summary>
+    [TestCase(0, true), TestCase(0.4f, true), TestCase(0.7f, false)]
+    public void APianoKillsWhoeverIsStillUnderIt(float off, bool dies)
+    {
+        var tile = new Tile(5, 5);
+        var job = new BreakIn(TwoRooms(h => h.Hangings.Add(new Hanging(HangingKind.Piano, tile, 0)))) { StartHour = 2 };
+        job.States[job.Id(EntityKind.Hanging, 0)].State = 1;
+        for (float t = 0; t < 2 && !job.Over; t += Step) job.MoveRobber(tile.Center + new Vector3(0, 0, off), 0, 0, 0, Step);
+        Assert.That(job.StateOf(EntityKind.Hanging, 0), Is.EqualTo(2));
+        Assert.That(job.CauseOfDeath, dies ? Is.EqualTo("Hit by a piano") : Is.Null.Or.Empty);
+    }
+
     [Test]
     public void ADogFinishesOneTreatBeforeTheNext()
     {
