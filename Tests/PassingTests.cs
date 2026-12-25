@@ -114,6 +114,8 @@ public sealed class PassingTests
         Assert.That(Closest(t => [One(1, -10 + 1.4f * t, 0), One(2, 10 - 1.4f * t, 0, y: 3)], 20), Is.LessThan(0.05f));
     }
 
+    static bool InElevator(Stroller one) => CityHall.IsInLift(new(one.At.X, one.At.Z));
+
     [Test]
     public void AWholeDayOnTheStreetGoesByWithHardlyAnybodyInAnybody()
     {
@@ -135,6 +137,7 @@ public sealed class PassingTests
                 for (int j = i + 1; j < all.Count; j++)
                 {
                     if (all[i].Group == all[j].Group) continue;
+                    if (InElevator(all[i]) && InElevator(all[j])) continue; // the doors are shut, and everybody rides in the same spot
                     if (Vector2.Distance(new(all[i].At.X, all[i].At.Z), new(all[j].At.X, all[j].At.Z)) < 0.3f) before.Add((all[i].Id, all[j].Id));
                     if (Vector2.Distance(Drawn(passing, all[i]), Drawn(passing, all[j])) < 0.3f) after.Add((all[i].Id, all[j].Id));
                 }
