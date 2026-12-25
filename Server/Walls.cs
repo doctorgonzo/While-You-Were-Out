@@ -127,7 +127,7 @@ public sealed partial class Walls
         {
             if (_patrols == null) _robberies.Brief(_patrols = new Patrols(_side = _houses.PerSide()));
             more ??= LateInTraffic;
-            return [.. _patrols.At(Town.Now, id => _chases.LateBy(id) + more(id)).Select(o => (o, _chases.Now.Any(c => c.Officer == o.Id)))];
+            return [.. _patrols.At(Town.Now, id => _chases.LateBy(id) + more(id)).Select(o => (o, _chases.Now.Any(c => c.Officer == o.Id) || _robberies.IsAtBreakIn(o.Id)))];
         }
     }
 
@@ -443,6 +443,7 @@ public sealed partial class Walls
         }
         lock (_chases)
         {
+            while (_robberies.HeldUp.TryDequeue(out var held)) _chases.HoldUp(held.officer, held.late);
             var utc = DateTime.UtcNow;
             if (walking.Count == 0 && painting.Count == 0 && runaways.Count == 0 && _chases.IsQuiet) return;
             if ((utc - _ran).TotalSeconds < 0.05) return; // everybody's game asks, and it doesn't take that many
@@ -451,6 +452,7 @@ public sealed partial class Walls
             if (_patrols?.PerSide != _side) _patrols = new Patrols(_side);
             _robberies.Brief(_patrols);
             List<Officer> officers = Town.TestHour == null ? [.. _patrols.At(Town.Now, HowLate).Select(InRoad)] : Town.TestCop is { } still ? [still, .. _robberies.Extras] : [.. _robberies.Extras];
+            officers.RemoveAll(o => _robberies.IsAtBreakIn(o.Id) && !_chases.Now.Any(c => c.Officer == o.Id)); // nobody's in two places
             officers.Add(cop);
             foreach (var (account, _) in behind) _trespassing.Add(account);
             foreach (long account in _dumps.Keys) _trashed.Add(account);

@@ -155,7 +155,11 @@ namespace WhileYouWereOut.Play
 
         void React(float away)
         {
-            if (IsMuted) return;
+            if (IsMuted)
+            {
+                Hum(_looping, false); // or it'd purr on, with nobody there to stop it
+                return;
+            }
             if (_home == Pets.Tank)
             {
                 // It can't get at anybody, but it likes to be asked.

@@ -118,7 +118,7 @@ namespace WhileYouWereOut.Play
             }
             _picture.SetPixelData(_tops, 0);
             _picture.Apply(false);
-            IsCovered = Physics.Raycast(eyes, Vector3.up, Highest, 1 << Layers.Solid | 1 << Layers.Glass);
+            IsCovered = Physics.Raycast(eyes, Vector3.up, Highest, 1 << Layers.Solid | 1 << Layers.Glass, QueryTriggerInteraction.Ignore);
 
             transform.position = eyes;
             _look.SetVector(Middle, new Vector4(eyes.x, eyes.y, eyes.z, Wide));

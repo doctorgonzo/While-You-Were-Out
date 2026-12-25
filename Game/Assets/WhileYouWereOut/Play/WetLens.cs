@@ -42,10 +42,17 @@ namespace WhileYouWereOut.Play
         {
             _camera = GetComponent<Camera>();
             _look = new Material(Resources.Load<Shader>("Prototype/WetLens"));
+            _pass = new Pass(_look);
+            Fit();
+        }
+
+        /// <summary>As wide as the screen is, which the window or the settings can change.</summary>
+        void Fit()
+        {
+            LetGoOfPictures();
             _wide = (float)Screen.width / Screen.height;
             RenderTexture Make() => new RenderTexture(Mathf.RoundToInt(High * _wide), High, 0, RenderTextureFormat.RHalf) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             (_map, _spare, _water) = (Make(), Make(), Make());
-            _pass = new Pass(_look);
             Clean();
         }
 
@@ -54,13 +61,18 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            LetGoOfPictures();
+            Destroy(_look);
+        }
+
+        void LetGoOfPictures()
+        {
             foreach (var picture in new[] { _map, _spare, _water })
             {
                 if (!picture) continue;
                 picture.Release();
                 Destroy(picture);
             }
-            Destroy(_look);
         }
 
         void Draw(ScriptableRenderContext context, Camera camera)
@@ -90,6 +102,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             if (dt <= 0) return;
+            if (Screen.height > 0 && Mathf.Abs((float)Screen.width / Screen.height - _wide) > 0.01f) Fit();
             _clean = false;
             _film = Mathf.MoveTowards(_film, soaked ? 1 : 0, dt / (soaked ? 0.4f : 12));
             if (soaked) Splash(190 * dt);

@@ -87,6 +87,12 @@ namespace WhileYouWereOut.Rules
         public IReadOnlyDictionary<int, float> Late => _late;
 
         public bool IsQuiet => _chases.Count == 0 && _late.Count == 0 && _eyes.Count == 0;
+        /// <summary>A break-in's kept them for this long, and they've that much of their round to make up.</summary>
+        public void HoldUp(int officer, float late)
+        {
+            if (late > LateBy(officer)) _late[officer] = late;
+        }
+
         public float LateBy(int officer) => _late.TryGetValue(officer, out float late) ? late : 0;
 
         /// <param name="painting">Who's got a can going right now, and where.</param>

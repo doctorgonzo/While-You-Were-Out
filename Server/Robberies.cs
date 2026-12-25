@@ -130,6 +130,7 @@ public sealed partial class Robberies : BackgroundService
                 sirens = job.CarIsComing ? Math.Max(0, job.PoliceAt - job.Time) : -1;
                 (quiet, otherWay) = (job.QuietPolice, job.Answering?.OtherWay == true);
                 looking.AddRange(job.LookingOut);
+                HoldUp(one, job);
                 // Whoever left their round to come after them is last, and it's theirs that's stopped.
                 round = job.BeatOut ? job.ChasedBy!.Value.Id : 0;
                 cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i =>
@@ -153,6 +154,20 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>The houses with a neighbor at the window, because of whatever's going on by them. Never changed, only swapped for another.</summary>
     volatile int[] _lookingOut = [];
     public int[] LookingOutNow() => _lookingOut;
+
+    /// <summary>Officers a break-in's held up, and how long they were behind on their round when it was heard, for Walls to pass on to the street.</summary>
+    public readonly ConcurrentQueue<(int officer, float late)> HeldUp = new();
+
+    /// <summary>Only while it's getting longer, or they'd never make it up. Called with the job held.</summary>
+    void HoldUp(Job of, BreakIn job)
+    {
+        foreach (var (officer, late) in job.Lateness)
+        {
+            if (late <= of.Together.Held.GetValueOrDefault(officer)) continue;
+            of.Together.Held[officer] = late;
+            HeldUp.Enqueue((officer, late));
+        }
+    }
 
     /// <summary>The house still going on this lot, caught up to now, or null once it's settled down.</summary>
     Job? StillGoingOn(int lot)
@@ -518,7 +533,10 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Filled in by Pursuits: somebody's driven off with the police after them. Cash is what they took of it.</summary>
     public Action<long, int, (Vector2 at, float yaw, float wait, int officer)?, int, (bool counts, bool alone)> DroveOff = (_, _, _, _, _) => { };
 
-    public bool IsBusy(int officer) => IsOnStreetChase(officer) || _jobs.Values.Any(j => !j.Ended && j.Referee.Job is { BeatOut: true, ChasedBy: { } by } && by.Id == officer);
+    public bool IsBusy(int officer) => IsOnStreetChase(officer) || IsAtBreakIn(officer);
+
+    /// <summary>They've left their round to go after a burglar, so they aren't where it would have them, even if whoever they were after has gone.</summary>
+    public bool IsAtBreakIn(int officer) => _jobs.Values.Where(j => !j.Ended).Concat(_live.Values.Select(l => l.job)).Any(j => j.Referee.Job is { BeatOut: true, ChasedBy: { } by } && by.Id == officer);
 
     /// <summary>Puts a job on the street, with the police going by, and whoever's home next door and across the road.</summary>
     void PutOnStreet(BreakIn job, int lot, int perSide, float hour)
@@ -1612,6 +1630,9 @@ sealed class Incident
     public readonly string Id = Guid.NewGuid().ToString("N");
 
     public bool Aired;
+
+    /// <summary>How long each officer who was going by has been held up, as far as the street's been told.</summary>
+    public readonly Dictionary<int, float> Held = [];
 
     /// <summary>Each crew that's been in on it, by its number.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<int, CrewJob> Crews = new();

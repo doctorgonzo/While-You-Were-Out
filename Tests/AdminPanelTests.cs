@@ -195,6 +195,27 @@ public sealed class AdminPanelTests
         Assert.That(last, Is.Zero);
     }
 
+    /// <summary>They're in there after the burglar, so there's nobody out front to mind.</summary>
+    [Test]
+    public void ACopWhoWentInAfterABurglarIsNotStillOnTheStreet([Values] bool wentIn)
+    {
+        using var server = new TestServer();
+        var (boss, friend) = (server.Join("Runs it"), server.Join("Friend"));
+        Try(boss, "hour", n: 13);
+        Rob(boss, out _);
+        Assert.That(Said(Try(boss, "cop", "dog", on: wentIn)), Is.EqualTo(wentIn ? "One's after you" : "There's one out front"));
+        var cop = Stand(friend).GetProperty("extras")[0];
+        var (along, left) = Road.From(cop.GetProperty("x").GetSingle(), cop.GetProperty("z").GetSingle());
+        int most = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            var here = friend.Need("POST", "/street/here", new { how = "foot", time = Environment.TickCount64 / 1000.0, x = along + 1, y = 0, z = left, yaw = 90, pitch = 0, flags = (int)RobberFlags.Petting, vanX = Along, vanZ = -3, vanYaw = 90, moves = 0 });
+            most = Math.Max(most, here.GetProperty("heat").GetInt32());
+            Thread.Sleep(60);
+        }
+        Assert.That(most, wentIn ? Is.Zero : Is.GreaterThan(0));
+    }
+
     [Test]
     public void AHostileCopChasesAVan()
     {

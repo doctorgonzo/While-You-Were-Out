@@ -9,7 +9,7 @@
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
 | Written, tested, compiled, and looked at 2026-12-25, not released | 1 | 114 |
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 3 | 110, 111, 113 |
-| Small asks | 3 | 74, 76, 78 |
+| Small asks (done, not released) | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
 
 ## Step 1: the server going down (117)

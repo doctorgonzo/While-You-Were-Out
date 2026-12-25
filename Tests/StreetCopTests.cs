@@ -340,6 +340,20 @@ public sealed class StreetCopTests
         Assert.That(Crime(Toolbelt.Crowbar, walk, RobberFlags.Swinging));
     }
 
+    /// <summary>A break-in keeps them as long as it does, and then they make it up on the street like anything else that's kept them.</summary>
+    [Test]
+    public void ABreakInHoldsThemUpAndThenTheyCatchUp()
+    {
+        var street = new Street { At = new Vector2(500, 500) };
+        street.Chases.HoldUp(7, 20);
+        street.Chases.HoldUp(7, 5);
+        Assert.That((street.Chases.LateBy(7), street.Chases.IsQuiet), Is.EqualTo((20, false)), "it's the longest they've been kept, not all of it added up");
+        street.Run(10);
+        Assert.That(street.Chases.LateBy(7), Is.InRange(15, 18));
+        street.Run(60);
+        Assert.That((street.Chases.LateBy(7), street.Chases.IsQuiet), Is.EqualTo((0, true)));
+    }
+
     // On the server
 
     static JsonElement Stand(Player p, float along, float left, int flags = 0) =>
