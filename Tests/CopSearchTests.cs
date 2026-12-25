@@ -350,6 +350,41 @@ public class CopSearchTests
     }
 
     [Test]
+    public void APianoPressesWhoeverIsUnderItFlat()
+    {
+        var tile = new Tile(5, 5);
+        var job = new BreakIn(TwoRooms(h => h.Hangings.Add(new Hanging(HangingKind.Piano, tile, 0)))) { StartHour = 2 };
+        float Left() => job.LeftOf(job.States[job.Me.Id], job.States);
+        job.MoveRobber(tile.Center, 0, 0, 0, Step);
+        Assert.That(Left(), Is.EqualTo(1), "it's still up there");
+        job.States[job.Id(EntityKind.Hanging, 0)].State = 1;
+        float last = 1;
+        for (float t = 0; t < 2 && !job.Over; t += Step)
+        {
+            job.MoveRobber(tile.Center, 0, 0, 0, Step);
+            if (job.Over) break;
+            Assert.That(Left(), Is.LessThanOrEqualTo(last));
+            last = Left();
+        }
+        Assert.That(job.CauseOfDeath, Is.EqualTo("Hit by a piano"));
+        Assert.That(last, Is.LessThan(0.15f));
+    }
+
+    [TestCase(0, 0.9f), TestCase(8192, 0.1f)] // on their feet a bit away from it, and flat on the floor under it with room to spare
+    public void APianoOnlyPressesWhatItReaches(int flags, float off)
+    {
+        var tile = new Tile(5, 5);
+        var job = new BreakIn(TwoRooms(h => h.Hangings.Add(new Hanging(HangingKind.Piano, tile, 0)))) { StartHour = 2 };
+        int piano = job.Id(EntityKind.Hanging, 0);
+        (job.States[piano].State, job.States[piano].Pitch) = (1, 0.7f);
+        var who = new EntityState { Position = tile.Center + new Vector3(0, 0, off), State = flags };
+        Assert.That(job.LeftOf(who, job.States), Is.EqualTo(1));
+        who = new EntityState { Position = tile.Center };
+        Assert.That(job.LeftOf(who, job.States), Is.LessThan(0.8f));
+        Assert.That(job.LeftOf(who, job.States, _ => 0.9f), Is.LessThan(job.LeftOf(who, job.States)), "a game that's further along");
+    }
+
+    [Test]
     public void ADogFinishesOneTreatBeforeTheNext()
     {
         var job = new BreakIn(TwoRooms(h => Catalog.Find(Dogs.Bed).Place(h, new Vector3(5, 0, 12), 0))) { StartHour = 12, PoliceTake = 300 };

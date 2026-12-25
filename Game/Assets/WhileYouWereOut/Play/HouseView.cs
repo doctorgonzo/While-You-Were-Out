@@ -2445,12 +2445,15 @@ namespace WhileYouWereOut.Play
                 return;
             }
             bool down = state == 2;
-            float fall = Mathf.Max(0, time - Hanging.CreakTime), drop = Mathf.Min(fall * fall * 4.95f, Hanging.Ceiling - Hanging.Piano.Y);
+            float fall = Mathf.Max(0, time - Hanging.CreakTime), drop = Hanging.DropAt(time);
             item.Hinge.SetLocalPositionAndRotation(Vector3.up * (Hanging.Ceiling - drop), Quaternion.Euler(0, 0, state == 1 ? Mathf.Sin(time * 45) * 1.2f + fall * 9 : 0));
             if (item.Whole.activeSelf == down) item.Whole.SetActive(!down);
             if (item.Broken.activeSelf != down) item.Broken.SetActive(down);
             if (item.Colliders[0].enabled != (state == 0)) item.Colliders[0].enabled = state == 0;
         }
+
+        /// <summary>How much of somebody there's room for, under a piano. (See BreakIn.LeftOf.)</summary>
+        float LeftOf(EntityState who) => _ids.LeftOf(who, _now, i => _items[_ids.Id(EntityKind.Hanging, i)]?.Since ?? 0);
 
         void ShowHanging(Item item, EntityState state)
         {
@@ -2750,14 +2753,14 @@ namespace WhileYouWereOut.Play
                     }
                     if (!rival) break;
                     if (rival.gameObject.activeSelf != in_) rival.gameObject.SetActive(in_);
-                    rival.StrungUp = _ids.IsHanging(state, _now);
+                    (rival.StrungUp, rival.Left) = (_ids.IsHanging(state, _now), LeftOf(state));
                     MindTheFloor(id, state, rival);
                     rival.CanColor = Cans != null && Cans.TryGetValue(item.Info.Index, out int can) ? Graffiti.CanFor(can) : null;
                     PutOnPhone(rival, in_ && OnPhones != null && OnPhones.Contains(item.Info.Index));
                     if (in_) rival.Show(state, _otherTime);
                     break;
                 case EntityKind.Robber:
-                    Robber.StrungUp = _ids.IsHanging(state, _now);
+                    (Robber.StrungUp, Robber.Left) = (_ids.IsHanging(state, _now), LeftOf(state));
                     MindTheFloor(id, state, Robber);
                     Robber.Show(state);
                     break;
@@ -2772,7 +2775,7 @@ namespace WhileYouWereOut.Play
                     }
                     if (!_other) break;
                     if (_other.gameObject.activeSelf != here) _other.gameObject.SetActive(here);
-                    _other.StrungUp = _ids.IsHanging(state, _now);
+                    (_other.StrungUp, _other.Left) = (_ids.IsHanging(state, _now), LeftOf(state));
                     if (here) _other.Show(state, _otherTime);
                     break;
                 case EntityKind.Dog:

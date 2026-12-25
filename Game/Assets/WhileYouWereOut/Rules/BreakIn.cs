@@ -481,6 +481,26 @@ namespace WhileYouWereOut.Rules
             return up > -0.5f && up < 1.9f && Math.Abs(across) < Hanging.Piano.X / 2 + 0.2f && Math.Abs(along) < Hanging.Piano.Z / 2 + 0.2f;
         }
 
+        /// <summary>
+        /// How much of their height a piano on its way down leaves somebody, from 1 for all of it to 0. It's only how they look. What it does
+        /// to them is up to where they are when it lands. since is how long each has been falling, for a game that keeps its own time.
+        /// </summary>
+        public float LeftOf(EntityState who, EntityState[] states, Func<int, float> since = null)
+        {
+            for (int i = 0; i < House.Hangings.Count; i++)
+            {
+                var h = House.Hangings[i];
+                if (h.Kind != HangingKind.Piano) continue;
+                var piano = states[Id(EntityKind.Hanging, i)];
+                if (piano.State != 1 || !IsUnder(h, who.Position)) continue;
+                var flags = (RobberFlags)who.State;
+                float tall = (flags & RobberFlags.Down) != 0 ? 0.4f : (flags & RobberFlags.Crouched) != 0 ? 1.2f : 1.85f;
+                float room = h.Point.Y - Hanging.Piano.Y - Hanging.DropAt(Math.Max(piano.Pitch, since?.Invoke(i) ?? 0)) - who.Position.Y;
+                return Math.Max(0, Math.Min(1, room / tall));
+            }
+            return 1;
+        }
+
         /// <summary>A can only hits the first head in its way.</summary>
         void Swing(int i, int who, float before, float now)
         {

@@ -57,6 +57,20 @@ namespace WhileYouWereOut.Play
             transform.rotation *= Quaternion.Euler(sway * 0.6f, 0, 180 * _hung + sway);
         }
 
+        /// <summary>How much of their height a piano on its way down leaves them. 1 is all of it.</summary>
+        public float Left { get; set; } = 1;
+        float _left = 1;
+
+        /// <summary>They go down with the piano. True if that was the end of them, just now: they're flat already, so there's nothing left to fall over.</summary>
+        bool Squash()
+        {
+            bool crushed = _dead && _left < 1;
+            _left = _dead ? 1 : Left;
+            float wide = 1 + (1 - _left) * 0.25f;
+            transform.localScale = new Vector3(wide, Mathf.Max(_left, 0.08f), wide);
+            return crushed;
+        }
+
         public string Skin { get; private set; }
 
         /// <summary>Whoever got them up off the floor was a crewmate, as far as anybody can tell.</summary>
@@ -911,6 +925,7 @@ namespace WhileYouWereOut.Play
 
             if (InHouse) transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
             else transform.SetPositionAndRotation(position, Quaternion.Euler(0, state.Yaw, 0));
+            bool crushed = Squash();
             HangUp(time);
             _light.enabled = (flags & RobberFlags.Light) != 0 && !_dead && !_krampus; // he sees in the dark
             if (_lens) _lens.sharedMaterial = _light.enabled ? Look.Material(new Color(1f, 0.95f, 0.85f), "Glow") : _lensOff;
@@ -955,14 +970,15 @@ namespace WhileYouWereOut.Play
                 Missing(wanted);
                 return;
             }
-            LieDown(pose, jumped, time);
+            LieDown(pose, jumped || crushed, time);
             _phoneTake = wanted.StartsWith("phone_");
             if (pose != _pose && !pose.Loops) pose.Time = wanted == "ball_shoot" ? BallPath.LetsGo : wanted == _act ? _actFrom : 0; // they'd let go of it by the time anybody heard
             _pose = pose;
+            if (crushed) pose.Time = FlatAt;
             if (_controller) _controller.SetActive(_poses.TryGetValue("fly_drone", out var flying) && pose == flying);
             HoldWork(wanted);
             if (_basketLoot && (jumped || wanted == "stuff_basket" && pose.Time > StuffedAt)) _basketLoot.SetActive(!jumped);
-            Advance(time, jumped ? 0 : moved, jumped);
+            Advance(time, jumped ? 0 : moved, jumped || crushed);
         }
 
         public bool IsKrampus => _krampus;

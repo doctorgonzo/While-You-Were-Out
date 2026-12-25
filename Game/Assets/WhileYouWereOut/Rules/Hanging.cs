@@ -29,6 +29,13 @@ namespace WhileYouWereOut.Rules
         public static readonly Vector3 Piano = new Vector3(1.4f, 0.9f, 0.6f), Wreck = new Vector3(1.5f, 0.28f, 0.8f);
         public const float CreakTime = 0.35f, LandTime = 0.97f; // from when it's set off
 
+        /// <summary>How far a piano has dropped by this long after it was set off.</summary>
+        public static float DropAt(float time)
+        {
+            float fall = Math.Max(0, time - CreakTime);
+            return Math.Min(fall * fall * 4.95f, Ceiling - Piano.Y);
+        }
+
         public const float Rope = 1.45f, SwingDelay = 0.25f, SwingTime = 6f; // to the middle of a can
 
         /// <summary>How far over the cans have swung, in radians, this long after they were set off.</summary>
