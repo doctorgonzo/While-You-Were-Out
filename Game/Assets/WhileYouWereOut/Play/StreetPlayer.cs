@@ -971,6 +971,15 @@ namespace WhileYouWereOut.Play
             if (RunStation(input, here, dt)) return;
             if (PlayBall(input, here, pressed, dt)) return;
 
+            // Somebody who saw you, and is on their way to say so.
+            int witness = Home != null && !_street.Cans.IsMine && _street.Life ? _street.Life.WitnessInFrontOf(Eyes.transform) : 0;
+            if (witness != 0)
+            {
+                Prompt = "Shove them";
+                if (input.Use) _street.Life.Shove(witness, Eyes.transform.position);
+                return;
+            }
+
             // Whoever you're face to face with, unless the crew's full. The key does this before anything else it's for.
             int them = Home != null && !_street.Cans.IsMine && _street.Passersby && (_street.Passersby.Mates?.Length ?? 0) < 3 ? _street.Passersby.InFrontOf(Eyes.transform) : 0;
             if (them != 0)

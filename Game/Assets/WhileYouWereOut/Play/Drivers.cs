@@ -84,7 +84,13 @@ namespace WhileYouWereOut.Play
                 if (!_walks.TryGetValue(person.id, out var walk)) _walks[person.id] = walk = new Walk { Yells = person.yells };
                 (walk.Now, walk.Heard, walk.Late, walk.Told) = (person, now, person.late, true);
                 walk.Been.Hear(traffic.time, new System.Numerics.Vector2(person.x, person.z), person.yaw, person.speed);
-                if (person.yells > walk.Yells) Yell(person.id, At(person.x, person.z), person.doing == (int)Bystanders.Does.Fume);
+                if (person.yells > walk.Yells)
+                {
+                    bool angry = person.doing is (int)Bystanders.Does.Fume or (int)Bystanders.Does.Confronts;
+                    Yell(person.id, At(person.x, person.z), angry);
+                    // Right in front of a burglar, and everybody should come and look.
+                    if (person.doing == (int)Bystanders.Does.Confronts && person.speed < 0.5f && _folk.TryGetValue(person.id, out var shouting)) shouting.Body.Emote("emote_point");
+                }
                 walk.Yells = person.yells;
             }
             // They stay as late as they were, for a while, so nobody's anywhere else when you come back.
@@ -283,10 +289,10 @@ namespace WhileYouWereOut.Play
                     if (walk.Been.At(ServerTime(dt), out var been, out yaw, out _)) to = At(been.X, been.Y);
                 }
                 // Your own van's hit them, and the server hasn't had time to say so.
-                bool justHit = now - walk.Hit < 1.2f && doing < Bystanders.Does.Down;
+                bool justHit = now - walk.Hit < 1.2f && Bystanders.IsUp(doing);
                 if (justHit) (doing, to, yaw) = (Bystanders.Does.Down, walk.Thrown, person.Body.transform.eulerAngles.y - _street.Turn);
                 // And the same for your own trash can.
-                if (now - walk.Soaked < 1.2f && doing < Bystanders.Does.Down) (doing, to) = (Bystanders.Does.Soaked, walk.At);
+                if (now - walk.Soaked < 1.2f && Bystanders.IsUp(doing)) (doing, to) = (Bystanders.Does.Soaked, walk.At);
                 walk.At = !walk.Placed || Vector3.Distance(walk.At, to) > 6 ? to : Vector3.Lerp(walk.At, to, 1 - Mathf.Exp(-8 * dt));
                 walk.Placed = true;
                 if (doing != walk.Did)
@@ -297,6 +303,7 @@ namespace WhileYouWereOut.Play
                     walk.Did = doing;
                 }
                 person.Body.IsDirty = now - walk.Soaked < TrashCan.StaysDirty;
+                AtThePhone(person, doing == Bystanders.Does.Calls);
                 bool down = doing == Bystanders.Does.Down;
                 Busy(person, doing == Bystanders.Does.Walk && one.Speed <= 0 ? one.Doing : null, now);
                 Show(person, walk.At, yaw, down ? RobberFlags.Down : 0, dt, IsLookingAway(one.Id, town));
@@ -364,7 +371,7 @@ namespace WhileYouWereOut.Play
         {
             int best = 0;
             foreach (var (id, person) in _folk)
-                if (_walks.TryGetValue(id, out var walk) && walk.Did < Bystanders.Does.Down && !person.Body.IsDiving && TrashCans.Reaches(eyes, person.Last, ref reach)) best = id;
+                if (_walks.TryGetValue(id, out var walk) && Bystanders.IsUp(walk.Did) && !person.Body.IsDiving && TrashCans.Reaches(eyes, person.Last, ref reach)) best = id;
             return best;
         }
 
@@ -374,6 +381,44 @@ namespace WhileYouWereOut.Play
             if (!_folk.TryGetValue(id, out var person) || !_walks.TryGetValue(id, out var walk)) return Vector3.zero;
             walk.Soaked = Time.unscaledTime;
             return transform.InverseTransformPoint(person.Last);
+        }
+
+        /// <summary>On the payphone, telling the police all about it.</summary>
+        void AtThePhone(Person person, bool calling)
+        {
+            var body = person.Body;
+            if (!calling) body.OnPhone = null;
+            else if (body.OnPhone == null)
+            {
+                body.OnPhone = PhoneCord.Payphone;
+                if (PhoneCord.Nearest(_street, person.Last) is { } phone) PhoneCord.Hang(body, phone.at, phone.handset == PhoneCord.Payphone);
+            }
+            body.Talking = calling;
+        }
+
+        const float ShovesWithin = 1.9f;
+
+        /// <summary>Somebody right in front of these eyes who's on their way to call the police, or in the way, or 0. (Witnesses)</summary>
+        public int WitnessInFrontOf(Transform eyes)
+        {
+            int best = 0;
+            float reach = ShovesWithin;
+            foreach (var (id, person) in _folk)
+                if (_walks.TryGetValue(id, out var walk) && Bystanders.IsWitness(walk.Did) && Time.unscaledTime - walk.Hit > 1.2f && TrashCans.Reaches(eyes, person.Last, ref reach)) best = id;
+            return best;
+        }
+
+        /// <summary>You've shoved them. They're on the ground here at once, and then everywhere else when the server's said so.</summary>
+        public void Shove(int id, Vector3 from)
+        {
+            if (!_folk.TryGetValue(id, out var person) || !_walks.TryGetValue(id, out var walk)) return;
+            var here = transform.InverseTransformPoint(person.Last);
+            var way = Vector3.ProjectOnPlane(here - transform.InverseTransformPoint(from), Vector3.up).normalized;
+            (walk.Hit, walk.Thrown) = (Time.unscaledTime, here + way * 0.6f);
+            walk.Thrown.y = Ground;
+            Sounds.Play("shove", person.Last + Vector3.up);
+            Sounds.Play("body_fall", person.Last);
+            Hits.Enqueue((5, id));
         }
 
         /// <summary>Not everybody sees a van coming. It's the same ones in every game, and somebody else a few seconds later.</summary>
@@ -391,7 +436,7 @@ namespace WhileYouWereOut.Play
             var turn = Quaternion.Euler(0, yaw, 0);
             foreach (var (id, person) in _folk)
             {
-                if (!_walks.TryGetValue(id, out var walk) || walk.Did >= Bystanders.Does.Down || Time.unscaledTime - walk.Hit < 6 || person.Body.IsDiving) continue;
+                if (!_walks.TryGetValue(id, out var walk) || !Bystanders.IsUp(walk.Did) || Time.unscaledTime - walk.Hit < 6 || person.Body.IsDiving) continue;
                 var here = transform.InverseTransformPoint(person.Last);
                 var off = Quaternion.Inverse(turn) * (here - van);
                 if (Mathf.Abs(off.x) > Parking.HalfWide + 0.25f || Mathf.Abs(off.z) > Parking.HalfLong + 0.3f) continue;

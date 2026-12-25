@@ -501,6 +501,10 @@ namespace WhileYouWereOut.Play
             AnimateHands(dt);
         }
 
+        /// <summary>Whoever's out on the sidewalk, or coming over from it, while you're robbing somewhere. (Witnesses)</summary>
+        public StreetLife StreetLife { get; set; }
+        int _witness;
+
         void Shove()
         {
             if (!_breakIn.TryShove()) return;
@@ -625,6 +629,12 @@ namespace WhileYouWereOut.Play
             bool other = input.CrackHeld && !_otherHeld; // once for each press
             _otherHeld = input.CrackHeld;
             Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;
+            _witness = StreetLife && _breakIn.Held < 0 ? StreetLife.WitnessInFrontOf(Eyes.transform) : 0;
+            if (_witness != 0 && input.Use)
+            {
+                StreetLife.Shove(_witness, Eyes.transform.position);
+                (_shoved, input.Use) = (ShoveTime, false);
+            }
             float hold = 0;
             int safe = -1, search = -1;
             bool turning = false;
@@ -1018,6 +1028,7 @@ namespace WhileYouWereOut.Play
             Paint.Run(input, Eyes, PaintOn, dt);
             OtherPrompt ??= Paint.OtherPrompt;
             ToolPrompt = Paint.Prompt ?? ToolPrompt;
+            if (_witness != 0) Prompt = "Shove them";
             if (Paint.Progress > 0) HoldProgress = Paint.Progress;
             if (Paint.Color == _canColor) return;
             _canColor = Paint.Color;

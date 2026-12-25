@@ -432,6 +432,58 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>How long something on the street has held up whoever lives on a lot. Traffic fills it in.</summary>
     public Func<int, float> ResidentLate = _ => 0;
 
+    /// <summary>Whether somebody who'd be out by now ran back home from something they saw. Traffic fills it in.</summary>
+    public Func<int, bool> RanHome = _ => false;
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<BreakIn, object> _cases = [];
+    long _lastCase = 1L << 42; // clear of what Traffic numbers
+
+    /// <summary>Every burglar that somebody on the sidewalk could see, if they were near enough and looking. (docs/plan-people.md)</summary>
+    public List<Spectacle> SeenFromStreet()
+    {
+        var seen = new List<Spectacle>();
+        foreach (var (lot, job) in _jobs.Values.Where(j => !j.Ended && !j.AtOnce).Select(j => (j.Lot, j.Referee.Job)).DistinctBy(j => j.Job))
+        {
+            if (job.Proving) continue;
+            long number = (long)_cases.GetValue(job, _ => Interlocked.Add(ref _lastCase, 2));
+            lock (job)
+            {
+                bool told = job.PoliceKnow;
+                foreach (var (at, inside, crime, armed, lit) in job.InPlainSight())
+                    // Somebody who's only in the yard has a number of their own, or having stared at that they'd miss what comes after it.
+                    seen.Add(new Spectacle { Id = crime ? number : number + 1, At = Road.OutOfLot(lot, at.X, at.Z), Lot = lot, Crime = crime, Told = told, Armed = armed, Lit = lit, Inside = inside });
+            }
+        }
+        return seen;
+    }
+
+    /// <summary>Whoever saw it is through to the police. False if the burglar's gone already, or they'd heard.</summary>
+    public bool CallFromStreet(int lot, long number)
+    {
+        if (OnStreet(lot, number) is not { } job) return false;
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            if (job.Ended || !job.Referee.Job.PhonedIn()) return false;
+        }
+        Terminal.Say("HEIST", $"lot {lot}  somebody on the sidewalk saw it, and called the police", Shade.Loud);
+        return true;
+    }
+
+    /// <summary>Somebody's out in front of it, shouting.</summary>
+    public void ShoutAt(int lot, Vector2 at)
+    {
+        if (_jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.AtOnce) is not { } job) return;
+        var here = Road.InLot(lot, at.X, at.Y);
+        lock (job.Gate)
+        {
+            job.Referee.Use();
+            if (!job.Ended) job.Referee.Job.Shouted(new Vector3(here.X, 0, here.Y));
+        }
+    }
+
+    Job? OnStreet(int lot, long number) => _jobs.Values.FirstOrDefault(j => j.Lot == lot && !j.Ended && !j.AtOnce && _cases.TryGetValue(j.Referee.Job, out object? n) && (long)n == number);
+
     /// <summary>The houses of ours with whoever lives there in them, and a burglar too.</summary>
     public List<int> CaughtInside() => [.. _jobs.Values.Where(j => !j.Ended && j.Owner == null && j.Referee.Job.HasResident).Select(j => j.Lot).Distinct()];
 
@@ -442,7 +494,7 @@ public sealed partial class Robberies : BackgroundService
         if (inside.HasResident) job.TheyreOut = false;
         if (!job.TheyreOut || inside.Over || inside.PoliceHere) return;
         if (Lives.IsArriving(job.Lot, Town.Clock - ResidentLate(job.Lot))) inside.OpenUp();
-        if (!Lives.IsHome(job.Lot, Town.Clock, ResidentLate(job.Lot)) || !inside.ComeHome(Residents.TemperOf(job.Lot), byDoor: true)) return;
+        if (!Lives.IsHome(job.Lot, Town.Clock, ResidentLate(job.Lot)) && !RanHome(job.Lot) || !inside.ComeHome(Residents.TemperOf(job.Lot), byDoor: true)) return;
         job.TheyreOut = false;
         Terminal.Say("HEIST", $"lot {job.Lot} ► whoever lives there just got home", Shade.Loud);
     }
@@ -575,8 +627,8 @@ public sealed partial class Robberies : BackgroundService
         if (!Town.Residents || job.House.Business != null) return;
         // Only the ones that aren't anybody's. A player who's home can look out of their own window.
         foreach (int by in BreakIn.LotsBy(lot))
-            if (by / 2 < perSide && Business.On(by) == null && _houses.OnLot(by) == null && _hideouts.On(by) == null && Residents.IsHome(by, Town.Day, hour))
-                job.LivesNear(lot, by, StandIns.For(by), Residents.IsBedtime(hour));
+            if (by / 2 < perSide && Business.On(by) == null && _houses.OnLot(by) == null && _hideouts.On(by) == null && (Residents.IsHome(by, Town.Day, hour) || RanHome(by)))
+                job.LivesNear(lot, by, StandIns.For(by), Residents.IsBedtime(hour) && !RanHome(by));
     }
 
     bool IsBeingRobbed(int lot) => _jobs.Values.Any(j => j.Owner != null && j.Lot == lot && !j.Ended);
@@ -850,7 +902,7 @@ public sealed partial class Robberies : BackgroundService
         if (from is { } spot && Referee.CanStartAt(job.Referee.Job, spot.at)) job.Referee.StartAt(spot.at, spot.yaw);
         else from = null;
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
-        if (!proving && owner == null && shop == null && (next.home || Town.Residents && Lives.IsHome(lot, Town.Clock, ResidentLate(lot)))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
+        if (!proving && owner == null && shop == null && (next.home || Town.Residents && (Lives.IsHome(lot, Town.Clock, ResidentLate(lot)) || RanHome(lot)))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
         if (IsClerkOnPhone(lot)) job.Referee.Job.ResidentWasOnPhone();
         job.TheyreOut = !proving && owner == null && shop == null && hideout == null && Town.Residents && !job.Referee.Job.HasResident;
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased, Film = job.Film };

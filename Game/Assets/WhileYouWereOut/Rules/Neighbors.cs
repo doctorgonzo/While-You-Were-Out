@@ -110,6 +110,50 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        // From the sidewalk (Witnesses)
+
+        const float JustNow = 1.5f; // a window doesn't take long to break, and everybody's looked round by then
+
+        /// <summary>
+        /// Each burglar who's still on this lot, and what there is to see of them from the street. Indoors there's nothing, but for whoever's in a shop with them.
+        /// </summary>
+        public IEnumerable<(Vector3 at, bool inside, bool crime, bool armed, bool lit)> InPlainSight()
+        {
+            if (PoliceTake == null || Proving || Over) yield break;
+            for (int r = 0; r < Robbers.Count; r++)
+            {
+                if (!IsStill(r)) continue;
+                int was = Acting;
+                Acting = r;
+                var feet = States[Me.Id].Position;
+                bool inside = House.IsInside(feet), crime = IsCrime || !Undercover && !inside && Time - Me.CrimeAt < JustNow, armed = (MyFlags & RobberFlags.Swinging) != 0, lit = (MyFlags & RobberFlags.Light) != 0;
+                Acting = was;
+                if (!inside || HasClerk && crime) yield return (feet, inside, crime, armed, lit);
+            }
+        }
+
+        /// <summary>Somebody's told the police already, or they're here.</summary>
+        public bool PoliceKnow => PoliceHere || PoliceAt < float.MaxValue || NeighborCalling || PoliceGaveUp;
+
+        /// <summary>Whoever saw it from the street got to a phone. It's the same call a neighbor makes, and they take as long over it. False if it's too late to matter.</summary>
+        public bool PhonedIn()
+        {
+            if (PoliceTake is not float take || Proving || Over || PoliceKnow) return false;
+            Write("A neighbor called 911");
+            CallIn(Time + take * NeighborSlower / Noise(Crowd) + _policeLate);
+            return true;
+        }
+
+        /// <summary>Somebody on the sidewalk's shouting about it, for whoever's next door, and any cop going by.</summary>
+        public void Shouted(Vector3 at)
+        {
+            if (Over || Proving) return;
+            PatrolsHear(Shouting);
+            NeighborsHear(Shouting, at);
+        }
+
+        const float Shouting = 24;
+
         bool NeighborSees(Neighbor n)
         {
             if (!WouldReport) return false;

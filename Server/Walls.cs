@@ -562,6 +562,12 @@ public sealed partial class Walls
         return looks;
     }
 
+    /// <summary>Whether somebody on foot's in a yard that isn't theirs, or a friend's, or a shop's.</summary>
+    public bool IsTrespassing(long account, float along, float left, RobberFlags flags)
+    {
+        lock (_chases) return LooksOf(account, (along, left, flags, false)).InYard;
+    }
+
     (DateTime asked, float record, int? lot) Known(long account) =>
         _known.TryGetValue(account, out var known) && DateTime.UtcNow - known.asked < TimeSpan.FromSeconds(10) ? known : _known[account] = (DateTime.UtcNow, _money.RecordOf(account), _walkers.OwnLot(account));
 

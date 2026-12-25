@@ -11,7 +11,7 @@ Four steps, each worth having without the ones after it:
 4. **Memory.** They know your face the next time.
 
 The questions at the end were all decided on 2026-12-25. Step 1 is written, compiled in Unity, and looked at once with a robbery going on. The two bugs that turned up then (a shut door, and the first night's clock) are fixed and tested outside Unity. The cars
-and the walks down side streets that come after step 1 are written and tested outside Unity, and nobody's seen them yet. Step 2 is written and tested outside Unity too, but for watering, sweeping, and proper talking, which wait for art brief 31.
+and the walks down side streets that come after step 1 are written and tested outside Unity, and nobody's seen them yet. Step 2 is written and tested outside Unity too, but for watering, sweeping, and proper talking, which wait for art brief 31. So is step 3.
 
 ## What there is now
 
@@ -166,6 +166,19 @@ around yards and fences, which `ShortWay` can do for the sidewalks but not for l
 
 **Tests:** one for each line of the tree, and that a higher one always wins. Nobody sees through a wall or behind them. Nobody calls about somebody who's only walking by, for
 all the ways of walking by there are. Stopping them stops the call.
+
+**How it came out** (2026-12-25, not looked at in the game yet):
+
+- All of it's in `Rules/Witnesses.cs`, and `Nosy` there is the one number that turns it down. On a server, that's `rules:nosyPercent`, from 0 to 100.
+- They run home the way they came, or on around if that's quicker, by their own timetable. So nobody has to find a way across a lawn but the ones who fight and the ones who
+  use the payphone, and those go around houses and fences the same way the cops do.
+- Somebody who's run home stays in until they'd have been back anyway. If you rob that house next, they're in it.
+- Cutting the phone line at their house stops the call as well.
+- You can shove somebody who's on their way to a phone, on it, or in your way, and nobody else. Swinging something at the ones who fight scares them off.
+- Strangers who aren't from here have only the one payphone, by the self storage. Anywhere else, a stranger who'd call just stares.
+- When somebody's run over, whoever saw it can call, and so can the one who was hit. It comes to nothing if the van's more than 150 meters away by then.
+- Customers in a shop that's being held up run home.
+- A ski mask doesn't get a stare of its own yet. On a job, being in the yard at all does, so it only matters for somebody who's walking around town in one.
 
 ## Step 4: Memory
 
