@@ -1,0 +1,62 @@
+# Plan of attack for the open issues
+
+2026-12-25. All 77 open issues on GitHub, checked against the code after 0.9.2.
+
+| Where they stand | How many | Issues |
+| --- | --- | --- |
+| Fixed and live. Somebody has to see it work, then it's closed | 41 | The list in [play-checklist.md](play-checklist.md) |
+| Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
+| **Bugs to fix now** | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
+| Waiting for art | 4 | 110, 111, 113, 114 |
+| Small asks | 3 | 74, 76, 78 |
+| Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
+
+## Step 1: the server going down (117)
+
+First, because it hits everybody at once, and a player can lose what they did.
+
+- **Start it on its own.** `release.ps1` starts the server from whatever program ran the release, so it can be closed along with that program. It should start the way the desktop shortcut does, with nothing over it.
+- **Write down why it stopped.** Nothing the server says in its window is kept. It gets a log file, with a last line when it closes properly, so a missing last line means it was killed.
+- **Tell the player.** Outside of break-ins, all they get is "Bad connection" in the corner. After about 10 seconds without an answer, the game stops and says the server's gone, and carries on by itself when it's back.
+- **Check what was lost.** Find out what happens to things done in the storage unit in the meantime, with a test.
+
+## Step 2: things in the wrong place
+
+Small, and none of them depends on another.
+
+| Issue | What's wrong | The fix |
+| --- | --- | --- |
+| 99 | The barricade goes 2.6 m out from the door, right where the mailbox is | Move it over to the far side of the walk when they'd touch |
+| 100 | House number digits are always 0.15 m apart, however wide they are | Space them by their real width |
+| 106 | There's a ball in the road, and none on the court | **Cause not found.** The code does put it on the court, so this one needs a look in Unity. The first suspect is that it's drawn where it was made |
+| 108 | One piece of dropped curb alone in a 24 m opening | Take it out now. The proper one is in art brief 30 |
+| 109 | The kid's bike floats | Set it down by its lowest point. Then it doesn't matter where the model's pivot is |
+| 115 | Tools on the low shelf are laid out in a row that runs into the bench leg, at a height that isn't the shelf's | Measure the shelf, and stop the row before the leg |
+| 116 | The tool belt is off the edge of the pegboard, and turned so it sticks out | Hang it flat on the board, clear of the saws |
+
+## Step 3: things that don't react
+
+| Issue | What's wrong | The fix |
+| --- | --- | --- |
+| 105 | Animals only notice you | They're scared off by moving cars too, early enough to get away |
+| 107 | Snow goes on every part of a car that points up, windshield and tires included | None on glass or tires, ever. The roof and hood keep theirs |
+| 112 | Barricades and road closed signs are only for show | They get knocked over like cones, and everybody sees it. That also covers most of 113 without new art |
+
+## Step 4: small asks
+
+- **74, restocking:** shops are done. Houses nobody lives in still take hours. **Needs a number from you.**
+- **76, work trucks:** they park in front of the house they're working on.
+- **78, police dogs:** **needs a decision:** whether you can only pet one that's off duty, or also distract one that's after you.
+
+## Step 5: one compile, then one look
+
+Everything above in one go: a picture for each thing in step 2, and a short run for each in step 3. Then the full tests, as part of the release.
+
+## Waiting for Andy
+
+- **110 and 111, court lines and hoops:** in art brief 30.
+- **113, broken barricades, and 114, a smashed glass shop door:** not in any brief yet. They go in the next one. Until then, a smashed shop door should at least be an empty frame with glass on the ground, and not a broken wooden door.
+
+## Closing the 41
+
+They don't need code, only somebody to look. They're sorted by place in the play checklist, so one evening gets through most of them. 73 and 91 can't be checked yet, since those two shops aren't on the live street.
