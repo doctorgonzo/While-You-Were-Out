@@ -75,7 +75,7 @@ namespace WhileYouWereOut.Play
     public sealed class PettingHand : MonoBehaviour
     {
         const float Takes = 2.4f, Reach = 1.15f; // seconds, and meters from your eyes
-        static readonly Vector3 Fingers = new Vector3(-0.013f, -0.024f, 0.094f), Shoulder = new Vector3(-0.22f, -0.4f, -0.05f); // the underside of them from the wrist, and yours from your eyes
+        static readonly Vector3 Fingers = new Vector3(-0.013f, -0.024f, 0.094f); // the underside of them, from the wrist
         static readonly Vector3 Rests = new Vector3(-0.24f, -0.28f, 0.42f), Away = Vector3.down * 0.5f;
         Transform _left;
         FpRig _rig;
@@ -124,15 +124,14 @@ namespace WhileYouWereOut.Play
                 close = _rig && (head.Value - transform.position).magnitude < Reach;
                 if (close)
                 {
-                    // Flat, whichever way you're looking, with the fingers on its head and the wrist short of it.
-                    var flat = Quaternion.Inverse(transform.rotation) * Quaternion.Euler(10 + stroke * 6, transform.eulerAngles.y + 8, 0);
+                    // The same whichever way you're looking, with the fingers on its head, the wrist short of it, and the forearm level behind that.
+                    var flat = Quaternion.Inverse(transform.rotation) * Quaternion.Euler(28 + stroke * 6, transform.eulerAngles.y + 8, 0);
                     to = transform.InverseTransformPoint(head.Value) - flat * (_rig.LeftWrist + Fingers + Vector3.forward * (0.03f * stroke));
                     turn = flat.eulerAngles;
                 }
                 else to = Vector3.ClampMagnitude(transform.InverseTransformPoint(head.Value), 0.85f) + new Vector3(0.09f, 0.24f, 0) + new Vector3(0, 0.05f, -0.02f) * stroke;
                 if (!close) turn = new Vector3(18 + stroke * 8, 8, 0);
             }
-            if (_rig) _rig.Reach(close ? transform.TransformPoint(Shoulder) : (Vector3?)null);
             float part = 1 - Mathf.Exp(-14 * dt);
             transform.localPosition = Vector3.MoveTowards(transform.localPosition, _petting > 0.25f ? Vector3.zero : Away, 3 * dt);
             _left.localPosition = Vector3.Lerp(_left.localPosition, to, part);
