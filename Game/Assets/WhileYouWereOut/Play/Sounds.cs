@@ -161,7 +161,7 @@ namespace WhileYouWereOut.Play
             "light_flood_on" or "light_off" or "searchlight_on" => 0.5f,
             "tv_murmur" => 0.1f,
             Stations.TvMusic => 0.14f,
-            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or "radio_alt2" or "radio_punk" or "radio_faith" => 0.35f, // over the score, from across the room (Issue 20)
+            "radio_lite" or "radio_rock" or "radio_smooth" or "radio_power" or "radio_metal" or "radio_ballad" or "radio_retro" or "radio_rap" or "radio_edm" or "radio_alt" or "radio_alt2" or "radio_punk" or "radio_faith" => 1, // all the way up, so there's something worth turning down. At a third of that the van's own engine was louder
             "radio_tune" => 0.3f,
             // Krampus.
             "krampus_bells" => 0.6f,

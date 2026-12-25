@@ -229,6 +229,22 @@ public sealed class LooseEndsTests
     }
 
     [Test]
+    public void SomebodyNewIsSentToAHouseThatWontKillThem()
+    {
+        const float Noon = 12;
+        var all = Enumerable.Range(0, 32).Where(l => Business.On(l) == null).ToArray();
+        int day = Enumerable.Range(0, 50).First(d => !Residents.IsHome(0, d, Noon) && !Residents.IsHome(16, d, Noon));
+        int? Pick(IEnumerable<int> open, int from) => StandIns.Easiest(open.Select(l => (l, (float)Math.Abs(l - from))), day, Noon);
+        Assert.That(StandIns.Nasty(StandIns.For(0)), Is.Zero, "there has to be one with nothing in it");
+        Assert.That(Pick(all, 3), Is.EqualTo(0), "the nearer of the two like that");
+        Assert.That(Pick(all, 14), Is.EqualTo(16));
+        Assert.That(Pick(all.Where(l => l != 0 && l != 16), 3), Is.Not.Null.And.Matches<int>(l => StandIns.Nasty(StandIns.For(l)) < 3), "and if somebody lives on both, one that's nearly as easy");
+        Assert.That(Pick([], 3), Is.Null);
+        int home = Enumerable.Range(0, 50).First(d => Residents.IsHome(0, d, Noon) && !Residents.IsHome(16, d, Noon));
+        Assert.That(StandIns.Easiest([(0, 1f), (16, 90f)], home, Noon), Is.EqualTo(16), "farther is better than somebody home");
+    }
+
+    [Test]
     public void OnlyTheCrewWhoseVanLeftLosesWhatWasInIt()
     {
         using var server = new TestServer();

@@ -20,6 +20,9 @@ namespace WhileYouWereOut.Play
 
         public bool MapUp { get; private set; }
 
+        /// <summary>The house he's picked out for somebody new, or null.</summary>
+        public Neighborhood.Lot Pick;
+
         // Where you last died: which lot, the spot on it, and whose street it was. It's a number because the street's made again now and then.
         (int lot, System.Numerics.Vector3 at, OnlineHouse home)? _body;
 
@@ -102,9 +105,10 @@ namespace WhileYouWereOut.Play
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
             if (inCrew) DrawTags(w, street, others, eyes, color);
-            DrawCompass(w, street, inCrew ? others : null, eyes, color,
+            if (Pick != null) PointAt(w, street, Pick, eyes, Gui.Palette.Gold);
+            DrawCompass(w, street, inCrew ? others : null, Pick, eyes, color,
                 _body is { } body && body.lot < street.Lots.Count ? street.transform.TransformPoint(street.Lots[body.lot].ToStreet(body.at.ToUnity())) : (Vector3?)null);
-            if (MapUp) DrawMap(w, street, others, eyes);
+            if (MapUp) DrawMap(w, street, others, Pick, eyes);
         }
 
         static void DrawTags(float w, Neighborhood street, Passersby others, Camera eyes, Color color)
@@ -121,14 +125,26 @@ namespace WhileYouWereOut.Play
             }
             foreach (var ping in others.Pings)
             {
-                if (ping.lot >= street.Lots.Count) continue;
-                var over = Over(street, street.Lots[ping.lot]);
-                var spot = eyes.WorldToViewportPoint(over);
-                if (spot.z < 0.3f) continue;
-                Gui.Draw(new Vector2(spot.x * w, (1 - spot.y) * 720), PingSide, "marker_ping", color);
-                Tag(w, eyes, over, street.Lots[ping.lot].Label, 14, color, -12);
+                if (ping.lot < street.Lots.Count) PointAt(w, street, street.Lots[ping.lot], eyes, color);
             }
         }
+
+        /// <summary>
+        /// A marker over a house, with what it's called and how far off it is. The farther away, the higher up, or it'd be level with the
+        /// roof of whichever house is in the way, and look like it meant that one.
+        /// </summary>
+        static void PointAt(float w, Neighborhood street, Neighborhood.Lot lot, Camera eyes, Color color)
+        {
+            var over = Over(street, lot);
+            float away = Vector3.ProjectOnPlane(over - eyes.transform.position, Vector3.up).magnitude;
+            over.y = street.transform.position.y + (lot.House.Rooms.Count == 0 ? 0 : lot.House.Rooms.Max(r => r.Y) + 1) * HouseLayout.StoryHeight + Roofed + away * Rise;
+            var spot = eyes.WorldToViewportPoint(over);
+            if (spot.z < 0.3f) return;
+            Gui.Draw(new Vector2(spot.x * w, (1 - spot.y) * 720), PingSide, "marker_ping", color);
+            Tag(w, eyes, over, away > Arrived ? $"{lot.Label}, {Far(away)}" : lot.Label, 14, color, -12);
+        }
+
+        const float Roofed = 3.2f, Rise = 0.14f; // meters over the top floor, and more for every meter away
 
         static void Tag(float w, Camera eyes, Vector3 at, string says, int size, Color color, float up = 0)
         {
@@ -136,7 +152,7 @@ namespace WhileYouWereOut.Play
             if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24 + up, 400, 24), says, size, color, TextAnchor.LowerCenter, true);
         }
 
-        static void DrawCompass(float w, Neighborhood street, Passersby others, Camera eyes, Color color, Vector3? body)
+        static void DrawCompass(float w, Neighborhood street, Passersby others, Neighborhood.Lot pick, Camera eyes, Color color, Vector3? body)
         {
             var strip = new Rect(w / 2 - Across / 2, Top, Across, High);
             float facing = eyes.transform.eulerAngles.y;
@@ -158,6 +174,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(new Rect(x - 15, strip.y, 30, strip.height), "X", 24, ink, TextAnchor.MiddleCenter, true);
                 SayHowFar(x, away);
             }
+            if (pick != null) Mark(Over(street, pick), null, ink: Gui.Palette.Gold);
             if (others)
             {
                 foreach (var ping in others.Pings)
@@ -176,15 +193,15 @@ namespace WhileYouWereOut.Play
                 return strip.center.x + Mathf.Clamp(off / Sees, -1, 1) * (Across / 2 - 11);
             }
 
-            void Mark(Vector3 at, string name, string says = null)
+            void Mark(Vector3 at, string name, string says = null, Color? ink = null)
             {
                 float x = Bearing(at, out float off, out float away);
                 bool behind = Mathf.Abs(off) > Sees;
                 var middle = new Vector2(x, strip.center.y);
-                var ink = color;
-                if (behind) ink.a = 0.65f; // turn that way
-                if (name == null) Gui.Draw(middle, PingSide, "marker_ping", ink);
-                else Pin(middle + Vector2.down * 3, 32, name, ink);
+                var tint = ink ?? color;
+                if (behind) tint.a = 0.65f; // turn that way
+                if (name == null) Gui.Draw(middle, PingSide, "marker_ping", tint);
+                else Pin(middle + Vector2.down * 3, 32, name, tint);
                 if (says != null)
                 {
                     said.Add(x);
@@ -226,7 +243,7 @@ namespace WhileYouWereOut.Play
         static readonly Color Grass = new Color32(0x1f, 0x2b, 0x27, 255), Tarmac = new Color32(0x4a, 0x50, 0x62, 255), Roof = new Color32(0x36, 0x40, 0x50, 255);
 
         /// <summary>From above, north at the top, with you in the middle.</summary>
-        static void DrawMap(float w, Neighborhood street, Passersby others, Camera eyes)
+        static void DrawMap(float w, Neighborhood street, Passersby others, Neighborhood.Lot pick, Camera eyes)
         {
             var frame = new Rect(w / 2 - MapSide / 2, 88, MapSide, MapSide);
             Gui.Shadow(frame, 6);
@@ -268,14 +285,13 @@ namespace WhileYouWereOut.Play
             }
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
             if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
+            if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);
             if (inCrew)
             {
                 foreach (var ping in others.Pings)
                 {
                     if (ping.lot >= street.Lots.Count) continue;
-                    var at = Edge(Spot(Road.OutOfLot(ping.lot, HouseLayout.LotSize / 2f, HouseLayout.LotSize / 2f)));
-                    Gui.Draw(at, PingSide, "marker_ping", color);
-                    Words(at + Vector2.down * 17, street.Lots[ping.lot].Address, 12, color, false);
+                    PointTo(ping.lot, color);
                 }
                 foreach (var mate in others.Mates)
                 {
@@ -298,6 +314,12 @@ namespace WhileYouWereOut.Play
             Gui.Plain(new Rect(frame.xMax - 30, frame.y + 4, 24, 20), "N", 14, Gui.Palette.Ink, TextAnchor.MiddleCenter, true);
             KeyCaps.Line(new Rect(frame.x, frame.yMax + 8, frame.width, 26), KeyCaps.Of(Act.Map) + "close" + (inCrew ? "     " + KeyCaps.Of(Act.Ping) + "point out a house" : ""), 14, Gui.Dim, TextAnchor.MiddleCenter);
 
+            void PointTo(int lot, Color ink)
+            {
+                var at = Edge(Spot(Road.OutOfLot(lot, HouseLayout.LotSize / 2f, HouseLayout.LotSize / 2f)));
+                Gui.Draw(at, PingSide, "marker_ping", ink);
+                Words(at + Vector2.down * 17, street.Lots[lot].Address, 12, ink, false);
+            }
             Vector3 Local(Vector3 world) => street.transform.InverseTransformPoint(world);
             System.Numerics.Vector2 Flat(Vector3 p) => new System.Numerics.Vector2(p.x, p.z);
             Vector2 Spot(System.Numerics.Vector2 p) => frame.center + new Vector2(p.X - you.x, you.z - p.Y) * scale;

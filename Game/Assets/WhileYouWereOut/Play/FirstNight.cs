@@ -325,6 +325,7 @@ namespace WhileYouWereOut.Play
 
         void Finish(string line, params string[] more)
         {
+            FirstPick.Begin(_home);
             MoveOn(Stage.Done);
             Interrupt(line);
             foreach (string next in more) Say(next);

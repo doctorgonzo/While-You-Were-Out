@@ -178,6 +178,7 @@ namespace WhileYouWereOut.Play
             }
             _first = FirstNight.For(_home);
             if (OnFirstJob) _told = _home?.News; // it's about the empty lot, and he'll get to that
+            _pick = FirstPick.For(_home);
             _tips = new Tips(_home); // once the first night's over, he keeps teaching (the tutorial, 0.8)
             if (_first?.At == FirstNight.Stage.Job) BeginFirstJob(false);
             else if (_first?.At == FirstNight.Stage.Build) GoBuild();
@@ -1417,6 +1418,7 @@ namespace WhileYouWereOut.Play
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
         bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_report && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
         Tips _tips;
+        FirstPick _pick; // null unless he's got a first house for them
 
         /// <summary>Good news is green, trouble red, and anything else just said.</summary>
         enum Tone { Info, Good, Bad }
@@ -1772,6 +1774,11 @@ namespace WhileYouWereOut.Play
             if (_shopVan) Destroy(_shopVan.gameObject);
             if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
+            if (gotAway && BreakIn.StolenValue > 0)
+            {
+                _pick?.End();
+                _pick = null;
+            }
             lot.Filmed.Clear();
             bool ours = lot.Neighbor == null || lot.Neighbor.IsOurs || lot.House.Business != null; // shops open again sooner, whoever owns them
             bool leftBehind = _job != null && _job.WasLeft, back = _job != null && _job.ComesBack; // dead, and going back in with the crew
@@ -2122,7 +2129,7 @@ namespace WhileYouWereOut.Play
             if (_first != null && !_waitingEyes)
             {
                 if (!_paused) _first.Talk(Time.unscaledDeltaTime);
-                if (_first.At == FirstNight.Stage.Done && !_first.IsTalking) _first = null;
+                if (_first.At == FirstNight.Stage.Done && !_first.IsTalking) (_first, _pick) = (null, FirstPick.For(_home));
             }
             // One man, one mouth: a tip waits until he's done with the rest.
             if (_tips != null && !_waitingEyes && !_paused && _first?.IsTalking != true) _tips.Talk(Time.unscaledDeltaTime);
@@ -2259,6 +2266,7 @@ namespace WhileYouWereOut.Play
                 if (_home != null && _first == null) _tips?.Selling(_home.Purse);
                 _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
                 if (!Walker.HasScreen) _first?.Selling();
+                if (_first == null && _tips != null && !Walker.HasScreen) _pick?.Run(Street, Walker.Eyes.transform.position, TownClock.DayAt(TownTime), Hour, _tips);
                 bool onScreen = Walker.HasScreen;
                 if (_onScreen != onScreen)
                 {
@@ -2757,6 +2765,7 @@ namespace WhileYouWereOut.Play
             if (SeesInvites && (Walker ? !Walker.Aiming && !Walker.Flying : _atHome || _guest)) _crew.DrawMates(Passersby, CrewEyes ? CrewEyes.transform.position : Vector3.zero);
             if (Walker || Player) DrawLeash(w);
             if (Walker && Passersby && Passersby.Wanted && !Passersby.InTheirSight) Gui.Text(new Rect(0, 140, w, 36), "Out of sight", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
+            _finder.Pick = _pick?.On(Street);
             if (SeesCompass) _finder.Draw(w, Street, SeesCrew ? Passersby : null, CrewEyes);
             if (SeesCrew)
             {

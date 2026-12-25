@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Play
         bool _leftOn; // you got out with it playing, and it stays that way until you go in somewhere
         int _station = -1, _onRadio = -1; // what your van's radio is on, and what you're hearing in whoever's you're in, or -1 with it off
         float _stationUntil; // how long the station's name stays up after the dial's turned
-        const float RadioLevel = 0.9f; // of a radio's usual level: right beside you, but over the engine and the score (Issue 19)
+        const float RadioLevel = 1; // of a radio's usual level: right beside you, and well over the engine and the score (Issue 19)
         WetLens _lens;
         float _started = -9, _nextBump;
         bool _braking;
@@ -1153,6 +1153,7 @@ namespace WhileYouWereOut.Play
                 return true;
             }
             if (Nearby.House.Business is { } shop) (Looking, LookingDetail) = (shop.Name, char.ToUpperInvariant(shop.Hours(Hour)[0]) + shop.Hours(Hour).Substring(1));
+            else if (Nearby.Insured) (Looking, LookingDetail) = ("They've just moved in", "Nearly everything's insured, so you'd get next to nothing");
             // Going in the front of a shop that's open is only shopping, so robbing it is something else to ask for. (Issue 17)
             Prompt = door ? way : info.Kind == EntityKind.Window ? "Break in" : "Get to work";
             if (OtherPrompt == null && front && open && MayGoIn(Nearby, robbing: true) == null) OtherPrompt = "Rob it";

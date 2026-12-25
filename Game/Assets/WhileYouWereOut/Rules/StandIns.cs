@@ -94,6 +94,15 @@ namespace WhileYouWereOut.Rules
             }
         }
 
+        /// <summary>How much there is in a house to hurt anybody, or to chase them out.</summary>
+        public static int Nasty(HouseLayout house) =>
+            house.Pits.Count + house.Plates.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Tripwires.Count + house.Snares.Count + house.Hangings.Count
+            + (house.Dog != null || house.DogHome != null ? 3 : 0);
+
+        /// <summary>Which of these lots is the kindest to somebody new, or null if there aren't any: the least in it, nobody home, and then whichever's nearest.</summary>
+        public static int? Easiest(IEnumerable<(int lot, float away)> open, int day, float hour) =>
+            open.Where(o => Business.On(o.lot) == null).OrderBy(o => Nasty(For(o.lot)) + (Residents.IsHome(o.lot, day, hour) ? 3 : 0)).ThenBy(o => o.away).Select(o => (int?)o.lot).FirstOrDefault();
+
         /// <summary>
         /// The first house anybody robs, and it's easy. The pit's in plain sight with room to go around it, and the paint cans past the
         /// doorway aren't. Nothing in here that can't be seen can kill anyone.
