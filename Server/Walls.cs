@@ -198,6 +198,7 @@ public sealed partial class Walls
         var (along, left) = Road.From(at.X, at.Y);
         if (StorageLot.Contains(at.X, at.Y)) return Math.Abs(at.X + StorageLot.Length / 2) < StorageLot.RowHalf && at.Y > StorageLot.FrontAt && at.Y < StorageLot.FrontAt + StorageLot.RowDepth;
         if (PoliceStation.Contains(at.X, at.Y)) return PoliceStation.IsSolid(at) && !(PoliceStation.GateAt(at) is not 0 and var gate && (_evidence.Gates & gate) != 0) || PoliceStation.IsInSideDoor(at) && !_evidence.DoorIsOpen;
+        foreach (var building in Building.All) if (building.Contains(at)) return building.IsSolid(at);
         int house = Road.HouseAt(along);
         if (house < 0 || Math.Abs(left) < Road.ToLot) return false;
         int lot = house * 2 + (left > 0 ? 0 : 1);
@@ -559,6 +560,12 @@ public sealed partial class Walls
         looks.ByHouse = place.house && !them.phone;
         looks.InYard = place.house && Math.Abs(them.left) > Road.Edge + 0.4f;
         return looks;
+    }
+
+    /// <summary>Whether somebody on foot's in a yard that isn't theirs, or a friend's, or a shop's.</summary>
+    public bool IsTrespassing(long account, float along, float left, RobberFlags flags)
+    {
+        lock (_chases) return LooksOf(account, (along, left, flags, false)).InYard;
     }
 
     (DateTime asked, float record, int? lot) Known(long account) =>

@@ -14,7 +14,8 @@ public sealed class Traffic
     const float Seen = 130, CarsSeen = 180, HitsWithin = 8, Rams = 4, Knocks = 2.5f; // meters, and meters a second
     const float SeesByDay = 32, SeesInDark = 18, CrashLasts = 6;
 
-    public const int HitPatrol = 1, HitMotorist = 2, HitTruck = 3, HitPerson = 4;
+    public const int HitPatrol = 1, HitMotorist = 2, HitTruck = 3, HitPerson = 4, Shoves = 5;
+    const float ShovesWithin = 3.5f, StandsAround = 8, Budges = 3, SeenLasts = 12, StillThere = 150; // meters and seconds
 
     readonly Lock _gate = new(); // over everything below that isn't concurrent. Nothing's asked of a job or a purse while it's held
     readonly Motoring _motoring = new();
@@ -33,6 +34,10 @@ public sealed class Traffic
     HashSet<int> _shops = []; // the ones that nobody's bought
     readonly Dictionary<int, double> _keptIn = []; // the ones who'd be out if there weren't a burglar in there, and until when on the town's clock
     readonly ConcurrentDictionary<int, float> _heldUp = new(); // by lot. Robberies asks with a job's lock held, so this needs none
+    readonly ConcurrentDictionary<int, bool> _ranHome = new(); // the ones of those who saw something and went back in. Robberies asks this too
+    readonly List<(Spectacle what, long account, DateTime until)> _hitAndRuns = [];
+    readonly Dictionary<long, (int lot, long account, Vector2 at)> _cases = []; // what each crime's number was about, for when somebody gets to a phone
+    readonly Dictionary<long, (Vector2 at, DateTime since)> _standing = []; // whoever's on foot, and how long they've been about where they are
     readonly bool _on;
     Motorists? _motorists;
     Townsfolk? _folk;
@@ -57,6 +62,8 @@ public sealed class Traffic
         };
         walls.LateInTraffic = officer => _patrolling.TryGetValue(officer, out var car) ? car.late : 0;
         walls.InTraffic = officer => _patrolling.TryGetValue(officer, out var car) && car.here ? (car.at, car.yaw) : null;
+        _bystanders.Nosy = (int.TryParse(settings["rules:nosyPercent"], out int nosy) ? Math.Clamp(nosy, 0, 100) : 100) / 100f;
+        robberies.RanHome = _ranHome.ContainsKey;
         robberies.ResidentLate = lot => _heldUp.GetValueOrDefault(lot);
         walkers.Traffic = new Walkers.OnTheRoad(Near, Hit, Dump);
     }
@@ -70,6 +77,11 @@ public sealed class Traffic
         if (dt < 0.09f || Interlocked.CompareExchange(ref _ran, now.Ticks, ran) != ran) return; // everybody's game asks, and it doesn't take that many
         var answering = _walls.Answering(); // which waits for the break-ins, so nothing's held while it does
         var caught = _robberies.CaughtInside();
+        var sights = _robberies.SeenFromStreet();
+        var outside = sights.Where(s => !s.Inside).Select(s => s.At).ToList();
+        AddOdd(sights, now);
+        List<(int who, long what, bool fromHome)> calls;
+        List<(int lot, Vector2 at)> shouts;
         lock (_gate)
         {
             if (now - _sideAsked > TimeSpan.FromSeconds(10))
@@ -86,7 +98,11 @@ public sealed class Traffic
             }
             var town = Town.Now;
             // Somebody who was in when a burglar came stays till they'd have been back anyway.
-            foreach (int over in _keptIn.Where(k => Town.Clock >= k.Value).Select(k => k.Key).ToList()) _keptIn.Remove(over);
+            foreach (int over in _keptIn.Where(k => Town.Clock >= k.Value).Select(k => k.Key).ToList())
+            {
+                _keptIn.Remove(over);
+                _ranHome.TryRemove(over, out _);
+            }
             foreach (int lot in caught)
                 if (Lives.OutNow(lot, Town.Clock) is { } trip) _keptIn[lot] = trip.Back;
             bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, CarsSeen);
@@ -158,7 +174,30 @@ public sealed class Traffic
 
             _crashes.RemoveAll(c => c.until < now);
             foreach (var (what, _) in _crashes) things.Add(what);
-            _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear);
+            _hitAndRuns.RemoveAll(h => h.until < now);
+            foreach (var (what, account, _) in _hitAndRuns)
+            {
+                sights.Add(what);
+                _cases[what.Id] = (-1, account, what.At);
+            }
+            foreach (var s in sights) if (s.Crime && s.Lot >= 0) _cases[s.Id] = (s.Lot, 0, s.At);
+            if (_cases.Count > 200) foreach (long old in _cases.Keys.Order().Take(100).ToList()) _cases.Remove(old);
+            var around = new Surroundings
+            {
+                Sights = sights, InTheWay = [.. _walkers.OnFootNow().Select(p => p.at), .. outside], IsDark = Patrols.IsDark(Town.Hour), IsHidden = (from, to) => Surroundings.Hidden(from, to, _walls.IsSolid, _walls.IsFenced), IsSolid = _walls.IsSolid, IsFenced = _walls.IsFenced,
+                Home = id => WayHome(id, town), Booth = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y), Phone = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y + 0.9f),
+            };
+            _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear, around);
+            (calls, shouts) = (_bystanders.TakeCalls(), _bystanders.TakeShouts());
+            foreach (int id in _bystanders.TakeWentHome())
+            {
+                // They stay in till they'd have been back, and by then it doesn't matter how late any of this made them.
+                int lot = -1 - id;
+                _heldUp.TryRemove(lot, out _);
+                _motoring.Forgive(TripKind.Motorist, OwnersCars.ComingId(lot));
+                if (Lives.OutNow(lot, Lives.Clock(town)) is not { } trip) continue;
+                (_keptIn[lot], _ranHome[lot]) = (trip.Back, true);
+            }
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
             foreach (int lot in _ours)
             {
@@ -178,6 +217,55 @@ public sealed class Traffic
                 if (car.Kind == TripKind.Patrol) _patrolling[car.Id] = (car.Late, car.Where, car.Facing, car.Shown);
             foreach (int gone in _patrolling.Keys.Where(id => _motoring.Find(TripKind.Patrol, id) == null).ToList()) _patrolling.TryRemove(gone, out _);
         }
+        // A break-in has a lock of its own, so all of this waits until nothing's held.
+        foreach (var (lot, at) in shouts) _robberies.ShoutAt(lot, at);
+        foreach (var (who, what, fromHome) in calls) CallIn(who, what, fromHome);
+    }
+
+    /// <summary>One of the neighbors has got to a phone, and this is what they say when somebody picks up. (docs/plan-people.md)</summary>
+    void CallIn(int who, long what, bool fromHome)
+    {
+        (int lot, long account, Vector2 at) about;
+        lock (_gate)
+            if (!_cases.TryGetValue(what, out about)) return;
+        if (fromHome && _robberies.IsLineCut(-1 - who))
+        {
+            lock (_gate) _bystanders.NobodyAnswered(what); // the line's dead
+            return;
+        }
+        if (about.lot >= 0) _robberies.CallFromStreet(about.lot, what);
+        else if (_walkers.IsAtTheWheel(about.account) && _walkers.QuarryOf(about.account) is { } them && Vector2.Distance(them.Van, about.at) < StillThere)
+        {
+            Terminal.Say("WALK", $"somebody called the police on {_walkers.LoggedName(about.account)} for running somebody over", Shade.Loud);
+            _pursuits.Crime(about.account, null);
+        }
+    }
+
+    /// <summary>Whoever's been standing around in somebody else's yard. It's only ever something to stare at.</summary>
+    void AddOdd(List<Spectacle> sights, DateTime now)
+    {
+        lock (_standing)
+        {
+            var here = new HashSet<long>();
+            foreach (var (account, at, along, left, flags, _) in _walkers.OnFootNow())
+            {
+                here.Add(account);
+                if (!_standing.TryGetValue(account, out var was) || Vector2.Distance(was.at, at) > Budges) _standing[account] = was = (at, now);
+                if ((now - was.since).TotalSeconds < StandsAround || !_walls.IsTrespassing(account, along, left, flags)) continue;
+                // A new number every few minutes, so that it's worth another look by then.
+                sights.Add(new Spectacle { Id = -(account * 1000003 + now.Ticks / TimeSpan.TicksPerMinute / 5) - (1L << 43), At = at, Lot = -1 });
+            }
+            foreach (long gone in _standing.Keys.Where(k => !here.Contains(k)).ToList()) _standing.Remove(gone);
+        }
+    }
+
+    /// <summary>How long it'd take somebody to get back to their own front door the way they came, and going on. Null for anybody who isn't from here, or is off on a trip.</summary>
+    (float back, float on)? WayHome(int id, DateTime town)
+    {
+        int lot = -1 - id;
+        if (id >= 0 || !_ours.Contains(lot)) return null;
+        double then = Lives.Clock(town) - _bystanders.LateBy(id) - LateHome(lot);
+        return Lives.OutNow(lot, then) is { Away: false } trip ? ((float)(then - trip.Leaves), (float)(trip.Back - then)) : null;
     }
 
     /// <summary>One of our own lives there, and a burglar isn't keeping them in.</summary>
@@ -259,6 +347,11 @@ public sealed class Traffic
 
     void Hit(long account, int what, int id)
     {
+        if (what == Shoves)
+        {
+            Shove(account, id);
+            return;
+        }
         bool wanted = false;
         (Vector2 at, float yaw, int officer)? comes = null;
         lock (_gate)
@@ -270,6 +363,7 @@ public sealed class Traffic
             {
                 if (fast < Knocks || _bystanders.Find(id) is not { } person || Vector2.Distance(person.At, van.at) > HitsWithin || !_bystanders.Knock(id, van.at, going)) return;
                 Crash(person.At);
+                if (_hitAndRuns.Count < 20) _hitAndRuns.Add((new Spectacle { Id = (1L << 41) + ++_numbers, At = person.At, Lot = -1, Crime = true, Plain = true }, account, DateTime.UtcNow.AddSeconds(SeenLasts)));
                 (wanted, comes) = Witness(person.At);
                 Terminal.Say("WALK", $"{_walkers.LoggedName(account)} ran somebody over{(wanted ? ", and a cop saw it" : "")}", Shade.Loud);
             }
@@ -285,6 +379,19 @@ public sealed class Traffic
             }
         }
         if (wanted) _pursuits.Crime(account, comes);
+    }
+
+    /// <summary>Whoever's on their way to call the police, or in the way, is on the ground instead. From the yard they're robbing, or on the street.</summary>
+    void Shove(long account, int id)
+    {
+        Vector2? from = _robberies.Inside(account) is { } job ? Road.OutOfLot(job.Lot, job.X, job.Z) : _walkers.FeetOnStreet(account);
+        if (from is not { } at) return;
+        lock (_gate)
+        {
+            if (_bystanders.Find(id) is not { } person || Vector2.Distance(person.At, at) > ShovesWithin || !_bystanders.Shove(id, at)) return;
+            _crashes.Add((new Commotion { Id = (1L << 41) + ++_numbers, At = person.At }, DateTime.UtcNow.AddSeconds(CrashLasts)));
+        }
+        Terminal.Say("WALK", $"{_walkers.LoggedName(account)} shoved somebody who'd seen too much", Shade.Loud);
     }
 
     /// <summary>Somebody standing there's emptied a trash can over one of the neighbors. Where they are, or null if it didn't get them. (Issue 59)</summary>

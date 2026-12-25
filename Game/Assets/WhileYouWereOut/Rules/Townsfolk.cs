@@ -68,7 +68,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whether a lot's still one of ours, or a shop's still nobody's, for whoever's going there. (Errands)</summary>
         public Func<int, bool> IsThere;
 
-        public Townsfolk(int perSide) => (_perSide, _far, _rambles) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest, Ramble.Share(perSide));
+        public Townsfolk(int perSide) => (_perSide, _far, _rambles) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest + 2 * CityHall.Far, Ramble.Share(perSide));
 
         static float Chance(float hour) => hour < 5.5f ? 0.01f : hour < 8 ? 0.18f : hour < 18 ? 0.25f : hour < 21 ? 0.15f : hour < 23 ? 0.05f : 0.02f;
 
@@ -118,20 +118,21 @@ namespace WhileYouWereOut.Rules
             bool jogs = !mail && luck.Next() < (hour < 9 || hour > 16.5f ? 0.45f : 0.12f), eastward = luck.Next() < 0.5;
             float side = (luck.Next() < 0.5 ? 1 : -1) * (Sidewalk + luck.Next(-0.3f, 0.3f));
             float pace = mail ? Delivering : jogs ? Jogging * luck.Next(0.92f, 1.08f) : luck.Next(Slowest, Strolling + 0.15f);
-            float west = Road.FootWest, east = Road.NorthEnd(_perSide) + Road.OutOfSight;
+            float east = Road.NorthEnd(_perSide) + Road.OutOfSight;
             var who = new Townsperson
             {
                 Id = (int)(slot & 0x7FFFFFFF), Pace = pace, Way = eastward ? 1 : -1,
                 Skin = mail ? luck.Next() < 0.5 ? "male_mailman" : "female_mail_carrier" : jogs ? Joggers[luck.Next(Joggers.Length)] : Walkers[luck.Next(Walkers.Length)],
             };
-            var route = new Route(new Vector2(eastward ? west : east, side));
+            var route = eastward ? CityHall.Leave(side, pace) : new Route(new Vector2(east, side));
             if (mail)
                 for (int i = 0; i < _perSide; i++)
                 {
                     int house = eastward ? i : _perSide - 1 - i;
                     route.Go(new Vector2(Road.PlotStart(house) + 0.5f * Road.Plot, side), pace).Stay(luck.Next(2, 4.5f), side > 0 ? 0 : 180);
                 }
-            route.Go(new Vector2(eastward ? east : west, side), pace);
+            if (eastward) route.Go(new Vector2(east, side), pace);
+            else route.Enter(side, pace);
             float starts = luck.Next(0, Slot);
             return (who, route, starts, null);
         }

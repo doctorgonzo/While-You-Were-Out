@@ -113,8 +113,9 @@ namespace WhileYouWereOut.Rules
                 return (perSide, Leaving(pace).Go(by, pace).Go(door, pace), Returning(new Route(door).Go(by, pace), pace), pace);
             }
             // Whichever end of town's nearer. In a big one, somebody in the middle has to step on it.
-            float to = curb.X - west < east - curb.X ? west : east, all = MathF.Abs(to - curb.X) + inYard;
+            float to = curb.X - west < east - curb.X ? west : east, all = MathF.Abs(to - curb.X) + inYard + (to == west ? CityHall.Far : 0);
             pace = Math.Clamp(all * 2 / (lasts * 0.9f), pace, Hurrying);
+            if (to == west) return (perSide, Leaving(pace).Enter(walk, pace), Returning(CityHall.Leave(walk, pace), pace), pace);
             var end = new Vector2(to, walk);
             return (perSide, Leaving(pace).Go(end, pace), Returning(new Route(end), pace), pace);
         }

@@ -1981,6 +1981,7 @@ namespace WhileYouWereOut.Play
             Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (Controls != null) Player.Controls = Controls;
             if (Street && Street.Murals && (_robbing != null && !_shopping || BreakIn.Living)) (Player.Paint, Player.PaintOn) = (Street.Murals.Can, _robbing);
+            Player.StreetLife = _robbing != null && !_shopping && _home != null && Street ? Street.Life : null;
             Player.CanWalkOff = _robbing != null && !_shopping && !OnFirstJob && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
             View.PocketsTo = Player.Eyes.transform;
             _rivals.Clear();

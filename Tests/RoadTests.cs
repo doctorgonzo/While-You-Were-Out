@@ -103,6 +103,9 @@ public class RoadTests
             foreach (var (x, z) in patrols.At(at).Select(o => (o.X, o.Z)).Concat(kids.At(at).Select(k => (k.X, k.Z))))
             {
                 seen++;
+                // City Hall is where they come from, and it has a path up to it.
+                var hall = CityHall.Building;
+                if (hall.IsInside(new Vector2(x, z)) || MathF.Abs(x - hall.Middle.X) < 2 && z < hall.Middle.Y && z > Road.At(Road.FootWest, Road.Edge).Y) continue;
                 Assert.That(MathF.Abs(Road.From(x, z).left), Is.LessThan(Road.Edge), $"{x}, {z}");
                 Assert.That(Road.IsInside(x, z, perSide) || Road.From(x, z).along < Road.WestEnd || Road.From(x, z).along > Road.NorthEnd(perSide), $"{x}, {z}");
             }

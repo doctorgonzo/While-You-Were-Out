@@ -64,6 +64,7 @@ namespace WhileYouWereOut.Play
                 if (bare.Contains(at)) return Cover.Paved;
                 mown = Mathf.Min(mown, Mathf.Max(0, Gap(bare, at) - 1)); // somebody mows along the paths
             }
+            if (CityHall.Building.IsInside(new System.Numerics.Vector2(p.x, p.z))) return Cover.Building;
             foreach (var lawn in Lawns)
             {
                 if (lawn.Contains(at)) return Cover.Lawn;

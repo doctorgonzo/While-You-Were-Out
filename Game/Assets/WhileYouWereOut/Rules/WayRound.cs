@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Rules
     /// How a cop on the street gets around a house or a fence that's between them and wherever they're going. In the open they run straight at it.
     /// Otherwise they work out a way around, and again every so often, since whoever they're after doesn't stand still.
     /// </summary>
-    sealed class WayRound
+    public sealed class WayRound
     {
         const float Shoulder = 0.45f, Slim = 0.2f, ThinksEvery = 0.6f, MovedOn = 3;
         const int Most = 1500; // square meters they'd think about, which is a few houses
@@ -80,6 +80,13 @@ namespace WhileYouWereOut.Rules
 
         void Think(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid, Func<Vector2, Vector2, bool> isFenced)
         {
+            // A big building has squares of its own, small enough to get around the furniture.
+            if (Building.Around(from, to) is { } building)
+            {
+                building.Way(from, to, _way);
+                _short = !IsOpen(_way[_way.Count - 1], to, isSolid, isFenced);
+                return;
+            }
             // A meter at a time, from the middle of one square of the yard to the middle of the next, or they'd miss the gates.
             var start = Start(from, to, isSolid, isFenced);
             Vector2 At((int x, int z) c) => start + new Vector2(c.x, c.z);
