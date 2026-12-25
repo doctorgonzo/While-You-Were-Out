@@ -20,18 +20,25 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # Two halves at once, so it's quicker. Between them, that's every test.
+    strategy:
+      fail-fast: false
+      matrix:
+        which: ['FullyQualifiedName~.ServerTests.', 'FullyQualifiedName!~.ServerTests.']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with: { dotnet-version: 10.0.x }
-      - run: dotnet test Tests -c Check --nologo -v q --logger 'console;verbosity=normal'
+      # The models are kept apart from the code, and one test cuts the wheels off these.
+      - run: git lfs pull --include 'Game/Assets/Models/props_outside/*_truck.fbx,Game/Assets/Models/props_outside/*_van.fbx,Game/Assets/Models/props_outside/police_*.fbx,Game/Assets/Models/props_outside/*car*.fbx'
+      - run: dotnet test Tests -c Check --nologo -v q --logger 'console;verbosity=normal' --filter '${{ matrix.which }}'
   # Built the way it'll be sent to the machine, with .NET inside it.
   starts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with: { dotnet-version: 10.0.x }
       - run: dotnet publish Server -c Release -r linux-x64 --self-contained -o out --nologo
       - name: Start it, say hello, and stop it

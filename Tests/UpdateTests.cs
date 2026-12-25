@@ -33,7 +33,10 @@ public sealed class UpdateTests
         Write(_old, "README.txt", Noise(52, 700));
         Write(_new, "README.txt", Noise(52, 900));
         Write(_new, "empty", []);
-        ZipFile.CreateFromDirectory(_new, _zip, CompressionLevel.Optimal, true);
+        // In order, the way Windows packs a release. Linux lists a folder in any order, and then the ones that changed can end up side by side.
+        using var zip = ZipFile.Open(_zip, ZipArchiveMode.Create);
+        foreach (string file in Directory.GetFiles(_new, "*", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+            zip.CreateEntryFromFile(file, "While You Were Out/" + Path.GetRelativePath(_new, file).Replace('\\', '/'), CompressionLevel.Optimal);
     }
 
     [TearDown]
