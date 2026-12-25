@@ -17,6 +17,8 @@ namespace WhileYouWereOut.Play
             public Quaternion HandTurn, ArmTurn;
             public readonly List<(Transform bone, Quaternion rest)> Fingers = new List<(Transform, Quaternion)>();
             public float Grip, Sign = 1;
+            public bool Reaches; // see Reach
+            public Vector3? Shoulder;
         }
 
         Side _right, _left;
@@ -24,6 +26,19 @@ namespace WhileYouWereOut.Play
         /// <summary>How closed each hand is, from open to a fist.</summary>
         public float RightGrip { get; set; }
         public float LeftGrip { get; set; }
+
+        /// <summary>From the left target to its wrist, as they were at rest.</summary>
+        public Vector3 LeftWrist => _left.HandAt;
+
+        /// <summary>
+        /// Has the left forearm come from here, however far that is, with the hand turned its own way at the end of it. There's only a
+        /// forearm, and this far out you'd see where it stops. Null for the usual.
+        /// </summary>
+        public void Reach(Vector3? shoulder)
+        {
+            if (!_left.Reaches) _left.Hand.SetParent(_left.Arm.parent, true); // so it doesn't stretch along with the arm
+            (_left.Reaches, _left.Shoulder) = (true, shoulder);
+        }
 
         /// <summary>Puts the rig under the hands, lined up with the targets as they are now. Null if there's no model.</summary>
         public static FpRig Build(Transform hands, Transform right, Transform left)
@@ -92,6 +107,18 @@ namespace WhileYouWereOut.Play
             var handAt = side.Target.TransformPoint(side.HandAt);
             side.Arm.rotation = handTurn * side.ArmTurn;
             side.Arm.position = handAt + handTurn * side.ArmAt;
+            if (side.Reaches)
+            {
+                var along = handAt - side.Arm.position;
+                float longer = 1;
+                if (side.Shoulder is { } from)
+                {
+                    longer = (handAt - from).magnitude / along.magnitude;
+                    side.Arm.SetPositionAndRotation(from, Quaternion.FromToRotation(along, handAt - from) * side.Arm.rotation);
+                }
+                side.Arm.localScale = new Vector3(1, longer, 1);
+                side.Hand.SetPositionAndRotation(handAt, handTurn);
+            }
             side.Grip = Mathf.MoveTowards(side.Grip, grip, Time.deltaTime * 6);
             // Each joint a bit more than the one before, like a real hand closing.
             for (int i = 0; i < side.Fingers.Count; i++)

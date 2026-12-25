@@ -1214,7 +1214,7 @@ namespace WhileYouWereOut.Play
             (move.Direction, move.Sprint) = (new Vector2(ahead.x, ahead.z), false);
         }
 
-        const float ArmsLength = 0.65f;
+        const float ArmsLength = 0.55f;
 
         int _policeDog, _pats; // whose dog it is, and how many it's had lately
         float _lastPat;

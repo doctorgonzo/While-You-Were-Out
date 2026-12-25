@@ -7,7 +7,7 @@
 | Fixed and live. Somebody has to see it work, then it's closed | 41 | The list in [play-checklist.md](play-checklist.md) |
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
-| Written and tested 2026-12-25, not compiled in Unity or seen | 1 | 114 |
+| Written, tested, compiled, and looked at 2026-12-25, not released | 1 | 114 |
 | Waiting for art | 3 | 110, 111, 113 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
@@ -46,8 +46,8 @@ Small, and none of them depends on another.
 ## Step 4: small asks
 
 - **74, restocking:** done since 0.8.23. Shops and houses nobody lives in both restock in 30 to 60 minutes, down from 2 to 4 hours. Close it once played.
-- **76, work trucks:** written, tested, and compiled 2026-12-25. The phone, gas, and garbage trucks were seen in the right place. The water, cable, and oil trucks go by the same rule and haven't been seen. They pull up along the front of the next house, as far as the first police car's spot allows. The bucket truck, the sewer truck, and the van at the phone booth stay by their work.
-- **78, police dogs:** written, tested, and compiled 2026-12-25. The prompt, both lines, and being followed all worked in the game. The hand stopped short of the dog, so now you step up to it, the hand goes by its real head, and the dog looks happy. That part, and petting one that's out walking, haven't been seen. You can pet a calm one that's out with its officer, who stops and watches. One pat's fine. Keep at it, and they follow you. One that's let loose on you at a house still goes for a steak, chips, or a hot dog.
+- **76, work trucks:** written, tested, and compiled 2026-12-25. All six kinds were seen in the right place. They pull up along the front of the next house, as far as the first police car's spot allows. The bucket truck, the sewer truck, and the van at the phone booth stay by their work.
+- **78, police dogs:** written, tested, and compiled 2026-12-25. The prompt, both lines, and being followed all worked in the game. You step up to it, the dog looks happy, and an officer out walking stops for it, then carries on. The hand went into its head instead of on it: that's fixed, but the fix hasn't been compiled or seen. You can pet a calm one that's out with its officer, who stops and watches. One pat's fine. Keep at it, and they follow you. One that's let loose on you at a house still goes for a steak, chips, or a hot dog.
 
 ## Step 5: one compile, then one look
 

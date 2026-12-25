@@ -83,7 +83,12 @@ namespace WhileYouWereOut.Play
             get
             {
                 if (!_head) _head = GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Head");
-                return _head ? _head.position + Vector3.up * 0.1f : transform.TransformPoint(new Vector3(0, 0.75f, 0.28f) * _small);
+                if (!_head) return transform.TransformPoint(new Vector3(0, 0.75f, 0.28f) * _small);
+                // The bone's at the bottom of the skull, level with the ears, and points along its nose.
+                var (nose, up) = (_head.up, -_head.forward);
+                if (Vector3.Dot(nose, transform.forward) < 0.3f) nose = transform.forward;
+                if (up.y < 0.3f) up = Vector3.up;
+                return _head.position + (up * 0.09f + nose * 0.06f) * _small;
             }
         }
 
