@@ -36,7 +36,32 @@ namespace WhileYouWereOut.Play
 
         /// <summary>How far into a loop it is right now, by the clock everybody shares.</summary>
         public static float Into(AudioClip clip) =>
-            clip && clip.length > 0 ? (float)(System.DateTime.UtcNow.Ticks / (double)System.TimeSpan.TicksPerSecond % clip.length) : 0;
+            clip && clip.length > 0 ? (float)((System.DateTime.UtcNow.Ticks / (double)System.TimeSpan.TicksPerSecond + _ahead) % clip.length) : 0;
+
+        static double _ahead, _took = double.MaxValue; // seconds the server's clock is ahead of this computer's, and how long the answer that said so took
+
+        /// <summary>
+        /// The server's said what time it is, in milliseconds. Two computers' clocks can be seconds apart, and then so would their radios be.
+        /// The quickest answer is the one to go by, though not forever.
+        /// </summary>
+        public static void HearClock(long clock, System.DateTime asked)
+        {
+            if (clock <= 0) return;
+            var now = System.DateTime.UtcNow;
+            double took = (now - asked).TotalSeconds;
+            _took += 0.0001;
+            if (took < 0 || took > _took) return;
+            _took = took;
+            _ahead = (System.DateTimeOffset.FromUnixTimeMilliseconds(clock).UtcDateTime - now).TotalSeconds + took / 2;
+        }
+
+        /// <summary>Whether a loop's drifted further than that from where it should be.</summary>
+        public static bool IsOff(AudioSource source, float seconds)
+        {
+            if (!source.clip || source.clip.length < 1) return false;
+            float apart = Mathf.Abs(source.time - Into(source.clip));
+            return Mathf.Min(apart, source.clip.length - apart) > seconds;
+        }
 
         /// <summary>Starts a loop where it would have got to by now.</summary>
         public static void Catch(AudioSource source)

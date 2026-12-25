@@ -78,3 +78,11 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] Report on a crew board card takes two presses
 - [ ] Delete account on the first screen, **with a spare account**: it asks for the name, then the lot's empty and you're signed out
 - [ ] The buttons on the first screen still fit with Delete account there
+
+## After 0.9.2, with two of you
+
+- [ ] One walks into the diner: the other sees them through the glass, and inside once they're both in, both ways around
+- [ ] The same in a shop one of you owns, with the owner walking around in it
+- [ ] An owner opens the builder at home: from outside they're still standing there
+- [ ] Riding with a crewmate: the same station and the same moment of the song as the driver, and it changes when they turn the dial
+- [ ] Standing by the road: a van's radio is heard going by, and it stops when the driver gets out

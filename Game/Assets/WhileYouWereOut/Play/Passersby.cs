@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
             public Collider VanSolid;
             public Drone Drone;
             public AudioSource Engine;
+            public VanRadio Radio;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
             public int Dumped = -1; // how many trash cans they've had emptied on them, last we heard
@@ -114,6 +115,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The crew van, if it's somebody else's and near enough to be drawn.</summary>
         public Transform CrewVan => LeadersPerson?.Van;
+        /// <summary>The station the crew's van has on, or -1 if it's off.</summary>
+        public int CrewRadio => LeadersPerson is { } person && person.Heard[person.Heard.Count - 1] is { how: Driving } spot ? spot.radio - 1 : -1;
+        const float FromOutside = 0.6f; // of a radio's usual level, with the windows up
         public bool CrewVanStill => LeadersPerson?.VanStill > 0.3f;
 
         /// <summary>Whether they're in the same van as you.</summary>
@@ -409,6 +413,7 @@ namespace WhileYouWereOut.Play
             _asking = true;
             _wait = SendEvery;
             float asked = Time.unscaledTime;
+            var sent = DateTime.UtcNow;
             try
             {
                 var spot = new Spot { how = Indoors };
@@ -427,6 +432,7 @@ namespace WhileYouWereOut.Play
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
                 if (!this) return;
+                Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
                 // Whoever's just come into the house you're robbing is drawn in there now, so they're off the street at once.
                 if (OnJob)
@@ -534,6 +540,7 @@ namespace WhileYouWereOut.Play
                 person.VanSolid.enabled = false;
                 person.Engine = Sounds.Loop("van_idle", person.Van, Vector3.up);
                 (person.Engine.minDistance, person.Engine.maxDistance) = (4, 35);
+                person.Radio = new VanRadio(person.Van, false);
             }
             person.LastHeard = Time.unscaledTime;
             (person.Name, person.Mate) = (spot.name, spot.mate);
@@ -649,6 +656,8 @@ namespace WhileYouWereOut.Play
                 if (b.how == Driving) person.Engine.Play();
                 else person.Engine.Stop();
             }
+            // Not from the street behind the menu, which has music of its own, and in the van with them it's all around you instead.
+            person.Radio.Play(b.how == Driving && _watching == null ? b.radio - 1 : -1, You && You.Riding && person == LeadersPerson ? 0 : FromOutside, dt);
             person.Engine.pitch = Mathf.MoveTowards(person.Engine.pitch, person.VanStill > 0.1f ? 1 : 1.6f, dt);
 
             // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server
@@ -738,6 +747,7 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Spot
         {
+            public int radio; // the station their van has on, and one more, so 0 is off
             public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are

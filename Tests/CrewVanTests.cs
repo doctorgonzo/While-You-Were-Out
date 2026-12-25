@@ -34,6 +34,30 @@ public sealed class CrewVanTests
     static int Ride(Player p, int seat) => p.Need("POST", "/crew/ride", new { seat }).GetProperty("seat").GetInt32();
 
     [Test]
+    public void EverybodyHearsWhatTheDriverHasOnTheRadio()
+    {
+        using var server = new TestServer();
+        var crew = CrewOf(server, "Amy", "Ben");
+        var (amy, ben, passerby) = (crew[0], crew[1], server.Join("Cal"));
+        Here(amy, "foot", 20);
+        Here(ben, "foot", 20);
+        Ride(ben, 1);
+        JsonElement Tuned(string how, int radio) => amy.Need("POST", "/street/here",
+            new { how, time = (DateTime.UtcNow - Began).TotalSeconds, x = 20f, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0, vanX = 20f, vanZ = 0, vanYaw = 90, radio });
+        int Heard(Player p, string how) => Here(p, how, 20).GetProperty("others").EnumerateArray().Max(o => o.GetProperty("radio").GetInt32());
+
+        Tuned("van", 4);
+        Assert.That((Heard(ben, "ride"), Heard(passerby, "foot")), Is.EqualTo((4, 4)), "in the van, and going by it");
+        Tuned("van", 5);
+        Assert.That((Heard(ben, "ride"), Heard(passerby, "foot")), Is.EqualTo((5, 5)), "they've turned the dial");
+        Tuned("van", 9999);
+        Assert.That(Heard(ben, "ride"), Is.Zero, "there's no such station");
+        Tuned("foot", 4);
+        Assert.That(Heard(passerby, "foot"), Is.Zero, "nobody's at the wheel");
+        Assert.That(Here(ben, "foot").GetProperty("clock").GetInt64(), Is.EqualTo(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Within(5000), "so they all hear the same moment of it");
+    }
+
+    [Test]
     public void TheCrewRidesInTheLeadersVanAndNobodyElseDrives()
     {
         using var server = new TestServer();

@@ -23,11 +23,14 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0)
     {
         // Which way something's facing is a number of degrees. One that's merely finite can still be too big to do sums with: turning it
         // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
         const float AnyTurn = 1e6f;
+
+        /// <summary>The station their van's radio is on, and one more, or 0 if it's off. Only somebody at the wheel has one on.</summary>
+        public int RadioFor => How == Driving && Radio > 0 && Radio <= Appliance.Stations ? Radio : 0;
 
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome or Riding && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             Math.Abs(Yaw) < AnyTurn && Math.Abs(Pitch) < AnyTurn && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && Math.Abs(VanYaw) < AnyTurn &&
@@ -421,7 +424,7 @@ public sealed partial class Walkers(Accounts accounts)
         if (given.Hit != 0) Traffic?.Hit(who.Id, given.Hit, given.HitId);
         var (yes, soon) = PromisesOf(who.Id);
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
-        return Results.Ok(new { others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.shut, f.marks }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
+        return Results.Ok(new { clock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.shut, f.marks }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             balls = BallsNear(here), cans = CansNear(here), dumped = me.Dumped, said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
             paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By } : null, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
@@ -438,7 +441,7 @@ public sealed partial class Walkers(Accounts accounts)
         outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
         van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
         drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
-        can = at.CanFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
+        radio = quiet ? 0 : at.RadioFor, can = at.CanFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
     };
 
     /// <summary>

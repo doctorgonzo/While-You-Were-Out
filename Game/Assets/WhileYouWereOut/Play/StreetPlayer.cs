@@ -20,10 +20,10 @@ namespace WhileYouWereOut.Play
         Transform _van;
         Light _flashlight, _headlights;
         AudioSource _hum, _idle, _engine;
-        AudioSource _radio; // the van's
-        int _station; // what the van's radio is on
+        VanRadio _radio; // the van's
+        int _station, _onRadio = -1; // what your van's radio is on, and what you're hearing in whoever's you're in, or -1 with it off
         float _stationUntil; // how long the station's name stays up after the dial's turned
-        const float VanRadio = 0.9f; // of a radio's usual level: right beside you, but over the engine and the score (Issue 19)
+        const float RadioLevel = 0.9f; // of a radio's usual level: right beside you, but over the engine and the score (Issue 19)
         WetLens _lens;
         float _started = -9, _nextBump;
         bool _braking;
@@ -452,8 +452,7 @@ namespace WhileYouWereOut.Play
             _idle = Sounds.FlatLoop("van_idle", transform);
             _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
-            _radio = Sounds.FlatLoop(Stations.Sound(_station), transform);
-            Stations.Catch(_radio); // it was playing before you got in
+            _radio = new VanRadio(transform, true);
             _flashlight = new GameObject("Flashlight").AddComponent<Light>();
             _flashlight.transform.SetParent(Eyes.transform, false);
             _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
@@ -615,6 +614,7 @@ namespace WhileYouWereOut.Play
                 flags |= RobberFlags.Crouched;
             }
             spot.flags = (int)flags;
+            spot.radio = Driving ? _onRadio + 1 : 0;
             spot.drone = _drone;
             if (!_drone) return;
             var up = _drone.transform.position;
@@ -653,7 +653,13 @@ namespace WhileYouWereOut.Play
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
             Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
-            Sounds.Fade(_radio, Stations.Sound(_station), running ? VanRadio : 0, dt, 0.8f);
+            // Riding along, it's whatever the driver has on.
+            _onRadio = running ? _station : Riding && _street.Passersby ? _street.Passersby.CrewRadio : -1;
+            if (_radio.Play(_onRadio, RadioLevel, dt))
+            {
+                Sounds.PlayFlat("radio_tune");
+                _stationUntil = Time.time + 3;
+            }
             Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
             _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
@@ -1343,6 +1349,7 @@ namespace WhileYouWereOut.Play
                 _motor = null;
                 _flashlight.enabled = false;
                 (Seat, _askedRide) = (got, Time.unscaledTime);
+                _stationUntil = Time.time + 4;
                 _rideAt = _street.Passersby.CrewVan.position;
                 _settled = false;
                 (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0);
@@ -1387,6 +1394,7 @@ namespace WhileYouWereOut.Play
                 Chase(dt, _rideAt, 0, Quaternion.Euler(_pitch, _yaw, 0));
                 Nearby = _street.LotBeside(_rideAt);
             }
+            if (Time.time < _stationUntil && _onRadio >= 0) Looking = Stations.Name(_onRadio); // the driver has the dial
             bool still = van && others.CrewVanStill;
             if (still) Prompt = "Get out";
             if (!putOut && !(still && input.Use)) return;
@@ -1586,13 +1594,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Turns the van's radio to the next station, which is partway through whatever's on.</summary>
         void Retune()
         {
-            float volume = _radio.volume;
-            Destroy(_radio.gameObject);
             _station = (_station + 1) % Stations.Count;
-            _radio = Sounds.FlatLoop(Stations.Sound(_station), transform);
-            _radio.volume = volume;
-            Stations.Catch(_radio);
-            Sounds.PlayFlat("radio_tune");
             _stationUntil = Time.time + 3;
         }
 
