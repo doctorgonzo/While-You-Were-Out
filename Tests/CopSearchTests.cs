@@ -95,6 +95,36 @@ public class CopSearchTests
         Assert.That(gotIn, Is.True, "and they still get in");
     }
 
+    /// <summary>They used to walk halfway into a shut door, and stand in it until it opened.</summary>
+    [Test]
+    public void NobodyStandsInAShutDoor()
+    {
+        int opened = 0;
+        for (int seed = 0; seed < 4; seed++)
+            foreach (var house in new[] { TwoRooms(), DemoHouse.Create(), StandIns.For(1), StandIns.For(2) })
+            {
+                var job = Called(house, seed: seed);
+                var shut = Enumerable.Range(0, job.Doors.Count).Where(d => !job.IsOpen(d)).ToHashSet();
+                for (float t = 0; t < 40 && !job.Over; t += Step)
+                {
+                    job.MoveRobber(Elsewhere, 0, 0, 0, Step);
+                    opened += shut.RemoveWhere(job.IsOpen);
+                    for (int c = 0; c < job.CopsSent; c++)
+                    {
+                        if (!job.IsCopOut(c)) continue;
+                        var at = job.Cops[c].Position;
+                        foreach (int d in shut)
+                        {
+                            var off = at - job.Doors[d].Center;
+                            var (across, through) = job.Doors[d].AlongX ? (off.X, off.Z) : (off.Z, off.X);
+                            if (Math.Abs(off.Y) < 1 && Math.Abs(across) < 0.4f) Assert.That(Math.Abs(through), Is.GreaterThan(0.15f), $"cop {c} at {at}, {t:0.0} s in, in the door at {job.Doors[d].Center}");
+                        }
+                    }
+                }
+            }
+        Assert.That(opened, Is.GreaterThan(8), "and they still open them");
+    }
+
     [Test]
     public void SomebodyWellHiddenIsGivenUpOn()
     {

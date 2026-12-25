@@ -537,6 +537,26 @@ namespace WhileYouWereOut.Rules
             return _next >= _way.Count;
         }
 
+        /// <summary>Whether there's a shut door across the next bit of the way, and nothing else. Spot is about where.</summary>
+        public bool MeetsDoor(Vector3 from, float reach, Func<Vector3, Vector3, bool, bool> stops, out Vector3 spot)
+        {
+            spot = from;
+            for (int i = _next; i < _way.Count && reach > 0; i++)
+            {
+                var way = _way[i] - from;
+                float far = way.Length();
+                if (far < 0.001f) continue;
+                var to = far <= reach ? _way[i] : from + way / far * reach;
+                if (stops(from, to, false))
+                {
+                    spot = (from + to) / 2;
+                    return !stops(from, to, true);
+                }
+                (from, reach) = (to, reach - far);
+            }
+            return false;
+        }
+
         public static void Face(ref EntityState dog, float yaw, float dt)
         {
             float turn = ((yaw - dog.Yaw) % 360 + 540) % 360 - 180;

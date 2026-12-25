@@ -404,19 +404,27 @@ namespace WhileYouWereOut.Rules
                 bool there = legs.Go(ref it, goal, speed, dt);
                 _copWay[cop] = new Vector2(it.Position.X - was.X, it.Position.Z - was.Z);
                 // Up off the floor a little: on the last of the stairs they're level with the top of the wall below, and not in it.
-                if (!Solid.StopsWalking(was + Vector3.UnitY * 0.2f, it.Position + Vector3.UnitY * 0.2f, -1))
+                bool Stops(Vector3 a, Vector3 b, bool throughDoors) => Solid.StopsWalking(a + Vector3.UnitY * 0.2f, b + Vector3.UnitY * 0.2f, -1, throughDoors);
+                var mid = (was + it.Position) / 2;
+                bool atDoor = false;
+                if (!Stops(was, it.Position, false))
                 {
+                    // At arm's length from a shut door, and not with their nose through it.
+                    atDoor = legs.MeetsDoor(it.Position, ArmsLength, Stops, out var ahead);
+                    if (atDoor) mid = ahead;
                     var onto = Tile.At(it.Position);
                     int trap = onto.Equals(Tile.At(was)) ? -1 : TrapOn(onto);
-                    if (trap < 0 || trap == passes) return there;
-                    it.Position = was;
-                    _copTrap[cop] = trap;
-                    _copBusyUntil[cop] = Time + (CopThinks[cop] == CopMind.Chase ? MakesSafeRunning : MakesSafe);
-                    Say(cop, CopLine.Trap);
-                    return false;
+                    if (trap >= 0 && trap != passes)
+                    {
+                        it.Position = was;
+                        _copTrap[cop] = trap;
+                        _copBusyUntil[cop] = Time + (CopThinks[cop] == CopMind.Chase ? MakesSafeRunning : MakesSafe);
+                        Say(cop, CopLine.Trap);
+                        return false;
+                    }
+                    if (!atDoor) return there;
                 }
-                // Walked into a shut door. They stop at it and open it.
-                var mid = (was + it.Position) / 2;
+                // They stop at it and open it.
                 int door = -1;
                 float nearest = 1.2f;
                 for (int d = 0; d < Doors.Count; d++)
@@ -424,7 +432,7 @@ namespace WhileYouWereOut.Rules
                     float off = Flat(Doors[d].Center - mid).Length();
                     if (!IsOpen(d) && off < nearest && Math.Abs(Doors[d].Center.Y - mid.Y) < 2) (door, nearest) = (d, off);
                 }
-                it.Position = was;
+                if (!atDoor) it.Position = was;
                 if (door < 0) return there;
                 _copDoor[cop] = door;
                 _copBusyUntil[cop] = Time + (IsLocked(door) ? ForcesFor : OpensFor);
@@ -619,7 +627,7 @@ namespace WhileYouWereOut.Rules
             return 0.35f * MathF.Sin(over * MathF.PI);
         }
 
-        const float OnHeels = 0.8f;
+        const float OnHeels = 0.8f, ArmsLength = 0.45f;
 
         /// <summary>Another of them who's after the same burglar is nearer, and there's no room for two on the same spot.</summary>
         bool WaitsBehind(int cop)
