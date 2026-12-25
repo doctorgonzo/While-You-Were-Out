@@ -293,6 +293,13 @@ namespace WhileYouWereOut.Play
         /// <summary>True for the errors that mean nothing came of asking the server: there was no answer, or it was a ServerError.</summary>
         public static bool Unreachable(Exception e) => e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException;
 
+        /// <summary>Says who's asking, on something for the server the game came with. If they're signed in anywhere else, that's not for this one to know.</summary>
+        public static void SignFor(HttpRequestMessage request)
+        {
+            request.Headers.Add(ClosingBanner.VersionHeader, Version ?? Application.version);
+            if (Current is { } on && on.At.Address == Server && on.Token is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
         /// <summary>Asks the server for something as whoever's signed in, and returns its answer.</summary>
         public async Task<string> Ask(HttpMethod method, string path, string json = null)
         {

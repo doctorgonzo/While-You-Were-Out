@@ -81,6 +81,17 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] Delete account on the first screen, **with a spare account**: it asks for the name, then the lot's empty and you're signed out
 - [ ] The buttons on the first screen still fit with Delete account there
 
+## Report a bug
+
+- [ ] The pink button's on the pause screen and the first screen, and nothing on either is squashed by it
+- [ ] The pictures are the right way up, the right colors, and from before the menu, with the hands and the writing on screen in them
+- [ ] The little video plays, and it's what just happened. Clicking a picture leaves it out
+- [ ] Send, then `Server\cloud.ps1 -Bugs`: the page opens in a browser, and its video plays
+- [ ] From the first screen, after going back to the main menu: it has the menu and the end of the game
+- [ ] With the controller: its keyboard comes up, and the buttons can be reached once it's put away
+- [ ] The framerate's the same with "For bug reports" on and off, in Settings under Picture
+- [ ] Settings, Picture still fits with the largest writing
+
 ## After 0.9.2, with two of you
 
 - [ ] One walks into the diner: the other sees them through the glass, and inside once they're both in, both ways around

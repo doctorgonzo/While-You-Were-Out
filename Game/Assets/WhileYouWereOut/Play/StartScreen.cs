@@ -51,6 +51,7 @@ namespace WhileYouWereOut.Play
         // Something being typed: an address or a name.
         bool _hearing;
         SettingsScreen _settings;
+        BugScreen _bug;
         string _typed, _typedNote;
         int _longest;
         Action<string> _then;
@@ -540,8 +541,11 @@ namespace WhileYouWereOut.Play
         }
 
         static Rect QuitAt => new Rect(20, 672, 80, 32);
+        static Rect BugAt => new Rect(20, 612, 160, 44);
         static Rect SettingsAt => new Rect(104, 672, 110, 32);
         static Rect ServerAt => new Rect(Gui.Width / 2 - 220, 674, 440, 28);
+        /// <summary>Not while they're typing: both would hear it, and what they type is nobody else's business.</summary>
+        bool CanReport => !_updating && !Typing;
         bool CanChange => !_updating && !Typing;
 
         AudioSource _music;
@@ -564,6 +568,11 @@ namespace WhileYouWereOut.Play
             if (_settings)
             {
                 if (_settings.Done) Destroy(_settings.gameObject);
+                return;
+            }
+            if (_bug)
+            {
+                if (_bug.Done) Destroy(_bug.gameObject);
                 return;
             }
             if (Updater.Possible && !_updating && !_checking && !Typing && !Done && ClosingBanner.Newer is { } newer && newer != _lookedFor)
@@ -597,12 +606,13 @@ namespace WhileYouWereOut.Play
             }
             if (QuitAt.Contains(Gui.Pointer)) Prototype.Quit();
             else if (SettingsAt.Contains(Gui.Pointer)) _settings = SettingsScreen.Open();
+            else if (CanReport && BugAt.Contains(Gui.Pointer)) _bug = BugScreen.Open("The first screen", true);
             else if (ServerAt.Contains(Gui.Pointer) && CanChange) ChooseServer();
         }
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _settings) return;
+            if (Event.current.type != EventType.Repaint || _settings || _bug && _bug.Ready) return; // a bug report wants a picture of this first
             Gui.Begin();
             float w = Gui.Width, middle = Middle, live = _live.Shown;
             if (_street && live < 1)
@@ -642,6 +652,7 @@ namespace WhileYouWereOut.Play
             }
             DrawAgreement();
             DrawNotes(w);
+            if (CanReport) Gui.Button(BugAt, BugScreen.Label, 16, main: true);
             Gui.Text(QuitAt, "Quit", 18, Gui.Over(QuitAt) ? Gui.Accent : Gui.Dim);
             Gui.Text(SettingsAt, "Settings", 18, Gui.Over(SettingsAt) ? Gui.Accent : Gui.Dim);
             if (_at != null)

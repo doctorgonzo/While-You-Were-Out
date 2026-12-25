@@ -36,6 +36,18 @@ If the game breaks, it tells us what broke, the last few lines of its log, which
 have. Names, addresses, and keys are taken out first, and we don't keep who sent it. It comes to us even if you were playing on somebody
 else's server. To turn it off, go to Settings and set "If the game breaks" to "Keep quiet".
 
+## Bug reports you send
+
+There's a "Report a bug" button in the game. Nothing goes until you press Send, and then it's what you wrote, the pictures and the short
+video you left in, your name here if you're signed in, which version it was, what you were doing, what kind of PC you have, and the last few
+lines of the game's log. The pictures and video are of the game's own window, so they can show other people's names and houses. You see
+them first, and you can leave out any of them. It comes to us even if you were playing on somebody else's server.
+
+To have a video to send, the game keeps the last 10 seconds of its own window in your PC's memory. It isn't written to your disk until you open
+a report, and what's written then is deleted right after. To turn it off, go to Settings and set "For bug reports" to "Keep nothing".
+
+Reports are kept on a PC at our home for up to a year, and then thrown out.
+
 ## Who else is involved
 
 - Discord or Google, if you sign in with them, and itch.io, if you buy premium. Each has a policy of its own.
@@ -54,7 +66,8 @@ your name, your house, and what you're doing in the game.
 
 We keep it until you delete your account. That's a button in the game, on the first screen once you're signed in, and it happens right
 away: your house, money, photos, paint, and name are gone. A few things are left. Other players keep their own tapes of you, with no name
-on them. A report you sent stays, without your name. And backups keep a copy until they're thrown out, which takes up to a year.
+on them. A report about a player that you sent stays, without your name. A bug report you sent stays until it's a year old, unless you ask us to
+delete it sooner. And backups keep a copy until they're thrown out, which takes up to a year.
 
 If you can't sign in, write to nick@moonbutter.cc and we'll do it for you. You can write there to ask what we have about you, or to fix it, too.
 Depending on where you live, the law may give you more rights than these, and you can complain to whoever looks after privacy there.
