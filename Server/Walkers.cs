@@ -565,9 +565,13 @@ public sealed partial class Walkers(Accounts accounts)
         _moved.TryRemove(account, out _);
     }
 
+    /// <summary>For somebody on a side road, where it meets the main one nearest to them. Nobody lives on those.</summary>
+    static float OnMain(float along) => Road.SideAt(along) is { } side
+        ? Road.Junctions.Where(j => Road.SideAt(j.B) == side).OrderBy(j => Math.Abs(j.B - along)).First().A : along;
+
     static int NearestLot(Spot at)
     {
         var (x, z) = at.How is OnFoot or Riding ? (at.X, at.Z) : (at.VanX, at.VanZ);
-        return Road.NearestHouse(x) * 2 + (z > 0 ? 0 : 1);
+        return Road.NearestHouse(OnMain(x)) * 2 + (z > 0 ? 0 : 1);
     }
 }

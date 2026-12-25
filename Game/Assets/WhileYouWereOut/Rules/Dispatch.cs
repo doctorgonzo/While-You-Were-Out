@@ -86,7 +86,10 @@ namespace WhileYouWereOut.Rules
             foreach (var one in _patrols.At(started.AddSeconds(leaves), LateBy))
             {
                 if (one.Kind != PatrolKind.Car || one.Id < 0 || IsAfterThem(one.Id) || LetGoBy?.Id == one.Id || _patrols.IsBusy(one.Id)) continue;
-                float along = Road.From(one.X, one.Z).along - here, at = leaves + Math.Abs(along) / Police.Speed;
+                // They all drive up the main road, so that's what it's measured by.
+                float along = Road.From(one.X, one.Z).along - here;
+                if (!Road.IsMain(along + here)) continue;
+                float at = leaves + Math.Abs(along) / Police.Speed;
                 if (at >= soonest) continue;
                 soonest = at;
                 Answering = new Answer(one.Id, leaves, along > 0 != (_lot % 2 == 0));

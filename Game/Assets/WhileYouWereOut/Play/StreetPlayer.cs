@@ -1564,14 +1564,14 @@ namespace WhileYouWereOut.Play
             Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
             var (far, left) = Road.From(van.x, van.z);
             _yaw = Road.Turned(far, left > 0 ? 0 : 180);
-            if (left > Neighborhood.RoadHalf)
+            if (left > Neighborhood.RoadHalf && Road.IsMain(far))
             {
                 // In front of the storage units. Out of whichever side is nearer the road.
                 var side = right * (VanHalfWidth + 0.8f);
                 StandAt(van + (side.z > 0 ? -side : side) + Vector3.up * 0.02f);
                 return;
             }
-            StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Neighborhood.RoadHalf + HouseView.SidewalkWidth / 2 + 0.2f)));
+            StandAt(Neighborhood.OnStreet(far, 0, Mathf.Sign(left) * (Road.EdgeAt(far) - HouseView.SidewalkWidth / 2 + 0.2f)));
         }
 
         /// <summary>Somebody driving into you shoves you out of the way. Standing in the road doesn't stop them.</summary>

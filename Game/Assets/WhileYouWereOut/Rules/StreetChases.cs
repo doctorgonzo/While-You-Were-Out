@@ -336,7 +336,7 @@ namespace WhileYouWereOut.Rules
                 lost = chase.Unseen > LosesSightFor || Vector2.Distance(chase.At, them) > FollowsWithin || interest < Suspicion.Forgets;
                 if (!bored && !lost && chase.Riding)
                 {
-                    float along = Road.From(them.X, them.Y).along, gap = Math.Abs(along - chase.Along);
+                    float along = Road.From(them.X, them.Y).along, gap = ShortWay.Far(chase.Along, along);
                     if (gap > 2 * FollowsWithin) lost = true; // on another street
                     chase.Moving = gap > (chase.Moving ? CarStaysBack : CarSetsOff);
                     if (!lost && chase.Moving) Drive(chase, along, Math.Clamp(pace + 1, 2.5f, FastestCar), dt);
@@ -358,8 +358,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Along the road, on the right side of it.</summary>
         static void Drive(Chase chase, float to, float speed, float dt)
         {
-            float way = Math.Sign(to - chase.Along), step = Math.Min(Math.Abs(to - chase.Along), speed * dt);
-            chase.Along += way * step;
+            float step = Math.Min(ShortWay.Far(chase.Along, to), speed * dt);
+            var (along, way) = ShortWay.On(chase.Along, to, step);
+            chase.Along = along;
             float over = -way * Lane - chase.Side;
             chase.Side += Math.Sign(over) * Math.Min(Math.Abs(over), step * 0.4f);
             chase.At = Road.At(chase.Along, chase.Side);

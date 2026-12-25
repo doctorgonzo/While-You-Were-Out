@@ -83,7 +83,8 @@ public sealed class Pursuits
         if (IsWanted(who) || !_walkers.IsAtTheWheel(who) || _walkers.QuarryOf(who) is not { } them) return false;
         var (along, left) = Road.From(them.Van.X, them.Van.Y);
         float turn = (them.VanYaw - Road.YawAt(along)) * MathF.PI / 180, way = MathF.Cos(turn) < 0 ? -1 : 1;
-        float from = Math.Clamp(along - way * behind, Road.WestEnd + 5, Road.NorthEnd(_houses.PerSide()) - 5);
+        var side = Road.SideAt(along);
+        float from = Math.Clamp(along - way * behind, side?.Starts ?? Road.WestEnd + 5, side?.Ends ?? Road.NorthEnd(_houses.PerSide()) - 5);
         Begin(who, -1, (Road.At(from, -way), Road.Turned(from, way > 0 ? 90 : 270), 0, 0), 0, (false, false));
         return true;
     }
@@ -183,10 +184,11 @@ public sealed class Pursuits
         foreach (int side in new[] { way, -way })
             for (float off = 150; off <= 330; off += 30)
             {
-                float from = along + side * off;
-                if (from < Road.WestEnd + 5 || from > Road.NorthEnd(perSide) - 5) break;
-                var at = Road.At(from, side); // on the right, coming this way
-                if (!_walkers.IsAnybodyNear(at, NobodyWithin)) return (NextId(), at, Road.Turned(from, side > 0 ? 270 : 90));
+                if (Road.Step(along, side, off) is not { } there) break;
+                var (from, goes) = there;
+                if (Road.IsMain(from) && (from < Road.WestEnd + 5 || from > Road.NorthEnd(perSide) - 5)) break;
+                var at = Road.At(from, goes); // on the right, coming this way
+                if (!_walkers.IsAnybodyNear(at, NobodyWithin)) return (NextId(), at, Road.Turned(from, goes > 0 ? 270 : 90));
             }
         return null;
     }

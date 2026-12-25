@@ -31,6 +31,15 @@ public sealed class CarChaseTests
         public float Along => Road.From(At.X, At.Y).along;
         public float Line; // how far it cuts in at the bends
         public bool Dodges = true;
+        public float? To; // where it's off to, by the shortest way, side roads and all
+
+        /// <summary>Slows down for a corner, or it'd never get round it.</summary>
+        void Follow(float to)
+        {
+            var (then, way) = ShortWay.On(Along, to, 12);
+            float bend = Math.Abs(((Road.Turned(then, way > 0 ? 90 : 270) - Yaw) % 360 + 540) % 360 - 180);
+            if (bend > 40 && Speed > 4.5f) Speed -= 0.6f;
+        }
 
         public Van(float along, int way = 1) => (At, Way, Yaw) = (Road.At(along, -way), way, Road.Turned(along, way > 0 ? 90 : 270));
 
@@ -38,7 +47,14 @@ public sealed class CarChaseTests
         {
             float ahead = Along + Way * (4 + Speed * 0.55f);
             bool blocked = Dodges && chase.Cars.Any(c => c.Blocks && Vector2.Distance(c.At, At) < 45 && Vector2.Dot(c.At - At, Road.At(ahead, 0) - At) > 0);
-            var to = Road.At(ahead, blocked ? 3.6f * (Line > 0 ? 1 : -1) : Line) - At;
+            if (To is { } goal)
+            {
+                ahead = ShortWay.On(Along, goal, 3 + Speed * 0.4f).along;
+                Follow(goal);
+                if (ShortWay.Far(Along, goal) < 3) Gas = 0;
+            }
+            float half = Road.HalfAt(ahead) - 0.4f;
+            var to = Road.At(ahead, blocked ? half * (Line > 0 ? 1 : -1) : Line) - At;
             float off = ((MathF.Atan2(to.X, to.Y) * 180 / MathF.PI - Yaw) % 360 + 540) % 360 - 180;
             float wheel = Math.Clamp(off / 20, -1, 1);
             Speed = Gas > 0 ? Math.Min(Top, Speed + 5 * dt) : Math.Max(0, Speed - 12 * dt);
@@ -50,11 +66,11 @@ public sealed class CarChaseTests
                 return;
             }
             var (along, left) = Road.From(at.X, at.Y);
-            if (Math.Abs(left) > 3.7f)
+            if (!Road.IsTarmac(at, -0.3f))
             {
                 Scrapes++;
                 Speed = Math.Max(0, Speed - 12 * dt);
-                at = Road.At(along, Math.Sign(left) * 3.7f);
+                at = Road.At(along, Math.Sign(left) * (Road.HalfAt(along) - 0.3f));
             }
             (At, Yaw) = (at, yaw);
         }
@@ -143,6 +159,95 @@ public sealed class CarChaseTests
                 for (int i = 1; i < way.Count; i++)
                     Assert.That(Vector2.Distance(Road.At(way[i - 1].to, 0), Road.At(way[i].from, 0)), Is.LessThan(0.1f), $"{a} to {b} jumps");
             }
+    }
+
+    // Side roads
+
+    static Road.Side Named(string name) => Road.SideRoads.First(s => s.Name == name);
+
+    static float Joins(float along) => Road.Junctions.First(j => j.B == along).A;
+
+    [TestCase("Shortcut Alley")]
+    [TestCase("Back Door Drive")]
+    public void AVanThatTurnsDownASideRoadIsFollowedDownIt(string name)
+    {
+        var side = Named(name);
+        var (chase, van) = Start(Joins(side.Starts) - 45);
+        (van.Top, van.To) = (6.5f, side.Starts + side.Length * 0.6f);
+        bool turned = false;
+        Go(chase, van, 60, _ =>
+        {
+            Assert.That(Road.IsTarmac(chase.Cars[0].At, 1.2f));
+            turned |= Road.SideAt(Road.From(chase.Cars[0].At.X, chase.Cars[0].At.Y).along) == side;
+        });
+        Assert.That(turned, "the car went down it too");
+        Assert.That(chase.End, Is.EqualTo(CarChase.Ending.InVan));
+    }
+
+    [TestCase("Wrong Turn")]
+    [TestCase("Gas Can Court")]
+    public void ADeadEndIsTheEndOfIt(string name)
+    {
+        var side = Named(name);
+        var (chase, van) = Start(Joins(side.Starts) - 50);
+        van.To = side.Ends;
+        Go(chase, van, 90);
+        Assert.That(chase.End, Is.EqualTo(CarChase.Ending.InVan));
+    }
+
+    [Test]
+    public void ACarThatCanGetThereFirstByAnotherRoadCutsThemOff()
+    {
+        // The van's going the long way round the square, and the second car's at the top of the alley.
+        var alley = Named("Shortcut Alley");
+        float bottom = Joins(alley.Ends);
+        var (chase, van) = Start(20);
+        van.Top = 8;
+        var at = Road.At(alley.Starts + 60, -1);
+        chase.Join(2, at, Road.Turned(alley.Starts + 60, 90), backup: true);
+        bool wentDown = false, inFront = false;
+        Go(chase, van, 40, _ =>
+        {
+            float along = Road.From(chase.Cars[1].At.X, chase.Cars[1].At.Y).along;
+            wentDown |= Road.SideAt(along) == alley && along > alley.Starts + 100;
+            inFront |= Road.IsMain(along) && along > van.Along + 10 && along < bottom + 30;
+        });
+        Assert.That((wentDown, inFront), Is.EqualTo((true, true)));
+    }
+
+    [Test]
+    public void ACarOnASideRoadLeavesByTheMainOne()
+    {
+        foreach (var side in Road.SideRoads)
+        {
+            var chase = new CarChase();
+            var from = side.Starts + side.Length / 2;
+            var car = chase.Join(1, Road.At(from, -1), Road.Turned(from, 90));
+            chase.CallOff();
+            float t = 0;
+            for (; t < 85 && !Road.IsMain(Road.From(car.At.X, car.At.Y).along); t += Dt) chase.Run(Dt, false, default, IsSolid, null, _ => true);
+            Assert.That(t, Is.LessThan(80), side.Name);
+        }
+    }
+
+    [Test, Explicit("Prints a few that use side roads, for tuning")]
+    public void WatchSideRoads()
+    {
+        var alley = Named("Shortcut Alley");
+        foreach (var (name, start, to, top, backup) in new[] { ("alley", Joins(alley.Starts) - 45, alley.Starts + alley.Length * 0.6f, 9.5f, false), ("back", Joins(Named("Back Door Drive").Starts) - 45, Named("Back Door Drive").Starts + 120, 9.5f, false), ("cut off", 20f, 0f, 8f, true) })
+        {
+            var (chase, van) = Start(start);
+            van.Top = top;
+            if (to != 0) van.To = to;
+            if (backup) chase.Join(2, Road.At(alley.Starts + 60, -1), Road.Turned(alley.Starts + 60, 90), backup: true);
+            Go(chase, van, 50, t =>
+            {
+                if ((int)t == (int)(t + Dt)) return;
+                string Where(Vector2 at) => Road.From(at.X, at.Y) is var (along, left) ? $"{Road.NameAt(along)} {along - (Road.SideAt(along)?.Starts ?? 0):0}/{left:0.0}" : "";
+                TestContext.Out.WriteLine($"{name} T {t:0} van {Where(van.At)} v {van.Speed:0.0} scrapes {van.Scrapes} | {string.Join(" | ", chase.Cars.Select(c => $"{Where(c.At)} v {c.Speed:0.0} {c.Cop}{(c.Blocks ? " blocks" : "")}"))}{(chase.Sees ? "" : " blind")}");
+            });
+            TestContext.Out.WriteLine($"{name}: {chase.End}");
+        }
     }
 
     [Test, Explicit("Prints one up close, for tuning")]

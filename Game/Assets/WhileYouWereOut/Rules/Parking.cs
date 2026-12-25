@@ -73,7 +73,10 @@ namespace WhileYouWereOut.Rules
                     foreach (float back in paved && pass < 2 ? new[] { 0f, -5, 5 } : new[] { 0f })
                         foreach (int way in new[] { 1, -1 })
                         {
-                            float a = along + off * way, l = paved && pass == 2 ? Road.Half - 1.05f : left + back;
+                            float a = along + off * way;
+                            if (Road.SideAt(a) is { } side && (a < side.Starts + 8 || a > side.Ends - (side.IsDeadEnd ? 2 : 8))) continue; // not in the junction
+                            if (Road.SideAt(a) != Road.SideAt(along)) continue;
+                            float l = paved && pass == 2 ? Road.Half - 1.05f : left + back;
                             float turned = (Road.YawAt(a) + (paved && pass == 2 ? 0 : facing) + 720) % 360;
                             var at = Road.At(a, l);
                             if (storage && pass < 2 && !StorageLot.Contains(at.X, at.Y)) continue;
@@ -93,7 +96,7 @@ namespace WhileYouWereOut.Rules
         }
 
         static bool IsPaved(Vector2 at, float yaw) => Corners(at, yaw).All(c => Math.Abs(c.X + StorageLot.Length / 2) < StorageLot.PavedHalf && c.Y > 0 && c.Y < StorageLot.PavedBack);
-        static bool IsRoad(Vector2 at, float yaw) => Corners(at, yaw).All(c => Math.Abs(Road.From(c.X, c.Y).left) < Road.Half + OverCurb && Road.From(c.X, c.Y).along > Road.WestEnd + 1);
+        static bool IsRoad(Vector2 at, float yaw) => Corners(at, yaw).All(c => Road.IsTarmac(c, OverCurb) && (Road.From(c.X, c.Y).along is var along && along > Road.WestEnd + 1 || !Road.IsMain(along)));
 
         /// <summary>What else parks outside the houses around here: their own van, a well-off neighbor's car, which is by the edge of the lot like the old ones between two lots, and the police.</summary>
         static IEnumerable<(Vector2 at, float yaw)> Fixtures(float along)

@@ -75,7 +75,7 @@ namespace WhileYouWereOut.Rules
             {
                 var at = At(lot, far);
                 if (PoliceStation.Contains(at.X, at.Y)) return false;
-                if (far > 12 && MathF.Abs(Road.From(at.X, at.Y).left) < Road.Edge) return false;
+                if (far > 12 && Road.From(at.X, at.Y) is var (along, left) && MathF.Abs(left) < Road.Edge && Road.IsMain(along)) return false; // nobody's about on a side road
                 int around = Road.LotAround(at);
                 if (around >= 0 && around != lot) return false;
             }

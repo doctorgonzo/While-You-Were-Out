@@ -82,6 +82,6 @@ namespace WhileYouWereOut.Rules
         public static string AddressOf(int lot, int given = 0) => $"{(given > 0 ? given : 100 + lot / 2 * 4 + (lot % 2 == 0 ? 1 : 2))} {Road.NameOf(Road.StreetOfHouse(lot / 2))}";
 
         /// <summary>Where the booth is on the street: how far along, and how far to the left.</summary>
-        public static readonly Vector2 BoothAt = new Vector2(-2.5f, -Road.Edge - 0.7f);
+        public static readonly Vector2 BoothAt = new Vector2(-6.9f, -Road.Edge - 0.7f);
     }
 }

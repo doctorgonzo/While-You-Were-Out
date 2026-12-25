@@ -57,7 +57,8 @@ namespace WhileYouWereOut.Play
             }
             if (Mathf.Abs(p.x - StorageAt.x) < StorageYard.HalfWidth + 0.5f && p.z > 0 && p.z < StorageYard.FrontAt + 6.8f) return p.z > StorageYard.FrontAt - 0.5f ? Cover.Building : Cover.Paved;
             if (PoliceStation.Contains(p.x, p.z)) return p.z > PoliceStation.Front - 0.3f ? Cover.Building : Cover.Paved;
-            if (Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge + 0.1f) return Cover.Paved;
+            var (along, left) = Road.From(p.x, p.z);
+            if (Mathf.Abs(left) < Road.EdgeAt(along) + 0.1f || Road.SideAt(along) is { } side && side.Covers(new System.Numerics.Vector2(p.x, p.z), 0.1f)) return Cover.Paved;
             foreach (var bare in _bare)
             {
                 if (bare.Contains(at)) return Cover.Paved;

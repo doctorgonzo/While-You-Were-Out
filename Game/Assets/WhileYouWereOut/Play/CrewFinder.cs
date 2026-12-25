@@ -265,6 +265,17 @@ namespace WhileYouWereOut.Play
             }
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
+            foreach (var side in Road.SidesFor(perSide))
+            {
+                for (float along = side.Starts; along <= side.Ends; along += 3)
+                {
+                    var at = Spot(Road.At(along, 0));
+                    if (Near(at, 20)) Paint(new Rect(at.x - side.Half * scale, at.y - side.Half * scale, side.Half * 2 * scale, side.Half * 2 * scale), Tarmac);
+                }
+                if (!side.IsDeadEnd) continue;
+                var end = Spot(Road.At(side.Ends, 0));
+                if (Near(end, 20)) Paint(new Rect(end.x - Road.Turnaround * scale, end.y - Road.Turnaround * scale, Road.Turnaround * 2 * scale, Road.Turnaround * 2 * scale), Tarmac);
+            }
             var jobs = new List<Vector2>();
             var shops = new List<(Vector2 at, string name, Color ink)>();
             for (int i = 0; i < street.Lots.Count; i++)
@@ -294,6 +305,11 @@ namespace WhileYouWereOut.Play
                 Words(at, Road.NameOf(name), 12, Gui.Palette.Dim, !Road.RunsEastWest(name));
             }
             foreach (var (at, name, ink) in shops) Words(at, name, ShopWords, ink, false);
+            foreach (var side in Road.SidesFor(perSide))
+            {
+                float along = side.Starts + side.Length / 2;
+                Words(Spot(Road.At(along, 0)), side.Name, 11, Gui.Palette.Dim, Mathf.Abs(Mathf.Cos(Road.YawAt(along) * Mathf.Deg2Rad)) > 0.7f);
+            }
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
             if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
             if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);

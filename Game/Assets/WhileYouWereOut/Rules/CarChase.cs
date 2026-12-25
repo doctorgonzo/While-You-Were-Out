@@ -59,7 +59,8 @@ namespace WhileYouWereOut.Rules
             public bool Blocks;
 
             internal bool IsBackup;
-            internal float Wait, Held, BlockedFor, Rests, Stuck;
+            internal float Wait, Held, BlockedFor, Rests, Stuck, Plans;
+            internal float? CutsOff; // where it's going to be in front of the van
             internal Stride Stride;
             internal Vector2 Way;
             internal readonly WayRound Around = new WayRound();
@@ -71,6 +72,11 @@ namespace WhileYouWereOut.Rules
         Vector2 _seenAt, _sampled, _middle;
         float _seenAlong, _sampledFor, _still, _looked, _waited, _since, _over;
         int _seenWay = 1;
+
+        // Where the backup thinks it went, once nobody can see it: the other way at the first turning after that.
+        float _otherAlong;
+        int _otherWay;
+        bool _split;
         bool _started, _met, _sees;
 
         public IReadOnlyList<Car> Cars => _cars;
@@ -205,17 +211,67 @@ namespace WhileYouWereOut.Rules
             if (_sees || !_met)
             {
                 // Which way they're going, or it's over the radio.
-                float moved = along - _seenAlong;
-                if (Math.Abs(moved) is > 0.3f and < 15) _seenWay = moved > 0 ? 1 : -1;
+                var moved = after - _seenAt;
+                if (moved.Length() is > 0.3f and < 15) _seenWay = Vector2.Dot(moved, Ahead(Road.YawAt(along))) < 0 ? -1 : 1;
                 (_seenAt, _seenAlong) = (after, along);
+                (_otherAlong, _otherWay, _split) = (along, _seenWay, false);
                 _met |= _sees;
             }
             else
             {
                 // They keep on the way it was going, and hope.
-                _seenAlong = Math.Max(Road.WestEnd, _seenAlong + _seenWay * 9 * Looks);
+                float was = _seenAlong;
+                Guess(ref _seenAlong, ref _seenWay);
                 _seenAt = Road.At(_seenAlong, 0);
+                if (_split) Guess(ref _otherAlong, ref _otherWay);
+                else if (_cars.Count > 1 && Turning(was, _seenWay) is { } other) (_otherAlong, _otherWay, _split) = (other.along, other.way, true);
+                else (_otherAlong, _otherWay) = (_seenAlong, _seenWay);
             }
+        }
+
+        static void Guess(ref float along, ref int way)
+        {
+            if (Road.Step(along, way, 9 * Looks) is { } on) (along, way) = on;
+        }
+
+        /// <summary>The other way it could have gone, if there's a turning in the next bit of road.</summary>
+        static (float along, int way)? Turning(float along, int way)
+        {
+            bool Passes(float at) => Road.SideAt(at) == Road.SideAt(along) && (at - along) * way is >= 0 and < 9 * Looks;
+            foreach (var junction in Road.Junctions)
+            {
+                if (Passes(junction.A)) return (junction.B, Road.SideAt(junction.B) is { } side && junction.B > side.Starts + side.Length / 2 ? -1 : 1);
+                // Out of a side road, it's the way Step wouldn't go.
+                if (Passes(junction.B) && Road.Step(junction.B - way * 0.01f, way, 0.1f) is { } on && Road.IsMain(on.along)) return (junction.A, -on.way);
+            }
+            if (!Road.IsMain(along)) return null;
+            int square = Road.StreetAt(along) / Road.Sides;
+            if (Passes(Road.CrossingIn(square))) return (Road.CrossingOut(square), 1);
+            if (Passes(Road.CrossingOut(square))) return (Road.CrossingIn(square), -1);
+            return null;
+        }
+
+        /// <summary>Whether it's still worth going on to where it was going. Changing its mind halfway there only wastes the time it had.</summary>
+        bool StillInTime(float car, float spot)
+        {
+            float far = ShortWay.Far(car, spot), theirs = ShortWay.Far(_seenAlong, spot);
+            return far > 15 && theirs > 15 && ShortWay.On(_seenAlong, spot, 1).way == _seenWay && far / Top < theirs / Math.Max(VanSpeed, 5);
+        }
+
+        /// <summary>
+        /// Somewhere up the road that it can get to well before the van does. There's only one of those if there's a shorter way round, or it's
+        /// in front already. Null if all there is to do is go after it.
+        /// </summary>
+        float? CutOff(float car, float van)
+        {
+            for (float on = 45; on <= 240; on += 15)
+            {
+                if (!(Road.Step(van, _seenWay, on) is { } there)) return null;
+                float far = ShortWay.Far(car, there.along);
+                // Not by driving through the van to get there.
+                if (far / Top + 2 < on / Math.Max(VanSpeed, 5) && far < ShortWay.Far(car, van) + on - 5) return there.along;
+            }
+            return null;
         }
 
         // At the wheel
@@ -252,15 +308,30 @@ namespace WhileYouWereOut.Rules
                 Steer(car, past < 3 ? them.Van + van * (past + 6) + side * 2.5f : them.Van + van * (past + 6), past > 4 ? VanSpeed * 0.6f : Burst, dt, them.Van, them.VanYaw);
                 return;
             }
-            float far = ShortWay.Far(along, _seenAlong);
+            float seen = car.IsBackup && !_sees ? _otherAlong : _seenAlong, far = ShortWay.Far(along, seen);
+            if (far < 10 && seen != _seenAlong)
+            {
+                // Nothing down here either.
+                var (on, onWay) = (seen, _otherWay);
+                if (Road.Step(seen, _otherWay, 10) is { } more) (on, onWay) = more;
+                Steer(car, Road.At(on, -onWay * Lane), Top, dt, them.Van, them.VanYaw);
+                return;
+            }
             if (far < 10)
             {
                 Steer(car, _seenAt, _still > 0 ? 5 : Top, dt, them.Van, them.VanYaw);
                 return;
             }
-            var (next, way) = ShortWay.On(along, _seenAlong, 5 + car.Speed * 0.35f);
+            if (!car.IsBackup || !them.Driving) car.CutsOff = null;
+            else if ((car.Plans -= dt) <= 0)
+            {
+                car.Plans = 0.5f;
+                if (!(car.CutsOff is { } spot && StillInTime(along, spot))) car.CutsOff = _sees && VanSpeed > 3 ? CutOff(along, _seenAlong) : null;
+            }
+            float goes = car.CutsOff ?? seen;
+            var (next, way) = ShortWay.On(along, goes, 5 + car.Speed * 0.35f);
             // They slow down for a bend before they're in it.
-            var (then, thenWay) = ShortWay.On(along, _seenAlong, 6 + car.Speed * 0.6f);
+            var (then, thenWay) = ShortWay.On(along, goes, 6 + car.Speed * 0.6f);
             float bend = Math.Abs(Apart(car.Yaw, Road.Turned(then, thenWay > 0 ? 90 : 270)));
             // Round the end of their own roadblock, the same as everybody else.
             bool squeeze = _cars.Any(c => c != car && Vector2.Distance(c.At, car.At) < 24 && (c.Blocks || c.Speed < 1) && Vector2.Dot(c.At - car.At, Ahead(car.Yaw)) > 0);
@@ -269,12 +340,16 @@ namespace WhileYouWereOut.Rules
             Steer(car, Road.At(next, by * (squeeze ? 3.5f : Lane)), bend > 25 ? Corner : squeeze ? 8 : Top, dt, them.Van, them.VanYaw);
         }
 
+        /// <summary>Whether a van that kept going would come by there. Waiting for it down a side road it's driving past is no use to anybody.</summary>
+        bool Passes(float van, float gap, float spot) =>
+            Road.IsMain(van) && Road.IsMain(spot) || Road.Step(van, _seenWay, gap) is { } on && Road.SideAt(on.along) == Road.SideAt(spot) && Math.Abs(on.along - spot) < 15;
+
         /// <summary>One that's got ahead of the van stops across the road, with just about room to squeeze by at either end.</summary>
         bool Block(Car car, Quarry them, float along, float dt)
         {
             car.Rests -= dt;
             float vanAlong = Road.From(them.Van.X, them.Van.Y).along, gap = ShortWay.Far(vanAlong, along);
-            bool coming = them.Driving && VanSpeed > 3 && gap > 0.5f && ShortWay.On(vanAlong, along, 1).way == _seenWay;
+            bool coming = them.Driving && VanSpeed > 3 && gap > 0.5f && ShortWay.On(vanAlong, along, 1).way == _seenWay && Passes(vanAlong, gap, along);
             if (!car.Blocks)
             {
                 if (!car.IsBackup || car.Rests > 0 || !coming || gap > BlocksAt || gap < 12 || !_sees) return false;
@@ -343,7 +418,7 @@ namespace WhileYouWereOut.Rules
         {
             if (StorageLot.Contains(at.X, at.Y)) return at;
             var (along, left) = Road.From(at.X, at.Y);
-            return Math.Abs(left) <= Road.Half + 0.6f ? at : Road.At(along, Math.Sign(left) * (Road.Half + 0.6f));
+            return Road.IsTarmac(at, 0.6f) ? at : Road.At(along, Math.Sign(left) * (Road.HalfAt(along) + 0.6f));
         }
 
         // Out of the car
@@ -425,9 +500,11 @@ namespace WhileYouWereOut.Rules
                 if ((car.Wait -= dt) > 0) continue;
                 float along = Road.From(car.At.X, car.At.Y).along, ahead = Vector2.Dot(Ahead(car.Yaw), Ahead(Road.Turned(along, 90)));
                 int way = ahead < 0 ? -1 : 1;
+                // Back out to the main road, if that's not where they are.
                 float next = along + way * 7;
+                if (!Road.IsMain(along)) (next, way) = ShortWay.On(along, 0, 7);
                 Steer(car, Road.At(next, -way * Lane), LeavesAt, dt, new Vector2(1e6f, 1e6f), 0);
-                if (_over > LeavesFor || next < Road.WestEnd || isNear?.Invoke(car.At) != true) _cars.Remove(car);
+                if (_over > LeavesFor || Road.IsMain(next) && next < Road.WestEnd || isNear?.Invoke(car.At) != true) _cars.Remove(car);
             }
         }
 

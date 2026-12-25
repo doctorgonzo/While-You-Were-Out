@@ -133,7 +133,7 @@ namespace WhileYouWereOut.Play
         static readonly Vector3 StorageAt = new Vector3(-StorageLot.Length / 2, 0, 0);
 
         /// <summary>How far along the street the phone booth is.</summary>
-        public const float PayphoneAt = -2.5f;
+        public const float PayphoneAt = -6.9f;
 
         /// <summary>Everything in every house is put out and lit, however far off. For the wall of screens, which looks at all of it.</summary>
         public bool ShowAll { get; set; }
@@ -741,8 +741,8 @@ namespace WhileYouWereOut.Play
         /// <summary>True on the road, or this much over the curb, and not past either end.</summary>
         public bool IsRoad(Vector3 p, float over)
         {
-            var (along, left) = Road.From(p.x, p.z);
-            return Mathf.Abs(left) < RoadHalf + over && along > Road.WestEnd + 1 && along < End - 1;
+            float along = Road.From(p.x, p.z).along;
+            return Road.IsTarmac(new System.Numerics.Vector2(p.x, p.z), over) && (!Road.IsMain(along) || along > Road.WestEnd + 1 && along < End - 1);
         }
     }
 }

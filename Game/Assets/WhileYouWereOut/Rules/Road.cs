@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Rules
     ///
     /// On the map, X is east and Z is north, from where the first house's plot starts.
     /// </summary>
-    public static class Road
+    public static partial class Road
     {
         public const float Plot = HouseLayout.LotSize + 2 * HouseLayout.Yard, Half = 4, Edge = 5.5f; // the last one's with the sidewalk
         public const int PerBlock = Business.Block / 2; // houses along one side of it
@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Where the first square's road crosses itself, and as far as anybody can go to the west. The woods start there.</summary>
         public const float CrossingX = -35, WestEnd = CrossingX - Back - 2;
+
+        /// <summary>And the same as a spot on the map, which it's only while the way in is straight.</summary>
+        public const float TownWest = WestEnd;
         const float NorthZ = Back + 2;
 
         /// <summary>More than anybody will ever need: 2,048 lots.</summary>
@@ -154,8 +157,11 @@ namespace WhileYouWereOut.Rules
 
         const float FirstEastEnd = CornerX + Back + 2;
 
+        /// <summary>The first square's, which has a road behind it to the east, and a dead end to the south.</summary>
+        const float BackEast = 148, BackSouth = -169;
+
         /// <summary>The furthest anybody can go to the east.</summary>
-        public static float EastEnd(int perSide) => FirstEastEnd + (SquaresFor(perSide) - 1) * SquareEast;
+        public static float EastEnd(int perSide) => MathF.Max(BackEast, FirstEastEnd + (SquaresFor(perSide) - 1) * SquareEast);
 
         /// <summary>The furthest anybody can go to the north, where the road goes into the woods.</summary>
         public static float NorthEdge(int perSide) => At(NorthEnd(perSide), 0).Y;
@@ -169,8 +175,8 @@ namespace WhileYouWereOut.Rules
             int squares = SquaresFor(perSide);
             var areas = new List<(float, float, float, float)>();
             for (int square = 0; square < squares; square++)
-                areas.Add((WestEnd + Math.Max(0, square - 1) * SquareEast, SouthEnd + square * SquareNorth,
-                    FirstEastEnd + square * SquareEast, square + 1 < squares ? SouthEnd + (square + 1) * SquareNorth : NorthEdge(perSide)));
+                areas.Add((TownWest + Math.Max(0, square - 1) * SquareEast, square == 0 ? BackSouth : SouthEnd + square * SquareNorth,
+                    square == 0 ? BackEast : FirstEastEnd + square * SquareEast, square + 1 < squares ? SouthEnd + (square + 1) * SquareNorth : NorthEdge(perSide)));
             return areas;
         }
 
@@ -244,6 +250,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>A spot on the map.</summary>
         public static Vector2 At(float along, float left)
         {
+            if (SideAt(along) is { } side) return side.At(along, left);
             int i = LegAt(along);
             if (along <= Legs[i].Ends || i == AllBends.Length) return Legs[i].At(along, left);
             float turn = (along - Legs[i].Ends) / Bend;
@@ -253,6 +260,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>The way it's heading there. East is 90.</summary>
         public static float YawAt(float along)
         {
+            if (SideAt(along) is { } side) return side.YawAt(along);
             int i = LegAt(along);
             return Legs[i].Yaw + (along <= Legs[i].Ends || i == AllBends.Length ? 0 : (along - Legs[i].Ends) / Bend * 180 / MathF.PI);
         }
@@ -305,6 +313,13 @@ namespace WhileYouWereOut.Rules
                 float far = bend ? MathF.Abs(found.left) : (p - Legs[i].At(Math.Clamp(found.along, Legs[i].Starts, Legs[i].Ends), 0)).Length();
                 if (far >= nearest) continue;
                 (best, nearest, part) = (found, far, bend ? Legs.Length + i : i);
+            }
+            // Anywhere on the main road or its sidewalks is on the main road, junction or not.
+            if (nearest <= Edge || StorageLot.Contains(x, z) || PoliceStation.Contains(x, z)) return best;
+            foreach (var side in SideRoads)
+            {
+                var (along, left, away) = side.From(p);
+                if (away < nearest) (best, nearest, part) = ((along, left), away, -1 - side.Index);
             }
             return best;
         }

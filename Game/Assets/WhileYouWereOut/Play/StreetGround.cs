@@ -53,7 +53,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The ground between two lines, with a point on one for each on the other.</summary>
-        void Sheet(string name, Vector2[] a, Vector2[] b, Color color)
+        void Sheet(string name, Vector2[] a, Vector2[] b, Color color, float above = 0)
         {
             var points = a.Concat(b).Select(p => new Vector3(p.x, 0, p.y)).ToArray();
             var triangles = new List<int>();
@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
             _meshes.Add(mesh);
             var sheet = new GameObject(name) { layer = Layers.Solid };
             sheet.transform.SetParent(transform, false);
-            sheet.transform.localPosition = Vector3.up * Top;
+            sheet.transform.localPosition = Vector3.up * (Top + above);
             sheet.AddComponent<MeshFilter>().sharedMesh = mesh;
             sheet.AddComponent<MeshRenderer>().sharedMaterial = Play.Look.Material(color);
             sheet.AddComponent<MeshCollider>().sharedMesh = mesh;
@@ -166,7 +166,7 @@ namespace WhileYouWereOut.Play
                 Sheet("Street", Quarter(center, x, z, 2), Quarter(center, x, z, 10), HouseView.StreetColor);
                 Sheet("Sidewalk", Quarter(center, x, z, 10), Quarter(center, x, z, outside), HouseView.SidewalkColor);
                 Sheet("Lawn", Quarter(center, x, z, outside), Quarter(center, x, z, outside, square: true), Grass);
-                PutCorner("curb_corner_wide", center, x, z, 1.01f);
+                if (!IsOpenBend(at)) PutCorner("curb_corner_wide", center, x, z, 1.01f);
                 taken.Add(Between(new Vector3(center.x, 0, center.y), new Vector3(center.x + x * outside, 0, center.y + z * outside)));
             }
 
@@ -205,7 +205,7 @@ namespace WhileYouWereOut.Play
                 taken.Add(Between(OnStreet(along, 0, side * edge), OnStreet(along + Plot, 0, side * Road.Back)));
             }
 
-            var grass = new List<Rect> { Rect.MinMaxRect(Road.WestEnd - Past, Road.SouthEnd - Past, Road.EastEnd(_perSide) + Past, north + Past) };
+            var grass = new List<Rect> { Rect.MinMaxRect(Road.TownWest - Past, Road.SouthEnd - Past, Road.EastEnd(_perSide) + Past, north + Past) };
             foreach (var hole in taken) grass = Without(grass, hole);
             foreach (var piece in grass)
             {
@@ -215,6 +215,7 @@ namespace WhileYouWereOut.Play
                     for (int j = 0; j < deep; j++) Slab("Lawn", new Rect(piece.min + Vector2.Scale(size, new Vector2(i, j)), size), Grass);
             }
 
+            BuildSideRoads();
             Furnish();
             for (int square = 0; square < Road.SquaresFor(_perSide); square++) BuildSquare(square);
 
@@ -304,7 +305,7 @@ namespace WhileYouWereOut.Play
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z, bool solid = false)
             {
-                if (PoliceStation.Contains(x, z) || x > PoliceStation.Middle && x < PoliceStation.SideDoor.X + 3 && z > Road.Edge && z < PoliceStation.Back) // and the way round to the side door
+                if (IsBySideRoad(x, z, 1.2f) || PoliceStation.Contains(x, z) || x > PoliceStation.Middle && x < PoliceStation.SideDoor.X + 3 && z > Road.Edge && z < PoliceStation.Back) // and the way round to the side door
                 {
                     // There used to be some here. The rest still stand where they always have.
                     Any(0, 360);
@@ -376,9 +377,12 @@ namespace WhileYouWereOut.Play
             const float wide = 1.8f, above = 0.01f;
             float middle = (squareNorth + squareSouth) / 2, west = northWay - 2, east = southWay;
             void Path(float x0, float z0, float x1, float z1) => Slab("Path", Rect.MinMaxRect(x0, z0, x1, z1), HouseView.PathColor, above);
-            Path(west - wide / 2, middle - wide / 2, west + wide / 2, squareNorth + Road.Back - Road.Edge);
-            Path(east - wide / 2, squareSouth - Plot, east + wide / 2, middle + wide / 2);
-            Path(west + wide / 2, middle - wide / 2, east - wide / 2, middle + wide / 2);
+            if (square > 0)
+            {
+                Path(west - wide / 2, middle - wide / 2, west + wide / 2, squareNorth + Road.Back - Road.Edge);
+                Path(east - wide / 2, squareSouth - Plot, east + wide / 2, middle + wide / 2);
+                Path(west + wide / 2, middle - wide / 2, east - wide / 2, middle + wide / 2);
+            }
 
             float courtX = (squareWest + squareEast) / 2;
             var feeder = new Vector3(courtX - 11, Top, middle - 4);
@@ -396,7 +400,8 @@ namespace WhileYouWereOut.Play
 
             const float courtLong = Court.Long, courtDeep = Court.Deep; // the ball's bounces are worked out from the same numbers
             float courtZ = Court.Middle(square).Y;
-            Path(courtX - wide / 2, middle + wide / 2, courtX + wide / 2, courtZ - courtDeep / 2);
+            // Up from the alley, which is where the paths used to be.
+            Path(courtX - wide / 2, -75.6f, courtX + wide / 2, courtZ - courtDeep / 2);
             Slab("Street", new Rect(courtX - courtLong / 2, courtZ - courtDeep / 2, courtLong, courtDeep), HouseView.StreetColor, above);
             foreach (int side in new[] { -1, 1 })
             {
@@ -456,6 +461,12 @@ namespace WhileYouWereOut.Play
                 {
                     void Curbs(float from, float to)
                     {
+                        // Where another road turns off, there isn't any.
+                        foreach (var (mouth, _, half) in Mouths().Where(m => m.left == side && m.along - m.half > from && m.along + m.half < to).OrderBy(m => m.along).ToList())
+                        {
+                            Curbs(from, mouth - half);
+                            from = mouth + half;
+                        }
                         // A storm drain is a piece of curb with a slot in it, so it goes in the place of one. (Issue 52)
                         foreach (float drain in Drains().Where(d => d.left == side && d.along - 0.5f > from && d.along + 0.5f < to).Select(d => d.along).OrderBy(a => a).ToList())
                         {
