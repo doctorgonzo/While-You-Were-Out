@@ -33,26 +33,5 @@ namespace WhileYouWereOut.Rules
             if (Math.Abs(off) >= half.Y + room || Math.Abs(over) >= half.X + room) return at;
             return at + along * (over - (over < 0 ? -1 : 1) * (half.X + room));
         }
-
-        /// <summary>
-        /// How something that's been left lying down comes to rest, from the corners it's made of: how far it tips around its long side (z), in
-        /// degrees, and how high its lowest corner is then. It ends up whichever way it lies lowest.
-        /// </summary>
-        public static (float tip, float low) AtRest(IReadOnlyList<Vector3> corners, float most = 35)
-        {
-            if (corners.Count == 0) return (0, 0);
-            var middle = Vector3.Zero;
-            foreach (var corner in corners) middle += corner / corners.Count;
-            var best = (tip: 0f, low: 0f, high: float.MaxValue);
-            for (float tip = -most; tip <= most; tip += 0.5f)
-            {
-                float turn = tip * (float)Math.PI / 180, sin = (float)Math.Sin(turn), cos = (float)Math.Cos(turn);
-                float low = float.MaxValue;
-                foreach (var c in corners) low = Math.Min(low, c.X * sin + c.Y * cos);
-                float high = middle.X * sin + middle.Y * cos - low;
-                if (high < best.high) best = (tip, low, high);
-            }
-            return (best.tip, best.low);
-        }
     }
 }

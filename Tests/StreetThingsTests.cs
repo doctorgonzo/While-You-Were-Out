@@ -65,6 +65,21 @@ public sealed class StreetThingsTests
         Assert.That(missed.IsHit, Is.False, "going by it isn't hitting it");
     }
 
+    /// <summary>A bump tips one over. It takes some speed to snap it in half. (Issue 113)</summary>
+    [TestCase(2, false)]
+    [TestCase(5, false)]
+    [TestCase(8, true)]
+    [TestCase(14, true)]
+    public void ABarricadeOnlyBreaksWhenItIsHitHard(float speed, bool breaks)
+    {
+        var barricade = new Toppled(Vector2.Zero);
+        barricade.Step(new[] { new Oncoming(new Vector2(0, -2), 0, new Vector2(0, speed)) }, (_, _) => false, 0.3f, 1 / 60f, new Vector2(1, 0));
+        Assert.That(barricade.IsHit);
+        Assert.That(barricade.IsBroken, Is.EqualTo(breaks));
+        barricade.Step(new[] { new Oncoming(barricade.At, 0, new Vector2(0, 14)) }, (_, _) => false, 0.3f, 1 / 60f, new Vector2(1, 0));
+        Assert.That(barricade.IsBroken, Is.EqualTo(breaks), "being run over again doesn't change which it is");
+    }
+
     [Test]
     public void EveryCompanyHasSomewhereToWork()
     {

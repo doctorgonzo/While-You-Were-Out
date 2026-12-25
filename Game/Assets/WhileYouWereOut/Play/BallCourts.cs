@@ -205,9 +205,11 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        static string OnGrass => Winter.IsHere ? "ball_bounce_snow" : "ball_bounce_grass";
+
         static string SoundOf(BallHits what) => what switch
         {
-            BallHits.Pavement => "ball_bounce", BallHits.Grass => "ball_bounce_grass", BallHits.Board => "ball_backboard", BallHits.Basket => "ball_swish", _ => "ball_rim",
+            BallHits.Pavement => "ball_bounce", BallHits.Grass => OnGrass, BallHits.Board => "ball_backboard", BallHits.Basket => "ball_swish", _ => "ball_rim",
         };
 
         /// <summary>What it sounds like on the ground here.</summary>
@@ -218,7 +220,7 @@ namespace WhileYouWereOut.Play
                 var off = FromMiddle(one, world);
                 if (Court.IsOnPavement(off.x, off.z)) return "ball_bounce";
             }
-            return "ball_bounce_grass";
+            return OnGrass;
         }
     }
 

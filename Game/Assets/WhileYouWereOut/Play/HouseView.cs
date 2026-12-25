@@ -577,6 +577,11 @@ namespace WhileYouWereOut.Play
             FenceStyle.Chain => "fence_gate_chain", FenceStyle.Picket => "fence_gate_picket", FenceStyle.Hedge => "fence_gate_hedge", _ => "fence_gate",
         };
 
+        static string SoundOf(FenceStyle fence) => fence switch
+        {
+            FenceStyle.Chain => "gate_chain", FenceStyle.Picket => "gate_picket", FenceStyle.Hedge => "gate_hedge", _ => "gate",
+        };
+
         void BuildFences()
         {
             var middle = new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f);
@@ -586,11 +591,12 @@ namespace WhileYouWereOut.Play
                 var at = f.Line.Center.ToUnity();
                 bool flip = Vector3.Dot(f.Line.Normal.ToUnity(), middle - at) > 0;
                 var root = Root("Fence", at, (f.Line.AlongX ? 0 : 90) + (flip ? 180 : 0));
-                var model = Model(f.IsGate ? GateOf(Fence.GateLike(_house.Fences, f.Line)) : ModelOf(f.Style));
+                var like = f.IsGate ? Fence.GateLike(_house.Fences, f.Line) : f.Style;
+                var model = Model(f.IsGate ? GateOf(like) : ModelOf(f.Style));
                 if (model) AddModel(model, root, Vector3.zero, TrimColor);
                 if (f.IsGate)
                 {
-                    foreach (var door in root.GetComponentsInChildren<Transform>().Where(t => t.name == "fence_gate_door").ToList()) SwingGate.Add(door.parent.gameObject);
+                    foreach (var door in root.GetComponentsInChildren<Transform>().Where(t => t.name == "fence_gate_door").ToList()) SwingGate.Add(door.parent.gameObject, SoundOf(like));
                     continue;
                 }
                 var box = Look.Box("Fence", root, Vector3.up * f.Height / 2, new Vector3(1, f.Height, f.Thickness), TrimColor, f.Style == FenceStyle.Chain ? Layers.Glass : Layers.Solid);

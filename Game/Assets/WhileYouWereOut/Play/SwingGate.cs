@@ -19,13 +19,15 @@ namespace WhileYouWereOut.Play
         Quaternion _shut;
         float _angle, _way = 1;
         bool _open;
+        string _sound;
 
-        public static void Add(GameObject model)
+        /// <summary>sound is what it starts with: opening and closing are _open and _close.</summary>
+        public static void Add(GameObject model, string sound)
         {
             var door = model.transform.Find("fence_gate_door");
             if (!door) return;
             var gate = model.AddComponent<SwingGate>();
-            gate._door = door;
+            (gate._door, gate._sound) = (door, sound);
             gate._shut = door.localRotation;
         }
 
@@ -40,7 +42,7 @@ namespace WhileYouWereOut.Play
                 open = true;
                 break;
             }
-            if (open != _open) Sounds.Play(open ? "gate_open" : "gate_close", transform.position);
+            if (open != _open) Sounds.Play(_sound + (open ? "_open" : "_close"), transform.position);
             _open = open;
             float to = open ? OpenAngle : 0;
             if (_angle == to) return;

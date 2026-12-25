@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, and the rest is the third.</summary>
         static float Share(string name) => name switch
         {
-            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "transformer_hum" => _surroundings,
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "shop_diner_inside" or "shop_store_inside" or "shop_arcade_inside" or "shop_laundry_inside" or "shop_quiet_inside" or "shop_shut_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "transformer_hum" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or "music_radio" => _shows,
             _ when IsStation(name) || name.StartsWith("music_") => _shows,
             _ => _noises,
@@ -68,7 +68,7 @@ namespace WhileYouWereOut.Play
             "raccoon_chitter" or "squirrel_chatter" or "skunk_stomp" or "skunk_spray" or "toad_croak" or "opossum_hiss" => 0.4f,
             "chicken_cluck" or "chicken_panic" or "bird_startle" or "wings_small" or "wings_big" or "grass_rustle" or "rabbit_thump" => 0.4f,
             "cat_meow" => 0.3f,
-            "ball_bounce" or "ball_bounce_grass" or "ball_rim" or "ball_backboard" or "ball_swish" or "ball_catch" or "cone_down" or "cone_stack" => 0.5f,
+            "ball_bounce" or "ball_bounce_grass" or "ball_bounce_snow" or "ball_rim" or "ball_backboard" or "ball_swish" or "ball_catch" or "cone_down" or "cone_stack" => 0.5f,
             "trash_can_kick" or "trash_can_fall" or "trash_dump" => 0.65f,
             "cat_purr" or "snake_slither" => 0.35f,
             "snake_rattle" or "snake_rattle_start" or "snake_strike" => 0.9f,
@@ -102,7 +102,8 @@ namespace WhileYouWereOut.Play
             "car_luxury_idle" => 0.2f, // you paid for quiet
             "car_luxury_drive" => 0.26f,
             "car_crash" => 0.9f,
-            "van_bump" or "gate_open" or "gate_close" => 0.5f,
+            "van_bump" => 0.5f,
+            _ when name.StartsWith("gate_") => 0.5f,
             "storage_door_up" or "storage_door_down" => 0.55f,
             "breath_hurry" => 0.3f,
             "build_place" or "build_remove" or "build_wall" or "build_wire" or "proved" or "fence_mumble" or "boss_grumble" or "tool_switch" => 0.5f,
@@ -123,6 +124,12 @@ namespace WhileYouWereOut.Play
             "panel_beep" => 0.25f,
             "night_outside" => 0.25f,
             "house_inside" or "storage_inside" => 0.2f,
+            // A shop with people in it is a little louder than a house. These weren't all recorded as loud as each other.
+            "shop_diner_inside" => 0.4f,
+            "shop_arcade_inside" => 0.32f,
+            "shop_store_inside" or "shop_quiet_inside" => 0.25f,
+            "shop_laundry_inside" => 0.2f,
+            "shop_shut_inside" => 0.12f,
             "rain_outside" => 0.3f,
             "thunder_far" => 0.35f,
             "rain_roof" => 0.16f,
@@ -434,13 +441,13 @@ namespace WhileYouWereOut.Play
                 // The rest that are recorded but not in git, so nothing's silent in a fresh copy. Loops have no fade.
                 "day_outside" => Make(name, 4, noise: 0.12f, tone: 0, fade: 0, smooth: 0.97f),
                 "night_outside" => Make(name, 4, noise: 0.08f, tone: 0, fade: 0, smooth: 0.85f),
-                "house_inside" or "storage_inside" => Make(name, 4, noise: 0.06f, tone: 50, fade: 0, smooth: 0.97f),
+                _ when name is "house_inside" or "storage_inside" || name.StartsWith("shop_") => Make(name, 4, noise: 0.06f, tone: 50, fade: 0, smooth: 0.97f),
                 "rain_outside" or "rain_roof" => Make(name, 4, noise: 0.6f, tone: 0, fade: 0, smooth: name == "rain_roof" ? 0.6f : 0.3f),
                 "thunder_far" => Make(name, 3, noise: 1, tone: 40, fade: 1.2f, smooth: 0.97f),
                 "breath_hurry" => Make(name, 1.5f, noise: 0.4f, tone: 0, fade: 0, smooth: 0.85f),
                 "tape_hiss" => Make(name, 3, noise: 0.25f, tone: 0, fade: 0, smooth: 0.1f),
                 "tape_static" or "tv_static" => Make(name, 2, noise: 0.7f, tone: 0, fade: 0, smooth: 0.05f),
-                "gate_open" or "gate_close" => Make(name, 0.5f, noise: 0.35f, tone: 160, fade: 8, smooth: 0.8f),
+                _ when name.StartsWith("gate_") => Make(name, 0.5f, noise: 0.35f, tone: 160, fade: 8, smooth: 0.8f),
                 "tape_start" or "tape_stop" => Make(name, 0.4f, noise: 0.5f, tone: 90, fade: 8, smooth: 0.8f),
                 "vault_wheel" => Make(name, 0.8f, noise: 0.4f, tone: 180, fade: 3, smooth: 0.7f),
                 "van_brake" => Make(name, 0.6f, noise: 0.5f, tone: 0, fade: 5, smooth: 0.2f),

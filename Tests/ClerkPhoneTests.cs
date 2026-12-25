@@ -86,6 +86,16 @@ public sealed class ClerkPhoneTests
 
     /// <summary>Smash one, and it's glass that breaks. (Issue 114)</summary>
     [Test]
+    public void EveryShopSoundsLikeItself()
+    {
+        string[] all = ["shop_diner_inside", "shop_store_inside", "shop_arcade_inside", "shop_laundry_inside", "shop_quiet_inside"];
+        Assert.That(Business.ToOpen.Select(b => b.Inside(true)), Is.All.AnyOf(all));
+        Assert.That(all, Is.All.Matches<string>(s => Business.ToOpen.Any(b => b.Inside(true) == s)), "none of them goes unheard");
+        Assert.That(Business.ToOpen.Select(b => b.Inside(false)), Is.All.EqualTo("shop_shut_inside"));
+        Assert.That(Business.Find("diner").Inside(true), Is.EqualTo("shop_diner_inside"));
+    }
+
+    [Test]
     public void EveryShopHasOneGlassDoorAndNoHouseHasAny()
     {
         int shops = 0;

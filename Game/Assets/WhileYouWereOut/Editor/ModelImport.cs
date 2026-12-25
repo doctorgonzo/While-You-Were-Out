@@ -47,6 +47,13 @@ namespace WhileYouWereOut.Editor
                 (print.npotScale, print.wrapMode, print.anisoLevel) = (TextureImporterNPOTScale.None, TextureWrapMode.Clamp, 4);
                 return;
             }
+            if (assetPath.StartsWith(Folder + "art/court/"))
+            {
+                // Thin lines, mostly seen from low down and a long way off.
+                var lines = (TextureImporter)assetImporter;
+                (lines.npotScale, lines.wrapMode, lines.anisoLevel, lines.mipmapEnabled, lines.alphaIsTransparency) = (TextureImporterNPOTScale.None, TextureWrapMode.Clamp, 8, true, true);
+                return;
+            }
             bool paper = assetPath.StartsWith(Folder + "art/wallpaper/") || assetPath.StartsWith(Folder + "art/floors/");
             if (assetPath != Folder + "palette.png" && !assetPath.StartsWith(SkinFolder) && !paper) return;
             // Flat color swatches: blending or compressing them makes neighbors bleed into each other.

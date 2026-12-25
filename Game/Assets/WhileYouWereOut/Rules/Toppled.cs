@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Toppled
     {
-        const float Hits = 0.4f, Aside = 2.5f, Drags = 9, Fastest = 14, FallsIn = 0.35f, Between = 0.35f; // meters a second, and seconds
+        const float Hits = 0.4f, Aside = 2.5f, Drags = 9, Fastest = 14, FallsIn = 0.35f, Between = 0.35f, Breaks = 6.5f; // meters a second, and seconds
 
         Vector2 _going;
         float _quiet;
@@ -22,6 +22,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>From 0, standing, to 1, on its side.</summary>
         public float Down { get; private set; }
         public bool IsHit { get; private set; }
+
+        /// <summary>It was hit hard enough to break something made of wood, and not only tip it over. (Issue 113)</summary>
+        public bool IsBroken { get; private set; }
 
         public Toppled(Vector2 at) => At = at;
 
@@ -42,7 +45,7 @@ namespace WhileYouWereOut.Rules
                 // Along with the van, a little faster than it's going, and off to the nearer side.
                 _going = van.Going * 1.15f + Vector2.Normalize(out_) * Aside;
                 if (_going.Length() > Fastest) _going *= Math.Max(Fastest, speed * 1.15f) / _going.Length();
-                if (!IsHit) (IsHit, Way) = (true, Vector2.Normalize(_going));
+                if (!IsHit) (IsHit, Way, IsBroken) = (true, Vector2.Normalize(_going), speed >= Breaks);
                 if (_quiet > 0) continue;
                 (heard, _quiet) = (true, Between);
             }

@@ -57,6 +57,24 @@ public sealed class BasketballTests
         Assert.That(often.Hits, Is.EqualTo(once.Hits));
     }
 
+    /// <summary>The block that used to be there isn't any more. The footing's behind the board, around the pole. (Issue 111)</summary>
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void ABallRollsUnderTheBoardAndStopsAtThePole(int side)
+    {
+        float board = Court.Long / 2 - Court.PoleIn;
+        var ball = new BallFlight(new Vector3(side * (board - 1), Court.Pavement + Court.Radius, 0), new Vector3(side * 2, 0, 0));
+        float farthest = 0;
+        for (float t = 0; t < 5; t += 0.02f)
+        {
+            ball.RunTo(t);
+            farthest = Math.Max(farthest, ball.At.X * side);
+        }
+        Assert.That(farthest, Is.GreaterThan(board - 0.05f), "nothing under the board");
+        Assert.That(farthest, Is.LessThan(board + Court.PoleBehind), "and it doesn't go through the pole");
+        Assert.That(ball.Hits.Any(h => h.what == BallHits.Pole));
+    }
+
     [Test]
     public void ACourtIsInsideItsSquare()
     {

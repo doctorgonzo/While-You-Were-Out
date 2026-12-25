@@ -92,6 +92,7 @@ namespace WhileYouWereOut.Play
         Vector3 _climbFrom, _climbTo;
         int _climbing;
         AudioSource _wheel, _indoors, _air, _breath;
+        string _indoorsIs = "house_inside";
         bool _down, _strung; // and whether they're down by way of up
         float _roll, _nextCough;
 
@@ -322,7 +323,8 @@ namespace WhileYouWereOut.Play
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
             _breath = Sounds.FlatLoop("breath_hurry", transform);
             _air = Sounds.FlatLoop("mask_breathing", transform);
-            _indoors = Sounds.FlatLoop("house_inside", transform);
+            if (_breakIn.House.Business is { } shop) _indoorsIs = shop.Inside(_breakIn.HasClerk || _breakIn.StartHour is float hour && shop.IsOpenAt(hour));
+            _indoors = Sounds.FlatLoop(_indoorsIs, transform);
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(Eyes.transform, false);
@@ -373,7 +375,7 @@ namespace WhileYouWereOut.Play
             Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
             Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
-            Sounds.Fade(_indoors, "house_inside", inside, dt);
+            Sounds.Fade(_indoors, _indoorsIs, inside, dt);
             Sounds.Fade(_air, "mask_breathing", _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
             if (_breakIn.Over)
             {

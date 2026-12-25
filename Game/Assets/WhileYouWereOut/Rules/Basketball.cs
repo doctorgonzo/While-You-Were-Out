@@ -7,8 +7,11 @@ namespace WhileYouWereOut.Rules
     /// <summary>The courts in the middle of every other square, each with one ball. (Issue 80)</summary>
     public static class Court
     {
-        /// <summary>The pavement, and how far in from its ends the poles stand.</summary>
+        /// <summary>The pavement, and how far in from its ends the boards hang.</summary>
         public const float Long = 20, Deep = 11, PoleIn = 0.4f;
+
+        /// <summary>The hoop goes by its board, and the pole's this far behind that.</summary>
+        public const float PoleBehind = 0.3f;
 
         /// <summary>How far from the middle somebody can take the ball, and how far it can get by itself.</summary>
         public const float Wide = Long / 2 + 6, Far = Deep / 2 + 5;
@@ -145,8 +148,8 @@ namespace WhileYouWereOut.Rules
             }
             // The board, the pole behind it, and its foot.
             Box(side * pole, Court.Grass + 2.6, 0.02, 0.4, 0.55, BoardBounces, BallHits.Board);
-            if (_y < Court.Grass + 3) Bounce(_x - side * (pole + 0.3), 0, _z, Radius + 0.06, RimBounces, BallHits.Pole);
-            Box(side * pole, Court.Grass + 0.06, 0.25, 0.06, 0.25, RimBounces, BallHits.Pole);
+            if (_y < Court.Grass + 3) Bounce(_x - side * (pole + Court.PoleBehind), 0, _z, Radius + 0.06, RimBounces, BallHits.Pole);
+            Box(side * (pole + Court.PoleBehind), Court.Grass + 0.05, 0.18, 0.05, 0.18, RimBounces, BallHits.Pole); // round, and near enough
         }
 
         void Box(double x, double y, double halfX, double halfY, double halfZ, double bounces, BallHits what)

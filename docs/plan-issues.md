@@ -8,7 +8,7 @@
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
 | Written, tested, compiled, and looked at 2026-12-25, not released | 1 | 114 |
-| Art delivered 2026-12-25, not in the game yet | 3 | 110, 111, 113 |
+| Written and tested 2026-12-25, not compiled in Unity or seen | 3 | 110, 111, 113 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
 
@@ -53,11 +53,15 @@ Small, and none of them depends on another.
 
 Everything above in one go: a picture for each thing in step 2, and a short run for each in step 3. Then the full tests, as part of the release.
 
-## Delivered by Andy, not in the game yet
+## With Andy's new art and sounds
 
-- **110 and 111, court lines and hoops:** delivered with art brief 30. The ball still has to stop bouncing off the old block under the board.
-- **113, broken barricades:** delivered without a brief: a tipped and a broken police barricade, a tipped road closed sign, and new standing ones that don't flicker.
+- **110 and 111, court lines and hoops:** the painted lines lie over the pavement, and the hoop's new footing is around its pole. The ball rolls under the board now and bounces off the pole.
+- **113, broken barricades:** a bump tips a police barricade over, and hitting one at 6.5 m/s or more snaps it in half. A road closed sign only ever gets knocked flat. The standing ones don't flicker any more.
 - **114, a smashed glass shop door:** done without new art, and then a model of one came too, so it's a choice between them. The door's own metal frame hangs open with bits of glass left in it, the rest is on the ground, and it sounds like glass.
+
+- **108 and 109, again:** the way in to the storage lot has a dropped curb all the way across, and the kid's bike is a new model that lies flat by itself.
+- **101, the gates:** each kind of gate has its own sound.
+- **Shops** sound like what they are inside, and like nobody's there once they're shut. The basketball has its own sound in snow, and the spray can is one steady hiss.
 
 ## Closing the 41
 

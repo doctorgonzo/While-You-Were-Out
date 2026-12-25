@@ -14,7 +14,8 @@ namespace WhileYouWereOut.Play
         Toppled _fall;
         V2 _along; // from its middle to one end, on the map
         Quaternion _stood;
-        float _wide, _high, _ground;
+        float _wide, _high, _ground, _over;
+        bool _down; // it's the model of one that's down now
 
         /// <summary>For something that's already standing where it goes, with its long side along its own x.</summary>
         public static void Open(Transform thing)
@@ -44,10 +45,32 @@ namespace WhileYouWereOut.Play
         void LateUpdate()
         {
             if (Time.deltaTime <= 0) return;
-            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along)) Sounds.Play("cans_swing", transform.position);
+            bool stood = !_fall.IsHit;
+            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along)) Sounds.Play(stood && _fall.IsBroken && Broken ? "door_smash" : "cans_swing", transform.position);
             if (!_fall.IsHit) return;
-            var (at, turn) = Lie(new Vector3(_fall.At.X, _ground, _fall.At.Y), new Vector3(_fall.Way.X, 0, _fall.Way.Y), _fall.Down, _wide, _high, _stood);
+            // Onto its front or its back, whichever's nearer to the way it was hit. It's too long to go over its end.
+            var way = _stood * Vector3.forward;
+            if (Vector3.Dot(way, new Vector3(_fall.Way.X, 0, _fall.Way.Y)) < 0) way = -way;
+            var here = new Vector3(_fall.At.X, _ground, _fall.At.Y);
+            var (at, turn) = Lie(here, way, _fall.Down, _wide, _high, _stood);
+            if (!_down && (_fall.IsBroken && Broken || _fall.Down >= 1))
+            {
+                _over = _fall.IsBroken && Broken ? 0 : Vector3.Dot(at + turn * Vector3.up * _high / 2 - here, way); // where the middle of it ended up
+                _down = Become(_fall.IsBroken && Broken ? Broken : HouseView.Model(name + "_tipped"));
+            }
+            if (_down) (at, turn) = (here + way * _over, Quaternion.LookRotation(-way)); // the models lie on their backs
             transform.SetPositionAndRotation(_street.transform.TransformPoint(at), _street.transform.rotation * turn);
+        }
+
+        /// <summary>What's left of one that was hit hard. Only the wooden ones break. (Issue 113)</summary>
+        GameObject Broken => HouseView.Model(name + "_broken");
+
+        bool Become(GameObject model)
+        {
+            if (!model) return false;
+            foreach (Transform old in transform) Destroy(old.gameObject);
+            HouseView.AddModel(model, transform, Vector3.zero, Color.white);
+            return true;
         }
 
         /// <summary>Over the edge of its base, until the top's on the ground.</summary>

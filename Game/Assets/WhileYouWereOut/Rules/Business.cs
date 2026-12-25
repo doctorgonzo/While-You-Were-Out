@@ -41,6 +41,16 @@ namespace WhileYouWereOut.Rules
 
         public bool IsOpenAt(float hour) => hour % 24 >= Opens && hour % 24 < Closes;
 
+        /// <summary>What it sounds like in there. A shop that's shut only has its coolers going.</summary>
+        public string Inside(bool open) => !open ? "shop_shut_inside" : Id switch
+        {
+            "diner" or "donut" or "pizza" or "buzzys" => "shop_diner_inside",
+            "grocery" or "gas" or "liquor" or "pharmacy" or "hardware" => "shop_store_inside",
+            "arcade" => "shop_arcade_inside",
+            "laundry" => "shop_laundry_inside",
+            _ => "shop_quiet_inside",
+        };
+
         /// <summary>Behind the counter and in the back, where a customer has no business being.</summary>
         public bool IsForStaff(Vector3 at) => _forStaff(at);
 

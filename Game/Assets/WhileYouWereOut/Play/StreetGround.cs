@@ -232,7 +232,7 @@ namespace WhileYouWereOut.Play
 
         // What there's a lot of, and never changes. The flat ones have no shadow to speak of.
         static readonly HashSet<string> Flat = new HashSet<string> { "Street", "Sidewalk", "Line", "Lawn", "Path", "crosswalk_stripe", "manhole" },
-            Standing = new HashSet<string> { "curb", "curb_corner_tight", "curb_corner_wide", "curb_driveway", "Tree", "power_pole", "guard_rail" };
+            Standing = new HashSet<string> { "curb", "curb_corner_tight", "curb_corner_wide", "curb_driveway", "curb_dropped", "curb_dropped_left", "curb_dropped_right", "Tree", "power_pole", "guard_rail" };
 
         /// <summary>Makes one piece of everything in each square of the map that's the same material. Drawn one at a time, the curbs and trees alone are hundreds.</summary>
         void Join()
@@ -399,25 +399,34 @@ namespace WhileYouWereOut.Play
             Path(courtX - wide / 2, middle + wide / 2, courtX + wide / 2, courtZ - courtDeep / 2);
             Slab("Street", new Rect(courtX - courtLong / 2, courtZ - courtDeep / 2, courtLong, courtDeep), HouseView.StreetColor, above);
             foreach (int side in new[] { -1, 1 })
-                Put("basketball_hoop", new Vector3(courtX + side * (courtLong / 2 - Court.PoleIn), Top, courtZ), side < 0 ? 90 : 270, new Vector3(0.25f, 3, 0.25f));
+            {
+                if (Put("basketball_hoop", new Vector3(courtX + side * (courtLong / 2 - Court.PoleIn), Top, courtZ), side < 0 ? 90 : 270) is { } hoop)
+                    Play.Look.Box("Solid", hoop.transform, new Vector3(0, 1.5f, -Court.PoleBehind), new Vector3(0.25f, 3, 0.25f), Color.gray).GetComponent<Renderer>().enabled = false;
+            }
+            PaintCourt(new Vector3(courtX, Top + above + 0.015f, courtZ));
             foreach (var (model, x, z, yaw, size) in new[]
             {
                 ("grill", courtX - 7, middle - 3.2f, 160f, new Vector3(0.6f, 1, 0.6f)), ("lawn_chair", courtX - 5.2f, middle - 3.8f, 230, new Vector3(0.6f, 0.45f, 0.55f)),
                 ("lawn_chair", courtX - 8.6f, middle - 4.3f, 110, new Vector3(0.6f, 0.45f, 0.55f)), ("lawn_chair", courtX - 6.9f, middle - 5.4f, 10, new Vector3(0.6f, 0.45f, 0.55f)),
             }) Put(model, new Vector3(x, Top, z), yaw, size);
-            if (Put("kids_bike", new Vector3(courtX + 5, Top, courtZ - courtDeep / 2 - 1.2f), 70) is { } bike) LetFall(bike.transform);
+            Put("kids_bike", new Vector3(courtX + 5, Top, courtZ - courtDeep / 2 - 1.2f), 70);
         }
 
-        /// <summary>Has something that's been left lying down lie on the ground, whatever its model was made resting on. (Issue 109)</summary>
-        static void LetFall(Transform root)
+        /// <summary>The lines on the pavement. The picture's as big as all of it. (Issue 110)</summary>
+        void PaintCourt(Vector3 middle)
         {
-            var corners = new List<System.Numerics.Vector3>();
-            foreach (var part in root.GetComponentsInChildren<MeshFilter>())
-                if (part.sharedMesh && part.sharedMesh.isReadable)
-                    foreach (var corner in part.sharedMesh.vertices) corners.Add(root.InverseTransformPoint(part.transform.TransformPoint(corner)).ToRules());
-            var (tip, low) = Placing.AtRest(corners);
-            root.localRotation *= Quaternion.Euler(0, 0, tip);
-            root.localPosition += Vector3.down * low;
+            var lines = ModelSet.Current.Drawing("court_lines");
+            if (!lines) return;
+            var paint = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            paint.name = "Court lines";
+            Destroy(paint.GetComponent<Collider>());
+            paint.transform.SetParent(transform, false);
+            paint.transform.SetLocalPositionAndRotation(middle, Quaternion.Euler(90, 0, 0));
+            paint.transform.localScale = new Vector3(Court.Long, Court.Deep, 1);
+            var renderer = paint.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.sharedMaterial = Play.Look.Picture(lines, Play.Look.Material(Color.white, "Glass"));
+            renderer.sharedMaterial.SetFloat("_Smoothness", 0.1f);
         }
 
         /// <summary>A street sign with the names of two streets that cross or meet there, one running each way.</summary>
@@ -441,7 +450,7 @@ namespace WhileYouWereOut.Play
         /// <summary>What's on the street that isn't anybody's: curbs, power lines, hydrants and a couple of parked cars.</summary>
         void Furnish()
         {
-            // One piece stretched to about this, or there'd be hundreds. None where vans drive in to the storage lot.
+            // One piece stretched to about this, or there'd be hundreds. It's dropped where vans drive in to the storage lot.
             foreach (var (start, end) in Road.Straights(_perSide, 0))
                 foreach (int side in new[] { -1, 1 })
                 {
@@ -460,8 +469,14 @@ namespace WhileYouWereOut.Play
                     }
                     if (side > 0 && start < StorageAt.x && end > StorageAt.x)
                     {
-                        Curbs(start, StorageAt.x - StorageYard.HalfWidth);
-                        Curbs(StorageAt.x + StorageYard.HalfWidth, end);
+                        // Down to the road at one end of the way in, and back up at the other. (Issue 108)
+                        const float half = StorageYard.HalfWidth, left = RoadHalf + 0.1f, piece = 4;
+                        Curbs(start, StorageAt.x - half - 1);
+                        PutBy("curb_dropped_left", StorageAt.x - half - 0.5f, left, 180);
+                        int across = Mathf.CeilToInt(2 * half / piece);
+                        for (int i = 0; i < across; i++) PutBy("curb_dropped", StorageAt.x - half + (i + 0.5f) * 2 * half / across, left, 180, stretch: 2 * half / across);
+                        PutBy("curb_dropped_right", StorageAt.x + half + 0.5f, left, 180);
+                        Curbs(StorageAt.x + half + 1, end);
                     }
                     else Curbs(start, end);
                 }

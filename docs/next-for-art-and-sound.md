@@ -4,8 +4,8 @@ Art and sound have separate briefs, each with its own numbers. Work from the one
 
 More than one brief can be open in a list. Do the lowest number first. They don't overlap.
 
-- **Art (3D models and 2D art):** [brief 30](briefs/art-30-2026-12-25.md) is open: the basketball court, a curb, sitting down, and mail.
-- **Sound:** [brief 27](briefs/sound-27-2026-12-25.md) is open: the inside of every shop, gates, sitting down, and mail.
+- **Art (3D models and 2D art):** [brief 30](briefs/art-30-2026-12-25.md) is delivered. The court, the curb, and the barricades that came with it are in. Sitting down, the floor plan, and mail wait for their features.
+- **Sound:** [brief 27](briefs/sound-27-2026-12-25.md) is delivered. The shops, the gates, the spray can, and the ball in snow are in, and the rest waits for its features.
 
 **Everything before those has been delivered, and what its features are built for is in the game,** including what came without a brief: the 18 animals and their 45 coats, the grass, the pet
 furniture, voice `c`, the 121 animal and grass sounds, and everything for graffiti, and the alarm boxes. Thank you, they look and sound great.
@@ -16,8 +16,8 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Art 30](briefs/art-30-2026-12-25.md) | 2026-12-25 | **Open** | Court lines and hoops, a dropped curb, sitting down, a floor plan, and mail |
-| No brief | 2026-12-25 | Delivered, not in the game yet | Fence gates, a mailbox with a door, and a new neighborhood watch sign |
+| [Art 30](briefs/art-30-2026-12-25.md) | 2026-12-25 | Finished | Court lines and hoops, a dropped curb, sitting down, a floor plan, and mail |
+| No brief | 2026-12-25 | Finished | Fence gates, a mailbox with a door, a new neighborhood watch sign, broken barricades, and a smashed shop door that isn't used yet |
 | [Art 29](briefs/art-29-2026-12-24.md) | 2026-12-24 | Finished | Every playtester idea, from trash cans to the carnival. Most of it waits for its feature |
 | [Art 28](briefs/art-28-2026-12-23.md) | 2026-12-23 | Finished | The police station |
 | [Art 27](briefs/art-27-2026-12-23.md) | 2026-12-23 | Finished | Four animations for diving out of the way of a van |
@@ -54,7 +54,7 @@ furniture, voice `c`, the 121 animal and grass sounds, and everything for graffi
 
 | Brief | Date | Status | What's in it |
 | --- | --- | --- | --- |
-| [Sound 27](briefs/sound-27-2026-12-25.md) | 2026-12-25 | **Open** | The inside of every shop, three kinds of gate, sitting and eating, and mail |
+| [Sound 27](briefs/sound-27-2026-12-25.md) | 2026-12-25 | Finished | The inside of every shop, three kinds of gate, sitting and eating, and mail |
 | [Sound 26](briefs/sound-26-2026-12-24.md) | 2026-12-24 | Finished | Every playtester idea that needs sound. Most of it waits for its feature |
 | [Sound 25](briefs/sound-25-2026-12-24.md) | 2026-12-24 | Finished | A car crash, and angry yelling |
 | No brief | 2026-12-23 | Finished | Krampus and utility crews, KDTH remade with singing, and a power ballad station |
