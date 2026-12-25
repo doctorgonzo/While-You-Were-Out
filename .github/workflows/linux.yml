@@ -1,0 +1,45 @@
+# Runs the server's tests on Linux, since that's what the rented machine will run (docs/plan-cloud.md).
+# The ones that need Windows skip themselves there. test.ps1 still runs all of them at home.
+name: Server on Linux
+on:
+  push:
+    branches: [main, linux-tests]
+    paths: ['Server/**', 'Rules/**', 'Tests/**', 'Game/Assets/WhileYouWereOut/**/*.cs', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+  # Paychecks and clean days change at midnight by the machine's clock, so it's the same one the real server has.
+  TZ: America/Chicago
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test Tests -c Check --nologo -v q --logger 'console;verbosity=normal'
+  # Built the way it'll be sent to the machine, with .NET inside it.
+  starts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet publish Server -c Release -r linux-x64 --self-contained -o out --nologo
+      - name: Start it, say hello, and stop it
+        run: |
+          mkdir run && cd run
+          env -u DOTNET_ROOT ../out/WhileYouWereOut.Server --database "$PWD/game.db" --listen http://localhost:5180 --address http://localhost:5180 > said.txt 2>&1 &
+          for i in $(seq 30); do curl -sf http://localhost:5180/hello && break; sleep 1; done
+          curl -sf http://localhost:5180/hello > /dev/null || { cat said.txt; exit 1; }
+          echo; ps -o rss=,comm= -C WhileYouWereOut.Server || ps -eo rss,comm | grep While
+          kill -TERM %1; wait %1; echo "stopped with $?"
+          cat said.txt; ls -la; du -sh ../out
