@@ -34,7 +34,8 @@ if ($answer -notmatch '^ok (\S+)$') { Finish "NOT RELEASED. Unity said: $answer"
 $version = $Matches[1]
 Write-Host "Built version $version. Restarting the server in its own window."
 
-Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'Server\run.ps1')`"", '-Restart'
+# Windows opens it, not this. A program that this was run from can take everything it started down with it when it closes or updates. (Issue 117)
+Start-Process explorer.exe -ArgumentList "`"$(Join-Path $PSScriptRoot 'Server\restart.cmd')`""
 $served = $null
 for ($i = 0; $i -lt 60 -and $served -ne $version; $i++) {
     Start-Sleep 2

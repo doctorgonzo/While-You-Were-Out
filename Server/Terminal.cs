@@ -34,6 +34,9 @@ public static class Terminal
     public static bool Full;
     static long _asked;
 
+    /// <summary>Where the server's own lines are kept, for after the window's gone. (ServerLog)</summary>
+    public static ServerLog? Log;
+
     /// <summary>How many requests there have been since this was last asked.</summary>
     public static long TakeAsked() => Interlocked.Exchange(ref _asked, 0);
 
@@ -63,6 +66,7 @@ public static class Terminal
         Lines.Writer.TryComplete();
         if (Writer.IsAlive) Writer.Join(2000);
         if (Color) Console.Out.Write(Screen.Stop() + Reset + "\n");
+        Log?.Dispose();
     }
 
     /// <summary>One line. The text can hold anything a player sent: it can't change the window's colors or move its cursor.</summary>
@@ -71,6 +75,7 @@ public static class Terminal
         if (!Full && tag is not ("SYS" or "WARN" or "ERROR")) return;
         string time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         text = Clean(text);
+        if (tag is "SYS" or "WARN" or "ERROR") Log?.Write($"{time} | {tag,-5} | {text}");
         if (!Color)
         {
             Lines.Writer.TryWrite($"{time} | {tag,-5} | {text}\n");

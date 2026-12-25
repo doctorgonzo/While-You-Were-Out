@@ -96,6 +96,26 @@ public sealed class ServerTests
         Assert.That(inside.Y, Is.InRange(0, HouseLayout.LotSize), "in the house, and not out by the van");
     }
 
+    /// <summary>In the storage unit, a move either got to the server and stays, or it didn't happen at all. (Issue 117)</summary>
+    [Test]
+    public void WhatsPackedOutlivesAServerThatIsKilled()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Packer");
+        player.IsAt("foot"); // the middle of the map is the storage lot
+        player.Need("GET", "/money");
+        var bricks = new Dictionary<string, int>();
+        Toolbelt.Add(bricks, Toolbelt.Brick, 2);
+        server.Sql("UPDATE money SET bench = $0 WHERE account = $1", Toolbelt.Write(bricks), player.Id);
+        var packed = player.Need("POST", "/money", new { what = "pack", id = Toolbelt.Brick, amount = 1 });
+        string Has(JsonElement money) => string.Join(" | ", new[] { "bench", "belt", "vault", "bank" }.Select(k => money.GetProperty(k).ToString()));
+        server.Stop(); // it's killed, and never gets to close
+        Assert.That(() => player.Ask("POST", "/money", new { what = "pack", id = Toolbelt.Brick, amount = 1 }), Throws.Exception, "nobody's there to take it");
+        server.Start();
+        Assert.That(Has(player.Need("GET", "/money")), Is.EqualTo(Has(packed)), "what was done is kept, and what wasn't isn't half done");
+        Assert.That(server.Said, Does.Contain("the last server never closed properly"), "and the next one says so");
+    }
+
     [Test]
     public void SomebodyNewStartsWithCashAndAnEmptyLot()
     {

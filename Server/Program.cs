@@ -49,6 +49,12 @@ if (claim == null)
     return 1;
 }
 
+// What it says about itself is kept, so that if it's ever just gone, there's something to say when and how. (Issue 117)
+Terminal.Log = ServerLog.Open(Path.Combine(Path.GetDirectoryName(databasePath)!, "logs"), DateTime.Now, out string? before);
+if (before != null) Terminal.Say("WARN", before, Shade.Warn);
+AppDomain.CurrentDomain.UnhandledException += (_, e) => Terminal.Say("ERROR", $"crashed: {e.ExceptionObject}", Shade.Fail);
+using var windowClosed = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGHUP, _ => Terminal.Say("SYS", "somebody closed the window"));
+
 // The server the game comes from keeps everybody's crash reports. Anybody else's sends its own there, unless it's told not to.
 var web = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
 string? home = builder.Configuration["updatesFrom"] is { Length: > 0 } source ? source : null;

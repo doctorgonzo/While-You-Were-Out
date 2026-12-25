@@ -45,7 +45,7 @@ namespace WhileYouWereOut.Play
         EntityState[] _before;
         AudioSource[] _buzz;
         float _ended = -1, _help = 14;
-        bool _paused, _sure;
+        bool _paused, _sure, _serverGone;
         SettingsScreen _settings;
         ReportScreen _report;
         OutfitScreen _outfits;
@@ -1954,11 +1954,11 @@ namespace WhileYouWereOut.Play
             (_paused, _sure) = (paused, false);
             if (!paused && _admin != null) _admin.Open = false; // it's only ever up while it's paused
             if ((_close ? _close as PhoneBook : Walker ? Walker.Phone : null) is { } call && call) call.Paused = paused;
-            bool playing = !paused && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
-            if (Builder) Builder.enabled = !paused;
+            bool playing = !paused && !_serverGone && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
+            if (Builder) Builder.enabled = !paused && !_serverGone;
             // The server's clock doesn't stop, and neither does anybody else out on the street. The admin panel's there to watch things happen.
             bool outOnline = _home != null && Walker && !Walker.HasScreen;
-            bool frozen = paused && _job == null && _visit == null && !outOnline && _admin?.Open != true;
+            bool frozen = _serverGone || paused && _job == null && _visit == null && !outOnline && _admin?.Open != true;
             Time.timeScale = frozen ? 0 : 1;
             AudioListener.pause = frozen;
             Cursor.lockState = playing && Controls == null ? CursorLockMode.Locked : CursorLockMode.None;
@@ -2078,6 +2078,14 @@ namespace WhileYouWereOut.Play
                 return;
             }
 
+            // Everything out here goes through the server, so nothing carries on without it. A break-in has its own way of losing the connection. (Issue 117)
+            bool gone = _home != null && _job == null && _visit == null && !_waitingEyes && ConnectionNote.IsServerGone;
+            if (gone != _serverGone)
+            {
+                ConnectionNote.Waiting = _serverGone = gone;
+                SetPaused(_paused);
+            }
+
             if (Builder) Builder.HasNote = _first?.At == FirstNight.Stage.Build;
             if (_first != null && !_waitingEyes)
             {
@@ -2173,6 +2181,7 @@ namespace WhileYouWereOut.Play
                 }
                 return;
             }
+            if (_serverGone) return;
 
             if (_waitingEyes)
             {
@@ -2632,6 +2641,7 @@ namespace WhileYouWereOut.Play
 
         void OnDestroy()
         {
+            ConnectionNote.Waiting = false;
             StopFollowing();
             _visit?.Dispose();
             _home?.Dispose();

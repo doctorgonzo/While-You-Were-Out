@@ -146,4 +146,54 @@ public class ConnectionTests
         Assert.That(_link.Read().Ping, Is.Null);
         Assert.That(_link.Read().Server, Is.EqualTo(5));
     }
+
+    [Test]
+    public void AServerThatNeverAnswersIsGoneFromTheFirstMiss()
+    {
+        Answer(30);
+        for (int i = 0; i < 5; i++)
+        {
+            var asked = _link.Ask();
+            _now += 2.5;
+            _link.Lose(asked);
+        }
+        Assert.That(_link.Gone, Is.EqualTo(12.5).Within(0.01));
+        _now += 60; // well past what it remembers
+        Assert.That(_link.Gone, Is.EqualTo(72.5).Within(0.01));
+        Answer(30);
+        Assert.That(_link.Gone, Is.Zero, "one answer, and it's back");
+    }
+
+    [Test]
+    public void OneThatHangsIsGoneToo()
+    {
+        Answer(30);
+        _link.Ask();
+        _now += 2;
+        Assert.That(_link.Gone, Is.Zero, "only slow, so far");
+        _now += 9;
+        Assert.That(_link.Gone, Is.EqualTo(11).Within(0.01));
+    }
+
+    [Test]
+    public void OneSlowThingAmongTheRestIsNotGone()
+    {
+        var slow = _link.Ask();
+        for (int i = 0; i < 20; i++)
+        {
+            _now += 0.5;
+            Answer(30);
+        }
+        Assert.That(_link.Gone, Is.Zero);
+        _link.Lose(slow);
+        Assert.That(_link.Gone, Is.LessThan(0.1), "and losing it only counts from the last answer");
+    }
+
+    [Test]
+    public void AGameThatAskedNothingIsNotGone()
+    {
+        Answer(30);
+        _now += 500;
+        Assert.That(_link.Gone, Is.Zero);
+    }
 }

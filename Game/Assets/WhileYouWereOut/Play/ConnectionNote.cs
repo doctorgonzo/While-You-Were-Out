@@ -13,6 +13,14 @@ namespace WhileYouWereOut.Play
         public const string Setting = "connection";
         const float AskEvery = 2, LookEvery = 0.5f, SettlesIn = 2; // seconds
 
+        const float GivesUpAfter = 10; // seconds without an answer to anything
+
+        /// <summary>The server's gone, and not only slow. (Issue 117)</summary>
+        public static bool IsServerGone => Online.Current?.Link.Gone > GivesUpAfter;
+
+        /// <summary>Everything's stopped until it's back. Prototype says when.</summary>
+        internal static bool Waiting;
+
         public static bool IsOn => Settings.Get(Setting) == "yes";
 
         Connection.Reading _now;
@@ -38,7 +46,8 @@ namespace WhileYouWereOut.Play
             bool bad = _now.Sure && _now.Strength == Connection.Grade.Poor;
             if (bad == _warning) _lastSame = now;
             else if (now - _lastSame >= SettlesIn) (_warning, _lastSame) = (bad, now);
-            if (IsOn && !_asking && Online.Current is { } online && online.Link.Quiet > AskEvery) Ask(online);
+            // If it's stopped answering, somebody has to keep knocking, or nobody would know it's back.
+            if (!_asking && Online.Current is { } online && (IsOn || online.Link.Gone > 0) && online.Link.Quiet > AskEvery) Ask(online);
         }
 
         async void Ask(Online online)
@@ -60,9 +69,10 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || !IsOn && !_warning) return;
+            if (Event.current.type != EventType.Repaint || !IsOn && !_warning && !Waiting) return;
             GUI.depth = -700; // over the screens, and under anything the server says
             Gui.Begin();
+            if (Waiting) DrawGone(Gui.Width);
             var back = new Color(0, 0, 0, 0.45f);
             if (!IsOn)
             {
@@ -81,6 +91,17 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(box.x + 8, box.y, 100, box.height), _pingSaid, 13, ColorOf(_now.PingGrade), TextAnchor.MiddleLeft);
             Bars(box.x + 112, box.yMax - 5, _now.Strength);
             Gui.Text(new Rect(box.x + 146, box.y, 110, box.height), _serverSaid, 13, ColorOf(_now.ServerGrade), TextAnchor.MiddleRight);
+        }
+
+        static void DrawGone(float wide)
+        {
+            Gui.Fill(new Rect(0, 0, wide, 720), new Color(0, 0, 0, 0.5f));
+            var band = new Rect(0, 24, wide, 172);
+            Gui.Fill(band, new Color(0.05f, 0.02f, 0.03f, 0.9f));
+            Gui.Fill(new Rect(0, band.y, wide, 8), Gui.Palette.Red);
+            Gui.Fill(new Rect(0, band.yMax - 8, wide, 8), Gui.Palette.Red);
+            Gui.Text(new Rect(0, band.y + 20, wide, 80), "THE SERVER'S GONE", 60, Gui.Palette.Ink, TextAnchor.MiddleCenter, bold: true);
+            Gui.Text(new Rect(0, band.y + 108, wide, 40), "Waiting for it" + new string('.', 1 + (int)(Time.unscaledTime * 2) % 3), 26, Gui.Palette.Gold, TextAnchor.MiddleCenter, bold: true);
         }
 
         /// <summary>Three bars, two or one, so it doesn't take telling red from green.</summary>

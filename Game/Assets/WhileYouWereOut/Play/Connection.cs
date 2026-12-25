@@ -37,6 +37,8 @@ namespace WhileYouWereOut.Play
         readonly HashSet<Asked> _waiting = new HashSet<Asked>();
         readonly Func<double> _clock;
         bool _met;
+        double _heardAt; // the last answer
+        double? _failingSince; // the first thing that got none since then
 
         /// <param name="clock">The time in seconds. Only the tests have their own.</param>
         public Connection(Func<double> clock = null) => _clock = clock ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
@@ -64,10 +66,34 @@ namespace WhileYouWereOut.Play
             // The first one's mostly finding the server and shaking hands with it.
             Add(asked, new Sample { At = now, Ping = Math.Max(0, all - (server ?? 0)), Server = server ?? -1, Timed = timed && _met });
             _met = true;
+            lock (_gate) (_heardAt, _failingSince) = (now, null);
         }
 
         /// <summary>No answer came.</summary>
-        public void Lose(Asked asked) => Add(asked, new Sample { At = _clock(), Lost = true, Server = -1 });
+        public void Lose(Asked asked)
+        {
+            lock (_gate) _failingSince ??= Math.Max(asked.At, _heardAt);
+            Add(asked, new Sample { At = _clock(), Lost = true, Server = -1 });
+        }
+
+        /// <summary>
+        /// How long the server's been gone, in seconds, or 0 if it isn't. It's counted from the first thing it didn't answer, and one answer to
+        /// anything ends it. Something that's only slow doesn't count, as long as other things are getting through.
+        /// </summary>
+        public double Gone
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    double now = _clock();
+                    double? since = _failingSince;
+                    foreach (var asked in _waiting)
+                        if (now - asked.At > Hung && Math.Max(asked.At, _heardAt) is var from && now - from > Hung && (since == null || from < since)) since = from;
+                    return since is { } began ? now - began : 0;
+                }
+            }
+        }
 
         void Add(Asked asked, Sample sample)
         {

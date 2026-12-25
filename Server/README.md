@@ -170,6 +170,11 @@ on, the game installs nothing without that signature, whichever server hands it 
   how other people's servers keep their players up to date.
 - The server doesn't replace itself. When there's a newer one, its window says so.
 
+## The log
+
+What the server says about itself is kept in `data/logs`, one file for each time it starts, for 30 days. It never says who anybody is. The last
+line is "closed properly". If that's missing, something stopped it, and the next one says so when it starts, with about when.
+
 ## Backups
 
 The server copies its whole database into `data/backups`:
