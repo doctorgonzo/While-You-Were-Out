@@ -436,7 +436,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// <summary>Somebody on the street, as everybody else's game is told about them.</summary>
     object Shown(long id, Person person, Spot at, bool quiet, string? name, bool mate) => new
     {
-        key = person.Key, name, mate, how = quiet ? Indoors : at.How, seat = !quiet && at.How == Riding ? SeatOf(id) : 0, driver = at.How == Riding && LeaderOf(id) is { } drives ? KeyOf(drives) : 0, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
+        key = person.Key, name, mate, job = Inside(id)?.Lot + 1 ?? 0, how = quiet ? Indoors : at.How, seat = !quiet && at.How == Riding ? SeatOf(id) : 0, driver = at.How == Riding && LeaderOf(id) is { } drives ? KeyOf(drives) : 0, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
         // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
         outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
         van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),

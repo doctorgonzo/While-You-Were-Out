@@ -35,6 +35,7 @@ namespace WhileYouWereOut.Play
             public int Dumped = -1; // how many trash cans they've had emptied on them, last we heard
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
+            public bool OnJob; // somebody else's break-in is drawing them
             public string Name; // only operators are told, and crewmates
             public bool Mate;
         }
@@ -45,7 +46,7 @@ namespace WhileYouWereOut.Play
         public void AddFeet(List<Vector3> to)
         {
             foreach (var person in _people.Values)
-                if (person.Body && person.Body.gameObject.activeInHierarchy) to.Add(person.Feet);
+                if (person.OnJob || person.Body && person.Body.gameObject.activeInHierarchy) to.Add(person.Feet);
         }
         Neighborhood _street;
         OnlineHouse _home;
@@ -618,7 +619,7 @@ namespace WhileYouWereOut.Play
         public IEnumerable<(int key, Vector3 feet)> PeopleOut()
         {
             foreach (var (key, person) in _people)
-                if (person.Body && person.Body.gameObject.activeSelf && person.Heard.Count > 0) yield return (key, person.Feet);
+                if ((person.OnJob || person.Body && person.Body.gameObject.activeSelf) && person.Heard.Count > 0) yield return (key, person.Feet);
         }
 
         /// <summary>One of them, by the number the server knows them by, or null if they can't be seen.</summary>
@@ -677,7 +678,7 @@ namespace WhileYouWereOut.Play
             foreach (var person in _people.Values)
             {
                 if (string.IsNullOrEmpty(person.Name) || person.Mate || person.Heard.Count == 0) continue;
-                if (person.Body.gameObject.activeSelf) yield return (person.Name, person.Feet + Vector3.up * 2);
+                if (person.OnJob || person.Body.gameObject.activeSelf) yield return (person.Name, person.Feet + Vector3.up * 2);
                 else if (person.Heard[person.Heard.Count - 1].how == Driving) yield return (person.Name, person.Van.position + Vector3.up * 2.6f);
             }
         }
@@ -687,7 +688,11 @@ namespace WhileYouWereOut.Play
         void ShowBody(Person person, Spot a, Spot b, float t, float dt)
         {
             bool visible = IsOut(b) && (IsOut(a) || t >= 1);
-            if (person.Body.gameObject.activeSelf != visible) person.Body.gameObject.SetActive(visible);
+            // A burglar's drawn along with the rest of the break-in, tools and all, so there'd be two of them.
+            int job = person.Heard[person.Heard.Count - 1].job;
+            person.OnJob = visible && job > 0 && SharedPolice.For(_street).ShowsBurglarsOn(job - 1);
+            bool drawn = visible && !person.OnJob;
+            if (person.Body.gameObject.activeSelf != drawn) person.Body.gameObject.SetActive(drawn);
             if (!visible) return;
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
@@ -698,7 +703,7 @@ namespace WhileYouWereOut.Play
             {
                 Destroy(person.Body.gameObject);
                 person.Body = MakeBody(skin);
-                person.Body.gameObject.SetActive(true);
+                person.Body.gameObject.SetActive(drawn);
             }
             // Filming and swinging together is their camera flash going off.
             bool flashing = ((RobberFlags)b.flags & (RobberFlags.Filming | RobberFlags.Swinging)) == (RobberFlags.Filming | RobberFlags.Swinging);
@@ -721,7 +726,7 @@ namespace WhileYouWereOut.Play
                 person.Body.OnPhone = near?.handset ?? PhoneCord.Wall;
                 if (near is { } phone) PhoneCord.Hang(person.Body, phone.at, phone.handset == PhoneCord.Payphone);
             }
-            person.Body.Show(new EntityState
+            if (drawn) person.Body.Show(new EntityState
             {
                 Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
             }, dt);
@@ -749,6 +754,7 @@ namespace WhileYouWereOut.Play
         public sealed class Spot
         {
             public int radio; // the station their van has on, and one more, so 0 is off
+            public int job; // the lot they're robbing, and one more, so 0 is none
             public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are

@@ -28,7 +28,7 @@ namespace WhileYouWereOut.Rules
 
         public Toppled(Vector2 at) => At = at;
 
-        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle, along is from there to one end, for something long, and reach is how far ahead of its middle it lies once it's down, so it stops short of a wall.</summary>
+        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle, along is from there to one end, for something long, and reach is how far it lies in front of its middle once it's down, so all of it stops short of a wall.</summary>
         public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt, Vector2 along = default, float reach = 0)
         {
             _quiet -= dt;
@@ -54,13 +54,24 @@ namespace WhileYouWereOut.Rules
             float going = _going.Length();
             if (going <= 0) return heard;
             var next = At + _going * dt;
-            if (isBlocked(At, next + _going / going * reach)) _going = Vector2.Zero;
+            if (IsStopped(next, _going / going, isBlocked, along, reach)) _going = Vector2.Zero;
             else
             {
                 At = next;
                 _going *= Math.Max(0, going - Drags * dt) / going;
             }
             return heard;
+        }
+
+        /// <summary>Something long falls flat on its front or its back, whichever way it slides, and either end can be what runs into something.</summary>
+        bool IsStopped(Vector2 next, Vector2 way, Func<Vector2, Vector2, bool> isBlocked, Vector2 along, float reach)
+        {
+            if (along == Vector2.Zero) return isBlocked(At, next + way * reach);
+            var front = Vector2.Normalize(new Vector2(-along.Y, along.X));
+            if (Vector2.Dot(front, way) < 0) front = -front;
+            for (int end = -1; end <= 1; end++)
+                if (isBlocked(At + along * end, next + along * end + front * reach)) return true;
+            return false;
         }
     }
 }

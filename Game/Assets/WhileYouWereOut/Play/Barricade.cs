@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
         Toppled _fall;
         V2 _along; // from its middle to one end, on the map
         Quaternion _stood;
-        float _wide, _high, _ground, _over;
+        float _wide, _high, _ground, _over, _reach;
         bool _down; // it's the model of one that's down now
 
         /// <summary>For something that's already standing where it goes, with its long side along its own x.</summary>
@@ -40,13 +40,24 @@ namespace WhileYouWereOut.Play
             var at = map.InverseTransformPoint(transform.position);
             var end = map.InverseTransformVector(transform.right) * _along.X;
             (_fall, _along, _ground, _stood) = (new Toppled(new V2(at.x, at.z)), new V2(end.x, end.z), at.y, Quaternion.Inverse(map.rotation) * transform.rotation);
+            _reach = Mathf.Max(Sticks(Broken), OverBy(Lie(Vector3.zero, Vector3.forward, 1, _wide, _high, Quaternion.identity), Vector3.zero, Vector3.forward) + Sticks(HouseView.Model(name + "_tipped")), _wide * 2 + _high);
         }
+
+        /// <summary>How far one of the models that's down comes out from its middle, legs and all.</summary>
+        static float Sticks(GameObject model)
+        {
+            if (!model || !(model.GetComponentInChildren<MeshFilter>() is { sharedMesh: { } mesh })) return 0;
+            return Mathf.Max(-mesh.bounds.min.z, mesh.bounds.max.z);
+        }
+
+        /// <summary>How far over from where it stood its middle ends up.</summary>
+        float OverBy((Vector3 at, Quaternion turn) lies, Vector3 here, Vector3 way) => Vector3.Dot(lies.at + lies.turn * Vector3.up * _high / 2 - here, way);
 
         void LateUpdate()
         {
             if (Time.deltaTime <= 0) return;
             bool stood = !_fall.IsHit;
-            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along, _high)) Sounds.Play(stood && _fall.IsBroken && Broken ? "door_smash" : "cans_swing", transform.position);
+            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along, _reach)) Sounds.Play(stood && _fall.IsBroken && Broken ? "door_smash" : "cans_swing", transform.position);
             if (!_fall.IsHit) return;
             // Onto its front or its back, whichever's nearer to the way it was hit. It's too long to go over its end.
             var way = _stood * Vector3.forward;
@@ -55,7 +66,7 @@ namespace WhileYouWereOut.Play
             var (at, turn) = Lie(here, way, _fall.Down, _wide, _high, _stood);
             if (!_down && (_fall.IsBroken && Broken || _fall.Down >= 1))
             {
-                _over = _fall.IsBroken && Broken ? 0 : Vector3.Dot(at + turn * Vector3.up * _high / 2 - here, way); // where the middle of it ended up
+                _over = _fall.IsBroken && Broken ? 0 : OverBy((at, turn), here, way); // where the middle of it ended up
                 _down = Become(_fall.IsBroken && Broken ? Broken : HouseView.Model(name + "_tipped"));
             }
             if (_down) (at, turn) = (here + way * _over, Quaternion.LookRotation(-way)); // the models lie on their backs

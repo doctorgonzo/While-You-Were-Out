@@ -92,6 +92,22 @@ public sealed class StreetThingsTests
         Assert.That(barricade.IsBroken, Is.EqualTo(breaks), "being run over again doesn't change which it is");
     }
 
+    /// <summary>Lying down it's wider than its middle, and it's never hit quite straight on, so both ends and its legs have to stop outside too.</summary>
+    [Test]
+    public void NoneOfABarricadeEndsUpInTheWall([Values(-0.5f, -0.2f, 0, 0.3f, 0.6f)] float slant, [Values(3, 6, 9, 14)] float speed, [Values(0, 0.4f, -0.4f)] float turned)
+    {
+        const float wall = 2.6f, reach = 1.7f;
+        var along = new Vector2(MathF.Cos(turned), MathF.Sin(turned));
+        var front = new Vector2(-along.Y, along.X);
+        var barricade = new Toppled(Vector2.Zero);
+        var way = new Vector2(MathF.Sin(slant), MathF.Cos(slant));
+        var van = new Oncoming(-way * 1.6f, slant * 180 / MathF.PI, way * speed);
+        for (float t = 0; t < 4; t += 1 / 60f)
+            barricade.Step(t < 0.02f ? new[] { van } : Array.Empty<Oncoming>(), (_, to) => to.Y > wall, 0.3f, 1 / 60f, along, reach);
+        Assert.That(barricade.IsHit);
+        foreach (int end in new[] { -1, 1 }) Assert.That((barricade.At + along * end + front * reach).Y, Is.LessThanOrEqualTo(wall), $"end {end}");
+    }
+
     [Test]
     public void EveryCompanyHasSomewhereToWork()
     {

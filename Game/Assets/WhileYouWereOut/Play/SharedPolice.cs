@@ -195,6 +195,9 @@ namespace WhileYouWereOut.Play
                 if (body) body.transform.SetParent(to, false);
         }
 
+        /// <summary>Whether the burglars on this lot are drawn from here, so nothing else should draw them as well.</summary>
+        public bool ShowsBurglarsOn(int lot) => _scenes.TryGetValue(lot, out var scene) && scene.Car && scene.Burglars.Exists(b => b && b.gameObject.activeInHierarchy);
+
         public void Forget(int lot)
         {
             if (!_scenes.TryGetValue(lot, out var scene)) return;

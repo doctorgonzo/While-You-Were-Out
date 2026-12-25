@@ -584,6 +584,9 @@ public sealed class ServerTests
         var (along, left) = Road.From(inMap.X, inMap.Y);
         Assert.That(seen[0].GetProperty("x").GetSingle(), Is.EqualTo(along).Within(1.5f));
         Assert.That(seen[0].GetProperty("z").GetSingle(), Is.EqualTo(left).Within(1.5f));
+        Assert.That(seen[0].GetProperty("job").GetInt32(), Is.EqualTo(owner.Lot + 1), "it says they're on a job, since they're in the break-in's own list too, and a game that drew both would show two of them");
+        Assert.That(Street(watcher).GetProperty("police").EnumerateArray().Single(p => p.GetProperty("lot").GetInt32() == owner.Lot).GetProperty("burglars").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(Street(watcher).GetProperty("others").EnumerateArray().Where(o => o.GetProperty("how").GetString() != "home").All(o => o.GetProperty("job").GetInt32() == 0), "and nobody else is");
 
         Assert.That(second.Ask("POST", $"/street/{owner.Lot}/rob?walkin=true").status, Is.EqualTo(200), "walking in on somebody's robbery joins it");
         Assert.That(Street(second).GetProperty("others").EnumerateArray().Any(o => o.GetProperty("how").GetString() == "home"), Is.False,

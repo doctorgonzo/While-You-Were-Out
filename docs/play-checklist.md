@@ -65,6 +65,7 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] 53 The intro teaches selling. Needs a new player
 - [ ] 54 Getting arrested or dying settles your bounty, and the game says who got it. Not out yet
 - [ ] A cop who runs into a house after a burglar isn't also still out on the street, noticing people. Needs two players. Not out yet
+- [ ] Watch a crewmate, or anybody, start a job from the street: there's one of them all the way in, not two. Needs two players. Not out yet
 
 ## Still to do
 
