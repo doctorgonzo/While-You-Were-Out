@@ -51,7 +51,6 @@ public sealed class Complaints
                 ("$sender", who.Id), ("$about", (object?)about ?? DBNull.Value), ("$why", given.Why), ("$place", found.place)) > 0) return Results.NoContent();
             if (_database.Run("SELECT COUNT(*) FROM complaints WHERE sender = $sender AND at > $since", c => (long)c.ExecuteScalar()!, ("$sender", who.Id), ("$since", now - 86_400)) >= MostADay)
                 return Results.BadRequest("That's enough reports for one day.");
-            _database.Run("DELETE FROM complaints WHERE done AND at < $old", c => c.ExecuteNonQuery(), ("$old", now - KeptFor));
             _database.Run("INSERT INTO complaints (at, sender, about, why, place, called) VALUES ($at, $sender, $about, $why, $place, $called)", c => c.ExecuteNonQuery(),
                 ("$at", now), ("$sender", who.Id), ("$about", (object?)about ?? DBNull.Value), ("$why", given.Why), ("$place", found.place), ("$called", about is { } them ? _accounts.NameOf(them) ?? "" : ""));
         }
@@ -76,6 +75,12 @@ public sealed class Complaints
         if (given.Lot < 0) return null;
         if (_houses.OnLot(given.Lot) is { } row) return (row.Account, $"{(row.Shop == null ? "The house" : "The shop")} on lot {given.Lot}");
         return _hideouts.On(given.Lot) != null ? (null, $"The house on lot {given.Lot}") : null;
+    }
+
+    /// <summary>Forgets the ones that were dealt with, once they're old enough. (Wiping)</summary>
+    public void Tidy()
+    {
+        lock (_database.Changing) _database.Run("DELETE FROM complaints WHERE done AND at < $old", c => c.ExecuteNonQuery(), ("$old", Database.Now - KeptFor));
     }
 
     // For the admin window

@@ -85,7 +85,8 @@ IF SOMEBODY'S A PROBLEM
 KEEPING IT SAFE
   The server makes a copy of everything once a day, in the "backups" folder in "data", and another
   before a new version of the server opens it for the first time. It reads each one back to be
-  sure it's good. It keeps two weeks of them, and the first of each month for a year.
+  sure it's good. It keeps two weeks of them, and the first of each month for a year. Nothing in
+  there is kept longer than that, and neither is a copy of your own called "before-" something.
   They're on the same drive as the real thing, so they won't help if the drive dies. Set backupTo
   to a folder on another one, and it keeps a second copy there.
 

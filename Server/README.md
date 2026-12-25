@@ -177,6 +177,11 @@ The server copies its whole database into `data/backups`:
 - once a day, as `daily-` and the date. It keeps 14 of them, and the first of each month for a year.
 - before a server that isn't the one from last time changes anything, as `before-update-` and the time. It keeps 10.
 
+**Nothing's kept over a year,** since the privacy policy says so. Once an hour the server throws out any copy older than that, `replaced-`
+ones and the ones in `backupTo` included. It does the same for copies you've made yourself, if they're beside the database or in `backups` and are
+called something like `before-0.7.0.db`. To keep one longer, move it somewhere else. Nothing goes until there are seven newer daily ones, in
+case the PC has the wrong date.
+
 Each copy is read back before it counts: SQLite checks it, and every house in it is opened. If a copy fails, the window says so in red, and
 it tries again in an hour. `backupTo` keeps a second copy somewhere else, which is the only thing that helps if the drive dies.
 

@@ -12,8 +12,8 @@ starts keeping something new, or moves.
 - [ ] Make sure nick@moonbutter.cc gets mail
 - [ ] Put links to both on the itch page, and on the first screen, where people sign in. Nothing in the game mentions them yet, so nobody's
       agreed to anything
-- [ ] Old copies of the database kept by hand (`before-0.6.0.db` and the rest, next to the real one) never get thrown out by themselves, and
-      neither do the `replaced-` ones a restore leaves. The policy says nothing's kept over a year, so clean them up by December 2027
+- [x] Copies of the database don't outlive a year. The server throws them out by itself (`Server/Wiping.cs`), the old ones made by hand
+      included, once this is released. Copies kept anywhere else are still ours to clean up
 - [ ] Have somebody who does this for a living read both, before a lot of people come or premium sells
 
 ---

@@ -69,7 +69,9 @@ catch (Exception e) when (e is InvalidDataException or Microsoft.Data.Sqlite.Sql
 builder.Services.AddSingleton(database);
 builder.Services.AddSingleton(new Operators(Path.Combine(Path.GetDirectoryName(databasePath)!, "operators.txt")));
 builder.Services.AddSingleton(web);
-builder.Services.AddHostedService(_ => new Backups(database, databasePath, builder.Configuration["backupTo"] is { Length: > 0 } also ? Path.GetFullPath(also) : null));
+string? alsoTo = builder.Configuration["backupTo"] is { Length: > 0 } also ? Path.GetFullPath(also) : null;
+builder.Services.AddHostedService(_ => new Backups(database, databasePath, alsoTo));
+builder.Services.AddHostedService(s => new Wiping(s.GetRequiredService<Complaints>(), databasePath, alsoTo));
 builder.Services.AddSingleton<Town>();
 builder.Services.AddSingleton<Accounts>();
 builder.Services.AddSingleton<Doors>();
