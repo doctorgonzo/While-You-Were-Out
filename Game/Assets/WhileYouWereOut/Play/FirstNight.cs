@@ -45,6 +45,7 @@ namespace WhileYouWereOut.Play
                 bool isNew = home != null ? home.House.Floors.Count == 0 && home.House.Edges.Count == 0 : Builder.NothingSaved;
                 at = isNew ? 0 : (int)Stage.Done;
                 PlayerPrefs.SetInt(key, at);
+                if (isNew) home?.Reached("start");
             }
             return at == (int)Stage.Done || at > (int)Stage.Note ? null : new FirstNight(key, (Stage)at) { _home = home };
         }
@@ -71,6 +72,7 @@ namespace WhileYouWereOut.Play
             bool needsHouse = At == Stage.Job, needsNote = needsHouse || At == Stage.Build;
             MoveOn(needsNote ? Stage.Note : Stage.Done);
             FirstPick.Begin(_home);
+            _home?.Reached("skip");
             _toSay.Clear();
             (_line, _lineLeft, _gap) = (null, 0, 0);
             if (needsNote) Say("Suit yourself. You've got a house, and what it needs is on the fridge.", 0.5f);
@@ -175,6 +177,7 @@ namespace WhileYouWereOut.Play
                 return false;
             }
             MoveOn(Stage.Build);
+            _home?.Reached("job");
             return true;
         }
 
@@ -248,6 +251,7 @@ namespace WhileYouWereOut.Play
                 Say($"You got out, fine. You're still missing something, though. {missing}.");
                 return;
             }
+            _home?.Reached("proved");
             if (At == Stage.Note)
             {
                 MoveOn(Stage.Done);
@@ -299,6 +303,7 @@ namespace WhileYouWereOut.Play
         public void Watched()
         {
             if (At != Stage.Tape) return;
+            _home?.Reached("tape");
             AfterTape(_amateur?.Caught == true ? "Your house got one. He never looks where he's going, though. The next one will."
                 : _amateur != null && TrapLog.Read(_amateur.Job.Log).Any(t => t.Hit) ? "You flattened him, and he still walked out. Put something worse right after it."
                 : _amateur?.GotThere == true ? "He lost his nerve, so you got lucky. He walked right up to it. Put something in his way."
@@ -337,6 +342,7 @@ namespace WhileYouWereOut.Play
             (_goods, _cash) = (goods, cash);
             if (sold)
             {
+                _home.Reached("sale");
                 Finish("See? You take it, and I buy it. That's the whole business.",
                     "I sell tools, too. The hardware store's cheaper, if it's open.", "Get a ski mask before you do another one, or they'll see your face.");
             }

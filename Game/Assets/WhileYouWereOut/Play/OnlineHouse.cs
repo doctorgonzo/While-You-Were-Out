@@ -382,6 +382,19 @@ namespace WhileYouWereOut.Play
             Read(JsonUtility.FromJson<MoneyText>(await _online.Ask(HttpMethod.Get, "/money")));
         }
 
+        /// <summary>A new player got this far. The server only counts how many did, not who, and nobody waits for it or hears if it didn't work.</summary>
+        public async void Reached(string step)
+        {
+            try
+            {
+                await _online.Ask(HttpMethod.Post, "/step", JsonUtility.ToJson(new StepText { step = step }));
+            }
+            catch (Exception)
+            {
+                // An older server doesn't count these, and one that's gone will say so some other way.
+            }
+        }
+
         /// <summary>What is deposit, withdraw, repay, unload or sell. Only selling needs an id.</summary>
         public async Task MoveMoney(string what, string id, int amount, int lot = -1)
         {
@@ -1036,6 +1049,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class TookText { public int took; }
         [Serializable] sealed class DealText { public int lot; }
         [Serializable] sealed class ShopsText { public int mine = -1, takings, opened = -1, openedTakings; public string kind = ""; public bool built; public int[] sale; }
+        [Serializable] sealed class StepText { public string step; }
         [Serializable] sealed class PlanText { public string kind; }
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved, live; public long version; public MoneyText money; }

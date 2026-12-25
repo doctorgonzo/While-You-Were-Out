@@ -92,7 +92,7 @@ builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Hideouts>();
 builder.Services.AddSingleton<Houses>();
 builder.Services.AddSingleton<Walkers>();
-builder.Services.AddSingleton<Crews>().AddSingleton<Metrics>().AddSingleton<Records>();
+builder.Services.AddSingleton<Crews>().AddSingleton<Metrics>().AddSingleton<NewPlayers>().AddSingleton<Records>();
 builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
 builder.Services.AddSingleton<Scenes>();
@@ -173,6 +173,7 @@ app.Services.GetRequiredService<Updates>().Map(app);
 app.Services.GetRequiredService<Frames>().Map(app);
 app.Services.GetRequiredService<Leaving>().Map(app);
 app.Services.GetRequiredService<Complaints>().Map(app);
+app.Services.GetRequiredService<NewPlayers>().Map(app);
 if (home == null) reports?.Map(app);
 
 var counts = database.Run("SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM houses WHERE house IS NOT NULL), (SELECT COUNT(*) FROM houses WHERE live IS NOT NULL), (SELECT COUNT(*) FROM robberies)", command =>

@@ -1811,6 +1811,7 @@ namespace WhileYouWereOut.Play
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             if (gotAway && BreakIn.StolenValue > 0)
             {
+                if (_pick != null) _home?.Reached("robbed");
                 _pick?.End();
                 _pick = null;
             }

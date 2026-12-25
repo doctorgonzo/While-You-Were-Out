@@ -2,7 +2,7 @@ namespace WhileYouWereOut.Server;
 
 /// <summary>
 /// What we watch to see whether crews are working out (docs/plan-crews.md): crews formed and how big, crew against solo pay per
-/// person per hour, bails and leash kills, and how people found their crew. Nothing in here says who anybody is.
+/// person per hour, bails and leash kills, and how people found their crew. And how far new players get. Nothing in here says who anybody is.
 /// </summary>
 public sealed class Metrics(Database database)
 {
@@ -16,13 +16,14 @@ public sealed class Metrics(Database database)
         _ready = true;
     }
 
-    public void Note(string kind, string detail = "", long amount = 0, int people = 1, double seconds = 0)
+    /// <param name="onlyTheDay">Keeps the day and not the time, which could be put next to when somebody signed up.</param>
+    public void Note(string kind, string detail = "", long amount = 0, int people = 1, double seconds = 0, bool onlyTheDay = false)
     {
         lock (database.Changing)
         {
             Table();
             database.Run("INSERT INTO metrics (at, kind, detail, amount, people, seconds) VALUES ($at, $kind, $detail, $amount, $people, $seconds)", c => c.ExecuteNonQuery(),
-                ("$at", Database.Now), ("$kind", kind), ("$detail", detail), ("$amount", amount), ("$people", people), ("$seconds", seconds));
+                ("$at", onlyTheDay ? Database.Now - Database.Now % 86400 : Database.Now), ("$kind", kind), ("$detail", detail), ("$amount", amount), ("$people", people), ("$seconds", seconds));
         }
     }
 
@@ -56,6 +57,7 @@ public sealed class Metrics(Database database)
                 jobs = new { crew = rows.Count(r => r.kind == "job" && r.detail == "crew"), solo = rows.Count(r => r.kind == "job" && r.detail == "solo") },
                 bails = rows.Count(r => r.kind == "bail"),
                 leashKills = rows.Count(r => r.kind == "leash"),
+                newPlayers = NewPlayers.Steps.Select(s => new { step = s, count = rows.Count(r => r.kind == "step" && r.detail == s) }),
             };
         }
     }
