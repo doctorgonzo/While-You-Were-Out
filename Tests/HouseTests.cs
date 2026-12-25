@@ -232,7 +232,7 @@ public sealed class HouseTests
             .Concat(StandIns.Starters.Select(s => ("starter " + s.Item1, s.Item3))).Append(("first job", StandIns.FirstJob())).Append(("biggest", StandIns.Biggest()))
             .Select(h => (name: h.Item1, text: HouseFile.Write(h.Item2))).ToList();
         var runs = houses.SelectMany((h, i) => Crook.All.Select(w => (h.name, h.text, w, seed: i)));
-        Parallel.ForEach(runs, run =>
+        Parallel.ForEach(runs, TestServer.OnePerCore, run =>
         {
             var (name, text, who, seed) = run;
             var house = HouseFile.Read(text);
@@ -278,7 +278,7 @@ public sealed class HouseTests
     public void ATrapOnlyWorksOnceOnEachOfThem()
     {
         int caught = 0;
-        Parallel.ForEach(StandIns.All.SelectMany(make => new[] { Crook.All[0], Crook.All[3] }.Select(who => (make, who))), visit =>
+        Parallel.ForEach(StandIns.All.SelectMany(make => new[] { Crook.All[0], Crook.All[3] }.Select(who => (make, who))), TestServer.OnePerCore, visit =>
             {
                 var (make, who) = visit;
                 string text = HouseFile.Write(make());

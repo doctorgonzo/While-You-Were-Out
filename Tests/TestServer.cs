@@ -14,6 +14,9 @@ namespace WhileYouWereOut.Tests;
 /// <summary>The real server, started on a spare port with a database of its own in a temporary folder. It never goes near the live one.</summary>
 public sealed class TestServer : IDisposable
 {
+    /// <summary>For anything that works in parallel. Left alone it takes every thread there is, and a server's answer to another test waits so long for one that the test gives up.</summary>
+    public static readonly ParallelOptions OnePerCore = new() { MaxDegreeOfParallelism = Environment.ProcessorCount };
+
     readonly StringBuilder _said = new();
     readonly string[] _more;
     Process _process;

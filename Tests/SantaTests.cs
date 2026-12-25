@@ -23,7 +23,7 @@ public sealed class SantaTests
 
         // With a present in the house, it's what he takes, however little it's worth next to everything else.
         int tried = 0, took = 0, watched = 0;
-        Parallel.ForEach(StandIns.All.Take(9), make =>
+        Parallel.ForEach(StandIns.All.Take(9), TestServer.OnePerCore, make =>
         {
             var house = HouseFile.Read(HouseFile.Write(make()));
             var shelf = house.Loot.FirstOrDefault(l => l is { InVault: false, Inside: null, OnWall: false, IsSafe: false, StaysPut: false } && l.Size == LootSize.Small);
@@ -73,7 +73,7 @@ public sealed class SantaTests
     public void KrampusSniffsStuffsHisBasketAndLaughsAtTheCamera()
     {
         int laughs = 0, took = 0, three = 0, robbed = 0, stuffed = 0, watched = 0;
-        Parallel.ForEach(StandIns.All, make =>
+        Parallel.ForEach(StandIns.All, TestServer.OnePerCore, make =>
         {
             var house = HouseFile.Read(HouseFile.Write(make()));
             house.Settle();
