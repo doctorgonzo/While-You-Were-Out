@@ -68,7 +68,7 @@ namespace WhileYouWereOut.Play
         {
             int heat = _street.Passersby ? _street.Passersby.Heat : 0;
             if (heat == 2 && _heatWas < 2 && !InVan && _street.Life.IsNearCop(Feet, 16))
-                Tell($"\"{(Hour >= 17 || Hour < 4 ? "Evening" : Hour < 12 ? "Morning" : "Afternoon")}. Live around here?\"");
+                Tell(_pats > 1 ? "\"Step away from the dog.\"" : $"\"{(Hour >= 17 || Hour < 4 ? "Evening" : Hour < 12 ? "Morning" : "Afternoon")}. Live around here?\"");
             _heatWas = heat;
         }
 
@@ -601,6 +601,7 @@ namespace WhileYouWereOut.Play
             if (AtLock) flags |= RobberFlags.Swinging; // with nothing in their hands, that's picking one
             if (_flashlight.enabled) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
+            if (_petting && _petting.IsOut) flags |= RobberFlags.Petting;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
             if (Aiming && !Flying && Flashed && PhotoAge < FlashSeenFor) flags |= RobberFlags.Swinging;
             if (_canOut && !AtLock)
@@ -991,7 +992,7 @@ namespace WhileYouWereOut.Play
             // Before the van, which could be right by the door.
             var touching = AimedOutside();
             if (MendLine(touching, input, dt) || touching && OfferDoor(touching, input, them == 0 && pressed)) return;
-            if (OfferDog(here, input)) return;
+            if (OfferPoliceDog(here, input) || OfferDog(here, input)) return;
 
             var toVan = _van.InverseTransformPoint(here);
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
@@ -1191,6 +1192,7 @@ namespace WhileYouWereOut.Play
             var way = HeadOf(lot) - Eyes.transform.position;
             if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
             if (_petting && _petting.IsOut) return true;
+            _policeDog = 0;
             Prompt = "Pet " + ((lot.IsMine || lot.IsMyShop) && lot.House.Dog != null ? lot.House.Dog.Name : "the dog");
             if (!input.Use || !dog.TryPet(lot.FromStreet(here).ToRules())) return true;
             if (!_petting) _petting = PettingHand.Build(Eyes.transform);
@@ -1201,18 +1203,46 @@ namespace WhileYouWereOut.Play
             return true;
         }
 
+        int _policeDog, _pats; // whose dog it is, and how many it's had lately
+        float _lastPat;
+
+        /// <summary>One that's out walking with its officer, who lets you off with one pat and not much more. (Issue 78)</summary>
+        bool OfferPoliceDog(Vector3 here, RobberInput input)
+        {
+            if (Time.time - _lastPat > 12) _pats = 0;
+            if (_canOut || !_street.Life || _street.Passersby && _street.Passersby.Heat >= 2) return false;
+            int officer = _street.Life.DogInReach(here);
+            if (officer == 0) return false;
+            var head = _street.Life.HeadOf(officer);
+            var way = head - Eyes.transform.position;
+            if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
+            if (_petting && _petting.IsOut) return true;
+            Prompt = "Pet the police dog";
+            if (!input.Use) return true;
+            if (!_petting) _petting = PettingHand.Build(Eyes.transform);
+            _petting.Begin();
+            if (officer != _policeDog) _pats = 0;
+            (_petted, _policeDog, _lastPat) = (null, officer, Time.time);
+            if (++_pats == 2) Tell("\"That's a working dog.\"");
+            Sounds.Play("dog_pet", head);
+            Sounds.Play("dog_happy", head);
+            return true;
+        }
+
         /// <summary>The hand on its head, and the view turning to it at first.</summary>
         void KeepPetting(Vector3 here, float dt)
         {
             if (!_petting) return;
-            bool there = _petted != null && _petted.View && _petted.Dog is { } dog && dog.CanPet(_petted.FromStreet(here).ToRules());
+            bool police = _policeDog != 0 && _street.Life, there = police ? _street.Life.DogInReach(here) == _policeDog : _petted != null && _petted.View && _petted.Dog is { } dog && dog.CanPet(_petted.FromStreet(here).ToRules());
+            var head = !there ? Vector3.zero : police ? _street.Life.HeadOf(_policeDog) : HeadOf(_petted);
+            if (there && police && _petting.IsOut) _street.Life.Hold(_policeDog);
             if (there && _petting.IsNew)
             {
-                var to = Quaternion.LookRotation(HeadOf(_petted) - Eyes.transform.position).eulerAngles;
+                var to = Quaternion.LookRotation(head - Eyes.transform.position).eulerAngles;
                 float ease = 1 - Mathf.Exp(-7 * dt);
                 (_yaw, _pitch) = (Mathf.Repeat(Mathf.LerpAngle(_yaw, to.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(_pitch, to.x, ease), -85, 85));
             }
-            _petting.Run(there ? HeadOf(_petted) : (Vector3?)null, dt);
+            _petting.Run(there ? head : (Vector3?)null, dt);
         }
 
         bool _asking;

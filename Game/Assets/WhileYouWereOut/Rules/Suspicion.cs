@@ -14,6 +14,9 @@ namespace WhileYouWereOut.Rules
 
         public bool Filming, Crouched, JustRobbed, Late;
 
+        /// <summary>They've got a hand on a dog. It only matters to an officer whose dog it is.</summary>
+        public bool Petting;
+
         /// <summary>What's left of their record, in busts.</summary>
         public float Record;
     }
@@ -46,6 +49,12 @@ namespace WhileYouWereOut.Rules
             if (running) much += watched ? 0.45f : 0.2f; // from somebody who's looking right at them, it's worse
             return much + Math.Min(0.34f, looks.Record * 0.17f);
         }
+
+        /// <summary>How near an officer somebody is with a hand on their dog, and how much of that they put up with, in seconds: one pat, and then not for long.</summary>
+        public const float DogWithin = 3.2f, PatsAllowed = 3, PatsTooMany = 8;
+
+        /// <summary>What they think of somebody who's had this much of their dog. The first pat only gets a look. (Issue 78)</summary>
+        public static float OverDog(float petted) => petted < PatsAllowed ? 0 : petted < PatsTooMany ? 0.35f : 0.75f;
 
         /// <summary>How much further off, and how much faster, they notice somebody they know.</summary>
         public static float Keener(float record) => 1 + 0.25f * Math.Min(2, record);

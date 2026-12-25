@@ -149,6 +149,42 @@ public sealed class StreetCopTests
         }
     }
 
+    /// <summary>One pat's fine, and then they've had enough of it. (Issue 78)</summary>
+    [Test]
+    public void TheyLetYouPetTheirDogOnceAndNotForLong([Values(90, 270)] float yaw)
+    {
+        var street = new Street(ahead: 1);
+        street.At = Road.At(41, -1.8f);
+        (street.Cop.HasDog, street.Cop.Yaw) = (true, yaw);
+        street.Run(1); // the first step's a long one
+        street.Looks.Petting = true;
+        street.Run(2.4f);
+        Assert.That(street.Heat, Is.EqualTo(1), "they're watching, wherever they were looking");
+        Assert.That(street.Chases.LateBy(7), Is.EqualTo(2.4f).Within(0.3f), "and they've stopped for it");
+        Assert.That(street.Chases.InterestIn(7, You), Is.LessThan(Suspicion.Watches));
+        street.Looks = default;
+        street.Run(6);
+        Assert.That(street.Heat, Is.Zero, "nothing came of it");
+
+        street.Looks.Petting = true;
+        street.Run(6);
+        Assert.That(street.Chases.InterestIn(7, You), Is.GreaterThan(Suspicion.Watches));
+        Assert.That(street.Heat, Is.EqualTo(1));
+        street.Run(8);
+        Assert.That(street.Heat, Is.EqualTo(2), "that's too much");
+        Assert.That(street.Caught, Is.Zero, "but it's no crime");
+    }
+
+    [Test]
+    public void AnybodyElsesDogIsNoneOfTheirBusiness([Values] bool theirs)
+    {
+        var street = new Street(ahead: theirs ? 10 : 1) { Looks = new Looks { Petting = true } };
+        street.Cop.HasDog = theirs; // too far off to be theirs, or they haven't got one
+        street.Run(20);
+        Assert.That(street.Heat, Is.Zero);
+        Assert.That(street.Chases.LateBy(7), Is.Zero);
+    }
+
     [Test]
     public void HangingAroundByAHouseAndRunningAreReasons()
     {

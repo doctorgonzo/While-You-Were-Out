@@ -542,7 +542,7 @@ public sealed partial class Walls
     /// <summary>What there is to see about somebody out walking. Everything here's kept for a few seconds, since it's asked for many times in each.</summary>
     Looks LooksOf(long account, (float along, float left, RobberFlags flags, bool phone) them)
     {
-        var looks = new Looks { Crouched = (them.flags & RobberFlags.Crouched) != 0, Filming = (them.flags & RobberFlags.Filming) != 0, Late = Suspicion.IsLate(Town.Hour), Record = Known(account).record };
+        var looks = new Looks { Crouched = (them.flags & RobberFlags.Crouched) != 0, Filming = (them.flags & RobberFlags.Filming) != 0, Petting = (them.flags & RobberFlags.Petting) != 0, Late = Suspicion.IsLate(Town.Hour), Record = Known(account).record };
         int house = Road.HouseAt(them.along);
         if (house < 0 || Math.Abs(them.left) is < 2 or > Road.Back) return looks;
         int lot = house * 2 + (them.left > 0 ? 0 : 1);

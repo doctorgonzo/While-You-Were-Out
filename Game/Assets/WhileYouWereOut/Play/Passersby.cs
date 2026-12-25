@@ -709,6 +709,7 @@ namespace WhileYouWereOut.Play
             // A can of spray paint's the only thing anybody gets out on the street.
             if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && PoliceStation.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
+            person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;
             if (person.Dumped >= 0 && b.dumped > person.Dumped) person.Body.ShakeOff();

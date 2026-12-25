@@ -55,7 +55,7 @@ namespace WhileYouWereOut.Rules
         {
             public float Interest;
             public Vector2 At;
-            public bool Sees, Watching;
+            public bool Sees, Watching, Petting; // the last's their dog, just now
         }
 
         /// <summary>How somebody's been walking, which nobody has to say.</summary>
@@ -67,6 +67,8 @@ namespace WhileYouWereOut.Rules
         }
 
         readonly Dictionary<(int officer, long who), Eye> _eyes = new Dictionary<(int, long), Eye>();
+        readonly Dictionary<(int officer, long who), float> _petted = new Dictionary<(int, long), float>(); // seconds of their dog, which they're slow to forget
+        const float ForgetsPats = 0.25f;
         readonly Dictionary<long, Pace> _paces = new Dictionary<long, Pace>();
         readonly Dictionary<long, DateTime> _leftAlone = new Dictionary<long, DateTime>();
 
@@ -254,7 +256,9 @@ namespace WhileYouWereOut.Rules
                 foreach (long gone in _paces.Keys.Where(k => !walking.Any(w => w.who == k)).ToList()) _paces.Remove(gone);
             foreach (long done in _leftAlone.Where(l => l.Value < now).Select(l => l.Key).ToList()) _leftAlone.Remove(done);
 
-            foreach (var eye in _eyes.Values) eye.Sees = false;
+            foreach (var eye in _eyes.Values) (eye.Sees, eye.Petting) = (false, false);
+            foreach (var key in _petted.Keys.ToList())
+                if ((_petted[key] -= ForgetsPats * dt) <= 0) _petted.Remove(key);
             var known = new Dictionary<long, Looks>();
             foreach (var one in officers)
             {
@@ -272,16 +276,20 @@ namespace WhileYouWereOut.Rules
                     if (!known.TryGetValue(who, out var seen)) known[who] = seen = looks(who);
                     _eyes.TryGetValue((officer.Id, who), out var eye);
                     float keen = Suspicion.Keener(seen.Record);
-                    if (!Sees(officer, at, dark, isSolid, keen, eye is { Watching: true })) continue;
+                    bool petting = seen.Petting && officer.HasDog && away < Suspicion.DogWithin; // they've got the leash, so they needn't see it
+                    if (!petting && !Sees(officer, at, dark, isSolid, keen, eye is { Watching: true })) continue;
                     var pace = _paces[who];
                     float to = Suspicion.Of(seen, pace.Stayed > Suspicion.LingersAfter, pace.Speed > Suspicion.RunsAt && away < Suspicion.RunsNear, eye is { Watching: true });
+                    if (petting) _petted[(officer.Id, who)] = (_petted.TryGetValue((officer.Id, who), out float before) ? before : 0) + (1 + ForgetsPats) * dt;
+                    if (_petted.TryGetValue((officer.Id, who), out float petted)) to += Suspicion.OverDog(petted);
+                    if (petting) to = Math.Max(to, Suspicion.Forgets + 0.05f);
                     if (eye == null)
                     {
                         if (to <= 0) continue;
                         _eyes[(officer.Id, who)] = eye = new Eye();
                     }
                     eye.At = at;
-                    eye.Sees = true;
+                    (eye.Sees, eye.Petting) = (true, petting);
                     if (to >= eye.Interest) eye.Interest = Math.Min(to, eye.Interest + Suspicion.Rises * keen * dt);
                     else eye.Interest = Math.Max(to, eye.Interest - Suspicion.Fades * dt);
                 }
@@ -289,14 +297,14 @@ namespace WhileYouWereOut.Rules
             foreach (var (key, eye) in _eyes.ToList())
             {
                 if (!eye.Sees) eye.Interest -= Suspicion.Fades * dt;
-                eye.Watching = eye.Interest >= Suspicion.Watches || eye.Watching && eye.Interest > Suspicion.Forgets;
+                eye.Watching = eye.Petting || eye.Interest >= Suspicion.Watches || eye.Watching && eye.Interest > Suspicion.Forgets;
                 if (eye.Interest <= 0) _eyes.Remove(key);
             }
             foreach (var officer in officers)
             {
                 if (_chases.Any(c => c.Officer == officer.Id) || !_eyes.Any(e => e.Key.officer == officer.Id && e.Value.Watching)) continue;
                 if (officer.Id < 0) continue; // sitting in a parked car, and staying there
-                _late[officer.Id] = LateBy(officer.Id) + dt * (officer.Kind == PatrolKind.OnFoot ? OnFootSlows : CarSlows);
+                _late[officer.Id] = LateBy(officer.Id) + dt * (_eyes.Any(e => e.Key.officer == officer.Id && e.Value.Petting) ? 1 : officer.Kind == PatrolKind.OnFoot ? OnFootSlows : CarSlows); // nobody walks off with somebody's hand on their dog
                 foreach (var (key, eye) in _eyes.Where(e => e.Key.officer == officer.Id && e.Value.Sees && e.Value.Interest >= Suspicion.Follows).OrderByDescending(e => e.Value.Interest).ToList())
                 {
                     if (_leftAlone.ContainsKey(key.who) || _chases.Any(c => c.After == key.who && !c.GoingBack)) continue;

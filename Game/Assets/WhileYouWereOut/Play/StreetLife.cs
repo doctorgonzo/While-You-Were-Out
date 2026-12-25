@@ -137,6 +137,24 @@ namespace WhileYouWereOut.Play
             Patrols.HearTrouble(streets);
         }
 
+        /// <summary>The police dog in reach of somebody standing here, or 0. Only one that's out walking, and not while its officer's after anybody. (Issue 78)</summary>
+        public int DogInReach(Vector3 feet)
+        {
+            if (_inJob) return 0;
+            foreach (var officer in _police)
+                if (officer.HasDog && officer.Kind == PatrolKind.OnFoot && !_chases.ContainsKey(officer.Id) && _dogs.TryGetValue(officer.Id, out var dog) && Vector3.Distance(dog.transform.position, feet) < DogOutside.Reach) return officer.Id;
+            return 0;
+        }
+
+        /// <summary>The top of its head, about.</summary>
+        public Vector3 HeadOf(int officer) => _dogs.TryGetValue(officer, out var dog) ? dog.transform.TransformPoint(new Vector3(0, 0.75f, 0.28f)) : Vector3.zero;
+
+        int _held;
+        float _heldAt;
+
+        /// <summary>You've got a hand on its dog, so this one waits. The server has them wait too, and this is so that you don't see it happen late.</summary>
+        public void Hold(int officer) => (_held, _heldAt) = (officer, Time.unscaledTime);
+
         /// <summary>One of them's close enough to say something, on foot or out of a car window.</summary>
         public bool IsNearCop(Vector3 world, float meters)
         {
@@ -236,7 +254,7 @@ namespace WhileYouWereOut.Play
                 }
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
-                    if (!_looks.ContainsKey(id) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
+                    if (!_looks.ContainsKey(id) && !(id == _held && Time.unscaledTime - _heldAt < 1) && (_late[id] -= CatchUp * dt) <= 0) _late.Remove(id);
             if (job == null)
                 foreach (var (id, look) in _looks)
                 {
@@ -244,6 +262,7 @@ namespace WhileYouWereOut.Play
                     float late = _late.TryGetValue(id, out float so) ? so : 0;
                     if (look.Late > late) _late[id] = Mathf.Lerp(late, look.Late, 1 - Mathf.Exp(-4 * dt));
                 }
+            if (job == null && _held != 0 && Time.unscaledTime - _heldAt < 0.2f) _late[_held] = (_late.TryGetValue(_held, out float held) ? held : 0) + dt;
             if (Time.unscaledTime - _awayHeard > 3) _away.Clear();
             if (job == null) foreach (int id in _away) _late[id] = (_late.TryGetValue(id, out float late) ? late : 0) + dt;
             if (job is not { BeatOut: true }) _beatWas = BreakIn.CopMind.Gone;
@@ -300,6 +319,7 @@ namespace WhileYouWereOut.Play
                 Destroy(_dogs[gone].gameObject);
                 _dogs.Remove(gone);
                 _heeling.Remove(gone);
+                _paces.Remove(gone);
             }
             foreach (var officer in police)
                 if (officer.HasDog) ShowDog(officer, job, dt);
@@ -332,6 +352,8 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        readonly Dictionary<int, (Vector3 at, float pace)> _paces = new Dictionary<int, (Vector3, float)>();
+
         /// <summary>Walking next to whoever it works with, until it's let go.</summary>
         void ShowDog(Officer officer, BreakIn job, float dt)
         {
@@ -346,7 +368,11 @@ namespace WhileYouWereOut.Play
             var (aside, now) = _heeling.TryGetValue(officer.Id, out var heels) ? heels : (new Sidestep(), dog.transform.localPosition);
             float away = Vector3.Distance(now, beside);
             var at = away > 3 ? beside : Vector3.MoveTowards(now, beside, dt * (officer.Speed > 0 ? officer.Speed + 0.4f : 1.2f));
-            bool moving = officer.Speed > 0 || away > 0.05f;
+            // Somebody who's been stopped still says they're walking, so it goes by whether they've got anywhere.
+            var (stood, pace) = _paces.TryGetValue(officer.Id, out var paced) ? paced : (beside, officer.Speed);
+            pace = Mathf.Lerp(pace, dt > 0 ? Vector3.Distance(stood, beside) / dt : 0, 1 - Mathf.Exp(-6 * dt));
+            _paces[officer.Id] = (beside, pace);
+            bool moving = officer.Speed > 0 && pace > 0.2f || away > 0.05f;
             var way = beside - now;
             float yaw = officer.Speed > 0 || away < 0.05f ? officer.Yaw : Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
             _heeling[officer.Id] = (aside, at);

@@ -67,8 +67,7 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 
 ## Still to do
 
-- **Half done:** 74 (the bank's shops restock in 30 to 60 minutes, houses still take hours)
-- **Small asks:** 76 (work trucks in front of houses), 78 (police dogs)
+- **Small asks:** 76 (work trucks along the front of houses, clear of your van and the cops), 78 (pet a police dog once, then keep at it: "That's a working dog," "Step away from the dog," and its officer follows you), 74 (stolen things back in 30 to 60 minutes)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85
 
 ## New in 0.9, before strangers come in
