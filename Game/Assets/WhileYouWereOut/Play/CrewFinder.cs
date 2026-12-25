@@ -240,6 +240,7 @@ namespace WhileYouWereOut.Play
         // The map
 
         const float MapSide = 560, MapMeters = 230;
+        const int ShopWords = 11;
         static readonly Color Grass = new Color32(0x1f, 0x2b, 0x27, 255), Tarmac = new Color32(0x4a, 0x50, 0x62, 255), Roof = new Color32(0x36, 0x40, 0x50, 255);
 
         /// <summary>From above, north at the top, with you in the middle.</summary>
@@ -265,6 +266,7 @@ namespace WhileYouWereOut.Play
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
             var jobs = new List<Vector2>();
+            var shops = new List<(Vector2 at, string name, Color ink)>();
             for (int i = 0; i < street.Lots.Count; i++)
             {
                 var lot = street.Lots[i];
@@ -272,6 +274,14 @@ namespace WhileYouWereOut.Play
                 if (lot.House.Rooms.Count == 0 || !Near(at, 20)) continue;
                 float side = HouseLayout.LotSize * 0.7f * scale;
                 var house = new Rect(at.x - side / 2, at.y - side / 2, side, side);
+                if (lot.House.Business != null && Near(at, -10))
+                {
+                    string name = lot.IsMyShop ? "Your shop" : lot.House.Business.Name;
+                    // Under the shop. On a street that runs up and down, it starts at the curb, or it'd be on top of the street's own name.
+                    float away = at.x - Spot(Road.OutOfLot(i, HouseLayout.LotSize / 2f, 0)).x;
+                    float over = Mathf.Abs(away) < 1 ? 0 : Mathf.Sign(away) * Mathf.Max(0, Gui.Measure(name, ShopWords, true).x / 2 - Mathf.Abs(away));
+                    shops.Add((at + new Vector2(over, side / 2 + 7), name, lot.IsMyShop ? Gui.Palette.Pink : Gui.Palette.Ink));
+                }
                 bool job = inCrew && others.Mates.Any(m => m.job == i + 1);
                 Paint(house, lot.IsMine ? Gui.Palette.Pink : lot.House.Business != null ? Gui.Palette.Faint : Roof);
                 if (job && Near(at, -20)) jobs.Add(at);
@@ -283,6 +293,7 @@ namespace WhileYouWereOut.Play
                 var at = Spot(Road.At(Road.PlotStart(name * Road.PerBlock) + Road.PerBlock * Road.Plot / 2, 0));
                 Words(at, Road.NameOf(name), 12, Gui.Palette.Dim, !Road.RunsEastWest(name));
             }
+            foreach (var (at, name, ink) in shops) Words(at, name, ShopWords, ink, false);
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
             if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
             if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);
