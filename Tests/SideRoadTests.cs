@@ -68,7 +68,7 @@ public sealed class SideRoadTests
         foreach (var junction in Road.Junctions)
         {
             Assert.That(junction.Across, Is.LessThan(10));
-            Assert.That(Road.IsMain(junction.A) && !Road.IsMain(junction.B));
+            Assert.That(Road.SideAt(junction.B), Is.Not.Null.And.Not.SameAs(Road.SideAt(junction.A)));
         }
         foreach (var side in All)
         {
@@ -97,6 +97,7 @@ public sealed class SideRoadTests
             {
                 var at = Road.At(along, 0);
                 if (Road.Junctions.Any(j => Vector2.Distance(Road.At(j.B, 0), at) < 14)) continue;
+                if (Road.Junctions.Any(j => Road.SideAt(j.A) == side && Vector2.Distance(Road.At(j.A, 0), at) < 14)) continue;
                 Assert.That(Math.Abs(RoadBefore.From(at.X, at.Y).left), Is.GreaterThan(side.Edge + Road.Edge), $"{side.Name}, {along - side.Starts} on, and the main road");
                 foreach (var other in All.Where(o => o != side))
                     for (float a = other.Starts; a <= other.Ends; a += 1)
@@ -125,6 +126,8 @@ public sealed class SideRoadTests
                     var at = Road.At(along, left);
                     if (Math.Abs(RoadBefore.From(at.X, at.Y).left) <= Road.Edge) continue; // still in the junction
                     var back = Road.From(at.X, at.Y);
+                    // Or in one with another side road, where it's on both.
+                    if (Road.SideAt(back.along) is { } other && other != side && Road.Junctions.Any(j => new[] { Road.SideAt(j.A), Road.SideAt(j.B) }.ToHashSet().SetEquals([side, other]) && Vector2.Distance(Road.At(j.A, 0), at) < 15)) continue;
                     Assert.That(back.along, Is.EqualTo(along).Within(0.02f), side.Name);
                     Assert.That(back.left, Is.EqualTo(left).Within(0.02f), side.Name);
                     Assert.That(Road.IsTarmac(at, 0.1f), side.Name);
@@ -157,7 +160,7 @@ public sealed class SideRoadTests
         foreach (var side in All)
         {
             Assert.That(Road.Step(side.Starts + 20, 1, 5), Is.EqualTo((side.Starts + 25, 1)));
-            Assert.That(Road.IsMain(Road.Step(side.Starts + 20, -1, 40).Value.along), $"out of the start of {side.Name}");
+            Assert.That(Road.SideAt(Road.Step(side.Starts + 20, -1, 40).Value.along), Is.Not.SameAs(side), $"out of the start of {side.Name}");
             var past = Road.Step(side.Ends - 5, 1, 30);
             if (side.IsDeadEnd) Assert.That(past, Is.Null);
             else Assert.That(Road.IsMain(past.Value.along), $"out of the end of {side.Name}");
@@ -218,6 +221,17 @@ public sealed class SideRoadTests
                 }
                 Assert.That(ShortWay.On(a, b, far + 1).along, Is.EqualTo(b).Within(0.01f), $"{a} to {b}");
             }
+    }
+
+    [Test]
+    public void TheNewSquareIsJoinedOnBothSides()
+    {
+        // Round by Fence Post Road, and up behind the houses.
+        float corner = Road.PlotStart(6) + 11, there = Road.PlotStart(Road.PerSquare + 6) + 11;
+        var way = ShortWay.Between(corner, there);
+        Assert.That(way.Any(w => Road.SideAt(w.from)?.Name == "Long Way Home"));
+        Assert.That(ShortWay.Far(corner, there), Is.LessThan(Math.Abs(there - corner) / 2), "that's a lot shorter than the main road");
+        Assert.That(ShortWay.Between(-20, Road.PlotStart(Road.PerSquare) + 5).All(w => Road.IsMain(w.from)), "and from the west end, the main road is");
     }
 
     [Test]

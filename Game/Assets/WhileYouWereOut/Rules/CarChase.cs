@@ -242,7 +242,7 @@ namespace WhileYouWereOut.Rules
             {
                 if (Passes(junction.A)) return (junction.B, Road.SideAt(junction.B) is { } side && junction.B > side.Starts + side.Length / 2 ? -1 : 1);
                 // Out of a side road, it's the way Step wouldn't go.
-                if (Passes(junction.B) && Road.Step(junction.B - way * 0.01f, way, 0.1f) is { } on && Road.IsMain(on.along)) return (junction.A, -on.way);
+                if (Passes(junction.B) && Road.Step(junction.B - way * 0.01f, way, 0.1f) is { } on && Road.SideAt(on.along) == Road.SideAt(junction.A)) return (junction.A, -on.way);
             }
             if (!Road.IsMain(along)) return null;
             int square = Road.StreetAt(along) / Road.Sides;

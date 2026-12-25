@@ -83,6 +83,9 @@ namespace WhileYouWereOut.Rules
                 return (PieceAt(on).YawAt(on) + 720) % 360;
             }
 
+            /// <summary>On its tarmac, or this much over the curb.</summary>
+            public bool IsOn(Vector2 at, float over) => From(at) is var (along, _, far) && far < Half + over && along >= Starts && along <= Ends;
+
             /// <summary>Whether it's paved there, or within this much of it. The round bit at a dead end counts.</summary>
             public bool Covers(Vector2 at, float gap)
             {
@@ -124,13 +127,16 @@ namespace WhileYouWereOut.Rules
 
         const float FirstSide = -20000, Apart = 1000, Off = 300;
 
+        /// <summary>Squares there are however few people have moved in. (docs/plan-map.md, step 2)</summary>
+        public const int Always = 2;
+
         /// <summary>How big the round bit at the end of a dead end is, from its middle to the curb.</summary>
         public const float Turnaround = 9;
 
         /// <summary>Every side road there is, in the order they're numbered. New ones only ever go on the end.</summary>
         public static IReadOnlyList<Side> SideRoads => Town.Sides;
 
-        /// <summary>Where they meet the main road. Where that crosses itself is in CrossingIn and CrossingOut.</summary>
+        /// <summary>Where they meet the main road, or one another. B's always on the later one. Where that crosses itself is in CrossingIn and CrossingOut.</summary>
         public static IReadOnlyList<Junction> Junctions => Town.Junctions;
 
         /// <summary>Apart from the rest, so the main road's always there before these are measured from it.</summary>
@@ -197,12 +203,14 @@ namespace WhileYouWereOut.Rules
             New("Wrong Turn", CrossingX, CornerZ + Bend, 180, deadEnd: true).Go(Bend + 18.5f).Turn(90, 14).Go(4);
             // Off the way out of the first square, so it's only there once there's a second.
             New("Gas Can Court", CrossingX, 36, 90, deadEnd: true).Go(15).Over(-4.4f, 30).Go(49);
+            // On north from the bend behind the houses, and into the corner of the second square.
+            New("Long Way Home", CornerX + SquareEast, -15, 0).ToZ(-8).Over(9, 36).Over(-9, 36).ToZ(CornerZ + SquareNorth + Bend);
             return sides;
         }
 
         static List<Junction> MakeJunctions()
         {
-            Side back = SideRoads[0], alley = SideRoads[1], wrong = SideRoads[2], gas = SideRoads[3];
+            Side back = SideRoads[0], alley = SideRoads[1], wrong = SideRoads[2], gas = SideRoads[3], home = SideRoads[4];
             // Where a bend in the main road has another road going straight on, there's a way in from both sides of the bend.
             return new List<Junction>
             {
@@ -211,6 +219,9 @@ namespace WhileYouWereOut.Rules
                 new Junction(WaysIn(0).north, alley.Starts), new Junction(Legs[2].Starts + (CornerX - Bend - WaysIn(0).south), alley.Ends),
                 new Junction(Legs[3].Starts, wrong.Starts), new Junction(Legs[2].Ends, wrong.Starts + 2 * Bend),
                 new Junction(CrossingOut(0) + 36, gas.Starts),
+                // Off the end of the first curve in the road behind the houses, and a way in from the start of it.
+                new Junction(back.Starts + back.Pieces[1].Ends, home.Starts), new Junction(back.Starts + back.Pieces[1].Starts + 15 * MathF.PI / 6, home.Starts + 10),
+                new Junction(Legs[Sides + 1].Ends, home.Ends), new Junction(Legs[Sides + 2].Starts, home.Ends - 2 * Bend),
             };
         }
 
@@ -235,7 +246,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Side roads there are with this many houses along each side of the main one.</summary>
         public static IEnumerable<Side> SidesFor(int perSide)
         {
-            foreach (var side in SideRoads) if (side.Index != 3 || SquaresFor(perSide) > 1) yield return side;
+            foreach (var side in SideRoads) if (side.Index < 3 || SquaresFor(perSide) > 1) yield return side; // the first square's
         }
 
         /// <summary>On the tarmac, or this much over the curb. The round bit at a dead end counts.</summary>
@@ -247,7 +258,7 @@ namespace WhileYouWereOut.Rules
             // Where one turns off, the main road's sidewalk stops for it.
             if (side == null && MathF.Abs(left) < Edge + 1)
                 foreach (var other in SideRoads)
-                    if (other.From(at) is var mouth && mouth.far < other.Half + over && mouth.along >= other.Starts && mouth.along <= other.Ends) return true;
+                    if (other.IsOn(at, over)) return true;
             return side is { IsDeadEnd: true } && Vector2.Distance(at, side.At(side.Ends, 0)) < Turnaround + over;
         }
 

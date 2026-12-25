@@ -321,15 +321,75 @@ public sealed class HouseTests
         Assert.That(gone, Is.Empty);
     }
 
-    /// <summary>Somebody who's alone on a new server has four blocks of different houses to rob.</summary>
+    /// <summary>Somebody who's alone on a new server has four blocks of different houses to rob, and then the same ones again in the next square.</summary>
     [Test]
     public void NoTwoHousesOnTheStreetAreTheSame()
     {
-        int lots = Patrols.SideOf(0) * 2;
-        Assert.That(lots, Is.EqualTo(32));
-        var houses = Enumerable.Range(0, lots).Where(l => Business.On(l) == null).Select(l => HouseFile.Write(StandIns.For(l))).ToList();
-        Assert.That(houses, Has.Count.EqualTo(24).And.Unique);
+        const int lots = Road.PerSquare * 2;
+        for (int first = 0; first < Patrols.SideOf(0) * 2; first += lots)
+        {
+            var houses = Enumerable.Range(first, lots).Where(l => Business.On(l) == null).Select(l => HouseFile.Write(StandIns.For(l))).ToList();
+            Assert.That(houses, Has.Count.EqualTo(24).And.Unique, $"from lot {first}");
+        }
         foreach (var kind in StandIns.All) Assert.That(HouseFile.Write(StandIns.Flipped(StandIns.Flipped(kind()))).Split('\n').Where(l => l.StartsWith("floor")), Is.EquivalentTo(HouseFile.Write(kind()).Split('\n').Where(l => l.StartsWith("floor"))));
+    }
+
+    static IEnumerable<int> NewSquare => Enumerable.Range(Road.PerSquare * 2, Road.PerSquare * 2);
+
+    [Test]
+    public void EveryHouseInTheNewSquareCanBeRobbed()
+    {
+        foreach (int lot in NewSquare.Where(l => Business.On(l) == null))
+        {
+            var house = StandIns.For(lot);
+            Assert.That(house.Loot, Is.Not.Empty, $"lot {lot}");
+            Assert.That(OutOfReach(house), Is.Empty, $"lot {lot}");
+        }
+    }
+
+    [Test]
+    public void EveryShopInTheNewSquareOpens()
+    {
+        var shops = NewSquare.Where(l => Business.On(l) != null).ToList();
+        Assert.That(shops.Select(l => Business.On(l).Id).ToList(), Has.Count.EqualTo(8).And.Unique);
+        foreach (int lot in shops)
+        {
+            var job = new BreakIn(Business.On(lot).Layout(), living: false, shopping: true) { StartHour = 12 };
+            job.WelcomeIn();
+            job.StartShift();
+            Assert.That(job.HasClerk, Business.On(lot).Name);
+        }
+    }
+
+    [Test]
+    public void ANewPlayerStillGetsTheFirstFreeLotAndTheNewSquareIsOpen()
+    {
+        using var server = new TestServer();
+        var (first, second) = (server.Join("First"), server.Join("Second"));
+        Assert.That((first.Lot, second.Lot), Is.EqualTo((0, 1)));
+        int house = NewSquare.First(l => Business.On(l) == null), shop = NewSquare.First(l => Business.On(l) != null);
+        first.Need("POST", $"/street/{house}/rob");
+        server.Sql("UPDATE money SET bank = 10000000 WHERE account = $0", second.Id);
+        second.Need("POST", "/shops/buy", new { lot = shop });
+        Assert.That(first.Ask("POST", $"/street/{Road.PerSquare * 4}/rob").status, Is.EqualTo(400), "there's no third one");
+        Assert.That(server.Join("Third").Lot, Is.EqualTo(2), "with a shop taken in the new square");
+    }
+
+    [Test]
+    public void NobodyIsMovedByTheNewSquare()
+    {
+        using var server = new TestServer();
+        var people = Enumerable.Range(0, 3).Select(i => server.Join($"Neighbor {i}")).ToList();
+        foreach (var p in people) p.MoveIn(HouseFile.Write(StandIns.For(p.Lot)));
+        server.Sql("UPDATE houses SET lot = 31 WHERE account = $0", people[2].Id); // the last lot there was
+        server.Sql("UPDATE money SET bank = 1234 WHERE account = $0", people[1].Id);
+        List<string> Rows() => new[] { "SELECT account, lot, house, live FROM houses ORDER BY account", "SELECT account, bank FROM money ORDER BY account" }.SelectMany(q => server.Sql(q)).Select(r => string.Join("|", r)).ToList();
+        var before = Rows();
+        server.Stop();
+        server.Start();
+        people[0].Need("GET", "/street");
+        Assert.That(Rows(), Is.EqualTo(before));
+        Assert.That(server.Join("Newcomer").Lot, Is.EqualTo(2));
     }
 
     [Test]

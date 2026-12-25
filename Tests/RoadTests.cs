@@ -112,7 +112,7 @@ public class RoadTests
 
     /// <summary>A cop who's right outside sees a burglar on the lawn, whichever side of the square it is.</summary>
     [Test]
-    public void APatrolPassesEveryHouse([Values(0, 1, 9, 10, 17, 19, 24, 27, 31, 32, 41, 50, 63)] int lot)
+    public void APatrolPassesEveryHouse([Range(0, 63)] int lot)
     {
         var (corner, _) = Road.Lot(lot);
         var from = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
@@ -144,12 +144,17 @@ public class RoadTests
             }
     }
 
+    [Test]
+    public void ThereAreAlwaysTwoSquares()
+    {
+        foreach (int last in new[] { 0, 1, 31, 32, 63 }) Assert.That(Patrols.SideOf(last), Is.EqualTo(Two), $"lot {last}");
+        Assert.That(Patrols.SideOf(64), Is.EqualTo(Two + Full));
+    }
+
     /// <summary>A house in the second square is on its own street, which isn't any of the first square's.</summary>
     [Test]
     public void TheSecondSquareHasStreetsOfItsOwn()
     {
-        Assert.That(Patrols.SideOf(31), Is.EqualTo(Full));
-        Assert.That(Patrols.SideOf(32), Is.EqualTo(Two));
         var first = Enumerable.Range(0, Full).Select(Road.StreetOfHouse).Distinct().ToList();
         var second = Enumerable.Range(Full, Full).Select(Road.StreetOfHouse).Distinct().ToList();
         Assert.That(first, Is.EquivalentTo(new[] { 0, 1, 2, 3 }));

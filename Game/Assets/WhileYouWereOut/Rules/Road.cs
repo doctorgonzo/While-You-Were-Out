@@ -158,7 +158,7 @@ namespace WhileYouWereOut.Rules
         const float FirstEastEnd = CornerX + Back + 2;
 
         /// <summary>The first square's, which has a road behind it to the east, and a dead end to the south.</summary>
-        const float BackEast = 148, BackSouth = -169;
+        const float BackEast = 158, BackSouth = -169;
 
         /// <summary>The furthest anybody can go to the east.</summary>
         public static float EastEnd(int perSide) => MathF.Max(BackEast, FirstEastEnd + (SquaresFor(perSide) - 1) * SquareEast);
