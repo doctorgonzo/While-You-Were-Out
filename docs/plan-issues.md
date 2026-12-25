@@ -8,7 +8,7 @@
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
 | Written, tested, compiled, and looked at 2026-12-25, not released | 1 | 114 |
-| Written and tested 2026-12-25, not compiled in Unity or seen | 3 | 110, 111, 113 |
+| Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 3 | 110, 111, 113 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
 

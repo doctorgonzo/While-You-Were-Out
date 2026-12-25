@@ -28,8 +28,8 @@ namespace WhileYouWereOut.Rules
 
         public Toppled(Vector2 at) => At = at;
 
-        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle, and along is from there to one end, for something long.</summary>
-        public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt, Vector2 along = default)
+        /// <summary>Moves it on. True if it just got hit hard enough to hear. size is how far it sticks out from its middle, along is from there to one end, for something long, and reach is how far ahead of its middle it lies once it's down, so it stops short of a wall.</summary>
+        public bool Step(IReadOnlyList<Oncoming> vans, Func<Vector2, Vector2, bool> isBlocked, float size, float dt, Vector2 along = default, float reach = 0)
         {
             _quiet -= dt;
             bool heard = false;
@@ -54,7 +54,7 @@ namespace WhileYouWereOut.Rules
             float going = _going.Length();
             if (going <= 0) return heard;
             var next = At + _going * dt;
-            if (isBlocked(At, next)) _going = Vector2.Zero;
+            if (isBlocked(At, next + _going / going * reach)) _going = Vector2.Zero;
             else
             {
                 At = next;

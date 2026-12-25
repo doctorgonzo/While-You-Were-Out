@@ -65,6 +65,18 @@ public sealed class StreetThingsTests
         Assert.That(missed.IsHit, Is.False, "going by it isn't hitting it");
     }
 
+    /// <summary>It lies a meter ahead of where it stood, and none of that goes in the house.</summary>
+    [TestCase(4)]
+    [TestCase(10)]
+    public void ABarricadeStopsShortOfTheHouse(float speed)
+    {
+        const float wall = 2.6f;
+        var barricade = new Toppled(Vector2.Zero);
+        for (int i = 0; i < 180; i++)
+            barricade.Step(i == 0 ? new[] { new Oncoming(new Vector2(0, -2), 0, new Vector2(0, speed)) } : Array.Empty<Oncoming>(), (_, to) => to.Y > wall, 0.3f, 1 / 60f, new Vector2(1, 0), 1);
+        Assert.That(barricade.At.Y, Is.InRange(wall - 1.3f, wall - 1));
+    }
+
     /// <summary>A bump tips one over. It takes some speed to snap it in half. (Issue 113)</summary>
     [TestCase(2, false)]
     [TestCase(5, false)]

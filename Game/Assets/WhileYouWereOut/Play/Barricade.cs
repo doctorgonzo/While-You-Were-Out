@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
         {
             if (Time.deltaTime <= 0) return;
             bool stood = !_fall.IsHit;
-            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along)) Sounds.Play(stood && _fall.IsBroken && Broken ? "door_smash" : "cans_swing", transform.position);
+            if (_street.Traffic.Topple(_fall, Deep, Time.deltaTime, _along, _high)) Sounds.Play(stood && _fall.IsBroken && Broken ? "door_smash" : "cans_swing", transform.position);
             if (!_fall.IsHit) return;
             // Onto its front or its back, whichever's nearer to the way it was hit. It's too long to go over its end.
             var way = _stood * Vector3.forward;
