@@ -196,6 +196,8 @@ namespace WhileYouWereOut.Play
                     Slide("Mouse", "look.mouse", 0.2f, 3, 0.05f, Settings.MouseSpeed, Settings.MouseSpeed.ToString("0.00") + "×");
                     Slide("Controller stick", "look.stick", 0.2f, 3, 0.05f, Settings.StickSpeed, Settings.StickSpeed.ToString("0.00") + "×");
                     Choose("Up and down", ("Usual", !Settings.FlipsLook, () => Settings.Set("look.flip", null)), ("Flipped", Settings.FlipsLook, () => Settings.Set("look.flip", "yes")));
+                    Choose("View while driving", ("Stays put", !Settings.Centers, () => Settings.Set("look.center", null)), ("Re-centers", Settings.Centers, () => Settings.Set("look.center", "yes")));
+                    if (Settings.Centers) Slide("Re-center speed", "look.center.speed", 0.2f, 3, 0.05f, Settings.CenterSpeed, Settings.CenterSpeed.ToString("0.00") + "×");
                     break;
                 case Tab.Keys:
                     LayOutKeys(x);

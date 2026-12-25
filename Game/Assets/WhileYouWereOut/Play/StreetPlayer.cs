@@ -1539,6 +1539,8 @@ namespace WhileYouWereOut.Play
             SetDriver(_van, true);
 
             LookAround(_vanYaw, input);
+            // Only going forward: stopped or backing up, they're looking somewhere else on purpose.
+            if (Settings.Centers && _speed > 1 && Time.time > _lookedAt + CenterAfter) Center(_vanYaw, dt);
             float since = Time.time - _jolted, jolt = since < 1 ? Mathf.Exp(-6 * since) * Mathf.Sin(since * 32) : 0;
             Chase(dt, _van.position, _speed, Quaternion.Euler(_pitch + jolt * 2.5f, _yaw, jolt * 1.5f));
 
@@ -1625,10 +1627,10 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f;
+        const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f, ChasePitch = 14, CenterAfter = 1.5f;
         Vector3 _cameFrom;
         Quaternion _cameTurn;
-        float _climbIn = 1, _chaseFar;
+        float _climbIn = 1, _chaseFar, _lookedAt;
 
         /// <summary>
         /// Looking around from behind a van, whether you're driving it or not. The view turns when the van does, and otherwise stays where
@@ -1636,11 +1638,19 @@ namespace WhileYouWereOut.Play
         /// </summary>
         void LookAround(float van, RobberInput input)
         {
-            if (!_settled) (_yaw, _pitch, _chaseYaw, _chaseFar) = (van, 14, van, ChaseFar(0));
+            if (!_settled) (_yaw, _pitch, _chaseYaw, _chaseFar) = (van, ChasePitch, van, ChaseFar(0));
             _settled = true;
+            if (input.Turn != Vector2.zero) _lookedAt = Time.time;
             _yaw = Mathf.Repeat(_yaw + Mathf.DeltaAngle(_chaseYaw, van) + input.Turn.x, 360);
             _pitch = Mathf.Clamp(_pitch + input.Turn.y, -5, 50);
             _chaseYaw = van;
+        }
+
+        /// <summary>Eases the view back to right behind the van. At the usual speed it's most of the way there in under a second.</summary>
+        void Center(float van, float dt)
+        {
+            float k = 1 - Mathf.Exp(-3 * Settings.CenterSpeed * dt);
+            (_yaw, _pitch) = (Mathf.Repeat(Mathf.LerpAngle(_yaw, van, k), 360), Mathf.Lerp(_pitch, ChasePitch, k));
         }
 
         /// <summary>Further back, and a little wider, the faster it goes.</summary>

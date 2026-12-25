@@ -122,6 +122,10 @@ namespace WhileYouWereOut.Play
         public static float StickSpeed => Number("look.stick", 1, 0.2f, 3);
         public static bool FlipsLook => Get("look.flip") == "yes";
 
+        /// <summary>Driving, whether the view goes back behind the van by itself, and how fast.</summary>
+        public static bool Centers => Get("look.center") == "yes";
+        public static float CenterSpeed => Number("look.center.speed", 1, 0.2f, 3);
+
         /// <summary>How wide the view is on foot, in degrees up and down.</summary>
         public static float FieldOfView => Number("view", 70, 60, 100);
 
