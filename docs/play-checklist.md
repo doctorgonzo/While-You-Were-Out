@@ -98,6 +98,7 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] The same in a shop one of you owns, with the owner walking around in it
 - [ ] An owner opens the builder at home: from outside they're still standing there
 - [ ] Riding with a crewmate: the same station and the same moment of the song as the driver, and it changes when they turn the dial
+- [ ] Driving: look around the van with the mouse and the right stick, the same as riding. It turns with the van, stays where you leave it, and doesn't get in the way of driving
 - [ ] Standing by the road: a van's radio is heard going by, and it stops when the driver gets out
 - [ ] Settings, Sound: the Radios slider turns down the van's radio and the one at home, and nothing else
 - [ ] Put a gate in a chain link fence, a picket fence, and a hedge. Each one looks like its fence, swings open for you, and shuts behind you. (Issue 101)

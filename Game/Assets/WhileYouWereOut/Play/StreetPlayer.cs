@@ -1414,7 +1414,6 @@ namespace WhileYouWereOut.Play
                 _rideAt = _street.Passersby.CrewVan.position;
                 _settled = false;
                 (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0);
-                (_yaw, _pitch) = (_street.Passersby.CrewVan.eulerAngles.y, 14);
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
@@ -1438,7 +1437,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>The same view as whoever's driving, except that you can look around.</summary>
+        /// <summary>The same view as whoever's driving.</summary>
         void Ride(RobberInput input, float dt)
         {
             var others = _street.Passersby;
@@ -1446,12 +1445,8 @@ namespace WhileYouWereOut.Play
             bool putOut = !van || others.Seat == 0 && Time.unscaledTime - _askedRide > 1.5f; // the crew's over, or the van's gone
             if (van)
             {
-                float turned = _settled ? Mathf.DeltaAngle(_chaseYaw, van.eulerAngles.y) : 0;
-                (_rideAt, _rideRight, _chaseYaw) = (van.position, van.right, van.eulerAngles.y);
-                _yaw = Mathf.Repeat(_yaw + turned + input.Turn.x, 360);
-                _pitch = Mathf.Clamp(_pitch + input.Turn.y, -5, 50);
-                if (!_settled) _chaseFar = ChaseFar(0);
-                _settled = true;
+                (_rideAt, _rideRight) = (van.position, van.right);
+                LookAround(van.eulerAngles.y, input);
                 Chase(dt, _rideAt, 0, Quaternion.Euler(_pitch, _yaw, 0));
                 Nearby = _street.LotBeside(_rideAt);
             }
@@ -1534,11 +1529,9 @@ namespace WhileYouWereOut.Play
             _headlights.enabled = Dark;
             SetDriver(_van, true);
 
-            _chaseYaw = _settled ? Mathf.LerpAngle(_chaseYaw, _vanYaw, 1 - Mathf.Exp(-4 * dt)) : _vanYaw;
-            if (!_settled) _chaseFar = ChaseFar(0);
-            _settled = true;
+            LookAround(_vanYaw, input);
             float since = Time.time - _jolted, jolt = since < 1 ? Mathf.Exp(-6 * since) * Mathf.Sin(since * 32) : 0;
-            Chase(dt, _van.position, _speed, Quaternion.Euler(14 + jolt * 2.5f, _chaseYaw, jolt * 1.5f));
+            Chase(dt, _van.position, _speed, Quaternion.Euler(_pitch + jolt * 2.5f, _yaw, jolt * 1.5f));
 
             if (input.Light) Retune();
             if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), KeyCaps.Of(Act.Light) + "next station");
@@ -1627,6 +1620,19 @@ namespace WhileYouWereOut.Play
         Vector3 _cameFrom;
         Quaternion _cameTurn;
         float _climbIn = 1, _chaseFar;
+
+        /// <summary>
+        /// Looking around from behind a van, whether you're driving it or not. The view turns when the van does, and otherwise stays where
+        /// you put it. It starts out right behind.
+        /// </summary>
+        void LookAround(float van, RobberInput input)
+        {
+            if (!_settled) (_yaw, _pitch, _chaseYaw, _chaseFar) = (van, 14, van, ChaseFar(0));
+            _settled = true;
+            _yaw = Mathf.Repeat(_yaw + Mathf.DeltaAngle(_chaseYaw, van) + input.Turn.x, 360);
+            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -5, 50);
+            _chaseYaw = van;
+        }
 
         /// <summary>Further back, and a little wider, the faster it goes.</summary>
         static float ChaseFar(float speed) => Mathf.Lerp(ChaseNear, ChaseFarthest, Mathf.Abs(speed) / TopSpeed);
