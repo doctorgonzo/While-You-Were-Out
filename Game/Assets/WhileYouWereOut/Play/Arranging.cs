@@ -51,6 +51,38 @@ namespace WhileYouWereOut.Play
             });
         }
 
+        Func<System.Threading.Tasks.Task<bool>> _claim; // asks the server for something that's come in from the van, before it's put anywhere
+        bool _claiming;
+
+        /// <summary>You came in with this one in your arms. Claim is asked once, when it's put down, and says whether it's really yours to put there.</summary>
+        public void BroughtIn(int index, Func<System.Threading.Tasks.Task<bool>> claim)
+        {
+            _job.BringIn(index);
+            (_yaw, _claim) = (House.Loot[index].Yaw, claim);
+            _reach = House.Proved ? new Rearranged(House) : null;
+        }
+
+        async void PutIt(Action put)
+        {
+            if (_claiming) return;
+            if (_claim != null)
+            {
+                _claiming = true;
+                bool yours;
+                try
+                {
+                    yours = await _claim();
+                }
+                finally
+                {
+                    _claiming = false;
+                }
+                if (!yours || !_parent) return;
+                _claim = null;
+            }
+            put();
+        }
+
         /// <summary>Somewhere to put what you're holding, if it's small enough.</summary>
         public (string prompt, Action use) OfferStow(Placed box, Transform at)
         {
@@ -58,10 +90,10 @@ namespace WhileYouWereOut.Play
             if (kind == null || !kind.FitsInSafe || box == House.Loot[_job.Held]) return default;
             string name = NameOf(box);
             if (House.Loot.Where((l, i) => l.Inside == box && i != _job.Held).Count() >= box.Room) return (box.Room > 1 ? $"The {name}'s full" : $"There's already something in the {name}", null);
-            return ($"{(box.Room > 1 ? "Put" : "Hide")} the {kind.Name} in the {name}", () =>
+            return ($"{(box.Room > 1 ? "Put" : "Hide")} the {kind.Name} in the {name}", () => PutIt(() =>
             {
                 if (_job.TryStow(box)) Finish("take", at.position);
-            });
+            }));
         }
 
         /// <summary>What somebody would call the part that things go in.</summary>
@@ -106,10 +138,10 @@ namespace WhileYouWereOut.Play
             if (!fits) return (loot.OnWall ? "It needs a bit of wall" : "It doesn't fit there", null);
             string prompt = (loot.OnWall ? "Hang up the " : "Put down the ") + loot.Name;
             if (_reach != null && !_reach.CanReach(at.ToRules())) prompt += ", but you'll have to prove the house again";
-            return (prompt, () =>
+            return (prompt, () => PutIt(() =>
             {
                 if (_job.TryPlaceOwn(at.ToRules(), yaw)) Finish(loot.Size == LootSize.Big ? "thud" : "take", at);
-            });
+            }));
         }
 
         void Finish(string sound, Vector3 at)

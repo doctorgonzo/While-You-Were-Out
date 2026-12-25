@@ -436,6 +436,7 @@ namespace WhileYouWereOut.Play
             if (_job.HasBothHandsFull) flags |= RobberFlags.Carrying;
             if (_player.LightOn) flags |= RobberFlags.Light;
             spot.flags = (int)flags;
+            spot.arms = _job.Held >= 0 && !_job.Visiting ? _job.House.Loot[_job.Held].Id : null;
         }
     }
 }

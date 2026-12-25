@@ -712,6 +712,8 @@ namespace WhileYouWereOut.Play
             bool can = Toolbelt.InHand((RobberFlags)b.flags)?.Id == Toolbelt.Can, picking = !can && !flashing && ((RobberFlags)b.flags & RobberFlags.Swinging) != 0;
             // A can of spray paint's the only thing anybody gets out on the street.
             if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
+            person.Body.Arms = b.arms;
+            if (Catalog.Find(b.arms) is { Size: LootSize.Big }) flags |= RobberFlags.Carrying;
             person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && PoliceStation.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
@@ -756,6 +758,7 @@ namespace WhileYouWereOut.Play
             public int job; // the lot they're robbing, and one more, so 0 is none
             public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
+            public string arms; // what they're carrying in from their van
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

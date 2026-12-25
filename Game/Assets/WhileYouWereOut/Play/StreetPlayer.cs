@@ -76,7 +76,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The can comes out on the wheel, and goes away by itself once they've had no wall in front of them for a while.</summary>
         void MindTheCan(RobberInput input, float dt)
         {
-            bool can = Paint != null && HasCan && !Aiming && !InUnit && !IsDown && !(Album && Album.Open);
+            bool can = InArms == null && Time.time > _choosingUntil && Paint != null && HasCan && !Aiming && !InUnit && !IsDown && !(Album && Album.Open);
             if (_canOut && !can && !(Paint?.Painting ?? false)) _canOut = false;
             if (!can || _canOut && (input.CrackHeld || Paint.Painting) || input.Next == 0 && input.Slot == 0) return;
             (_canOut, _noWall) = (!_canOut, 0);
@@ -234,6 +234,7 @@ namespace WhileYouWereOut.Play
         void OnDestroy()
         {
             if (_paper) Destroy(_paper.gameObject);
+            EmptyArms();
         }
 
         // Casing a house
@@ -276,7 +277,7 @@ namespace WhileYouWereOut.Play
             if (!_drone)
             {
                 Battery = Mathf.Min(1, Battery + dt / ChargeSeconds);
-                if (!input.Drone || InVan || InUnit || Aiming || !_motor.Grounded || _street.Storage.IsOpening) return;
+                if (!input.Drone || InArms != null || InVan || InUnit || Aiming || !_motor.Grounded || _street.Storage.IsOpening) return;
                 if (!HasDrone) Tell($"You don't have a drone. The man on the phone sells them, for ${Shop.DronePrice:n0}.");
                 else if (Battery < EnoughToFly) Tell("The drone's still charging.");
                 else Launch();
@@ -617,7 +618,9 @@ namespace WhileYouWereOut.Play
                 (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (_seat.x, _seat.y, _seat.z, PoliceStation.SeatYaw, 0);
                 flags |= RobberFlags.Crouched;
             }
+            if (IsLoaded) flags |= RobberFlags.Carrying;
             spot.flags = (int)flags;
+            spot.arms = InArms;
             spot.radio = Driving ? _onRadio + 1 : IsLeftOn ? _station + 1 : 0;
             spot.drone = _drone;
             if (!_drone) return;
@@ -633,6 +636,7 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            MindArmful();
             if (RunLockedUp()) return;
             if (Wants != Wish.None && !Watching && _motor)
             {
@@ -739,7 +743,7 @@ namespace WhileYouWereOut.Play
         {
             PhotoAge += dt;
             if (_flash) _flash.enabled = Flashed && PhotoAge < 0.07f;
-            Aiming = input.Aim && !InUnit && !(Album && Album.Open);
+            Aiming = input.Aim && InArms == null && !InUnit && !(Album && Album.Open);
             Eyes.fieldOfView = Mathf.MoveTowards(Eyes.fieldOfView, Aiming ? Casing.ZoomedView : Unzoomed, 260 * dt);
             if (!Aiming)
             {
@@ -847,6 +851,7 @@ namespace WhileYouWereOut.Play
                 _bunk.Emote(what);
                 return true;
             }
+            if (InArms != null) return false;
             bool held = _lockedUp;
             return SelfView.Emote(Eyes, () => new EntityState { Position = Feet.ToRules(), Yaw = _yaw, Pitch = _pitch, State = (int)((_motor.Crouched ? RobberFlags.Crouched : 0) | (_motor.Grounded ? 0 : RobberFlags.Airborne)) },
                 Skins.AtHome, true, what, () => this && _motor && !InVan && !Flying && !IsDown && !HasScreen && !Phone && Wants == Wish.None && _lockedUp == held && _rideLeft <= 0 && Shade <= 0);
@@ -943,6 +948,7 @@ namespace WhileYouWereOut.Play
                 _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
             }
             Footsteps(dt);
+            HoldArmful();
             KeepPetting(here, dt);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Mathf.Lerp(_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight, 0.3f, _fallen), Quaternion.Euler(_pitch, _yaw, 70 * _fallen));
 
@@ -957,6 +963,11 @@ namespace WhileYouWereOut.Play
             }
             var storage = _street.Storage;
             if (storage.IsOpening || _drone || here.y > 2.5f) return; // everything's down there
+            if (InArms != null)
+            {
+                WithArmsFull(here, input, walkedIn);
+                return;
+            }
             if (RunStation(input, here, dt)) return;
             if (PlayBall(input, here, pressed, dt)) return;
 
@@ -1004,6 +1015,7 @@ namespace WhileYouWereOut.Play
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
             if (byVan)
             {
+                if (them == 0 && UnloadByHand(toVan, input)) return;
                 var leader = _street.Passersby ? _street.Passersby.Leader : null;
                 if (leader != null)
                 {

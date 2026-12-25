@@ -127,11 +127,18 @@ namespace WhileYouWereOut.Rules
             return Math.Abs(along) <= 0.5f;
         }
 
-        /// <summary>True if the only difference from a proved house is that its own things have been moved about, to places like the ones they were in.</summary>
-        public static bool StillProved(HouseLayout proved, HouseLayout now)
+        /// <summary>
+        /// True if the only difference from a proved house is that its own things have been moved about, to places like the ones they were in.
+        /// What's been carried in from the van since is fine too, as long as anybody could get at it.
+        /// </summary>
+        public static bool StillProved(HouseLayout proved, HouseLayout now, IEnumerable<string> carriedIn = null)
         {
             if (Bones(proved) != Bones(now)) return false;
-            if (!proved.Loot.Select(l => l.Id).OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(now.Loot.Select(l => l.Id).OrderBy(id => id, StringComparer.Ordinal))) return false;
+            // Nothing's gone, and there's nothing new apart from what came in by hand.
+            var extra = now.Loot.Select(l => l.Id).ToList();
+            if (!proved.Loot.All(l => extra.Remove(l.Id))) return false;
+            var brought = (carriedIn ?? Enumerable.Empty<string>()).ToList();
+            if (!extra.All(brought.Remove)) return false;
             Rearranged reach = null;
             foreach (var loot in now.Loot)
             {

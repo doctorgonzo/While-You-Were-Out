@@ -103,6 +103,43 @@ public sealed class LooseEndsTests
     }
 
     [Test]
+    public void WhatsInTheVanCanBeCarriedInAtHomeOneThingAtATime()
+    {
+        using var server = new TestServer();
+        var player = server.Join("Mover");
+        var house = StandIns.Starters.First(s => s.name == "Rental").house;
+        house.Proved = true;
+        player.MoveIn(HouseFile.Write(house));
+        player.Need("GET", "/money");
+        server.Sql("UPDATE money SET van = 'tv_crt 2,jewelry_box 1' WHERE account = $0", player.Id);
+        (int status, string text) Carry(string what) => player.Ask("POST", "/money", new { what = "carry", id = what, amount = 1 });
+        JsonElement Money() => player.Need("GET", "/money");
+        float outside = Road.PlotStart(player.Lot / 2) + Road.Plot / 2, side = player.Lot % 2 == 0 ? 1 : -1;
+        void Park(float along, string how = "foot") => player.Need("POST", "/street/here", new { how, time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = outside, y = 0, z = side * 5, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = side * 2.9f, vanYaw = 90, arms = "tv_crt" });
+
+        Park(outside + 60);
+        Assert.That(Carry("tv_crt").text, Does.Contain("outside your house"));
+        Park(outside);
+        Assert.That(Carry("piano").status, Is.EqualTo(400), "that was never in there");
+        Assert.That(Carry(null).status, Is.EqualTo(400));
+        int had = Money().GetProperty("vault").GetInt32();
+        Assert.That(Carry("tv_crt").status, Is.EqualTo(200));
+        Assert.That(Money().GetProperty("van").GetString(), Is.EqualTo("jewelry_box 1,tv_crt 1"), "only the one");
+
+        JsonElement PutIn(params string[] ids)
+        {
+            var now = HouseFile.Read(player.Need("GET", "/house").GetProperty("house").GetString());
+            now.TryGetFrontDoor(out var door, out var outward);
+            foreach (string id in ids) Catalog.Find(id).Place(now, door.Center - outward * 0.6f, 0);
+            return player.Need("PUT", "/house", new { house = HouseFile.Write(now), robbed = 0 });
+        }
+        Assert.That(PutIn("tv_crt").GetProperty("proved").GetBoolean(), Is.True, "anybody could walk up to it, so there's nothing to prove");
+        Assert.That(Money().GetProperty("vault").GetInt32(), Is.EqualTo(had), "it was free");
+        Assert.That(Money().GetProperty("storage").GetString(), Does.Not.Contain("tv_crt"), "it's in the house now");
+        Assert.That(PutIn("jewelry_box").GetProperty("proved").GetBoolean(), Is.False, "one that's bought still needs proving");
+    }
+
+    [Test]
     public void NobodyWhosBeenHereAWhileGetsAFirstNight()
     {
         using var server = new TestServer();

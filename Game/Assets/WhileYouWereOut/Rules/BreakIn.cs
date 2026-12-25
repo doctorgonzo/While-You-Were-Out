@@ -1256,6 +1256,15 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>They came in the door with it in their arms.</summary>
+        public void BringIn(int loot)
+        {
+            if (!Living || Visiting || Held >= 0) return;
+            Held = loot;
+            Set(EntityKind.Loot, loot, LootState.Held);
+            CarryHeld(States[Me.Id].Yaw);
+        }
+
         /// <summary>Puts it somewhere new for good. The game works out where it fits.</summary>
         public bool TryPlaceOwn(Vector3 at, float yaw)
         {

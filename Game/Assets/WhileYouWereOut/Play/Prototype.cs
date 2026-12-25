@@ -405,9 +405,38 @@ namespace WhileYouWereOut.Play
             }
             var outside = Walker;
             _goingHome = true; // still, until the inside's ready
-            bool ready = await Street.Swap(Street.Mine, _home?.House ?? Street.Mine.House, living: true);
+            Bring(outside.InArms);
+            bool ready = await Street.Swap(Street.Mine, _bringing?.into ?? _home?.House ?? Street.Mine.House, living: true);
             if (!this || !outside || Walker != outside) return;
             BeginLiving(ready: ready);
+        }
+
+        // Something out of the van that's on its way into the house: a copy of the house with it in, until it's really been put somewhere.
+        (string id, LootDef thing, HouseLayout into, HouseLayout from)? _bringing;
+
+        void Bring(string id)
+        {
+            _bringing = null;
+            if (id == null || _home?.House is not { } house || Catalog.Find(id) is not { IsLoot: true } kind || !house.TryGetFrontDoor(out var door, out var outward)) return;
+            var into = HouseFile.Read(HouseFile.Write(house));
+            kind.Place(into, door.Center - outward * 0.5f, 0);
+            _bringing = (id, into.Loot[into.Loot.Count - 1], into, house);
+        }
+
+        /// <summary>It's only out of the van for good once it's put down.</summary>
+        async System.Threading.Tasks.Task<bool> TakeOutOfVan(string id)
+        {
+            try
+            {
+                await _home.MoveMoney("carry", id, 1);
+                if (_bringing?.id == id) _bringing = null;
+                return this;
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                if (this) Notify(Explain(e), Tone.Bad);
+                return false;
+            }
         }
 
         /// <summary>Into your own shop. You empty the register and the safe first, and then you can look around, or rewire it.</summary>
@@ -463,7 +492,8 @@ namespace WhileYouWereOut.Play
             Destroy(Walker.gameObject);
             Walker = null;
             var mine = Street.Mine;
-            var house = _home != null ? walkedIn?.house ?? _home.House : mine.House;
+            if (_bringing is { } coming && (walkedIn != null || coming.from != _home?.House)) _bringing = null; // it's still in the van
+            var house = _bringing?.into ?? (_home != null ? walkedIn?.house ?? _home.House : mine.House);
             if (ready) Street.FinishSwap(mine);
             if (!ready || mine.House != house) // it can change while it's going up
             {
@@ -530,6 +560,7 @@ namespace WhileYouWereOut.Play
                 _letIn = !BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index);
                 if (_letIn) Sounds.Play("door_open", door.Center.ToUnity());
             }
+            if (_bringing is { } brought) _atHome.Arranging.BroughtIn(_house.Loot.IndexOf(brought.thing), () => TakeOutOfVan(brought.id));
             _backTo = null;
             _lastAt = Player.transform.position;
             if (_home != null) ReadNews();
@@ -749,6 +780,8 @@ namespace WhileYouWereOut.Play
             Street.Center(null);
             if (!staying) Street.SwapBehind(Street.Mine);
             GoWalking(null, here);
+            if (_bringing is { } still) Walker.TakeUp(still.id); // back out with it
+            _bringing = null;
         }
 
         /// <summary>Something's been put somewhere else.</summary>
@@ -2662,6 +2695,7 @@ namespace WhileYouWereOut.Play
         void ClearAway()
         {
             StayDry(); // until there's a street again
+            _bringing = null;
             HangUp();
             if (_minding) (_minding, _shopping, _toBuild) = (false, false, false);
             if (_atHome) (_backTo, _offlineDisarmed) = ((Player.transform.position, Player.Yaw), BreakIn.Disarmed);

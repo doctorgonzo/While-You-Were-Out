@@ -228,7 +228,7 @@ public sealed partial class Robberies : BackgroundService
             }
         };
         money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && (!j.Ended || j.Settling));
-        (money.IsAtStorage, money.IsVanAtStorage) = (walkers.IsAtStorage, walkers.IsVanAtStorage);
+        (money.IsAtStorage, money.IsVanAtStorage, money.IsVanHome) = (walkers.IsAtStorage, walkers.IsVanAtStorage, walkers.IsVanHome);
         money.HasPhone = account => IsHome(account) && _lots.TryGetValue(account, out int lot) && _houses.OnLot(lot) is { Shop: null } && _houses.HasPhone(account);
         money.ShopNear = (account, lot) => lot < 0 || lot >= _houses.PerSide() * 2 || !walkers.IsNear(account, lot, ShopDoor) ? null : _houses.OnLot(lot)?.Shop ?? Business.On(lot);
         money.IsOnJob = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended);

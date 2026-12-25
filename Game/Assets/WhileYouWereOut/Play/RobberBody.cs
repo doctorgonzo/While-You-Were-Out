@@ -1236,6 +1236,7 @@ namespace WhileYouWereOut.Play
             HangCones();
             HoldBall();
             HoldTrash();
+            HoldArms();
             HoldPhone();
             TurnHead();
             // Held between both hands, tipped up toward them.

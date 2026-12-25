@@ -223,6 +223,16 @@ namespace WhileYouWereOut.Rules
             Van[id] = had + 1;
         }
 
+        /// <summary>One thing out of the van, carried in by hand. It's in storage until the house it's in has been saved. False if it isn't in there.</summary>
+        public bool TryCarryIn(string id)
+        {
+            if (id == null || !Van.TryGetValue(id, out int had)) return false;
+            if (had > 1) Van[id] = had - 1;
+            else Van.Remove(id);
+            Store(id, 1);
+            return true;
+        }
+
         public void Unload()
         {
             foreach (var item in Van) Store(item.Key, item.Value);

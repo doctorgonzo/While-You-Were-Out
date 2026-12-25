@@ -73,7 +73,20 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     // Filled in by Robberies, from what Walkers knows.
     public Func<long, int, Business?> ShopNear = (_, _) => null; // the shop on that lot, if they're at its door
-    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, HasPhone = _ => false, IsOnJob = _ => false, IsWanted = _ => false;
+    public Func<long, bool> IsAtStorage = _ => false, IsVanAtStorage = _ => false, IsVanHome = _ => false, HasPhone = _ => false, IsOnJob = _ => false, IsWanted = _ => false;
+
+    // What they've carried in from the van since their house was last proved. Forgotten in a restart, and then they only have to prove it again.
+    readonly Dictionary<long, List<string>> _carriedIn = [];
+
+    public string[] CarriedIn(long who)
+    {
+        lock (_carriedIn) return _carriedIn.TryGetValue(who, out var brought) ? [.. brought] : [];
+    }
+
+    public void ForgetCarried(long who)
+    {
+        lock (_carriedIn) _carriedIn.Remove(who);
+    }
 
     /// <summary>Filled in by Phones: whether they've called the man, and could still be talking to him.</summary>
     public Func<long, bool> IsWithTheMan = _ => false;
@@ -287,6 +300,13 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     SplitCrewHaul(who.Id);
                     w = Load(who.Id);
                     break;
+                case "carry":
+                    // Out of the van and into the house by hand. The house it's in gets saved right after, and takes it out of storage.
+                    if (!IsVanHome(who.Id)) return Results.BadRequest("The van has to be outside your house.");
+                    if (IsWanted(who.Id)) return Results.BadRequest("Not with the police after you.");
+                    if (!purse.TryCarryIn(given.Id!)) return Results.BadRequest("That isn't in the van any more.");
+                    lock (_carriedIn) (_carriedIn.TryGetValue(who.Id, out var brought) ? brought : _carriedIn[who.Id] = []).Add(given.Id!);
+                    break;
                 case "firstjob":
                     // The first night's house is only on their own PC, so all there is to go by is what's in it. (Issue 53)
                     if (w.HadFirstHaul || !w.IsInsured || LiveHouse(who.Id) != null) return Results.BadRequest("That's only for your first night.");
@@ -365,7 +385,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" or "pearl" or "rack" ? "bought one" : given.What == "sellall" ? "everything in storage" : given.What == "unload" ? "the van, into storage" : given.What == "firstjob" ? $"kept what they took on their first night ({given.Id})" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" or "pearl" or "rack" ? "bought one" : given.What == "sellall" ? "everything in storage" : given.What == "unload" ? "the van, into storage" : given.What == "carry" ? $"a {Shop.NameOf(given.Id!)} in from the van" : given.What == "firstjob" ? $"kept what they took on their first night ({given.Id})" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }
@@ -637,7 +657,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             w.Purse.Vault += cash;
             foreach (var item in goods) w.Purse.Load(item.Id);
             if (cash > 0) w.Tell($"${cash:n0} in cash for your vault.");
-            if (goods.Count > 0) w.Tell("What you stole is in your van. Unload it at the storage lot, past the west end of the street.");
+            if (goods.Count > 0) w.Tell("What you stole is in your van. Unload it at the storage lot, or carry it in from the back of the van at home.");
             if (insured.Count > 0)
                 w.Tell($"They've only just moved in, so some of it was insured and it all went back: {string.Join(", ", insured.Select(l => l.InVault ? $"${l.Value:n0} in cash" : "the " + l.Name.ToLowerInvariant()))}.");
             Save(robber, w);

@@ -23,7 +23,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0, string? Arms = null)
     {
         // Which way something's facing is a number of degrees. One that's merely finite can still be too big to do sums with: turning it
         // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
@@ -41,6 +41,9 @@ public sealed partial class Walkers(Accounts accounts)
         public Vector2 At => Road.At(X, Z);
         public Vector2 VanAt => Road.At(VanX, VanZ);
         public Vector2 DroneAt => Road.At(DroneX, DroneZ);
+
+        /// <summary>What they're carrying in from their van, for everybody to see, or null.</summary>
+        public string? ArmsFor => Arms != null && How is OnFoot or AtHome && Catalog.Find(Arms) is { IsLoot: true } ? Arms : null;
 
         /// <summary>The piece their can of paint's set to, and one more, or 0 if their game hasn't said. (0.8.11)</summary>
         public int CanFor => Can > 0 && Can <= Graffiti.Pieces.Length ? Can : 0;
@@ -441,7 +444,7 @@ public sealed partial class Walkers(Accounts accounts)
         outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
         van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
         drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
-        radio = quiet ? 0 : at.RadioFor, can = at.CanFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
+        radio = quiet ? 0 : at.RadioFor, can = at.CanFor, arms = quiet ? null : at.ArmsFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
     };
 
     /// <summary>
@@ -515,6 +518,9 @@ public sealed partial class Walkers(Accounts accounts)
     public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How is not (Driving or Riding) && StorageLot.Contains(at.At.X, at.At.Y);
 
     public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanAt.X, at.VanAt.Y);
+
+    /// <summary>Parked where they could carry things in from it.</summary>
+    public bool IsVanHome(long account) => _people.TryGetValue(account, out var p) && p.At is { How: not Driving } at && OwnLot(account) is { } lot && Parking.IsOutside(lot, at.VanAt);
 
     /// <summary>Out of the van, with them or their drone somewhere a photo of this lot could be taken from.</summary>
     public bool IsOnFootBy(long account, int lot)

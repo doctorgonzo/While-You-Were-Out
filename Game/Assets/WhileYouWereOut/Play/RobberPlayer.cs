@@ -357,7 +357,7 @@ namespace WhileYouWereOut.Play
             foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        static Transform Hand(string name, Transform parent)
+        internal static Transform Hand(string name, Transform parent)
         {
             var hand = new GameObject(name).transform;
             hand.SetParent(parent, false);

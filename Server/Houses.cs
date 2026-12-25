@@ -112,7 +112,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             house.Proved = true;
             string text = HouseFile.Write(house);
             // Moving their own things about by hand is fine too, as long as they're no harder to get to.
-            if (row.Live == null || HouseFile.WithoutLook(text) != HouseFile.WithoutLook(row.Live) && !Rearranged.StillProved(HouseFile.Read(row.Live), house) || place.Shop is { Opened: true } own && own.Trouble(house) != null)
+            if (row.Live == null || HouseFile.WithoutLook(text) != HouseFile.WithoutLook(row.Live) && !Rearranged.StillProved(HouseFile.Read(row.Live), house, which == Which.House ? money.CarriedIn(who.Id) : null) || place.Shop is { Opened: true } own && own.Trouble(house) != null)
             {
                 house.Proved = false;
                 text = HouseFile.Write(house);
@@ -122,6 +122,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
                 ("$house", text), ("$proved", house.Proved), ("$writer", given.Writer ?? ""), ("$lot", row.Lot));
             if (bill < 0) wallet.Fresh = Math.Min(town.StartingCash, wallet.Fresh - bill); // or buying something and taking it back would make new money old
             money.Save(who.Id, wallet);
+            if (house.Proved && which == Which.House) money.ForgetCarried(who.Id);
             if (house.Proved && text != row.Live) LooksDifferent(row.Lot);
             Terminal.Say("HOUSE", $"lot {row.Lot}  {Terminal.Name(who)} saved{(bill > 0 ? $" and paid ${bill}" : bill < 0 ? $" and got ${-bill} back" : "")}: loot {house.Loot.Count} (${house.Loot.Sum(l => l.Value)}), furniture {house.Furniture.Count}, cameras {house.Cameras.Count}, fences {house.Fences.Count}. {(house.Proved ? "Still proved" : "Needs proving")}");
             return Results.Ok(new { house.Proved, live = house.Proved || row.Live != null, version = row.Version + 1, money = money.Show(who.Id, wallet) });
@@ -331,6 +332,7 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             var wallet = money.Load(account);
             if (wallet.CleanDay == 0 && which == Which.House) wallet.CleanDay = Database.Today;
             money.Save(account, wallet);
+            if (which == Which.House) money.ForgetCarried(account);
             var row = Of(account, which)!;
             database.Run($"UPDATE {row.Table} SET live = $live, house = CASE WHEN house = $was THEN $live ELSE house END WHERE lot = $lot", c => c.ExecuteNonQuery(),
                 ("$live", HouseFile.Write(proved)), ("$was", unproved), ("$lot", row.Lot));
