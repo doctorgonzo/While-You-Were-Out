@@ -223,6 +223,7 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<Tile, (Stairs stairs, int step)> _steps = new Dictionary<Tile, (Stairs, int)>();
         readonly Dictionary<Tile, Tile> _landings = new Dictionary<Tile, Tile>(); // the top of each flight, by where you step off it
         readonly List<FurnitureDef> _furniture;
+        readonly List<(Vector2 at, float half)> _posts; // only the police mind these: a dog that lives there keeps to the round people have learned
         readonly Dictionary<Tile, Vector3?> _known = new Dictionary<Tile, Vector3?>();
         readonly Dictionary<(Tile, Tile), bool> _gaps = new Dictionary<(Tile, Tile), bool>();
 
@@ -251,6 +252,7 @@ namespace WhileYouWereOut.Rules
                 _landings[s.Exit] = s.Tiles.Last();
             }
             _furniture = house.Furniture.Where(f => Catalog.Find(f.Id) is { Flat: false, OnWall: false, OnWindow: false } && f.Id != Dogs.Bed).ToList();
+            _posts = police ? FrontYard.Posts(house).ToList() : new List<(Vector2, float)>();
         }
 
         public static bool IsOnProperty(Vector3 p) => p.X > -Yard && p.Z > -Yard && p.X < Lot + Yard && p.Z < Lot + Yard;
@@ -283,10 +285,14 @@ namespace WhileYouWereOut.Rules
             return best;
         }
 
-        /// <summary>True if there's furniture in the way of something this big.</summary>
+        /// <summary>True if there's furniture in the way of something this big, or a mailbox.</summary>
         bool IsTaken(Vector3 at, float room)
         {
             int story = HouseLayout.StoryOf(at.Y);
+            // They're no thicker than somebody's arm, so it's a shoulder that has to get past.
+            if (story == 0)
+                foreach (var (post, half) in _posts)
+                    if (Math.Abs(at.X - post.X) < half + Shoulder + room && Math.Abs(at.Z - post.Y) < half + Shoulder + room) return true;
             foreach (var f in _furniture)
             {
                 if (HouseLayout.StoryOf(f.Position.Y) != story) continue;

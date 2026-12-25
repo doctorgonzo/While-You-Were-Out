@@ -49,8 +49,9 @@ namespace WhileYouWereOut.Play
         internal static List<(float, float, float)> Taken(HouseLayout layout)
         {
             bool facesStreet = layout.TryGetFrontDoor(out var door, out var outward) && outward.Z < -0.5f;
-            // The bushes, the tree, the streetlight, and the mailbox are where HouseView puts them.
-            var taken = new List<(float, float, float)> { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f), (14.5f, -1.5f, 0.5f), (11, -3.2f, 0.2f), (facesStreet ? door.X + 1.4f : 9.4f, -2.7f, 0.25f) };
+            // The bushes are where HouseView puts them.
+            var taken = new List<(float, float, float)> { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f), (14.5f, -1.5f, 0.5f), (FrontYard.Light.X, FrontYard.Light.Y, 0.2f) };
+            if (FrontYard.Mailbox(layout) is { } box) taken.Add((box.X, box.Y, 0.25f));
             if (facesStreet) for (float z = -3; z < door.Center.Z; z += 0.5f) taken.Add((door.Center.X, z, 0.75f));
             taken.AddRange(layout.Rooms.Where(t => t.Y == 0 && t.Z < 5).Select(t => (t.Center.X, t.Center.Z, 0.6f)));
             taken.AddRange(layout.Fences.Where(f => f.Line.Z < 0).Select(f => (f.Line.Center.X, f.Line.Center.Z, 0.45f)));

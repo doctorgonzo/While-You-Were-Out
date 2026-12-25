@@ -65,6 +65,36 @@ public class CopSearchTests
         Assert.That(caught + not, Is.EqualTo(12), "and it always ends");
     }
 
+    /// <summary>0 is the first house there ever was, and the rest are the neighbors'. They went through the mailbox in two of these, and the streetlight in the other.</summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void NobodyWalksThroughTheMailbox(int which)
+    {
+        var house = which == 0 ? DemoHouse.Create() : StandIns.For(which);
+        Assert.That(house.TryGetFrontDoor(out var door, out _) && FrontYard.Mailbox(house) == new Vector2(door.X + 1.4f, -2.7f), Is.True, "beside the walk");
+        var posts = FrontYard.Posts(house).ToList();
+        bool gotIn = false;
+        for (int seed = 0; seed < 4; seed++)
+        {
+            var job = Called(house, seed: seed);
+            // In there first, and then off down the lawn past everything with them behind.
+            for (float t = 0; t < 40 && !job.Over; t += Step)
+            {
+                job.MoveRobber(t < 8 ? new Vector3(6.5f, 0, 5.6f) : Elsewhere, 0, 0, 0, Step);
+                for (int c = 0; c < job.CopsSent; c++)
+                {
+                    if (!job.IsCopOut(c)) continue;
+                    var at = job.Cops[c].Position;
+                    gotIn |= house.IsInside(at);
+                    foreach (var (post, half) in posts)
+                        Assert.That(Math.Max(Math.Abs(at.X - post.X), Math.Abs(at.Z - post.Y)), Is.GreaterThan(half + 0.2f), $"cop {c} at {at}, {t:0.0} s in, with something at {post}");
+                }
+            }
+        }
+        Assert.That(gotIn, Is.True, "and they still get in");
+    }
+
     [Test]
     public void SomebodyWellHiddenIsGivenUpOn()
     {

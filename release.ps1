@@ -35,7 +35,10 @@ $version = $Matches[1]
 Write-Host "Built version $version. Restarting the server in its own window."
 
 # Windows opens it, not this. A program that this was run from can take everything it started down with it when it closes or updates. (Issue 117)
+$old = Get-Process -Name 'WhileYouWereOut.Server' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith((Join-Path $PSScriptRoot 'Server'), 'OrdinalIgnoreCase') }
 Start-Process explorer.exe -ArgumentList "`"$(Join-Path $PSScriptRoot 'Server\restart.cmd')`""
+# The old server offers the new version too, while it counts down, so it has to be gone first.
+if ($old) { $old | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue }
 $served = $null
 for ($i = 0; $i -lt 60 -and $served -ne $version; $i++) {
     Start-Sleep 2

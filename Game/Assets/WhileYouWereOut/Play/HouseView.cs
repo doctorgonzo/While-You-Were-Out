@@ -272,7 +272,6 @@ namespace WhileYouWereOut.Play
                 Ground("Sidewalk", -far, lot + far, -yard - SidewalkWidth, -yard, SidewalkColor);
                 Ground("Street", -far, lot + far, -far, -yard - SidewalkWidth, StreetColor);
             }
-            float mailbox = 9.4f;
             if (h.TryGetFrontDoor(out var door, out var outward))
             {
                 var out3 = outward.ToUnity();
@@ -295,23 +294,22 @@ namespace WhileYouWereOut.Play
                     AddModel(Model("porch_step"), Root("Porch step", step + Vector3.down * 0.19f, Quaternion.LookRotation(out3).eulerAngles.y), Vector3.zero, TrimColor);
                 bool modeled = shop != null || Fixture("porch_light", spot, Quaternion.LookRotation(out3).eulerAngles.y, warm);
                 Lamp("Porch light", spot + out3 * 0.7f, warm, 3.5f, 8, !modeled); // any closer, and the wall behind it burns out to white
-                mailbox = door.AlongX && clear ? door.X + 1.4f : mailbox;
             }
 
             BuildFences();
 
             if (shop != null) BuildOutside(shop);
-            else
+            else if (FrontYard.Mailbox(h) is { } mailbox)
             {
-                _mailbox = new Vector3(mailbox, top, -2.7f);
+                _mailbox = new Vector3(mailbox.X, top, mailbox.Y);
                 AddProp("mailbox", Root("Mailbox", _mailbox.Value, 180), Layers.Solid);
             }
             if (shop == null && !_onStreet) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) }.Where(b => shop == null || b.Item2 > shop.Front))
                 AddProp("bush", Root("Bush", new Vector3(x, top, z), yaw), Layers.Solid);
-            foreach (var (x, z, yaw) in new[] { (14.5f, -1.5f, 20), (17.5f, 10.5f, 140), (-1.5f, 13.5f, 250) }.Where(t => shop == null || t.Item2 > shop.Front))
+            foreach (var (at, yaw) in FrontYard.Trees(h))
             {
-                var tree = Root("Tree", new Vector3(x, top, z), yaw);
+                var tree = Root("Tree", new Vector3(at.X, top, at.Y), yaw);
                 if (!Model("tree")) continue;
                 AddModel(Model("tree"), tree, Vector3.zero, GrassColor);
                 Look.Box("Trunk", tree, Vector3.up, new Vector3(0.3f, 2, 0.3f), TrimColor).GetComponent<Renderer>().enabled = false;
@@ -332,7 +330,7 @@ namespace WhileYouWereOut.Play
 
             // Stands beside the street with its arm over it.
             var sodium = new Color(1f, 0.72f, 0.42f);
-            var post = new Vector3(11f, top, -3.2f);
+            var post = new Vector3(FrontYard.Light.X, top, FrontYard.Light.Y);
             bool streetlight = Fixture("streetlight", post, 180, sodium);
             if (streetlight) Look.Box("Post", transform, post + Vector3.up * 2, new Vector3(0.2f, 4, 0.2f), TrimColor).GetComponent<Renderer>().enabled = false;
             Lamp("Streetlight", post + new Vector3(0, 4.1f, -1.3f), sodium, 14, 22, !streetlight);
