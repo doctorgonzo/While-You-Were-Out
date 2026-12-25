@@ -69,6 +69,9 @@ namespace WhileYouWereOut.Rules
             _spots.Add(new Spot { Time = time, At = at, Yaw = yaw, Speed = speed });
         }
 
+        /// <summary>Whether that's since the first anybody said of it. Before then, all there is to go by is its timetable.</summary>
+        public bool Reaches(double time) => _spots.Count > 0 && time >= _spots[0].Time;
+
         /// <summary>Where it was then. False if nobody's ever said.</summary>
         public bool At(double time, out Vector2 at, out float yaw, out float speed)
         {
@@ -91,6 +94,29 @@ namespace WhileYouWereOut.Rules
             float far = (then.Yaw - yaw) % 360;
             yaw += (far > 180 ? far - 360 : far < -180 ? far + 360 : far) * k;
             return true;
+        }
+    }
+
+    /// <summary>
+    /// The server only talks about what's near you, and the rest goes by its timetable, which has it somewhere a little different. This takes
+    /// it over from one to the other without anybody noticing.
+    /// </summary>
+    public sealed class Handover
+    {
+        const float Eases = 1; // how much of what's left it makes up each second
+        const float TooFar = 9; // meters, and then it's just put there
+
+        Vector2 _off, _drawn, _step;
+        bool _told, _any;
+
+        /// <summary>Where to draw it. at is where it ought to be, and told is whether that came from the server.</summary>
+        public Vector2 Over(Vector2 at, bool told, float dt)
+        {
+            if (_any && told != _told) _off = _drawn + _step - at;
+            _off = _off.Length() > TooFar ? Vector2.Zero : _off * MathF.Exp(-Eases * dt);
+            _step = _any && Vector2.Distance(at + _off, _drawn) < 1 ? at + _off - _drawn : Vector2.Zero;
+            (_drawn, _told, _any) = (at + _off, told, true);
+            return _drawn;
         }
     }
 }

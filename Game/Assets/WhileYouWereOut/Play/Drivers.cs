@@ -18,6 +18,8 @@ namespace WhileYouWereOut.Play
         {
             public OnlineHouse.DriverText Now;
             public readonly Playback Been = new Playback();
+            public readonly Handover Over = new Handover();
+            public bool Told; // whether the last thing the server said had it in it
             public float Heard, Late, Yaw, Shook = -10;
             public int Honks, Bumps;
             public Vector3 At;
@@ -28,6 +30,7 @@ namespace WhileYouWereOut.Play
         {
             public OnlineHouse.WalkerText Now;
             public readonly Playback Been = new Playback();
+            public bool Told;
             public float Heard, Late, Hit = -10, Soaked = -100; // the last is when your own van hit them, which the server doesn't know yet
             public int Yells;
             public Bystanders.Does Did;
@@ -59,12 +62,18 @@ namespace WhileYouWereOut.Play
         public void Hear(OnlineHouse.TrafficText traffic)
         {
             float now = Time.unscaledTime;
-            if (traffic != null) _clock.Hear(traffic.time, Time.unscaledTimeAsDouble);
+            if (traffic != null)
+            {
+                _clock.Hear(traffic.time, Time.unscaledTimeAsDouble);
+                // Whatever it doesn't mention is too far off for it to say, and goes by its timetable from now on.
+                foreach (var on in _headings.Values) on.Told = false;
+                foreach (var walk in _walks.Values) walk.Told = false;
+            }
             foreach (var car in traffic?.cars ?? Array.Empty<OnlineHouse.DriverText>())
             {
-                bool isNew = !_headings.TryGetValue((car.kind, car.id), out var on);
-                if (isNew) _headings[(car.kind, car.id)] = on = new Heading { Honks = car.honks, Bumps = car.bumps };
-                (on.Now, on.Heard, on.Late) = (car, now, car.late);
+                if (!_headings.TryGetValue((car.kind, car.id), out var on)) _headings[(car.kind, car.id)] = on = new Heading();
+                if (on.Now == null) (on.Honks, on.Bumps) = (car.honks, car.bumps);
+                (on.Now, on.Heard, on.Late, on.Told) = (car, now, car.late, true);
                 on.Been.Hear(traffic.time, new System.Numerics.Vector2(car.x, car.z), car.yaw, car.speed);
                 if (car.honks > on.Honks) Sounds.Play(HornOf(car.kind, car.id), transform.TransformPoint(At(car.x, car.z)) + Vector3.up);
                 if (car.bumps > on.Bumps && now - on.Shook > 1.5f) Shake(on, At(car.x, car.z), true);
@@ -73,7 +82,7 @@ namespace WhileYouWereOut.Play
             foreach (var person in traffic?.people ?? Array.Empty<OnlineHouse.WalkerText>())
             {
                 if (!_walks.TryGetValue(person.id, out var walk)) _walks[person.id] = walk = new Walk { Yells = person.yells };
-                (walk.Now, walk.Heard, walk.Late) = (person, now, person.late);
+                (walk.Now, walk.Heard, walk.Late, walk.Told) = (person, now, person.late, true);
                 walk.Been.Hear(traffic.time, new System.Numerics.Vector2(person.x, person.z), person.yaw, person.speed);
                 if (person.yells > walk.Yells) Yell(person.id, At(person.x, person.z), person.doing == (int)Bystanders.Does.Fume);
                 walk.Yells = person.yells;
@@ -116,9 +125,12 @@ namespace WhileYouWereOut.Play
         /// </summary>
         public (Vector3 at, Quaternion turn, float speed) Follow(int kind, int id, Vector3 at, float yaw, float speed, float dt)
         {
-            if (!_headings.TryGetValue((kind, id), out var on)) return (at, Quaternion.Euler(0, yaw, 0), speed);
-            float age = Time.unscaledTime - on.Heard;
-            if (age < HeardFor && on.Been.At(ServerTime(dt), out var been, out float turned, out float went)) (at, yaw, speed) = (At(been.X, been.Y), turned, went);
+            if (!_headings.TryGetValue((kind, id), out var on)) _headings[(kind, id)] = on = new Heading { Heard = Time.unscaledTime };
+            bool told = false;
+            if (on.Told && Time.unscaledTime - on.Heard < HeardFor && on.Been.Reaches(ServerTime(dt)) && on.Been.At(ServerTime(dt), out var been, out float turned, out float went))
+                (at, yaw, speed, told) = (At(been.X, been.Y), turned, went, true);
+            var over = on.Over.Over(new System.Numerics.Vector2(at.x, at.z), told, dt);
+            (at.x, at.z) = (over.X, over.Y);
             if (!on.Placed || Vector3.Distance(on.At, at) > SnapsPast) (on.At, on.Yaw, on.Placed) = (at, yaw, true);
             // It's even already. This only takes the edge off going over to the clock's idea of it and back.
             on.At = Vector3.Lerp(on.At, at, 1 - Mathf.Exp(-18 * dt));
@@ -218,7 +230,7 @@ namespace WhileYouWereOut.Play
                 var person = Find(_folk, one.Id, one.Skin);
                 if (!_walks.TryGetValue(one.Id, out var walk)) _walks[one.Id] = walk = new Walk { Heard = now - HeardFor - 1 };
                 var (to, yaw, doing) = (At(one.X, one.Z), one.Yaw, Bystanders.Does.Walk);
-                bool heard = walk.Now != null && now - walk.Heard < HeardFor;
+                bool heard = walk.Now != null && walk.Told && now - walk.Heard < HeardFor;
                 if (heard)
                 {
                     doing = (Bystanders.Does)walk.Now.doing;
@@ -303,7 +315,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Your van's hit this one. It rocks, and there's a crunch. False if it's nothing the server would know about.</summary>
         public bool Rammed(Wheels what, float speed)
         {
-            if (what.Kind == 0 || !_headings.TryGetValue((what.Kind, what.Id), out var on)) return false;
+            if (what.Kind == 0 || !_headings.TryGetValue((what.Kind, what.Id), out var on) || on.Now == null) return false;
             if (Time.unscaledTime - on.Shook < 1.2f) return true;
             Shake(on, transform.InverseTransformPoint(what.transform.position), Mathf.Abs(speed) >= Rams);
             Hits.Enqueue((what.Kind, what.Id));

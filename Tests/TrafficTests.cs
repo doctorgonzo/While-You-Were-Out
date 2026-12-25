@@ -485,4 +485,46 @@ public sealed class TrafficTests
         Assert.That(Them()!.Value.GetProperty("doing").GetInt32(), Is.EqualTo((int)Bystanders.Does.Down), server.Said);
         Assert.That((heard.GetProperty("chase").GetProperty("on").GetBoolean(), heard.GetProperty("heat").GetInt32()), Is.EqualTo((true, 3)));
     }
+
+    /// <summary>The server stops talking about a car before it's out of sight, and starts after it's in sight. It used to stop dead for a second at that line, and then jump.</summary>
+    [Test]
+    public void ACarGoesOutOfTheServersReachWithoutAJump()
+    {
+        var (clock, been, over) = (new ServerClock(), new Playback(), new Handover());
+        var luck = new Random(3);
+        double next = 0, heard = -10;
+        bool told = false;
+        Vector2? was = null;
+        for (int frame = 0; frame < 60 * 40; frame++)
+        {
+            double now = frame / 60.0;
+            var timetable = new Vector2(0, (float)(7 * now));
+            if (now >= next)
+            {
+                next = now + 0.1 + 0.15 * luck.NextDouble();
+                clock.Hear(now, now + 0.03);
+                told = now is > 10 and < 25; // when it's near enough
+                if (told)
+                {
+                    been.Hear(now, timetable, 0, 7);
+                    heard = now;
+                }
+            }
+            clock.Run(now + 0.03, 1 / 60f);
+            bool by = told && now - heard < 1.5 && been.Reaches(clock.Now);
+            been.At(clock.Now, out var spot, out _, out _);
+            var drawn = over.Over(by ? spot : timetable, by, 1 / 60f);
+            if (was is { } from && frame > 60) Assert.That((drawn.Y - from.Y) * 60, Is.EqualTo(7).Within(2.5f), $"at {now:0.00} seconds");
+            was = drawn;
+        }
+        Assert.That(Math.Abs(was!.Value.Y - 7 * (60 * 40 - 1) / 60f), Is.LessThan(0.05f), "back on its timetable by the end");
+    }
+
+    [Test]
+    public void SomethingALongWayOffIsJustPutThere()
+    {
+        var over = new Handover();
+        over.Over(new Vector2(0, 0), false, 0.02f);
+        Assert.That(over.Over(new Vector2(0, 50), true, 0.02f), Is.EqualTo(new Vector2(0, 50)));
+    }
 }
