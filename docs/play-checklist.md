@@ -88,3 +88,4 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] Standing by the road: a van's radio is heard going by, and it stops when the driver gets out
 - [ ] Put a gate in a chain link fence, a picket fence, and a hedge. Each one looks like its fence, swings open for you, and shuts behind you. (Issue 101)
 - [ ] The mailbox has a door and a handle. (Issue 103)
+- [ ] Fences and gates have their good side to the street and the neighbors, and their rails to the house. (Issue 102)

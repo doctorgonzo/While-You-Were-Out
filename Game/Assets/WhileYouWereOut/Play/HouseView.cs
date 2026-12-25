@@ -577,9 +577,9 @@ namespace WhileYouWereOut.Play
             var middle = new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f);
             foreach (var f in _house.Fences)
             {
-                // The good side faces in, toward whoever paid for it.
+                // The good side faces out, toward the street and the neighbors, and the rails face the house. (Issue 102)
                 var at = f.Line.Center.ToUnity();
-                bool flip = Vector3.Dot(f.Line.Normal.ToUnity(), middle - at) < 0;
+                bool flip = Vector3.Dot(f.Line.Normal.ToUnity(), middle - at) > 0;
                 var root = Root("Fence", at, (f.Line.AlongX ? 0 : 90) + (flip ? 180 : 0));
                 var model = Model(f.IsGate ? GateOf(Fence.GateLike(_house.Fences, f.Line)) : ModelOf(f.Style));
                 if (model) AddModel(model, root, Vector3.zero, TrimColor);
