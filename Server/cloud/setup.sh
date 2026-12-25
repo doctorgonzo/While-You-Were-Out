@@ -19,6 +19,8 @@ fi
 mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=300M\nMaxRetentionSec=1month\n' > /etc/systemd/journald.conf.d/wywo.conf
 systemctl restart systemd-journald
+# The server's own log, with players' internet addresses in it: only in memory, and gone in an hour or two. The privacy policy promises that.
+printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=64M\nMaxFileSec=15min\nMaxRetentionSec=1h\n' > /etc/systemd/journald@wywo.conf
 
 if ! command -v cloudflared >/dev/null; then
     curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg

@@ -7,6 +7,8 @@ Wants=network-online.target
 User=wywo
 Group=wywo
 UMask=0077
+# What it says has people's internet addresses in it, and the privacy policy says those aren't kept: this log's only ever in memory. (setup.sh)
+LogNamespace=wywo
 WorkingDirectory=/var/lib/wywo
 Environment=NO_COLOR=1 HOME=/var/lib/wywo WYWO_SECRETS=/etc/wywo/signin.json
 # The rest of its settings are in /etc/wywo/server.json.

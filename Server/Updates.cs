@@ -25,13 +25,16 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
     public void Map(WebApplication app)
     {
         app.MapGet("/update", () => Newest() is { } latest ? Results.Ok(latest) : Results.NotFound());
-        app.MapGet("/update/{version}", (string version, HttpContext context) =>
+        app.MapGet("/update/{version}", async (string version, HttpContext context) =>
         {
             if (!IsVersion().IsMatch(version) || !File.Exists(Zip(version))) return Results.NotFound();
             // A game that has most of it already only asks for the parts it doesn't.
             var parts = context.Request.GetTypedHeaders().Range?.Ranges;
             string what = parts is { Count: 1 } && parts.First() is { From: { } first, To: { } last } && last >= first ? $"{Terminal.Size(last - first + 1)} of version {version}" : $"version {version} ({Terminal.Size(new FileInfo(Zip(version)).Length)})";
-            Terminal.Say("PATCH", $"sending {what} to {Terminal.From(context)}", Shade.Loud);
+            string? elsewhere = await Elsewhere(version);
+            Terminal.Say("PATCH", $"sending {what} to {Terminal.From(context)}{(elsewhere == null ? "" : ", from the downloads address")}", Shade.Loud);
+            // Every version of the game follows this, and still asks for only its parts. It isn't to be remembered: it might come from here next time.
+            if (elsewhere != null) { context.Response.Headers.CacheControl = "no-store"; return Results.Redirect(elsewhere); }
             return Results.File(Zip(version), "application/zip", $"While You Were Out {version}.zip", enableRangeProcessing: true);
         });
         // What's in it, so they know which parts those are. It's signed too, so it goes out just as it is.
@@ -44,6 +47,34 @@ public sealed partial class Updates(IConfiguration settings, IHostEnvironment he
 
     public string? NewestVersion => Newest()?.Version;
     public bool NewestIsSigned => Newest() is { } latest && Signed.IsOurs(latest.Version, latest.Sha256, latest.Size, latest.Signature ?? "");
+
+    readonly string? _downloads = settings["downloads"] is { Length: > 0 } from ? from.Trim().TrimEnd('/') : null;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool there, DateTime looked)> _there = new();
+
+    /// <summary>Where else a version can be downloaded from, or null if it has to come from here: there's nowhere else, or it isn't there, or not all of it is.</summary>
+    async Task<string?> Elsewhere(string version)
+    {
+        if (_downloads == null) return null;
+        string at = $"{_downloads}/{version}.zip";
+        // It's looked at again now and then, and sooner if it wasn't there.
+        if (!_there.TryGetValue(version, out var known) || DateTime.UtcNow - known.looked > TimeSpan.FromMinutes(known.there ? 10 : 1))
+        {
+            bool there = false;
+            try
+            {
+                using var slow = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                using var ask = new HttpRequestMessage(HttpMethod.Head, at);
+                using var reply = await http.SendAsync(ask, slow.Token);
+                there = reply.IsSuccessStatusCode && reply.Content.Headers.ContentLength == new FileInfo(Zip(version)).Length;
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            {
+            }
+            if (!there && (known.there || known.looked == default)) Terminal.Say("WARN", $"updates     version {version} isn't at the downloads address, so it's coming from here", Shade.Warn);
+            _there[version] = known = (there, DateTime.UtcNow);
+        }
+        return known.there ? at : null;
+    }
 
     string Zip(string version) => Path.Combine(_folder, version + ".zip");
     string Files(string version) => Path.Combine(_folder, version + ".files");

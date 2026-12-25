@@ -38,13 +38,15 @@ down() {
 up() {
     systemctl reset-failed wywo 2>/dev/null || true # or the last one's falls would count against this one
     systemctl start wywo
-    healthy || { echo "IT DIDN'T START. The last it said:"; journalctl -u wywo -n 15 --no-pager -o cat; return 1; }
+    healthy || { echo "IT DIDN'T START. The last it said:"; journalctl --namespace=wywo -u wywo -n 15 --no-pager -o cat; return 1; }
     echo 'The server is up.'
 }
 
 point() { ln -s "$1" "$current.new"; mv -T "$current.new" "$current"; }
 
 copy() {
+    # What a restore set aside. The privacy policy says copies don't stay forever.
+    find "$home" -maxdepth 1 -type d -name 'data-before-*' -mtime +30 -exec rm -rf -- {} +
     as python3 - "$data" "$copies" <<'P'
 import datetime, os, sqlite3, sys, tarfile
 data, copies = sys.argv[1:]
@@ -127,8 +129,8 @@ case ${1:-} in
     cancel) if ask close/cancel '{}'; then echo 'Called off. The server keeps running.'; else echo 'There was no countdown to call off.'; fi;;
     say) ask say "$(python3 -c 'import base64,json,sys; print(json.dumps({"text": base64.b64decode(sys.argv[1]).decode(), "seconds": int(sys.argv[2])}))' "${2:-}" "${3:-10}")"; echo 'Said.';;
     status) echo "server $(systemctl is-active wywo || true), tunnel $(systemctl is-active wywo-tunnel || true), game $(offered)"; echo "newest copy: $(ls -1 "$copies" | tail -1)"; uptime -p; free -h | sed -n 2p; df -h / | tail -1;;
-    log) journalctl -u wywo -n "${2:-60}" --no-pager -o cat;;
-    follow) journalctl -u wywo -n 40 -f -o cat;;
+    log) journalctl --namespace=wywo -u wywo -n "${2:-60}" --no-pager -o cat;;
+    follow) journalctl --namespace=wywo -u wywo -n 40 -f -o cat;;
     copy) copy;;
     copies) ls -1 "$copies";;
     putback) putback "${2:?which copy}" "${3:-15}";;

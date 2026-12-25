@@ -37,6 +37,43 @@ public static class Terminal
     /// <summary>Where the server's own lines are kept, for after the window's gone. (ServerLog)</summary>
     public static ServerLog? Log;
 
+    /// <summary>One line, for the admin window's log. (admin.html)</summary>
+    public sealed record Line(long N, string Time, string Tag, string Text, Shade Shade);
+
+    // The last hour, for the admin window. Only in memory: these have people's internet addresses in them, and the privacy policy says those don't stay.
+    const int MostRemembered = 3000;
+    static readonly TimeSpan Remembered = TimeSpan.FromHours(1);
+    static readonly Queue<(DateTime at, Line line)> Recent = new();
+    static readonly Timer Forgetting = new(_ => { lock (Recent) Forget(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+    static long _said;
+
+    /// <summary>Which run of the server this is, since the lines are counted from the start of each.</summary>
+    public static long Run { get; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    /// <summary>What's been said since a line, oldest first, and no more than the newest few hundred.</summary>
+    public static Line[] Since(long after)
+    {
+        lock (Recent)
+        {
+            Forget();
+            return Recent.Select(r => r.line).Where(l => l.N > after).TakeLast(600).ToArray();
+        }
+    }
+
+    static void Remember(string time, string tag, string text, Shade shade)
+    {
+        lock (Recent)
+        {
+            Recent.Enqueue((DateTime.UtcNow, new Line(++_said, time, tag, text, shade)));
+            Forget();
+        }
+    }
+
+    static void Forget()
+    {
+        while (Recent.Count > MostRemembered || Recent.TryPeek(out var oldest) && DateTime.UtcNow - oldest.at > Remembered) Recent.Dequeue();
+    }
+
     /// <summary>How many requests there have been since this was last asked.</summary>
     public static long TakeAsked() => Interlocked.Exchange(ref _asked, 0);
 
@@ -75,6 +112,7 @@ public static class Terminal
         if (!Full && tag is not ("SYS" or "WARN" or "ERROR")) return;
         string time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         text = Clean(text);
+        Remember(time, tag, text, shade);
         if (tag is "SYS" or "WARN" or "ERROR") Log?.Write($"{time} | {tag,-5} | {text}");
         if (!Color)
         {

@@ -62,6 +62,14 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
             return crews.PairForTesting(who.Id, other) is { } why ? Results.BadRequest(why) : Results.Ok(new { with = accounts.NameOf(other) });
         });
         app.MapGet("/admin/metrics", (HttpContext context, int? days) => Allowed(context) ? Results.Ok(metrics.Summary(Math.Clamp(days ?? 7, 1, 365))) : Results.NotFound());
+        // Everything the server's window says, for the admin window's log.
+        app.MapGet("/admin/log", (HttpContext context, long? after) =>
+        {
+            if (!Allowed(context)) return Results.NotFound();
+            Terminal.NoRequestLine(context); // or watching the log would fill it
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { run = Terminal.Run, full = Terminal.Full, lines = Terminal.Since(after ?? 0).Select(l => new { l.N, l.Time, l.Tag, l.Text, shade = (int)l.Shade }) });
+        });
         app.MapPost("/admin/premium", Premium);
         app.MapPost("/admin/itch", TakeBackItch);
         app.MapPost("/admin/ban", Ban);
@@ -72,7 +80,12 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         app.MapPost("/admin/close/cancel", CallOff);
         app.MapPost("/admin/say", Say);
         app.MapPost("/admin/delete", Delete);
-        app.MapGet("/admin/reports", (HttpContext context) => Allowed(context) ? Results.Ok(new { reports = complaints.Waiting() }) : Results.NotFound());
+        app.MapGet("/admin/reports", (HttpContext context) =>
+        {
+            if (!Allowed(context)) return Results.NotFound();
+            Terminal.NoRequestLine(context);
+            return Results.Ok(new { reports = complaints.Waiting() });
+        });
         app.MapPost("/admin/reports/done", (HttpContext context, IdIn given) => !Allowed(context) ? Results.NotFound() : complaints.Finish(given.Id) ? Results.NoContent() : Results.BadRequest("There's no report like that."));
     }
 
@@ -91,6 +104,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
     IResult List(HttpContext context)
     {
         if (!Allowed(context)) return Results.NotFound();
+        Terminal.NoRequestLine(context); // the window asks every few seconds
         var people = accounts.Ledger().Select(p => new
         {
             p.Id, p.Name, p.Provider, p.Joined, p.Banned, p.Gifted, p.Bought, p.Operator, p.HasHouse, p.Lot, on = doors.IsOn(p.Id),

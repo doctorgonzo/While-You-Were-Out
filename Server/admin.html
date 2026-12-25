@@ -83,6 +83,24 @@
   .toast.show { transform: translate(-50%, 0); opacity: 1; }
   .toast.bad { background: var(--red); }
   main::-webkit-scrollbar { width: 10px; } main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; border: 3px solid var(--bg); }
+  .tabs { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .tabs button { padding: 6px 14px; border-radius: 7px; color: var(--dim); font-size: 13px; font-weight: 600; }
+  .tabs button.on { background: var(--panel2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .tabs button:focus-visible { outline: 2px solid var(--pink); }
+
+  /* The server's old window: its colors, its rain, and its log. */
+  #log { display: none; flex: 1; min-height: 0; flex-direction: column; position: relative; background: #0d0208; color: #00ff41; font: 13px/1.45 "Cascadia Mono", Consolas, ui-monospace, monospace; }
+  body.log #log { display: flex; } body.log .bar, body.log main { display: none; }
+  body.log header { background: #0d0208; border-color: #003b00; }
+  #rain { display: block; width: 100%; height: 168px; flex: none; }
+  #lines { flex: 1; min-height: 0; overflow: auto; padding: 8px 14px 14px; border-top: 1px solid #003b00; scrollbar-color: #008f11 #0d0208; }
+  .line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 1ch; }
+  .line i { font-style: normal; color: #008f11; } .line u { text-decoration: none; color: #003b00; }
+  .s0 { color: #008f11; } .s1 { color: #00ff41; } .s2 { color: #c8ffd2; text-shadow: 0 0 8px #00ff4180; } .s3 { color: #ffb000; } .s4 { color: #ff4040; }
+  .line.cut { color: #008f11; padding: 6px 1ch; }
+  .logbar { display: flex; align-items: center; gap: 14px; padding: 6px 14px 8px; border-top: 1px solid #003b00; color: #008f11; }
+  .logbar input { flex: 1; background: none; border: 0; outline: 0; color: #c8ffd2; font: inherit; } .logbar input::placeholder { color: #008f11; }
+  #latest { visibility: hidden; color: #0d0208; background: #00ff41; padding: 2px 10px; font-weight: 700; } #latest.show { visibility: visible; }
   @media (max-width: 760px) { .row { grid-template-columns: 12px 1fr auto; } .via, .when { display: none; } .stats .stat:nth-child(n+4) { display: none; } }
 </style>
 </head>
@@ -92,6 +110,7 @@
     <div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f1420" stroke-width="2.6" stroke-linecap="round"><path d="M5 8h14M5 13h9M5 18h6"/></svg></div>
     <h1>While You Were Out<small id="town">Admin</small></h1>
   </div>
+  <div class="tabs" id="tabs"><button data-tab="" class="on">Players</button><button data-tab="log">Log</button></div>
   <div class="stats">
     <div class="stat live"><b id="s-on">–</b><span>On now</span></div>
     <div class="stat"><b id="s-all">–</b><span>Accounts</span></div>
@@ -114,6 +133,7 @@
   </div>
 </div>
 <main><div class="reports" id="reports"></div><div class="list" id="list"></div></main>
+<section id="log"><canvas id="rain"></canvas><div id="lines"></div><div class="logbar">&gt; <input id="grep" placeholder="only show lines with..." autocomplete="off" spellcheck="false"><button id="latest">Newest ↓</button></div></section>
 <div class="down" id="down">Can't reach the server. Is it running?</div>
 <div class="toast" id="toast"></div>
 
@@ -282,9 +302,84 @@ document.addEventListener('click', e => { if (menuFor && !e.target.closest('.men
 $('filters').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x === b)); render(); });
 $('q').addEventListener('input', render);
 document.addEventListener('keydown', e => {
-  if (e.key === '/' && document.activeElement !== $('q') && !editing) { e.preventDefault(); $('q').focus(); }
+  if (e.key === '/' && document.activeElement !== $('q') && !editing && !logging()) { e.preventDefault(); $('q').focus(); }
   if (e.key === 'Escape' && document.activeElement === $('q')) { $('q').value = ''; $('q').blur(); render(); }
 });
+
+// The log, the way the server's own window used to show it.
+const Most = 2500, TAGS = 5;
+let run = 0, last = 0, asking = false, stay = true;
+const logging = () => document.body.classList.contains('log');
+const wanted = text => text.toLowerCase().includes($('grep').value.trim().toLowerCase());
+
+function addLine(l) {
+  const row = document.createElement('div'), time = document.createElement('i'), bar = document.createElement('u'), words = document.createElement('span');
+  row.className = 'line'; time.textContent = l.time + ' '; bar.textContent = '│ '; words.className = 's' + l.shade; words.textContent = `${l.tag.padEnd(TAGS)} `;
+  const text = document.createElement('span'); text.className = 's' + l.shade; text.textContent = l.text; // anything a player sent is only ever text
+  row.append(time, bar, words, bar.cloneNode(true), text);
+  row.hidden = !wanted(row.textContent);
+  $('lines').append(row);
+}
+function cut(text) { const row = document.createElement('div'); row.className = 'line cut'; row.textContent = text; $('lines').append(row); }
+
+async function follow() {
+  if (!logging() || asking || document.hidden) return;
+  asking = true;
+  try {
+    let got = await call('/admin/log?after=' + last);
+    if (run && got.run !== run) { cut('── the server restarted ──'); last = 0; got = await call('/admin/log?after=0'); }
+    if (!run && !got.full) cut("Only the server's own lines and its troubles are here. Set \"console\" to \"full\" in its settings to see everything.");
+    run = got.run;
+    if (got.lines.length) {
+      if (last && got.lines[0].n > last + 1) cut(`── ${got.lines[0].n - last - 1} lines went by ──`);
+      got.lines.forEach(addLine);
+      last = got.lines.at(-1).n;
+      while (stay && $('lines').childElementCount > Most) $('lines').firstChild.remove(); // not while somebody's reading up there
+      if (stay) $('lines').scrollTop = $('lines').scrollHeight; else $('latest').classList.add('show');
+    }
+  } catch { } // the bar along the bottom says so
+  asking = false;
+}
+$('lines').addEventListener('scroll', () => { const l = $('lines'); stay = l.scrollHeight - l.scrollTop - l.clientHeight < 30; if (stay) $('latest').classList.remove('show'); });
+$('latest').addEventListener('click', () => { stay = true; $('latest').classList.remove('show'); $('lines').scrollTop = $('lines').scrollHeight; });
+$('grep').addEventListener('input', () => { for (const row of $('lines').children) row.hidden = !row.classList.contains('cut') && !wanted(row.textContent); if (stay) $('lines').scrollTop = $('lines').scrollHeight; });
+
+// Letters fall one row at a time, in every other column, so it reads as rain and not as a wall.
+const Glyphs = 'ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789:.=*+-<>', Rows = 8, Wide = 10, Tall = 21;
+const pick = n => Math.floor(Math.random() * n), letter = () => Glyphs[pick(Glyphs.length)];
+let drops = [];
+function rain() {
+  if (!logging() || document.hidden) return;
+  const c = $('rain'), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); drops = []; }
+  const columns = Math.ceil(w / (Wide * 2));
+  while (drops.length < columns) drops.push({ head: pick(Rows * 3) - Rows * 2, speed: .25 + Math.random() * .6, tail: 2 + pick(Rows - 2), letters: Array.from({ length: Rows }, letter) });
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#0d0208'; g.fillRect(0, 0, w, h);
+  g.font = '17px "Cascadia Mono", "MS Gothic", Consolas, monospace'; g.textBaseline = 'top';
+  drops.forEach((d, i) => {
+    for (let row = 0; row < Rows; row++) {
+      const behind = Math.floor(d.head) - row;
+      if (behind < 0 || behind > d.tail) continue;
+      if (behind === 0 || pick(40) === 0) d.letters[row] = letter();
+      g.fillStyle = behind === 0 ? '#c8ffd2' : behind === 1 ? '#00ff41' : behind * 2 <= d.tail ? '#008f11' : '#003b00';
+      g.fillText(d.letters[row], i * Wide * 2 + 4, row * Tall + 1);
+    }
+    d.head += d.speed;
+    if (d.head - d.tail > Rows) { d.head = pick(Rows) - Rows; d.tail = 2 + pick(Rows - 2); }
+  });
+}
+
+function show(tab) {
+  document.body.classList.toggle('log', tab === 'log');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  history.replaceState(null, '', tab ? '#' + tab : location.pathname);
+  if (tab === 'log') { stay = true; rain(); follow().then(() => $('lines').scrollTop = $('lines').scrollHeight); }
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); });
+if (location.hash === '#log') show('log');
+setInterval(follow, 500);
+setInterval(rain, 70);
 
 load();
 setInterval(() => { if (!editing && !menuFor && !armed) load(); }, 4000);

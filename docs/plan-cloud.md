@@ -38,8 +38,8 @@ go back to a smaller one; that would take a new machine.
 **Why a small one is enough:** the server was using 131 MB of memory on 2026-12-25, and hardly any processor: about five minutes of it in eight hours. Those were quiet hours,
 so step 2 tests it with twenty people.
 
-**What could raise the bill is downloads.** The whole game is 216 MB, so 1,000 GB is about 4,600 new players a month, and the trailer's meant to bring people in all at once.
-Updates only fetch the parts that changed.
+**What could raise the bill is downloads.** New players get the whole game, 216 MB, from itch.io. We only send updates: 15 MB from the version before, and about 176 MB from an
+old one. So itch has to have a new version before the trailer's posted, or everybody who downloads it needs that 176 MB right away.
 
 **The game's download should move to R2 before the trailer's posted, whichever host it is.** It goes out through Cloudflare's tunnel now, and
 [Cloudflare's terms](https://www.cloudflare.com/service-specific-terms-application-services/) let them limit anybody who sends a lot of big files that way without one of their
@@ -96,7 +96,9 @@ Each one can stop where it is. Nothing touches the live server until step 5.
 
 - [ ] `release.ps1` tests, builds, and signs at home as it does now. Then it uploads the game and the server, warns players, restarts, and checks the new version is
       being offered from outside. (Written, and `cloud.ps1 -Deploy` works. The whole thing hasn't been run yet.)
-- [ ] Put the game's zips on R2, and have `/update/` send players there. Old versions of the game have to manage with that too, so try one that's already out.
+- [x] Put the game's zips on R2, and have `/update/` send players there. Old versions of the game manage with that too: 0.8.27 and 0.9.3 both updated themselves that way, and came
+      out the same as 0.9.4.
+- [ ] Put the newest version on itch.io before the trailer, and after every big release.
 - [x] The game goes up before `latest.json` does, so nobody's told about a version that isn't there yet.
 - [x] If the new server doesn't start, the old one goes back by itself.
 - [x] Uploads go over the private connection. Cloudflare stops anything over 100 MB sent up through its free plan, and the game is 214 MB.

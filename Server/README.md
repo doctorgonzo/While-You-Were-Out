@@ -75,6 +75,7 @@ it, as `--name "Elm Street"`. The server reads them once, when it starts.
 | `closeDelay` | Seconds of warning players get, as a countdown in the game, before `run.ps1` stops or restarts the server. 0 to 600 | 15 |
 | `listen` | Where it answers | Port 5180: everywhere for the download, this PC only otherwise |
 | `address` | The server's address on the internet, which Discord and Google send people back to | `http://localhost:5180` |
+| `downloads` | Another address with every version's zip on it, like `https://files.example.com`, to send players there for the big files. If one isn't there, it comes from the server | They come from the server |
 | `backupTo` | Another folder, for a second copy of every backup. See [Backups](#backups) | One copy, beside the database |
 | `reports` | `false` stops the server from sending crash reports, or from taking them. See [Crash reports](#crash-reports) | On |
 | `lockPremium` | `true` keeps skins, vans and mohawks for people with premium: bought, or given by an operator. The rest get the plain clothes | Off |
@@ -261,6 +262,10 @@ It's a page the server keeps at `/admin`, opened in a window of its own. It only
 through the tunnel or from another machine. The page sends a header of its own with everything it does, which a website open in the
 same browser can't add without asking first, so a website can't press the buttons for you either. The server has to be running.
 
+Its **Log** tab is what the server's own window shows, rain and all, for when there's no window to look at. It has the last hour, and goes back as far when it's opened. Scroll up to
+read, and it waits for you. The box along the bottom only shows lines with what you type. Those lines are kept in memory and never written down, because they have
+people's internet addresses in them. `"console": "full"` decides how much it shows, the same as for the window.
+
 ## On a rented machine
 
 The server can live on a rented Ubuntu machine, and be run from this PC. `cloud.ps1` is this PC's half, and the `cloud` folder is the machine's.
@@ -271,6 +276,9 @@ The server can live on a rented Ubuntu machine, and be run from this PC. `cloud.
 3. Put `signin.json` and `server.json` in `/etc/wywo`, and the tunnel's `config.yml` and key in `/etc/cloudflared`.
 4. `cloud.ps1 -Deploy 0.9.5` builds the server, sends it with that version of the game, warns players, and restarts. If the new one won't run, the machine puts
    the last one back, with the houses the way they were.
+
+**Downloads.** With an `r2.json` beside `cloud.json`, each version's zip goes to Cloudflare R2 before the server offers it, and the server's `downloads` setting sends players
+there. If it isn't there, or isn't all there, they get it from the server. `cloud.ps1 -Upload 0.9.5` sends one by itself.
 
 Once `"live"` is `true`, the desktop buttons, `admin.cmd`, and `release.ps1` are all about that machine, and the server won't start on this PC.
 

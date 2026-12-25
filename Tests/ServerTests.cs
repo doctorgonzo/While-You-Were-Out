@@ -451,6 +451,36 @@ public sealed class ServerTests
     }
 
     [Test]
+    public void TheAdminWindowShowsWhatTheServersWindowSays()
+    {
+        using var server = new TestServer();
+        HttpResponseMessage Ask(long after, bool header = true, string forwarded = null)
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + "/admin/log?after=" + after);
+            if (header) ask.Headers.Add("X-WYWO-Admin", "1");
+            if (forwarded != null) ask.Headers.Add("CF-Connecting-IP", forwarded);
+            return server.Http.Send(ask);
+        }
+        List<JsonElement> Lines(long after) => JsonDocument.Parse(Ask(after).Content.ReadAsStringAsync().Result).RootElement.GetProperty("lines").EnumerateArray().ToList();
+
+        Assert.That((int)Ask(0, header: false).StatusCode, Is.EqualTo(404), "a web page can't ask without saying so first");
+        Assert.That((int)Ask(0, forwarded: "203.0.113.9").StatusCode, Is.EqualTo(404), "it says who's who, so nothing through the tunnel");
+
+        server.Join("Someone");
+        var all = Lines(0);
+        Assert.That(all.Select(l => l.GetProperty("n").GetInt64()), Is.Ordered.Ascending);
+        Assert.That(all.Any(l => l.GetProperty("tag").GetString() == "SYS"), Is.True, "from before anybody asked");
+        long last = all[^1].GetProperty("n").GetInt64();
+        Assert.That(Lines(last), Is.Empty, "watching doesn't fill it");
+
+        server.Http.GetAsync(server.Address + "/hello").Wait();
+        var more = Lines(last);
+        Assert.That(more, Has.Count.EqualTo(1));
+        Assert.That(more[0].GetProperty("tag").GetString(), Is.EqualTo("NET"));
+        Assert.That(more[0].GetProperty("text").GetString(), Does.Contain("/hello"));
+    }
+
+    [Test]
     public void EveryReplySaysHowLongItTook()
     {
         using var server = new TestServer();

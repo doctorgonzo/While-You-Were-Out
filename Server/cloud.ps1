@@ -7,11 +7,13 @@
 #   cloud.ps1 -Bots x.exe  the test bots, which Bots\run.ps1 builds first
 #   cloud.ps1 -Copy         makes a copy of the houses there, and brings it home
 #   cloud.ps1 -Deploy 0.9.5 builds the server and sends it, with that version of the game. If it won't run, the machine puts the last one back
+#   cloud.ps1 -Upload 0.9.5 only sends that version's zip to the downloads address, which -Deploy does by itself
 #   cloud.ps1 -Setup        sends the cloud folder, and sets the machine up with it
 # Where the machine is comes from cloud.json in WhileYouWereOut-secrets, because this repository is public: "host", "key", and "address".
+# r2.json beside it is where the big downloads go, Cloudflare R2: "account", "bucket", "address", "accessKeyId", and "secretAccessKey". Without it, they come from the server.
 # Once that says "live": true, the desktop buttons and release.ps1 are about that machine, and the server won't start here.
 param([switch]$Status, [switch]$Start, [switch]$Stop, [switch]$Restart, [switch]$Cancel, [switch]$Watch, [switch]$Admin, [switch]$Copy, [switch]$Setup,
-    [string]$Bots, [string]$Say, [int]$For = 10, [string]$Deploy, [string]$Server, [switch]$NoGame, [int]$Delay = 15, [switch]$Now, [string]$To, [switch]$Quiet)
+    [string]$Bots, [string]$Say, [int]$For = 10, [string]$Deploy, [string]$Upload, [string]$Server, [switch]$NoGame, [int]$Delay = 15, [switch]$Now, [string]$To, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $secrets = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets'
 $cloud = Get-Content (Join-Path $secrets 'cloud.json') -Raw | ConvertFrom-Json
@@ -28,6 +30,29 @@ function Send-There([string[]]$files, [string]$where) {
     & $scp @with -q -C @files "$($cloud.host):$where"
     if ($LASTEXITCODE -ne 0) { throw 'It didn''t all get there. Nothing was changed.' }
 }
+# Asks the storage place for something. The key goes in through the back, so it's never in a command anybody could see.
+function Invoke-Storage([string]$name, [string[]]$how) {
+    $key = "user = `"$($r2.accessKeyId.Trim()):$($r2.secretAccessKey.Trim())`""
+    $said = $key | & (Join-Path $env:SystemRoot 'System32\curl.exe') -K - -sS --aws-sigv4 'aws:amz:auto:s3' @how "https://$($r2.account).r2.cloudflarestorage.com/$($r2.bucket)/$name"
+    if ($LASTEXITCODE -ne 0) { throw 'Cloudflare''s storage didn''t answer. Nothing was changed.' }
+    $said
+}
+# Puts a version's zip there, unless it's there already, and makes sure it's the same one.
+function Send-Storage([string]$version) {
+    $zip = Join-Path $PSScriptRoot "data\updates\$version.zip"; $name = "$version.zip"
+    $same = '"' + (Get-FileHash $zip -Algorithm MD5).Hash.ToLower() + '"'
+    if ((Invoke-Storage $name '-I') -match "(?i)^etag: $same") { Write-Host "$name is at the downloads address already."; return }
+    Write-Host ('Sending {0} to the downloads address, {1:n0} MB.' -f $name, ((Get-Item $zip).Length / 1MB))
+    $code = Invoke-Storage $name '-T', $zip, '-H', 'Content-Type: application/zip', '-H', 'Cache-Control: public, max-age=31536000, immutable', '-o', 'NUL', '-w', '%{http_code}'
+    if ($code -ne 200) { throw "Cloudflare's storage wouldn't take it: $code. Nothing was changed." }
+    if (-not ((Invoke-Storage $name '-I') -match "(?i)^etag: $same")) { throw 'It got there damaged. Nothing was changed.' }
+    # Nobody's offered an old one, and only so much is free.
+    Get-ChildItem (Join-Path $PSScriptRoot 'data\updates') -Filter '*.zip' | Where-Object { $_.BaseName -match '^\d+\.\d+\.\d+$' } |
+        Sort-Object { [version]$_.BaseName } -Descending | Select-Object -Skip 10 -First 3 | ForEach-Object { Invoke-Storage $_.Name '-X', 'DELETE' | Out-Null }
+}
+$r2 = if (Test-Path (Join-Path $secrets 'r2.json')) { Get-Content (Join-Path $secrets 'r2.json') -Raw | ConvertFrom-Json } else { $null }
+if ($r2 -and -not ($r2.accessKeyId -and $r2.secretAccessKey)) { $r2 = $null }
+
 # The admin window and the test bots only get an answer on the machine the server's on. This connection makes this PC count as that machine, for as long
 # as what's using it is open. It's never on 5180, which would be a server on this PC.
 function Use-Way([int]$port, [scriptblock]$do) {
@@ -90,7 +115,14 @@ elseif ($Copy) {
         if (Test-Path $missed) { Remove-Item $missed }
         # All of a week's, then one a day, and nothing over a year old: the privacy policy promises that.
         $copies = Get-ChildItem $To -Filter 'houses-*.tar.gz' | Sort-Object Name
+        # Ones from before the server moved here too, since there's no server at home to do it anymore. Never without a week of newer ones, in case the clock's wrong.
         $days = @{}
+        if (@($copies | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-14) }).Count -ge 7) {
+            foreach ($folder in (Split-Path $To), (Join-Path $PSScriptRoot 'data\backups')) {
+                Get-ChildItem $folder -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -match '^(daily|before-update|replaced)-(\d{4}-\d\d-\d\d)(-\d{6})?\.db$' -and ((Get-Date) - [datetime]$Matches[2]).TotalDays -ge 365 } | Remove-Item
+            }
+        }
         foreach ($one in $copies) {
             if ($one.Name -notmatch '^houses-(\d{4}-\d\d-\d\d)-\d{6}\.tar\.gz$') { continue }
             $day = $Matches[1]; $age = ((Get-Date) - [datetime]$day).TotalDays
@@ -105,6 +137,11 @@ elseif ($Copy) {
         if ($Quiet -and $times % 24 -eq 3) { (New-Object -ComObject WScript.Shell).Popup("The hourly copy of everybody's houses has failed $times times in a row. Is the server's machine up?`n`n$($_.Exception.Message)", 0, 'While You Were Out', 48) | Out-Null }
         throw
     }
+}
+elseif ($Upload) {
+    if ($Upload -notmatch '^\d+\.\d+\.\d+$') { throw 'That isn''t a version.' }
+    if (-not $r2) { throw 'There''s no r2.json, or no key in it.' }
+    Send-Storage $Upload
 }
 elseif ($Deploy) {
     if ($Deploy -notmatch '^\d+\.\d+\.\d+[a-z0-9-]*$') { throw 'That isn''t a version.' }
@@ -123,6 +160,7 @@ elseif ($Deploy) {
         if (-not $NoGame) {
             $updates = Join-Path $PSScriptRoot 'data\updates'
             if ((Get-Content (Join-Path $updates 'latest.json') -Raw | ConvertFrom-Json).version -ne $Deploy) { throw "The newest game built here isn't $Deploy." }
+            if ($r2) { Send-Storage $Deploy } # before anybody's told about it
             Copy-Item (Join-Path $updates 'latest.json') (Join-Path $work "$Deploy.latest.json")
             $send += Join-Path $work "$Deploy.latest.json"
             foreach ($kind in 'files', 'zip') {

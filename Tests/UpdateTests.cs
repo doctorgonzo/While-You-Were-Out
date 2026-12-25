@@ -118,6 +118,83 @@ public sealed class UpdateTests
         IsAllThere();
     }
 
+    /// <summary>Only the zips, the way a storage place has them.</summary>
+    sealed class Storage : IDisposable
+    {
+        readonly HttpListener _listener = new();
+        public readonly string Address;
+        public int Parts, Wholes;
+
+        public Storage(string folder)
+        {
+            using (var spare = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
+            {
+                spare.Start();
+                Address = $"http://localhost:{((IPEndPoint)spare.LocalEndpoint).Port}";
+            }
+            _listener.Prefixes.Add(Address + "/");
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (_listener.IsListening)
+                {
+                    HttpListenerContext asked;
+                    try { asked = await _listener.GetContextAsync(); }
+                    catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { return; }
+                    string file = Path.Combine(folder, Path.GetFileName(asked.Request.Url.AbsolutePath));
+                    using var reply = asked.Response;
+                    if (!File.Exists(file)) { reply.StatusCode = 404; continue; }
+                    byte[] all = File.ReadAllBytes(file);
+                    if (asked.Request.HttpMethod == "HEAD") { reply.ContentLength64 = all.Length; continue; }
+                    int first = 0, last = all.Length - 1;
+                    if (asked.Request.Headers["Range"] is { } range)
+                    {
+                        string[] ends = range["bytes=".Length..].Split('-');
+                        (first, last) = (int.Parse(ends[0]), int.Parse(ends[1]));
+                        reply.StatusCode = 206;
+                        reply.Headers["Content-Range"] = $"bytes {first}-{last}/{all.Length}";
+                        Interlocked.Increment(ref Parts);
+                    }
+                    else Interlocked.Increment(ref Wholes);
+                    reply.ContentLength64 = last - first + 1;
+                    reply.OutputStream.Write(all, first, last - first + 1);
+                }
+            });
+        }
+
+        public void Dispose() => _listener.Close();
+    }
+
+    [Test]
+    public async Task TheBigFilesCanComeFromSomewhereElse()
+    {
+        var list = FileList.Make(Version, _zip);
+        string elsewhere = Path.Combine(_folder, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        using var storage = new Storage(elsewhere);
+        TestServer There() { Serve().Dispose(); return new TestServer(null, "--updates", _updates, "--downloads", storage.Address + "/"); }
+
+        // It isn't all there yet, so it comes from here.
+        File.WriteAllBytes(Path.Combine(elsewhere, Version + ".zip"), [1, 2, 3]);
+        using (var server = There())
+        {
+            await Build(server, list);
+            IsAllThere();
+            Assert.That(storage.Parts + storage.Wholes, Is.Zero);
+        }
+        Directory.Delete(_into, true);
+        File.Copy(_zip, Path.Combine(elsewhere, Version + ".zip"), true);
+        using (var server = There())
+        {
+            await Build(server, list);
+            IsAllThere();
+            Assert.That(storage.Parts, Is.GreaterThan(0), "still only the parts that changed");
+            Assert.That(storage.Wholes, Is.Zero);
+            Assert.That(await server.Http.GetByteArrayAsync($"{server.Address}/update/{Version}"), Is.EqualTo(File.ReadAllBytes(_zip)));
+            Assert.That(storage.Wholes, Is.EqualTo(1));
+        }
+    }
+
     [Test]
     public void AnUpdateThatDoesntMatchItsListIsRefused()
     {
