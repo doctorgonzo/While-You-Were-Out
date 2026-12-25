@@ -499,8 +499,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         }
     }
 
-    /// <summary>They died in there. Their tools are on the floor in there, and the homeowner collects the bounty, and they can't try this house again for a while, apart from one trip back for the tools.</summary>
-    public void Caught(long robber, long? owner, int lot, Dictionary<string, int> dropped)
+    /// <summary>They died in there. Their tools are on the floor in there, and they can't try this house again for a while, apart from one trip back for the tools.</summary>
+    public void Caught(long robber, int lot, Dictionary<string, int> dropped)
     {
         lock (database.Changing)
         {
@@ -509,20 +509,9 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             string them = dropped.Values.Sum() == 1 ? "it" : "them";
             if (dropped.Count > 0) w.Tell($"You dropped {Toolbelt.Describe(dropped)} in there. {(again ? "That was your one trip back." : $"You get one trip back for {them}, if nobody else gets {them} first.")}");
             w.Purse.Belt.Clear();
-            // It comes out of their own money, as far as that goes. Otherwise dying at a friend's would be a way to print it.
-            int bounty = owner == null ? 0 : w.Purse.Pay(w.Bounty);
-            if (bounty > 0) w.Tell($"The homeowner collected the ${bounty:n0} on your head.");
-            if (owner != null) w.Bounty = 0;
             Save(robber, w);
             database.Run("INSERT OR REPLACE INTO locked_out (account, lot, day, at, tools, back) VALUES ($account, $lot, $day, $at, $tools, $back)", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot), ("$day", Database.Today), ("$at", Database.Now),
                 ("$tools", Toolbelt.Write(dropped)), ("$back", again));
-            if (owner is not { } home || bounty == 0) return;
-            var theirs = Load(home);
-            theirs.Purse.Vault += bounty;
-            // They're told, or nobody'd know there was one to collect. (Issue 16)
-            theirs.Tell($"A burglar died in your house. The ${bounty:n0} on their head is in your vault.");
-            Save(home, theirs);
-            Terminal.Say("CASH", $"a ${bounty} bounty was collected at lot {lot}. {Sum(theirs)}", Shade.Loud);
         }
     }
 
@@ -540,8 +529,8 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public void WentBack(long robber, int lot) =>
         database.Run("UPDATE locked_out SET back = 1 WHERE account = $account AND lot = $lot", c => c.ExecuteNonQuery(), ("$account", robber), ("$lot", lot));
 
-    /// <summary>Stealing from real people puts a price on your head. It only goes up once a day for each house.</summary>
-    public void RaiseBounty(long robber, int lot, int stolen)
+    /// <summary>Stealing from real people puts a price on your head. It only goes up once a day for each house. Somebody who's about to settle it isn't told.</summary>
+    public void RaiseBounty(long robber, int lot, int stolen, bool tell)
     {
         lock (database.Changing)
         {
@@ -549,8 +538,35 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             CleanOut(robber, lot);
             var w = Load(robber);
             w.Bounty = Math.Min(Shop.MostBounty, w.Bounty + stolen * Shop.BountyPercent / 100);
-            if (w.Bounty > 0) w.Tell($"There's a ${w.Bounty:n0} bounty on you. Whoever's house stops you gets it.");
+            if (tell && w.Bounty > 0) w.Tell($"There's a ${w.Bounty:n0} bounty on you until somebody stops you. If it's in a player's house, they get it.");
             Save(robber, w);
+        }
+    }
+
+    /// <summary>
+    /// They've been stopped, so the price on their head is paid and gone. Whoever's house or shop it was in gets it, and the police keep it anywhere
+    /// else. It comes out of the burglar's own money, as far as that goes, or dying at a friend's would be a way to print it. (Issue 54)
+    /// </summary>
+    public void SettleBounty(long robber, long? owner, string place, bool arrested)
+    {
+        lock (database.Changing)
+        {
+            var w = Load(robber);
+            if (w.Bounty <= 0) return;
+            int bounty = w.Bounty, paid = w.Purse.Pay(bounty);
+            w.Bounty = 0;
+            string who = owner == null ? "The police" : $"Whoever owns the {place}";
+            w.Tell(paid == 0 ? $"There was ${bounty:n0} on your head, and you're broke. It's forgotten."
+                : paid < bounty ? $"{who} got ${paid:n0} of the ${bounty:n0} on your head. That's all you had, so it's settled."
+                : $"{who} got the ${bounty:n0} on your head. That's settled.");
+            Save(robber, w);
+            Terminal.Say("CASH", $"{accounts.Logged(robber)}'s ${bounty} bounty is settled, and {(owner == null ? "the police" : $"account #{owner}")} got ${paid}. {Sum(w)}", Shade.Loud);
+            if (owner is not { } home || paid == 0) return;
+            var theirs = Load(home);
+            theirs.Purse.Vault += paid;
+            // They're told, or nobody'd know there was one to collect. (Issue 16)
+            theirs.Tell($"A burglar {(arrested ? "got arrested" : "died")} in your {place}. The ${paid:n0} on their head is in your vault.");
+            Save(home, theirs);
         }
     }
 
@@ -905,7 +921,11 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     /// <summary>Caught out on the road, with whatever's on their belt.</summary>
     public void BustOnRoad(long who, string name, int haul, bool first)
     {
-        lock (database.Changing) Bust(who, name, new Dictionary<string, int>(Load(who).Purse.Belt), haul, first, false);
+        lock (database.Changing)
+        {
+            Bust(who, name, new Dictionary<string, int>(Load(who).Purse.Belt), haul, first, false);
+            SettleBounty(who, null, "", true);
+        }
     }
 
     /// <summary>Caught at something that's no reason to take their tools: just the fine.</summary>

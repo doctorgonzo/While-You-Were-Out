@@ -2768,7 +2768,7 @@ namespace WhileYouWereOut.Play
             if (Walker.AtStorage && _home != null) Gui.Text(new Rect(w - 628, 52, 600, 26), $"Self storage, yours is number {Street.Storage.Number}", 17, Gui.Dim, TextAnchor.UpperRight);
             int inVan = _home == null ? 0 : _home.Purse.InVan + _home.CrewHaul;
             if (inVan > 0) Gui.Text(new Rect(w - 328, 104, 300, 26), $"{inVan} in the van", 17, Gui.Dim, TextAnchor.UpperRight);
-            if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"${_home.Bounty:n0} on your head, for whoever's house stops you", 16, Gui.Bad);
+            if (_home?.Bounty > 0) Gui.Text(new Rect(28, 680, 400, 24), $"${_home.Bounty:n0} on your head", 16, Gui.Bad);
             if (Walker.HasScreen || SelfView.IsEmoting) return;
             if (Walker.Looking != null)
             {

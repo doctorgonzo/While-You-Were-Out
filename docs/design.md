@@ -116,8 +116,11 @@ Nothing below is decided.
 ### 1. The details of dying
 Built, with numbers that are guesses:
 
-- Your tools are on the floor where you died, until the homeowner or a burglar takes them, or you come back for them. The homeowner gets a bounty that grows with how much you have stolen from real people: 20% of it, up to
-  $2,000, and once a day for each house.
+- Your tools are on the floor where you died, until the homeowner or a burglar takes them, or you come back for them. You get one trip back.
+- Stealing from real people puts a bounty on you: 20% of what you took, up to $2,000, and once a day for each house. A caught crewmate
+  who talks can put one on you too. Being stopped settles it, wherever that is: any arrest, or dying on any job. It comes out of your
+  own money, and what you can't pay is forgotten. A player whose house or shop it happened in gets it, and otherwise the police do.
+  Getting away never does, and neither does waiting.
 - You are locked out of that house until the next day, so nobody can beat a trap by dying at it repeatedly.
 - A house that loses half of what it's worth within a day is taped off by the police until its owner comes home, or for 24 hours.
 - Tools cost enough that losing a full kit hurts.

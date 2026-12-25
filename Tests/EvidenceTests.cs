@@ -214,6 +214,7 @@ public sealed class EvidenceTests
         Try(boss, "station");
         boss.Need("POST", "/station/pay");
         Try(boss, "tool", Toolbelt.Brick);
+        server.Sql("UPDATE money SET bounty = 70 WHERE account = $0", boss.Id);
         JsonElement here = default;
         // In the lobby it's nobody's business.
         for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 3; Thread.Sleep(150)) Assert.That(Here(boss, PoliceStation.WayOut).GetProperty("heat").GetInt32(), Is.LessThan(3));
@@ -227,5 +228,7 @@ public sealed class EvidenceTests
         Assert.That(here.GetProperty("cell").ValueKind, Is.EqualTo(JsonValueKind.Object), "locked up again");
         Assert.That(server.Sql("SELECT busts FROM money WHERE account = $0", boss.Id)[0][0], Is.EqualTo(1L));
         Assert.That(server.Sql("SELECT tools FROM evidence ORDER BY id").Select(r => (string)r[0]), Is.EqualTo(new[] { "saw 1", "brick 1" }));
+        Assert.That(server.Sql("SELECT bounty FROM money WHERE account = $0", boss.Id)[0][0], Is.EqualTo(0L), "any arrest settles a bounty");
+        Assert.That(boss.Need("GET", "/money").GetProperty("news").GetString(), Does.Contain("The police got the $70 on your head"));
     }
 }

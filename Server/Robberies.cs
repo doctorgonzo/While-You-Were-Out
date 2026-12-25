@@ -1138,9 +1138,12 @@ public sealed partial class Robberies : BackgroundService
             bool alone = job.Shares.Count <= 1;
             DroveOff(job.Robber, job.Lot, car, alone ? stolen.Where(l => l.InVault).Sum(l => l.Value) : 0, (stolen.Count + insured.Count > 0, alone));
         }
+        // A crash or a restart isn't anybody stopping them.
+        bool stopped = !job.IsOurs && (result.Outcome == Outcome.Busted || theirDoing && result.Outcome != Outcome.Escaped);
         if (job.Owner is not { } owner)
         {
             if (stolen.Count > 0 && !job.IsOurs) TakeFromOurs(job, stolen);
+            if (stopped) _money.SettleBounty(job.Robber, null, "", result.Outcome == Outcome.Busted);
             return;
         }
 
@@ -1154,7 +1157,9 @@ public sealed partial class Robberies : BackgroundService
             else if (!item.Yours) _cards.Mark(item.Id, hot ? victim : owner, job.Robber);
         }
         if (returned.Count > 0) _money.TakeBack(job.Robber, returned, !_money.IsCleanedOut(job.Robber, job.Lot));
-        if (stolen.Count > 0 && !job.IsOurs) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value)); // nobody's looking for someone who took their own things
+        if (stolen.Count > 0 && !job.IsOurs) _money.RaiseBounty(job.Robber, job.Lot, stolen.Where(l => !l.Yours).Sum(l => l.Value), !stopped); // nobody's looking for someone who took their own things
+        // After that, so what they'd put in the crew's van before they were stopped is in it.
+        if (stopped) _money.SettleBounty(job.Robber, owner, job.Shop == null ? "house" : "shop", result.Outcome == Outcome.Busted);
         // Getting even: robbing somebody you've seen the face of, who robbed you. Half as much again. (0.8)
         int haul = stolen.Where(l => !l.Yours).Sum(l => l.Value);
         if (job.Shop == null) GetEven(job, owner, haul);
@@ -1290,14 +1295,15 @@ public sealed partial class Robberies : BackgroundService
         if (result.Outcome == Outcome.Escaped && job.Shop == null)
             Metrics?.Note("job", job.Shares.Count > 1 ? "crew" : "solo", stolen.Sum(l => l.Value), Math.Max(1, job.Shares.Count), (DateTime.UtcNow - job.Started).TotalSeconds);
         // Getting away from somebody's shop is getting away, the same as from a house.
-        if (theirDoing && result.Outcome is not (Outcome.Escaped or Outcome.Busted)) _money.Caught(job.Robber, job.Owner, job.Lot, belt);
+        if (theirDoing && result.Outcome is not (Outcome.Escaped or Outcome.Busted)) _money.Caught(job.Robber, job.Lot, belt);
         else if (theirDoing) _money.WentBack(job.Robber, job.Lot);
     }
 
     /// <summary>A crewmate got caught. They might talk, likelier the louder it got, and then the rest of the crew has a bounty too. (Crews)</summary>
     void MightTalk(Job job)
     {
-        var mates = job.Shares.Where(m => m != job.Robber).ToList(); // whoever was in on it, and not whoever's joined since
+        // Whoever was in on it, and not whoever's joined since, or has been stopped already and settled up.
+        var mates = job.Shares.Where(m => m != job.Robber && job.Crew?.Arrested.ContainsKey(m) != true && job.Crew?.Died.ContainsKey(m) != true).ToList();
         if (mates.Count == 0) return;
         var result = job.Referee.Job;
         float odds = CrewRules.TalkOdds(result);

@@ -63,10 +63,10 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] 48 The police car steers in, and doesn't jump
 - [ ] 46 No roadblocks in backyards
 - [ ] 53 The intro teaches selling. Needs a new player
+- [ ] 54 Getting arrested or dying settles your bounty, and the game says who got it. Not out yet
 
 ## Still to do
 
-- **Bugs:** 54 (bounties after an arrest)
 - **Half done:** 74 (the bank's shops restock in 30 to 60 minutes, houses still take hours)
 - **Small asks:** 76 (work trucks in front of houses), 78 (police dogs)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85

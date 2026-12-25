@@ -349,6 +349,9 @@ public sealed class CarChaseTests
         int cash = robber.Need("GET", "/money").GetProperty("vault").GetInt32();
         Assert.That(robber.Need("GET", "/money").GetProperty("van").GetString(), Is.Not.Empty);
 
+        int bounty = (int)(long)server.Sql("SELECT bounty FROM money WHERE account = $0", robber.Id)[0][0];
+        Assert.That(bounty, Is.EqualTo(house.Loot[ServerTests.Jewelry].Value * Shop.BountyPercent / 100));
+
         // At the wheel, and going nowhere.
         var mine = Here(robber, "van", at, yaw);
         Assert.That((mine.GetProperty("chase").GetProperty("on").GetBoolean(), mine.GetProperty("heat").GetInt32()), Is.EqualTo((true, 3)));
@@ -359,10 +362,11 @@ public sealed class CarChaseTests
         int said = 0;
         for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 25 && mine.GetProperty("chase").GetProperty("on").GetBoolean(); Thread.Sleep(100)) mine = Here(robber, "van", said++ % 4 == 3 ? at + new Vector2(150, 0) : at, yaw);
         Assert.That((mine.GetProperty("chase").GetProperty("on").GetBoolean(), mine.GetProperty("chase").GetProperty("how").GetString()), Is.EqualTo((false, "busted")));
-        Assert.That(cash - robber.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.Zero, "they pay on the way out");
+        Assert.That(cash - robber.Need("GET", "/money").GetProperty("vault").GetInt32(), Is.EqualTo(bounty), "that's settled there and then, and they pay the fine on the way out");
+        Assert.That(server.Sql("SELECT bounty FROM money WHERE account = $0", robber.Id)[0][0], Is.EqualTo(0L));
         Assert.That(Here(robber, "foot", at, yaw).GetProperty("cell").GetProperty("on").GetBoolean());
         robber.Need("POST", "/station/pay");
         var after = robber.Need("GET", "/money");
-        Assert.That((after.GetProperty("van").GetString(), cash - after.GetProperty("vault").GetInt32()), Is.EqualTo(("", Shop.Fine)), "their first, so it's the plain fine");
+        Assert.That((after.GetProperty("van").GetString(), cash - after.GetProperty("vault").GetInt32()), Is.EqualTo(("", bounty + Shop.Fine)), "their first, so it's the plain fine");
     }
 }
