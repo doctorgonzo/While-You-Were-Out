@@ -13,6 +13,13 @@ namespace WhileYouWereOut.Play
     {
         const int LongestAddress = 200, LongestName = 24;
         const string NoAccount = "Without an account", BackUp = "Back up my key", Offline = "Play offline";
+        const string Papers = "https://github.com/doctorgonzo/While-You-Were-Out/blob/main/docs/";
+
+        /// <summary>What signing in to our own server means agreeing to, in pieces, since two of them are links.</summary>
+        static readonly (string text, string page)[] Agreement =
+        {
+            ("By signing in, you agree to the", null), ("terms", "terms.md"), ("and", null), ("privacy policy", "privacy.md"),
+        };
 
         /// <summary>What a button doesn't say itself, for whoever points at it.</summary>
         static string HintFor(string label) => label switch
@@ -30,7 +37,7 @@ namespace WhileYouWereOut.Play
         CancellationTokenSource _signingIn;
         string _message = "";
         Updater _updater;
-        bool _updating, _busy, _checking;
+        bool _updating, _busy, _checking, _agreeing;
         string _lookedFor; // a version the server said it wants, once it's been looked into
 
         /// <summary>It's on screen, so nobody's playing yet.</summary>
@@ -187,6 +194,8 @@ namespace WhileYouWereOut.Play
             if (!this) return; // left while waiting for the server
             StopTyping();
             _busy = buttons.Length == 0;
+            _agreeing = false;
+            _links.Clear();
             _message = message;
             _buttons.Clear();
             _buttons.AddRange(buttons);
@@ -232,6 +241,7 @@ namespace WhileYouWereOut.Play
             if (ways.Contains("key")) buttons.Add((buttons.Count == 0 ? "Sign in" : NoAccount, () => SignInWithKey()));
             buttons.Add((Offline, () => Done = true));
             Show(message == "" && ways.Length > 0 ? "Sign in to play online" : message, buttons.ToArray());
+            _agreeing = _at.BuiltIn && ways.Length > 0; // somebody else's server isn't ours to have terms for
             if (this) ShowStreet();
         }
 
@@ -505,6 +515,30 @@ namespace WhileYouWereOut.Play
         /// <summary>The middle of the menu. It moves over to the left as the street comes up, so your house isn't behind it.</summary>
         float Middle => Mathf.Lerp(Gui.Width / 2, 320, _live.Shown);
 
+        readonly List<(Rect at, string page)> _links = new List<(Rect, string)>(); // where they were last drawn, since only drawing can measure words
+
+        /// <summary>One line under the buttons, with the links in it underlined.</summary>
+        void DrawAgreement()
+        {
+            _links.Clear();
+            if (!_agreeing) return;
+            const int size = 15;
+            string all = string.Join(" ", Agreement.Select(p => p.text)), soFar = "";
+            float left = Middle - Gui.Measure(all, size).x / 2, y = ButtonAt(_buttons.Count - 1).yMax + 10;
+            foreach (var (text, page) in Agreement)
+            {
+                soFar += (soFar == "" ? "" : " ") + text;
+                var words = Gui.Measure(text, size);
+                // Measured from the start of the line, so the spaces between count.
+                var at = new Rect(left + Gui.Measure(soFar, size).x - words.x, y, words.x, words.y);
+                var color = page == null ? Gui.Dim : Gui.Over(at) ? Gui.Accent : Gui.Ink;
+                Gui.Text(new Rect(at.x, at.y, at.width + 4, at.height), text, size, color); // a hair wider, so it can't wrap
+                if (page == null) continue;
+                Gui.Fill(new Rect(at.x, at.yMax - 1, at.width, 1), color);
+                _links.Add((at, page));
+            }
+        }
+
         static Rect QuitAt => new Rect(20, 672, 80, 32);
         static Rect SettingsAt => new Rect(104, 672, 110, 32);
         static Rect ServerAt => new Rect(Gui.Width / 2 - 220, 674, 440, 28);
@@ -555,6 +589,12 @@ namespace WhileYouWereOut.Play
                 _buttons[i].act();
                 return;
             }
+            foreach (var (at, page) in _links)
+            {
+                if (!at.Contains(Gui.Pointer)) continue;
+                Application.OpenURL(Papers + page);
+                return;
+            }
             if (QuitAt.Contains(Gui.Pointer)) Prototype.Quit();
             else if (SettingsAt.Contains(Gui.Pointer)) _settings = SettingsScreen.Open();
             else if (ServerAt.Contains(Gui.Pointer) && CanChange) ChooseServer();
@@ -600,6 +640,7 @@ namespace WhileYouWereOut.Play
                 Gui.Text(at, _buttons[i].label, _buttons.Count > 5 ? 17 : 20, over ? Color.black : Gui.Ink, TextAnchor.MiddleCenter, true);
                 if (HintFor(_buttons[i].label) is { } hint) Gui.TipOver(at, hint);
             }
+            DrawAgreement();
             DrawNotes(w);
             Gui.Text(QuitAt, "Quit", 18, Gui.Over(QuitAt) ? Gui.Accent : Gui.Dim);
             Gui.Text(SettingsAt, "Settings", 18, Gui.Over(SettingsAt) ? Gui.Accent : Gui.Dim);

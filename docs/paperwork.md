@@ -10,8 +10,9 @@ starts keeping something new, or moves.
 **Before strangers come in:**
 
 - [ ] Make sure nick@moonbutter.cc gets mail
-- [ ] Put links to both on the itch page, and on the first screen, where people sign in. Nothing in the game mentions them yet, so nobody's
-      agreed to anything
+- [x] Links to both under the sign-in buttons, once this is released. They open these files on GitHub, so don't move or rename them
+- [ ] Links to both on the itch page
+- [ ] Anybody already signed in won't see that line until they sign in again. Tell them another way
 - [x] Copies of the database don't outlive a year. The server throws them out by itself (`Server/Wiping.cs`), the old ones made by hand
       included, once this is released. Copies kept anywhere else are still ours to clean up
 - [ ] Have somebody who does this for a living read both, before a lot of people come or premium sells
