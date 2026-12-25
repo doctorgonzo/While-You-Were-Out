@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace WhileYouWereOut.Rules
@@ -31,6 +32,32 @@ namespace WhileYouWereOut.Rules
         public bool LetsThrough => IsGate || Height < 0.8f;
 
         public bool BlocksView => Style == FenceStyle.Wood || Style == FenceStyle.Hedge;
+
+        /// <summary>
+        /// What a gate should look like: the fence it's in line with, or else one it meets at a corner. Side by side gates match,
+        /// and one that's all alone is wood. (Issue 101)
+        /// </summary>
+        public static FenceStyle GateLike(IReadOnlyList<Fence> fences, Edge gate)
+        {
+            FenceStyle? At(int x, int z, bool alongX)
+            {
+                foreach (var f in fences)
+                    if (f.Line.X == x && f.Line.Z == z && f.Line.AlongX == alongX) return f.Style;
+                return null;
+            }
+            int stepX = gate.AlongX ? 1 : 0, stepZ = 1 - stepX, first = 0, last = 0;
+            while (At(gate.X + (first - 1) * stepX, gate.Z + (first - 1) * stepZ, gate.AlongX) == FenceStyle.Gate) first--;
+            while (At(gate.X + (last + 1) * stepX, gate.Z + (last + 1) * stepZ, gate.AlongX) == FenceStyle.Gate) last++;
+            foreach (int next in new[] { first - 1, last + 1 })
+                if (At(gate.X + next * stepX, gate.Z + next * stepZ, gate.AlongX) is { } inLine) return inLine;
+            foreach (int end in new[] { first, last + 1 })
+            {
+                int x = gate.X + end * stepX, z = gate.Z + end * stepZ;
+                foreach (int back in new[] { 0, 1 })
+                    if (At(x - back * stepZ, z - back * stepX, !gate.AlongX) is { } corner && corner != FenceStyle.Gate) return corner;
+            }
+            return FenceStyle.Wood;
+        }
 
         /// <summary>Whether going straight from one spot in the yard to another crosses this.</summary>
         public bool IsBetween(Vector2 a, Vector2 b)

@@ -566,6 +566,12 @@ namespace WhileYouWereOut.Play
             FenceStyle.Hedge => "hedge", FenceStyle.Gate => "fence_gate", _ => "fence_panel",
         };
 
+        /// <summary>The gate that goes with a fence. (Issue 101)</summary>
+        static string GateOf(FenceStyle fence) => fence switch
+        {
+            FenceStyle.Chain => "fence_gate_chain", FenceStyle.Picket => "fence_gate_picket", FenceStyle.Hedge => "fence_gate_hedge", _ => "fence_gate",
+        };
+
         void BuildFences()
         {
             var middle = new Vector3(HouseLayout.LotSize / 2f, 0, HouseLayout.LotSize / 2f);
@@ -575,7 +581,7 @@ namespace WhileYouWereOut.Play
                 var at = f.Line.Center.ToUnity();
                 bool flip = Vector3.Dot(f.Line.Normal.ToUnity(), middle - at) < 0;
                 var root = Root("Fence", at, (f.Line.AlongX ? 0 : 90) + (flip ? 180 : 0));
-                var model = Model(ModelOf(f.Style));
+                var model = Model(f.IsGate ? GateOf(Fence.GateLike(_house.Fences, f.Line)) : ModelOf(f.Style));
                 if (model) AddModel(model, root, Vector3.zero, TrimColor);
                 if (f.IsGate)
                 {
@@ -597,6 +603,13 @@ namespace WhileYouWereOut.Play
                 if (all.Count(s => s == FenceStyle.Hedge) > 1 && !straight)
                     AddModel(Model("hedge"), Scaled(Root("Hedge corner", new Vector3(x, 0, z), 0), new Vector3(0.6f, 0.998f, 1)), Vector3.zero, TrimColor);
                 all.RemoveAll(s => s == FenceStyle.Hedge);
+                // Between two gates, or at the end of one: the same as the rest of the fence.
+                if (all.Count > 0 && all[0] == FenceStyle.Gate)
+                {
+                    var gate = west == FenceStyle.Gate ? (x - 1, z, true) : east == FenceStyle.Gate ? (x, z, true) : south == FenceStyle.Gate ? (x, z - 1, false) : (x, z, false);
+                    all[0] = Fence.GateLike(_house.Fences, new Edge(gate.Item1, gate.Item2, gate.Item3, EdgeKind.Wall));
+                    if (all[0] == FenceStyle.Hedge) continue; // its gate has posts of its own
+                }
                 if (all.Count == 0 || straight && west == east && south == north && ((x + z) & 1) != 0) continue;
                 var post = Model(all[0] == FenceStyle.Chain ? "fence_chain_post" : all[0] == FenceStyle.Picket ? "fence_picket_post" : "fence_post");
                 if (post) AddModel(post, Root("Post", new Vector3(x, 0, z), 0), Vector3.zero, TrimColor);
