@@ -55,7 +55,11 @@ namespace WhileYouWereOut.Play
         void OnDestroy()
         {
             foreach (var picture in new[] { _map, _spare, _water })
-                if (picture) picture.Release();
+            {
+                if (!picture) continue;
+                picture.Release();
+                Destroy(picture);
+            }
             Destroy(_look);
         }
 

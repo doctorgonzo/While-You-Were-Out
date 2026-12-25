@@ -244,7 +244,17 @@ namespace WhileYouWereOut.Play
 
         void OpenBuilder()
         {
-            Builder = Builder.Open(_home);
+            try
+            {
+                Builder = Builder.Open(_home);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e); // which sends it in
+                Notify(Explain(e), Tone.Bad);
+                GoOutside();
+                return;
+            }
             if (_first?.At == FirstNight.Stage.Build)
             {
                 Builder.GiveStarter();

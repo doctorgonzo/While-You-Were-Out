@@ -100,7 +100,21 @@ namespace WhileYouWereOut.Play
         void OnDestroy() => Shader.SetGlobalFloat(IsUp, 0);
 
         /// <summary>The camera that's filling the screen.</summary>
-        static Camera Watcher() => Camera.allCameras.Where(c => c.cameraType == CameraType.Game && !c.targetTexture && c.cullingMask != 0).OrderByDescending(c => c.depth).FirstOrDefault();
+        static Camera Watcher()
+        {
+            // Every frame, so nothing new is made for it.
+            if (_cameras.Length < Camera.allCamerasCount) _cameras = new Camera[Camera.allCamerasCount + 8];
+            int count = Camera.GetAllCameras(_cameras);
+            Camera top = null;
+            for (int i = 0; i < count; i++)
+            {
+                var c = _cameras[i];
+                if (c.cameraType == CameraType.Game && !c.targetTexture && c.cullingMask != 0 && (!top || c.depth > top.depth)) top = c;
+            }
+            return top;
+        }
+
+        static Camera[] _cameras = new Camera[16];
 
         void LateUpdate()
         {

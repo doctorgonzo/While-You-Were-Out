@@ -5,10 +5,13 @@ namespace WhileYouWereOut.Play
     /// <summary>What it sounds like when something in a house changes.</summary>
     public static class HouseSounds
     {
+        /// <summary>A door going in with a sledgehammer.</summary>
+        public static string Smash(BreakIn job, int door) => job.House.IsGlassDoor(job.Doors[door]) ? "smash_glass" : "door_smash";
+
         /// <summary>When somebody does it.</summary>
         public static string ByHand(BreakIn job, EntityInfo info, int before, int now) => info.Kind switch
         {
-            EntityKind.Door => now == DoorState.Smashed ? "door_smash" : now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
+            EntityKind.Door => now == DoorState.Smashed ? Smash(job, info.Index) : now == DoorState.Open ? "door_open" : before == DoorState.Open ? "door_close" : "lock_open",
             EntityKind.Window => "smash_glass",
             EntityKind.Camera => "smash_camera",
             EntityKind.SafeDoor when Catalog.IsFakeId(job.House.Loot[info.Index].Id) => "fake_safe_glove_punch", // Issue 38

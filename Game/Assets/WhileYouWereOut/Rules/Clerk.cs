@@ -96,7 +96,7 @@ namespace WhileYouWereOut.Rules
             bool wanted = ringing || onIt;
             if (!_away && !wanted) return usual;
             float work = shop.Shift.Along(BreakIn.ShiftTime(hour));
-            if (!_away) (_away, _along, _notice) = (true, onIt ? 0 : work, Phones.Notices); // already on it when we got here
+            if (!_away) (_away, _along, _notice) = (true, onIt ? 0 : work, onIt ? 0 : Phones.Notices); // already on it when we got here
             if (wanted && (_notice -= dt) > 0) return new EntityState { Position = shop.Shift.Place(_along).at, Yaw = usual.Yaw };
             float to = wanted ? 0 : work, step = Shift.Walk * (wanted ? 1 : 1.3f) * dt, off = to - _along;
             if (Math.Abs(off) <= step)

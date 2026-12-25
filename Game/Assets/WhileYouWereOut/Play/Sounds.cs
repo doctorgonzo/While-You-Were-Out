@@ -312,6 +312,7 @@ namespace WhileYouWereOut.Play
             source.maxDistance = 9;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.volume = Level(name);
+            Loops.RemoveAll(l => !l.source);
             Loops.Add((source, name, false));
             return source;
         }

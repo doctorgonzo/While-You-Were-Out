@@ -321,6 +321,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Windows that are a drive-thru window. They work like any window, and only look different. (docs/plan-unused-models.md)</summary>
         public readonly HashSet<(int x, int z, int y, bool alongX)> DriveThrus = new HashSet<(int, int, int, bool)>();
 
+        /// <summary>A shop's front door, which is a pane of glass in a metal frame.</summary>
+        public bool IsGlassDoor(Edge e) => Business is { } shop && e.Kind == EdgeKind.FrontDoor && e.AlongX && e.Y == 0 && e.Z == shop.Front;
+
         public bool IsDriveThru(Edge e) => e.Kind == EdgeKind.Window && DriveThrus.Contains((e.X, e.Z, e.Y, e.AlongX));
 
         /// <summary>Whoever keeps a dog in the house leaves the doors inside it open, or it'd never get out of the one room. Locked ones stay locked.</summary>

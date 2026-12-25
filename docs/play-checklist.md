@@ -67,6 +67,7 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 
 ## Still to do
 
+- **Smashed shop doors:** 114 (take a sledgehammer to a shop's glass front door: an open metal frame, glass on the ground, and the sound of glass. The back room's door is still wood)
 - **Small asks:** 76 (work trucks along the front of houses, clear of your van and the cops), 78 (pet a police dog once, then keep at it: "That's a working dog," "Step away from the dog," and its officer follows you), 74 (stolen things back in 30 to 60 minutes)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85
 

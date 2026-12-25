@@ -119,7 +119,7 @@ namespace WhileYouWereOut.Play
                 if (!_body) return;
                 Do(Resting, 0);
             }
-            if (away > Near * 2 || !_body.Seen && away > 6) return;
+            if (away > Near * 2 || !_body.Seen && (away > 6 || !watched)) return; // on a tape or the menu nobody says how far off it is
             if (Time.time > _until) Think(away);
             React(away);
             _body.Show(_doing, Time.deltaTime, _again);

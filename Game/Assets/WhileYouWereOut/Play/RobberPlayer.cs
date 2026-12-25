@@ -326,7 +326,7 @@ namespace WhileYouWereOut.Play
 
             _light = new GameObject("Flashlight").AddComponent<Light>();
             _light.transform.SetParent(Eyes.transform, false);
-            Fog.Flashlights.Add(_light); // it cuts a beam through smoke
+            Fog.AddFlashlight(_light); // it cuts a beam through smoke
             _light.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
             RobberBody.Flashlight(_light);
             _bright = _light.intensity;
@@ -1155,7 +1155,7 @@ namespace WhileYouWereOut.Play
             if ((int)(before / SmashBlow) != (int)(_smashed / SmashBlow)) Sounds.Play("sledge_hit", target.transform.position); // every blow
             HoldProgress = Mathf.Clamp01(_smashed / _breakIn.SmashTakes);
             if (_smashed < _breakIn.SmashTakes) return;
-            if (_breakIn.TrySmash(door)) Sounds.Play("door_smash", target.transform.position);
+            if (_breakIn.TrySmash(door)) Sounds.Play(HouseSounds.Smash(_breakIn, door), target.transform.position);
             StopSmashing();
         }
 

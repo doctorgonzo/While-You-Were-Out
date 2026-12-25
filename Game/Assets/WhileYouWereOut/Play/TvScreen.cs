@@ -170,6 +170,11 @@ namespace WhileYouWereOut.Play
             return material;
         }
 
+        void OnDestroy()
+        {
+            if (_live) Destroy(_live); // the shows are everybody's
+        }
+
         Material Live(Texture picture)
         {
             if (!_live)

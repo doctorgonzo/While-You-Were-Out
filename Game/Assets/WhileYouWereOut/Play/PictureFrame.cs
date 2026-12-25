@@ -73,10 +73,17 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        void OnDestroy()
+        {
+            if (_own) Destroy(_own);
+        }
+
+        Material _own;
+
         void Paint(Texture2D picture)
         {
             if (!_photo) return;
-            var material = _photo.material;
+            var material = _own = _photo.material;
             material.SetTexture("_BaseMap", picture);
             material.SetColor("_BaseColor", picture ? Color.white : Card);
         }

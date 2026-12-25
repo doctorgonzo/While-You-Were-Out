@@ -7,7 +7,8 @@
 | Fixed and live. Somebody has to see it work, then it's closed | 41 | The list in [play-checklist.md](play-checklist.md) |
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
 | Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
-| Waiting for art | 4 | 110, 111, 113, 114 |
+| Written and tested 2026-12-25, not compiled in Unity or seen | 1 | 114 |
+| Waiting for art | 3 | 110, 111, 113 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |
 
@@ -55,7 +56,8 @@ Everything above in one go: a picture for each thing in step 2, and a short run 
 ## Waiting for Andy
 
 - **110 and 111, court lines and hoops:** in art brief 30.
-- **113, broken barricades, and 114, a smashed glass shop door:** not in any brief yet. They go in the next one. Until then, a smashed shop door should at least be an empty frame with glass on the ground, and not a broken wooden door.
+- **113, broken barricades:** not in any brief yet. It goes in the next one.
+- **114, a smashed glass shop door:** done without new art. The door's own metal frame hangs open with bits of glass left in it, the rest is on the ground, and it sounds like glass.
 
 ## Closing the 41
 

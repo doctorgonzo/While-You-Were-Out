@@ -128,7 +128,8 @@ namespace WhileYouWereOut.Play
             var feeder = kind.Name == "songbird" ? _street.Feeders().Where(f => Flat(f - me).magnitude is > 9 and < 30).OrderBy(_ => Random.value).Select(f => (Vector3?)f).FirstOrDefault() : null;
             if (feeder is { } tray && !_animals.Exists(a => a.Perched && Flat(a.At - tray).magnitude < 1))
             {
-                for (int i = 0; i < 2; i++) Add(kind, new Vector3(tray.x + (i == 0 ? -0.13f : 0.13f), Ground + 1.3f, tray.z + 0.12f)).Perched = true;
+                for (int i = 0; i < 2; i++)
+                    if (Add(kind, new Vector3(tray.x + (i == 0 ? -0.13f : 0.13f), Ground + 1.3f, tray.z + 0.12f)) is { } bird) bird.Perched = true;
                 return;
             }
             for (int tries = 0; tries < 8; tries++)
@@ -151,10 +152,12 @@ namespace WhileYouWereOut.Play
         /// <summary>One of these, right here on the street.</summary>
         public void Bring(string coat, Vector3 at) => Add(Kinds.First(k => k.Coats.Contains(coat)), at, coat);
 
+        /// <summary>Null if nobody's made one of those yet.</summary>
         Animal Add(Kind kind, Vector3 at, string coat = null)
         {
-            var one = new Animal { Kind = kind, At = at, Yaw = Random.value * 360, NextSound = Time.time + Random.Range(2f, 12f), Body = CritterBody.Make(coat ?? kind.Coats[Random.Range(0, kind.Coats.Length)], transform, kind.Size) };
-            if (!one.Body) one.Body = new GameObject(kind.Name + "_").AddComponent<CritterBody>(); // it hasn't been made yet
+            var body = CritterBody.Make(coat ?? kind.Coats[Random.Range(0, kind.Coats.Length)], transform, kind.Size);
+            if (!body) return null;
+            var one = new Animal { Kind = kind, At = at, Yaw = Random.value * 360, NextSound = Time.time + Random.Range(2f, 12f), Body = body };
             _animals.Add(one);
             one.Body.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, one.Yaw, 0));
             Mind(one);
@@ -169,6 +172,9 @@ namespace WhileYouWereOut.Play
             if (one.Doing != doing) one.Since = Time.time;
             (one.Doing, one.Until) = (doing, Time.time + seconds);
         }
+
+        /// <summary>It's finished what it was told to do. The body only knows about what it was last shown doing, which could be the thing before.</summary>
+        static bool IsDone(Animal one) => one.Body.Done && !one.Again && (one.Body.Clip == one.Clip || !one.Body.Can(one.Clip));
 
         static readonly string[] Pastimes = { "idle", "eat", "eat", "sniff" };
 
@@ -219,8 +225,8 @@ namespace WhileYouWereOut.Play
                 case Doing.Warning: Warn(one, me, away, time, dt); break;
                 case Doing.Hiding: Hide(one, away, time); break;
                 case Doing.Running:
-                    if (one.Clip == "startle" && !one.Body.Done && time < 0.5f) break; // still working out which way
-                    one.Clip = "run";
+                    if (one.Clip == "startle" && !IsDone(one) && time < 0.5f) break; // still working out which way
+                    if (one.Clip != "flap" || time > 0.6f) one.Clip = "run"; // a chicken makes a fuss first, on its way
                     var from = Flat(one.At - me).normalized;
                     if (Time.time > one.Turned) one.Way = Quaternion.Euler(0, Random.Range(-35f, 35f), 0) * from;
                     if (Time.time > one.Turned) one.Turned = Time.time + Random.Range(0.6f, 1.3f);
@@ -229,7 +235,7 @@ namespace WhileYouWereOut.Play
                     break;
                 case Doing.Flying:
                     if (time < 0.32f) break; // its feet are still on the ground
-                    if (one.Clip == "takeoff" && one.Body.Done || time > 0.8f) one.Clip = "fly";
+                    if (one.Clip == "takeoff" && IsDone(one) || time > 0.8f) one.Clip = "fly";
                     if (!one.Flown || Time.time > one.NextSound && time < 3)
                     {
                         one.Flown = true;
@@ -392,14 +398,14 @@ namespace WhileYouWereOut.Play
             string name = one.Kind.Name;
             if (one.Clip == "spray")
             {
-                if (one.Body.Done) Bolt(one, false);
+                if (IsDone(one)) Bolt(one, false);
                 return;
             }
             one.Yaw = Mathf.MoveTowardsAngle(one.Yaw, toMe, 260 * dt);
             if (name == "snake")
             {
                 bool rattles = one.Body.Coat == "snake_rattlesnake";
-                if (one.Clip == "rise" && one.Body.Done || one.Clip == "strike" && one.Body.Done) one.Clip = "alert";
+                if (one.Clip is "rise" or "strike" && IsDone(one)) one.Clip = "alert";
                 if (rattles && !one.Loop) one.Loop = Sounds.Loop("snake_rattle", one.Body.transform, Vector3.up * 0.1f);
                 if (one.Loop && one.Loop.clip && one.Loop.isPlaying != (one.Clip != "rise")) one.Loop.Play();
                 if (one.Clip == "strike")
@@ -438,12 +444,12 @@ namespace WhileYouWereOut.Play
         void Hide(Animal one, float away, float time)
         {
             bool turtle = one.Kind.Name == "turtle";
-            if ((one.Clip == "hide" || one.Clip == "play_dead") && one.Body.Done) one.Clip = turtle ? "hidden" : "dead";
+            if ((one.Clip == "hide" || one.Clip == "play_dead") && IsDone(one)) one.Clip = turtle ? "hidden" : "dead";
             if (away < (turtle ? 4.5f : 7)) one.Until = Time.time + 3;
             if (Time.time < one.Until || time < 2) return;
             if (!turtle) Bolt(one, false);
             else if (one.Clip != "come_out") (one.Clip, one.Again) = ("come_out", true);
-            else if (one.Body.Done) Mind(one);
+            else if (IsDone(one)) Mind(one);
         }
     }
 }

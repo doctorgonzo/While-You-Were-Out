@@ -73,7 +73,13 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Every flashlight there is. The one nearest the eye lights the fog.</summary>
-        public static readonly HashSet<Light> Flashlights = new HashSet<Light>();
+        static readonly HashSet<Light> Flashlights = new HashSet<Light>();
+
+        public static void AddFlashlight(Light light)
+        {
+            Flashlights.RemoveWhere(l => !l); // whoever had those has gone
+            Flashlights.Add(light);
+        }
 
         static Material _shared;
         Material _material;

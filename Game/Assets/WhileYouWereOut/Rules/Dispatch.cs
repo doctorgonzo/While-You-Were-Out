@@ -62,6 +62,8 @@ namespace WhileYouWereOut.Rules
         {
             (AlarmAt, PoliceAt) = (-1, _calledFor);
             if (_calledFor < float.MaxValue) (_quietAt, _radioed) = (_calledFor, true);
+            // A car that was picked to beat the alarm's hasn't left yet, so it's picked again for whoever did call, if anybody.
+            if (Answering is { } picked && !_pulledOff && Time < picked.Leaves) (Answering, _sent) = (null, false);
         }
 
         /// <summary>Once somebody's called, the nearest patrol car that would beat the ones from the station goes instead.</summary>

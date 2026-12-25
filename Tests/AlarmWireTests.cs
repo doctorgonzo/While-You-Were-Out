@@ -66,6 +66,44 @@ public sealed class AlarmWireTests
         }
     }
 
+    /// <summary>A patrol car picked to beat the alarm's police goes by whoever did call, once the alarm's been stopped in time.</summary>
+    [Test]
+    public void StoppingTheAlarmPicksThePatrolCarAgain()
+    {
+        var began = new DateTime(2026, 1, 5, 3, 0, 0, DateTimeKind.Utc);
+        const float take = 100;
+        int again = 0;
+        for (int ago = 0; ago < 200; ago += 10)
+        {
+            var house = House();
+            var job = new BreakIn(house) { StartHour = 2, PoliceTake = take, WireLuck = () => 1, StartedAt = began };
+            job.PutOnBeat(5, new Patrols(Road.PerSquare) { Fixed = (PatrolKind.Car, began.AddSeconds(-ago)) });
+            job.Tools[Toolbelt.Cutters] = 1;
+            var gone = new System.Collections.Generic.List<float>();
+            job.PulledOff = _ => gone.Add(job.Time);
+            Stand(job, Feet(house), 0.1f);
+            SetOffTheAlarm(job);
+            Stand(job, Feet(house), 3);
+            job.OtherCalled(1);
+            float called = job.Time;
+            Stand(job, Feet(house), 2);
+            if (job.HasCalled || job.Answering is not { } first) continue;
+            Assert.That(job.TryCut(EntityKind.AlarmWire, 0));
+            float cut = job.Time;
+            Stand(job, Feet(house), 0.1f);
+            if (job.Answering is { } second)
+            {
+                again++;
+                Assert.That(second.Leaves, Is.EqualTo(cut + BreakIn.Reacts).Within(0.2f), "they're told where to go again");
+                Assert.That(job.PoliceAt, Is.LessThan(called + take));
+            }
+            else Assert.That(job.PoliceAt, Is.EqualTo(called + take).Within(0.1f), "the station's");
+            Stand(job, Feet(house), BreakIn.Reacts + 1);
+            Assert.That(gone.Count, Is.EqualTo(job.Answering == null ? 0 : 1), "nobody leaves their round for nothing");
+        }
+        Assert.That(again, Is.GreaterThan(0));
+    }
+
     [Test]
     public void AfterThatTheAlarmCantCallAnybody()
     {

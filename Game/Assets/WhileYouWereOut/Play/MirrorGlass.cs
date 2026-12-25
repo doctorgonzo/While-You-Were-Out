@@ -98,6 +98,8 @@ namespace WhileYouWereOut.Play
         {
             All.Remove(this);
             if (_picture) _picture.Release();
+            if (_picture) Destroy(_picture);
+            if (_look) Destroy(_look.sharedMaterial);
             if (_glass) Destroy(_glass);
         }
 

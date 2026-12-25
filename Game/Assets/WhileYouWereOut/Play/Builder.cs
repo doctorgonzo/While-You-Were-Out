@@ -93,7 +93,15 @@ namespace WhileYouWereOut.Play
         {
             var builder = new GameObject("Builder").AddComponent<Builder>();
             builder._home = home;
-            builder.Setup();
+            try
+            {
+                builder.Setup();
+            }
+            catch
+            {
+                Destroy(builder.gameObject); // or its camera stays up, with nothing but blue in it
+                throw;
+            }
             return builder;
         }
 

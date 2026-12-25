@@ -2896,7 +2896,6 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>A hole the size of a person, with rough edges. It's only made once somebody saws one.</summary>
         /// <summary>A door taken in with a sledgehammer: what's left of it hangs there, and nothing stops you walking through.</summary>
         void ShowSmashed(Item item, bool smashed)
         {
@@ -2905,14 +2904,47 @@ namespace WhileYouWereOut.Play
             {
                 item.Broken = new GameObject("Smashed");
                 item.Broken.transform.SetParent(item.Hinge.parent, false);
-                if (Model("doorway_plain_broken") is { } model && model.transform.Find("door_plain_broken") is { } wreck)
+                if (_house.IsGlassDoor(_ids.Doors[item.Info.Index]) && Model("wall_storefront_door") is { } shopDoor && shopDoor.transform.Find("wall_storefront_door_leaf") is { } leaf)
+                    SmashGlassDoor(leaf.gameObject, item.Hinge.localPosition, item.Broken.transform);
+                else if (Model("doorway_plain_broken") is { } model && model.transform.Find("door_plain_broken") is { } wreck)
                     AddModel(wreck.gameObject, item.Broken.transform, Vector3.zero, new Color(0.45f, 0.2f, 0.14f));
             }
+            if (smashed && _shown && _house.IsGlassDoor(_ids.Doors[item.Info.Index]))
+                Shards.Burst(item.Broken.transform, Vector3.up * 1.2f, Vector3.forward, OpeningWidth, 1.2f, new Color(0.7f, 0.85f, 0.95f, 0.55f)); // just now, like a window
             item.Hinge.gameObject.SetActive(!smashed);
             if (item.Broken) item.Broken.SetActive(smashed);
             foreach (var c in item.Broken ? item.Broken.GetComponentsInChildren<Collider>() : new Collider[0]) c.enabled = false;
         }
 
+        /// <summary>A shop's front door with the glass gone: the frame's been knocked open, with some still stuck in it and the rest on the ground. (Issue 114)</summary>
+        static void SmashGlassDoor(GameObject leaf, Vector3 hinge, Transform broken)
+        {
+            var glass = new Color(0.7f, 0.85f, 0.95f, 0.4f);
+            void Shard(Transform parent, Vector3 at, Vector3 size, Quaternion turned) =>
+                Look.Box("Shard", parent, at, size, glass, Layers.Glass, "Glass", collides: false).transform.localRotation = turned;
+            var swung = new GameObject("Frame").transform;
+            swung.SetParent(broken, false);
+            swung.SetLocalPositionAndRotation(hinge, Quaternion.Euler(0, -76, 0));
+            var frame = AddModel(leaf, swung, Vector3.right * 0.1f, Color.gray).transform;
+            foreach (Transform part in frame) part.gameObject.SetActive(false); // the glass, and the signs that were on it
+            // Points sticking out of the frame, as it's modeled: two panes, 0.76 m wide, with a bar between them.
+            var point = Quaternion.Euler(0, 0, 45);
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -0.13f - i * 0.107f, big = 0.05f + i * 5 % 4 * 0.022f;
+                Shard(frame, new Vector3(x, 0.2f, 0), new Vector3(big, big, 0.012f), point);
+                Shard(frame, new Vector3(x, 1.06f, 0), new Vector3(0.12f - big * 0.6f, 0.12f - big * 0.6f, 0.012f), point);
+                if (i % 3 != 1) Shard(frame, new Vector3(x, 2.12f, 0), new Vector3(big * 1.3f, big * 1.3f, 0.012f), point);
+            }
+            Shard(frame, new Vector3(-0.45f, 1.86f, 0), new Vector3(0.22f, 0.52f, 0.012f), Quaternion.identity); // the hook the sign was on is stuck to this one
+            for (int i = 0; i < 22; i++)
+            {
+                float along = i * 0.618f % 1, out_ = i * 0.382f % 1, size = 0.03f + i * 7 % 5 * 0.018f;
+                Shard(broken, new Vector3((along - 0.5f) * 0.9f, 0.012f, (i % 2 == 0 ? 1 : -1) * (0.05f + out_ * out_ * 0.75f)), new Vector3(size, 0.006f, size * 0.7f), Quaternion.Euler(0, i * 47, 0));
+            }
+        }
+
+        /// <summary>A hole the size of a person, with rough edges. It's only made once somebody saws one.</summary>
         void ShowSawn(Item item, bool sawn)
         {
             if (!item.Body || !sawn && !item.Broken) return;

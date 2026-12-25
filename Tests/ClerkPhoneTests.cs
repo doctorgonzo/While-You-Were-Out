@@ -74,6 +74,34 @@ public sealed class ClerkPhoneTests
     }
 
     [Test]
+    public void SomebodyWhosAlreadyOnItWhenYouGetThereIsTalking()
+    {
+        foreach (var shop in Business.TheBanks)
+        {
+            var clerk = new ClerkOnCall();
+            var at = clerk.Run(shop, shop.Opens + 1, false, true, Dt).Value.Position;
+            Assert.That((Flat(at, shop.Shift.Path[0]), clerk.Talking), Is.EqualTo((0f, true)), shop.Id);
+        }
+    }
+
+    /// <summary>Smash one, and it's glass that breaks. (Issue 114)</summary>
+    [Test]
+    public void EveryShopHasOneGlassDoorAndNoHouseHasAny()
+    {
+        int shops = 0;
+        for (int lot = 0; lot < 80; lot++)
+        {
+            if (StandIns.For(lot) is not { } house) continue;
+            var glass = new BreakIn(house).Doors.Where(house.IsGlassDoor).ToList();
+            Assert.That(glass.Count, Is.EqualTo(house.Business == null ? 0 : 1), $"lot {lot}");
+            if (house.Business == null) continue;
+            shops++;
+            Assert.That(glass[0].Kind, Is.EqualTo(EdgeKind.FrontDoor));
+        }
+        Assert.That(shops, Is.GreaterThan(2));
+    }
+
+    [Test]
     public void DuringAJobTheyWalkOverAndStayTillItsOver()
     {
         foreach (var shop in Business.TheBanks)
