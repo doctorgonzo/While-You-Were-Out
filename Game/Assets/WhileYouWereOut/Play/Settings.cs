@@ -100,11 +100,11 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>Everything back to the usual, except the keys, which have a button of their own, and whether to send crash reports, which isn't ours to change back.</summary>
+        /// <summary>Everything back to the usual, except the keys, which have a button of their own, and what to send about crashes and bugs, which isn't ours to change back.</summary>
         public static void ForgetAllBut(string prefix)
         {
             Read();
-            foreach (string name in Kept.Keys.Where(k => !k.StartsWith(prefix) && k != "reports").ToList()) Kept.Remove(name);
+            foreach (string name in Kept.Keys.Where(k => !k.StartsWith(prefix) && k != "reports" && k != "replay").ToList()) Kept.Remove(name);
             Set("volume", null);
         }
 

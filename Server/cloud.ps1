@@ -6,13 +6,14 @@
 #   cloud.ps1 -Admin        the admin window
 #   cloud.ps1 -Bots x.exe  the test bots, which Bots\run.ps1 builds first
 #   cloud.ps1 -Copy         makes a copy of the houses there, and brings it home
+#   cloud.ps1 -Bugs         brings home the bugs players have written in about, which -Copy does as well
 #   cloud.ps1 -Deploy 0.9.5 builds the server and sends it, with that version of the game. If it won't run, the machine puts the last one back
 #   cloud.ps1 -Upload 0.9.5 only sends that version's zip to the downloads address, which -Deploy does by itself
 #   cloud.ps1 -Setup        sends the cloud folder, and sets the machine up with it
 # Where the machine is comes from cloud.json in WhileYouWereOut-secrets, because this repository is public: "host", "key", and "address".
 # r2.json beside it is where the big downloads go, Cloudflare R2: "account", "bucket", "address", "accessKeyId", and "secretAccessKey". Without it, they come from the server.
 # Once that says "live": true, the desktop buttons and release.ps1 are about that machine, and the server won't start here.
-param([switch]$Status, [switch]$Start, [switch]$Stop, [switch]$Restart, [switch]$Cancel, [switch]$Watch, [switch]$Admin, [switch]$Copy, [switch]$Setup,
+param([switch]$Status, [switch]$Start, [switch]$Stop, [switch]$Restart, [switch]$Cancel, [switch]$Watch, [switch]$Admin, [switch]$Copy, [switch]$Bugs, [switch]$Setup,
     [string]$Bots, [string]$Say, [int]$For = 10, [string]$Deploy, [string]$Upload, [string]$Server, [switch]$NoGame, [int]$Delay = 15, [switch]$Now, [string]$To, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $secrets = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets'
@@ -67,6 +68,27 @@ function Use-Way([int]$port, [scriptblock]$do) {
         & $do
     }
     finally { if (-not $way.HasExited) { Stop-Process -Id $way.Id -Force } }
+}
+# Each report is one page, made by BugReports.cs. It's only taken off the machine once it's here and it's the same. They have players' screens in them, so
+# they go in a folder of their own outside OneDrive, unless cloud.json says where to keep "bugs".
+function Get-Bugs {
+    $home_ = if ($cloud.bugs) { [Environment]::ExpandEnvironmentVariables($cloud.bugs) } else { Join-Path $env:USERPROFILE 'While You Were Out bug reports' }
+    New-Item -ItemType Directory -Force $home_ | Out-Null
+    $there = '/var/lib/wywo/data/bugs'; $new = 0
+    foreach ($line in @(Invoke-There "if [ -d $there ]; then find $there -maxdepth 1 -type f -name 'bug-*.html' -exec sha256sum {} +; fi")) {
+        # Only a name the server would give one. It's about to be part of a command.
+        if ($line -cnotmatch '^([0-9a-f]{64})  /var/lib/wywo/data/bugs/(bug-(\d{8})-\d{6}-\d+-[0-9a-f]{8}\.html)$') { continue }
+        $hash = $Matches[1]; $name = $Matches[2]; $here = Join-Path $home_ $name
+        & $scp @with -q "$($cloud.host):$there/$name" "$here.part"
+        if ($LASTEXITCODE -ne 0) { throw "A bug report didn't come home: $name" }
+        if ((Get-FileHash "$here.part" -Algorithm SHA256).Hash -ne $hash) { Remove-Item -LiteralPath "$here.part"; throw "A bug report came home damaged: $name" }
+        Move-Item -LiteralPath "$here.part" $here -Force
+        Invoke-There "rm -f $there/$name"
+        $new++
+    }
+    # The privacy policy says a year.
+    Get-ChildItem $home_ -File -Filter 'bug-*.html' | Where-Object { $_.Name -match '^bug-(\d{8})-' -and ((Get-Date) - [datetime]::ParseExact($Matches[1], 'yyyyMMdd', $null)).TotalDays -ge 365 } | Remove-Item
+    Write-Host $(if ($new) { "$new new bug reports in $home_" } else { "No new bug reports. The rest are in $home_" })
 }
 function New-Workplace { (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "wywo-cloud-$([Guid]::NewGuid().ToString('N'))")).FullName }
 
@@ -137,7 +159,10 @@ elseif ($Copy) {
         if ($Quiet -and $times % 24 -eq 3) { (New-Object -ComObject WScript.Shell).Popup("The hourly copy of everybody's houses has failed $times times in a row. Is the server's machine up?`n`n$($_.Exception.Message)", 0, 'While You Were Out', 48) | Out-Null }
         throw
     }
+    # The houses are home by now, so trouble with these isn't trouble with those.
+    try { Get-Bugs } catch { Write-Host "The bug reports didn't come: $($_.Exception.Message)" }
 }
+elseif ($Bugs) { Get-Bugs }
 elseif ($Upload) {
     if ($Upload -notmatch '^\d+\.\d+\.\d+$') { throw 'That isn''t a version.' }
     if (-not $r2) { throw 'There''s no r2.json, or no key in it.' }

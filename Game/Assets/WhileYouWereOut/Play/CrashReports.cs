@@ -42,6 +42,18 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>The same things, for a report somebody's writing themselves. There's no log if they've turned crash reports off.</summary>
+        public static (string doing, string machine, string log) Now
+        {
+            get
+            {
+                lock (Changing) return (_doing, _machine ??= Machine, Rules.Scrub.Clean(string.Join("\n", Said)));
+            }
+        }
+
+        static string Machine => $"{SystemInfo.operatingSystem}, {SystemInfo.processorType}, {SystemInfo.systemMemorySize} MB, " +
+            $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB, {SystemInfo.graphicsDeviceType}";
+
         public static bool IsOff => Settings.Get("reports") == "no";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -61,8 +73,7 @@ namespace WhileYouWereOut.Play
             Seen.Clear();
             (_server, _version, _doing, _sending) = (server, version, "Starting", 0);
             (_folder, _running) = (Path.Combine(place, "reports"), Path.Combine(place, "running.txt"));
-            _machine = $"{SystemInfo.operatingSystem}, {SystemInfo.processorType}, {SystemInfo.systemMemorySize} MB, " +
-                $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB, {SystemInfo.graphicsDeviceType}";
+            _machine = Machine;
             _on = !IsOff;
             if (!_on)
             {

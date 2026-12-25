@@ -189,8 +189,8 @@ namespace WhileYouWereOut.Play
                         .Select(size => (size.Item1, Mathf.Approximately(Settings.TextSize, size.Item2), (Action)(() => Settings.Set("text", size.Item2)))).ToArray());
                     Choose("Speed and connection", ("Hide", !ConnectionNote.IsOn, () => Settings.Set(ConnectionNote.Setting, null)), ("Show", ConnectionNote.IsOn, () => Settings.Set(ConnectionNote.Setting, "yes")));
                     Choose("If the game breaks", ("Tell the makers", !CrashReports.IsOff, () => CrashReports.Allow(true)), ("Keep quiet", CrashReports.IsOff, () => CrashReports.Allow(false)));
-                    _notes.Add("Low detail is for an older laptop: fewer shadows, and less in the houses down the street.");
-                    _notes.Add("Telling us sends what broke and what sort of PC it was on. Never who you are.");
+                    Choose("For bug reports", ("Keep last 10 s", !Replay.IsOff, () => Replay.Allow(true)), ("Keep nothing", Replay.IsOff, () => Replay.Allow(false)));
+                    _notes.Add("If it breaks, we're told what broke and what sort of PC it was on. Never who you are.");
                     break;
                 case Tab.Looking:
                     Slide("Mouse", "look.mouse", 0.2f, 3, 0.05f, Settings.MouseSpeed, Settings.MouseSpeed.ToString("0.00") + "×");

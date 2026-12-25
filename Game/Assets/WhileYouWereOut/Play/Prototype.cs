@@ -48,6 +48,7 @@ namespace WhileYouWereOut.Play
         bool _paused, _sure, _serverGone;
         SettingsScreen _settings;
         ReportScreen _report;
+        BugScreen _bug;
         OutfitScreen _outfits;
         AdminOptions _admin; // null unless you run the server
         Watcher _watcher; // goes when the street does
@@ -1462,7 +1463,7 @@ namespace WhileYouWereOut.Play
         float UnderCompass => Street && CrewEyes && SeesCompass ? CrewFinder.Under : 0;
 
         /// <summary>An invite reaches you wherever you are, as long as nothing else has the screen: out, at home, on a job, building, or at your tapes.</summary>
-        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_report && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
+        bool SeesInvites => !_paused && !_waitingEyes && !_settings && !_report && !_bug && !_outfits && !_wall && !_start && !UpClose && !Lookout && !(Walker && Walker.HasScreen) && !(Builder && Builder.HasScreen);
         Tips _tips;
         FirstPick _pick; // null unless he's got a first house for them
 
@@ -2042,6 +2043,7 @@ namespace WhileYouWereOut.Play
         void SetPaused(bool paused)
         {
             (_paused, _sure) = (paused, false);
+            Replay.Held = paused; // a bug report wants what came before the menu
             if (!paused && _admin != null) _admin.Open = false; // it's only ever up while it's paused
             if ((_close ? _close as PhoneBook : Walker ? Walker.Phone : null) is { } call && call) call.Paused = paused;
             bool playing = !paused && !_serverGone && !UpClose && !(Walker && Walker.HasScreen) && Tapes == null && Builder == null && _ended < 0;
@@ -2164,6 +2166,7 @@ namespace WhileYouWereOut.Play
                 }
                 _start.Close();
                 _start = null;
+                Replay.Held = false;
                 Begin();
                 return;
             }
@@ -2228,6 +2231,13 @@ namespace WhileYouWereOut.Play
                 if (!_report.Done) return;
                 Destroy(_report.gameObject);
                 _report = null;
+                return;
+            }
+            if (_bug)
+            {
+                if (!_bug.Done) return;
+                Destroy(_bug.gameObject);
+                _bug = null;
                 return;
             }
             if (_outfits)
@@ -2760,6 +2770,7 @@ namespace WhileYouWereOut.Play
             void Add(string label, string icon, System.Action act) => all.Add((new Rect(Gui.Width / 2 - 150, 292 + all.Count * 54, 300, 46), label, icon, act));
             Add("Back to it", "resume", () => SetPaused(false));
             Add("Settings", "settings", () => _settings = SettingsScreen.Open());
+            Add(BugScreen.Label, null, () => _bug = BugScreen.Open("The pause screen", false));
             // Nobody gets changed halfway through a job.
             if (_robbing == null && !Tapes) Add("Outfits", "outfits", () => _outfits = OutfitScreen.Open(_home));
             if (CanGoBuild) Add("Build", "build", GoBuild);
@@ -2770,7 +2781,7 @@ namespace WhileYouWereOut.Play
                 else OpenCrewAtHome();
             });
             if (_first != null && _first.At is not (FirstNight.Stage.Done or FirstNight.Stage.Note)) Add("Skip the intro", null, SkipFirstNight);
-            if (_home != null && !OnFirstJob) Add("Report", null, () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
+            if (_home != null && !OnFirstJob) Add("Report a player", null, () => _report = ReportScreen.Open(_home, Passersby, Walker ? Street : null, CrewEyes, LotInside));
             if (_admin != null) Add("Admin options", "admin", () => ShowAdmin(false));
             if (_robbing == null || _job == null) Add("Main menu", "go_out", BackToStart); // on a job, that's giving up
             // Walking out on a robbery is dying in there, so it asks twice.
@@ -2789,6 +2800,7 @@ namespace WhileYouWereOut.Play
         void BackToStart()
         {
             SetPaused(false); // or the sound stays off
+            Replay.Held = true; // the last of the game can still be sent from the first screen
             ClearAway();
             if (Builder) Destroy(Builder.gameObject);
             Builder = null;
@@ -2803,7 +2815,7 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _start || _wall || _settings || _report || _outfits) return; // the last four have the whole screen
+            if (Event.current.type != EventType.Repaint || _start || _wall || _settings || _report || _bug || _outfits) return; // the last five have the whole screen
             GUI.depth = -1;
             Gui.Begin();
             float w = Gui.Width;
@@ -2842,7 +2854,7 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, 0, w, 720), new Color(0, 0, 0, 0.7f));
             Gui.Text(new Rect(0, 206, w, 50), "Paused", 36, Gui.Ink, TextAnchor.MiddleCenter, true);
             if (_robbing != null && _job != null) Gui.Text(new Rect(0, 254, w, 26), "They won't wait for you. Quitting counts as dying in there.", 17, Gui.Bad, TextAnchor.MiddleCenter, _sure);
-            foreach (var (area, label, icon, _) in PauseButtons()) Gui.Button(area, label, 19, icon: icon);
+            foreach (var (area, label, icon, _) in PauseButtons()) Gui.Button(area, label, 19, icon: icon, main: label == BugScreen.Label);
             Gui.Text(new Rect(24, 680, 600, 24), _who != null ? "Signed in as " + _who : "Offline", 15, Gui.Dim);
             Gui.Text(new Rect(0, 680, w - 24, 24), "Version " + Application.version, 15, Gui.Dim, TextAnchor.UpperRight);
         }

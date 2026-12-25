@@ -211,6 +211,18 @@ The window says so when there's a new kind.
 - The address it came from is only used to stop somebody sending hundreds. It's held in memory for an hour, and never written down.
 - Anybody can send one, so what's in them is only ever text to read.
 
+## Bug reports
+
+"Report a bug", on the pause screen and the first screen, sends what somebody wrote with pictures and a short video to `/report/bug`, on the same
+server crash reports go to. [BugReports.cs](BugReports.cs) makes each one into a single page and keeps it in `data/bugs`. `cloud.ps1 -Bugs`, or the
+hourly `-Copy`, brings them to `While You Were Out bug reports` in your user folder, or wherever `"bugs"` in `cloud.json` says, and then
+takes them off the machine.
+
+- The name on one is whoever the server says was signed in. Everything else is only the sender's word.
+- The pages can't run or load anything, whatever somebody writes in one.
+- Six an hour from one address, 60 an hour from everybody, and 1 GB waiting at most.
+- They're thrown out after a year, since the privacy policy says so.
+
 ## Cloudflare's tunnel program
 
 The download includes `cloudflared.exe`, so nobody has to go and find it. It isn't in this repository. Before a release, put these in
