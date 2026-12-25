@@ -117,8 +117,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The crew van, if it's somebody else's and near enough to be drawn.</summary>
         public Transform CrewVan => LeadersPerson?.Van;
         /// <summary>The station the crew's van has on, or -1 if it's off.</summary>
-        public int CrewRadio => LeadersPerson is { } person && person.Heard[person.Heard.Count - 1] is { how: Driving } spot ? spot.radio - 1 : -1;
-        const float FromOutside = 0.6f; // of a radio's usual level, with the windows up
+        public int CrewRadio => LeadersPerson is { } person && person.Heard.Count > 0 ? person.Heard[person.Heard.Count - 1].radio - 1 : -1; // they can get out and leave it on
         public bool CrewVanStill => LeadersPerson?.VanStill > 0.3f;
 
         /// <summary>Whether they're in the same van as you.</summary>
@@ -658,7 +657,7 @@ namespace WhileYouWereOut.Play
                 else person.Engine.Stop();
             }
             // Not from the street behind the menu, which has music of its own, and in the van with them it's all around you instead.
-            person.Radio.Play(b.how == Driving && _watching == null ? b.radio - 1 : -1, You && You.Riding && person == LeadersPerson ? 0 : FromOutside, dt);
+            person.Radio.Play(_watching == null ? b.radio - 1 : -1, You && You.Riding && person == LeadersPerson ? 0 : VanRadio.FromOutside, dt);
             person.Engine.pitch = Mathf.MoveTowards(person.Engine.pitch, person.VanStill > 0.1f ? 1 : 1.6f, dt);
 
             // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server

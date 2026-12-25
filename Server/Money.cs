@@ -24,6 +24,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
         public int Fresh, CashWas;
         public bool IsInsured => InsuredUntil > Database.Now;
         public bool WarnedOfInsurance; // they've been told it's their last day of it
+        public bool HadFirstHaul; // what they took on the practice job, which only counts once
 
         /// <summary>How much of what's in the vault a burglar wouldn't get to keep. What's in the bank counts as starting cash first.</summary>
         public int InsuredInVault => !IsInsured ? 0 : Math.Clamp(Fresh - Purse.Bank, 0, Purse.Vault);
@@ -91,7 +92,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     public Wallet Load(long who)
     {
         int today = Database.Today;
-        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days, insured_warned, pearl, rack FROM money WHERE account = $account", command =>
+        var found = database.Run("SELECT vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days, insured_warned, pearl, rack, first_haul FROM money WHERE account = $account", command =>
         {
             using var row = command.ExecuteReader();
             if (!row.Read()) return null;
@@ -107,6 +108,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             (w.InsuredUntil, w.Fresh, w.Purse.Change, w.PoliceDeafUntil) = (row.GetInt64(21), row.GetInt32(22), row.GetInt32(23), row.GetInt64(24));
             (w.Busts, w.BustDays, w.WarnedOfInsurance) = (row.GetInt32(25), row.GetInt32(26), row.GetBoolean(27));
             (w.Purse.HasPearl, w.Purse.HasRack) = (row.GetBoolean(28), row.GetBoolean(29));
+            w.HadFirstHaul = row.GetBoolean(30);
             return w;
         }, ("$account", who));
         if (found == null)
@@ -145,12 +147,12 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     }
 
     void Put(long who, Wallet w) => database.Run("""
-        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days, insured_warned, pearl, rack)
-        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought, $insuredUntil, $fresh, $change, $policeDeaf, $busts, $bustDays, $warned, $pearl, $rack)
+        INSERT OR REPLACE INTO money (account, vault, bank, debt, debt_day, pay_day, shift_day, shifts, storage, news, clean_day, van, bench, belt, bounty, hit_worth, hit_lost, hit_at, taped_until, drone, disguise, bought, insured_until, fresh, change, police_deaf, busts, bust_days, insured_warned, pearl, rack, first_haul)
+        VALUES ($account, $vault, $bank, $debt, $debtDay, $payDay, $shiftDay, $shifts, $storage, $news, $cleanDay, $van, $bench, $belt, $bounty, $hitWorth, $hitLost, $hitAt, $tapedUntil, $drone, $disguise, $bought, $insuredUntil, $fresh, $change, $policeDeaf, $busts, $bustDays, $warned, $pearl, $rack, $firstHaul)
         """, c => c.ExecuteNonQuery(), ("$account", who), ("$vault", w.Purse.Vault), ("$bank", w.Purse.Bank), ("$debt", w.Purse.Debt), ("$debtDay", w.DebtDay),
         ("$payDay", w.PayDay), ("$shiftDay", w.ShiftDay), ("$shifts", w.Shifts), ("$storage", w.Purse.WriteStorage()), ("$news", w.News), ("$cleanDay", w.CleanDay), ("$van", w.Purse.WriteVan()),
         ("$bench", Toolbelt.Write(w.Purse.Bench)), ("$belt", Toolbelt.Write(w.Purse.Belt)),
-        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$pearl", w.Purse.HasPearl), ("$rack", w.Purse.HasRack), ("$drone", w.Purse.HasDrone), ("$disguise", w.Purse.HasDisguise), ("$bought", w.Purse.WriteBought()), ("$insuredUntil", w.InsuredUntil), ("$fresh", w.Fresh), ("$change", w.Purse.Change), ("$policeDeaf", w.PoliceDeafUntil), ("$busts", w.Busts), ("$bustDays", w.BustDays), ("$warned", w.WarnedOfInsurance));
+        ("$bounty", w.Bounty), ("$hitWorth", w.HitWorth), ("$hitLost", w.HitLost), ("$hitAt", w.HitAt), ("$tapedUntil", w.TapedUntil), ("$pearl", w.Purse.HasPearl), ("$rack", w.Purse.HasRack), ("$drone", w.Purse.HasDrone), ("$disguise", w.Purse.HasDisguise), ("$bought", w.Purse.WriteBought()), ("$insuredUntil", w.InsuredUntil), ("$fresh", w.Fresh), ("$change", w.Purse.Change), ("$policeDeaf", w.PoliceDeafUntil), ("$busts", w.Busts), ("$bustDays", w.BustDays), ("$warned", w.WarnedOfInsurance), ("$firstHaul", w.HadFirstHaul));
 
     /// <summary>Everybody who's still insured.</summary>
     public HashSet<long> Insured() => database.Run("SELECT account FROM money WHERE insured_until > $now", c =>
@@ -285,6 +287,15 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     SplitCrewHaul(who.Id);
                     w = Load(who.Id);
                     break;
+                case "firstjob":
+                    // The first night's house is only on their own PC, so all there is to go by is what's in it. (Issue 53)
+                    if (w.HadFirstHaul || !w.IsInsured || LiveHouse(who.Id) != null) return Results.BadRequest("That's only for your first night.");
+                    var left = StandIns.FirstJob().Loot.Select(l => l.Id).ToList();
+                    var took = (given.Id ?? "").Split(',');
+                    if (took.Length > left.Count || !took.All(left.Remove)) return Results.BadRequest("That wasn't in there.");
+                    foreach (string each in took) purse.Load(each);
+                    w.HadFirstHaul = true;
+                    break;
                 case "sell":
                     if (!IsAtStorage(who.Id) && !HasPhone(who.Id)) return Results.BadRequest("You sell things by phone: the one in your storage unit, or one on your own wall.");
                     if (given.Id != null && Catalog.IsTrophyId(given.Id)) return Results.BadRequest("He won't touch that. Nobody will.");
@@ -352,7 +363,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                 default: return Results.BadRequest("The server doesn't know how to do that.");
             }
             Save(who.Id, w);
-            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" or "pearl" or "rack" ? "bought one" : given.What == "sellall" ? "everything in storage" : given.What == "unload" ? "the van, into storage" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
+            Terminal.Say("CASH", $"{Terminal.Name(who)}: {given.What} {(given.What == "sell" ? $"{given.Amount} x {Shop.NameOf(given.Id!)}" : given.What is "drone" or "disguise" or "pearl" or "rack" ? "bought one" : given.What == "sellall" ? "everything in storage" : given.What == "unload" ? "the van, into storage" : given.What == "firstjob" ? $"kept what they took on their first night ({given.Id})" : given.What is "buy" or "pack" or "unpack" ? $"{given.Amount} x {Toolbelt.Find(given.Id)!.Name}" : "$" + given.Amount)}. {Sum(w)}");
             return Results.Ok(Show(who.Id, w));
         }
     }

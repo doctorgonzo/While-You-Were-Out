@@ -8,6 +8,9 @@ namespace WhileYouWereOut.Play
     /// </summary>
     public sealed class VanRadio
     {
+        /// <summary>Of a radio's usual level, with the windows up.</summary>
+        public const float FromOutside = 0.6f;
+
         const float Nearest = 2.5f, Farthest = 20; // meters, from outside
         const float CheckEvery = 5, TooFarOff = 0.25f;
 

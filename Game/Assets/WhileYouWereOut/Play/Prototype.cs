@@ -210,10 +210,32 @@ namespace WhileYouWereOut.Play
         void EndFirstJob()
         {
             bool done = _first.FinishJob(BreakIn);
+            string took = string.Join(",", BreakIn.Stolen.Select(l => l.Id));
             ClearAway();
             (FixedHour, FixedRain) = (null, null);
-            if (done) GoBuild();
-            else BeginFirstJob(true);
+            if (!done) BeginFirstJob(true);
+            else if (_home != null) KeepFirstLoot(took);
+            else GoBuild();
+        }
+
+        /// <summary>What they took really is in their van, for him to teach them to sell once they've seen their tape. (Issue 53)</summary>
+        async void KeepFirstLoot(string took)
+        {
+            Wait("Driving back...");
+            try
+            {
+                await _home.MoveMoney("firstjob", took, 1);
+                if (!this || !_waitingEyes) return;
+                _first?.Stashed();
+            }
+            catch (System.Exception e)
+            {
+                // Without it there's just nothing to sell yet, which isn't worth stopping anybody for.
+                if (!IsOnlineTrouble(e)) Debug.LogException(e);
+                if (!this || !_waitingEyes) return;
+            }
+            StopWaiting();
+            GoBuild();
         }
 
         void SkipFirstNight()
@@ -2234,8 +2256,9 @@ namespace WhileYouWereOut.Play
             _help -= Time.deltaTime;
             if (Walker)
             {
-                if (_home != null) _tips?.Selling(_home.Purse);
+                if (_home != null && _first == null) _tips?.Selling(_home.Purse);
                 _first?.Outside(Walker.Eyes.transform.position, Street.Mine.Doorstep, Time.deltaTime);
+                if (!Walker.HasScreen) _first?.Selling();
                 bool onScreen = Walker.HasScreen;
                 if (_onScreen != onScreen)
                 {
@@ -2300,7 +2323,11 @@ namespace WhileYouWereOut.Play
                 }
             }
             if (_first?.At == FirstNight.Stage.Job) _first.OnJob(BreakIn);
-            if (!OnFirstJob && _robbing != null && !_shopping) _tips?.OnJob(BreakIn);
+            if (!OnFirstJob && _robbing != null && !_shopping)
+            {
+                _first?.WentToWork();
+                _tips?.OnJob(BreakIn);
+            }
             RunAlarm();
             if (_album && _robbing != null) _album.Hold(Player.WantsAlbum, _home?.Id ?? "offline", Street.NumberOf(_robbing), _robbing.Label, Player.AlbumTurn);
 

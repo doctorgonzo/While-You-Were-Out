@@ -53,7 +53,9 @@ public sealed class CrewVanTests
         Tuned("van", 9999);
         Assert.That(Heard(ben, "ride"), Is.Zero, "there's no such station");
         Tuned("foot", 4);
-        Assert.That(Heard(passerby, "foot"), Is.Zero, "nobody's at the wheel");
+        Assert.That((Heard(ben, "ride"), Heard(passerby, "foot")), Is.EqualTo((4, 4)), "they got out and left it on");
+        Tuned("in", 0);
+        Assert.That(Heard(passerby, "foot"), Is.Zero, "they've gone in");
         Assert.That(Here(ben, "foot").GetProperty("clock").GetInt64(), Is.EqualTo(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).Within(5000), "so they all hear the same moment of it");
     }
 

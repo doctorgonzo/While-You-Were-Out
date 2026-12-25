@@ -29,6 +29,21 @@ namespace WhileYouWereOut.Play
         public static int Count => Mathf.Min(All.Length, Rules.Appliance.Stations);
 
         public static string Sound(int station) => All[Mathf.Clamp(station, 0, Count - 1)].sound;
+        const string Kept = "Radio.Station"; // by its sound, so adding one doesn't move everybody's dial
+
+        /// <summary>What your van's radio was on last, whenever that was.</summary>
+        public static int Last
+        {
+            get
+            {
+                string was = PlayerPrefs.GetString(Kept, "");
+                for (int i = 0; i < Count; i++)
+                    if (Sound(i) == was) return i;
+                return 0;
+            }
+            set => PlayerPrefs.SetString(Kept, Sound(value));
+        }
+
         public static string Name(int station) => All[Mathf.Clamp(station, 0, Count - 1)].name;
 
         /// <summary>The music channel on the TV plays the same way.</summary>

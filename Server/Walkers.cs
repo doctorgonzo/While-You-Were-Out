@@ -29,8 +29,8 @@ public sealed partial class Walkers(Accounts accounts)
         // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
         const float AnyTurn = 1e6f;
 
-        /// <summary>The station their van's radio is on, and one more, or 0 if it's off. Only somebody at the wheel has one on.</summary>
-        public int RadioFor => How == Driving && Radio > 0 && Radio <= Appliance.Stations ? Radio : 0;
+        /// <summary>The station their van's radio is on, and one more, or 0 if it's off. It stays on when they get out.</summary>
+        public int RadioFor => How is Driving or OnFoot or Indoors && Radio > 0 && Radio <= Appliance.Stations ? Radio : 0;
 
         public bool IsSensible => How is OnFoot or Driving or Indoors or AtHome or Riding && double.IsFinite(Time) && Math.Abs(X) < 1e6f && Math.Abs(Y) < 100 && Math.Abs(Z) < 100 &&
             Math.Abs(Yaw) < AnyTurn && Math.Abs(Pitch) < AnyTurn && Math.Abs(VanX) < 1e6f && Math.Abs(VanZ) < 100 && Math.Abs(VanYaw) < AnyTurn &&
@@ -356,7 +356,7 @@ public sealed partial class Walkers(Accounts accounts)
         lock (me)
         {
             // Someone robbing a house left their van where it was. Their game hasn't got anything newer to say.
-            var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time, Can = given.Can } : given;
+            var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time, Can = given.Can, Radio = given.Radio } : given;
             if (_moved.TryGetValue(who.Id, out var moved)) spot = spot with { VanX = moved.x, VanZ = moved.z, VanYaw = moved.yaw, How = spot.How == Driving ? OnFoot : spot.How };
             if (job == null) me.JobAt = null;
             if (job != null && ownVan && spot.How != Driving && me.JobAt != job) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job.Value), job);

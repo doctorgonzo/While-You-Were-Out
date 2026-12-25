@@ -58,6 +58,41 @@ public sealed class LooseEndsTests
     }
 
     [Test]
+    public void WhatYouTakeOnYourFirstNightIsYoursToSellOnce()
+    {
+        using var server = new TestServer();
+        var player = server.Join("New");
+        player.IsAt("foot"); // at the storage lot, with the van
+        player.Need("GET", "/money");
+        (int status, string text) Keep(string what) => player.Ask("POST", "/money", new { what = "firstjob", id = what, amount = 1 });
+        foreach (string wrong in new[] { "", "vault", "tv_crt,tv_crt", "jewelry_box,tv_crt,jewelry_box", null })
+            Assert.That(Keep(wrong).status, Is.EqualTo(400), $"\"{wrong}\" wasn't in there");
+        Assert.That(player.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty);
+
+        Assert.That(Keep("tv_crt,jewelry_box").status, Is.EqualTo(200));
+        Assert.That(player.Need("GET", "/money").GetProperty("van").GetString(), Does.Contain("tv_crt 1").And.Contain("jewelry_box 1"));
+        Assert.That(Keep("jewelry_box").status, Is.EqualTo(400), "only once");
+
+        player.Need("POST", "/money", new { what = "unload", amount = 1 });
+        PhoneTests.Dial(player, Phones.TheMan);
+        int had = player.Need("GET", "/money").GetProperty("vault").GetInt32(); // the call cost them a coin
+        player.Need("POST", "/money", new { what = "sell", id = "tv_crt", amount = 1 });
+        Assert.That(player.Need("POST", "/money", new { what = "sell", id = "jewelry_box", amount = 1 }).GetProperty("vault").GetInt32(), Is.EqualTo(had + Shop.WorthOf("tv_crt") + Shop.WorthOf("jewelry_box")));
+        Assert.That(Keep("jewelry_box").status, Is.EqualTo(400), "and not again once it's sold");
+    }
+
+    [Test]
+    public void NobodyWhosBeenHereAWhileGetsAFirstNight()
+    {
+        using var server = new TestServer();
+        var old = server.Join("Old");
+        old.Need("GET", "/money");
+        old.Need("GET", "/house");
+        server.Sql("UPDATE money SET insured_until = 0 WHERE account = $0", old.Id);
+        Assert.That(old.Ask("POST", "/money", new { what = "firstjob", id = "tv_crt", amount = 1 }).status, Is.EqualTo(400));
+    }
+
+    [Test]
     public void HeOnlyBuysFromSomebodyWhosCalledHim()
     {
         using var server = new TestServer();
