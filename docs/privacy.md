@@ -1,0 +1,62 @@
+# Privacy policy for While You Were Out
+
+*Last changed: December 24, 2026*
+
+This is about the servers run by Epic & Trulino Entertainment, who you can reach at nick@moonbutter.cc. Anybody can run a server of
+While You Were Out, and what they do with theirs is up to them. Ours is in the United States.
+
+## What we keep about you
+
+- That you signed in with Discord or Google, and the number they know you by. Discord also tells us your name there, which is what
+  you're called here to begin with. We don't get your password or ask for your email. If you sign in with a key instead, we keep a
+  fingerprint of it.
+- The name you go by here, and when you first came.
+- What you do in the game: your house, your money, your crew, what you've stolen and lost, the tapes of break-ins at your place, what
+  you've painted, the outfit and voice you picked, and the in-game photos you've hung up.
+- If you bought premium on itch.io, the number itch knows you by. itch takes the payment. We never see your card.
+- Reports about players: who sent it, who it's about, what for, where in the game, and when. Once one's been dealt with, it's thrown out
+  after about three months.
+
+We keep these because the game can't work without them, or, for reports, to keep it safe for everybody. We also count things like how many
+jobs get done and how long they take, with nobody's name on it.
+
+## What we use for a moment and don't keep
+
+- Your internet address, and the country it's from. It stops one person flooding the server, and whoever runs the server can see it go by
+  in the server's window. It isn't saved.
+
+## Crash reports
+
+If the game breaks, it tells us what broke, the last few lines of its log, which version it was, what you were doing, and what kind of PC you
+have. Names, addresses, and keys are taken out first, and we don't keep who sent it. It comes to us even if you were playing on somebody
+else's server. To turn it off, go to Settings and set "If the game breaks" to "Keep quiet".
+
+## Who else is involved
+
+- Discord or Google, if you sign in with them, and itch.io, if you buy premium. Each has a policy of its own.
+- Cloudflare, which carries everything between the game and the server.
+
+We don't sell anything about you, there are no ads, and nothing follows you around outside the game.
+
+## What other players can see
+
+Your house from the street, and the inside if they get in. On the street you don't have a name. Your crew can see your name, and so can
+everybody if you put a card on the crew board. If your house gets robbed, or you rob one, there's a tape. Whoever runs the server can see
+your name, your house, and what you're doing in the game.
+
+## How long, and how to get rid of it
+
+We keep it until you delete your account. That's a button in the game, on the first screen once you're signed in, and it happens right
+away: your house, money, photos, paint, and name are gone. A few things are left. Other players keep their own tapes of you, with no name
+on them. A report you sent stays, without your name. And backups keep a copy until they're thrown out, which takes up to a year.
+
+If you can't sign in, write to nick@moonbutter.cc and we'll do it for you. You can write there to ask what we have about you, or to fix it, too.
+Depending on where you live, the law may give you more rights than these, and you can complain to whoever looks after privacy there.
+
+## Children
+
+You have to be at least 13, or older where the law says so. If somebody younger has an account, write to us and we'll delete it.
+
+## Changes
+
+If this changes in a way that matters, we'll say so in the game before it does.

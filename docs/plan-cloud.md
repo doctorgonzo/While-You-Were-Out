@@ -75,7 +75,7 @@ Each one can stop where it is. Nothing touches the live server until step 5.
 
 - [ ] Send every daily backup to R2 as well, and bring a copy home.
 - [ ] Copy the database every hour, too. Backups are once a day now, so losing the machine could lose a day of building.
-- [ ] Have old copies thrown out everywhere on the same schedule. The [privacy policy](paperwork.md) promises nothing's kept over a year, and has to say where copies are.
+- [ ] Have old copies thrown out everywhere on the same schedule. The [privacy policy](privacy.md) promises nothing's kept over a year, and has to say where copies are.
 - [ ] Put one back on an empty machine, for practice.
 - [ ] Get a message when a backup fails, or when the server stops answering.
 

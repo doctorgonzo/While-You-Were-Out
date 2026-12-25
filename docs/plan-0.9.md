@@ -91,7 +91,7 @@ The roadmap calls 0.9 the open beta. I'd make 0.9 the polish and do these right 
 - [x] A way for players to report somebody, and to delete their own account. Written and tested on 2026-12-24, compiled and looked at in Unity the same day, not played by a person. Report is on the pause screen and on every card on the crew board, and reports come up in the admin window. Delete account is on the first screen. The admin window can delete one too, for somebody who can't sign in
 - [ ] **Later:** the last 20 seconds with every report. The server keeps where everybody was in memory and saves the stretch around whoever reports, and it's played back in the game from their eyes. Not real video: that would cost everybody framerate, and it could be faked. Reports about a break-in only need a button that opens the tape. Dots on a map in the admin window would be the quick version. Clips go when their report does, and the privacy policy needs a line about them
 - [x] Rude names are turned away when somebody signs in, the same as crews' names were
-- [ ] A privacy policy, terms, and an age rating. Drafts are in [paperwork.md](paperwork.md), waiting on the blanks at the top of it
+- [x] A [privacy policy](privacy.md), [terms](terms.md), and [age rating answers](paperwork.md). Written, not up anywhere yet, and not linked from the game
 - [x] A load test: twenty people on one street (`LoadTests`, only runs when it's asked for by name). Written on `main`, merged in 2026-12-24
 - [ ] 0.8's own goal: 20 to 50 players, and two weeks with no lost house
 
