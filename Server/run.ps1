@@ -13,6 +13,22 @@ param([switch]$Stop, [switch]$Restart, [switch]$Plain, [string]$Restore, [int]$D
 
 $host.UI.RawUI.WindowTitle = 'While You Were Out server'
 $here = (Resolve-Path $PSScriptRoot).Path
+
+# Once the server lives on a rented machine, these buttons are about that one, and it never starts here: two of them would be two versions of
+# everybody's house. (cloud.ps1)
+$cloud = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets\cloud.json'
+if ((Test-Path $cloud) -and (Get-Content $cloud -Raw | ConvertFrom-Json).live) {
+    $ask = @{}
+    if ($Delay -ge 0) { $ask.Delay = $Delay }
+    if ($Now) { $ask.Now = $true }
+    if ($PSBoundParameters.ContainsKey('Say')) { $ask.Say = $Say; $ask.For = $For }
+    elseif ($Restore) { Write-Host 'The server is on the rented machine now, and so are its copies. README.md says how to put one back.' -ForegroundColor Yellow; Read-Host 'Press Enter to close'; exit }
+    else { $ask[$(if ($Cancel) { 'Cancel' } elseif ($Stop) { 'Stop' } elseif ($Restart) { 'Restart' } else { 'Start' })] = $true }
+    try { & (Join-Path $here 'cloud.ps1') @ask } catch { Write-Host $_.Exception.Message -ForegroundColor Red; Read-Host 'Press Enter to close' }
+    Start-Sleep 4
+    exit
+}
+
 # Only the one built from this folder, so nothing else with the same name gets stopped.
 $running = @(Get-Process -Name 'WhileYouWereOut.Server' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($here, 'OrdinalIgnoreCase') })
 

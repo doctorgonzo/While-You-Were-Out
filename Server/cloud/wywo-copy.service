@@ -1,0 +1,6 @@
+[Unit]
+Description=Copy of the houses, for the PC at home to fetch
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wywo copy

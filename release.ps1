@@ -32,6 +32,16 @@ else {
 }
 if ($answer -notmatch '^ok (\S+)$') { Finish "NOT RELEASED. Unity said: $answer" Red 1 }
 $version = $Matches[1]
+
+# Once the server's on a rented machine, it goes there. (Server\cloud.ps1)
+$cloud = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets\cloud.json'
+if ((Test-Path $cloud) -and (Get-Content $cloud -Raw | ConvertFrom-Json).live) {
+    Write-Host "Built version $version. Sending it to the server."
+    try { & (Join-Path $PSScriptRoot 'Server\cloud.ps1') -Deploy $version }
+    catch { Finish "NOT RELEASED. Version $version was built, but: $($_.Exception.Message)  When that's fixed, run Server\cloud.ps1 -Deploy $version" Red 1 }
+    Finish "RELEASED version $version. Players get it the next time they start the game. The whole game, for someone new, is Game\Builds\While You Were Out $version.zip" Green 0
+}
+
 Write-Host "Built version $version. Restarting the server in its own window."
 
 # Windows opens it, not this. A program that this was run from can take everything it started down with it when it closes or updates. (Issue 117)

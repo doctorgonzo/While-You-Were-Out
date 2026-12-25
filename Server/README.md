@@ -260,3 +260,19 @@ banning take a second click. Nobody can kick or ban an operator.
 It's a page the server keeps at `/admin`, opened in a window of its own. It only answers the PC the server runs on: never anything
 through the tunnel or from another machine. The page sends a header of its own with everything it does, which a website open in the
 same browser can't add without asking first, so a website can't press the buttons for you either. The server has to be running.
+
+## On a rented machine
+
+The server can live on a rented Ubuntu machine, and be run from this PC. `cloud.ps1` is this PC's half, and the `cloud` folder is the machine's.
+
+1. Write `cloud.json` in `WhileYouWereOut-secrets`: `"host"` (like `root@1.2.3.4`), `"key"` (the SSH key's file), `"address"` (what players use),
+   `"copies"` (a folder here for copies of the houses), and `"live": false`.
+2. `cloud.ps1 -Setup` sets the machine up. It's safe to run again, and it's how changes to the `cloud` folder get there.
+3. Put `signin.json` and `server.json` in `/etc/wywo`, and the tunnel's `config.yml` and key in `/etc/cloudflared`.
+4. `cloud.ps1 -Deploy 0.9.5` builds the server, sends it with that version of the game, warns players, and restarts. If the new one won't run, the machine puts
+   the last one back, with the houses the way they were.
+
+Once `"live"` is `true`, the desktop buttons, `admin.cmd`, and `release.ps1` are all about that machine, and the server won't start on this PC.
+
+**Copies.** The machine makes one every hour and keeps two days of them. `cloud.ps1 -Copy` brings one home, and the task scheduler runs that every hour. To put one back,
+send it to the machine with `scp`, and run `wywo putback FILE` there. What it replaces is kept beside it.

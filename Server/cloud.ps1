@@ -1,0 +1,150 @@
+# Runs the server on a rented machine from this PC, over a private connection. The machine's half of it is in the cloud folder.
+#   cloud.ps1 -Status       how it's doing
+#   cloud.ps1 -Start, -Stop, -Restart      stopping warns players first: -Delay 30 picks how long, -Now skips it, and -Cancel calls it off
+#   cloud.ps1 -Say "Cops are bored tonight"      across every player's screen, for 10 seconds (-For 30 for longer)
+#   cloud.ps1 -Watch        what it's saying, as it says it
+#   cloud.ps1 -Admin        the admin window
+#   cloud.ps1 -Bots x.exe  the test bots, which Bots\run.ps1 builds first
+#   cloud.ps1 -Copy         makes a copy of the houses there, and brings it home
+#   cloud.ps1 -Deploy 0.9.5 builds the server and sends it, with that version of the game. If it won't run, the machine puts the last one back
+#   cloud.ps1 -Setup        sends the cloud folder, and sets the machine up with it
+# Where the machine is comes from cloud.json in WhileYouWereOut-secrets, because this repository is public: "host", "key", and "address".
+# Once that says "live": true, the desktop buttons and release.ps1 are about that machine, and the server won't start here.
+param([switch]$Status, [switch]$Start, [switch]$Stop, [switch]$Restart, [switch]$Cancel, [switch]$Watch, [switch]$Admin, [switch]$Copy, [switch]$Setup,
+    [string]$Bots, [string]$Say, [int]$For = 10, [string]$Deploy, [string]$Server, [switch]$NoGame, [int]$Delay = 15, [switch]$Now, [string]$To, [switch]$Quiet)
+$ErrorActionPreference = 'Stop'
+$secrets = Join-Path $env:USERPROFILE 'WhileYouWereOut-secrets'
+$cloud = Get-Content (Join-Path $secrets 'cloud.json') -Raw | ConvertFrom-Json
+$windows = Join-Path $env:SystemRoot 'System32\OpenSSH'
+$ssh = Join-Path $windows 'ssh.exe'; $scp = Join-Path $windows 'scp.exe'
+$with = @('-i', [Environment]::ExpandEnvironmentVariables($cloud.key), '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15')
+if ($Now) { $Delay = 0 }
+
+function Invoke-There([string]$what) {
+    & $ssh @with $cloud.host $what
+    if ($LASTEXITCODE -ne 0) { throw "The machine said no to: $($what -replace ' [A-Za-z0-9+/=]{12,}', ' ...')" }
+}
+function Send-There([string[]]$files, [string]$where) {
+    & $scp @with -q -C @files "$($cloud.host):$where"
+    if ($LASTEXITCODE -ne 0) { throw 'It didn''t all get there. Nothing was changed.' }
+}
+# The admin window and the test bots only get an answer on the machine the server's on. This connection makes this PC count as that machine, for as long
+# as what's using it is open. It's never on 5180, which would be a server on this PC.
+function Use-Way([int]$port, [scriptblock]$do) {
+    $line = (@($with) + @('-o', 'ExitOnForwardFailure=yes', '-N', '-L', "127.0.0.1:${port}:localhost:5180", '-L', "[::1]:${port}:localhost:5180", $cloud.host) | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
+    $way = Start-Process -FilePath $ssh -ArgumentList $line -WindowStyle Hidden -PassThru
+    try {
+        $open = $false
+        for ($i = 0; $i -lt 40 -and -not $open -and -not $way.HasExited; $i++) {
+            try { $open = (Invoke-WebRequest "http://localhost:$port/admin" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { Start-Sleep -Milliseconds 300 }
+        }
+        if (-not $open) { throw $(if ($way.HasExited) { 'The private connection didn''t open. Is that window open already?' } else { 'The server there isn''t answering.' }) }
+        & $do
+    }
+    finally { if (-not $way.HasExited) { Stop-Process -Id $way.Id -Force } }
+}
+function New-Workplace { (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "wywo-cloud-$([Guid]::NewGuid().ToString('N'))")).FullName }
+
+if ($PSBoundParameters.ContainsKey('Say')) {
+    $words = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Say))
+    Invoke-There "wywo say '$words' $For"
+}
+elseif ($Cancel) { Invoke-There 'wywo cancel' }
+elseif ($Start) { Invoke-There 'wywo start' }
+elseif ($Stop) { Invoke-There "wywo stop $Delay" }
+elseif ($Restart) { Invoke-There "wywo restart $Delay" }
+elseif ($Watch) { & $ssh @with $cloud.host 'wywo follow' }
+elseif ($Setup) {
+    Invoke-There 'mkdir -p /root/cloud'
+    Send-There (Get-ChildItem (Join-Path $PSScriptRoot 'cloud') -File).FullName '/root/cloud/'
+    Invoke-There "sed -i 's/\r`$//' /root/cloud/* && bash /root/cloud/setup.sh"
+}
+elseif ($Admin) {
+    $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $edge) { throw 'This needs Microsoft Edge.' }
+    Use-Way 5181 {
+        Start-Process -FilePath $edge -Wait -ArgumentList '--app=http://localhost:5181/admin', '--window-size=1100,780', "--user-data-dir=`"$env:LOCALAPPDATA\WhileYouWereOut\cloud-admin-window`"", '--no-first-run'
+    }
+}
+elseif ($Bots) {
+    Use-Way 5182 {
+        $env:WYWO_BOTS_SERVER = 'http://localhost:5182'
+        Start-Process -FilePath $Bots -Wait
+    }
+}
+elseif ($Copy) {
+    # Every hour, from the task scheduler. After three misses in a row, it says so on the screen.
+    if (-not $To) { $To = $cloud.copies }
+    if (-not $To) { throw 'cloud.json doesn''t say where to keep "copies".' }
+    New-Item -ItemType Directory -Force $To | Out-Null
+    $missed = Join-Path $To 'missed.txt'
+    try {
+        $there = @(Invoke-There 'wywo copy')[-1].Trim()
+        if ($there -notmatch '^/var/lib/wywo/copies/houses-[0-9-]+\.tar\.gz$') { throw "The machine made something odd: $there" }
+        $name = Split-Path $there -Leaf; $here = Join-Path $To $name
+        & $scp @with -q "$($cloud.host):$there" "$here.part"
+        if ($LASTEXITCODE -ne 0) { throw 'The copy didn''t come home.' }
+        $hash = (@(Invoke-There "sha256sum $there")[-1] -split ' ')[0]
+        if ((Get-FileHash "$here.part" -Algorithm SHA256).Hash -ne $hash) { throw 'The copy came home damaged.' }
+        Move-Item "$here.part" $here
+        if (Test-Path $missed) { Remove-Item $missed }
+        # All of a week's, then one a day, and nothing over a year old: the privacy policy promises that.
+        $copies = Get-ChildItem $To -Filter 'houses-*.tar.gz' | Sort-Object Name
+        $days = @{}
+        foreach ($one in $copies) {
+            if ($one.Name -notmatch '^houses-(\d{4}-\d\d-\d\d)-\d{6}\.tar\.gz$') { continue }
+            $day = $Matches[1]; $age = ((Get-Date) - [datetime]$day).TotalDays
+            if (($age -gt 8 -and $days[$day]) -or $age -gt 364) { Remove-Item -LiteralPath $one.FullName }
+            $days[$day] = $true
+        }
+        Write-Host "Copied to $here"
+    }
+    catch {
+        $times = 1 + $(if (Test-Path $missed) { @(Get-Content $missed).Count } else { 0 })
+        "$(Get-Date -Format s) $($_.Exception.Message)" | Out-File $missed -Append -Encoding utf8
+        if ($Quiet -and $times % 24 -eq 3) { (New-Object -ComObject WScript.Shell).Popup("The hourly copy of everybody's houses has failed $times times in a row. Is the server's machine up?`n`n$($_.Exception.Message)", 0, 'While You Were Out', 48) | Out-Null }
+        throw
+    }
+}
+elseif ($Deploy) {
+    if ($Deploy -notmatch '^\d+\.\d+\.\d+[a-z0-9-]*$') { throw 'That isn''t a version.' }
+    $work = New-Workplace
+    try {
+        if (-not $Server) {
+            Write-Host 'Building the server for Linux.'
+            $Server = Join-Path $work 'server'
+            # Its own folder for everything it makes, so it doesn't get in the way of a server running from this one.
+            $said = & dotnet publish $PSScriptRoot -c Release -r linux-x64 --self-contained --artifacts-path (Join-Path $work 'made') -o $Server --nologo -v q
+            if ($LASTEXITCODE -ne 0) { throw "The server didn't build: $($said | Select-Object -Last 3)" }
+        }
+        $send = @(Join-Path $work "$Deploy.server.tar.gz")
+        & (Join-Path $env:SystemRoot 'System32\tar.exe') -czf $send[0] -C $Server .
+        if ($LASTEXITCODE -ne 0) { throw 'The server wouldn''t pack.' }
+        if (-not $NoGame) {
+            $updates = Join-Path $PSScriptRoot 'data\updates'
+            if ((Get-Content (Join-Path $updates 'latest.json') -Raw | ConvertFrom-Json).version -ne $Deploy) { throw "The newest game built here isn't $Deploy." }
+            Copy-Item (Join-Path $updates 'latest.json') (Join-Path $work "$Deploy.latest.json")
+            $send += Join-Path $work "$Deploy.latest.json"
+            foreach ($kind in 'files', 'zip') {
+                $file = Join-Path $updates "$Deploy.$kind"
+                $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+                # Not twice, if it's there already.
+                & $ssh @with $cloud.host "echo '$hash  /var/lib/wywo/data/updates/$Deploy.$kind' | sha256sum --status -c 2>/dev/null"
+                if ($LASTEXITCODE -ne 0) { $send += $file }
+            }
+        }
+        $sums = Join-Path $work "$Deploy.sums"
+        [IO.File]::WriteAllText($sums, (($send | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path $_ -Leaf) }) -join "`n") + "`n")
+        Write-Host ('Sending {0:n0} MB.' -f (($send | Get-Item | Measure-Object Length -Sum).Sum / 1MB))
+        Send-There ($send + $sums) '/opt/wywo/incoming/'
+        Invoke-There "wywo deploy $Deploy $Delay"
+        # What players get, and not only what the machine says.
+        $outside = $null
+        for ($i = 0; $i -lt 10 -and -not $outside; $i++) { try { $outside = Invoke-RestMethod "$($cloud.address)/hello" -TimeoutSec 5 } catch { Start-Sleep 2 } }
+        if (-not $outside) { throw "It's running, but $($cloud.address) isn't answering from here." }
+        if (-not $NoGame -and (Invoke-RestMethod "$($cloud.address)/update" -TimeoutSec 10).version -ne $Deploy) { throw "It's running, but it isn't offering $Deploy from outside." }
+        Write-Host "Version $Deploy is out, and answering at $($cloud.address)"
+    }
+    finally { if ($work -and (Split-Path $work -Leaf) -like 'wywo-cloud-*') { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue } }
+}
+else { Invoke-There 'wywo status' }

@@ -52,7 +52,7 @@ sealed class Window : Form
     {
         Text = "While You Were Out: test bots";
         (Width, Height) = (900, 640);
-        _server = $"http://localhost:{Port()}";
+        _server = Environment.GetEnvironmentVariable("WYWO_BOTS_SERVER") ?? $"http://localhost:{Port()}"; // cloud.ps1 says where, once the server's on a rented machine
         var keys = Keys();
         foreach (var (name, kit, behind, clothes) in Crew) _bots.Add(new Bot(name, keys[name], kit, behind, _server, Log) { Clothes = clothes });
 
