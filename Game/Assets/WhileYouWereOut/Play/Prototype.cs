@@ -219,7 +219,7 @@ namespace WhileYouWereOut.Play
             else GoBuild();
         }
 
-        /// <summary>What they took really is in their van, for him to teach them to sell once they've seen their tape. (Issue 53)</summary>
+        /// <summary>What they took really is theirs: the TV's for their own house, and he teaches them to sell the rest once they've seen their tape. (Issue 53)</summary>
         async void KeepFirstLoot(string took)
         {
             Wait("Driving back...");
@@ -227,7 +227,6 @@ namespace WhileYouWereOut.Play
             {
                 await _home.MoveMoney("firstjob", took, 1);
                 if (!this || !_waitingEyes) return;
-                _first?.Stashed();
             }
             catch (System.Exception e)
             {

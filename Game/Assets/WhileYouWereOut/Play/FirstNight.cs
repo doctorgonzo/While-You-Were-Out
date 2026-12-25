@@ -165,19 +165,20 @@ namespace WhileYouWereOut.Play
             if (_toldToBuild) return;
             _toldToBuild = true;
             Say((home != null ? $"Nice work. There's ${home.Purse.Cash:n0} with your name on it, and a house to go with it." : "Nice work. Now you get a house of your own."), 1);
-            if (_stashed) Say("What you took is still in the van. It'll keep. I'll show you what to do with it later.");
+            if (HasTv) Say($"That TV you took is yours now. Put it in your own place, and you've saved ${Shop.PriceOf(Tv):n0}.");
+            if (home != null && InVan > 0) Say((HasTv ? "The rest" : "What you took") + " is still in the van. It'll keep. I'll show you what to do with it later.");
             Say("Here's the thing, though. Everybody else on your street does what you just did.");
             Say("So I left you a note on the fridge.");
         }
 
-        /// <summary>The server's put what they took in their van.</summary>
-        public void Stashed() => _stashed = true;
+        /// <summary>What they took is theirs, and it's waiting in storage, so the builder doesn't charge for it. The rest is in the van, to sell.</summary>
+        bool HasTv => _home?.Purse != null && Tv != null && _home.Purse.Stored(Tv) > 0;
 
-        bool _stashed;
+        static readonly string Tv = StandIns.FirstJob().Loot.Select(l => l.Id).FirstOrDefault(id => Appliance.Of(id) is { IsTv: true });
 
         (string what, string tab, string why, bool done)[] Wanted(HouseLayout h) => new[]
         {
-            ("A TV", "Valuables", "No TV, no tapes", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
+            (HasTv ? "The TV you took" : "A TV", "Valuables", HasTv ? "It's free. No TV, no tapes" : "No TV, no tapes", h.Loot.Any(l => Appliance.Of(l.Id) is { IsTv: true })),
             ("A camera", "Security", "Aimed at the good stuff", h.Cameras.Any(c => c.Smashable)),
             ("Something worth stealing", "Valuables", "They'll head straight for it", h.Loot.Any(l => !Catalog.IsPhone(l.Id) && l.Inside == null && !l.InVault && Appliance.Of(l.Id)?.IsTv != true)),
             ("A trap they won't see", "Traps", "Between the door and the loot. A kit does it in one click", LooseWires.HasHiddenTrap(h)),

@@ -289,12 +289,15 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>A price on a tag, in gold, or in red if it can't be paid. Left is where it starts. Gives back how wide it was.</summary>
-        public static float Price(Vector2 left, int dollars, bool cantPay = false, int size = 14)
+        public static float Price(Vector2 left, int dollars, bool cantPay = false, int size = 14) =>
+            PriceTag(left, "$" + dollars.ToString("n0", System.Globalization.CultureInfo.InvariantCulture), cantPay ? Palette.Red : Palette.Gold, size);
+
+        /// <summary>The same tag, with whatever else it says on it.</summary>
+        public static float PriceTag(Vector2 left, string text, Color color, int size)
         {
-            string text = "$" + dollars.ToString("n0", System.Globalization.CultureInfo.InvariantCulture);
             var tag = new Rect(left.x, left.y, Measure(text, size, true).x + 22, size + 10);
             Shadow(tag, 2);
-            Fill(tag, cantPay ? Palette.Red : Palette.Gold);
+            Fill(tag, color);
             Fill(new Rect(tag.x + 5, tag.center.y - 2, 4, 4), Palette.Bg); // where the string goes through
             Plain(new Rect(tag.x + 12, tag.y, tag.width - 12, tag.height), text, size, Palette.Bg, TextAnchor.MiddleCenter, true);
             return tag.width;

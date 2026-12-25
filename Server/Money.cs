@@ -293,7 +293,9 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     var left = StandIns.FirstJob().Loot.Select(l => l.Id).ToList();
                     var took = (given.Id ?? "").Split(',');
                     if (took.Length > left.Count || !took.All(left.Remove)) return Results.BadRequest("That wasn't in there.");
-                    foreach (string each in took) purse.Load(each);
+                    foreach (string each in took)
+                        if (Appliance.Of(each) is { IsTv: true }) purse.Store(each, 1); // for the house they're about to build, which needs one
+                        else purse.Load(each);
                     w.HadFirstHaul = true;
                     break;
                 case "sell":

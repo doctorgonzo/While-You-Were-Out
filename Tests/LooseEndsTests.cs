@@ -70,7 +70,8 @@ public sealed class LooseEndsTests
         Assert.That(player.Need("GET", "/money").GetProperty("van").GetString(), Is.Empty);
 
         Assert.That(Keep("tv_crt,jewelry_box").status, Is.EqualTo(200));
-        Assert.That(player.Need("GET", "/money").GetProperty("van").GetString(), Does.Contain("tv_crt 1").And.Contain("jewelry_box 1"));
+        Assert.That(player.Need("GET", "/money").GetProperty("van").GetString(), Is.EqualTo("jewelry_box 1"));
+        Assert.That(player.Need("GET", "/money").GetProperty("storage").GetString(), Does.Contain("tv_crt 1"), "the TV's waiting for the house they're about to build");
         Assert.That(Keep("jewelry_box").status, Is.EqualTo(400), "only once");
 
         player.Need("POST", "/money", new { what = "unload", amount = 1 });
@@ -79,6 +80,26 @@ public sealed class LooseEndsTests
         player.Need("POST", "/money", new { what = "sell", id = "tv_crt", amount = 1 });
         Assert.That(player.Need("POST", "/money", new { what = "sell", id = "jewelry_box", amount = 1 }).GetProperty("vault").GetInt32(), Is.EqualTo(had + Shop.WorthOf("tv_crt") + Shop.WorthOf("jewelry_box")));
         Assert.That(Keep("jewelry_box").status, Is.EqualTo(400), "and not again once it's sold");
+    }
+
+    [Test]
+    public void TheTvYouTookGoesInYourOwnHouseForNothing()
+    {
+        using var server = new TestServer();
+        var (kept, bought) = (server.Join("Kept"), server.Join("Bought"));
+        var house = StandIns.Starters.First(s => s.name == "Rental").house;
+        house.Loot.Add(StandIns.For(0).Loot.First(l => l.Id == "tv_crt"));
+        string text = HouseFile.Write(house);
+        int After(Player who)
+        {
+            who.Need("GET", "/house");
+            who.Need("GET", "/money");
+            if (who == kept) who.Need("POST", "/money", new { what = "firstjob", id = "tv_crt,jewelry_box", amount = 1 });
+            who.Need("PUT", "/house", new { house = text, robbed = 0 });
+            return who.Need("GET", "/money").GetProperty("vault").GetInt32();
+        }
+        Assert.That(After(kept) - After(bought), Is.EqualTo(Shop.PriceOf("tv_crt")));
+        Assert.That(kept.Need("GET", "/money").GetProperty("storage").GetString(), Does.Not.Contain("tv_crt"), "it's on the stand now");
     }
 
     [Test]

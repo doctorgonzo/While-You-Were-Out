@@ -2159,6 +2159,12 @@ namespace WhileYouWereOut.Play
             while (size > 9 && Gui.TallnessOf(b.Label, a.width - 8, size, true) > 32) size--;
             Gui.Plain(new Rect(a.x + 4, a.y + 62, a.width - 8, 32), b.Label, size, ink, TextAnchor.MiddleCenter, true, true);
             if (b.Price <= 0) return;
+            if (b.Stored > 0)
+            {
+                // It's theirs already, so there's nothing to pay.
+                Gui.PriceTag(new Vector2(a.center.x - (Gui.Measure("Free", 12, true).x + 22) / 2, a.yMax - 27), "Free", Gui.Palette.Green, 12);
+                return;
+            }
             float tag = Gui.Measure("$" + b.Price.ToString("n0"), 12, true).x + 22;
             Gui.Price(new Vector2(a.center.x - tag / 2, a.yMax - 27), b.Price, b.CantPay, 12);
         }
