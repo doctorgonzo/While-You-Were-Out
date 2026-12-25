@@ -1,9 +1,14 @@
 # Privacy policy for While You Were Out
 
-*Last changed: December 24, 2026*
+*Last changed: December 25, 2026*
 
 This is about the servers run by Epic & Trulino Entertainment, who you can reach at nick@moonbutter.cc. Anybody can run a server of
-While You Were Out, and what they do with theirs is up to them. Ours is in the United States.
+While You Were Out, and what they do with theirs is up to them.
+
+## Where it's kept
+
+Our server is a machine we rent from DigitalOcean, in the New York area. Until December 25, 2026, it was a PC at our home. Copies of what's on it
+are kept there, with DigitalOcean, and on a PC at our home, in case something breaks. All of that is in the United States.
 
 ## What we keep about you
 
@@ -23,7 +28,7 @@ jobs get done and how long they take, with nobody's name on it.
 ## What we use for a moment and don't keep
 
 - Your internet address, and the country it's from. It stops one person flooding the server, and whoever runs the server can see it go by
-  in the server's window. It isn't saved.
+  in the server's window. That's held in the machine's memory for an hour or two, and never written to its disk.
 
 ## Crash reports
 
@@ -34,6 +39,7 @@ else's server. To turn it off, go to Settings and set "If the game breaks" to "K
 ## Who else is involved
 
 - Discord or Google, if you sign in with them, and itch.io, if you buy premium. Each has a policy of its own.
+- DigitalOcean, whose machine the server runs on. They look after the machine, and we look after what's on it.
 - Cloudflare, which carries everything between the game and the server.
 
 We don't sell anything about you, there are no ads, and nothing follows you around outside the game.
