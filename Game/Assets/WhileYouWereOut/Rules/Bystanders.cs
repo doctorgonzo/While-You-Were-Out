@@ -21,7 +21,8 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Bystanders
     {
-        public enum Does { Walk, Stare, Flee, Down, Rise, Fume, Soaked }
+        /// <summary>Indoors is for somebody who'd be out if there weren't a burglar in their house.</summary>
+        public enum Does { Walk, Stare, Flee, Down, Rise, Fume, Soaked, Indoors }
 
         const float SeesWithin = 16, ScaredWithin = 10, Runs = 4.4f, StaysDown = 3.5f, Rises = 1.6f, Fumes = 3.2f, Thrown = 1.4f, WalksBack = 0.9f, ShakesOff = 1.6f;
 

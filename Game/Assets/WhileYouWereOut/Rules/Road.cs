@@ -43,6 +43,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where the first square's road crosses itself, and as far as anybody can go to the west. The woods start there.</summary>
         public const float CrossingX = -35, WestEnd = CrossingX - Back - 2;
 
+        /// <summary>How far along people on foot come from, and go to, at the west end.</summary>
+        public const float FootWest = WestEnd - OutOfSight;
+
         /// <summary>And the same as a spot on the map, which it's only while the way in is straight.</summary>
         public const float TownWest = WestEnd;
         const float NorthZ = Back + 2;

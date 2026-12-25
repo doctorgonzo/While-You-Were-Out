@@ -110,7 +110,18 @@ namespace WhileYouWereOut.Play
         public Passersby Passersby { get; private set; }
 
         /// <summary>The hour in the neighborhood. Tests can set it.</summary>
-        public float? FixedHour { get; set; }
+        public float? FixedHour
+        {
+            get => _fixedHour;
+            set
+            {
+                _fixedHour = value;
+                _streetAhead = value is { } hour ? System.TimeSpan.FromSeconds((hour - TownClock.HourAt(TownTime)) * Lives.Hour) : System.TimeSpan.Zero;
+            }
+        }
+
+        float? _fixedHour;
+        System.TimeSpan _streetAhead; // with the clock stopped, the people who live here still come and go, from that hour on
         float Hour => FixedHour ?? TownClock.HourAt(TownTime);
 
         /// <summary>For the admin panel's slider.</summary>
@@ -1887,6 +1898,7 @@ namespace WhileYouWereOut.Play
             Street.Blinds.Moon = _moon;
             Street.Traffic.Run(Walker, Time.deltaTime);
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
+            Street.Life.PeopleAhead = _streetAhead;
             Street.Life.Run(TownTime, _robbing != null && !_shopping ? BreakIn : null, dark, Time.deltaTime);
             _standing.Clear();
             if (Walker && !Walker.InVan) _standing.Add(Walker.Feet);
@@ -1900,7 +1912,7 @@ namespace WhileYouWereOut.Play
             if (Street.Murals) Street.Murals.Eyes = eyes;
             Street.KeepNear(eyes.transform.position);
             Street.Look(eyes.transform.position, dark);
-            Street.StaffShops(hour, TownClock.DayAt(TownTime), eyes.transform.position, Time.deltaTime);
+            Street.StaffShops(hour, TownClock.DayAt(TownTime), eyes.transform.position, Time.deltaTime, Lives.Clock(TownTime + _streetAhead));
             if (Passersby) Passersby.Dark = dark;
             if (Walker) (Walker.Dark, Walker.Hour) = (dark, hour);
             else if (Player) Player.Dark = dark;

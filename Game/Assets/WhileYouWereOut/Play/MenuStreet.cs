@@ -114,7 +114,7 @@ namespace WhileYouWereOut.Play
             if (_others) _others.Dark = dark;
             _street.KeepNear(eyes);
             _street.Look(eyes, dark);
-            _street.StaffShops(hour, TownClock.DayAt(town), eyes, dt);
+            _street.StaffShops(hour, TownClock.DayAt(town), eyes, dt, Lives.Clock(town));
         }
 
         /// <summary>Gone at once, so the next street isn't built on top of it.</summary>

@@ -65,6 +65,7 @@ public sealed partial class Robberies : BackgroundService
         // The owner, if they've walked in on it
         public required string Outfit; // what the burglar wore. It stays this way on the tape
         public bool OwnerIn;
+        public bool TheyreOut; // one of ours lives there, and wasn't in when this started, so they could still come home to it
         public bool OwnerWasHome; // they were in the house when the burglar came, so they're in it wherever they were standing (Step 4)
         public DateTime OwnerHeard;
         public int OwnerNumber;
@@ -428,6 +429,24 @@ public sealed partial class Robberies : BackgroundService
         }
     }
 
+    /// <summary>How long something on the street has held up whoever lives on a lot. Traffic fills it in.</summary>
+    public Func<int, float> ResidentLate = _ => 0;
+
+    /// <summary>The houses of ours with whoever lives there in them, and a burglar too.</summary>
+    public List<int> CaughtInside() => [.. _jobs.Values.Where(j => !j.Ended && j.Owner == null && j.Referee.Job.HasResident).Select(j => j.Lot).Distinct()];
+
+    /// <summary>It's time they were back, so they walk in on it. Not while the police are there: they wait outside. (docs/plan-people.md)</summary>
+    void SeeWhoComesHome(Job job)
+    {
+        var inside = job.Referee.Job;
+        if (inside.HasResident) job.TheyreOut = false;
+        if (!job.TheyreOut || inside.Over || inside.PoliceHere) return;
+        if (Lives.IsArriving(job.Lot, Town.Clock - ResidentLate(job.Lot))) inside.OpenUp();
+        if (!Lives.IsHome(job.Lot, Town.Clock, ResidentLate(job.Lot)) || !inside.ComeHome(Residents.TemperOf(job.Lot), byDoor: true)) return;
+        job.TheyreOut = false;
+        Terminal.Say("HEIST", $"lot {job.Lot} ► whoever lives there just got home", Shade.Loud);
+    }
+
     /// <summary>Whoever lives there turns up in the middle of it. Says how it went.</summary>
     public string ComeHome(long account)
     {
@@ -748,7 +767,7 @@ public sealed partial class Robberies : BackgroundService
             {
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
                 House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, from?.at ?? house.Start, from?.yaw ?? 0),
-                Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together, Crew = crew, Film = film,
+                Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, Together = lead.Together, Crew = crew, Film = film, TheyreOut = lead.TheyreOut,
             };
             var inside = job.Referee.Job;
             inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
@@ -830,6 +849,7 @@ public sealed partial class Robberies : BackgroundService
         // One of ours, with somebody in: they're wherever they'd be at this hour, the same as from the street.
         if (!proving && owner == null && shop == null && (next.home || Town.Residents && Residents.IsHome(lot, Town.Day, hour))) job.Referee.Job.MoveIn(Residents.TemperOf(lot));
         if (IsClerkOnPhone(lot)) job.Referee.Job.ResidentWasOnPhone();
+        job.TheyreOut = !proving && owner == null && shop == null && hideout == null && Town.Residents && !job.Referee.Job.HasResident;
         if (crew.Count > 1) job.Together.Crews[CrewNumber(who.Id)] = job.Crew = new CrewJob { Number = CrewNumber(who.Id), Shares = crew, Cased = cased, Film = job.Film };
         if (!proving) job.Referee.Job.Me.Crew = CrewNumber(who.Id); // the first one in, so crewmates who follow can help them up
         if (!proving)
@@ -900,6 +920,7 @@ public sealed partial class Robberies : BackgroundService
             float left = (float)(job.Heard - job.Started).TotalSeconds + ConnectionSlack - job.Referee.Elapsed;
             long began = Stopwatch.GetTimestamp();
             foreach (var robber in job.Referee.Job.Robbers) (robber.Can, robber.OnPhone) = (_walkers.CanOf(robber.Account), _walkers.IsOnPhone(robber.Account)); // so the others see it
+            if (job.TheyreOut) SeeWhoComesHome(job);
             job.Reply = job.Referee.Hear(text, left);
             // Every report gets a line of its own here, in place of the usual one for a request.
             Terminal.NoRequestLine(request.HttpContext);

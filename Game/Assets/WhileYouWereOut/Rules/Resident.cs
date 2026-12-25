@@ -14,23 +14,16 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Residents
     {
-        /// <summary>They're in bed between these.</summary>
+        /// <summary>They're in bed between these, if they're in.</summary>
         public const float BedAt = 23, UpAt = 7;
-
-        /// <summary>When they come home, and when they go out.</summary>
-        const float HomeAt = 18, OutAt = 8;
 
         public static bool IsBedtime(float hour) => hour >= BedAt || hour < UpAt;
 
         /// <summary>
-        /// Whether there's anybody in, on this day in town. Two in five are at night, and one in five in the daytime. A night goes on past midnight.
+        /// Whether there's anybody in, on this day in town. About one in five are in the daytime, and a bit over half at night. When they go out and
+        /// come back is in Lives.
         /// </summary>
-        public static bool IsHome(int lot, int day, float hour)
-        {
-            bool night = hour < OutAt || hour >= HomeAt;
-            if (hour < OutAt) day--;
-            return new Luck((lot + 1L) * 100003 + day, night ? 41ul : 42ul).Next() < (night ? 0.4 : 0.2);
-        }
+        public static bool IsHome(int lot, int day, float hour) => Lives.IsHome(lot, Lives.Clock(day, hour));
 
         /// <summary>Most of them call. It's always the same person, so it can be learned.</summary>
         public static Temper TemperOf(int lot)
@@ -65,7 +58,11 @@ namespace WhileYouWereOut.Rules
 
         public float Around { get; private set; }
 
+        /// <summary>Just inside the front door.</summary>
+        public Vector3 Door { get; private set; }
+
         DogMap _map;
+        (double which, List<Vector3> way, float far) _going;
         readonly List<(Vector3 phone, Tile by)> _phones = new List<(Vector3, Tile)>(); // and where they'd stand to use it
 
         /// <summary>A day at home in this house, or null if there's nowhere in it to stand.</summary>
@@ -81,6 +78,7 @@ namespace WhileYouWereOut.Rules
             var home = new AtHome { _map = map };
             var start = map.NodeAt(door.Center - outward * 0.6f);
             if (!map.CanStand(start)) return null;
+            home.Door = map.PointOf(start);
             var reach = map.Reach(start);
             if (house.Furniture.Find(f => f.Id == "bed") is { } bed) home.Bed = (bed.Position + Vector3.UnitY * 0.5f, bed.Yaw); // their hips are in the middle, so they fit between the ends
 
@@ -138,6 +136,30 @@ namespace WhileYouWereOut.Rules
             return new EntityState { Position = Vector3.Lerp(leg.from, leg.to, Math.Clamp((time - leg.start) / leg.length, 0, 1)), Yaw = leg.yaw };
         }
 
+        /// <summary>Somewhere on the way from one spot to another, this many seconds after setting off. Which tells one time from the next. They're there in good time to go out.</summary>
+        internal EntityState Between(double which, Vector3 from, Vector3 to, float into, float speed)
+        {
+            if (_going.way == null || _going.which != which)
+            {
+                var way = Way(from, to);
+                way.Insert(0, from);
+                float far = 0;
+                for (int i = 1; i < way.Count; i++) far += (way[i] - way[i - 1]).Length();
+                _going = (which, way, far);
+            }
+            float left = into * Math.Max(speed, _going.far / (Lives.GetsReady - 1)), yaw = 0;
+            for (int i = 1; i < _going.way.Count; i++)
+            {
+                var (a, b) = (_going.way[i - 1], _going.way[i]);
+                float leg = (b - a).Length();
+                if (leg < 0.01f) continue;
+                yaw = HouseLayout.YawOf(b - a);
+                if (left < leg) return new EntityState { Position = Vector3.Lerp(a, b, left / leg), Yaw = yaw };
+                left -= leg;
+            }
+            return new EntityState { Position = to, Yaw = yaw };
+        }
+
         static float FlatTo(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
         /// <summary>Where their feet go when they get up from that, which is right there unless they're in bed.</summary>
@@ -191,10 +213,10 @@ namespace WhileYouWereOut.Rules
         public bool Talking { get; private set; }
 
         /// <summary>Where they are now. The phone's ringing in there or they're on it, for as long as it's wanted.</summary>
-        public EntityState Run(float hour, bool ringing, bool onIt, float dt)
+        public EntityState Run(float hour, bool ringing, bool onIt, float dt, EntityState? otherwise = null)
         {
             Talking = false;
-            var usual = Home.At(hour);
+            var usual = otherwise ?? Home.At(hour);
             bool wanted = ringing || onIt;
             if (!_away && !wanted) return usual;
             if (wanted && !_toPhone)
@@ -288,13 +310,55 @@ namespace WhileYouWereOut.Rules
             KeepLying();
         }
 
-        /// <summary>The same, in the middle of a break-in. False if nobody can: it's a shop, or somebody's in there already.</summary>
-        public bool ComeHome(Temper temper)
+        /// <summary>
+        /// The same, in the middle of a break-in. False if nobody can: it's a shop, or somebody's in there already. By the door, they let
+        /// themselves in like they do every day, and if it's been left open or broken, they have a look around.
+        /// </summary>
+        public bool ComeHome(Temper temper, bool byDoor = false)
         {
             if (Over || HasResident || OtherIn) return false;
             MoveIn(temper);
-            return HasResident;
+            if (!HasResident || !byDoor) return HasResident;
+            int door = Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+            _otherDownUntil = 0;
+            States[OtherId] = new EntityState { Position = _atHome.Door, Yaw = HouseLayout.YawOf(_atHome.Stops[0] - _atHome.Door) };
+            if (door < 0) return true;
+            OpenUp();
+            if (_letIn < 0) (_heardAt, _looksTill) = (_atHome.Stops[0], Time + TakesALook);
+            else _shutsAt = Time + ShutsBehind;
+            return true;
         }
+
+        const float ShutsBehind = 1.2f, InTheDoorway = 1.2f;
+        int _letIn = -1; // the door they opened to come in by, till they've shut it
+        float _shutsAt = float.MaxValue;
+
+        /// <summary>They've got to their front door, and open it. If it's been left open or broken, they find it that way.</summary>
+        public void OpenUp()
+        {
+            int door = Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+            if (Over || _letIn >= 0 || door < 0 || IsOpen(door)) return;
+            _letIn = door;
+            Set(EntityKind.Door, door, DoorState.Open);
+            ResidentDid.Add(Id(EntityKind.Door, door));
+        }
+
+        /// <summary>They shut it behind them, unless somebody's in the way, or they've got something bigger to worry about.</summary>
+        void ShutBehind()
+        {
+            if (_letIn < 0 || Time < _shutsAt || ResidentKnows) return;
+            var door = Doors[_letIn].Center;
+            foreach (var robber in Robbers) if (!robber.Left && FlatOff(States[robber.Id].Position, door) < InTheDoorway) return;
+            if (FlatOff(Other.Position, door) < 0.5f) return;
+            if (StateOf(EntityKind.Door, _letIn) == DoorState.Open)
+            {
+                Set(EntityKind.Door, _letIn, DoorState.Shut);
+                ResidentDid.Add(Id(EntityKind.Door, _letIn));
+            }
+            _letIn = -1;
+        }
+
+        static float FlatOff(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
         void KeepLying()
         {
@@ -396,6 +460,7 @@ namespace WhileYouWereOut.Rules
                 return;
             }
             if (Grabbed || ResidentAsleep) return;
+            ShutBehind();
 
             if (Time < _doorTill) return;
             if (_homeDoor >= 0)

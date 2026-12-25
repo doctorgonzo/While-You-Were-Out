@@ -17,7 +17,7 @@ namespace WhileYouWereOut.Rules
     }
 
     /// <summary>
-    /// The neighbors out on foot: joggers, the mail, and people out for a walk. Like the kids, it comes from the real time, so everybody sees
+    /// The neighbors out on foot: joggers, the mail, people passing through, and whoever lives here and is on their way somewhere. Like the kids, it comes from the real time, so everybody sees
     /// the same ones. What they do about what goes on around them is Bystanders' business, and the server says. (Issue 22)
     /// </summary>
     public sealed class Townsfolk
@@ -38,9 +38,12 @@ namespace WhileYouWereOut.Rules
 
         public int PerSide => _perSide;
 
-        public Townsfolk(int perSide) => (_perSide, _far) = (perSide, Road.NorthEnd(perSide) - Road.WestEnd + 2 * Road.OutOfSight);
+        /// <summary>Whether one of ours lives on a lot, and not a player or a burglar. Without it, nobody's from here. (docs/plan-people.md)</summary>
+        public Func<int, bool> LivesThere;
 
-        static float Chance(float hour) => hour < 5.5f ? 0.02f : hour < 8 ? 0.35f : hour < 18 ? 0.5f : hour < 21 ? 0.3f : hour < 23 ? 0.1f : 0.04f;
+        public Townsfolk(int perSide) => (_perSide, _far) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest);
+
+        static float Chance(float hour) => hour < 5.5f ? 0.01f : hour < 8 ? 0.18f : hour < 18 ? 0.25f : hour < 21 ? 0.15f : hour < 23 ? 0.05f : 0.02f;
 
         public IEnumerable<Townsperson> At(DateTime utc, Func<int, float> late = null)
         {
@@ -62,6 +65,8 @@ namespace WhileYouWereOut.Rules
                 (who.X, who.Z, who.Yaw, who.Speed) = (at.X, at.Y, Road.Turned(m.At.X, m.Yaw), m.Speed);
                 yield return who;
             }
+            if (LivesThere == null) yield break;
+            foreach (var one in Lives.Out(utc, _perSide, LivesThere, late)) yield return one;
         }
 
         (Townsperson, Route, float)? SetsOut(long slot)
@@ -74,7 +79,7 @@ namespace WhileYouWereOut.Rules
             bool jogs = !mail && luck.Next() < (hour < 9 || hour > 16.5f ? 0.45f : 0.12f), eastward = luck.Next() < 0.5;
             float side = (luck.Next() < 0.5 ? 1 : -1) * (Sidewalk + luck.Next(-0.3f, 0.3f));
             float pace = mail ? Delivering : jogs ? Jogging * luck.Next(0.92f, 1.08f) : luck.Next(Slowest, Strolling + 0.15f);
-            float west = Road.WestEnd - Road.OutOfSight, east = Road.NorthEnd(_perSide) + Road.OutOfSight;
+            float west = Road.FootWest, east = Road.NorthEnd(_perSide) + Road.OutOfSight;
             var who = new Townsperson
             {
                 Id = (int)(slot & 0x7FFFFFFF), Pace = pace, Way = eastward ? 1 : -1,

@@ -62,6 +62,7 @@ namespace WhileYouWereOut.Play
         bool _onStreet;
         Vector3? _byDoor; // where the house number goes
         Vector3? _mailbox;
+        GameObject _post; // the mailbox itself
         Vector3 _doorOut;
         readonly List<Light> _porchLamps = new List<Light>(), _roomLamps = new List<Light>();
         readonly Dictionary<int, Bounds> _load = new Dictionary<int, Bounds>(); // what's in the van, and the space it takes up there
@@ -302,7 +303,7 @@ namespace WhileYouWereOut.Play
             else if (FrontYard.Mailbox(h) is { } mailbox)
             {
                 _mailbox = new Vector3(mailbox.X, top, mailbox.Y);
-                AddProp("mailbox", Root("Mailbox", _mailbox.Value, 180), Layers.Solid);
+                _post = AddProp("mailbox", Root("Mailbox", _mailbox.Value, 180), Layers.Solid);
             }
             if (shop == null && !_onStreet) AddProp("trash_can", Root("Trash can", new Vector3(-0.8f, top, 1.5f), 90), Layers.Solid);
             foreach (var (x, z, yaw) in new[] { (1.2f, -0.9f, 0), (2.4f, -1.1f, 130), (16.8f, 6f, 60), (-0.8f, 11f, 200) }.Where(b => shop == null || b.Item2 > shop.Front))
@@ -637,6 +638,57 @@ namespace WhileYouWereOut.Play
             var tape = transform.Find("Police tape");
             if (up && !tape) TapeOff();
             else if (!up && tape) Destroy(tape.gameObject);
+        }
+
+        readonly List<GameObject> _mail = new List<GameObject>();
+        int _mailDays;
+
+        /// <summary>What's come while whoever lives here's been away, by how many days that is: the mailbox won't shut, and there's a paper a day on the walk. (docs/plan-people.md)</summary>
+        public void ShowMail(int days)
+        {
+            if (days == _mailDays || !(_mailbox is { } box) || !_post) return;
+            _mailDays = days;
+            foreach (var thing in _mail) Destroy(thing);
+            _mail.Clear();
+            bool full = days > 0 && Model("mailbox_open_full");
+            if (_merged) _merged.LetGo(_post.transform);
+            foreach (var part in _post.GetComponentsInChildren<Renderer>()) part.enabled = !full;
+            GameObject Put(string model, Vector3 at, float yaw)
+            {
+                var root = Root(model, at, yaw);
+                AddProp(model, root, 0);
+                _mail.Add(root.gameObject);
+                return root.gameObject;
+            }
+            if (full) Put("mailbox_open_full", box, 180);
+            for (int i = 0; i < Mathf.Min(days, 3); i++) Put("newspaper", new Vector3(box.x - 1.1f - i % 2 * 0.45f, box.y, box.z + 0.5f + i * 0.55f), 25 + i * 70);
+        }
+
+        int? _frontDoor;
+        EntityState _frontWas;
+        bool _lettingThrough;
+
+        /// <summary>Whoever lives here's going in or out of the front door, or isn't any more, and it goes back how it was. (docs/plan-people.md)</summary>
+        public void LetThrough(bool somebody)
+        {
+            if (somebody == _lettingThrough) return;
+            int door = _frontDoor ??= _ids.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+            if (door < 0) return;
+            _lettingThrough = somebody;
+            int id = _ids.Id(EntityKind.Door, door);
+            var at = transform.TransformPoint(_ids.Doors[door].Center.ToUnity() + Vector3.up);
+            if (somebody)
+            {
+                _frontWas = _now[id];
+                if (_frontWas.State is DoorState.Open or DoorState.Smashed or DoorState.Wedged) return;
+                Show(id, new EntityState { Position = _frontWas.Position, Yaw = _frontWas.Yaw, State = DoorState.Open });
+                Sounds.Play("door_open", at);
+            }
+            else if (_now[id].State != _frontWas.State)
+            {
+                Show(id, _frontWas);
+                Sounds.Play("door_close", at);
+            }
         }
 
         /// <summary>

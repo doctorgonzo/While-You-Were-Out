@@ -62,6 +62,9 @@ public sealed class Town
     /// <summary>Which day it is in town. With the clock stopped, it's the real one, so it doesn't move on in the middle of a test.</summary>
     public static int Day => TestHour != null ? Database.Today : TownClock.DayAt(Now);
 
+    /// <summary>What the town's clock says in seconds, for who's in and who's out.</summary>
+    public static double Clock => TestHour != null ? Lives.Clock(Day, Hour) : Lives.Clock(Now);
+
     /// <summary>When a job began, for its weather. With the clock stopped it's none, which is always dry: rain hides noise, and it comes and goes with the real time.</summary>
     public static DateTime? Began(DateTime at) => TestHour == null ? at.AddTicks(Interlocked.Read(ref _shift)) : null;
 

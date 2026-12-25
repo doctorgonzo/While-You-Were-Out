@@ -215,12 +215,21 @@ namespace WhileYouWereOut.Play
             return loop;
         }
 
+        /// <summary>How far from the town's clock the people on foot are, for the first night, when it's always the same hour.</summary>
+        public TimeSpan PeopleAhead { get; set; }
+
+        /// <summary>How far behind something on the street has put somebody, from the last time anybody said.</summary>
+        public float LateBy(int id) => _walks.TryGetValue(id, out var walk) ? walk.Late : 0;
+
+        /// <summary>There's a burglar in their house, so they aren't out here, whatever time it is.</summary>
+        public bool IsKeptIn(int id) => _walks.TryGetValue(id, out var walk) && walk.Told && walk.Now != null && walk.Now.doing == (int)Bystanders.Does.Indoors;
+
         void ShowFolk(DateTime town, float dt)
         {
-            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide);
+            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide) { LivesThere = lot => _street.IsOurs(lot) };
             _strolling.Clear();
-            foreach (var one in _townsfolk.At(town, _walkerLate ??= id => _walks.TryGetValue(id, out var walk) ? walk.Late : 0))
-                if (IsInSight(At(one.X, one.Z))) _strolling.Add(one);
+            foreach (var one in _townsfolk.At(town, _walkerLate ??= LateBy))
+                if (IsInSight(At(one.X, one.Z)) && !IsKeptIn(one.Id)) _strolling.Add(one);
             _here.Clear();
             foreach (var one in _strolling) _here.Add(one.Id);
             Clear(_folk);

@@ -27,6 +27,11 @@ public sealed class Traffic
     readonly Walls _walls;
     readonly Houses _houses;
     readonly Pursuits _pursuits;
+    readonly Robberies _robberies;
+    readonly Hideouts _hideouts;
+    HashSet<int> _ours = []; // the lots with one of our own people on them
+    readonly Dictionary<int, double> _keptIn = []; // the ones who'd be out if there weren't a burglar in there, and until when on the town's clock
+    readonly ConcurrentDictionary<int, float> _heldUp = new(); // by lot. Robberies asks with a job's lock held, so this needs none
     readonly bool _on;
     Motorists? _motorists;
     Townsfolk? _folk;
@@ -38,9 +43,9 @@ public sealed class Traffic
     int _side;
     long _numbers;
 
-    public Traffic(Walkers walkers, Walls walls, Houses houses, Pursuits pursuits, IConfiguration settings)
+    public Traffic(Walkers walkers, Walls walls, Houses houses, Pursuits pursuits, Robberies robberies, Hideouts hideouts, IConfiguration settings)
     {
-        (_walkers, _walls, _houses, _pursuits) = (walkers, walls, houses, pursuits);
+        (_walkers, _walls, _houses, _pursuits, _robberies, _hideouts) = (walkers, walls, houses, pursuits, robberies, hideouts);
         _on = Town.TestHour == null || settings["testTraffic"] == "true";
         if (!_on) return;
         var moved = walkers.Moved;
@@ -51,6 +56,7 @@ public sealed class Traffic
         };
         walls.LateInTraffic = officer => _patrolling.TryGetValue(officer, out var car) ? car.late : 0;
         walls.InTraffic = officer => _patrolling.TryGetValue(officer, out var car) && car.here ? (car.at, car.yaw) : null;
+        robberies.ResidentLate = lot => _heldUp.GetValueOrDefault(lot);
         walkers.Traffic = new Walkers.OnTheRoad(Near, Hit, Dump);
     }
 
@@ -62,19 +68,25 @@ public sealed class Traffic
         float dt = (float)TimeSpan.FromTicks(now.Ticks - ran).TotalSeconds;
         if (dt < 0.09f || Interlocked.CompareExchange(ref _ran, now.Ticks, ran) != ran) return; // everybody's game asks, and it doesn't take that many
         var answering = _walls.Answering(); // which waits for the break-ins, so nothing's held while it does
+        var caught = _robberies.CaughtInside();
         lock (_gate)
         {
             if (now - _sideAsked > TimeSpan.FromSeconds(10))
             {
                 _sideAsked = now;
                 int side = _houses.PerSide();
+                _ours = [.. Enumerable.Range(0, Town.Residents ? side * 2 : 0).Where(l => Business.On(l) == null && _houses.OnLot(l) == null && _hideouts.On(l) == null)];
                 if (side != _side || _motorists == null)
                 {
-                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side), new Kids(side));
+                    (_side, _motorists, _folk, _kids) = (side, new Motorists(side), new Townsfolk(side) { LivesThere = l => _ours.Contains(l) && !_keptIn.ContainsKey(l) }, new Kids(side));
                     _parked = [.. ParkedCars.On(side).Select(c => new InTheRoad { At = Road.At(c.Along, c.Left), Yaw = Road.Turned(c.Along, c.Yaw), HalfWide = c.HalfWide, HalfLong = c.HalfLong })];
                 }
             }
             var town = Town.Now;
+            // Somebody who was in when a burglar came stays till they'd have been back anyway.
+            foreach (int over in _keptIn.Where(k => Town.Clock >= k.Value).Select(k => k.Key).ToList()) _keptIn.Remove(over);
+            foreach (int lot in caught)
+                if (Lives.OutNow(lot, Town.Clock) is { } trip) _keptIn[lot] = trip.Back;
             bool IsNear(Vector2 at) => _walkers.IsAnybodyNear(at, CarsSeen);
             bool IsWalkedNear(Vector2 at) => _walkers.IsAnybodyNear(at, Seen);
 
@@ -146,6 +158,8 @@ public sealed class Traffic
             foreach (var (what, _) in _crashes) things.Add(what);
             _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear);
             foreach (var person in _bystanders.People) if (person.Here) people.Add((person.At, Going(person.Yaw, person.Speed)));
+            foreach (int lot in _heldUp.Keys) if (_bystanders.LateBy(Lives.IdOf(lot)) == 0) _heldUp.TryRemove(lot, out _);
+            foreach (var person in _bystanders.People) if (person.Id < 0 && person.Late != 0) _heldUp[-1 - person.Id] = person.Late;
 
             _motoring.Run(dt, late => Trips(town, late), others, people, IsNear);
             _drove = now.Ticks;
@@ -196,7 +210,10 @@ public sealed class Traffic
                 people = _bystanders.People.Where(p => p.Here && Vector2.Distance(p.At, here) < Seen).Select(p => new
                 {
                     id = p.Id, late = Cm(p.Late), x = Cm(p.At.X), z = Cm(p.At.Y), yaw = MathF.Round(p.Yaw, 1), speed = MathF.Round(p.Speed, 1), doing = (int)p.Doing, yells = p.Yells,
-                }).ToArray(),
+                }).Concat(_keptIn.Keys.Select(lot => (lot, Road.Lot(lot).at)).Where(k => Vector2.Distance(k.at, here) < CarsSeen + 10).Select(k => new
+                {
+                    id = Lives.IdOf(k.lot), late = 0f, x = Cm(k.at.X), z = Cm(k.at.Y), yaw = 0f, speed = 0f, doing = (int)Bystanders.Does.Indoors, yells = 0,
+                })).ToArray(),
             };
     }
 

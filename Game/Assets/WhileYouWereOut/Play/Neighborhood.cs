@@ -201,6 +201,7 @@ namespace WhileYouWereOut.Play
             var street = new GameObject("Neighborhood").AddComponent<Neighborhood>();
             street._perSide = Patrols.SideOf(last);
             street._gently = gently;
+            street._offline = plan == null;
             street.BuildGround();
             street.Traffic = new Traffic(street);
             street.Crews = CrewsAtWork.Open(street);
@@ -682,8 +683,13 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        bool _offline; // so nobody can walk in on a robbery
+
+        /// <summary>One of ours lives there: it isn't a shop, and no player or burglar has it.</summary>
+        public bool IsOurs(int lot) => lot >= 0 && lot < _lots.Count && _lots[lot] is { IsMine: false, Neighbor: null } ours && ours.House?.Business == null && !(_offline && ours == _centered);
+
         /// <summary>Whoever's at work in the shops, and at home in the houses that aren't anybody's, for anyone looking in.</summary>
-        public void StaffShops(float hour, int today, Vector3 eyes, float dt)
+        public void StaffShops(float hour, int today, Vector3 eyes, float dt, double clock)
         {
             var here = transform.InverseTransformPoint(eyes);
             for (int i = 0; i < _lots.Count; i++)
@@ -707,10 +713,16 @@ namespace WhileYouWereOut.Play
                 }
                 if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
                 var shop = lot.House.Business;
+                float late = shop == null ? Life.LateBy(Lives.IdOf(i)) : 0;
+                if (shop == null)
+                {
+                    lot.View.LetThrough(lot.Closed == null && Lives.IsDoorOpen(i, clock - late) && !Life.IsKeptIn(Lives.IdOf(i)));
+                    lot.View.ShowMail(Lives.MailAt(i, clock));
+                }
                 lot.View.OtherSkin = shop?.ClerkOn(i) ?? Outfits.AtHome(Outfits.Resident(i), i);
                 var clerk = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach
-                    ? shop != null ? (lot.Clerk ??= new ClerkOnCall()).Run(shop, hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : lot.Closed == null && Residents.IsHome(i, today, hour) && lot.Resident is { } home
-                        ? (lot.OnCall?.Home == home ? lot.OnCall : lot.OnCall = new ResidentOnCall(home)).Run(hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : (EntityState?)null : null;
+                    ? shop != null ? (lot.Clerk ??= new ClerkOnCall()).Run(shop, hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt) : lot.Closed == null && (Lives.IsHome(i, clock, late) || Life.IsKeptIn(Lives.IdOf(i))) && lot.Resident is { } home
+                        ? (lot.OnCall?.Home == home ? lot.OnCall : lot.OnCall = new ResidentOnCall(home)).Run(hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt, Lives.Inside(home, i, clock)) : (EntityState?)null : null;
                 if (clerk == null) lot.OnCall = null;
                 if (lot.LooksOut && shop == null) clerk = new EntityState { Position = BreakIn.LookoutOf(lot.House), Yaw = 180 }; // straight at you
                 if (clerk is { } at)

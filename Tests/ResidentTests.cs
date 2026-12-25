@@ -22,7 +22,7 @@ public sealed class ResidentTests
     }
 
     /// <summary>Stands there, or walks, for this long, or until something happens. They're put back every step, so nothing trips them up.</summary>
-    static bool Run(BreakIn job, Vector3 at, float seconds, Func<bool> until = null, float speed = 0, RobberFlags flags = 0)
+    internal static bool Run(BreakIn job, Vector3 at, float seconds, Func<bool> until = null, float speed = 0, RobberFlags flags = 0)
     {
         job.States[job.Me.Id].Position = at;
         for (float t = 0; t < seconds && !job.Over; t += Dt)
@@ -37,12 +37,12 @@ public sealed class ResidentTests
     static readonly Vector3 Curb = new(8, 0, -6);
 
     [Test]
-    public void TwoInFiveAreInAtNightAndOneInFiveInTheDaytime()
+    public void MostAreInAtNightAndAFewInTheDaytime()
     {
         int In(float hour, int day = 9) => Enumerable.Range(0, 2000).Count(l => Residents.IsHome(l, day, hour));
-        Assert.That(In(22), Is.InRange(720, 880));
-        Assert.That(In(12), Is.InRange(320, 480));
-        foreach (int lot in Lots) Assert.That(Residents.IsHome(lot, 9, 23.9f), Is.EqualTo(Residents.IsHome(lot, 10, 0.1f)), "nobody comes or goes at midnight");
+        Assert.That(In(22), Is.InRange(840, 1240));
+        Assert.That(In(12), Is.InRange(320, 520));
+        foreach (int lot in Lots) Assert.That(Residents.IsHome(lot, 9, 23.9999f), Is.EqualTo(Residents.IsHome(lot, 10, 0)), "a day ending doesn't move anybody");
         Assert.That(Enumerable.Range(0, 30).Select(d => Residents.IsHome(3, d, 22)).Distinct().Count(), Is.EqualTo(2), "it's not the same every night");
         var tempers = Enumerable.Range(0, 1000).GroupBy(Residents.TemperOf).ToDictionary(g => g.Key, g => g.Count());
         Assert.That(tempers[Temper.Calls], Is.InRange(540, 660));

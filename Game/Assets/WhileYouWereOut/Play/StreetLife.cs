@@ -325,7 +325,7 @@ namespace WhileYouWereOut.Play
                 if (officer.HasDog) ShowDog(officer, job, dt);
 
             ShowDrivers(town, dark, dt);
-            ShowFolk(town, dt);
+            ShowFolk(town + PeopleAhead, dt);
 
             var kids = _out;
             kids.Clear();
