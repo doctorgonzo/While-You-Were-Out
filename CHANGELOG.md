@@ -3,6 +3,23 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.9.3: One world, one of you
+
+- **Nobody vanishes when they walk into a shop.** You see each other through the glass and inside, owners in their own shops included.
+- **There's only one of everybody.** Watching a crewmate walk into a job used to show you two of them, and a cop who chased a burglar into a house could still spot you from the sidewalk.
+- **Everybody hears the same radio.** Riders hear what the driver has on, and so does anybody the van goes by. There's one Radios slider for the van and the house in Settings.
+- **Trash cans, basketballs, skunk clouds, and glitter work now.** We told you about all four before. Most of the time they weren't there.
+- **Getting stopped settles your bounty,** whether you're arrested or killed. If it happens in a player's house or shop, they get the money.
+- **Pet a police dog.** Its officer would rather you didn't.
+- **Shops' glass doors smash like glass.**
+- **Barricades tip over or break** when you drive into them.
+- **Gates match their fences,** and mailboxes have doors. Fences have their good side to the street.
+- **Basketball courts look like courts,** with new hoops and painted lines.
+- **Shops and gates have their own sounds,** and work trucks pull up in front of houses.
+- **The game tells you when the server's gone,** instead of leaving you standing there.
+- Settings fit on the screen with larger writing.
+- Lots of smaller fixes, to animals, police cars, mirrors, pictures, TVs, and the builder.
+
 ## 0.9.2: The fine print
 
 - **There are terms and a privacy policy now,** in plain English. They're linked under the sign-in buttons: [terms](docs/terms.md), [privacy policy](docs/privacy.md).
