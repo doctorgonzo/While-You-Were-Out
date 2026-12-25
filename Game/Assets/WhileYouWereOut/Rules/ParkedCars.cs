@@ -71,11 +71,39 @@ namespace WhileYouWereOut.Rules
             return null;
         }
 
-        public static IEnumerable<ParkedCar> On(int perSide) => Enumerable.Range(0, perSide * 2).Where(IsAt).Select(At);
+        /// <summary>One here and there west of town, well away from the corners.</summary>
+        static readonly List<ParkedCar> Outside = MakeOutside();
+
+        static List<ParkedCar> MakeOutside()
+        {
+            const float corner = 24, each = 90;
+            var cars = new List<ParkedCar>();
+            foreach (var road in Road.SideRoads.Where(r => r.Pieces[0].From.X < Road.TownWest || r.Name == "Slush Fund Street" || r.Name == "Perp Walk").Prepend(Road.West))
+                for (float along = road.Starts + 45; along < road.Ends - 30; along += each)
+                {
+                    // On a straight bit, or its ends would stick out.
+                    while (along < road.Ends - 30 && Math.Abs(Road.YawAt(along - 5) - Road.YawAt(along + 5)) > 0.01f) along += 5;
+                    if (along >= road.Ends - 30) break;
+                    if (Road.Junctions.Any(j => Math.Abs(j.A - along) < corner || Math.Abs(j.B - along) < corner))
+                    {
+                        along += 20 - each; // a little further on, then
+                        continue;
+                    }
+                    int side = cars.Count % 2 == 0 ? 1 : -1;
+                    string model = Everyday[(cars.Count * 7 + 2) % Everyday.Length];
+                    cars.Add(new ParkedCar(model, along, side * FromMiddle, side > 0 ? 270 : 90, SizeOf(model)));
+                }
+            return cars;
+        }
+
+        public static IEnumerable<ParkedCar> On(int perSide) => Enumerable.Range(0, perSide * 2).Where(IsAt).Select(At).Concat(Outside);
 
         /// <summary>The ones by here.</summary>
         public static IEnumerable<ParkedCar> Near(float along)
         {
+            foreach (var car in Outside)
+                if (Math.Abs(car.Along - along) < 40) yield return car;
+            if (along < Road.JoinsAt) yield break;
             int house = Road.NearestHouse(along);
             for (int spot = Math.Max(0, house - 1) * 2; spot < (house + 3) * 2; spot++)
                 if (IsAt(spot)) yield return At(spot);

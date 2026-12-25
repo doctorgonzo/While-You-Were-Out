@@ -17,9 +17,23 @@ namespace WhileYouWereOut.Rules
             public readonly Vector2 From;
             public readonly float Yaw, Starts, Length, Radius; // starts is measured from the start of its own road
             public readonly int Bends;
+            readonly Vector2 _low, _high; // the corners of a box with all of it in
 
-            public Piece(Vector2 from, float yaw, float starts, float length, float radius = 0, int bends = 0) =>
+            public Piece(Vector2 from, float yaw, float starts, float length, float radius = 0, int bends = 0)
+            {
                 (From, Yaw, Starts, Length, Radius, Bends) = (from, yaw, starts, length, radius, bends);
+                (_low, _high) = (from, from);
+                for (int i = 0; i <= 16; i++)
+                {
+                    var at = At(starts + length * i / 16, 0);
+                    (_low, _high) = (Vector2.Min(_low, at), Vector2.Max(_high, at));
+                }
+                var spare = new Vector2(1); // a curve bulges a little between those
+                (_low, _high) = (_low - spare, _high + spare);
+            }
+
+            /// <summary>It's at least this far off, squared, and working that out is a lot quicker than how far it is.</summary>
+            public float AtLeast(Vector2 p) => Vector2.DistanceSquared(p, Vector2.Clamp(p, _low, _high));
 
             public float Ends => Starts + Length;
 
@@ -58,7 +72,10 @@ namespace WhileYouWereOut.Rules
             /// <summary>It stops at a place to turn around.</summary>
             public bool IsDeadEnd;
 
-            public float Starts => FirstSide - Index * Apart;
+            /// <summary>Where the numbers start, if that's not up to its index.</summary>
+            internal float? First;
+
+            public float Starts => First ?? FirstSide - Index * Apart;
             public float Ends => Starts + Length;
 
             internal Piece PieceAt(float on)
@@ -66,6 +83,9 @@ namespace WhileYouWereOut.Rules
                 foreach (var piece in Pieces) if (on <= piece.Ends) return piece;
                 return Pieces[^1];
             }
+
+            /// <summary>Which piece that's on.</summary>
+            internal int PieceIndex(float along) => Pieces.IndexOf(PieceAt(along - Starts));
 
             internal Vector2 At(float along, float left)
             {
@@ -93,16 +113,22 @@ namespace WhileYouWereOut.Rules
                 return far < Edge + gap && along > Starts - gap && along < Ends + gap || IsDeadEnd && Vector2.Distance(at, At(Ends, 0)) < Turnaround + Road.Edge - Road.Half + gap;
             }
 
-            /// <summary>And how far from the middle of the road that is, off the end or not.</summary>
-            internal (float along, float left, float far) From(Vector2 p)
+            Vector2? _end;
+
+            /// <summary>
+            /// And how far from the middle of the road that is, off the end or not. With nothing nearer than within, that's as far as there is.
+            /// </summary>
+            internal (float along, float left, float far) From(Vector2 p, float within = float.MaxValue)
             {
                 (float, float, float) best = (0, 0, float.MaxValue);
-                float nearest = float.MaxValue;
+                float nearest = within;
                 foreach (var piece in Pieces)
-                    if (piece.Beside(p) is { } found && MathF.Abs(found.left) < nearest)
+                    if (piece.AtLeast(p) < nearest * nearest && piece.Beside(p) is { } found && MathF.Abs(found.left) < nearest)
                         (best, nearest) = ((Starts + found.on, found.left, MathF.Abs(found.left)), MathF.Abs(found.left));
-                foreach (float end in new[] { 0, Length })
+                for (int i = 0; i < 2; i++)
                 {
+                    float end = i * Length;
+                    if (Vector2.DistanceSquared(p, i == 0 ? Pieces[0].From : _end ??= At(Ends, 0)) >= nearest * nearest) continue;
                     float yaw = YawAt(Starts + end);
                     var off = p - At(Starts + end, 0);
                     float on = Vector2.Dot(off, WayOf(yaw));
@@ -136,12 +162,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>Every side road there is, in the order they're numbered. New ones only ever go on the end.</summary>
         public static IReadOnlyList<Side> SideRoads => Town.Sides;
 
-        /// <summary>Where they meet the main road, or one another. B's always on the later one. Where that crosses itself is in CrossingIn and CrossingOut.</summary>
+        /// <summary>Where they meet the main road, or one another, and where it crosses itself west of town. B's always on the later one. Where it crosses itself in the squares is in CrossingIn and CrossingOut.</summary>
         public static IReadOnlyList<Junction> Junctions => Town.Junctions;
 
         /// <summary>Apart from the rest, so the main road's always there before these are measured from it.</summary>
         static class Town
         {
+            public static readonly Side West = MakeWest();
             public static readonly List<Side> Sides = MakeSides();
             public static readonly List<Junction> Junctions = MakeJunctions();
         }
@@ -190,21 +217,22 @@ namespace WhileYouWereOut.Rules
         static List<Side> MakeSides()
         {
             var sides = new List<Side>();
-            Pen New(string name, float x, float z, float yaw, bool deadEnd = false, float half = Half, float edge = Edge)
+            Pen New(string name, float x, float z, float yaw, bool deadEnd, float half, float edge)
             {
                 var side = new Side { Name = name, Index = sides.Count, IsDeadEnd = deadEnd, Half = half, Edge = edge };
                 sides.Add(side);
                 return new Pen(side, x, z, yaw);
             }
             // Straight on where the main road turns south, behind the houses, and back in where it turns west.
-            New("Back Door Drive", CornerX - Bend, 0, 90).ToX(123).Turn(90, 15).Go(5).Over(-8, 40).Over(8, 40).ToZ(CornerZ + 15).Turn(90, 15).ToX(CornerX - Bend);
+            New("Back Door Drive", CornerX - Bend, 0, 90, false, Half, Edge).ToX(123).Turn(90, 15).Go(5).Over(-8, 40).Over(8, 40).ToZ(CornerZ + 15).Turn(90, 15).ToX(CornerX - Bend);
             // Through the park, one lane wide.
-            New("Shortcut Alley", WaysIn(0).north, 0, 180, half: 2.5f, edge: 2.5f).ToZ(-58).Turn(-90, 20).ToX(WaysIn(0).south - 20).Turn(90, 20).ToZ(CornerZ);
-            New("Wrong Turn", CrossingX, CornerZ + Bend, 180, deadEnd: true).Go(Bend + 18.5f).Turn(90, 14).Go(4);
+            New("Shortcut Alley", WaysIn(0).north, 0, 180, false, 2.5f, 2.5f).ToZ(-58).Turn(-90, 20).ToX(WaysIn(0).south - 20).Turn(90, 20).ToZ(CornerZ);
+            New("Wrong Turn", CrossingX, CornerZ + Bend, 180, true, Half, Edge).Go(Bend + 18.5f).Turn(90, 14).Go(4);
             // Off the way out of the first square, so it's only there once there's a second.
-            New("Gas Can Court", CrossingX, 36, 90, deadEnd: true).Go(15).Over(-4.4f, 30).Go(49);
+            New("Gas Can Court", CrossingX, 36, 90, true, Half, Edge).Go(15).Over(-4.4f, 30).Go(49);
             // On north from the bend behind the houses, and into the corner of the second square.
-            New("Long Way Home", CornerX + SquareEast, -15, 0).ToZ(-8).Over(9, 36).Over(-9, 36).ToZ(CornerZ + SquareNorth + Bend);
+            New("Long Way Home", CornerX + SquareEast, -15, 0, false, Half, Edge).ToZ(-8).Over(9, 36).Over(-9, 36).ToZ(CornerZ + SquareNorth + Bend);
+            AddOutskirts(sides, New);
             return sides;
         }
 
@@ -212,7 +240,7 @@ namespace WhileYouWereOut.Rules
         {
             Side back = SideRoads[0], alley = SideRoads[1], wrong = SideRoads[2], gas = SideRoads[3], home = SideRoads[4];
             // Where a bend in the main road has another road going straight on, there's a way in from both sides of the bend.
-            return new List<Junction>
+            var all = new List<Junction>
             {
                 new Junction(Legs[0].Ends, back.Starts), new Junction(Legs[1].Starts, back.Starts + 2 * Bend),
                 new Junction(Legs[2].Starts, back.Ends), new Junction(Legs[1].Ends, back.Ends - 2 * Bend),
@@ -223,6 +251,8 @@ namespace WhileYouWereOut.Rules
                 new Junction(back.Starts + back.Pieces[1].Ends, home.Starts), new Junction(back.Starts + back.Pieces[1].Starts + 15 * MathF.PI / 6, home.Starts + 10),
                 new Junction(Legs[Sides + 1].Ends, home.Ends), new Junction(Legs[Sides + 2].Starts, home.Ends - 2 * Bend),
             };
+            AddOutskirts(all);
+            return all;
         }
 
         /// <summary>The side road this is on, or null on the main one.</summary>
@@ -241,7 +271,7 @@ namespace WhileYouWereOut.Rules
         public static float EdgeAt(float along) => SideAt(along)?.Edge ?? Edge;
 
         /// <summary>What the road's called there.</summary>
-        public static string NameAt(float along) => SideAt(along)?.Name ?? NameOf(StreetAt(along));
+        public static string NameAt(float along) => SideAt(along)?.Name ?? (along < JoinsAt ? WestName(along) : NameOf(StreetAt(along)));
 
         /// <summary>Side roads there are with this many houses along each side of the main one.</summary>
         public static IEnumerable<Side> SidesFor(int perSide)

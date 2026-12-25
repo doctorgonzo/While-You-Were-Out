@@ -41,7 +41,7 @@ namespace WhileYouWereOut.Rules
             }
             double now = utc.Ticks / (double)TimeSpan.TicksPerSecond;
             long slot = (long)Math.Floor(now / Slot);
-            int back = 2 + (int)((Road.NorthEnd(_perSide) - Road.WestEnd + 2 * Road.OutOfSight) * 3 / Slot);
+            int back = 2 + (int)((Road.NorthEnd(_perSide) + Road.OutOfSight - Road.FootWest) * 3 / Slot);
             for (long s = slot - back; s <= slot; s++)
             {
                 if (!_bunches.TryGetValue(s, out var bunch))
@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Rules
             int many = 1 + luck.Next(3);
             bool fromEast = luck.Next() < 0.5;
             float z = luck.Next() < 0.5 ? Sidewalk : -Sidewalk, length = Road.Length(_perSide), starts = luck.Next(0, Slot);
-            float east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight, from = fromEast ? east : west;
+            float east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.FootWest, from = fromEast ? east : west;
             // Where the bunch stops, how long for, and whether they race there.
             var stops = new List<(float x, float seconds, bool race)>();
             int most = 3 + luck.Next(4);

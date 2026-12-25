@@ -64,6 +64,11 @@ namespace WhileYouWereOut.Play
                 if (bare.Contains(at)) return Cover.Paved;
                 mown = Mathf.Min(mown, Mathf.Max(0, Gap(bare, at) - 1)); // somebody mows along the paths
             }
+            foreach (var lawn in Lawns)
+            {
+                if (lawn.Contains(at)) return Cover.Lawn;
+                mown = Mathf.Min(mown, Gap(lawn, at));
+            }
             wild = Mathf.Clamp01(Mathf.PerlinNoise(p.x * 0.045f + 131, p.z * 0.045f + 57)); // no quick ups and downs
             _areas ??= Road.Areas(_perSide);
             float woods = float.MaxValue; // meters into them

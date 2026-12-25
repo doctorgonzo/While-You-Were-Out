@@ -205,7 +205,8 @@ namespace WhileYouWereOut.Play
                 taken.Add(Between(OnStreet(along, 0, side * edge), OnStreet(along + Plot, 0, side * Road.Back)));
             }
 
-            var grass = new List<Rect> { Rect.MinMaxRect(Road.TownWest - Past, Road.SouthEnd - Past, Road.EastEnd(_perSide) + Past, north + Past) };
+            var all = Road.Areas(_perSide);
+            var grass = new List<Rect> { Rect.MinMaxRect(all.Min(a => a.x0) - Past, all.Min(a => a.z0) - Past, Road.EastEnd(_perSide) + Past, Mathf.Max(north, all.Max(a => a.z1)) + Past) };
             foreach (var hole in taken) grass = Without(grass, hole);
             foreach (var piece in grass)
             {
@@ -217,13 +218,14 @@ namespace WhileYouWereOut.Play
 
             BuildSideRoads();
             Furnish();
+            BuildOutskirts();
             for (int square = 0; square < Road.SquaresFor(_perSide); square++) BuildSquare(square);
 
             // You can't go past these.
-            foreach (var (from, to, _) in Outline(Road.Areas(_perSide)))
+            foreach (var (from, to, _) in Road.Outline(_perSide))
             {
-                var center = new Vector3((from.x + to.x) / 2, 18, (from.y + to.y) / 2);
-                var size = new Vector3(Mathf.Max(0.2f, Mathf.Abs(to.x - from.x)), 40, Mathf.Max(0.2f, Mathf.Abs(to.y - from.y)));
+                var center = new Vector3((from.X + to.X) / 2, 18, (from.Y + to.Y) / 2);
+                var size = new Vector3(Mathf.Max(0.2f, Mathf.Abs(to.X - from.X)), 40, Mathf.Max(0.2f, Mathf.Abs(to.Y - from.Y)));
                 Play.Look.Box("Edge of the block", transform, center, size, Color.black, Layers.Glass).GetComponent<Renderer>().enabled = false;
             }
 
@@ -273,27 +275,6 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>The edges of where anybody can go, and which way is out from each.</summary>
-        static List<(Vector2 from, Vector2 to, Vector2 outward)> Outline(List<(float x0, float z0, float x1, float z1)> areas)
-        {
-            var lines = new List<(Vector2, Vector2, Vector2)>();
-            var (first, top) = (areas[0], areas[^1]);
-            lines.Add((new Vector2(first.x0, first.z0), new Vector2(first.x1, first.z0), Vector2.down));
-            lines.Add((new Vector2(top.x0, top.z1), new Vector2(top.x1, top.z1), Vector2.up));
-            for (int i = 0; i < areas.Count; i++)
-            {
-                var a = areas[i];
-                lines.Add((new Vector2(a.x0, a.z0), new Vector2(a.x0, a.z1), Vector2.left));
-                lines.Add((new Vector2(a.x1, a.z0), new Vector2(a.x1, a.z1), Vector2.right));
-                if (i + 1 == areas.Count) continue;
-                // Where the next one starts further east, there's a step.
-                var b = areas[i + 1];
-                if (b.x0 > a.x0) lines.Add((new Vector2(a.x0, a.z1), new Vector2(b.x0, a.z1), Vector2.up));
-                if (b.x1 > a.x1) lines.Add((new Vector2(a.x1, a.z1), new Vector2(b.x1, a.z1), Vector2.down));
-            }
-            return lines;
-        }
-
         static readonly Color LineColor = new Color(0.75f, 0.62f, 0.2f);
 
         /// <summary>Woods all the way around and in the corners, the same ones every time.</summary>
@@ -324,9 +305,11 @@ namespace WhileYouWereOut.Play
             {
                 for (int i = 0; i < many; i++) Tree(Any(x0, x1), Any(z0, z1), solid: true);
             }
+            PlantOutskirts((x, z) => Tree(x, z, solid: true));
             // All the way around the outside, further back where the road goes through.
-            foreach (var (from, to, outward) in Outline(Road.Areas(_perSide)))
+            foreach (var (a, b, out_) in Road.Outline(_perSide))
             {
+                var (from, to, outward) = (Flat2(a), Flat2(b), Flat2(out_));
                 var way = (to - from).normalized;
                 float length = (to - from).magnitude;
                 for (float at = -8; at <= length + 8; at += 4.5f)
@@ -338,13 +321,13 @@ namespace WhileYouWereOut.Play
                 }
             }
             // The corners outside the bends, and across the road from the storage lot.
-            const float in_ = 14, out_ = Road.Back;
+            const float inner = 14, outer = Road.Back;
             foreach (var (at, x, z, _) in Road.Bends(_perSide))
             {
-                float a = at.X + x * (in_ - 2), b = at.X + x * (out_ + 3), c = at.Y + z * (in_ - 2), d = at.Y + z * (out_ + 3);
+                float a = at.X + x * (inner - 2), b = at.X + x * (outer + 3), c = at.Y + z * (inner - 2), d = at.Y + z * (outer + 3);
                 Some(7, Mathf.Min(a, b), Mathf.Min(c, d), Mathf.Max(a, b), Mathf.Max(c, d));
             }
-            Some(9, Road.WestEnd + 2, 9, Road.CrossingX - 8, Road.Back);
+            Some(9, Road.TownWest + 2, 9, Road.CrossingX - 8, Road.Back);
             for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
                 var (west, south, east, northSide) = Road.Middle(square);

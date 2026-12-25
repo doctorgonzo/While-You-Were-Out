@@ -493,6 +493,11 @@ namespace WhileYouWereOut.Rules
             for (int s = Math.Max(0, square - 1); s <= square + 1 && s < Road.MostSquares; s++)
                 foreach (float along in new[] { Road.CrossingIn(s), Road.CrossingOut(s) })
                     if ((along - car.Trip.Along) * car.Way is var on && on - box > front - 0.5f && on < near) near = on;
+            if (car.Trip.Along < Road.JoinsAt + SeesTo)
+                foreach (var cross in Road.Junctions)
+                    if (Road.IsMain(cross.B))
+                        foreach (float along in new[] { cross.A, cross.B })
+                            if ((along - car.Trip.Along) * car.Way is var on && on - box > front - 0.5f && on < near) near = on;
             if (near > SeesTo) return float.MaxValue;
             float mine = car.Trip.Left + car.Side, half = car.Trip.HalfWide;
             foreach (var one in _boxes)

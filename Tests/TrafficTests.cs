@@ -55,7 +55,7 @@ public sealed class TrafficTests
         var road = new Motoring();
         var went = Drive(road, way, 25, [Van(Mid, left, turned)]);
         Assert.That((went[^1].along - Mid) * way, Is.GreaterThan(20), "it got by");
-        Assert.That(went[^1].left, Is.EqualTo(-way * Motorists.Lane).Within(0.15f), "and it's back in its lane");
+        Assert.That(went.Last(w => w.along > Road.JoinsAt + 15).left, Is.EqualTo(-way * Motorists.Lane).Within(0.15f), "and it's back in its lane");
         Assert.That(went.All(w => MathF.Abs(w.left) < 4), "without going up on the sidewalk");
     }
 
