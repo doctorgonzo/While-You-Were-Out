@@ -144,12 +144,11 @@ public sealed class JailbreakTests
         Here(boss, InHall(3));
         Assert.That(boss.Ask("POST", "/station/free", new { cell = 9 }).status, Is.EqualTo(400));
         boss.Need("POST", "/station/free", body);
+        Assert.That(boss.Ask("POST", "/station/free", body).text, Does.Contain("nobody of yours")); // now, before the bell brings anybody
         var told = Cell(Here(mate, AtLock(3))).Value;
         Assert.That((told.GetProperty("open").GetBoolean(), told.GetProperty("by").GetString()), Is.EqualTo((true, "Runs it")));
         Assert.That(IsOpen(Here(stranger, AtLock(3))), Is.False);
         Assert.That(Mates(Here(boss, OutSide)), Is.Zero);
-        Here(boss, InHall(3));
-        Assert.That(boss.Ask("POST", "/station/free", body).text, Does.Contain("nobody of yours"));
 
         // The bell brings the cop, wherever they were.
         for (var began = Stopwatch.StartNew(); Here(boss, InHall(3)).GetProperty("heat").GetInt32() < 3; Thread.Sleep(50)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(2), "nobody heard the bell");

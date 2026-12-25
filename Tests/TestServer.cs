@@ -198,7 +198,14 @@ public sealed class Player
         Need("GET", "/street");
         Need("GET", "/house");
         Need("GET", "/money");
-        Lot = Convert.ToInt32(server.Sql("SELECT lot FROM houses WHERE account = $0", Id)[0][0]);
+        List<object[]> Mine() => server.Sql("SELECT lot FROM houses WHERE account = $0", Id);
+        var mine = Mine();
+        if (mine.Count == 0) // seen once on Linux, and never explained
+        {
+            Thread.Sleep(500);
+            Assert.Fail($"The server said {name} had a house, and it wasn't in the database. Half a second later it {(Mine().Count > 0 ? "was" : "still wasn't")}. {string.Join(", ", new DirectoryInfo(server.Folder).GetFiles().Select(f => $"{f.Name} {f.Length}"))}\n{server.Said}");
+        }
+        Lot = Convert.ToInt32(mine[0][0]);
     }
 
     public (int status, string text) Ask(string method, string path, object body = null)

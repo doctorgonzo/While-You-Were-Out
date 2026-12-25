@@ -502,14 +502,20 @@ public sealed class TrafficTests
         heard = Here(driver, "van", at, lane, 90);
         Assert.That(Them()!.Value.GetProperty("doing").GetInt32(), Is.LessThan((int)Bystanders.Does.Down), "nobody's run over by a van that's standing still");
 
-        for (int i = 0; i < 8; i++)
+        // It hits them the moment it gets there, since the server only remembers for about a second how fast it was going.
+        bool there = false;
+        var last = Stopwatch.StartNew();
+        for (int i = 0; !there; i++)
         {
+            Assert.That(i, Is.LessThan(100), "it never got to them");
             Thread.Sleep(120);
+            float moved = 9 * (float)last.Elapsed.TotalSeconds;
+            last.Restart();
             var person = new Vector2(Them()!.Value.GetProperty("x").GetSingle(), Them()!.Value.GetProperty("z").GetSingle());
             float to = Road.From(person.X, person.Y).along;
-            at = Math.Min(at + 1.1f, to - 2);
-            if (at < to - 6) at = to - 6;
-            heard = Here(driver, "van", at, lane, 90, i == 7 ? 4 : 0, folk.Id);
+            there = i >= 2 && at + moved >= to - 2;
+            at = Math.Clamp(at + moved, to - 7, to - 2);
+            heard = Here(driver, "van", at, lane, 90, there ? 4 : 0, folk.Id);
         }
         heard = Here(driver, "van", at, lane, 90);
         Assert.That(Them()!.Value.GetProperty("doing").GetInt32(), Is.EqualTo((int)Bystanders.Does.Down), server.Said);
