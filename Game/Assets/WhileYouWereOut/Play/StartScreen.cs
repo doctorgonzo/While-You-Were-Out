@@ -531,8 +531,8 @@ namespace WhileYouWereOut.Play
                 var words = Gui.Measure(text, size);
                 // Measured from the start of the line, so the spaces between count.
                 var at = new Rect(left + Gui.Measure(soFar, size).x - words.x, y, words.x, words.y);
-                var color = page == null ? Gui.Dim : Gui.Over(at) ? Gui.Accent : Gui.Ink;
-                Gui.Text(new Rect(at.x, at.y, at.width + 4, at.height), text, size, color); // a hair wider, so it can't wrap
+                var color = page != null && Gui.Over(at) ? Gui.Accent : Gui.Ink;
+                Gui.Edged(new Rect(at.x, at.y, at.width + 4, at.height), text, size, color); // a hair wider, so it can't wrap
                 if (page == null) continue;
                 Gui.Fill(new Rect(at.x, at.yMax - 1, at.width, 1), color);
                 _links.Add((at, page));
