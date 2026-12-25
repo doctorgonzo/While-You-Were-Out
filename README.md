@@ -8,7 +8,7 @@ whole thing for you to watch.
 
 Heavily inspired by Jason Rohrer's [The Castle Doctrine](https://en.wikipedia.org/wiki/The_Castle_Doctrine) (2014).
 
-**Version 0.9.1.** It's free, it's for Windows, and it isn't finished. It updates itself.
+**Version 0.9.2.** It's free, it's for Windows, and it isn't finished. It updates itself.
 
 ## The game
 

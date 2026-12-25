@@ -3,6 +3,11 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.9.2: The fine print
+
+- **There are terms and a privacy policy now,** in plain English. They're linked under the sign-in buttons: [terms](docs/terms.md), [privacy policy](docs/privacy.md).
+- **Old copies of the server's records don't stay around forever.** Anything over a year old gets thrown out by itself, and so do reports about players, about three months after they come in, once they've been dealt with.
+
 ## 0.9.1: Wheels that turn
 
 - **Traffic drives smoothly.** Cars don't jerk down the road, freeze, or jump ahead anymore.

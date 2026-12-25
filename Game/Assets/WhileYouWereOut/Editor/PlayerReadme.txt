@@ -100,3 +100,6 @@ WHAT THE SERVER KNOWS ABOUT YOU
   break-ins.
   On a server you signed in to with the game's own key: a fingerprint of that key, and the name
   you typed.
+  The rest, for the server the game comes with, is in its privacy policy and terms:
+      https://github.com/doctorgonzo/While-You-Were-Out/blob/main/docs/privacy.md
+      https://github.com/doctorgonzo/While-You-Were-Out/blob/main/docs/terms.md
