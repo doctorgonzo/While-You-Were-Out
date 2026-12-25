@@ -367,6 +367,7 @@ namespace WhileYouWereOut.Play
             Purse.ReadStorage(money.storage);
             Purse.ReadVan(money.van);
             CrewHaul = money.crewVan;
+            VaultAtRisk = money.vault - money.covered;
             Purse.ReadBought(money.bought);
             Toolbelt.Read(money.bench, Purse.Bench);
             Toolbelt.Read(money.belt, Purse.Belt);
@@ -374,6 +375,9 @@ namespace WhileYouWereOut.Play
             News = money.news ?? "";
             if (money.pay > 0) Paycheck = money.pay;
         }
+
+        /// <summary>What's in the vault that a new player's insurance wouldn't put back.</summary>
+        public int VaultAtRisk { get; private set; }
 
         /// <summary>Gets your money as it is now, with any news about it. Changes to the house that haven't been paid for yet go first.</summary>
         public async Task RefreshPurse()
@@ -1054,7 +1058,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HospitalText { public int paid; }
         [Serializable] sealed class SavedText { public bool proved, live; public long version; public MoneyText money; }
         [Serializable] sealed class LiveJobs { public LiveJob[] jobs; }
-        [Serializable] sealed class MoneyText { public int vault, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise, pearl, rack; public string storage, van, bench, belt, news, bought = "?"; }
+        [Serializable] sealed class MoneyText { public int vault, covered, bank, change, debt, shifts, nice, paint, cleanDays, bounty, pay, crewVan; public bool drone, disguise, pearl, rack; public string storage, van, bench, belt, news, bought = "?"; }
         [Serializable] sealed class MoveText { public string what, id; public int amount, lot; }
         [Serializable] sealed class StartText { public int kind; }
         [Serializable] sealed class ShiftText { public int seed; }

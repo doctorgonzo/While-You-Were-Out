@@ -105,31 +105,38 @@ namespace WhileYouWereOut.Play
 
         // Nudges: at home, he points out what you've got and aren't using. One at a time, each once. (0.8)
 
-        float _home;
+        const int LotsAtHome = 3000; // in the vault and not insured, before he brings up the bank
+        const float BetweenNudges = 120; // seconds
+        float _home, _nextNudge;
 
         public void AtHome(OnlineHouse home, float dt)
         {
             if (home == null || (_home += dt) < 4 || IsTalking) return;
+            _home = 3; // once a second's plenty
             var (purse, house) = (home.Purse, home.House);
             int nice = NiceThings.Value(house);
             if (home.BeenRobbed && !HasSaid("lost.robbed"))
                 Once("lost.robbed", "You've been robbed, and what they took is gone. Check your tapes for who it was, then put the good stuff further in, behind something nasty.");
-            else if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100)
+            else if (Time.unscaledTime < _nextNudge) return; // or he'd go through all of them in a row
+            else if (home.VaultAtRisk >= LotsAtHome && !HasSaid("nudge.bank"))
+                Once("nudge.bank", $"That's a lot of cash to keep in the house. Anybody who gets to your vault takes all of it. The bank keeps {Shop.BankFeePercent}%, but nobody can rob it. Press Money while you're building.");
+            else if (purse.Belt.Count + purse.Bench.Count == 0 && purse.Cash >= 100 && !HasSaid("nudge.tools"))
                 Once("nudge.tools", "All you've got is a crowbar. The hardware store's got picks, bricks, and masks.");
-            else if (purse.Cash >= 3000 && nice < purse.Cash / 2)
+            else if (purse.Cash >= 3000 && nice < purse.Cash / 2 && !HasSaid("nudge.spend"))
                 Once("nudge.spend", "Cash just sits there. Nice things in the house pay you every real day nobody robs you.");
-            else if (!house.Cameras.Any(c => c.Smashable))
+            else if (!house.Cameras.Any(c => c.Smashable) && !HasSaid("nudge.camera"))
                 Once("nudge.camera", "No camera? Then you'll never know who it was.");
-            else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0)
+            else if (house.Pits.Count + house.ElectricFloors.Count + house.Trapdoors.Count + house.Hangings.Count == 0 && !HasSaid("nudge.traps"))
                 Once("nudge.traps", "Nothing in there to stop anybody. Put a trap between the door and the good stuff.");
             else if (home.BeenRobbed && !HasSaid("nudge.test"))
                 Once("nudge.test", "Somebody got in here. Next time you're building, press Test it, and rob the place yourself. You'll see what they saw.");
-            else if (Toolbelt.Count(purse.Belt, Toolbelt.SkiMask) + Toolbelt.Count(purse.Bench, Toolbelt.SkiMask) == 0 && purse.Cash >= 100)
+            else if (Toolbelt.Count(purse.Belt, Toolbelt.SkiMask) + Toolbelt.Count(purse.Bench, Toolbelt.SkiMask) == 0 && purse.Cash >= 100 && !HasSaid("nudge.mask"))
                 Once("nudge.mask", "Get a ski mask. Without one, whoever you rob sees your face, and they can come for you.");
-            else if (PlayerPrefs.GetInt("Tips.HadBestBits", 0) == 1 && PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 0)
+            else if (PlayerPrefs.GetInt("Tips.HadBestBits", 0) == 1 && PlayerPrefs.GetInt("Tips.SavedVideo", 0) == 0 && !HasSaid("nudge.video"))
                 Once("nudge.video", "You never saved that tape. Best bits does it for you. People love watching somebody fall in a hole.");
-            else if (purse.Cash < 200 && home.ShiftsLeft > 0)
+            else if (purse.Cash < 200 && home.ShiftsLeft > 0 && !HasSaid("nudge.work"))
                 Once("nudge.work", "Broke? There's a day job. It's honest, and it's boring, and it pays.");
+            if (IsTalking) _nextNudge = Time.unscaledTime + BetweenNudges;
         }
 
         public void LeftHome() => _home = 0;

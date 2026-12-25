@@ -182,7 +182,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
     object Show(long who, Wallet w, string news, (int nice, int lost) pay) => new
     {
         pay.nice, paint = pay.lost, w.CleanDays,
-        w.Purse.Vault, w.Purse.Bank, w.Purse.Change, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), crewVan = CrewHaulIn(who), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, pearl = w.Purse.HasPearl, rack = w.Purse.HasRack, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
+        w.Purse.Vault, covered = w.InsuredInVault, w.Purse.Bank, w.Purse.Change, w.Purse.Debt, storage = w.Purse.WriteStorage(), van = w.Purse.WriteVan(), crewVan = CrewHaulIn(who), bench = Toolbelt.Write(w.Purse.Bench), belt = Toolbelt.Write(w.Purse.Belt), w.Bounty, drone = w.Purse.HasDrone, disguise = w.Purse.HasDisguise, pearl = w.Purse.HasPearl, rack = w.Purse.HasRack, bought = w.Purse.WriteBought(), shifts = DayJob.ShiftsADay - w.Shifts, news, pay = town.Paycheck,
     };
 
     HouseLayout? Live(long who) => LiveHouse(who) is { } text ? HouseFile.Read(text) : null;

@@ -305,7 +305,7 @@ namespace WhileYouWereOut.Play
             Gui.Text(new Rect(x, 208, 320, 22), "Burglars can take it", 14, Gui.Dim);
             Gui.Text(new Rect(x, 226, 320, 20), $"The bank keeps {Shop.BankFeePercent}%", 13, Gui.Dim);
             Gui.Text(new Rect(x, 292, 300, 26), $"In the bank   ${purse.Bank:n0}", 18, Gui.Ink, bold: true);
-            Gui.Text(new Rect(x, 314, 320, 20), "Nobody can touch it", 14, Gui.Dim);
+            Gui.Text(new Rect(x, 314, 320, 20), "Burglars can't", 14, Gui.Dim);
             if (purse.Debt > 0)
             {
                 Gui.Text(new Rect(x, 392, 300, 26), $"You owe   ${purse.Debt:n0}", 18, Gui.Bad, bold: true);
