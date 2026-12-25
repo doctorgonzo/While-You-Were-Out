@@ -199,6 +199,13 @@ namespace WhileYouWereOut.Play
             var station = Rect.MinMaxRect(PoliceStation.Middle - PoliceStation.HalfWidth - 0.4f, edge, PoliceStation.Middle + PoliceStation.HalfWidth + 0.4f, PoliceStation.Front);
             Slab("Street", station, HouseView.SidewalkColor);
             taken.Add(station);
+            // City Hall has a floor of its own too, and a path up to it.
+            taken.Add(RectOf(Road.CityHall));
+            var hall = CityHall.Building.Middle;
+            float curb = Road.At(Road.FootWest, Road.Edge).Y;
+            var path = Rect.MinMaxRect(hall.X - 5, curb, hall.X + 5, Road.CityHall.z0);
+            Slab("Street", path, HouseView.SidewalkColor);
+            taken.Add(path);
             for (int lot = 0; lot < _perSide * 2; lot++)
             {
                 float along = Road.PlotStart(lot / 2), side = lot % 2 == 0 ? 1 : -1;

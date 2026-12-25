@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    /// <summary>What's along the roads west of town: lights, power lines, signs, woods, and two lots that nothing's been built on yet. (docs/plan-map.md, step 3)</summary>
+    /// <summary>What's along the roads west of town: lights, power lines, signs, woods, and a lot that nothing's been built on yet. (docs/plan-map.md, step 3)</summary>
     public sealed partial class Neighborhood
     {
         static Rect RectOf((float x0, float z0, float x1, float z1) lot) => Rect.MinMaxRect(lot.x0, lot.z0, lot.x1, lot.z1);
@@ -66,7 +66,6 @@ namespace WhileYouWereOut.Play
                     if (n % 4 == 0) PutBy("fire_hydrant", at + 5, -road.Half - 0.5f, 0, new Vector3(0.35f, 0.75f, 0.35f));
                 }
 
-            ComingSoon("City Hall", new Vector3((Road.CityHall.x0 + Road.CityHall.x1) / 2, Top, Road.CityHall.z0 + 1), 0);
             ComingSoon("County Jail", new Vector3(Road.Jail.x1 - 1, Top, (Road.Jail.z0 + Road.Jail.z1) / 2), 270);
         }
 

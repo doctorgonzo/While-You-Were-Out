@@ -383,7 +383,10 @@ namespace WhileYouWereOut.Rules
         {
             int steps = Math.Max(2, (int)(Vector2.Distance(from, to) / 0.4f));
             for (int i = 1; i < steps; i++)
-                if (isSolid(Vector2.Lerp(from, to, i / (float)steps))) return true;
+            {
+                var at = Vector2.Lerp(from, to, i / (float)steps);
+                if (isSolid(at) && !Building.CanSeeOver(at)) return true;
+            }
             return false;
         }
 
@@ -394,17 +397,19 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Straight at them, or along whatever's in the way.</summary>
-        internal static void Walk(ref Vector2 at, ref float yaw, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid, Func<Vector2, Vector2, bool> isFenced)
+        public static void Walk(ref Vector2 at, ref float yaw, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid, Func<Vector2, Vector2, bool> isFenced)
         {
             var way = to - at;
             float far = way.Length(), step = Math.Min(far, speed * dt);
             if (far < 0.01f) return;
             way /= far;
+            // Indoors there's furniture to squeeze past, so they only look as far as they're going.
+            float ahead = Building.Around(at, at) != null ? Math.Min(0.5f, far - step) : 0.5f;
             foreach (float turn in new[] { 0f, 35, -35, 70, -70, 100, -100 })
             {
                 float r = turn * MathF.PI / 180;
                 var turned = new Vector2(way.X * MathF.Cos(r) - way.Y * MathF.Sin(r), way.X * MathF.Sin(r) + way.Y * MathF.Cos(r));
-                if (isSolid(at + turned * (step + 0.5f)) || isFenced(at, at + turned * (step + 0.15f))) continue;
+                if (isSolid(at + turned * (step + ahead)) || isFenced(at, at + turned * (step + 0.15f))) continue;
                 at += turned * step;
                 yaw = MathF.Atan2(turned.X, turned.Y) * 180 / MathF.PI;
                 return;

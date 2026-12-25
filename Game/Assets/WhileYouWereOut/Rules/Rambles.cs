@@ -101,6 +101,14 @@ namespace WhileYouWereOut.Rules
                 (lastYaw, was) = (yaw, at);
             }
             float cutWas = 0;
+            // On the west side it's out of the elevator at City Hall, and back into it.
+            if (way[0].from == Road.FootWest)
+            {
+                foreach (var spot in CityHall.WayOut)
+                    if (Route == null) Route = new Route(spot).Stay(CityHall.Rides, 180);
+                    else Route.Go(spot, pace);
+                _ways.Add((Route.Lasts, 1));
+            }
             for (int i = 0; i < way.Count; i++)
             {
                 var (from, to) = way[i];
@@ -123,6 +131,9 @@ namespace WhileYouWereOut.Rules
                 }
                 _ways.Add((Route.Lasts, on));
             }
+            if (way[^1].to != Road.FootWest) return;
+            foreach (var spot in CityHall.WayIn) Route.Go(spot, pace);
+            Route.Stay(CityHall.Rides, 180);
         }
     }
 }

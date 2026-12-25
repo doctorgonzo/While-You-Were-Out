@@ -84,7 +84,7 @@ namespace WhileYouWereOut.Rules
             int many = 1 + luck.Next(3);
             bool fromEast = luck.Next() < 0.5;
             float z = luck.Next() < 0.5 ? Sidewalk : -Sidewalk, length = Road.Length(_perSide), starts = luck.Next(0, Slot);
-            float east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.FootWest, from = fromEast ? east : west;
+            float east = Road.NorthEnd(_perSide) + Road.OutOfSight, from = east;
             // Where the bunch stops, how long for, and whether they race there.
             var stops = new List<(float x, float seconds, bool race)>();
             int most = 3 + luck.Next(4);
@@ -98,10 +98,11 @@ namespace WhileYouWereOut.Rules
                 // In a ring when they stop, and one behind another when they don't.
                 float around = i * 2 * MathF.PI / many + (float)luck.Next(), quick = luck.Next(0.94f, 1.06f);
                 var spot = many == 1 ? Vector2.Zero : new Vector2(MathF.Sin(around) * 0.75f, MathF.Cos(around) * 0.42f);
-                var route = new Route(new Vector2(from + (fromEast ? 1 : -1) * i * 0.8f, z + spot.Y));
+                var route = fromEast ? new Route(new Vector2(from + i * 0.8f, z + spot.Y)) : CityHall.Leave(z + spot.Y, Strolling * quick, i * 0.9f);
                 foreach (var (x, seconds, race) in stops)
                     route.Go(new Vector2(x, z) + spot, (race ? Running : Strolling) * quick).Stay(seconds + luck.Next(0, 1.5f), many == 1 ? z > 0 ? 180 : 0 : Route.YawOf(-spot));
-                route.Go(new Vector2(leavesEast ? east : west, z + spot.Y), Strolling * quick);
+                if (leavesEast) route.Go(new Vector2(east, z + spot.Y), Strolling * quick);
+                else route.Enter(z + spot.Y, Strolling * quick);
                 bunch.Add((new Kid { Id = (int)(slot & 0xFFFFFFF) * 4 + i, Skin = skin < 5 ? $"kid_boy_0{skin + 1}" : $"kid_girl_0{skin - 4}" }, route, starts));
             }
             return bunch;

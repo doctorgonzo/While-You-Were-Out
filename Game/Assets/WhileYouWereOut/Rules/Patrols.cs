@@ -199,7 +199,7 @@ namespace WhileYouWereOut.Rules
                 return (officer, new Route(new Vector2(near, side * Lane)).Go(new Vector2(far, side * Lane), kind == PatrolKind.Car ? Cruising : Creeping), starts);
 
             // Up one side, over the road, and back down the other, with a look at some of the houses.
-            var route = new Route(new Vector2(near, side * Sidewalk));
+            var route = fromEast ? new Route(new Vector2(near, side * Sidewalk)) : CityHall.Leave(side * Sidewalk, Walking);
             void Along(bool eastward, float z)
             {
                 for (int i = 0; i < _perSide; i++)
@@ -215,7 +215,8 @@ namespace WhileYouWereOut.Rules
             Along(!fromEast, side * Sidewalk);
             route.Go(new Vector2(turns, side * Sidewalk), Walking).Go(new Vector2(turns, -side * Sidewalk), Walking);
             Along(fromEast, -side * Sidewalk);
-            route.Go(new Vector2(near, -side * Sidewalk), Walking);
+            if (fromEast) route.Go(new Vector2(near, -side * Sidewalk), Walking);
+            else route.Enter(-side * Sidewalk, Walking);
             return (officer, route, starts);
         }
     }

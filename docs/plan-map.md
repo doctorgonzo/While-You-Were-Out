@@ -240,6 +240,16 @@ Two buildings of 88 by 66 m from Andy, each with a plan that says where every wa
 - It's open day and night, and there are no cops inside. **Nobody can be arrested for being in there,** and somebody who's being chased can be followed in.
 - Everybody in there is seen, heard, and can be waved at, like on the street.
 
+**Built, compiled, and every room looked at in Unity (2026-12-25).** All 24 doors and the elevator work, and nothing is bumped into where the server says it's clear. Rooms take 11 to 14 ms a frame. Nobody has walked it with the real controls, and the sounds haven't been heard.
+
+What's there:
+
+- `art/plans/make_plan.py` makes `CityHallPlan.cs` from Andy's plan and the sizes of his models. `Building` knows what's solid, what's in sight, and which room a spot's in, and it finds the way from one spot to another around the furniture.
+- `CityHallHouse` is the building in the game. The walls you bump into are where the rules say, and what's in the rooms only shows from 75 m.
+- **The doors swing by themselves** for whoever comes near, so there's nothing to press and nothing to keep in step between games.
+- **There's a working elevator.** Everybody who used to turn up from past the west end of the road comes out of City Hall now, and goes back in there. That goes for foot cops too, so one walks through the lobby now and then. They aren't on duty in there, and nobody's arrested for being in their way.
+- Andy's two elevators are out of order, and don't make a sound yet.
+
 ### 4c. The jail
 
 It stands at (-300, 206), with its front on the jail's street. Everything the station does moves in:
@@ -260,6 +270,49 @@ It stands at (-300, 206), with its front on the jail's street. Everything the st
 - **Andy's five ways out** (behind the posters, the vents, the tunnel, the fence, and the weak wall) stay shut. They're drawn, they're great, and they're a plan of their own.
 - **The mess hall, library, yard, and the rest** are there to walk through if you get that far.
 - **The old station goes:** `StationHouse.cs` is rewritten, its corner gets its trees back, and every "Police" on the map moves.
+
+**The details, from Andy's plan.** Spots are from the middle of the jail, east and then north.
+
+| What | Where |
+|---|---|
+| Front door, and where you're let go | (0, -33), and (0, -31) inside it |
+| Lobby gate, which only opens from Main Street | (0, -21) |
+| Main Street | 88 m long, from the west side door at (-44, -18.5) to the east one. Its two inner gates, at -14 and 14, stand open |
+| Block A | Its south gate at (-30, -16) stands open. A1 to A6 are along the west, and A7 to A12 along the east |
+| Evidence room | Its door's at (30, -21), and its window's at (30, -33), on the front of the building |
+| Everything else with a gate | Shut |
+
+What has to change, beyond moving numbers:
+
+1. **Cells face east and west now,** and today's all face south. `KeepIn`, `InCell`, `Seat`, and the bunk's camera work from each cell's own box, and `StationRaid` stops asking whether you're north of the bars.
+2. **Cells and gates are told apart.** 24 cells fit in one number, and the gates go in another. `Building` has to be told which are open, for walking, for seeing, and for the cops' way through.
+3. **"Still there" is measured from the walls.** Today it's 30 m from the middle of the station, and the jail reaches 44 m each way. Left alone, somebody escaping from block A would be put back in their cell for being too far off.
+4. **The special case in `WayRound`** for getting around in the station goes. `Building.Way` does it.
+5. **Cells fill up by themselves the way we want:** the emptiest first, and A1 before B1.
+
+**How it is today,** from the tests, on 2026-12-25. Escapes alone, starting anywhere in the cop's round:
+
+| Cell | By the lobby | By the side door | By the better one | Better one, right after the lock |
+|---|---|---|---|---|
+| 1 | 54% | 10% | 54% | 53% |
+| 2 | 87% | 51% | 92% | 47% |
+| 3 | 40% | 76% | 92% | 70% |
+| 4 | 22% | 97% | 97% | 80% |
+
+With a friend, how often the prisoner gets away:
+
+| Cell | Straight in, together | Straight in, splitting up | Window first, together | Window first, splitting up |
+|---|---|---|---|---|
+| 1 | 0% | 0% | 40% | 43% |
+| 2 | 1% | 1% | 50% | 51% |
+| 3 | 15% | 16% | 23% | 32% |
+| 4 | 35% | 32% | 25% | 30% |
+
+The evidence room: 137 of 200 get out by the window, none of the slow ones do, and 46 of 200 get out by the side door without watching first.
+
+**One cop isn't enough, which is a change to this plan.** A round takes 36 seconds today. From the far end of block A to the evidence room and back is 165 m, which is over two and a half minutes at the same walk, and for most of it nobody's near the cells. The lock takes 10 seconds. So there should be **two: one in block A, and one on Main Street** who looks in at the evidence room. The noise of the window brings the one on Main Street, and the bell brings both.
+
+With 24 cells, "each as often as before" can't be cell by cell. The best cell should be within five in a hundred of today's best, the worst within five of today's worst, and the middle one in between.
 
 **How hard it is to get out shouldn't change by accident.** There are tests that act out hundreds of escapes, raids, and jailbreaks today. Write down how many work now, by cell and by way out. Then move the walls, and set how fast the lock picks and how the cop walks until it's as hard as it was. The best cell and the worst cell should still be different.
 

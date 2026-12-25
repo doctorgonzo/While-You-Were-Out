@@ -47,7 +47,8 @@ public sealed class RambleTests
                 var (along, left) = Road.From(m.At.X, m.At.Y);
                 walked.Add(Road.IsMain(along) ? "main" : Road.NameAt(along));
                 if (was is { } from) Assert.That(Vector2.Distance(from, m.At), Is.LessThan(0.7f), $"walk {i} jumped at {t}");
-                float off = Off(m.At);
+                bool onSteps = MathF.Abs(m.At.X - CityHall.Building.Middle.X) < 2 && m.At.Y < CityHall.Building.Middle.Y;
+                float off = onSteps || CityHall.Building.Contains(m.At) ? 0 : Off(m.At);
                 worst = MathF.Max(worst, off);
                 Assert.That(off, Is.LessThan(2.1f), $"walk {i} is in somebody's yard at {m.At}, {along} {left}");
                 was = m.At;
@@ -56,7 +57,7 @@ public sealed class RambleTests
             foreach (float t in new[] { 0, ramble.Route.Lasts - 0.01f })
             {
                 float along = Road.From(ramble.Route.At(t).At.X, ramble.Route.At(t).At.Y).along;
-                Assert.That(MathF.Min(MathF.Abs(along - Road.FootWest), MathF.Abs(along - Road.NorthEnd(perSide) - Road.OutOfSight)), Is.LessThan(8), $"walk {i} starts or stops at {along}");
+                if (!CityHall.IsInLift(ramble.Route.At(t).At)) Assert.That(MathF.Min(999, MathF.Abs(along - Road.NorthEnd(perSide) - Road.OutOfSight)), Is.LessThan(8), $"walk {i} starts or stops at {along}");
             }
         }
         TestContext.Out.WriteLine($"{worst:0.00} m off the sidewalk at the most, {longest / 60:0} minutes at the longest: {string.Join(", ", walked)}");
