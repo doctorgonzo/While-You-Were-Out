@@ -258,7 +258,12 @@ namespace WhileYouWereOut.Play
 
         void ShowFolk(DateTime town, float dt)
         {
-            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide) _townsfolk = new Townsfolk(Patrols.PerSide) { LivesThere = lot => _street.IsOurs(lot), CarLate = LateHome };
+            if (_townsfolk == null || _townsfolk.PerSide != Patrols.PerSide)
+            {
+                int side = Patrols.PerSide;
+                System.Threading.Tasks.Task.Run(() => Lives.FindWays(side)); // or there'd be a hitch each time somebody goes somewhere new
+                _townsfolk = new Townsfolk(Patrols.PerSide) { LivesThere = lot => _street.IsOurs(lot), CarLate = LateHome, IsThere = _street.IsNobodys };
+            }
             _strolling.Clear();
             foreach (var one in _townsfolk.At(town, _walkerLate ??= LateBy))
                 if (IsInSight(At(one.X, one.Z)) && !IsKeptIn(one.Id)) _strolling.Add(one);
@@ -293,10 +298,59 @@ namespace WhileYouWereOut.Play
                 }
                 person.Body.IsDirty = now - walk.Soaked < TrashCan.StaysDirty;
                 bool down = doing == Bystanders.Does.Down;
+                Busy(person, doing == Bystanders.Does.Walk && one.Speed <= 0 ? one.Doing : null, now);
                 Show(person, walk.At, yaw, down ? RobberFlags.Down : 0, dt, IsLookingAway(one.Id, town));
                 if (person.Body.IsDiving && !walk.Dove) Yell(one.Id, walk.At, true); // that was close
                 walk.Dove = person.Body.IsDiving;
             }
+        }
+
+        const float Digs = 0.45f, Tosses = 1.5f; // seconds into the animation
+
+        /// <summary>What they're doing out there, if it isn't walking. (Errands)</summary>
+        static void Busy(Person person, string doing, float now)
+        {
+            var body = person.Body;
+            body.Doing = doing switch
+            {
+                "mail" => "mail",
+                "shovel" => "work_shovel",
+                "water" => "work_water",
+                "sweep" => "work_sweep",
+                "browse" => "browse",
+                _ => null,
+            };
+            var at = person.Last + Vector3.up;
+            float into = body.Into, was = person.Was;
+            person.Was = into;
+            if (doing == "shovel")
+            {
+                body.Shovel = "snow_shovel";
+                if (was < Digs && into >= Digs) Sounds.PlayVaried("shovel_dig", at, 0.6f);
+                if (was < Tosses && into >= Tosses) Sounds.PlayVaried("dirt_toss", at, 0.5f);
+            }
+            if (doing != "talk") person.Says = 0;
+            else if (now > person.Says)
+            {
+                // A wave to start with, and then whatever goes with what they're saying.
+                body.Emote(person.Says == 0 ? "emote_wave" : UnityEngine.Random.Range(0, 3) switch { 0 => "emote_shrug", 1 => "emote_point", _ => "emote_thumbs_up" });
+                person.Says = now + UnityEngine.Random.Range(4f, 9f);
+            }
+        }
+
+        /// <summary>Whether one of the neighbors is about to walk through a spot, going by the ground.</summary>
+        public bool IsSomebodyAt(Vector3 world, float within)
+        {
+            foreach (var person in _folk.Values)
+                if (new Vector2(person.Last.x - world.x, person.Last.z - world.z).sqrMagnitude < within * within) return true;
+            return false;
+        }
+
+        /// <summary>They're in, and staying in, so it doesn't matter how late they were any more. The server does the same.</summary>
+        public void Forgive(int lot)
+        {
+            if (_walks.TryGetValue(Lives.IdOf(lot), out var walk) && !walk.Told) walk.Late = 0;
+            if (_headings.TryGetValue(((int)TripKind.Motorist + 1, OwnersCars.ComingId(lot)), out var on) && !on.Told) on.Late = 0;
         }
 
         void GetSoaked(Person person, Walk walk, float now)

@@ -870,6 +870,8 @@ namespace WhileYouWereOut.Play
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "sit_bunk": return Had(Doing, pose);
+                case "mail" when pose == "idle": return Had(_doingFor < 1.8f ? "mail_check" : "work_stand", Had("work_stand", pose)); // out of the box, and then they go through it
+                case "browse" when pose == "idle": return Had("browse_idle", pose);
                 case "cones": return pose == "crouch_idle" ? pose : Had("cone_walk", pose); // standing still, it just stops mid-step
                 case { } lays when lays.StartsWith("cone_"): return Had(lays, pose);
                 case "freeze_point" or "radio_talk" or "flashlight_aim" or "pick_lock" when pose == "idle": return Had(Doing, pose);
@@ -988,6 +990,9 @@ namespace WhileYouWereOut.Play
 
         GameObject _shovel, _meter;
 
+        /// <summary>What they dig with. Set it before they start.</summary>
+        public string Shovel { get; set; } = "work_shovel";
+
         /// <summary>From their left hand to their right.</summary>
         public Vector3 AcrossHands => _leftHand && _rightHand ? _rightHand.position - _leftHand.position : Vector3.zero;
 
@@ -999,7 +1004,7 @@ namespace WhileYouWereOut.Play
                 if (holds && !thing && hand && ModelSet.Current.Find(model)) thing = AddTool(model, hand);
                 if (thing && thing.activeSelf != holds) thing.SetActive(holds);
             }
-            Hold(ref _shovel, "work_shovel", pose == "work_shovel", _toolSpot);
+            Hold(ref _shovel, Shovel, pose == "work_shovel", _toolSpot);
             Hold(ref _meter, "test_meter", pose == "work_meter", _leftHand);
         }
 

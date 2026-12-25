@@ -265,7 +265,7 @@ namespace WhileYouWereOut.Play
             }
             bool inCrew = InCrew(others);
             var color = inCrew ? CrewScreen.ColorOf(others.CrewColor) : Gui.Palette.Pink;
-            foreach (var side in Road.SidesFor(perSide))
+            foreach (var side in Road.SidesFor(perSide).Prepend(Road.West))
             {
                 for (float along = side.Starts; along <= side.Ends; along += 3)
                 {
@@ -310,6 +310,14 @@ namespace WhileYouWereOut.Play
                 float along = side.Starts + side.Length / 2;
                 Words(Spot(Road.At(along, 0)), side.Name, 11, Gui.Palette.Dim, Mathf.Abs(Mathf.Cos(Road.YawAt(along) * Mathf.Deg2Rad)) > 0.7f);
             }
+            foreach (var (name, from, to) in Road.WestStreets)
+            {
+                if (name == Road.NameOf(0)) continue; // that's on there already
+                float along = (from + to) / 2;
+                Words(Spot(Road.At(along, 0)), name, 12, Gui.Palette.Dim, Mathf.Abs(Mathf.Cos(Road.YawAt(along) * Mathf.Deg2Rad)) > 0.7f);
+            }
+            foreach (var (name, lot) in new[] { ("City Hall", Road.CityHall), ("Jail", Road.Jail) })
+                Words(Spot(new System.Numerics.Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)), name, 12, Gui.Palette.Gold, false);
             if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
             if (street.Station) Words(Spot(new System.Numerics.Vector2(PoliceStation.Middle, (PoliceStation.Front + PoliceStation.Back) / 2)), "Police", 12, Gui.Palette.Gold, false);
             if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);

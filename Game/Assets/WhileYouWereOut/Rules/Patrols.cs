@@ -192,7 +192,7 @@ namespace WhileYouWereOut.Rules
                 Skin = kind == PatrolKind.Unmarked ? $"{sex}_detective_{1 + luck.Next(2)}" : $"{sex}_police_officer_{1 + luck.Next(3)}",
                 HasDog = kind == PatrolKind.OnFoot && new Luck(slot, 7).Next() < WithDog || FixedDog,
             };
-            float starts = luck.Next(0, Slot), length = Road.Length(_perSide), east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = Road.WestEnd - Road.OutOfSight;
+            float starts = luck.Next(0, Slot), length = Road.Length(_perSide), east = Road.NorthEnd(_perSide) + Road.OutOfSight, west = kind == PatrolKind.OnFoot ? Road.FootWest : Road.WestEnd - Road.OutOfSight;
             float near = fromEast ? east : west, far = fromEast ? west : east;
             float side = fromEast ? 1 : -1; // everyone keeps to the right, and west is right on the north side
             if (kind != PatrolKind.OnFoot)

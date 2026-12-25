@@ -41,7 +41,9 @@ public sealed class ResidentTests
     {
         int In(float hour, int day = 9) => Enumerable.Range(0, 2000).Count(l => Residents.IsHome(l, day, hour));
         Assert.That(In(22), Is.InRange(840, 1240));
-        Assert.That(In(12), Is.InRange(320, 520));
+        // One in five haven't gone anywhere for the day. Some of those are only out front, or at the shop. (Errands)
+        Assert.That(Enumerable.Range(0, 2000).Count(l => Lives.OutNow(l, Lives.Clock(9, 12)) is null or { What: not Errand.None }), Is.InRange(320, 520));
+        Assert.That(In(12), Is.InRange(260, 520));
         foreach (int lot in Lots) Assert.That(Residents.IsHome(lot, 9, 23.9999f), Is.EqualTo(Residents.IsHome(lot, 10, 0)), "a day ending doesn't move anybody");
         Assert.That(Enumerable.Range(0, 30).Select(d => Residents.IsHome(3, d, 22)).Distinct().Count(), Is.EqualTo(2), "it's not the same every night");
         var tempers = Enumerable.Range(0, 1000).GroupBy(Residents.TemperOf).ToDictionary(g => g.Key, g => g.Count());

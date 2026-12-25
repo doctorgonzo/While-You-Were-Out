@@ -167,6 +167,15 @@ Run again: `RoadTests`, `HouseTests`, `ResidentTests`, `PhoneTests` (the phone b
 
 ## Step 3: The City Hall and jail streets
 
+**Built, December 25, 2026.** What came out differently:
+
+- **Everybody on foot comes from and goes to City Hall, not the jail.** The jail's over a kilometer along the main road. Until City Hall has a door they turn up in plain sight, so the door's in step 4, and steps 3 and 4 go out together.
+- The jail is about 265 m from the new square's crossing by road, not 320 to 380, and about 390 m from the old one's.
+- No power poles out there, only streetlights and hydrants.
+- The streets: Red Tape Circle (around City Hall), Paper Trail, Long Arm Road, Slammer Circle (around the jail), County Line Road, Perp Walk, Bail Street, Filibuster Way, Kickback Way, Loophole Lane, Slush Fund Street, Plea Deal Drive, Hung Jury Court, Coffee Break Court, and Dead File Lane.
+- `HelpComesFromTheRightWay` starts a chase on every new street, and a second car gets there, shuts the road ahead, or is most of the way there when the first one catches them.
+- Not done yet: two games on different streets near each other, a drone as high as it goes, and anybody driving it for real.
+
 ### What to build
 
 **The main line in from the west gets 1,493 m longer.** Coming from town it goes past City Hall, around it, across itself, along the south road, up the west road, around the jail, across itself again, and out into the woods.

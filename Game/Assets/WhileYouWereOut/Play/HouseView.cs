@@ -665,6 +665,10 @@ namespace WhileYouWereOut.Play
         }
 
         int? _frontDoor;
+        int FrontDoor => _frontDoor ??= _ids.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+
+        /// <summary>Where the front door is, if there's one.</summary>
+        public Vector3? FrontDoorAt => FrontDoor < 0 ? (Vector3?)null : transform.TransformPoint(_ids.Doors[FrontDoor].Center.ToUnity());
         EntityState _frontWas;
         bool _lettingThrough;
 
@@ -672,7 +676,7 @@ namespace WhileYouWereOut.Play
         public void LetThrough(bool somebody)
         {
             if (somebody == _lettingThrough) return;
-            int door = _frontDoor ??= _ids.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor);
+            int door = FrontDoor;
             if (door < 0) return;
             _lettingThrough = somebody;
             int id = _ids.Id(EntityKind.Door, door);

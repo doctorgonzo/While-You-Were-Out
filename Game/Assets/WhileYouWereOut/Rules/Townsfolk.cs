@@ -11,6 +11,9 @@ namespace WhileYouWereOut.Rules
         public string Skin;
         public float X, Z, Yaw, Speed;
 
+        /// <summary>What they're at while they stand there, or null: "mail", "shovel", "browse", "talk", and so on. (Errands)</summary>
+        public string Doing;
+
         /// <summary>How fast they go when they're going, and which way along the road: 1 or -1.</summary>
         public float Pace;
         public int Way;
@@ -62,6 +65,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>How late the road's made somebody who's driving home, by lot. They can't walk in before they've parked. (OwnersCars)</summary>
         public Func<int, float> CarLate;
 
+        /// <summary>Whether a lot's still one of ours, or a shop's still nobody's, for whoever's going there. (Errands)</summary>
+        public Func<int, bool> IsThere;
+
         public Townsfolk(int perSide) => (_perSide, _far, _rambles) = (perSide, Road.NorthEnd(perSide) + Road.OutOfSight - Road.FootWest, Ramble.Share(perSide));
 
         static float Chance(float hour) => hour < 5.5f ? 0.01f : hour < 8 ? 0.18f : hour < 18 ? 0.25f : hour < 21 ? 0.15f : hour < 23 ? 0.05f : 0.02f;
@@ -99,7 +105,7 @@ namespace WhileYouWereOut.Rules
                 yield return who;
             }
             if (LivesThere == null) yield break;
-            foreach (var one in Lives.Out(utc, _perSide, LivesThere, late, CarLate)) yield return one;
+            foreach (var one in Lives.Out(utc, _perSide, LivesThere, late, CarLate, IsThere)) yield return one;
         }
 
         (Townsperson, Route, float, Ramble)? SetsOut(long slot)

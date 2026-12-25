@@ -219,6 +219,48 @@ public sealed class CarChaseTests
         Assert.That((wentDown, inFront), Is.EqualTo((true, true)));
     }
 
+    static IEnumerable<TestCaseData> OutThere() => Road.SideRoads.Where(s => s.Index > 4).Select(s => (s.Name, s.Starts, s.Length)).Concat(Road.WestStreets.Skip(1).Select(w => (w.name, w.from, w.to - w.from)))
+        .Select(r => new TestCaseData(r.Item2 + r.Item3 / 2).SetArgDisplayNames(r.Item1));
+
+    /// <summary>They run for town with one behind them, and another's sent from up ahead or behind, the way the server does it. It drives there by road.</summary>
+    [TestCaseSource(nameof(OutThere))]
+    public void HelpComesFromTheRightWay(float along)
+    {
+        var (chase, van) = Start(along, ShortWay.On(along, 0, 5).way, wait: 2);
+        (van.Top, van.To) = (8.5f, 0);
+        int sent = 0;
+        bool blocked = false;
+        float apart = 0;
+        (int, Vector2, float)? More(Vector2 at, int way)
+        {
+            foreach (int side in new[] { way, -way })
+                for (float off = 150; off <= 330; off += 30)
+                    if (Road.Step(Road.From(at.X, at.Y).along, side, off) is { } there && !(Road.IsMain(there.along) && there.along < Road.WestEnd + 5))
+                        return (2 + sent++, Road.At(there.along, there.way), Road.Turned(there.along, there.way > 0 ? 270 : 90));
+            return null;
+        }
+        var were = new Dictionary<int, Vector2>();
+        var near = new Dictionary<int, float>();
+        for (float t = 0; t < 110 && !chase.Over; t += Dt)
+        {
+            van.Drive(Dt, chase);
+            chase.Run(Dt, false, Driving(van), IsSolid, More);
+            foreach (var car in chase.Cars)
+            {
+                if (were.TryGetValue(car.Id, out var was)) Assert.That(Vector2.Distance(was, car.At), Is.LessThan(1.2f), "it drives, and doesn't jump");
+                Assert.That(Road.IsTarmac(car.At, 1.2f), $"on the road, {t:0} seconds in, at {car.At}");
+                were[car.Id] = car.At;
+                if (car.Id == 2 && apart == 0) apart = Vector2.Distance(car.At, van.At);
+                blocked |= car.Id > 1 && car.Blocks;
+                near[car.Id] = Math.Min(near.GetValueOrDefault(car.Id, float.MaxValue), Vector2.Distance(car.At, van.At));
+            }
+        }
+        Assert.That(sent, Is.GreaterThan(0), "another one was sent");
+        // Or the first one had them before it could, with this one most of the way there.
+        bool closing = chase.End == CarChase.Ending.InVan && were.ContainsKey(2) && Vector2.Distance(were[2], van.At) < 0.6f * apart;
+        Assert.That(closing || blocked || near.Any(n => n.Key > 1 && n.Value < 25), $"and it got there, or shut the road ahead of them: {string.Join(", ", near)}");
+    }
+
     [Test]
     public void ACarOnASideRoadLeavesByTheMainOne()
     {

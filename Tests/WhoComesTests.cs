@@ -295,7 +295,7 @@ public sealed class WhoComesTests
                 var here = now.ToDictionary(o => o.Id, o => new Vector2(o.X, o.Z));
                 foreach (var (id, at) in here)
                     if (were.TryGetValue(id, out var was)) Assert.That(Vector2.Distance(at, was), Is.LessThan(26));
-                    else if (t > 0) Assert.That(Road.From(at.X, at.Y).along, Is.Not.InRange(Road.WestEnd, Road.NorthEnd(side)), "nobody turns up out of thin air");
+                    else if (t > 0) Assert.That(Road.From(at.X, at.Y).along, Is.Not.InRange(now.First(o => o.Id == id).Kind == PatrolKind.OnFoot ? Road.FootWest + 10 : Road.WestEnd, Road.NorthEnd(side)), "nobody turns up out of thin air");
                 were = here;
             }
             return seen;

@@ -9,67 +9,110 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class ShortWay
     {
+        /// <summary>One side of a junction, or of where the main road crosses itself.</summary>
         struct Stop
         {
-            public float Along, Far, Across;
-            public int Road, Junction, Via; // the junction it's at one side of, or -1
-            public bool Done;
+            public float Along, Across;
+            public int Road, Other; // the other side of it
+        }
+
+        /// <summary>All of them, in the order they come along each road, one road after another. -1 is the main one.</summary>
+        static readonly Stop[] Stops = MakeStops();
+        static readonly Dictionary<int, (int first, int end)> OnRoad = MakeRoads();
+
+        static int RoadOf(float along) => Road.SideAt(along)?.Index ?? -1;
+
+        static Stop[] MakeStops()
+        {
+            var pairs = new List<(float a, float b, float across)>();
+            foreach (var junction in Road.Junctions) pairs.Add((junction.A, junction.B, junction.Across));
+            for (int square = 0; square < Road.MostSquares; square++) pairs.Add((Road.CrossingIn(square), Road.CrossingOut(square), 0));
+            var all = new List<(Stop stop, int pair)>();
+            for (int i = 0; i < pairs.Count; i++)
+                foreach (float along in new[] { pairs[i].a, pairs[i].b })
+                    all.Add((new Stop { Along = along, Across = pairs[i].across, Road = RoadOf(along) }, i));
+            all.Sort((x, y) => x.stop.Road != y.stop.Road ? x.stop.Road.CompareTo(y.stop.Road) : x.stop.Along != y.stop.Along ? x.stop.Along.CompareTo(y.stop.Along) : x.pair.CompareTo(y.pair));
+            var stops = new Stop[all.Count];
+            for (int i = 0; i < stops.Length; i++)
+            {
+                stops[i] = all[i].stop;
+                stops[i].Other = all.FindIndex(o => o.pair == all[i].pair && o.stop.Along != all[i].stop.Along);
+            }
+            return stops;
+        }
+
+        static Dictionary<int, (int, int)> MakeRoads()
+        {
+            var roads = new Dictionary<int, (int, int)>();
+            for (int i = 0; i < Stops.Length; i++) roads[Stops[i].Road] = (roads.TryGetValue(Stops[i].Road, out var had) ? had.Item1 : i, i + 1);
+            return roads;
         }
 
         /// <summary>Stretches of the road to drive, one after the other. Where one ends, the next starts just across the junction.</summary>
         public static List<(float from, float to)> Between(float from, float to)
         {
-            var stops = new List<Stop>();
-            void Add(float along, int junction, float across) =>
-                stops.Add(new Stop { Along = along, Road = WhileYouWereOut.Rules.Road.SideAt(along)?.Index ?? -1, Junction = junction, Across = across, Far = float.MaxValue, Via = -1 });
-            Add(from, -1, 0);
-            Add(to, -1, 0);
-            int first = WhileYouWereOut.Rules.Road.MostSquares, last = 0;
-            void Reach(float along)
+            int start = RoadOf(from), goal = RoadOf(to), last = -1; // the stop it's reached from, or -1 for straight there
+            float best = start == goal ? Math.Abs(to - from) : float.MaxValue;
+            var far = new float[Stops.Length];
+            Array.Fill(far, float.MaxValue);
+            var via = new int[Stops.Length];
+            var next = new List<(float far, int stop)>(); // a heap: the nearest is always first
+            void Reach(int stop, float off, int by)
             {
-                int square = WhileYouWereOut.Rules.Road.StreetAt(along) / WhileYouWereOut.Rules.Road.Sides;
-                (first, last) = (Math.Min(first, square), Math.Max(last, square));
+                if (off >= far[stop] || off >= best) return;
+                (far[stop], via[stop]) = (off, by);
+                next.Add((off, stop));
+                for (int i = next.Count - 1, up; i > 0 && next[i].far < next[up = (i - 1) / 2].far; i = up) (next[i], next[up]) = (next[up], next[i]);
             }
-            foreach (float end in new[] { from, to })
-                if (WhileYouWereOut.Rules.Road.IsMain(end)) Reach(end);
-            var junctions = WhileYouWereOut.Rules.Road.Junctions;
-            for (int i = 0; i < junctions.Count; i++)
+            if (OnRoad.TryGetValue(start, out var road))
             {
-                Add(junctions[i].A, i, junctions[i].Across);
-                Add(junctions[i].B, i, junctions[i].Across);
-                if (stops[0].Road >= 0 && stops[^1].Road == stops[0].Road || stops[1].Road >= 0 && stops[^1].Road == stops[1].Road) Reach(junctions[i].A);
+                int after = road.first;
+                while (after < road.end && Stops[after].Along < from) after++;
+                if (after < road.end) Reach(after, Stops[after].Along - from, -1);
+                if (after > road.first) Reach(after - 1, from - Stops[after - 1].Along, -1);
             }
-            for (int square = Math.Max(0, first - 1); square <= last + 1 && square < WhileYouWereOut.Rules.Road.MostSquares; square++)
+            while (next.Count > 0)
             {
-                Add(WhileYouWereOut.Rules.Road.CrossingIn(square), junctions.Count + square, 0);
-                Add(WhileYouWereOut.Rules.Road.CrossingOut(square), junctions.Count + square, 0);
-            }
-            var all = stops.ToArray();
-            all[0].Far = 0;
-            while (!all[1].Done)
-            {
-                int next = -1;
-                for (int i = 0; i < all.Length; i++)
-                    if (!all[i].Done && (next < 0 || all[i].Far < all[next].Far)) next = i;
-                all[next].Done = true;
-                for (int i = 0; i < all.Length; i++)
+                var (off, stop) = next[0];
+                next[0] = next[^1];
+                next.RemoveAt(next.Count - 1);
+                for (int i = 0; ;)
                 {
-                    if (all[i].Done) continue;
-                    bool same = all[i].Road == all[next].Road, across = all[i].Junction >= 0 && all[i].Junction == all[next].Junction;
-                    if (!same && !across) continue;
-                    float far = same ? Math.Abs(all[i].Along - all[next].Along) : float.MaxValue;
-                    if (across) far = Math.Min(far, all[i].Across);
-                    if (all[next].Far + far < all[i].Far) (all[i].Far, all[i].Via) = (all[next].Far + far, next);
+                    int down = 2 * i + 1;
+                    if (down >= next.Count) break;
+                    if (down + 1 < next.Count && next[down + 1].far < next[down].far) down++;
+                    if (next[i].far <= next[down].far) break;
+                    (next[i], next[down]) = (next[down], next[i]);
+                    i = down;
                 }
+                if (off >= best) break;
+                if (off > far[stop]) continue;
+                var at = Stops[stop];
+                if (at.Road == goal && off + Math.Abs(to - at.Along) < best) (best, last) = (off + Math.Abs(to - at.Along), stop);
+                var (first, end) = OnRoad[at.Road];
+                // How far apart they are comes first. Adding one along and taking off the other rounds, and two at the same spot could come out
+                // nearer than no distance at all, which goes around in circles forever.
+                if (stop > first) Reach(stop - 1, off + (at.Along - Stops[stop - 1].Along), stop);
+                if (stop + 1 < end) Reach(stop + 1, off + (Stops[stop + 1].Along - at.Along), stop);
+                Reach(at.Other, off + at.Across, stop);
             }
+            var stops = new List<int>();
+            for (int stop = last; stop >= 0; stop = via[stop]) stops.Insert(0, stop);
             var way = new List<(float from, float to)>();
-            for (int i = 1; all[i].Via >= 0; i = all[i].Via)
+            float here = from;
+            void Go(float there)
             {
-                var (a, b) = (all[all[i].Via], all[i]);
-                if (a.Junction >= 0 && a.Junction == b.Junction) continue; // over it
-                if (way.Count > 0 && way[0].from == b.Along && Math.Sign(way[0].to - way[0].from) == Math.Sign(b.Along - a.Along)) way[0] = (a.Along, way[0].to);
-                else way.Insert(0, (a.Along, b.Along));
+                if (there == here) return;
+                if (way.Count > 0 && way[^1].to == here && Math.Sign(way[^1].to - way[^1].from) == Math.Sign(there - here)) way[^1] = (way[^1].from, there);
+                else way.Add((here, there));
             }
+            for (int i = 0; i < stops.Count; i++)
+            {
+                float along = Stops[stops[i]].Along;
+                if (i == 0 || Stops[stops[i - 1]].Other != stops[i]) Go(along); // or it's over the junction
+                here = along;
+            }
+            Go(to);
             if (way.Count == 0 || way[0].from != from) way.Insert(0, (from, from));
             if (way[^1].to != to) way.Add((to, to));
             return way;

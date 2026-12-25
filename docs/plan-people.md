@@ -11,7 +11,7 @@ Four steps, each worth having without the ones after it:
 4. **Memory.** They know your face the next time.
 
 The questions at the end were all decided on 2026-12-25. Step 1 is written, compiled in Unity, and looked at once with a robbery going on. The two bugs that turned up then (a shut door, and the first night's clock) are fixed and tested outside Unity. The cars
-and the walks down side streets that come after step 1 are written and tested outside Unity, and nobody's seen them yet.
+and the walks down side streets that come after step 1 are written and tested outside Unity, and nobody's seen them yet. Step 2 is written and tested outside Unity too, but for watering, sweeping, and proper talking, which wait for art brief 31.
 
 ## What there is now
 
@@ -115,6 +115,19 @@ best one or two are drawn from at random, but always the same way for the same d
 
 **What to build:** the scoring in `Rules/Errands.cs`, which fills the gaps in a routine from step 1. Checking the mail and talking can use what we've got. Watering,
 sweeping, and shoveling need new animations and a hose, a broom, and a shovel to hold, so there's a brief for Andy. Anything he hasn't done yet just doesn't get picked.
+
+**How it came out:**
+
+- An errand is an outing like going to work, so the door, being held up, and walking in on a burglar all go the same way. It's all in `Rules/Errands.cs`.
+- **Front doors in the game never lock. What stops you is the alarm,** so whoever's out front has left that off. Out shopping or on a walk, it's on.
+- Shoveling didn't need anything new: the utility crew's digging and Andy's snow shovel fit together. Watering and sweeping are written, and get picked once
+  `Errands.IsDrawn` says so.
+- They go to the shop on their own block, on their own side of the road. They go in, look at the shelves, and come out again, and you can see them in there. They never go
+  behind the counter.
+- If a player's bought the shop or moved in next door, they go for a walk instead. If the neighbor's only late, they wait.
+- "No two days in a row are the same" means they never start two days in a row with the same thing.
+- Being held up used to add up for as long as somebody kept going out. Now it's forgotten once they're in and nobody can tell.
+- A customer in a shop that's being robbed doesn't mind yet. That's step 3.
 
 **Tests:** the same day comes out the same every time, no two days in a row are the same for one person, nothing's picked at the wrong hour or in the wrong weather, and two
 people who talk are both there for all of it.

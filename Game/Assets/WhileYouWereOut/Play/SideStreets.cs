@@ -15,8 +15,8 @@ namespace WhileYouWereOut.Play
         /// <summary>On the tarmac of the main road, where a side road hasn't started yet.</summary>
         static bool OnMain(System.Numerics.Vector2 at, float over = 0) => Road.From(at.X, at.Y) is var (along, left) && Road.IsMain(along) && Mathf.Abs(left) < RoadHalf + over;
 
-        /// <summary>On the tarmac of any road but this one.</summary>
-        bool OnAnother(Road.Side side, System.Numerics.Vector2 at, float over = 0) => OnMain(at, over) || Road.SidesFor(_perSide).Any(other => other != side && other.IsOn(at, over));
+        /// <summary>On the tarmac of any road but this one, or of this one where it crosses itself.</summary>
+        bool OnAnother(Road.Side side, System.Numerics.Vector2 at, float over = 0) => (side == Road.West ? OnOtherPass(at, over) : OnMain(at, over)) || Road.SidesFor(_perSide).Any(other => other != side && other.IsOn(at, over));
 
         /// <summary>Where side roads join the main one's straight bits: how far along, on which side, and how far to either side of that it's open.</summary>
         IEnumerable<(float along, int left, float half)> Mouths()
@@ -37,11 +37,12 @@ namespace WhileYouWereOut.Play
         bool IsOpenBend(System.Numerics.Vector2 middle) => Road.SidesFor(_perSide).Any(side =>
             Road.Junctions.Any(j => j.Across > 0 && Road.SideAt(j.B) == side && System.Numerics.Vector2.Distance(Road.At(j.A, 0), middle) < Road.Bend + 0.1f));
 
-        /// <summary>Whether there's a side road here, or nearly.</summary>
-        bool IsBySideRoad(float x, float z, float gap) => Road.SidesFor(_perSide).Any(side => side.Covers(new System.Numerics.Vector2(x, z), gap));
+        /// <summary>Whether there's a side road here, or nearly. The main road west of town counts, since it's made the same way.</summary>
+        bool IsBySideRoad(float x, float z, float gap) => Road.West.Covers(new System.Numerics.Vector2(x, z), gap) || Road.SidesFor(_perSide).Any(side => side.Covers(new System.Numerics.Vector2(x, z), gap));
 
         void BuildSideRoads()
         {
+            BuildSideRoad(Road.West);
             foreach (var side in Road.SidesFor(_perSide)) BuildSideRoad(side);
         }
 
@@ -49,10 +50,12 @@ namespace WhileYouWereOut.Play
         {
             // In lengths, for the lamps, the same as the main road.
             const float length = 10;
+            bool west = side == Road.West; // which has no start or end to stop at, only more road
+            float from = side.Starts - (west ? Past : 0), whole = side.Ends - from;
             void Strip(string name, float right, float left, Color color, float above, System.Func<float, bool> isThere)
             {
-                int steps = Mathf.CeilToInt(side.Length / 0.8f), most = Mathf.CeilToInt(length / 0.8f);
-                float each = side.Length / steps;
+                int steps = Mathf.CeilToInt(whole / 0.8f), most = Mathf.CeilToInt(length / 0.8f);
+                float each = whole / steps;
                 var (a, b) = (new List<Vector2>(), new List<Vector2>());
                 void End()
                 {
@@ -62,7 +65,7 @@ namespace WhileYouWereOut.Play
                 }
                 for (int i = 0; i <= steps; i++)
                 {
-                    float along = side.Starts + i * each;
+                    float along = from + i * each;
                     if (!isThere(along))
                     {
                         End();
@@ -80,7 +83,7 @@ namespace WhileYouWereOut.Play
             }
             Strip("Street", -side.Half, side.Half, HouseView.StreetColor, TarmacUp, along =>
                 // All the way under the edge of the main road, and right across the outside of a bend.
-                !(OnMain(Road.At(along, 0), -1.8f) && OnMain(Road.At(along, -side.Half), -0.1f) && OnMain(Road.At(along, side.Half), -0.1f)));
+                west || !(OnMain(Road.At(along, 0), -1.8f) && OnMain(Road.At(along, -side.Half), -0.1f) && OnMain(Road.At(along, side.Half), -0.1f)));
             bool walked = side.Edge > side.Half;
             var end = Road.At(side.Ends, 0);
             bool Turns(System.Numerics.Vector2 at, float gap) => side.IsDeadEnd && System.Numerics.Vector2.Distance(at, end) < Road.Turnaround + gap;
@@ -90,11 +93,11 @@ namespace WhileYouWereOut.Play
                     float inner = way * side.Half, outer = way * side.Edge;
                     bool IsThere(float along) => !OnAnother(side, Road.At(along, inner), -0.05f) && !Turns(Road.At(along, outer), -0.5f);
                     Strip("Sidewalk", Mathf.Min(inner, outer), Mathf.Max(inner, outer), HouseView.SidewalkColor, SidewalkUp, IsThere);
-                    int curbs = Mathf.CeilToInt(side.Length / 2);
-                    float each = side.Length / curbs, at = way * (side.Half + 0.1f);
+                    int curbs = Mathf.CeilToInt(whole / 2);
+                    float each = whole / curbs, at = way * (side.Half + 0.1f);
                     for (int i = 0; i < curbs; i++)
                     {
-                        float along = side.Starts + (i + 0.5f) * each;
+                        float along = from + (i + 0.5f) * each;
                         if (!IsThere(along - each / 2) || !IsThere(along + each / 2) || Turns(Road.At(along, at), 0.3f)) continue;
                         // Around a bend, one side of the road is longer than the other.
                         float reach = System.Numerics.Vector2.Distance(Road.At(along - each / 2, at), Road.At(along + each / 2, at));
@@ -102,23 +105,29 @@ namespace WhileYouWereOut.Play
                     }
                 }
             if (walked)
-                for (float along = side.Starts + 18; along < side.Ends - 14; along += Plot / 2)
-                    Pave("Line", along - 1.2f, along + 1.2f, -0.07f, 0.07f, LineColor, PaintUp, collides: false);
+                for (float along = west ? from + 2 : side.Starts + 18; along < side.Ends - (west ? 3 : 14); along += Plot / 2)
+                    if (!Road.Junctions.Any(j => Mathf.Abs(j.A - along) < 9 || Mathf.Abs(j.B - along) < 9)) Pave("Line", along - 1.2f, along + 1.2f, -0.07f, 0.07f, LineColor, PaintUp, collides: false);
 
             if (side.IsDeadEnd) TurnAround(side);
+            if (west) return; // BuildOutskirts has its signs
 
             // Stop before you're out in the road, and what it's called.
             var post = new Vector3(0.1f, 2.4f, 0.1f);
             foreach (int way in side.IsDeadEnd ? new[] { -1 } : new[] { -1, 1 })
             {
                 float mouth = way < 0 ? side.Starts : side.Ends, back = 0;
-                while (back < 20 && OnAnother(side, Road.At(mouth - way * back, 0))) back += 0.25f;
-                float stops = mouth - way * (back + 4.5f), off = side.Half + 0.6f;
+                float stops = 0, off = side.Half + 0.6f, over = way * (side.Half + (walked ? 1 : 0.6f));
+                // Where one curves off another there's still road beside it a good way in, and neither sign can stand on that.
+                for (; back < 45; back += 0.25f)
+                {
+                    stops = mouth - way * (back + 4.5f);
+                    if (!OnAnother(side, Road.At(mouth - way * back, 0)) && !OnAnother(side, Road.At(stops, -way * off), 0.15f) && !OnAnother(side, Road.At(stops + way * 1.5f, over), 0.15f)) break;
+                }
                 PutBy("stop_sign", stops, -way * off, way > 0 ? 270 : 90, post);
                 if (walked)
                     for (float across = -3.2f; across < 3.5f; across += 0.8f)
                         if (PutBy("crosswalk_stripe", stops + way * 1.6f, across, 90) is { } stripe) stripe.transform.localPosition += Vector3.up * TarmacUp;
-                var sign = OnStreet(stops + way * 1.5f, Top, way * (side.Half + (walked ? 1 : 0.6f)));
+                var sign = OnStreet(stops + way * 1.5f, Top, over);
                 bool eastWest = Mathf.Abs(Mathf.Sin(Road.YawAt(mouth) * Mathf.Deg2Rad)) > 0.7f;
                 string main = Road.NameAt(Road.Junctions.First(j => j.B == mouth).A);
                 if (Put("street_sign", sign, 0, new Vector3(0.1f, 2.6f, 0.1f)) is { } names) StreetSign.Write(names.transform, eastWest ? side.Name : main, eastWest ? main : side.Name);

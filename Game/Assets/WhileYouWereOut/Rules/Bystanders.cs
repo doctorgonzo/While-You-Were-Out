@@ -55,6 +55,12 @@ namespace WhileYouWereOut.Rules
         public Person Find(int id) => _people.TryGetValue(id, out var person) ? person : null;
         public float LateBy(int id) => Find(id)?.Late ?? 0;
 
+        /// <summary>They're back on time. It's only for somebody who's indoors, where nobody sees the difference.</summary>
+        public void Forgive(int id)
+        {
+            if (Find(id) is { Here: false } who) who.Late = 0;
+        }
+
         public void Run(float dt, Func<Func<int, float>, IEnumerable<Townsperson>> folk, IReadOnlyList<Commotion> things, Func<Vector2, bool> isNear)
         {
             dt = Math.Min(dt, 0.6f);

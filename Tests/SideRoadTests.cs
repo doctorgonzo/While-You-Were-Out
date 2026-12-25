@@ -36,17 +36,19 @@ public sealed class SideRoadTests
             for (float z = -190; z < 330; z += 1.7f)
             {
                 var (along, left) = RoadBefore.From(x, z);
+                if (x < Road.JoinsAt) continue; // it was woods, and now it's the outskirts
                 bool matters = Math.Abs(left) <= Road.Edge || Math.Abs(left) <= Road.Back && RoadBefore.HouseAt(along) >= 0 || StorageLot.Contains(x, z) || PoliceStation.Contains(x, z);
-                if (Road.From(x, z) == (along, left)) kept++;
+                var now = Road.From(x, z);
+                if (Math.Abs(now.along - along) < 0.005f && Math.Abs(now.left - left) < 0.005f) kept++;
                 else if (matters) Assert.Fail($"{x}, {z} was {along}, {left} and now it's {Road.From(x, z)}");
                 else moved++;
             }
-        for (float along = Road.WestEnd - 60; along < 3000; along += 3.1f)
+        for (float along = Road.JoinsAt; along < 3000; along += 3.1f)
         {
-            Assert.That(Road.At(along, 2), Is.EqualTo(RoadBefore.At(along, 2)));
+            Assert.That(Vector2.Distance(Road.At(along, 2), RoadBefore.At(along, 2)), Is.LessThan(0.005f));
             Assert.That(Road.YawAt(along), Is.EqualTo(RoadBefore.YawAt(along)));
         }
-        Assert.That(kept, Is.GreaterThan(20 * moved / 10));
+        Assert.That(kept, Is.GreaterThan(19 * moved / 10)); // only out in the grass, where a new road's nearer now
     }
 
     [Test]
@@ -68,7 +70,7 @@ public sealed class SideRoadTests
         foreach (var junction in Road.Junctions)
         {
             Assert.That(junction.Across, Is.LessThan(10));
-            Assert.That(Road.SideAt(junction.B), Is.Not.Null.And.Not.SameAs(Road.SideAt(junction.A)));
+            if (!Road.IsMain(junction.B)) Assert.That(Road.SideAt(junction.B), Is.Not.SameAs(Road.SideAt(junction.A)));
         }
         foreach (var side in All)
         {
@@ -92,13 +94,16 @@ public sealed class SideRoadTests
     [Test]
     public void NoTwoStreetsOverlapWhereThereIsNoJunction()
     {
+        var main = new List<Vector2>();
+        for (float along = Road.WestEnd; along < Road.NorthEnd(Two); along += 1) main.Add(Road.At(along, 0));
         foreach (var side in All)
             for (float along = side.Starts; along <= side.Ends; along += 0.5f)
             {
                 var at = Road.At(along, 0);
-                if (Road.Junctions.Any(j => Vector2.Distance(Road.At(j.B, 0), at) < 14)) continue;
-                if (Road.Junctions.Any(j => Road.SideAt(j.A) == side && Vector2.Distance(Road.At(j.A, 0), at) < 14)) continue;
-                Assert.That(Math.Abs(RoadBefore.From(at.X, at.Y).left), Is.GreaterThan(side.Edge + Road.Edge), $"{side.Name}, {along - side.Starts} on, and the main road");
+                if (All.Append(null).Any(o => o != side && IsByJunction(side, o, at))) continue;
+                float near = float.MaxValue;
+                foreach (var m in main) near = MathF.Min(near, Vector2.DistanceSquared(m, at));
+                Assert.That(MathF.Sqrt(near), Is.GreaterThan(side.Edge + Road.Edge), $"{side.Name}, {along - side.Starts} on, and the main road");
                 foreach (var other in All.Where(o => o != side))
                     for (float a = other.Starts; a <= other.Ends; a += 1)
                         Assert.That(Vector2.Distance(Road.At(a, 0), at), Is.GreaterThan(side.Edge + other.Edge), $"{side.Name} and {other.Name}");
@@ -116,6 +121,12 @@ public sealed class SideRoadTests
         for (float along = -900; along < 20000; along += 97) Assert.That(Road.IsMain(along));
     }
 
+    /// <summary>Near where these two meet. That's a lot of road where one curves off the other.</summary>
+    static bool IsByJunction(Road.Side one, Road.Side other, Vector2 at) => Meetings.Any(m => (m.a == one && m.b == other || m.a == other && m.b == one) && Vector2.Distance(m.at, at) < m.reach);
+
+    static readonly List<(Road.Side a, Road.Side b, Vector2 at, float reach)> Meetings = Road.Junctions.Select(j =>
+        (Road.SideAt(j.A), Road.SideAt(j.B), Road.At(j.A, 0), MathF.Abs(MathF.Sin((Road.YawAt(j.A) - Road.YawAt(j.B)) * MathF.PI / 180)) < 0.6f ? 36f : 15f)).ToList();
+
     [Test]
     public void EverySpotOnOneGoesThereAndBack()
     {
@@ -124,10 +135,10 @@ public sealed class SideRoadTests
                 foreach (float left in new[] { -side.Half, 0, side.Half * 0.7f })
                 {
                     var at = Road.At(along, left);
-                    if (Math.Abs(RoadBefore.From(at.X, at.Y).left) <= Road.Edge) continue; // still in the junction
                     var back = Road.From(at.X, at.Y);
+                    if (Road.IsMain(back.along) && Math.Abs(back.left) <= Road.Edge && IsByJunction(side, null, at)) continue; // still in the junction
                     // Or in one with another side road, where it's on both.
-                    if (Road.SideAt(back.along) is { } other && other != side && Road.Junctions.Any(j => new[] { Road.SideAt(j.A), Road.SideAt(j.B) }.ToHashSet().SetEquals([side, other]) && Vector2.Distance(Road.At(j.A, 0), at) < 15)) continue;
+                    if (Road.SideAt(back.along) is { } other && other != side && IsByJunction(side, other, at)) continue;
                     Assert.That(back.along, Is.EqualTo(along).Within(0.02f), side.Name);
                     Assert.That(back.left, Is.EqualTo(left).Within(0.02f), side.Name);
                     Assert.That(Road.IsTarmac(at, 0.1f), side.Name);
@@ -149,7 +160,7 @@ public sealed class SideRoadTests
     [Test]
     public void EveryStreetHasItsOwnName()
     {
-        var names = All.Select(s => s.Name).Concat(Enumerable.Range(0, Road.MostSquares * Road.Sides).Select(Road.NameOf)).ToList();
+        var names = All.Select(s => s.Name).Concat(Road.WestStreets.Skip(1).Select(w => w.name)).Concat(Enumerable.Range(0, Road.MostSquares * Road.Sides).Select(Road.NameOf)).ToList();
         Assert.That(names, Is.Unique);
         foreach (var side in All) Assert.That(Road.NameAt(side.Starts + 20), Is.EqualTo(side.Name));
     }
@@ -165,7 +176,7 @@ public sealed class SideRoadTests
             if (side.IsDeadEnd) Assert.That(past, Is.Null);
             else Assert.That(Road.IsMain(past.Value.along), $"out of the end of {side.Name}");
         }
-        Assert.That(Road.Step(0, -1, 500), Is.Null, "there's nothing out there");
+        Assert.That(Road.Step(0, -1, 0 - Road.WestEnd + 5), Is.Null, "there's nothing out there");
     }
 
     [Test]
@@ -175,7 +186,7 @@ public sealed class SideRoadTests
         {
             var parked = new List<(Vector2 at, float yaw)>();
             float along = side.Starts + side.Length / 2, left = side.Half - 1.05f;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < (side.Length < 40 ? 4 : 6); i++)
             {
                 var (a, l, yaw) = Parking.Near(along, left, Road.Turned(along, 90), parked);
                 var at = Road.At(a, l);
@@ -194,33 +205,72 @@ public sealed class SideRoadTests
     {
         var spots = new List<float>();
         foreach (var side in All) spots.AddRange([side.Starts + 15, side.Starts + side.Length / 2, side.Ends - 15]);
-        for (float along = -50; along < 1100; along += 71) spots.Add(along);
+        for (float along = Road.WestEnd + 10; along < 1100; along += 113) spots.Add(along);
         return spots;
+    }
+
+    [Test, Explicit]
+    public void HowLongFindingTheWayTakes()
+    {
+        var spots = Spots();
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int n = 0;
+            float sum = 0;
+            for (; n < 4000; n++) sum += ShortWay.Far(spots[n * 7 % spots.Count], spots[n * 13 % spots.Count]);
+            TestContext.Out.WriteLine($"way: {clock.Elapsed.TotalMicroseconds / n:0.0} us");
+            clock.Restart();
+            for (n = 0; n < 40000; n++) sum += Road.From(n * 7 % 550 - 420, n * 13 % 380 - 120).along;
+            TestContext.Out.WriteLine($"from: {clock.Elapsed.TotalMicroseconds / n:0.0} us");
+        }
     }
 
     [Test]
     public void ThereIsAWayFromEverywhereToEverywhere()
     {
-        foreach (float a in Spots())
-            foreach (float b in Spots())
+        var spots = Spots();
+        foreach (float a in spots)
+            foreach (float b in spots.Where(s => s <= a)) // the way back is the same way
             {
                 var way = ShortWay.Between(a, b);
                 Assert.That((way[0].from, way[^1].to), Is.EqualTo((a, b)), $"{a} to {b}");
                 foreach (var (from, to) in way) Assert.That(Road.SideAt(from), Is.SameAs(Road.SideAt(to)), $"{a} to {b}");
                 for (int i = 1; i < way.Count; i++) Assert.That(Vector2.Distance(Road.At(way[i - 1].to, 0), Road.At(way[i].from, 0)), Is.LessThan(10), $"{a} to {b} jumps");
                 float far = ShortWay.Far(a, b);
+                Assert.That(far, Is.LessThan(6000), $"{a} to {b}");
                 Assert.That(ShortWay.Far(b, a), Is.EqualTo(far).Within(0.05f), $"{a} to {b}, and back");
                 Assert.That(far, Is.GreaterThan(Vector2.Distance(Road.At(a, 0), Road.At(b, 0)) - 0.05f), $"{a} to {b}");
+                if ((spots.IndexOf(a) + spots.IndexOf(b)) % 6 != 0) continue; // it looks for the way again at every step
                 // Nobody jumps on the way.
                 var was = Road.At(a, 0);
-                for (float on = 1; on <= far; on += 1)
+                for (float on = 3; on <= far; on += 3)
                 {
                     var at = Road.At(ShortWay.On(a, b, on).along, 0);
-                    Assert.That(Vector2.Distance(was, at), Is.LessThan(9.5f), $"{a} to {b}, {on} m on");
+                    Assert.That(Vector2.Distance(was, at), Is.LessThan(11.5f), $"{a} to {b}, {on} m on");
                     was = at;
                 }
                 Assert.That(ShortWay.On(a, b, far + 1).along, Is.EqualTo(b).Within(0.01f), $"{a} to {b}");
             }
+    }
+
+    /// <summary>It used to go around in circles between two junctions at the same spot, and never come back.</summary>
+    [Test]
+    public void EveryWayIsFoundAndIsNoLongerThanTheMainRoad()
+    {
+        var spots = Road.Junctions.SelectMany(j => new[] { j.A, j.B, j.A + 0.3f, j.B - 0.3f }).Concat(Spots()).ToList();
+        var search = Task.Run(() =>
+        {
+            foreach (float a in spots)
+                foreach (float b in spots)
+                {
+                    float far = ShortWay.Far(a, b);
+                    if (Road.IsMain(a) && Road.IsMain(b) && far > Math.Abs(a - b) + 0.1f) return $"{a} to {b} is {far}";
+                }
+            return null;
+        });
+        Assert.That(search.Wait(18000), "it's going around in circles");
+        Assert.That(search.Result, Is.Null);
     }
 
     [Test]

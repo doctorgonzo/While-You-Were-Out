@@ -108,6 +108,12 @@ namespace WhileYouWereOut.Rules
 
         public Car Find(TripKind kind, int id) => _cars.TryGetValue((kind, id), out var car) ? car : null;
 
+        /// <summary>One that's done with its trip starts the next one on time.</summary>
+        public void Forgive(TripKind kind, int id)
+        {
+            if (Find(kind, id) is { Going: false }) _cars.Remove((kind, id));
+        }
+
         /// <summary>Whether one that's got where it's going is still out in the road, next to whatever's in its spot.</summary>
         public bool IsBeside(TripKind kind, int id) => Find(kind, id) is { Here: true } car && Math.Abs(car.Side) > 0.02f;
         public float LateBy(TripKind kind, int id) => Find(kind, id)?.Late ?? 0;
@@ -493,6 +499,11 @@ namespace WhileYouWereOut.Rules
             for (int s = Math.Max(0, square - 1); s <= square + 1 && s < Road.MostSquares; s++)
                 foreach (float along in new[] { Road.CrossingIn(s), Road.CrossingOut(s) })
                     if ((along - car.Trip.Along) * car.Way is var on && on - box > front - 0.5f && on < near) near = on;
+            if (car.Trip.Along < Road.JoinsAt + SeesTo)
+                foreach (var cross in Road.Junctions)
+                    if (Road.IsMain(cross.B))
+                        foreach (float along in new[] { cross.A, cross.B })
+                            if ((along - car.Trip.Along) * car.Way is var on && on - box > front - 0.5f && on < near) near = on;
             if (near > SeesTo) return float.MaxValue;
             float mine = car.Trip.Left + car.Side, half = car.Trip.HalfWide;
             foreach (var one in _boxes)
