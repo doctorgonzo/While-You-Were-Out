@@ -25,6 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         which: ['FullyQualifiedName~.ServerTests.', 'FullyQualifiedName!~.ServerTests.']
+        go: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
