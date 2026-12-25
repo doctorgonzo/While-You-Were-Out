@@ -276,11 +276,11 @@ namespace WhileYouWereOut.Play
                     if (!benched) Box("Leg", _bench, new Vector3(x * 0.84f, BenchHeight / 2 - 0.04f, deep * (BenchDepth / 2 - 0.05f)), new Vector3(0.09f, BenchHeight - 0.08f, 0.09f), plank * 0.8f);
             if (!pegged) Box("Pegboard", _bench, new Vector3(0, 1.6f, -BenchDepth / 2 + PegsOut), new Vector3(1.8f, 0.95f, 0.03f), new Color(0.62f, 0.47f, 0.3f), false);
             // Hung up between jobs.
-            if (Put("toolbelt", _bench, new Vector3(-0.72f, 1.86f, -BenchDepth / 2 + PegsOut + 0.065f)) is { } belt)
+            if (Put("toolbelt", _bench, new Vector3(-0.69f, 1.86f, -BenchDepth / 2 + PegsOut + 0.065f)) is { } belt)
             {
                 // It's made to go around somebody. Off them it hangs flat, from a peg, in the corner the saws don't reach. (Issue 116)
-                belt.localScale = new Vector3(0.86f, 1, 0.32f);
-                foreach (int x in new[] { -1, 1 }) Box("Peg", _bench, new Vector3(-0.72f + x * 0.09f, 1.9f, -BenchDepth / 2 + PegsOut + 0.03f), new Vector3(0.015f, 0.015f, 0.1f), Steel, false);
+                belt.localScale = new Vector3(0.8f, 1, 0.32f);
+                foreach (int x in new[] { -1, 1 }) Box("Peg", _bench, new Vector3(-0.69f + x * 0.09f, 1.9f, -BenchDepth / 2 + PegsOut + 0.03f), new Vector3(0.015f, 0.015f, 0.1f), Steel, false);
             }
             foreach (float x in new[] { -0.6f, 0.6f }) if (!lit) Box("Cord", _bench, new Vector3(x, 2.35f, 0.05f), new Vector3(0.015f, 0.5f, 0.015f), Color.black, false);
             if (!lit) Box("Work light", _bench, new Vector3(0, 2.1f, 0.05f), new Vector3(1.3f, 0.05f, 0.1f), new Color(1, 0.92f, 0.75f), false, "Glow");
@@ -382,7 +382,7 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < spare; i++) // stacked four wide
                 Put(Toolbelt.Brick, new Vector3(-0.72f + i % 4 * 0.235f, BenchHeight + 0.035f + i / 4 * 0.068f, -0.2f), Quaternion.Euler(0, i * 37 % 7 - 3, 0));
             for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Saw), 6); i++)
-                Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0 : 0.8f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + PegsOut + 0.04f), Quaternion.identity);
+                Put(Toolbelt.Saw, new Vector3(i % 2 == 0 ? 0.08f : 0.83f, 1.9f - i / 2 * 0.28f, -BenchDepth / 2 + PegsOut + 0.04f), Quaternion.identity);
 
             // The rest goes on the low shelf, in a row, with what's packed up on the bench.
             // The bench's model has a case, cans, and a toolbox on that shelf already, so they lie along the front of it, clear of those
@@ -404,7 +404,8 @@ namespace WhileYouWereOut.Play
                 for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, id), most); i++)
                     Put(id, at + new Vector3(-off, up + i * high, 0), Quaternion.Euler(0, i * 23 % 7 - 3, 0) * lengthwise * turn);
                 for (int i = 0; i < Toolbelt.Count(purse.Belt, id); i++)
-                    Put(id, new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + up + i * 0.02f, 0.02f), turn);
+                    Put(id, id == Toolbelt.Mask ? new Vector3(0.36f + i * 0.04f, BenchHeight + up, -0.22f) : id == Toolbelt.Steak ? new Vector3(0.68f, BenchHeight + up + i * high, -0.19f)
+                        : new Vector3(-0.1f + t * 0.16f + i * 0.04f, BenchHeight + up + i * 0.02f, 0.02f), turn); // the big ones behind the rest
             }
             for (int i = 0; i < Mathf.Min(Toolbelt.Count(purse.Bench, Toolbelt.Plank), 4); i++)
                 Put(Toolbelt.Plank, new Vector3(1.08f, 0.52f, -0.2f + i * 0.045f), Quaternion.Euler(-6, 0, 0)); // leaning on the wall at the end

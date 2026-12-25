@@ -69,8 +69,8 @@ namespace WhileYouWereOut.Play
 
         void OnGUI()
         {
+            GUI.depth = -700; // over the screens, and under anything the server says. It has to be said every time, or it's drawn under the clock
             if (Event.current.type != EventType.Repaint || !IsOn && !_warning && !Waiting) return;
-            GUI.depth = -700; // over the screens, and under anything the server says
             Gui.Begin();
             if (Waiting) DrawGone(Gui.Width);
             var back = new Color(0, 0, 0, 0.45f);

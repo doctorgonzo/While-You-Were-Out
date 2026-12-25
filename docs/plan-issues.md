@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Fixed and live. Somebody has to see it work, then it's closed | 41 | The list in [play-checklist.md](play-checklist.md) |
 | Fixed since 0.9.2, not released | 4 | 54, 101, 102, 103 |
-| Written and tested 2026-12-25, not compiled in Unity or seen yet | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
+| Written, tested, compiled, and looked at in Unity 2026-12-25, not released | 11 | 99, 100, 105, 106, 107, 108, 109, 112, 115, 116, 117 |
 | Waiting for art | 4 | 110, 111, 113, 114 |
 | Small asks | 3 | 74, 76, 78 |
 | Ideas for after 0.9 | 14 | 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85, 104 |

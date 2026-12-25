@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
                 bool drives = HouseView.IsVehicle(model.name);
                 if (drives && filter.name.Contains("_wheel")) continue;
                 if (!Capped.TryGetValue(mesh, out var capped) || !capped)
-                    Capped[mesh] = capped = Whiten(mesh, filter.transform, shown.sharedMaterials, drives ? copy.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix : (Matrix4x4?)null);
+                    Capped[mesh] = capped = Whiten(mesh, filter.transform, shown.sharedMaterials, drives ? copy.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix : (Matrix4x4?)null, model.name.StartsWith("sports_wedge"));
                 if (capped == mesh) continue;
                 filter.sharedMesh = capped;
                 shown.sharedMaterials = shown.sharedMaterials.Take(mesh.subMeshCount).Append(Look.Material(Snow)).ToArray();
@@ -54,7 +54,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>None goes on glass. toCar is for something with wheels, which have to be found first, because none goes on those either. (Issue 107)</summary>
-        static Mesh Whiten(Mesh mesh, Transform placed, Material[] made, Matrix4x4? toCar)
+        static Mesh Whiten(Mesh mesh, Transform placed, Material[] made, Matrix4x4? toCar, bool wedge)
         {
             var points = mesh.vertices;
             var plain = toCar is { } turn ? points.Select(p => turn.MultiplyPoint3x4(p)).Select(p => new System.Numerics.Vector3(p.x, p.y, p.z)).ToArray() : null;
@@ -74,7 +74,7 @@ namespace WhileYouWereOut.Play
                 {
                     Vector3 a = points[order[i]], b = points[order[i + 1]], c = points[order[i + 2]];
                     var way = placed.TransformDirection(Vector3.Cross(b - a, c - a).normalized);
-                    var to = way.y > Level && !wheels.Contains(i) ? white : rest[part];
+                    var to = way.y > Level && !wheels.Contains(i) && !(wedge && IsPane(plain, order, i)) ? white : rest[part];
                     for (int j = 0; j < 3; j++) to.Add(order[i + j]);
                 }
             }
@@ -85,6 +85,14 @@ namespace WhileYouWereOut.Play
             for (int part = 0; part < rest.Length; part++) capped.SetTriangles(rest[part], part);
             capped.SetTriangles(white, rest.Length);
             return capped;
+        }
+
+        /// <summary>A wedge's windows are painted the same black as its trim, or as all of it on a black one, so they go by where they are.</summary>
+        static bool IsPane(System.Numerics.Vector3[] points, int[] order, int first)
+        {
+            for (int j = 0; j < 3; j++)
+                if (points[order[first + j]] is var p && (Mathf.Abs(p.X) > 0.78f || p.Y < 0.7f || p.Z < -1.3f || p.Z > 0.95f)) return false;
+            return true;
         }
 
         static bool IsGlass(string material) => material.StartsWith("palette_glass") || material.StartsWith("windshield") || material.StartsWith("window") || material.StartsWith("painted window");
