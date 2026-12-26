@@ -79,6 +79,9 @@ namespace WhileYouWereOut.Rules
 
         static Vector2 Offset(int square) => new Vector2(square * SquareEast, square * SquareNorth);
 
+        /// <summary>Where a square's first plot starts, on the map. In the first square that's the middle of the map.</summary>
+        public static Vector2 Start(int square) => Offset(square);
+
         static Leg[] MakeLegs()
         {
             float down = -CornerZ - 2 * Bend, across = CornerX - CrossingX - 2 * Bend, up = SquareNorth - CornerZ - 2 * Bend;

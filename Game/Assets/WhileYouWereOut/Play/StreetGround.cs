@@ -140,7 +140,7 @@ namespace WhileYouWereOut.Play
         void BuildGround()
         {
             const float edge = Road.Edge, crossing = Road.Bend;
-            float north = OnStreet(End, 0, 0).z, court = StorageAt.x;
+            float north = OnStreet(End, 0, 0).z;
             var taken = new List<Rect>(); // by something that isn't grass
 
             // In lengths, because only so many lamps can light one piece.
@@ -192,9 +192,13 @@ namespace WhileYouWereOut.Play
                         foreach (int side in new[] { -1, 1 }) PutBy("crosswalk_stripe", along + side * 7.6f, across, 90);
             }
 
-            var paved = new Rect(court - StorageYard.HalfWidth, edge, 2 * StorageYard.HalfWidth, StorageYard.FrontAt - edge);
-            Slab("Street", paved, HouseView.StreetColor);
-            taken.Add(paved);
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
+            {
+                var court = StorageAt(square);
+                var paved = new Rect(court.x - StorageYard.HalfWidth, court.z + edge, 2 * StorageYard.HalfWidth, StorageYard.FrontAt - edge);
+                Slab("Street", paved, HouseView.StreetColor);
+                taken.Add(paved);
+            }
             // City Hall and the jail have floors of their own, and a path up to each.
             foreach (var building in Building.All)
             {
@@ -338,8 +342,6 @@ namespace WhileYouWereOut.Play
             {
                 float south = Road.Middle(square).south;
                 var cross = Road.Crossing(square);
-                // In every square but the first, where the storage lot would be: a stand of trees.
-                if (square > 0) Some(6, cross.X + 9, cross.Y + 9, cross.X - Road.CrossingX - 3, cross.Y + Road.Back);
                 // Along the road in from the last square, between it and the new one's yards.
                 if (square > 0) Some(10, cross.X - Road.SquareEast + Road.Edge + 3, south, cross.X - Road.Back - 2, cross.Y - Road.Bend - 4);
                 // The middle.
@@ -450,16 +452,18 @@ namespace WhileYouWereOut.Play
                         float each = (to - from) / pieces;
                         for (int i = 0; i < pieces; i++) PutBy("curb", from + (i + 0.5f) * each, side * (RoadHalf + 0.1f), side > 0 ? 180 : 0, stretch: each);
                     }
-                    if (side > 0 && start < StorageAt.x && end > StorageAt.x)
+                    int lot = side < 0 ? -1 : Enumerable.Range(0, Road.SquaresFor(_perSide)).Where(s => start < StorageLot.AlongAt(s) && end > StorageLot.AlongAt(s)).DefaultIfEmpty(-1).First();
+                    if (lot >= 0)
                     {
+                        float court = StorageLot.AlongAt(lot);
                         // Down to the road at one end of the way in, and back up at the other. (Issue 108)
                         const float half = StorageYard.HalfWidth, left = RoadHalf + 0.1f, piece = 4;
-                        Curbs(start, StorageAt.x - half - 1);
-                        PutBy("curb_dropped_left", StorageAt.x - half - 0.5f, left, 180);
+                        Curbs(start, court - half - 1);
+                        PutBy("curb_dropped_left", court - half - 0.5f, left, 180);
                         int across = Mathf.CeilToInt(2 * half / piece);
-                        for (int i = 0; i < across; i++) PutBy("curb_dropped", StorageAt.x - half + (i + 0.5f) * 2 * half / across, left, 180, stretch: 2 * half / across);
-                        PutBy("curb_dropped_right", StorageAt.x + half + 0.5f, left, 180);
-                        Curbs(StorageAt.x + half + 1, end);
+                        for (int i = 0; i < across; i++) PutBy("curb_dropped", court - half + (i + 0.5f) * 2 * half / across, left, 180, stretch: 2 * half / across);
+                        PutBy("curb_dropped_right", court + half + 0.5f, left, 180);
+                        Curbs(court + half + 1, end);
                     }
                     else Curbs(start, end);
                 }
@@ -503,7 +507,13 @@ namespace WhileYouWereOut.Play
             Payphone.SetParent(transform, false);
             Payphone.SetLocalPositionAndRotation(OnStreet(PayphoneAt, Top, -Road.Edge - 0.7f), Quaternion.identity);
             KeepBare(Payphone.localPosition, 0.65f, 0.65f); // (Issue 45)
-            KeepBare(StorageAt + StorageYard.Pallet, 0.75f, 0.65f); // (Issue 89)
+            for (int square = 0; square < Road.SquaresFor(_perSide); square++)
+            {
+                KeepBare(StorageAt(square) + StorageYard.Pallet, 0.75f, 0.65f); // (Issue 89)
+                // Where the stairs go, whether there are any yet or not.
+                const float wide = StorageLot.StairWide, deep = (StorageLot.StairRun + StorageLot.TurnDeep + StorageLot.Walkway) / 2;
+                KeepBare(StorageAt(square) + new Vector3(StorageLot.StairFrom - wide, 0, StorageLot.FrontAt - deep), wide + 0.2f, deep + 0.2f);
+            }
             bool booth = HouseView.Model("phone_booth");
             void Side(string name, Vector3 at, Vector3 size) =>
                 Play.Look.Box(name, Payphone, at, size, new Color(0.1f, 0.2f, 0.45f), Layers.Glass).GetComponent<Renderer>().enabled = !booth;

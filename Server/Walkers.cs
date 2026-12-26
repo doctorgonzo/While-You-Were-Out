@@ -23,7 +23,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0, string? Arms = null, bool Doors = false)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0, string? Arms = null, bool Doors = false, bool UnitUp = false)
     {
         // Which way something's facing is a number of degrees. One that's merely finite can still be too big to do sums with: turning it
         // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
@@ -145,6 +145,12 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, bool> HasDrone = _ => false;
     public Func<long, int?> HomeLot = _ => null; // if they're in
     public Func<long, int?> OwnLot = _ => null; // whether they're in or not
+
+    // Their storage unit, giving them one if they're due it, what's on the shelves as a number, and how tall each square's lot is. Filled in by Units.
+    public Func<long, int?> OwnUnit = _ => null;
+    public Action<long> Settle = _ => { };
+    public Func<long, int> StockOf = _ => 0;
+    public Func<int[]> Floors = () => [];
     public Func<long, bool, int?> GuestLot = (_, _) => null; // the crewmate's house they're in. True when they've just said they're inside
     public Func<long, string?, string?, object?> VisitFor = (_, _, _) => null;
 
@@ -251,7 +257,10 @@ public sealed partial class Walkers(Accounts accounts)
 
     /// <summary>Where somebody and their van are, for the police. Null if they've never been heard from.</summary>
     public Pursuits.Quarry? QuarryOf(long account) => _people.TryGetValue(account, out var p) && p.At is { } at
-        ? new(at.How == Driving, !IsHeard(account), at.VanAt, at.VanYaw, at.How == OnFoot ? at.At : null) : null;
+        ? new(at.How == Driving, !IsHeard(account), at.VanAt, at.VanYaw, at.How == OnFoot ? at.At : null, HeightOf(account)) : null;
+
+    /// <summary>How high up somebody is at a storage lot, which is the only place the police go upstairs after anybody. 0 anywhere else.</summary>
+    public float HeightOf(long account) => _people.TryGetValue(account, out var p) && p.At is { How: OnFoot } at && StorageLot.Contains(at.At.X, at.At.Y) ? at.Y : 0;
 
     /// <summary>Everybody else who's in their van.</summary>
     public List<long> RidingWith(long account) => [.. _people.Keys.Where(id => id != account && SeatOf(id) > 0 && LeaderOf(id) == account)];
@@ -356,6 +365,7 @@ public sealed partial class Walkers(Accounts accounts)
             me.Worn = Toolbelt.Worn(belt);
             me.HasDrone = HasDrone(who.Id);
             me.Lives = OwnLot(who.Id) + 1 ?? 0;
+            Settle(who.Id);
             me.Outfits = accounts.OutfitsOf(who.Id);
             me.Voice = Outfits.Voice(accounts.VoiceOf(who.Id), Outfits.AtHome(me.Outfits.Home, HomeLot(who.Id) ?? -1));
         }
@@ -387,6 +397,15 @@ public sealed partial class Walkers(Accounts accounts)
             given = given with { How = OnFoot, X = along, Y = locked.Under, Z = left, Drone = false, VanX = van.VanX, VanZ = van.VanZ, VanYaw = van.VanYaw };
             me.LockedAt = now;
         }
+        int? unit = OwnUnit(who.Id);
+        // Nobody's in a unit that isn't theirs, whatever their game says: they're outside the door of it.
+        if (given.How == OnFoot && StorageLot.UnitAt(given.At, given.Y) is >= 0 and var isIn && isIn != unit)
+        {
+            var step = StorageLot.Doorstep(isIn);
+            var (along, left) = Road.From(step.X, step.Z);
+            given = given with { X = along, Y = Math.Max(given.Y, step.Y), Z = left };
+        }
+        if (given.UnitUp && !(given.How == OnFoot && unit is { } theirDoor && StorageLot.IsBy(theirDoor, given.At, given.Y))) given = given with { UnitUp = false };
         if (_moved.TryGetValue(who.Id, out var put) && put.n == given.Moves) _moved.TryRemove(KeyValuePair.Create(who.Id, put));
         var fronts = Fronts().ToList();
         int? within = Inside(who.Id)?.Lot, job = within is { } lotIn && !IsShopping(who.Id) && !CameOnFoot(who.Id) ? lotIn : null; // a customer's van stays put
@@ -468,7 +487,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { clock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.marks }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             balls = BallsNear(here), cans = CansNear(here), dumped = me.Dumped, said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By, l.Dug, l.Vent, l.Under, l.Changed, l.Tied, l.Rope, l.Known } : null, hiding = hiding == null ? null : new { on = true, hiding.Cart, hiding.Truck }, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            unit = unit + 1 ?? 0, floors = Floors(), paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By, l.Dug, l.Vent, l.Under, l.Changed, l.Tied, l.Rope, l.Known } : null, hiding = hiding == null ? null : new { on = true, hiding.Cart, hiding.Truck }, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     /// <summary>The lot they're robbing, or null if they're only shopping there.</summary>
@@ -486,6 +505,8 @@ public sealed partial class Walkers(Accounts accounts)
         van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw), doors = !quiet && at.DoorsFor,
         drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
         radio = quiet ? 0 : at.RadioFor, can = at.CanFor, arms = quiet ? null : at.ArmsFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
+        // Their storage unit while the door's up, and one more, and what's on the shelves in there.
+        unit = !quiet && at.UnitUp ? OwnUnit(id) + 1 ?? 0 : 0, stock = !quiet && at.UnitUp ? StockOf(id) : 0,
     };
 
     /// <summary>
@@ -556,9 +577,21 @@ public sealed partial class Walkers(Accounts accounts)
     public bool IsUpAndAbout(long account) => _people.TryGetValue(account, out var p) && p is { At.How: AtHome } && (p.Shop == null || p.Shop == HomeLot(account)) && DateTime.UtcNow - p.Heard < GoneAfter;
 
     /// <summary>At the storage lot, or inside a unit there.</summary>
-    public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How is not (Driving or Riding) && StorageLot.Contains(at.At.X, at.At.Y);
+    public bool IsAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && at.How is not (Driving or Riding) && IsOwnStorage(account, at.At);
 
-    public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && StorageLot.Contains(at.VanAt.X, at.VanAt.Y);
+    public bool IsVanAtStorage(long account) => _people.TryGetValue(account, out var p) && p.At is { } at && IsOwnStorage(account, at.VanAt);
+
+    /// <summary>The lot their unit's on, or any of them while they're waiting for one.</summary>
+    bool IsOwnStorage(long account, Vector2 at) => StorageLot.SquareAt(at.X, at.Y) is >= 0 and var square && (OwnUnit(account) is not { } unit || StorageLot.SquareOf(unit) == square);
+
+    public bool IsUnitOpen(long account) => _people.TryGetValue(account, out var p) && p.At is { UnitUp: true } && DateTime.UtcNow - p.Heard < GoneAfter;
+
+    public bool IsNearUnit(long account, int unit, float meters) => _people.TryGetValue(account, out var p) && p.At is { } at && DateTime.UtcNow - p.Heard < GoneAfter &&
+        Vector2.Distance(at.How is Driving ? at.VanAt : at.At, new Vector2(StorageLot.Doorstep(unit).X, StorageLot.Doorstep(unit).Z)) < meters;
+
+    /// <summary>Anybody at a square's storage lot, or near enough to see a floor turn up on it.</summary>
+    public bool IsAnybodyAtStorage(int square) => _people.Values.Any(p => p is { Out: true, At: { } at } && DateTime.UtcNow - p.Heard < GoneAfter && Vector2.Distance(at.How == Driving ? at.VanAt : at.At, StorageLot.Middle(square)) < BuildsWithin);
+    const float BuildsWithin = 40;
 
     /// <summary>Parked where they could carry things in from it.</summary>
     public bool IsVanHome(long account) => _people.TryGetValue(account, out var p) && p.At is { How: not Driving } at && OwnLot(account) is { } lot && Parking.IsOutside(lot, at.VanAt);

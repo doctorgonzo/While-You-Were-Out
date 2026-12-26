@@ -354,7 +354,7 @@ public sealed class PlayTests
             Assert.IsNotNull(tag, "nowhere to paint at storage");
             tag.Id = 100 + (int)yaw;
             murals.Put(tag, new long[0]);
-            var on = _game.Street.transform.TransformPoint(tag.At.ToUnity() - Vector3.right * StorageLot.Length / 2);
+            var on = _game.Street.transform.TransformPoint(tag.At.ToUnity() + new Vector3(StorageLot.Middle(0).X, 0, StorageLot.Middle(0).Y));
             var way = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             eyes.transform.position = on + way * 3 + Vector3.Cross(Vector3.up, way) * 1.5f;
             eyes.transform.LookAt(on);

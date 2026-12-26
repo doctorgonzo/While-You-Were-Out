@@ -34,7 +34,7 @@ namespace WhileYouWereOut.Play
         {
             if (Home == null || !AtTheBack(here)) return false;
             bool leads = !_street.Passersby || _street.Passersby.Leader == null; // or it isn't your van that's in use
-            bool storage = leads && _street.Storage.Contains(_van.position);
+            bool storage = leads && AtMyStorage;
             int loaded = storage ? Home.Purse.InVan + Home.CrewHaul : 0;
             List<string> loads = storage || !IsHome ? new List<string>() : Loads().Distinct().ToList();
             bool any = loaded > 0 || loads.Count > 0;
@@ -111,7 +111,7 @@ namespace WhileYouWereOut.Play
         /// <summary>It's gone from the van, or they have.</summary>
         void MindArmful()
         {
-            if (InArms != null && (LockedUp || InVan || InUnit || Home == null || !Home.Purse.Van.ContainsKey(InArms))) EmptyArms();
+            if (InArms != null && (LockedUp || InVan || Home == null || !Home.Purse.Van.ContainsKey(InArms))) EmptyArms();
             if (_motor) _motor.IsBurdened = IsLoaded;
             if (Home != null) VanDoors.Hold(Loads().ToList());
         }

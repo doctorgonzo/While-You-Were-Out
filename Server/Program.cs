@@ -91,7 +91,7 @@ builder.Services.AddSingleton<Cards>();
 builder.Services.AddSingleton<Money>();
 builder.Services.AddSingleton<Hideouts>();
 builder.Services.AddSingleton<Houses>();
-builder.Services.AddSingleton<Walkers>();
+builder.Services.AddSingleton<Walkers>().AddSingleton<Units>();
 builder.Services.AddSingleton<Crews>().AddSingleton<Metrics>().AddSingleton<NewPlayers>().AddSingleton<Countries>().AddSingleton<Records>();
 builder.Services.AddSingleton<Shops>();
 builder.Services.AddSingleton<Fronts>();
@@ -136,6 +136,7 @@ app.Services.GetRequiredService<Casings>().Map(app);
 app.Services.GetRequiredService<Cards>().Map(app);
 app.Services.GetRequiredService<Robberies>().Map(app);
 app.Services.GetRequiredService<Walkers>().Map(app);
+app.Services.GetRequiredService<Units>().Map(app);
 app.Services.GetRequiredService<Crews>().Map(app);
 {
     // Crews and the street know about each other through these, so neither needs the other to be made first.

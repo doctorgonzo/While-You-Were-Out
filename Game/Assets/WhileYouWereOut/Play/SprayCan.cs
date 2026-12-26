@@ -124,10 +124,10 @@ namespace WhileYouWereOut.Play
             if (Mathf.Abs(hit.normal.y) > 0.3f || hit.collider.gameObject.layer != Layers.Solid) return null;
             var p = _street.transform.InverseTransformPoint(hit.point);
             var way = _street.transform.InverseTransformDirection(hit.normal);
-            if (only == null && _street.Storage.Contains(p))
+            if (only == null && _street.YardAt(p) is { } yard && yard)
             {
-                var there = p + Vector3.right * StorageLot.Length / 2;
-                var tag = Graffiti.Place(null, Graffiti.Storage, there.ToRules(), Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, _piece);
+                var there = p - yard.transform.localPosition;
+                var tag = Graffiti.Place(null, Graffiti.StorageIn(StorageLot.SquareAt(p.x, p.z)), there.ToRules(), Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, _piece);
                 wall = tag != null;
                 return tag;
             }

@@ -41,6 +41,7 @@ namespace WhileYouWereOut.Rules
             public Vector2 Van;
             public float VanYaw;
             public Vector2? Feet; // null in the van, or indoors
+            public float Height; // of their feet, which can be a floor or two up at a storage lot
         }
 
         public enum CopIs { InCar, Out, GoingBack }
@@ -49,7 +50,7 @@ namespace WhileYouWereOut.Rules
         {
             public int Id;
             public Vector2 At, CopAt;
-            public float Yaw, Speed, CopYaw, CopSpeed;
+            public float Yaw, Speed, CopYaw, CopSpeed, CopY; // the last is how high up they are, at a storage lot
             public CopIs Cop;
 
             /// <summary>Has them by the door, or in cuffs.</summary>
@@ -448,14 +449,14 @@ namespace WhileYouWereOut.Rules
                 }
                 car.Held = 0;
             }
-            else if (Vector2.Distance(car.CopAt, after) < Catches && them.Feet != null)
+            else if (Vector2.Distance(car.CopAt, after) < Catches && them.Feet != null && Math.Abs(car.CopY - them.Height) < StreetChases.ReachesUp)
             {
                 (car.Holds, car.CopSpeed) = (true, 0);
                 Finish(Ending.OnFoot);
                 return;
             }
             else if (!_sees) to = _seenAt; // where they last were
-            Step(car, to, car.Stride.Toward(car.Way), dt, isSolid);
+            Step(car, to, car.Stride.Toward(car.Way), dt, isSolid, them.Driving ? 0 : them.Height);
         }
 
         void GoBack(Car car, float speed, float dt, Func<Vector2, bool> isSolid)
@@ -469,10 +470,10 @@ namespace WhileYouWereOut.Rules
             (car.Cop, car.Wait, car.Held) = (CopIs.InCar, 0.6f, 0);
         }
 
-        void Step(Car car, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
+        void Step(Car car, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid, float height = 0)
         {
             var was = car.CopAt;
-            StreetChases.Walk(ref car.CopAt, ref car.CopYaw, car.Around.Toward(car.CopAt, to, dt, isSolid, IsFenced), speed, dt, isSolid, IsFenced);
+            if (!StreetChases.Climb(ref car.CopAt, ref car.CopY, ref car.CopYaw, ref to, height, speed * dt)) StreetChases.Walk(ref car.CopAt, ref car.CopYaw, car.Around.Toward(car.CopAt, to, dt, isSolid, IsFenced), speed, dt, isSolid, IsFenced);
             car.CopSpeed = speed;
             car.Way = car.CopAt - was;
             car.Stride.Went(car.Way, dt);
