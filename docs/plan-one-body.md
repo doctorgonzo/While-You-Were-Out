@@ -127,6 +127,8 @@ public abstract class Part
 
 ## 3c. Doors are only doors
 
+**Started** (2026-12-25, branch `doors`). In: `_crossing` and `Moved`, `Threshold` (which side of a door you're on) with `Neighborhood.InsideOf`, and their tests. Nothing uses `InsideOf` yet. Waiting for the one `You` from 3b: `GoThrough`, `Become`, the three ways out, leaving the house up behind you, and `BeginVisiting`'s checks. Not run in Unity.
+
 ```csharp
 // Prototype, and the only way in or out of anywhere
 void GoThrough(Part to)

@@ -670,6 +670,10 @@ namespace WhileYouWereOut.Play
             _nextLook = 0;
         }
 
+        /// <summary>The lot whose house these feet are in, or null outdoors, given which it was the last time. (docs/plan-one-body.md, step 3c)</summary>
+        public Lot InsideOf(Vector3 feet, Lot was) =>
+            LotAt(feet) is { View: { } view } lot && view && Threshold.IsIn(lot.House, lot.Frame.InHouse(feet), lot == was) ? lot : null;
+
         /// <summary>The lot this spot on the street belongs to, yard included, or null on the road and sidewalk.</summary>
         public Lot LotAt(Vector3 p) => Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge ? null : LotBeside(p);
 
