@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Play
     /// <summary>
     /// Remembers the last few seconds of what was on screen, for a bug report. It's only ever in memory, and only goes anywhere if
     /// somebody sends it. The graphics card hands each picture over when it's ready and another thread squeezes it, so the game never waits.
-    /// It stops for good on a PC that can't spare the time, and Settings can turn it off.
+    /// It takes fewer pictures while the game's running slowly, and Settings can turn it off.
     /// </summary>
     [NoAutoStaticsCleanup] // cleared in Reset
     public sealed class Replay : MonoBehaviour
@@ -22,6 +22,8 @@ namespace WhileYouWereOut.Play
         public const int Rate = 15, Seconds = 10;
         const int High = 540, Widest = 1280, MostAtOnce = 3, LargestShot = 1920;
         const float SlowFrames = 27, SlowFor = 10; // a frame limit of 30 isn't a slow PC
+        const float Hitch = 0.5f; // seconds. A frame that long is something loading
+        const int SlowRate = 5;
 
         /// <summary>One moment, as a JPEG, and when it was.</summary>
         public readonly struct Moment
@@ -38,7 +40,7 @@ namespace WhileYouWereOut.Play
         RenderTexture _whole, _small;
         float _next, _wholeAt, _slowSince;
         int _busy, _slowFrames, _run;
-        bool _tooSlow;
+        bool _slow;
 
         /// <summary>A menu's up, so what's on screen isn't the game, and what came before it has to be kept.</summary>
         public static bool Held { private get; set; }
@@ -71,27 +73,32 @@ namespace WhileYouWereOut.Play
             {
                 yield return end;
                 // A tape being saved draws at its own speed, and nothing's to be learned from a window nobody's looking at.
-                if (Held || StartScreen.IsUp || _tooSlow || IsOff || Time.captureFramerate != 0 || !Application.isFocused)
+                if (Held || StartScreen.IsUp || IsOff || Time.captureFramerate != 0 || !Application.isFocused)
                 {
                     (_slowSince, _slowFrames) = (Time.unscaledTime, 0);
                     continue;
                 }
-                if (IsTooSlow()) continue;
+                NoticeSpeed();
                 if (Time.unscaledTime < _next || _busy >= MostAtOnce) continue;
-                _next = Mathf.Max(_next + 1f / Rate, Time.unscaledTime - 1f / Rate);
+                float gap = 1f / (_slow ? SlowRate : Rate);
+                _next = Mathf.Max(_next + gap, Time.unscaledTime - gap);
                 Remember();
             }
         }
 
-        bool IsTooSlow()
+        /// <summary>It never gives up altogether, or one bad patch would mean no video until the game's opened again.</summary>
+        void NoticeSpeed()
         {
+            if (Time.unscaledDeltaTime > Hitch)
+            {
+                (_slowSince, _slowFrames) = (Time.unscaledTime, 0);
+                return;
+            }
             _slowFrames++;
             float spent = Time.unscaledTime - _slowSince;
-            if (spent < SlowFor) return false;
-            _tooSlow = _slowFrames / spent < SlowFrames;
+            if (spent < SlowFor) return;
+            _slow = _slowFrames / spent < SlowFrames;
             (_slowSince, _slowFrames) = (Time.unscaledTime, 0);
-            if (_tooSlow) Forget();
-            return _tooSlow;
         }
 
         void Forget()

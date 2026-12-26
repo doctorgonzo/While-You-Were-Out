@@ -90,6 +90,8 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] The pictures are the right way up, the right colors, and from before the menu, with the hands and the writing on screen in them
 - [ ] The little video plays, and it's what just happened. Clicking a picture leaves it out
 - [ ] Send, then `Server\cloud.ps1 -Bugs`: the page opens in a browser, and its video plays
+- [ ] It still has a video after a slow patch, or after a street's taken a while to load
+- [ ] Tick "It's a suggestion": every picture says "Left out" until it's clicked, and in the admin window's Bugs tab it says Suggestion in gold and has no log
 - [ ] From the first screen, after going back to the main menu: it has the menu and the end of the game
 - [ ] With the controller: its keyboard comes up, and the buttons can be reached once it's put away
 - [ ] The framerate's the same with "For bug reports" on and off, in Settings under Picture

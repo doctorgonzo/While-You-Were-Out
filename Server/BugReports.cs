@@ -10,7 +10,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// Bugs that players write in about, with pictures and the last few seconds of their game. Each one's made into a single page with everything
+/// Bugs that players write in about, and things they'd like, with pictures and the last few seconds of their game. Each one's made into a single page with everything
 /// inside it, and waits here until cloud.ps1 -Bugs brings it home and takes it off this machine. Only the server the game comes from takes
 /// them. Whoever sent it is only ever who the server says they are. Crash reports, which nobody writes, are in Reports.
 /// </summary>
@@ -21,7 +21,7 @@ public sealed partial class BugReports(string folder, Accounts accounts)
     const long MostKept = 1024L * 1024 * 1024; // of the machine's disk, for ones that haven't gone home yet
 
     /// <summary>What the game says about itself. Everything in it is only somebody's word.</summary>
-    public sealed record Details(string? Version, string? Text, string? From, string? Doing, string? Machine, string? Screen, string? Log, string[]? Captions, float ClipAgo);
+    public sealed record Details(string? Version, string? Text, string? From, string? Doing, string? Machine, string? Screen, string? Log, string[]? Captions, float ClipAgo, bool Idea = false);
 
     readonly Lock _changing = new();
     readonly SemaphoreSlim _room = new(2); // each one's a few MB of memory while it's being written
@@ -73,7 +73,7 @@ public sealed partial class BugReports(string folder, Accounts accounts)
             // Under another name until it's all there, so half of one is never brought home.
             await File.WriteAllTextAsync(file + ".new", Page(details, who, now, shown, clip), new UTF8Encoding(false));
             File.Move(file + ".new", file);
-            Terminal.Say("WARN", $"bugs        {(who == null ? "somebody" : Terminal.Name(who))} reported a bug in version {version}   ({Path.GetFileName(file)}, {Terminal.Size(new FileInfo(file).Length)})", Shade.Warn);
+            Terminal.Say("WARN", $"bugs        {(who == null ? "somebody" : Terminal.Name(who))} {(details.Idea ? "suggested something" : "reported a bug")} in version {version}   ({Path.GetFileName(file)}, {Terminal.Size(new FileInfo(file).Length)})", Shade.Warn);
             return Results.NoContent();
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or BadHttpRequestException)
@@ -168,7 +168,7 @@ public sealed partial class BugReports(string folder, Accounts accounts)
               @media (max-width: 560px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 10px; } }
             </style></head><body><main>
             """);
-        page.Append("<header><h1>Bug report</h1><span>").Append(at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC</span><span>Version ").Append(Safe(given.Version))
+        page.Append("<header><h1>").Append(given.Idea ? "Suggestion" : "Bug report").Append("</h1><span>").Append(at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC</span><span>Version ").Append(Safe(given.Version))
             .Append("</span><span>").Append(who == null ? "Not signed in" : $"{Safe(who.Name)}, account #{who.Id}").Append("</span></header>");
         page.Append("<p class=\"said\">").Append(Safe(text)).Append("</p>");
         if (clip != null)
@@ -194,7 +194,7 @@ public sealed partial class BugReports(string folder, Accounts accounts)
         Row("Screen", given.Screen, 100);
         Row("PC", given.Machine, 300);
         page.Append("</dl>");
-        if (Some(given.Log, 12000) is { Length: > 0 } log) page.Append("<h2>The end of the log</h2><pre>").Append(Safe(log)).Append("</pre>");
+        if (!given.Idea && Some(given.Log, 12000) is { Length: > 0 } log) page.Append("<h2>The end of the log</h2><pre>").Append(Safe(log)).Append("</pre>");
         return page.Append("</main></body></html>\n").ToString();
     }
 
