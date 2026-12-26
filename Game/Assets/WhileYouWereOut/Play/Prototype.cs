@@ -1668,6 +1668,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The server's moved your van: home when you join a crew, or to where the crew's is when you start leading it.</summary>
         void PutVan(StreetPlayer.Pose to, bool crews)
         {
+            if (crews && _jobVan != null) return; // you've just taken the wheel of it, and the job knows where it is
             if (Walker) Walker.PutVan(to, crews);
             else _parked = to;
             if (!Walker && Street && Street.Van && Street.Van.gameObject.activeSelf) Street.ParkVan(to);
@@ -2737,7 +2738,7 @@ namespace WhileYouWereOut.Play
                 else if (id != BreakIn.OtherId && id != BreakIn.DogId) View.Show(id, BreakIn.States[id]);
             ShowOther();
             ShowDog();
-            BreakIn.Me.RidesAlong = Passersby && Passersby.Leader != null;
+            BreakIn.Me.RidesAlong = _job?.MayDrive is { } may ? !may : Passersby && Passersby.Leader != null;
             _jobVan?.Show();
 
             View.ShowLog(BreakIn.Log, BreakIn.Time);

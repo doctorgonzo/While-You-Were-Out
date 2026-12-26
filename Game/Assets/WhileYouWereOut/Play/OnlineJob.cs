@@ -209,6 +209,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The crew's leader ended the job, so what's in the van is the crew's.</summary>
         public bool WasEnded { get; private set; }
 
+        /// <summary>Whether the driver's seat is yours to take, once the server's said. The crew's leader has it, and anybody does once they're arrested.</summary>
+        public bool? MayDrive { get; private set; }
+
         float _backAt = -1;
 
         /// <summary>They died on their crew's job, so they'll be back at the van and can walk in again.</summary>
@@ -315,6 +318,9 @@ namespace WhileYouWereOut.Play
                         float Van(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
                         Job.HearVanAt(new JobVan(new System.Numerics.Vector3(Van(1), 0, Van(2)), Van(3), Van(4)));
                         if (corrected) HearSeat();
+                        break;
+                    case "wheel":
+                        MayDrive = Number(1) != 0;
                         break;
                     case "seat":
                         Job.HearSeat(Number(1), Number(2));
