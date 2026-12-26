@@ -24,6 +24,9 @@ sealed class CrewJob
     /// <summary>The leader ended it, or the last one in there got away with nobody left to come back.</summary>
     public bool Over;
 
+    /// <summary>When their van was last driven off the lot, if it was. Until its driver's game says something newer, the street has it where it stood before.</summary>
+    public DateTime? VanLeft;
+
     /// <summary>Since when there's been none of them in there, if there isn't.</summary>
     public DateTime? EmptySince;
 

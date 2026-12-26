@@ -56,6 +56,19 @@ namespace WhileYouWereOut.Rules
             lock (_vans) _vans[VanKey(robber)] = van;
         }
 
+        /// <summary>
+        /// Somebody drove it off the lot and has parked it outside again, with one of their crew still in there or going back in. Only once it's gone:
+        /// on the lot, it's wherever the job left it. True if that moved it.
+        /// </summary>
+        public bool BringVanBack(Robber robber, Vector3 at, float yaw)
+        {
+            var van = VanOf(robber);
+            if (!van.Corners.All(IsPast) || van.At == at && van.Yaw == yaw || Aboard(robber).Any()) return false;
+            PutVan(robber, new JobVan(at, yaw, 0));
+            _heardStart.Remove(VanKey(robber)); // that was the last time it left
+            return true;
+        }
+
         bool ShareVan(Robber a, Robber b) => a == b || a.Crew != 0 && a.Crew == b.Crew;
 
         /// <summary>Whoever's in a van with them, and them too if they're in it, as places in Robbers.</summary>

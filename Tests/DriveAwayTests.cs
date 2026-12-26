@@ -337,6 +337,73 @@ public sealed class DriveAwayTests
         Assert.That(amy.Need("GET", "/crew").GetProperty("crew").GetProperty("job").GetBoolean(), "it's still on, with Cal in there");
     }
 
+    /// <summary>Off the lot, back again, and parked outside: it's there for whoever was left in the house, whether or not their leader goes back in.</summary>
+    [Test]
+    public void ALeaderWhoComesBackBringsTheVan([Values] bool goesIn)
+    {
+        using var server = new TestServer(null, On);
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Cal");
+        var (amy, cal) = (crew[0], crew[1]);
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        var (amys, cals) = (amy.Rob(owner), cal.Rob(owner));
+        Here(amy, "in", at, yaw);
+        ToTheVan(amys);
+        ToTheVan(cals);
+        Assert.That(amys.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(DriveOff(amys), Has.Some.StartsWith("over Escaped"));
+        const string still = "move 0.066 5 0 -3.5 0 0 0";
+        cals.Send(still);
+        Here(amy, "van", Road.OutOfLot(owner.Lot, -6, -5.5f), yaw);
+        Assert.That(cals.Send("getin 1"), Has.Some.StartsWith("back "), "it's gone");
+
+        // A bit further along than it was, so it's not only being put back where it started.
+        const float parked = 5.5f;
+        var spot = Road.OutOfLot(owner.Lot, parked, -5.5f);
+        Here(amy, "van", spot, yaw);
+        Assert.That(cals.Send("getin 1"), Has.Some.StartsWith("back "), "not while it's still being driven");
+        Here(amy, "foot", spot, yaw);
+        Body again = goesIn ? amy.Rob(owner) : null;
+        var said = cals.Send(still);
+        Assert.That(said, Has.Some.StartsWith("van 5.5 -5.5 270 0").And.None.StartsWith("back "));
+        Assert.That(cals.Send("getin 1"), Has.None.StartsWith("back "));
+        if (!goesIn) return;
+        Here(amy, "in", spot, yaw);
+        var leads = Here(cal, "foot", spot, yaw).GetProperty("crew").EnumerateArray().Single(c => c.GetProperty("leads").GetBoolean());
+        Assert.That(Vector2.Distance(Road.At(leads.GetProperty("vanX").GetSingle(), leads.GetProperty("vanZ").GetSingle()), spot), Is.LessThan(0.05f), "and the street agrees");
+        Assert.That(again.Send("move 0.066 7 0 -4.5 0 0 0"), Has.Some.StartsWith("van 5.5 -5.5 270 0"), "their game thinks it's where it always starts");
+        ToTheVan(again);
+        Assert.That(again.Send("getin 0"), Has.None.StartsWith("back "));
+        var off = new List<string>();
+        for (var van = (x: parked, speed: 0f); van.x > -20 && !off.Exists(l => l.StartsWith("over ") || l.StartsWith("back "));) van = Roll(again, van, off);
+        Assert.That(off, Has.Some.StartsWith("over Escaped"));
+        Assert.That(cals.Send("sit 0.066"), Has.Some.StartsWith("over Escaped"), "and this time Cal's in it");
+    }
+
+    [Test]
+    public void ALeaderWhoWalksBackToTheJobStillHasAVanThere()
+    {
+        using var server = new TestServer(null, On);
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Cal");
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        var (amys, cals) = (crew[0].Rob(owner), crew[1].Rob(owner));
+        Here(crew[0], "in", at, yaw);
+        ToTheVan(amys);
+        ToTheVan(cals);
+        Assert.That(amys.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(DriveOff(amys), Has.Some.StartsWith("over Escaped"));
+        Here(crew[0], "van", Road.OutOfLot(owner.Lot, -6, -5.5f), yaw);
+        Here(crew[0], "foot", Road.OutOfLot(owner.Lot, -60, -5.5f), yaw);
+        Assert.That(cals.Send("getin 1"), Has.Some.StartsWith("back "), "it's down the road");
+        var again = crew[0].Rob(owner);
+        ToTheVan(again);
+        Assert.That(again.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(cals.Send("getin 1"), Has.None.StartsWith("back "));
+    }
+
     [Test]
     public void GettingOutAgainGivesTheSeatBack()
     {

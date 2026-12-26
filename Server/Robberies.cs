@@ -908,6 +908,7 @@ public sealed partial class Robberies : BackgroundService
             inside.Robbers[job.Referee.Robber].Account = who.Id;
             inside.Robbers[job.Referee.Robber].DrivesAway = _drivesAway && who.Id > 0;
             inside.Robbers[job.Referee.Robber].ToolRoom = toolRoom;
+            MindVan(job, goingIn: true);
             lock (_starting)
             {
                 if (_jobs.Values.Any(j => j.Robber == who.Id && !j.Ended))
