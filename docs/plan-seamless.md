@@ -170,8 +170,10 @@ Walking off the lot already works this way: no fade and no screen, only a line t
    - The game's told `drives` when a job starts, so it knows which way to do it. "drive" is refused then, and "walk" still works.
    - In the game, `Play/VanOnJob.cs` decides which van is drawn (the house's while it's parked, the street's while somebody drives), `Play/Cab.cs` is the view and the sounds in one, and it's the same `Cab` before and after the job ends. `Rules/VanSteps.cs` is what the driver's game reports.
    - The dark screen goes for getaways and arrests online, for jobs that work this way. The first night, dying, and offline arrests keep theirs.
-   - Before it's turned on: a leader who drives off and comes back has to have the van outside again, by the job's reckoning too. And `Bots/Bot.cs` still leaves with "drive".
+   - Before it's turned on: `Bots/Bot.cs` still leaves with "drive".
 2. **Arrested.** The cuffs go on, the cop walks you to the car, and you ride to the jail in the back. You see it, and so does everybody else. **There's no skipping it, ever.**
+   - Both halves are written (2026-12-25), and switched off: `--jailRide true` turns it on. It hasn't been in Unity yet.
+   - With driving off on too, there's no dark screen in between. You stay where you were cuffed, looking around, until the server says which car. The house you're in keeps its insides until you're out of it.
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
 4. **One house to the next.** Go straight from one yard into the one next door. The first job ends and the second begins, with nothing in between.
 

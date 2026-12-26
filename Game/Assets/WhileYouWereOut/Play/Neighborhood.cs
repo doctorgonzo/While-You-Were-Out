@@ -415,11 +415,19 @@ namespace WhileYouWereOut.Play
         /// </summary>
         public Task<bool> Swap(Lot lot, HouseLayout house, bool living = false, bool shopping = false) => Swap(lot, house, living, shopping, false);
 
-        /// <summary>The same, for the house you've just come out of. Nobody waits for it, and any police on their way there keep coming.</summary>
-        public async void SwapBehind(Lot lot)
+        /// <summary>
+        /// The same, for the house you've just come out of. Nobody waits for it, and any police on their way there keep coming. Somebody
+        /// in cuffs may still be standing in it, and then it stays as it is until they're not.
+        /// </summary>
+        public async void SwapBehind(Lot lot, System.Func<bool> stillInIt = null)
         {
-            if (lot.View) lot.View.Vacate();
+            var was = lot.View;
+            if (was) was.Vacate();
             _known.Add(lot);
+            if (stillInIt != null)
+                do await Awaitable.NextFrameAsync(); // whoever's asking may not be out there yet
+                while (this && stillInIt());
+            if (!this || lot.View != was) return; // it's been swapped for something newer
             await Swap(lot, lot.House, false, false, true);
         }
 

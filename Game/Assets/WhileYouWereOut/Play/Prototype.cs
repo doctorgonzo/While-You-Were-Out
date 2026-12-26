@@ -1358,7 +1358,6 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>They drove off with the police right there, and it's not over. Only the server can send anybody after them, and only after whoever has the van.</summary>
         /// <summary>It ends with no fade and no screen: they drive on, or it's off to the jail. The first night keeps its own. (docs/plan-seamless.md, step 4)</summary>
         bool GoesOn => _robbing != null && !OnFirstJob && (BreakIn.WalkedOff || DrivesOn || BreakIn.Me.DrivesAway && (BreakIn.Outcome == Outcome.Escaped || GoesDowntown));
 
@@ -1368,6 +1367,7 @@ namespace WhileYouWereOut.Play
         /// <summary>The van outside the job, or null where nobody drives away.</summary>
         VanOnJob _jobVan;
 
+        /// <summary>They drove off with the police right there, and it's not over. Only the server can send anybody after them, and only after whoever has the van.</summary>
         bool DrivesOn => BreakIn.Pursued && _home != null && !OnFirstJob && _robbing != null && !(Passersby && Passersby.Leader != null);
 
         /// <summary>Out on the street: in the van outside a house, or on foot, at your own door if nowhere else.</summary>
@@ -2101,7 +2101,7 @@ namespace WhileYouWereOut.Play
             bool drivesOn = DrivesOn;
             bool cuffed = GoesOn && GoesDowntown; // they stay right where that was, and go from there
             if ((BreakIn.WalkedOff || cuffed) && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.Spot.ToUnity(), Yaw = Player.Frame.HouseYaw(Player.Yaw), Pitch = Player.Pitch };
-            if (!BreakIn.WalkedOff && !BreakIn.DroveOff || OnFirstJob) _curtain = 1; // that one has an end screen however it went
+            if (!BreakIn.WalkedOff && !BreakIn.DroveOff && !cuffed || OnFirstJob) _curtain = 1; // that one has an end screen however it went
             bool lit = BreakIn.WalkedOff && Player && Player.LightOn;
             _shopping = false;
             if (_guest) SayGoodbye();
@@ -2134,7 +2134,7 @@ namespace WhileYouWereOut.Play
             // Losing the server ends it the same way, but nothing's left in there.
             if (job.Body is { } body && !(_job is { WasCut: true })) _finder.LeaveBody(Street.NumberOf(lot), body, _home);
             Street.Life.HeldUp(job.Lateness);
-            Street.SwapBehind(lot);
+            Street.SwapBehind(lot, cuffed ? () => Walker && Walker.InCuffs : (System.Func<bool>)null);
             // The police were called, and they don't stop coming because you've gone. (Issue 7)
             // If they're after the van, that's the same car, and the server has it.
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View && !drivesOn && !(job.DroveOff && job.Pursued && _home != null)) PoliceCar.Follow(job, lot.View.transform);
@@ -2172,7 +2172,7 @@ namespace WhileYouWereOut.Play
             Walker.LightOn = lit;
             // Whoever's crew is still in there keeps the van, and going back in for your things isn't the end of it.
             if (job.Outcome == Outcome.Died && !job.Proving && _home != null && !rides && !leftBehind && !back && _job is not { WasCut: true }) _tips?.Died();
-            if (job.Outcome == Outcome.Busted && _home != null && Passersby && _job is not { WasCut: true }) Walker.AwaitCell(); // straight from the cuffs to the wagon
+            if (job.Outcome == Outcome.Busted && _home != null && Passersby && _job is not { WasCut: true }) Walker.AwaitCell(cuffed); // straight from the cuffs to the car
             CountMoney();
         }
 

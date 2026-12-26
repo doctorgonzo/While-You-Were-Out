@@ -52,6 +52,9 @@ namespace WhileYouWereOut.Play
         public void AwaitCell(bool stayed = false) => (_waiting, _stayed) = (WaitsFor, stayed);
         bool _stayed;
 
+        /// <summary>In cuffs, right where they were put on, until the server says which car.</summary>
+        public bool InCuffs => _waiting > 0 && _stayed;
+
         /// <summary>True if there's nothing else you can do this frame.</summary>
         bool RunLockedUp()
         {
