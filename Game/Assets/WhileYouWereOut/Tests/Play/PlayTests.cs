@@ -657,6 +657,7 @@ public sealed class PlayTests
             ("home", Middle(home), c => c.r > c.g + 30 && c.b > c.g + 8),
             ("shop", Middle(shop), c => c.g > c.r + 40 && c.g > c.b + 15),
             ("storage", street.transform.TransformPoint(street.Storage.Outside), c => c.r > c.b + 60 && c.g > c.b + 40),
+            ("van", from + (Middle(home) - from).normalized * -40, c => c.b > c.r + 60 && c.b > c.g + 30),
         };
         var finder = new CrewFinder();
         foreach (var (name, at, color) in places)
@@ -670,7 +671,7 @@ public sealed class PlayTests
                 eyes.targetTexture = target;
                 eyes.Render();
                 eyes.targetTexture = null;
-                DrawOver(target, () => finder.Draw(1280, street, null, eyes));
+                DrawOver(target, () => finder.Draw(1280, street, null, eyes, name == "van" ? at : (Vector3?)null));
                 var picture = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
                 RenderTexture.active = target;
                 picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);

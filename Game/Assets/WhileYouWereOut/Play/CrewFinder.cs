@@ -99,7 +99,8 @@ namespace WhileYouWereOut.Play
 
         public static string Far(float meters) => $"{Mathf.RoundToInt(meters * Feet / 5) * 5} ft";
 
-        public void Draw(float w, Neighborhood street, Passersby others, Camera eyes)
+        /// <summary>Van is where yours is, or null if you're in it.</summary>
+        public void Draw(float w, Neighborhood street, Passersby others, Camera eyes, Vector3? van = null)
         {
             if (!street || !eyes) return;
             bool inCrew = InCrew(others);
@@ -107,7 +108,7 @@ namespace WhileYouWereOut.Play
             if (inCrew) DrawTags(w, street, others, eyes, color);
             if (Pick != null) PointAt(w, street, Pick, eyes, Gui.Palette.Gold);
             DrawCompass(w, street, inCrew ? others : null, Pick, eyes, color,
-                _body is { } body && body.lot < street.Lots.Count ? street.transform.TransformPoint(street.Lots[body.lot].ToStreet(body.at.ToUnity())) : (Vector3?)null);
+                _body is { } body && body.lot < street.Lots.Count ? street.transform.TransformPoint(street.Lots[body.lot].ToStreet(body.at.ToUnity())) : (Vector3?)null, van);
             if (MapUp) DrawMap(w, street, others, Pick, eyes);
         }
 
@@ -152,7 +153,7 @@ namespace WhileYouWereOut.Play
             if (spot.z > 0.3f) Gui.Text(new Rect(spot.x * w - 200, (1 - spot.y) * 720 - 24 + up, 400, 24), says, size, color, TextAnchor.LowerCenter, true);
         }
 
-        static void DrawCompass(float w, Neighborhood street, Passersby others, Neighborhood.Lot pick, Camera eyes, Color color, Vector3? body)
+        static void DrawCompass(float w, Neighborhood street, Passersby others, Neighborhood.Lot pick, Camera eyes, Color color, Vector3? body, Vector3? van)
         {
             var strip = new Rect(w / 2 - Across / 2, Top, Across, High);
             float facing = eyes.transform.eulerAngles.y;
@@ -165,6 +166,16 @@ namespace WhileYouWereOut.Play
             var places = Places(street).Select(p => (p.icon, p.even, at: Bearing(p.at, out float off, out float away), off, away))
                 .Where(p => p.away > Arrived && Mathf.Abs(p.off) < Sees - 4).OrderByDescending(p => p.away).ToList();
             foreach (var place in places) Gui.Draw(new Vector2(place.at, strip.center.y), PlaceSide, place.icon, place.even ? Gui.Bad : Color.white);
+            if (van is { } parked)
+            {
+                // You need it to get away, so it stays at the end of the strip when it's behind you.
+                float x = Bearing(parked, out float off, out float away);
+                if (away > Arrived)
+                {
+                    Gui.Draw(new Vector2(x, strip.center.y), PlaceSide, "compass_van", new Color(1, 1, 1, Mathf.Abs(off) > Sees ? 0.65f : 1));
+                    SayHowFar(x, away);
+                }
+            }
             if (body is { } dead)
             {
                 // It stays at the end of the strip when it's behind you, the same as the crew.

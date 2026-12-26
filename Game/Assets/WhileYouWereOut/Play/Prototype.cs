@@ -1726,6 +1726,25 @@ namespace WhileYouWereOut.Play
         bool CanTalk => SeesCrew && !SelfView.IsEmoting && !PhoneBook.IsUp && _home != null && Passersby && Controls == null && Cursor.lockState == CursorLockMode.Locked;
         Camera CrewEyes => Walker ? Walker.Eyes : Player ? Player.Eyes : null;
 
+        /// <summary>Your van, or the leader's when you're in somebody's crew. Null while you're in it, or if nobody's said where it is.</summary>
+        Vector3? WhereVan()
+        {
+            if (!Street || Walker && (Walker.Driving || Walker.Riding)) return null;
+            var leader = Passersby ? Passersby.Leader : null;
+            if (_robbing != null && Player && View && !BreakIn.Me.OnFoot && !(_shopping && _job != null))
+            {
+                if (BreakIn.Me.Seat >= 0) return null;
+                if (leader == null || !BreakIn.IsAway(BreakIn.VanOf(BreakIn.Me))) 
+                {
+                    var here = _jobVan != null ? _jobVan.Drawn : View.Van;
+                    return here ? here.position : (Vector3?)null;
+                }
+            }
+            if (leader != null)
+                return Passersby.CrewVan is { } theirs && theirs ? theirs.position : string.IsNullOrEmpty(leader.how) ? (Vector3?)null : Street.transform.TransformPoint(Neighborhood.OnStreet(leader.vanX, 0, leader.vanZ));
+            return Street.Van && Street.Van.gameObject.activeSelf ? Street.Van.transform.position : (Vector3?)null;
+        }
+
         /// <summary>How far down the top of the screen has to start, to be under the compass.</summary>
         float UnderCompass => Street && CrewEyes && SeesCompass ? CrewFinder.Under : 0;
 
@@ -3196,7 +3215,7 @@ namespace WhileYouWereOut.Play
             if (Walker || Player) DrawLeash(w);
             if (Walker && Passersby && Passersby.Wanted && !Passersby.InTheirSight) Gui.Text(new Rect(0, 140, w, 36), "Out of sight", 26, Gui.Ink, TextAnchor.MiddleCenter, true);
             _finder.Pick = _pick?.On(Street);
-            if (SeesCompass) _finder.Draw(w, Street, SeesCrew ? Passersby : null, CrewEyes);
+            if (SeesCompass) _finder.Draw(w, Street, SeesCrew ? Passersby : null, CrewEyes, WhereVan());
             if (SeesCrew)
             {
                 TalkWheel.DrawSaid(w, Passersby, CrewEyes);
