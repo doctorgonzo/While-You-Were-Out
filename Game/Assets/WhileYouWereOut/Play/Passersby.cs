@@ -56,6 +56,9 @@ namespace WhileYouWereOut.Play
         float _wait;
         bool _asking, _fetching;
 
+        /// <summary>What everybody the server tells you about is timed by, so that they aren't gone when it's only your connection that is.</summary>
+        public NewsClock News { get; } = new NewsClock();
+
         /// <summary>You, or null while you're in a house and only your van can be seen.</summary>
         public StreetPlayer You { get; set; }
         public bool Dark { get; set; }
@@ -404,6 +407,7 @@ namespace WhileYouWereOut.Play
             {
                 var others = await OnlineHouse.Passing(_watching);
                 if (!this) return;
+                News.Hear();
                 foreach (var other in others) Hear(other);
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
@@ -425,6 +429,7 @@ namespace WhileYouWereOut.Play
                 else Ask();
             }
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            News.Run(Time.unscaledDeltaTime);
             Escorts.Dark = Dark;
             Escorts.Run(dt);
             if (_street.Station) _street.Station.LetsBy = Escorts.Opens;
@@ -433,7 +438,7 @@ namespace WhileYouWereOut.Play
             foreach (int key in _people.Keys.ToList())
             {
                 var person = _people[key];
-                if (Time.unscaledTime - person.LastHeard < GoneAfter) Show(person, dt);
+                if (News.Now - person.LastHeard < GoneAfter) Show(person, dt);
                 else
                 {
                     Remove(person);
@@ -473,6 +478,7 @@ namespace WhileYouWereOut.Play
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
                 if (!this || !isActiveAndEnabled) return; // the street's been put away since, and it's all said again once they're back
+                News.Hear();
                 Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
                 HearUnits(heard);
@@ -528,7 +534,7 @@ namespace WhileYouWereOut.Play
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
             {
-                _wait = 2; // they fade out of sight until the server's back
+                _wait = 2; // they stand there until the server's back, for a while
                 if (this && isActiveAndEnabled) HearPhones(null);
             }
             finally
@@ -625,7 +631,7 @@ namespace WhileYouWereOut.Play
                 (person.Engine.minDistance, person.Engine.maxDistance) = (4, 35);
                 person.Radio = new VanRadio(person.Van, false);
             }
-            person.LastHeard = Time.unscaledTime;
+            person.LastHeard = News.Now;
             (person.Name, person.Mate) = (spot.name, spot.mate);
             if (person.Heard.Count > 0)
             {

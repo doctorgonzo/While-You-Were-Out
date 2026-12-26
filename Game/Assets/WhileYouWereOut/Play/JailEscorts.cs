@@ -46,7 +46,7 @@ namespace WhileYouWereOut.Play
                 if (!_escorts.TryGetValue(now.id, out var escort))
                     _escorts[now.id] = escort = new Escort { Way = new JailWalk(new System.Numerics.Vector2(now.fromX, now.fromZ), now.cell, now.spot, now.isOut), Clock = new RideClock(now.so) };
                 escort.Clock.Hear(now.so);
-                (escort.Told, escort.Heard) = (now, Time.unscaledTime);
+                (escort.Told, escort.Heard) = (now, _street.Passersby.News.Now);
             }
             _gone.Clear();
             foreach (int id in _escorts.Keys) if (walks == null || !Array.Exists(walks, w => w.id == id)) _gone.Add(id);
@@ -66,7 +66,7 @@ namespace WhileYouWereOut.Play
             foreach (var (id, escort) in _escorts)
             {
                 // Yours isn't over till the server says so. A slow answer would have you in the cell, and back out of it with the next one.
-                if (!escort.Told.mine && Time.unscaledTime - escort.Heard > StaysFor)
+                if (!escort.Told.mine && _street.Passersby.News.Now - escort.Heard > StaysFor)
                 {
                     _gone.Add(id); // the server's gone
                     continue;

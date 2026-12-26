@@ -62,7 +62,7 @@ namespace WhileYouWereOut.Play
                     _out[r.lot] = who = new Person { Lot = lot, Yard = yard, Body = body, At = to };
                 }
                 if ((to.Position - who.At.Position).Length() > SnapPast) who.At = to;
-                (who.To, who.Heard) = (to, Time.time);
+                (who.To, who.Heard) = (to, _street.Passersby.News.Now);
             }
         }
 
@@ -78,7 +78,7 @@ namespace WhileYouWereOut.Play
             foreach (int lot in _out.Keys.ToList())
             {
                 var who = _out[lot];
-                if (Time.time - who.Heard > GoneAfter || _street.IsWithin(who.Lot))
+                if (_street.Passersby.News.Now - who.Heard > GoneAfter || _street.IsWithin(who.Lot))
                 {
                     Forget(lot);
                     continue;
