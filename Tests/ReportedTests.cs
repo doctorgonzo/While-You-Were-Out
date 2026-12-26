@@ -59,6 +59,53 @@ public sealed class ReportedTests
     }
 
     [Test]
+    public void AShopWithItsRegisterLeftOpenCanBeWalkedInto()
+    {
+        using var server = new TestServer(null, "--testHour", "23");
+        var shopper = server.Join("Shopper");
+        shopper.Need("GET", "/street");
+        var open = new Dictionary<int, string>();
+        foreach (var kind in Business.TheBanks.Select(b => b.Id))
+        {
+            int lot = Enumerable.Range(0, 200).FirstOrDefault(i => Business.On(i)?.Id == kind, -1);
+            if (lot < 0) continue;
+            var plan = new BreakIn(StandIns.For(lot));
+            var start = (EntityState[])plan.States.Clone();
+            foreach (var box in plan.House.Loot.Where(l => l.Id == "cash_register")) plan.States[plan.Id(EntityKind.Appliance, plan.ApplianceOf(box))].State |= Appliance.Open;
+            for (int i = 0; i < plan.States.Length; i++) if (plan.Entities[i].Kind == EntityKind.SafeDoor) plan.States[i].State = 1;
+            open[lot] = Leftovers.Write(Leftovers.Take(plan, start));
+        }
+        server.Stop();
+        foreach (var (lot, left) in open)
+            server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped, left, left_at) VALUES ($0, '', 0, 0, 0, $1, $2)", lot, left, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        server.Start();
+        int emptied = 0, looked = 0;
+        foreach (int lot in open.Keys)
+        {
+            if (shopper.Ask("GET", $"/shops/{lot}/look") is (400, var why) && why.Contains("nothing there")) continue; // the town isn't that long yet
+            looked++;
+            string file = shopper.Need("GET", $"/shops/{lot}/look").GetProperty("house").GetString()!;
+            HouseLayout? house = null;
+            Assert.That(() => house = HouseFile.Read(file), Throws.Nothing, Business.On(lot).Id);
+            int cash(HouseLayout h) => h.Loot.Count(l => Catalog.IsCash(l.Id) && l.Inside != null);
+            if (cash(house!) < cash(StandIns.For(lot))) emptied++;
+        }
+        TestContext.Out.WriteLine($"{looked} shops, and {emptied} of them emptied");
+        Assert.That(emptied, Is.GreaterThan(5), "and there's nothing left in the ones that are open");
+    }
+
+    [Test]
+    public void TheJailsLibraryHasBooks()
+    {
+        var library = Jail.Building.Rooms.Single(r => r.Name == "LIBRARY");
+        var shelves = JailPlan.Furniture.Where(f => f.model is "bookshelf" or "library_shelf" && f.x > library.X0 && f.x < library.X1 && f.z > library.Z0 && f.z < library.Z1).ToList();
+        Assert.That(shelves.Count(s => s.model == "bookshelf"), Is.GreaterThanOrEqualTo(10));
+        Assert.That(shelves.Count(s => s.model == "library_shelf"), Is.EqualTo(1), "the joke only works once");
+        foreach (var s in shelves) Assert.That(Jail.Building.IsSolid(Jail.Building.Middle + new Vector2(s.x, s.z - (s.model == "library_shelf" ? 0.15f : 0))), $"{s}: nobody walks through it");
+        Assert.That(Jail.Building.IsSolid(Jail.Building.Middle + new Vector2(-12.5f, -12)), Is.False, "and there's room to walk in");
+    }
+
+    [Test]
     public void EveryBunksLadderIsAtTheEndByTheBars()
     {
         var bunks = JailPlan.Furniture.Where(f => f.model == "cell_bunk").ToList();
