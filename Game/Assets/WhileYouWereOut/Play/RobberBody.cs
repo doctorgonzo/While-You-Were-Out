@@ -725,7 +725,7 @@ namespace WhileYouWereOut.Play
                 return it;
             }
             float front = 0.13f;
-            if (!detective && (skin.StartsWith("female_") ? "armor_vest_female" : "armor_vest") is var vest && ModelSet.Current.Find(vest))
+            if (!detective && !skin.EndsWith("_sergeant") /* there's no vest painted in that picture */ && (skin.StartsWith("female_") ? "armor_vest_female" : "armor_vest") is var vest && ModelSet.Current.Find(vest))
             {
                 var worn = AddTool(vest, transform); // made to be put on somebody standing here, like the safety vest
                 Skins.Dress(worn, skin); // undressed, it's painted from the burglar's picture, which is bright pink under the vest

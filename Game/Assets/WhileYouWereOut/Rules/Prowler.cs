@@ -67,14 +67,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>How far he still is from the light on the way in, this long after he set out.</summary>
         public static float Coming(float into) => Math.Max(0, Far - into * Walks);
 
-        /// <summary>Whether he can get out the back of this lot without crossing a road, somebody else's yard, or the police station. He leaves shops alone.</summary>
+        /// <summary>Whether he can get out the back of this lot without crossing a road or somebody else's yard. He leaves shops alone.</summary>
         public static bool HasWayOut(int lot)
         {
             if (Business.On(lot) != null) return false;
             for (float far = 0; far <= Far; far += 0.5f)
             {
                 var at = At(lot, far);
-                if (PoliceStation.Contains(at.X, at.Y)) return false;
                 if (far > 12 && Road.From(at.X, at.Y) is var (along, left) && MathF.Abs(left) < Road.Edge && Road.IsMain(along)) return false; // nobody's about on a side road
                 int around = Road.LotAround(at);
                 if (around >= 0 && around != lot) return false;

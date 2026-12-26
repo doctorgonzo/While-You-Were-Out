@@ -87,7 +87,7 @@ namespace WhileYouWereOut.Play
         public bool Wanted { get; private set; }
         public bool InTheirSight { get; private set; }
 
-        /// <summary>The cell you're in at the police station, or null.</summary>
+        /// <summary>The cell you're in at the jail, or null.</summary>
         public OnlineHouse.CellText Cell { get; private set; }
 
         /// <summary>You were in it already when the street opened, so you've quit and come back.</summary>
@@ -714,7 +714,7 @@ namespace WhileYouWereOut.Play
             if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Arms = b.arms;
             if (Catalog.Find(b.arms) is { Size: LootSize.Big }) flags |= RobberFlags.Carrying;
-            person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && PoliceStation.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
+            person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;

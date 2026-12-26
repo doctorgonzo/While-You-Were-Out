@@ -3,8 +3,8 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Play
 {
-    // Getting your tools back out of the evidence room at the police station: in by the side door or the window, and out again before the
-    // cop who walks up and down there sees you. The same goes for letting somebody from your crew out of a cell. (docs/plan-station.md, steps 2 and 4)
+    // Getting your tools back out of the evidence room at the jail: in by a side door or the window, and out again before the
+    // cops who walk up and down there see you. The same goes for letting somebody from your crew out of a cell. (docs/plan-station.md, steps 2 and 4)
     public sealed partial class StreetPlayer
     {
         const float PicksFor = 3, TakesFor = 2.5f;
@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Play
         bool _stationBusy;
         float _pickedAt = -9;
 
-        /// <summary>Working on a lock at the station, which everybody can see.</summary>
+        /// <summary>Working on a lock at the jail, which everybody can see.</summary>
         bool AtLock => _lockedUp ? _picking : Time.time - _pickedAt < 0.2f;
 
         /// <summary>True if there's something to do there, and that's what the keys are for.</summary>
@@ -20,52 +20,53 @@ namespace WhileYouWereOut.Play
         {
             var station = _street.Station ? _street.Station.Now : null;
             if (Home == null || station == null || here.y > 1.5f) return Release();
-            bool inside = PoliceStation.IsInside(here.x, here.z);
-            if (inside && PoliceStation.IsRestricted(new System.Numerics.Vector2(here.x, here.z)) && station.box && IsBy(here, PoliceStation.Box, 1.7f, 1.2f))
+            var feet = new System.Numerics.Vector2(here.x, here.z);
+            bool inside = Jail.IsInside(feet), back = Jail.IsRestricted(feet);
+            if (back && station.box && IsBy(here, Jail.Box, 1.7f, 1.2f))
             {
                 Prompt = "Hold to take your tools back";
                 if (Holds(input, TakesFor, dt)) TakeTools();
                 return true;
             }
-            if (IsBy(here, inside ? PoliceStation.InsideWindow : PoliceStation.OutsideWindow, 0.9f, 1.5f, new System.Numerics.Vector2(PoliceStation.SideDoor.X, PoliceStation.WindowZ)))
+            if (IsBy(here, inside ? Jail.InsideWindow : Jail.OutsideWindow, 0.9f, 1.5f, (Jail.InsideWindow + Jail.OutsideWindow) / 2))
             {
                 Release();
                 Prompt = station.window ? inside ? "Climb out" : "Climb in" : "Break the window";
                 if (!input.Use || _stationBusy) return true;
-                if (!station.window) OpenStation("window");
+                if (!station.window) OpenStation("window", 0);
                 else
                 {
-                    var to = inside ? PoliceStation.OutsideWindow : PoliceStation.InsideWindow;
+                    var to = inside ? Jail.OutsideWindow : Jail.InsideWindow;
                     _motor.Teleport(new Vector3(to.X, 0.05f, to.Y));
                     Jolt.Flash(Color.black, 0.3f);
                     Sounds.PlayFlat("window_climb");
                 }
                 return true;
             }
-            if (station.mates != 0 && here.z > PoliceStation.HallAt && here.z < PoliceStation.CellsAt)
-                for (int cell = 0; cell < PoliceStation.Cells; cell++)
+            if (station.mates != 0 && back)
+                for (int cell = 0; cell < Jail.Cells; cell++)
                 {
-                    if ((station.mates & 1 << cell) == 0 || !IsBy(here, PoliceStation.CellGate(cell), 1.9f, 1.1f, PoliceStation.CellLock(cell))) continue;
+                    if ((station.mates & 1 << cell) == 0 || Jail.IsInCell(cell, feet) || !IsBy(here, Jail.CellGate(cell), 1.9f, 1.1f, Jail.CellLock(cell))) continue;
                     Prompt = "Hold to let them out";
                     if (input.UseHeld && _stationHeld == 0 && !_stationBusy) Sounds.PlayFlat("lock_picking");
                     if (input.UseHeld && !_stationBusy) _pickedAt = Time.time;
-                    if (Holds(input, PoliceStation.FreeTakes, dt)) FreeCell(cell);
+                    if (Holds(input, Jail.FreeTakes, dt)) FreeCell(cell);
                     return true;
                 }
-            var gate = new System.Numerics.Vector2(PoliceStation.LobbyGateX, PoliceStation.HallAt);
-            if ((station.gates & PoliceStation.LobbyGate) == 0 && here.z > PoliceStation.HallAt && IsBy(here, gate, 1.7f, 1.2f))
+            if ((station.gates & Jail.LobbyGate) == 0 && back && IsBy(here, Jail.LobbyGateAt, 1.7f, 1.2f))
             {
                 Release();
                 Prompt = "Open the gate";
-                if (input.Use && !_stationBusy) OpenStation("gate");
+                if (input.Use && !_stationBusy) OpenStation("gate", Jail.LobbyGate);
                 return true;
             }
-            if (station.door || !IsBy(here, PoliceStation.SideDoor, 1.7f, 1.1f, PoliceStation.SideDoorLock)) return Release();
+            var (door, doorAt) = Jail.NearestSideDoor(feet);
+            if ((station.gates & door) != 0 || !IsBy(here, doorAt, 1.7f, 1.1f, door == Jail.WestDoor ? Jail.WestLock : Jail.EastLock)) return Release();
             if (inside)
             {
                 Release();
                 Prompt = "Open the door";
-                if (input.Use && !_stationBusy) OpenStation("door");
+                if (input.Use && !_stationBusy) OpenStation("door", door);
                 return true;
             }
             if (Toolbelt.Count(Home.Purse.Belt, Toolbelt.Picks) == 0)
@@ -77,7 +78,7 @@ namespace WhileYouWereOut.Play
             Prompt = "Hold to pick the lock";
             if (input.UseHeld && _stationHeld == 0 && !_stationBusy) Sounds.PlayFlat("lock_picking");
             if (input.UseHeld && !_stationBusy) _pickedAt = Time.time;
-            if (Holds(input, PicksFor, dt)) OpenStation("door");
+            if (Holds(input, PicksFor, dt)) OpenStation("door", door);
             return true;
         }
 
@@ -103,14 +104,14 @@ namespace WhileYouWereOut.Play
             return Vector2.Distance(new Vector2(here.x, here.z), new Vector2(spot.X, spot.Y)) < near && Vector3.Angle(Eyes.transform.forward, new Vector3(looks.X, height, looks.Y) - Eyes.transform.position) < 50;
         }
 
-        async void OpenStation(string what)
+        async void OpenStation(string what, int gates)
         {
             _stationBusy = true;
             try
             {
                 await Home.OpenStation(what);
                 if (!this) return;
-                _street.Station.Opened(what); // everybody else hears about it with the next news
+                _street.Station.Opened(what, gates); // everybody else hears about it with the next news
                 if (what == "door") Freed(); // which counts what's left on the belt
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)

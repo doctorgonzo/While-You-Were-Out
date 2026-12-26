@@ -195,17 +195,16 @@ namespace WhileYouWereOut.Play
             var paved = new Rect(court - StorageYard.HalfWidth, edge, 2 * StorageYard.HalfWidth, StorageYard.FrontAt - edge);
             Slab("Street", paved, HouseView.StreetColor);
             taken.Add(paved);
-            // In front of the police station, and under it. The floor's its own.
-            var station = Rect.MinMaxRect(PoliceStation.Middle - PoliceStation.HalfWidth - 0.4f, edge, PoliceStation.Middle + PoliceStation.HalfWidth + 0.4f, PoliceStation.Front);
-            Slab("Street", station, HouseView.SidewalkColor);
-            taken.Add(station);
-            // City Hall has a floor of its own too, and a path up to it.
-            taken.Add(RectOf(Road.CityHall));
-            var hall = CityHall.Building.Middle;
-            float curb = Road.At(Road.FootWest, Road.Edge).Y;
-            var path = Rect.MinMaxRect(hall.X - 5, curb, hall.X + 5, Road.CityHall.z0);
-            Slab("Street", path, HouseView.SidewalkColor);
-            taken.Add(path);
+            // City Hall and the jail have floors of their own, and a path up to each.
+            foreach (var building in Building.All)
+            {
+                var (hall, half) = (building.Middle, building.Half);
+                taken.Add(Rect.MinMaxRect(hall.X - half.X, hall.Y - half.Y, hall.X + half.X, hall.Y + half.Y));
+                float curb = Road.At(Road.From(hall.X, hall.Y - half.Y).along, Road.Edge).Y;
+                var path = Rect.MinMaxRect(hall.X - 5, curb, hall.X + 5, hall.Y - half.Y);
+                Slab("Street", path, HouseView.SidewalkColor);
+                taken.Add(path);
+            }
             for (int lot = 0; lot < _perSide * 2; lot++)
             {
                 float along = Road.PlotStart(lot / 2), side = lot % 2 == 0 ? 1 : -1;
@@ -293,7 +292,7 @@ namespace WhileYouWereOut.Play
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z, bool solid = false)
             {
-                if (IsBySideRoad(x, z, 1.2f) || PoliceStation.Contains(x, z) || x > PoliceStation.Middle && x < PoliceStation.SideDoor.X + 3 && z > Road.Edge && z < PoliceStation.Back) // and the way round to the side door
+                if (IsBySideRoad(x, z, 1.2f))
                 {
                     // There used to be some here. The rest still stand where they always have.
                     Any(0, 360);

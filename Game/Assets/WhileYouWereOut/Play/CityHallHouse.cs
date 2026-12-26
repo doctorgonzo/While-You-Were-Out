@@ -108,7 +108,7 @@ namespace WhileYouWereOut.Play
                 if (!piece || !door) continue;
                 Transform Leaf(string side) => piece.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == model + side);
                 var along = Quaternion.Euler(0, yaw, 0) * Vector3.right;
-                if (model == "jail_door_steel") _doors.Add(new Vector3(x, 0, z) - along * -0.74f, along, 1.5f, (piece, 1));
+                if (model == "jail_door_steel") _doors.Add(new Vector3(x, 0, z) - along * 0.74f, along, 1.5f, (piece, 1));
                 else _doors.Add(new Vector3(x, 0, z), along, model.EndsWith("wide") ? 3 : 2, (Leaf("_left"), 1), (Leaf("_right"), -1));
             }
             foreach (var (group, _) in groups)

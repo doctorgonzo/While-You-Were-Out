@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Server;
 
 /// <summary>
-/// Who's locked up at the police station, what they owe, and how much longer they've got. They can pay the whole fine and leave, or sit it
+/// Who's locked up at the jail, what they owe, and how much longer they've got. They can pay the whole fine and leave, or sit it
 /// out and pay half. Or they can pick the lock while nobody's looking, and it costs nothing if they get away. It's written down, so neither quitting nor a restart gets anybody out, and the time only counts while they're playing.
 /// (docs/plan-station.md)
 /// </summary>
@@ -20,7 +20,7 @@ public sealed partial class Lockup
         public DateTime Heard = DateTime.UtcNow, Saved = DateTime.UtcNow;
 
         // Getting out without paying. None of it's written down, so after a restart they're back in there with the lock as it was.
-        public int More, Tries = PoliceStation.PickTries; // what being caught at it adds
+        public int More, Tries = Jail.PickTries; // what being caught at it adds
         public double Picked, Seen;
         public DateTime? Opened;
         public bool Stepped, Outside; // out of the cell, and out of the building. Until the first, nobody's done anything
@@ -29,7 +29,7 @@ public sealed partial class Lockup
 
     const double MostAtOnce = 2; // seconds that count between one thing heard from their game and the next
     const double SeenFor = 0.5; // seconds of being looked at, at the lock
-    const float StillThere = 30; // meters from the middle of the station, for somebody who's only just out of their cell
+    const float StillThere = 20; // meters outside the jail's walls, for somebody who's only just out of their cell
     const float FreeReach = 2.5f; // meters from a cell's gate, for a friend out in the hall
     static readonly TimeSpan QuitAfter = TimeSpan.FromSeconds(10);
     static readonly TimeSpan SavedEvery = TimeSpan.FromSeconds(10);
@@ -86,13 +86,13 @@ public sealed partial class Lockup
         {
             if (_in.TryGetValue(account, out var was)) (fine, first) = (fine + was.Fine, false);
             // The emptiest cell, and a spot in it nobody else has.
-            int cell = was?.Cell ?? Enumerable.Range(0, PoliceStation.Cells).MinBy(c => _in.Values.Count(p => p.Cell == c));
+            int cell = was?.Cell ?? Enumerable.Range(0, Jail.Cells).MinBy(c => _in.Values.Count(p => p.Cell == c));
             int spot = was?.Spot ?? Enumerable.Range(0, 100).First(s => !_in.Values.Any(p => p.Cell == cell && p.Spot == s));
-            var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? PoliceStation.FirstSentence : PoliceStation.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
+            var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? Jail.FirstSentence : Jail.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
             _in[account] = now;
             Save(account, now);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is locked up, in cell {_in[account].Cell + 1}, over ${fine:n0}", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
     }
 
     void Save(long account, Prisoner p)
@@ -118,8 +118,8 @@ public sealed partial class Lockup
             // Somebody who's never set foot outside it hasn't escaped, whoever opened it. It's only shut again.
             if (p.Opened is { } since && !p.Stepped)
             {
-                if (given.How == Walkers.OnFoot && Vector2.Distance(given.At, PoliceStation.CellGate(p.Cell)) < StillThere && !PoliceStation.IsInCell(p.Cell, given.At)) p.Stepped = true;
-                else if ((now - since).TotalSeconds > PoliceStation.NoticedAfter) Shut(p);
+                if (given.How == Walkers.OnFoot && Jail.FarFrom(given.At) < StillThere && !Jail.IsInCell(p.Cell, given.At)) p.Stepped = true;
+                else if ((now - since).TotalSeconds > Jail.NoticedAfter) Shut(p);
             }
             if (p.Opened == null)
             {
@@ -132,19 +132,19 @@ public sealed partial class Lockup
             p.VanBrought = true;
             save = now - p.Saved > SavedEvery;
         }
-        if (opened) Terminal.Say("HEIST", $"{_accounts.Logged(account)} picked the lock of cell {p.Cell + 1}", Shade.Loud);
-        if (caught) Terminal.Say("HEIST", $"{_accounts.Logged(account)} was caught picking the lock of cell {p.Cell + 1}", Shade.Loud);
+        if (opened) Terminal.Say("HEIST", $"{_accounts.Logged(account)} picked the lock of cell {Jail.NameOf(p.Cell)}", Shade.Loud);
+        if (caught) Terminal.Say("HEIST", $"{_accounts.Logged(account)} was caught picking the lock of cell {Jail.NameOf(p.Cell)}", Shade.Loud);
         save |= caught;
         if (over)
         {
-            LetGo(account, p, PoliceStation.AfterWaiting(p.Fine, p.First));
+            LetGo(account, p, Jail.AfterWaiting(p.Fine, p.First));
             return null;
         }
         if (bring)
         {
             _crews.GetOut(account);
             // A crew's van stays with the crew. Anybody else's is out front when they get out.
-            if (_walkers.MatesOf(account).Count == 0) _walkers.MoveVan(account, PoliceStation.VanAlong, PoliceStation.VanLeft, PoliceStation.VanYaw);
+            if (_walkers.MatesOf(account).Count == 0) _walkers.MoveVan(account, Jail.VanAlong, Jail.VanLeft, Jail.VanYaw);
         }
         if (save)
             lock (_database.Changing)
@@ -153,13 +153,12 @@ public sealed partial class Lockup
         lock (p)
         {
             // On foot, and somewhere they could have got to from there. Anything else, and they never left.
-            var middle = new Vector2(PoliceStation.Middle, PoliceStation.HallAt);
-            held = p.Opened == null || !p.Outside && (given.How != Walkers.OnFoot || Vector2.Distance(given.At, middle) > StillThere);
-            if (!held && !PoliceStation.IsInside(given.At.X, given.At.Y)) p.Outside = true;
+            held = p.Opened == null || !p.Outside && (given.How != Walkers.OnFoot || Jail.FarFrom(given.At) > StillThere);
+            if (!held && !Jail.IsInside(given.At)) p.Outside = true;
         }
-        return new Walkers.Locked(p.Cell, PoliceStation.InCell(p.Cell, p.Spot), p.Spot, (int)Math.Ceiling(left), p.Fine, PoliceStation.AfterWaiting(p.Fine, p.First), p.First, p.N)
+        return new Walkers.Locked(p.Cell, Jail.InCell(p.Cell, p.Spot), p.Spot, (int)Math.Ceiling(left), p.Fine, Jail.AfterWaiting(p.Fine, p.First), p.First, p.N)
         {
-            Open = p.Opened != null, Held = held, Picked = (float)Math.Min(1, p.Picked / PoliceStation.PickTakes), Tries = p.Tries, By = p.By,
+            Open = p.Opened != null, Held = held, Picked = (float)Math.Min(1, p.Picked / Jail.PickTakes), Tries = p.Tries, By = p.By,
         };
     }
 
@@ -169,29 +168,29 @@ public sealed partial class Lockup
     void Pick(Prisoner p, Walkers.Spot given, double dt, out bool caught, out bool opened)
     {
         caught = opened = false;
-        bool at = p.Tries > 0 && given.How == Walkers.OnFoot && ((RobberFlags)given.Flags & RobberFlags.Swinging) != 0 && PoliceStation.IsInCell(p.Cell, given.At) && Vector2.Distance(given.At, PoliceStation.CellGate(p.Cell)) < PoliceStation.PickReach;
+        bool at = p.Tries > 0 && given.How == Walkers.OnFoot && ((RobberFlags)given.Flags & RobberFlags.Swinging) != 0 && Jail.IsInCell(p.Cell, given.At) && Vector2.Distance(given.At, Jail.CellGate(p.Cell)) < Jail.PickReach;
         if (!at)
         {
             p.Seen = 0;
             return;
         }
-        p.Seen = _walls.StationCop is { } cop && StationRound.Notices(cop, given.At) ? p.Seen + dt : 0;
+        p.Seen = _walls.JailCops.Any(cop => JailRound.Notices(cop, given.At)) ? p.Seen + dt : 0;
         if (p.Seen > SeenFor)
         {
             caught = true;
             p.Tries--;
             p.Fine += p.More;
-            (p.Picked, p.Seen, p.Left) = (0, 0, p.First ? PoliceStation.FirstSentence : PoliceStation.Sentence);
+            (p.Picked, p.Seen, p.Left) = (0, 0, p.First ? Jail.FirstSentence : Jail.Sentence);
         }
-        else if ((p.Picked += dt) >= PoliceStation.PickTakes) (opened, p.Opened) = (true, DateTime.UtcNow);
+        else if ((p.Picked += dt) >= Jail.PickTakes) (opened, p.Opened) = (true, DateTime.UtcNow);
     }
 
-    /// <summary>Whoever's out of their cell and hasn't lost the police yet, and whether anybody would know. The desk sees everything in the lobby.</summary>
+    /// <summary>Whoever's out of their cell and hasn't lost the police yet, and whether anybody would know. The desk sees everything in the lobby, and the bell rings when a friend opens a cell.</summary>
     IEnumerable<(long account, bool noticed, bool outside)> Runaways()
     {
         foreach (var (account, p) in _in)
             if (p.Opened is { } at && p.Stepped)
-                yield return (account, p.Outside || (DateTime.UtcNow - at).TotalSeconds > PoliceStation.NoticedAfter || _walkers.FeetOnStreet(account) is { } feet && PoliceStation.IsInside(feet.X, feet.Y) && !PoliceStation.IsRestricted(feet), p.Outside);
+                yield return (account, p.Outside || p.By != null || (DateTime.UtcNow - at).TotalSeconds > Jail.NoticedAfter || _walkers.FeetOnStreet(account) is { } feet && Jail.IsInside(feet) && !Jail.IsRestricted(feet), p.Outside);
     }
 
     /// <summary>Back in, with a bigger fine, and anything they picked up on the way out goes back where it was.</summary>
@@ -202,11 +201,11 @@ public sealed partial class Lockup
             if (!_in.TryGetValue(account, out var was) || was.Opened == null) return;
             _money.KeepBelt(account);
             var now = new Prisoner { Fine = was.Fine + was.More, More = was.More, Tries = Math.Max(0, was.Tries - 1), First = was.First, Cell = was.Cell, Spot = was.Spot, VanBrought = was.VanBrought,
-                Left = was.First ? PoliceStation.FirstSentence : PoliceStation.Sentence, N = Interlocked.Increment(ref _count) };
+                Left = was.First ? Jail.FirstSentence : Jail.Sentence, N = Interlocked.Increment(ref _count) };
             _in[account] = now;
             Save(account, now);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} was brought back to the station", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} was brought back to the jail", Shade.Loud);
     }
 
     /// <summary>Nobody's after them any more, and nobody's getting paid.</summary>
@@ -224,7 +223,7 @@ public sealed partial class Lockup
             _database.Run("DELETE FROM lockup WHERE account = $account", c => c.ExecuteNonQuery(), ("$account", account));
             if (pays is { } fine) _money.PayBustFine(account, fine);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is out of the station", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is out of jail", Shade.Loud);
         return true;
     }
 
@@ -250,8 +249,8 @@ public sealed partial class Lockup
     IResult Free(HttpRequest request, FreeIn given)
     {
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
-        if (given.Cell is < 0 or >= PoliceStation.Cells) return Results.BadRequest("There's nothing like that.");
-        if (_walkers.FeetOnStreet(who.Id) is not { } feet || !PoliceStation.IsRestricted(feet) || feet.Y > PoliceStation.CellsAt || Vector2.Distance(feet, PoliceStation.CellGate(given.Cell)) > FreeReach) return Results.BadRequest("You're too far away.");
+        if (given.Cell is < 0 or >= Jail.Cells) return Results.BadRequest("There's nothing like that.");
+        if (_walkers.FeetOnStreet(who.Id) is not { } feet || !Jail.IsRestricted(feet) || Jail.IsInCell(given.Cell, feet) || Vector2.Distance(feet, Jail.CellGate(given.Cell)) > FreeReach) return Results.BadRequest("You're too far away.");
         int freed = 0;
         foreach (var (account, p) in _in)
         {
@@ -263,7 +262,7 @@ public sealed partial class Lockup
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(who.Id));
             }
             freed++;
-            Terminal.Say("HEIST", $"{Terminal.Name(who)} opened cell {p.Cell + 1} for {_accounts.Logged(account)}", Shade.Loud);
+            Terminal.Say("HEIST", $"{Terminal.Name(who)} opened cell {Jail.NameOf(p.Cell)} for {_accounts.Logged(account)}", Shade.Loud);
         }
         if (freed == 0) return Results.BadRequest("There's nobody of yours in there.");
         _walls.Ring(who.Id);

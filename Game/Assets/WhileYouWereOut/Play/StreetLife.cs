@@ -235,7 +235,7 @@ namespace WhileYouWereOut.Play
             {
                 chase.Shouted = true;
                 Sounds.Play("police_radio", transform.TransformPoint(chase.At) + Vector3.up * 1.4f);
-                if (_chases.TryGetValue(StationRound.Id, out var inside) && inside == chase) Sounds.Play("hall_stop_b", transform.TransformPoint(chase.At) + Vector3.up * 1.6f);
+                foreach (int id in JailRound.Both) if (_chases.TryGetValue(id, out var inside) && inside == chase) Sounds.Play("hall_stop" + JailRound.VoiceOf(id), transform.TransformPoint(chase.At) + Vector3.up * 1.6f);
             }
             return chase.At;
         }
@@ -274,11 +274,12 @@ namespace WhileYouWereOut.Play
             {
                 police.AddRange(Patrols.At(town, _howLate ??= id => (_late.TryGetValue(id, out float late) ? late : 0) + HeldUpBy((int)TripKind.Patrol + 1, id)));
                 if (_street.Station && _street.Station.IsNear)
-                {
-                    var cop = StationRound.At(town, _howLate(StationRound.Id), _street.Station.Noise);
-                    police.Add(cop);
-                    if (!_chases.ContainsKey(cop.Id)) _street.Station.HearSteps(cop);
-                }
+                    foreach (int id in JailRound.Both)
+                    {
+                        var cop = JailRound.At(id, town, _howLate(id), _street.Station.Noise);
+                        police.Add(cop);
+                        if (!_chases.ContainsKey(id)) _street.Station.HearSteps(cop);
+                    }
                 if (_away.Count > 0) police.RemoveAll(o => o.Kind == PatrolKind.OnFoot && _away.Contains(o.Id));
             }
             if (job == null)

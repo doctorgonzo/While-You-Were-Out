@@ -199,8 +199,10 @@ namespace WhileYouWereOut.Rules
                     continue;
                 }
                 float away = Vector2.Distance(chase.At, them);
-                chase.Unseen = Hidden(chase.At, them, isSolid) ? chase.Unseen + dt : 0;
-                if (away > LosesAt || chase.For > GivesUpAfter || chase.Unseen > LosesSightFor)
+                // The jail's own know the place, and they've got radios: nobody's lost in there, however far off they are.
+                bool cornered = JailRound.IsOne(chase.Officer) && Jail.IsInside(them);
+                chase.Unseen = !cornered && Hidden(chase.At, them, isSolid) ? chase.Unseen + dt : 0;
+                if (away > LosesAt && !cornered || chase.For > GivesUpAfter || chase.Unseen > LosesSightFor)
                 {
                     chase.GoingBack = true;
                     continue;

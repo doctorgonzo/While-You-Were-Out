@@ -6,55 +6,51 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
-/// <summary>The evidence room at the police station: getting tools back, and the cop who walks up and down there. (docs/plan-station.md, step 2)</summary>
+/// <summary>The evidence room at the jail: getting tools back, and the cop who comes to see what the noise was. (docs/plan-station.md, step 2)</summary>
 public sealed class EvidenceTests
 {
     static readonly DateTime Noon = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-    static readonly Vector2 Hall = new(PoliceStation.RoomDoorX, PoliceStation.SideDoorZ), InHall = PoliceStation.SideDoor - new Vector2(0.8f, 0), OutHall = PoliceStation.SideDoor + new Vector2(0.9f, 0),
-        InRoom = new(PoliceStation.RoomDoorX, PoliceStation.HallAt - 0.9f);
+    static readonly Vector2 Hall = Jail.EvidenceDoor + new Vector2(0, 2.4f), InHall = Jail.EastSideDoor - new Vector2(1.1f, 0), OutHall = Jail.EastSideDoor + new Vector2(1.2f, 0), Shelf = Jail.AtBox;
 
     [Test]
-    public void TheirRoundNeverJumpsOrGoesThroughAWall()
+    public void TheirRoundsNeverJumpOrGoThroughAWall()
     {
         for (int heard = 0; heard < 60; heard++)
-        {
-            var noise = default(StationRound.Noise);
-            var last = StationRound.At(Noon, 0, noise);
-            for (int i = 1; i < 1500; i++)
+            foreach (int id in new[] { JailRound.Block, JailRound.Hall })
             {
-                var now = Noon.AddSeconds(i * 0.1);
-                if (i == 100 + heard * 7) noise = new StationRound.Noise(StationRound.Ms(now), StationRound.At(now, 0, noise).X);
-                var cop = StationRound.At(now, 0, noise);
-                Assert.That(Vector2.Distance(new(cop.X, cop.Z), new(last.X, last.Z)), Is.LessThan(0.3f), $"{heard} {i}");
-                Assert.That(PoliceStation.IsSolid(new(cop.X, cop.Z)), Is.False, $"{heard} {i}");
-                last = cop;
+                var noise = default(JailRound.Noise);
+                var last = JailRound.At(id, Noon, 0, noise);
+                for (int i = 1; i < 2500; i++)
+                {
+                    var now = Noon.AddSeconds(i * 0.1);
+                    if (i == 100 + heard * 17) noise = JailRound.Noise.Now(now, 0);
+                    var cop = JailRound.At(id, now, 0, noise);
+                    Assert.That(Vector2.Distance(new(cop.X, cop.Z), new(last.X, last.Z)), Is.LessThan(0.55f), $"{id} {heard} {i}");
+                    Assert.That(Jail.Building.IsSolid(new(cop.X, cop.Z)), Is.False, $"{id} {heard} {i}");
+                    last = cop;
+                }
             }
-        }
     }
 
-    /// <summary>Goes along these at a run, and waits at each for this long. True if they got out of there.</summary>
-    static bool Raid(DateTime from, StationRound.Noise noise, bool door, (Vector2 at, float waits)[] way, float speed = 4, bool climbs = false)
+    /// <summary>In to the boxes, a while there, and out again the same way, at a run. True if they got out of there.</summary>
+    static bool Raid(DateTime from, JailRound.Noise noise, bool window, float holds, float speed = 4)
     {
         var chases = new StreetChases();
         bool caught = false;
-        var at = way[0].at;
-        int next = 0;
-        float waited = 0;
-        bool Solid(Vector2 p) => PoliceStation.IsSolid(p) || PoliceStation.IsInSideDoor(p) && !door && chases.Now.Count == 0;
-        for (var now = from; !caught && (now - from).TotalSeconds < 60; now = now.AddSeconds(0.1))
+        Vector2 outside = window ? Jail.OutsideWindow : OutHall, away = JailRuns.On(window ? 34 : 55, -45);
+        // Through the window's one move, and the rest is on foot.
+        List<Vector2> goes = JailRuns.Path(window ? Jail.InsideWindow : OutHall, Shelf), comes = JailRuns.Path(Shelf, window ? Jail.InsideWindow : OutHall);
+        float starts = window ? 0.4f : 0, there = starts + JailRuns.Long(goes) / speed, leaves = there + holds, back = leaves + JailRuns.Long(comes) / speed, gone = back + (window ? 0.2f : 0);
+        for (var now = from; !caught && (now - from).TotalSeconds < 90; now = now.AddSeconds(0.1))
         {
-            if (next == way.Length) { if (chases.Now.All(c => c.GoingBack)) return true; }
-            else if (Vector2.Distance(at, way[next].at) < 0.05f) { if ((waited += 0.1f) >= way[next].waits) (next, waited) = (next + 1, 0); }
-            // Through the window's one move, and the rest is on foot.
-            else if (climbs && at.X > PoliceStation.SideDoor.X != way[next].at.X > PoliceStation.SideDoor.X) at = way[next].at;
-            else at += Vector2.Normalize(way[next].at - at) * Math.Min(speed * 0.1f, Vector2.Distance(at, way[next].at));
-            var cop = StationRound.At(now, chases.LateBy(StationRound.Id), noise);
-            chases.Run(now, false, [cop], PoliceStation.IsRestricted(at) ? [(1L, at)] : [], _ => at, Solid, _ => caught = true, [(1L, at)], _ => new Looks());
+            float so = (float)(now - from).TotalSeconds;
+            if (so > gone && chases.Now.All(c => c.GoingBack)) return true;
+            var at = so < starts ? outside : so < leaves ? JailRuns.Along(goes, (so - starts) * speed, out _) : so < gone ? JailRuns.Along(comes, (so - leaves) * speed, out _)
+                : Vector2.Lerp(outside, away, Math.Min(1, (so - gone) * speed / Vector2.Distance(outside, away)));
+            chases.Run(now, false, JailRuns.Cops(now, chases, noise), Jail.IsRestricted(at) ? [(1L, at)] : [], _ => at, p => Jail.IsSolid(p, 0, window && chases.Now.Count == 0 ? 0 : -1), _ => caught = true, [(1L, at)], _ => new Looks());
         }
         return !caught;
     }
-
-    static readonly Vector2 Shelf = PoliceStation.Box + new Vector2(0, 0.9f), Away = PoliceStation.OutsideWindow + new Vector2(1, -25);
 
     [Test]
     public void TheWindowsAGambleThatPaysOffMoreOftenThanNot()
@@ -63,50 +59,47 @@ public sealed class EvidenceTests
         const int tries = 200;
         for (int i = 0; i < tries; i++)
         {
-            var now = Noon.AddSeconds(i * 0.41);
-            var noise = new StationRound.Noise(StationRound.Ms(now), StationRound.At(now, 0, default).X);
-            (Vector2, float)[] Way(float holds) => [(PoliceStation.OutsideWindow, 0.4f), (PoliceStation.InsideWindow, 0.2f), (Shelf, holds), (PoliceStation.InsideWindow, 0.2f), (PoliceStation.OutsideWindow, 0), (Away, 0)];
-            if (Raid(now, noise, false, Way(2.5f), climbs: true)) out_++;
-            if (Raid(now, noise, false, Way(9), climbs: true)) slow++;
+            var now = Noon.AddSeconds(i * 0.61);
+            var noise = JailRound.Noise.Now(now, 0);
+            if (Raid(now, noise, true, 2.5f)) out_++;
+            if (Raid(now, noise, true, 9)) slow++;
         }
         TestContext.Progress.WriteLine($"the window: {out_} of {tries} got out, and {slow} of the slow ones");
-        Assert.That(out_, Is.InRange(tries * 0.55, tries * 0.95));
+        Assert.That(out_, Is.InRange(tries * 0.63, tries * 0.74), "it was 137 of 200 at the old station");
         Assert.That(slow, Is.LessThan(tries * 0.2), "it's no good hanging about");
     }
 
     [Test]
     public void ThePicksAreSafeForSomebodyWhoWatchesFirst()
     {
-        int blind = 0, best = 0;
-        const int tries = 200;
-        var good = new List<int>();
+        int blind = 0, best = 0, run = 0;
+        const int tries = 400;
+        const float apart = 0.31f;
         for (int i = 0; i < tries; i++)
         {
-            var now = Noon.AddSeconds(i * 0.21);
-            (Vector2, float)[] way = [(OutHall, 0), (InHall, 0), (Hall, 0), (InRoom, 0), (Shelf, 2.5f), (InRoom, 0), (Hall, 0), (InHall, 0), (OutHall, 0), (Away, 0)];
-            if (Raid(now, default, true, way)) { blind++; good.Add(i); }
+            bool out_ = Raid(Noon.AddSeconds(i * apart), default, false, 2.5f);
+            if (out_) blind++;
+            best = Math.Max(best, run = out_ ? run + 1 : 0);
         }
-        for (int i = 0, run = 0; i < tries; i++) best = Math.Max(best, run = good.Contains(i) ? run + 1 : 0);
-        TestContext.Progress.WriteLine($"the door: {blind} of {tries} got out, with {best * 0.21f:0.0} seconds in a row to start in");
-        Assert.That(blind, Is.InRange(tries * 0.15, tries * 0.7));
-        Assert.That(best * 0.21f, Is.GreaterThan(3), "there's a moment to wait for");
+        TestContext.Progress.WriteLine($"the east door: {blind} of {tries} got out, with {best * apart:0.0} seconds in a row to start in");
+        Assert.That(blind, Is.InRange(tries * 0.15, tries * 0.5));
+        Assert.That(best * apart, Is.GreaterThan(3), "there's a moment to wait for");
     }
 
     [Test]
     public void TheyComeAfterSomebodyThroughBothDoors()
     {
         // Whoever's in the room and doesn't move is caught in there, and somebody who only just gets out has them coming out after.
-        Assert.That(Raid(Noon, default, false, [(Shelf, 100)]), Is.False);
+        Assert.That(Raid(Noon, default, false, 100), Is.False);
         var chases = new StreetChases();
         var at = Shelf;
-        bool caught = false;
-        var outside = false;
-        for (var now = Noon; !caught && now < Noon.AddSeconds(40); now = now.AddSeconds(0.1))
+        bool caught = false, outside = false;
+        for (var now = Noon; !caught && now < Noon.AddSeconds(60); now = now.AddSeconds(0.1))
         {
-            var cop = new Officer { Id = StationRound.Id, Kind = PatrolKind.OnFoot, X = Hall.X, Z = Hall.Y, Yaw = 180 };
-            chases.Run(now, false, [cop], [(1L, at)], _ => at, PoliceStation.IsSolid, _ => caught = true, [], _ => new Looks());
-            if (chases.Now.Count > 0) at = PoliceStation.OutsideWindow + new Vector2(0.5f, 2.2f);
-            outside |= chases.Now.Any(c => c.At.X > PoliceStation.SideDoor.X + 0.5f);
+            var cop = new Officer { Id = JailRound.Hall, Kind = PatrolKind.OnFoot, X = Hall.X, Z = Hall.Y, Yaw = 180 };
+            chases.Run(now, false, [cop], [(1L, at)], _ => at, p => Jail.IsSolid(p, 0, Jail.SideDoors), _ => caught = true, [], _ => new Looks());
+            if (chases.Now.Count > 0) at = OutHall + new Vector2(0.5f, 2.2f);
+            outside |= chases.Now.Any(c => c.At.X > Jail.EastSideDoor.X + 0.5f);
         }
         Assert.That(outside && caught, "out by the side door");
     }
@@ -140,7 +133,7 @@ public sealed class EvidenceTests
         Assert.That(HasBox(boss) && !HasBox(friend));
         Assert.That(server.Sql("SELECT tools FROM evidence"), Has.Count.EqualTo(1));
 
-        Here(boss, PoliceStation.OutsideWindow);
+        Here(boss, Jail.OutsideWindow);
         Assert.That(No(boss, "/station/take"), Does.Contain("too far"), "not through the wall");
         Here(friend, Shelf);
         Assert.That(No(friend, "/station/take"), Does.Contain("nothing of yours"));
@@ -193,15 +186,15 @@ public sealed class EvidenceTests
         Try(boss, "tool", Toolbelt.Picks);
         boss.Need("POST", "/station/open", new { what = "door" });
         Assert.That(Belt(boss), Is.Empty, "that's one set used up, as on a job");
-        Assert.That(Station(OutHall).GetProperty("door").GetBoolean());
+        Assert.That(Station(OutHall).GetProperty("gates").GetInt32(), Is.EqualTo(Jail.EastDoor), "only that one");
         Assert.That(No(boss, "/station/open", new { what = "window" }), Does.Contain("too far"));
-        Station(PoliceStation.OutsideWindow);
+        Station(Jail.OutsideWindow);
         boss.Need("POST", "/station/open", new { what = "window" });
-        var after = Station(PoliceStation.OutsideWindow);
+        var after = Station(Jail.OutsideWindow);
         long noise = after.GetProperty("noise").GetInt64();
         Assert.That(after.GetProperty("window").GetBoolean() && noise > 0);
         boss.Need("POST", "/station/open", new { what = "window" });
-        Assert.That(Station(PoliceStation.OutsideWindow).GetProperty("noise").GetInt64(), Is.EqualTo(noise), "it's broken already");
+        Assert.That(Station(Jail.OutsideWindow).GetProperty("noise").GetInt64(), Is.EqualTo(noise), "it's broken already");
     }
 
     [Test]
@@ -217,11 +210,11 @@ public sealed class EvidenceTests
         server.Sql("UPDATE money SET bounty = 70 WHERE account = $0", boss.Id);
         JsonElement here = default;
         // In the lobby it's nobody's business.
-        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 3; Thread.Sleep(150)) Assert.That(Here(boss, PoliceStation.WayOut).GetProperty("heat").GetInt32(), Is.LessThan(3));
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 3; Thread.Sleep(150)) Assert.That(Here(boss, Jail.WayOut).GetProperty("heat").GetInt32(), Is.LessThan(3));
         int most = 0;
-        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 45; Thread.Sleep(150))
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < JailRound.Whole(JailRound.Hall) + 15; Thread.Sleep(150)) // they come by once a round
         {
-            here = Here(boss, Hall - new Vector2(2, 0));
+            here = Here(boss, JailRuns.On(20, -18.5f));
             most = Math.Max(most, here.GetProperty("heat").GetInt32());
             if (here.GetProperty("cell").ValueKind == JsonValueKind.Object) break;
         }

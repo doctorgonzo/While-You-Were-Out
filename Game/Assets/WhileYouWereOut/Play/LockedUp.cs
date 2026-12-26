@@ -102,7 +102,7 @@ namespace WhileYouWereOut.Play
         void TakeIn(OnlineHouse.CellText cell)
         {
             // Somebody who quit and came back has had theirs, and nobody's driven across the lobby.
-            bool rides = !_street.Passersby.CellAtFirst && Vector2.Distance(new Vector2(Feet.x, Feet.z), new Vector2(PoliceStation.Middle, PoliceStation.Front)) > 40;
+            bool rides = !_street.Passersby.CellAtFirst && Jail.FarFrom(new System.Numerics.Vector2(Feet.x, Feet.z)) > 20;
             (_tries, _picked, _picking) = (cell.tries, 0, false);
             if (Phone) Destroy(Phone.gameObject);
             if (Packing) Destroy(Packing.gameObject);
@@ -128,14 +128,14 @@ namespace WhileYouWereOut.Play
         void StandInCell(OnlineHouse.CellText cell)
         {
             StandUp();
-            var at = PoliceStation.InCell(cell.cell, cell.spot);
+            var at = Jail.InCell(cell.cell, cell.spot);
             StandAt(new Vector3(at.X, 0.03f, at.Y));
-            (_yaw, _pitch) = (180, 0); // at the bars
+            (_yaw, _pitch) = (Jail.LooksOut(cell.cell), 0); // at the bars
         }
 
         void GetInWagon()
         {
-            (_rideLeft, _yaw, _pitch, _nextRadio) = (RideTakes, 90, 6, Time.time + 1.6f); // it's headed west, and you're looking out of the back
+            (_rideLeft, _yaw, _pitch, _nextRadio) = (RideTakes, float.NaN, 6, Time.time + 1.6f); // you're looking out of the back, wherever that's pointing
             Sounds.PlayFlat("van_back_door");
             _wagon = new GameObject("In the wagon").transform;
             _wagon.SetParent(transform, false);
@@ -168,10 +168,10 @@ namespace WhileYouWereOut.Play
             }
             Sounds.Fade(_ride, "wagon_inside", true, dt);
             float t = 1 - _rideLeft / RideTakes, gone = 1 - (1 - t) * (1 - t * 0.35f); // it slows down at the end
-            float along = Mathf.Lerp(PoliceStation.VanAlong + RideFrom, PoliceStation.VanAlong, gone);
+            float along = Mathf.Lerp(Jail.VanAlong + RideFrom, Jail.VanAlong, gone), heads = Road.YawAt(along) + 180, back = heads - 180;
             var bump = new Vector3(0, Mathf.PerlinNoise(Time.time * 5, 3) * 0.03f, 0);
-            _wagon.SetPositionAndRotation(Neighborhood.OnStreet(along, 0, lane) + bump, Quaternion.Euler(0, PoliceStation.VanYaw, 0));
-            _yaw = 90 + Mathf.Clamp(Mathf.DeltaAngle(90, _yaw), -60, 60);
+            _wagon.SetPositionAndRotation(Neighborhood.OnStreet(along, 0, lane) + bump, Quaternion.Euler(0, heads, 0));
+            _yaw = float.IsNaN(_yaw) ? back : back + Mathf.Clamp(Mathf.DeltaAngle(back, _yaw), -60, 60);
             _pitch = Mathf.Clamp(_pitch, -25, 35);
             Eyes.transform.SetPositionAndRotation(_wagon.TransformPoint(new Vector3(0.25f, eyes, seatBack)), Quaternion.Euler(_pitch, _yaw, Mathf.PerlinNoise(9, Time.time * 1.3f) * 2 - 1));
             _beacon.color = Mathf.Repeat(Time.time * 2.2f, 1) < 0.5f ? new Color(1, 0.12f, 0.1f) : new Color(0.15f, 0.25f, 1);
@@ -184,7 +184,7 @@ namespace WhileYouWereOut.Play
         void Arrive()
         {
             if (_wagon) Destroy(_wagon.gameObject);
-            (_wagon, _beacon, _rideLeft, _yaw, _pitch) = (null, null, 0, 180, 0);
+            (_wagon, _beacon, _rideLeft, _yaw, _pitch) = (null, null, 0, Told != null ? Jail.LooksOut(Told.cell) : 180, 0);
             Jolt.Flash(Color.black, 0.5f);
             Sounds.PlayFlat("cell_gate_close");
             int line = Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length); // the last one's only for regulars
@@ -201,9 +201,9 @@ namespace WhileYouWereOut.Play
             _motor.Step(input.Move, _yaw, dt);
             var here = _motor.transform.position;
             // However somebody gets out of there, it isn't out.
-            if (here.y < -1 || here.y > 2.5f || !PoliceStation.IsInCell(cell.cell, new System.Numerics.Vector2(here.x, here.z)))
+            if (here.y < -1 || here.y > 2.5f || !Jail.IsInCell(cell.cell, new System.Numerics.Vector2(here.x, here.z)))
             {
-                var at = PoliceStation.InCell(cell.cell, cell.spot);
+                var at = Jail.InCell(cell.cell, cell.spot);
                 _motor.Teleport(new Vector3(at.X, 0.03f, at.Y));
             }
             Footsteps(dt);
@@ -212,7 +212,7 @@ namespace WhileYouWereOut.Play
             if (cell.tries < _tries)
             {
                 (_picked, _picking) = (0, false);
-                if (_street.Station) _street.Station.Say(cell.tries > 0 ? "hall_hands_off" : "hall_watching");
+                if (_street.Station) _street.Station.Say(cell.tries > 0 ? "hall_hands_off" : "hall_watching", here);
             }
             _tries = cell.tries;
             if (_paying || _paid)
@@ -223,14 +223,14 @@ namespace WhileYouWereOut.Play
             if (Rest(cell, input, dt)) return;
             // At the lock, that's what the one key's for, and paying's on the other.
             string pay = $"Hold to pay ${cell.fine:n0} and leave";
-            bool atLock = cell.tries > 0 && IsBy(_motor.transform.position, PoliceStation.CellGate(cell.cell), PoliceStation.PickReach - 0.1f, 1.1f, PoliceStation.CellLock(cell.cell));
+            bool atLock = cell.tries > 0 && IsBy(_motor.transform.position, Jail.CellGate(cell.cell), Jail.PickReach - 0.1f, 1.1f, Jail.CellLock(cell.cell));
             bool was = _picking;
             _picking = atLock && input.UseHeld && !input.CrackHeld;
             if (_picking && !was) Sounds.PlayFlat("lock_picking");
             (Prompt, OtherPrompt) = atLock ? ("Hold to pick the lock", pay) : (pay, null);
             _payHeld = (atLock ? input.CrackHeld : input.UseHeld) ? _payHeld + dt : 0;
             // The server's the one counting, and this keeps it smooth in between.
-            _picked = _picking ? Mathf.Clamp(_picked + dt / PoliceStation.PickTakes, cell.picked, cell.picked + 0.06f) : cell.picked;
+            _picked = _picking ? Mathf.Clamp(_picked + dt / Jail.PickTakes, cell.picked, cell.picked + 0.06f) : cell.picked;
             HoldProgress = Mathf.Clamp01(_payHeld > 0 ? _payHeld / PayTakes : atLock ? _picked : 0);
             if (_payHeld >= PayTakes) PayUp();
         }
@@ -239,17 +239,16 @@ namespace WhileYouWereOut.Play
         bool Rest(OnlineHouse.CellText cell, RobberInput input, float dt)
         {
             const float reach = 1.4f, off = 0.35f; // the last one's how far the camera stays from the walls
-            var seat = PoliceStation.Seat(cell.cell, cell.spot);
+            var seat = Jail.Seat(cell.cell, cell.spot);
             if (!_bunk && !IsBy(_motor.transform.position, seat, reach, 0.5f)) return false;
             _picking = false;
             if (input.Use && _bunk) StandUp();
             else if (input.Use && !SelfView.IsUp)
             {
                 _seat = new Vector3(seat.X, 0.03f, seat.Y);
-                var from = PoliceStation.CellGate(cell.cell);
-                float half = (PoliceStation.CellWide - PoliceStation.Thick) / 2 - off;
-                var room = Rect.MinMaxRect(from.X - half, PoliceStation.CellsAt + off, from.X + half, PoliceStation.Back - PoliceStation.Thick / 2 - off);
-                _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = PoliceStation.SeatYaw }, Skins.AtHome, room);
+                var (walls, middle) = (Jail.RoomOf(cell.cell), Jail.Building.Middle);
+                var room = Rect.MinMaxRect(middle.X + walls.X0 + off, middle.Y + walls.Z0 + off, middle.X + walls.X1 - off, middle.Y + walls.Z1 - off);
+                _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = Jail.SeatYaw }, Skins.AtHome, room);
                 _flashlight.enabled = false;
             }
             (Prompt, OtherPrompt) = (_bunk ? "Stand up" : "Sit down", $"Hold to pay ${cell.fine:n0} and leave");
@@ -297,7 +296,7 @@ namespace WhileYouWereOut.Play
             StandUp();
             if (_wagon) Destroy(_wagon.gameObject);
             (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
-            _motor.Teleport(new Vector3(PoliceStation.WayOut.X, 0.03f, PoliceStation.WayOut.Y));
+            _motor.Teleport(new Vector3(Jail.WayOut.X, 0.03f, Jail.WayOut.Y));
             (_yaw, _pitch) = (180, 0);
             Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
             Jolt.Flash(Color.black, 0.5f);

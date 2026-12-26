@@ -6,7 +6,7 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
-/// <summary>Being locked up at the police station, and getting out again. (docs/plan-station.md)</summary>
+/// <summary>Being locked up at the jail, and getting out again. (docs/plan-station.md)</summary>
 public sealed class StationTests
 {
     static JsonElement Here(Player p, Vector2? at = null, string how = "foot")
@@ -29,49 +29,89 @@ public sealed class StationTests
     [Test]
     public void TheresRoomToStandEverywhereSomebodysPut()
     {
-        for (int cell = 0; cell < PoliceStation.Cells; cell++)
+        for (int cell = 0; cell < Jail.Cells; cell++)
         {
+            string name = Jail.NameOf(cell);
             for (int spot = 0; spot < 6; spot++)
             {
-                var at = PoliceStation.InCell(cell, spot);
-                Assert.That(PoliceStation.IsSolid(at), Is.False, $"{cell} {spot}");
-                Assert.That(Vector2.Distance(PoliceStation.KeepIn(cell, at), at), Is.LessThan(0.01f), "that's in the cell already");
-                for (int other = 0; other < PoliceStation.Cells; other++) Assert.That(PoliceStation.IsInCell(other, at), Is.EqualTo(other == cell));
+                var at = Jail.InCell(cell, spot);
+                Assert.That(Jail.Building.IsSolid(at), Is.False, $"{name} {spot}");
+                Assert.That(Vector2.Distance(Jail.KeepIn(cell, at), at), Is.LessThan(0.01f), "that's in the cell already");
+                Assert.That(Jail.Building.Rooms[Jail.Building.RoomAt(at)].Name, Is.EqualTo(name));
+                Assert.That(Jail.IsRestricted(at));
+                for (int other = 0; other < Jail.Cells; other++) Assert.That(Jail.IsInCell(other, at), Is.EqualTo(other == cell));
             }
-            foreach (var far in new[] { new Vector2(-500, 0), new Vector2(500, 500), new Vector2(0, -90) }) Assert.That(PoliceStation.IsInCell(cell, PoliceStation.KeepIn(cell, far)));
-        }
-        for (int cell = 0; cell < PoliceStation.Cells; cell++)
-            for (int which = 0; which < 6; which++)
+            foreach (var far in new[] { new Vector2(-500, 0), new Vector2(500, 500), new Vector2(0, -90) }) Assert.That(Jail.IsInCell(cell, Jail.KeepIn(cell, far)));
+            for (int which = 0; which < 3; which++)
             {
-                var seat = PoliceStation.Seat(cell, which);
-                Assert.That(PoliceStation.IsSeated(seat) && PoliceStation.IsInCell(cell, seat) && !PoliceStation.IsSolid(seat), $"{cell} {which}");
-                Assert.That(PoliceStation.IsSeated(PoliceStation.InCell(cell, which)), Is.False, "nobody's put on the bunk");
+                var seat = Jail.Seat(cell, which);
+                Assert.That(Jail.IsSeated(seat) && Jail.IsInCell(cell, seat), $"{name} {which}");
+                Assert.That(Jail.Building.Walls.Any(w => w.Near(seat - Jail.Building.Middle, 0.1f)), Is.False, $"{name} {which}");
             }
-        Assert.That(PoliceStation.IsInside(PoliceStation.WayOut.X, PoliceStation.WayOut.Y));
-        for (float z = PoliceStation.WayOut.Y; z > Road.Edge; z -= 0.1f) Assert.That(PoliceStation.IsSolid(new Vector2(PoliceStation.DoorX, z)), Is.False, "the way out is clear");
-        // Nobody walks out of a cell, or gets behind the bars from the lobby.
-        for (float x = PoliceStation.Middle - PoliceStation.HalfWidth; x <= PoliceStation.Middle + PoliceStation.HalfWidth; x += 0.1f) Assert.That(PoliceStation.IsSolid(new Vector2(x, PoliceStation.CellsAt)));
-        for (float x = PoliceStation.Middle - PoliceStation.HalfWidth; x <= PoliceStation.EvidenceX; x += 0.1f) Assert.That(PoliceStation.IsSolid(new Vector2(x, PoliceStation.HallAt)));
+            for (int which = 0; which < 6; which++) Assert.That(Jail.IsSeated(Jail.InCell(cell, which)), Is.False, "nobody's put on the bunk");
+            Assert.That(Jail.Building.IsSolid(Jail.OutsideCell(cell)) || Jail.IsInCell(cell, Jail.OutsideCell(cell)), Is.False, name);
+        }
+        Assert.That(Jail.IsInside(Jail.WayOut) && !Jail.IsRestricted(Jail.WayOut));
+        for (float z = Jail.WayOut.Y; z > Jail.DoorOut.Y - 5; z -= 0.1f) Assert.That(Jail.Building.IsSolid(new Vector2(Jail.WayOut.X, z)), Is.False, "the way out is clear");
     }
 
     [Test]
-    public void TheStationIsntInAnybodysWay()
+    public void NobodyWalksOutOfACellOrGetsInFromTheLobby()
     {
-        for (float x = PoliceStation.Middle - PoliceStation.HalfWidth; x <= PoliceStation.Middle + PoliceStation.HalfWidth; x += 0.5f)
-            for (float z = PoliceStation.Front; z <= PoliceStation.Back; z += 0.5f)
-            {
-                Assert.That(StorageLot.Contains(x, z), Is.False);
-                Assert.That(Math.Abs(Road.From(x, z).left), Is.GreaterThan(Road.Edge), "it's off the road and the sidewalk");
-                Assert.That(Road.IsInside(x, z, Business.Blocks * Road.PerBlock));
-                for (int lot = 0; lot < 64; lot++)
+        // As far as anybody can get with every gate shut, from the lobby, and from in each cell.
+        HashSet<(int, int)> From(Vector2 at)
+        {
+            var seen = new HashSet<(int, int)> { (0, 0) };
+            var next = new Queue<(int, int)>(seen);
+            while (next.TryDequeue(out var c))
+                foreach (var to in new[] { (c.Item1 + 1, c.Item2), (c.Item1 - 1, c.Item2), (c.Item1, c.Item2 + 1), (c.Item1, c.Item2 - 1) })
                 {
-                    var p = Road.InLot(lot, x, z);
-                    Assert.That(p.X is > -HouseLayout.Yard and < HouseLayout.LotSize + HouseLayout.Yard && p.Y is > -HouseLayout.Yard and < HouseLayout.LotSize + HouseLayout.Yard, Is.False, $"lot {lot}");
+                    var p = at + new Vector2(to.Item1, to.Item2) * 0.2f;
+                    if (Jail.Building.Contains(p) && !Jail.Building.IsSolid(p) && seen.Add(to)) next.Enqueue(to);
                 }
+            return seen;
+        }
+        Assert.That(From(Jail.WayOut).Count(c => Jail.IsRestricted(Jail.WayOut + new Vector2(c.Item1, c.Item2) * 0.2f)), Is.Zero);
+        for (int cell = 0; cell < Jail.Cells; cell++) Assert.That(From(Jail.InCell(cell, 0)).All(c => Jail.IsInCell(cell, Jail.InCell(cell, 0) + new Vector2(c.Item1, c.Item2) * 0.2f)), Jail.NameOf(cell));
+    }
+
+    [Test]
+    public void TheirVansRightOutside()
+    {
+        var van = Road.At(Jail.VanAlong, Jail.VanLeft);
+        Assert.That(Vector2.Distance(van, Jail.DoorOut), Is.LessThan(15));
+        Assert.That(Parking.Near(Jail.VanAlong, Jail.VanLeft, Jail.VanYaw, [(van, Jail.VanYaw)]).along, Is.InRange(Jail.VanAlong - 12, Jail.VanAlong + 12), "and so is the next one's");
+    }
+
+    [Test]
+    public void TheOldCornerIsEmpty()
+    {
+        // Where the station was, by the storage lot, and everywhere it used to matter.
+        for (float x = -62; x <= -43; x += 0.5f)
+            for (float z = 10; z <= 24; z += 0.5f)
+            {
+                Assert.That(Jail.IsInside(new(x, z)) || Jail.Building.IsSolid(new(x, z)), Is.False);
+                Assert.That(Building.All.Any(b => b.Contains(new(x, z))), Is.False);
             }
-        var van = Road.At(PoliceStation.VanAlong, PoliceStation.VanLeft);
-        Assert.That(Vector2.Distance(van, new Vector2(PoliceStation.DoorX, PoliceStation.Front)), Is.LessThan(15), "their van's right outside");
-        Assert.That(Parking.Near(PoliceStation.VanAlong, PoliceStation.VanLeft, PoliceStation.VanYaw, [(van, PoliceStation.VanYaw)]).along, Is.InRange(-64, -41), "and so is the next one's");
+    }
+
+    [Test]
+    public void SomebodyInACellStaysInIt()
+    {
+        using var server = new TestServer();
+        // The way today's server leaves it, with somebody in all four of the old station's cells.
+        var held = Enumerable.Range(0, 4).Select(i => server.Join("Prisoner " + i)).ToList();
+        server.Stop();
+        for (int i = 0; i < held.Count; i++) server.Sql("INSERT INTO lockup VALUES ($0, 150, 0, $1, 0, 90)", held[i].Id, i);
+        server.Start();
+        for (int i = 0; i < held.Count; i++)
+        {
+            var cell = Cell(Here(held[i], new Vector2(-52, 21))).Value; // where they were, in the old one
+            Assert.That((cell.GetProperty("cell").GetInt32(), cell.GetProperty("fine").GetInt32()), Is.EqualTo((i, 150)));
+            Assert.That(cell.GetProperty("seconds").GetInt32(), Is.InRange(85, 90));
+            var seen = Here(held[(i + 1) % 4], Vector2.Zero).GetProperty("others").EnumerateArray();
+            Assert.That(seen.Any(o => Jail.IsInCell(i, Road.At(o.GetProperty("x").GetSingle(), o.GetProperty("z").GetSingle()))), Jail.NameOf(i));
+        }
     }
 
     [Test]
@@ -84,25 +124,25 @@ public sealed class StationTests
         Assert.That(Cell(Here(boss)), Is.Null);
         Station(boss);
         var cell = Cell(Here(boss)).Value;
-        Assert.That((cell.GetProperty("fine").GetInt32(), cell.GetProperty("less").GetInt32(), cell.GetProperty("seconds").GetInt32()), Is.EqualTo((Shop.Fine, Shop.Fine / 2, PoliceStation.Sentence)));
+        Assert.That((cell.GetProperty("fine").GetInt32(), cell.GetProperty("less").GetInt32(), cell.GetProperty("seconds").GetInt32()), Is.EqualTo((Shop.Fine, Shop.Fine / 2, Jail.Sentence)));
         int number = cell.GetProperty("cell").GetInt32();
 
         // Their game says they're still out on the street, or driving, or at home. They're in the cell, and that's what everybody else sees.
-        var outside = Road.At(PoliceStation.Middle, -4.75f);
+        var outside = Jail.DoorOut - new Vector2(0, 5);
         foreach (string how in new[] { "foot", "van", "home", "in" })
         {
             Here(boss, how: how);
             var seen = Here(friend, outside).GetProperty("others").EnumerateArray().Single();
             Assert.That(seen.GetProperty("how").GetString(), Is.EqualTo("foot"), how);
-            Assert.That(PoliceStation.IsInCell(number, Road.At(seen.GetProperty("x").GetSingle(), seen.GetProperty("z").GetSingle())), how);
+            Assert.That(Jail.IsInCell(number, Road.At(seen.GetProperty("x").GetSingle(), seen.GetProperty("z").GetSingle())), how);
         }
         // They can walk about in it, though.
-        var corner = PoliceStation.KeepIn(number, new Vector2(500, 500));
+        var corner = Jail.KeepIn(number, new Vector2(500, 500));
         Here(boss, corner);
         var there = Here(friend, outside).GetProperty("others").EnumerateArray().Single();
         Assert.That(Vector2.Distance(Road.At(there.GetProperty("x").GetSingle(), there.GetProperty("z").GetSingle()), corner), Is.LessThan(0.1f));
         // The van's been brought round.
-        Assert.That(Vector2.Distance(Road.At(there.GetProperty("vanX").GetSingle(), there.GetProperty("vanZ").GetSingle()), Road.At(PoliceStation.VanAlong, PoliceStation.VanLeft)), Is.LessThan(8));
+        Assert.That(Vector2.Distance(Road.At(there.GetProperty("vanX").GetSingle(), there.GetProperty("vanZ").GetSingle()), Road.At(Jail.VanAlong, Jail.VanLeft)), Is.LessThan(8));
 
         foreach (var (path, body) in new (string, object)[] { ($"/street/{friend.Lot}/rob", null), ("/money", new { what = "unload", amount = 1 }), ("/work/start", new { kind = 0 }), ("/crew/ride", new { seat = 1 }), ("/graffiti/start", new { lot = -1, piece = 0, x = 0, y = 1, z = 0, yaw = 0 }) })
         {
@@ -113,7 +153,7 @@ public sealed class StationTests
         boss.Need("POST", "/station/pay");
         boss.Need("POST", "/station/pay"); // twice is once
         Assert.That(Worth(boss), Is.EqualTo(had - Shop.Fine));
-        Assert.That(Cell(Here(boss, PoliceStation.WayOut)), Is.Null);
+        Assert.That(Cell(Here(boss, Jail.WayOut)), Is.Null);
         Assert.That(boss.Ask("POST", "/work/start", new { kind = 0 }).text, Does.Not.Contain("locked up"));
         Assert.That(server.Said, Does.Not.Contain("jumped from"), "being let go isn't cheating");
     }
@@ -126,7 +166,7 @@ public sealed class StationTests
         Here(boss);
         int had = Worth(boss);
         Station(boss);
-        PlayUntil(boss, h => Cell(h)?.GetProperty("seconds").GetInt32() <= PoliceStation.Sentence - 3, 10);
+        PlayUntil(boss, h => Cell(h)?.GetProperty("seconds").GetInt32() <= Jail.Sentence - 3, 10);
         int left = Seconds(boss);
         Thread.Sleep(5000); // their game's off
         Assert.That(Seconds(boss), Is.InRange(left - 3, left));
@@ -134,7 +174,7 @@ public sealed class StationTests
         // A restart doesn't let anybody out either.
         server.Stop();
         server.Start();
-        Assert.That(Seconds(boss), Is.InRange(left - 3, PoliceStation.Sentence));
+        Assert.That(Seconds(boss), Is.InRange(left - 3, Jail.Sentence));
         server.Stop();
         server.Sql("UPDATE lockup SET seconds = 5 WHERE account = $0", boss.Id);
         server.Start();
@@ -155,8 +195,8 @@ public sealed class StationTests
         int had = Worth(boss);
         Station(boss, first: true);
         var cell = Cell(Here(boss)).Value;
-        Assert.That((cell.GetProperty("less").GetInt32(), cell.GetProperty("seconds").GetInt32()), Is.EqualTo((Shop.Fine, PoliceStation.FirstSentence)));
-        PlayUntil(boss, h => Cell(h) == null, PoliceStation.FirstSentence + 5);
+        Assert.That((cell.GetProperty("less").GetInt32(), cell.GetProperty("seconds").GetInt32()), Is.EqualTo((Shop.Fine, Jail.FirstSentence)));
+        PlayUntil(boss, h => Cell(h) == null, Jail.FirstSentence + 5);
         var after = boss.Need("GET", "/money");
         Assert.That(had - Worth(boss) + after.GetProperty("debt").GetInt32(), Is.EqualTo(Shop.Fine), "what they couldn't pay, they owe");
         Assert.That(after.GetProperty("debt").GetInt32(), Is.GreaterThan(0));
@@ -166,15 +206,17 @@ public sealed class StationTests
     public void ACrowdSharesTheCells()
     {
         using var server = new TestServer();
-        var boss = server.Join("Runs it");
-        var others = Enumerable.Range(0, 6).Select(i => server.Join("Prisoner " + i)).ToList();
+        var all = Enumerable.Range(0, 30).Select(i => server.Join("Prisoner " + i)).ToList();
+        // The first few came in before a restart, and they're still counted.
         server.Stop();
-        for (int i = 0; i < others.Count; i++) server.Sql("INSERT INTO lockup VALUES ($0, 150, 0, $1, $2, 60)", others[i].Id, i % 3, i / 3);
+        for (int i = 0; i < 5; i++) server.Sql("INSERT INTO lockup VALUES ($0, 150, 0, $1, 0, 100)", all[i].Id, i);
+        File.WriteAllLines(Path.Combine(server.Folder, "operators.txt"), server.Sql("SELECT provider, subject FROM accounts").Select(r => $"{r[0]}:{r[1]}")); // everybody can lock themselves up
         server.Start();
-        Station(boss);
-        Assert.That(Cell(Here(boss)).Value.GetProperty("cell").GetInt32(), Is.EqualTo(3), "the empty one");
-        var spots = others.Append(boss).Select(p => Cell(Here(p)).Value).Select(c => (c.GetProperty("cell").GetInt32(), c.GetProperty("spot").GetInt32())).ToList();
+        foreach (var p in all.Skip(5)) Station(p);
+        var spots = all.Select(p => Cell(Here(p)).Value).Select(c => (cell: c.GetProperty("cell").GetInt32(), spot: c.GetProperty("spot").GetInt32())).ToList();
         Assert.That(spots, Is.Unique);
-        foreach (var p in others) Assert.That(Here(p).GetProperty("others").GetArrayLength(), Is.EqualTo(others.Count), "they all see each other");
+        Assert.That(spots.Take(24).Select(s => s.cell), Is.EqualTo(Enumerable.Range(0, 24)), "block A first, and then B");
+        Assert.That(spots.GroupBy(s => s.cell).Max(g => g.Count()), Is.EqualTo(2));
+        foreach (var p in all) Assert.That(Here(p).GetProperty("others").GetArrayLength(), Is.GreaterThan(0));
     }
 }

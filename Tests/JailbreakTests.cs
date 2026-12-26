@@ -6,105 +6,93 @@ using WhileYouWereOut.Rules;
 
 namespace WhileYouWereOut.Tests;
 
-/// <summary>Letting a crewmate out of a cell at the police station. (docs/plan-station.md, step 4)</summary>
+/// <summary>Letting a crewmate out of a cell at the jail. (docs/plan-station.md, step 4)</summary>
 public sealed class JailbreakTests
 {
     static readonly DateTime Noon = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
-    const float Mid = (PoliceStation.HallAt + PoliceStation.CellsAt) / 2, Whole = 35.8f;
-    static readonly Vector2 Van = Road.At(PoliceStation.VanAlong, PoliceStation.VanLeft) + new Vector2(0, 1.6f), InSide = PoliceStation.SideDoor - new Vector2(0.8f, 0), OutSide = PoliceStation.SideDoor + new Vector2(1.1f, 0),
-        Corner = new(PoliceStation.SideDoor.X + 1.1f, 5.6f), Lobby = new(PoliceStation.LobbyGateX, PoliceStation.HallAt - 0.8f), Door = new(PoliceStation.DoorX, PoliceStation.Front - 0.8f);
+    static readonly Vector2 InSide = Jail.WestSideDoor + new Vector2(1.1f, 0), OutSide = Jail.WestSideDoor - new Vector2(1.2f, 0);
 
-    static Vector2 AtLock(int cell) => PoliceStation.CellGate(cell) + new Vector2(0, 0.7f);
-    static Vector2 InHall(int cell) => new(PoliceStation.CellGate(cell).X, Mid);
-
-    sealed class Runner(long id, Vector2 at, params (Vector2 at, float waits)[] way)
-    {
-        public readonly long Id = id;
-        public Vector2 At = at;
-        public bool Caught;
-        public float Speed = 5.5f;
-        int _next;
-        float _waited;
-
-        public int Next => _next;
-        public bool Done => _next == way.Length;
-        public void Go(float dt)
-        {
-            if (Done) return;
-            if (Vector2.Distance(At, way[_next].at) > 0.05f) At += Vector2.Normalize(way[_next].at - At) * Math.Min(Speed * dt, Vector2.Distance(At, way[_next].at));
-            else if ((_waited += dt) >= way[_next].waits) (_next, _waited) = (_next + 1, 0);
-        }
-    }
+    static Vector2 AtLock(int cell) => Jail.AtLock(cell);
+    static Vector2 InHall(int cell) => Jail.OutsideCell(cell);
 
     /// <summary>
     /// In by the side door, a while at the lock, and both of them run for the van. How many make it, and whether the prisoner's one. Either
-    /// they just go, or they've broken the window first, and wait by the open door until the cop's gone in to look.
+    /// they just go, or they wait until the one in block A's in the showers, or they've broken the window first, and wait by the open door until the one in the hall's gone in to look.
     /// </summary>
-    static (int made, bool prisoner) Break(DateTime from, int cell, bool split, bool noisy, Random luck)
+    static (int made, bool prisoner) Break(DateTime from, int cell, bool split, bool noisy, bool waits, Random luck)
     {
         var chases = new StreetChases();
-        (Vector2, float)[] side = [(InHall(cell), 0), (InSide, 0), (OutSide, 0), (Corner, 0), (Van, 0)], front = [(InHall(cell), 0), (new(PoliceStation.LobbyGateX, Mid), 0), (Lobby, 0), (Door, 0), (new(PoliceStation.DoorX + 1, 5.6f), 0), (Van, 0)];
-        bool west = cell < 2;
         // Nobody's perfect: it takes a moment to see the way's clear, and to get moving once it's open.
         float Slow(float least, float most) => least + (float)luck.NextDouble() * (most - least);
-        float hesitates = Slow(0.3f, 2.5f), startled = Slow(0.3f, 1.8f);
-        var friend = new Runner(1, OutSide, [(InSide, 0), (InHall(cell), PoliceStation.FreeTakes + Slow(0, 1.2f)), .. west != split ? front : side]);
-        var prisoner = new Runner(2, AtLock(cell), west ? front : side) { Speed = Slow(4.2f, 5.8f) };
-        friend.Speed = Slow(4.2f, 5.8f);
-        var noise = noisy ? new StationRound.Noise(StationRound.Ms(from), StationRound.At(from, 0, default).X) : default;
-        bool open = false, sent = false, going = !noisy;
-        float so = 0;
-        for (var now = from; so < 50; now = now.AddSeconds(0.05), so += 0.05f)
+        float hesitates = Slow(0.3f, 2.5f), startled = Slow(0.3f, 1.8f), fast = Slow(4.2f, 5.8f), theirs = Slow(4.2f, 5.8f), works = Jail.FreeTakes + Slow(0, 1.2f);
+        var side = JailRuns.BySide(cell);
+        List<Vector2> comes = JailRuns.Path(side[1], side[0], InHall(cell)), goes = JailRuns.Path([InHall(cell), .. split ? side : JailRuns.ByLobby]), leaves = JailRuns.Path([AtLock(cell), .. JailRuns.ByLobby]);
+        var noise = noisy ? JailRound.Noise.Now(from, 0) : default;
+        bool going = !noisy && !waits, open = false, caught = false, taken = false, made = false, out_ = false;
+        float into = 0, worked = 0, away = 0, run = 0;
+        for (var now = from; now < from.AddSeconds(80); now = now.AddSeconds(0.05))
         {
-            var cop = StationRound.At(now, chases.LateBy(StationRound.Id), noise);
-            going |= cop.Z < PoliceStation.HallAt - 1;
-            if (going && (hesitates -= 0.05f) < 0 && !friend.Caught) friend.Go(0.05f);
-            if (!open && friend.Next > 1)
+            var cops = JailRuns.Cops(now, chases, noise);
+            going |= noisy && cops[1].Z < Jail.EvidenceDoor.Y - 1 || waits && JailRound.IsInShowers(cops[0]);
+            Vector2 friend, prisoner = JailRuns.Along(leaves, run, out _);
+            if (!open)
             {
-                // Done at the lock, and there goes the bell.
-                open = true;
-                chases.Send(cop, 1);
+                friend = JailRuns.Along(comes, into, out bool there);
+                if (going && (hesitates -= 0.05f) < 0 && !caught) (into, worked) = there ? (into, worked + 0.05f) : (into + fast * 0.05f, worked);
+                if (worked >= works)
+                {
+                    // Done at the lock, and there goes the bell.
+                    open = true;
+                    JailRuns.Send(chases, cops, friend, 1);
+                }
+                if (caught) break;
             }
-            if (open && (startled -= 0.05f) < 0 && !prisoner.Caught) prisoner.Go(0.05f);
-            Runner[] all = [friend, prisoner];
-            var about = all.Where(r => !r.Caught && !r.Done).ToList();
-            if (about.Count == 0) break;
-            var seen = about.Where(r => PoliceStation.IsRestricted(r.At) && (r == friend || !PoliceStation.IsInCell(cell, r.At))).Select(r => (r.Id, r.At)).ToList();
-            if (open && !sent && !PoliceStation.IsRestricted(prisoner.At))
+            else
             {
-                sent = true;
-                chases.Send(cop, 2);
+                friend = JailRuns.Along(goes, away, out made);
+                if (!caught && !made) away += fast * 0.05f;
+                if ((startled -= 0.05f) < 0 && !taken && !out_) prisoner = JailRuns.Along(leaves, run += theirs * 0.05f, out out_);
             }
-            chases.Run(now, false, [cop], seen, id => about.Find(r => r.Id == id)?.At, p => PoliceStation.IsSolid(p) && PoliceStation.GateAt(p) != PoliceStation.LobbyGate && !(open && PoliceStation.GateAt(p) == 1 << cell),
-                id => all.First(r => r.Id == id).Caught = true, about.Select(r => (r.Id, r.At)).ToList(), _ => new Looks());
+            var about = new List<(long who, Vector2 at)>();
+            if (!caught && !made) about.Add((1, friend));
+            bool loose = open && !taken && !out_ && !Jail.IsInCell(cell, prisoner);
+            if (loose) about.Add((2, prisoner));
+            if (open && (caught || made) && (taken || out_)) break;
+            if (loose && !chases.Now.Any(c => c.After == 2 && !c.GoingBack)) JailRuns.Send(chases, cops, prisoner, 2); // the other one, as soon as they hear
+            chases.Run(now, false, cops, about.Where(a => Jail.IsRestricted(a.at)).ToList(), id => about.Where(a => a.who == id).Select(a => (Vector2?)a.at).FirstOrDefault(), p => Jail.IsSolid(p, open ? 1 << cell : 0, -1),
+                id => _ = id == 1 ? caught = true : taken = true, about, _ => new Looks());
         }
-        return ((friend is { Done: true, Caught: false } ? 1 : 0) + (prisoner is { Done: true, Caught: false } ? 1 : 0), prisoner is { Done: true, Caught: false });
+        return ((made && !caught ? 1 : 0) + (out_ && !taken ? 1 : 0), out_ && !taken);
     }
 
     [Test]
     public void ItsAGambleFromEveryCell()
     {
-        const int tries = 100;
-        for (int cell = 0; cell < PoliceStation.Cells; cell++)
+        const int tries = 60;
+        int[] best = new int[Jail.Cells], watched = new int[Jail.Cells];
+        Parallel.For(0, Jail.Cells, new ParallelOptions { MaxDegreeOfParallelism = 4 }, cell =>
         {
-            int best = 0;
             var luck = new Random(7);
-            foreach (bool noisy in new[] { false, true })
+            // For block A, whoever watches waits for the one in there to look in at the showers.
+            foreach (var (noisy, waits) in cell < Jail.Cells / 2 ? new[] { (false, false), (true, false), (false, true) } : [(false, false), (true, false)])
                 foreach (bool split in new[] { false, true })
                 {
                     int both = 0, prisoner = 0, nobody = 0;
                     for (int i = 0; i < tries; i++)
                     {
-                        var (made, out_) = Break(Noon.AddSeconds(i * Whole / tries), cell, split, noisy, luck);
+                        var (made, out_) = Break(Noon.AddSeconds(i * 4.37), cell, split, noisy, waits, luck);
                         if (made == 2) both++;
                         if (out_) prisoner++;
                         if (made == 0) nobody++;
                     }
-                    best = Math.Max(best, prisoner);
-                    TestContext.Progress.WriteLine($"cell {cell + 1}, {(noisy ? "window first" : "straight in")}, {(split ? "splitting up" : "together")}: both {both}%, the prisoner {prisoner}%, nobody {nobody}%");
+                    var most = waits ? watched : best;
+                    most[cell] = Math.Max(most[cell], 100 * prisoner / tries);
+                    TestContext.Progress.WriteLine($"cell {Jail.NameOf(cell)}, {(noisy ? "window first" : waits ? "once they're in the showers" : "straight in")}, {(split ? "splitting up" : "together")}: both {100 * both / tries}%, the prisoner {100 * prisoner / tries}%, nobody {100 * nobody / tries}%");
                 }
-            Assert.That(best, Is.InRange(20, 60), $"cell {cell + 1}: there's a way to do it, and it's no sure thing");
-        }
+        });
+        for (int cell = 0; cell < Jail.Cells; cell++) Assert.That(best[cell], Is.InRange(20, 60), $"cell {Jail.NameOf(cell)}: there's a way to do it, and it's no sure thing");
+        // Somebody who's watched for a while and picks their moment has it better, near the way out, and still not for certain.
+        Assert.That(watched.Max(), Is.LessThan(97));
     }
 
     // The server
@@ -156,7 +144,7 @@ public sealed class JailbreakTests
         Here(stranger, OutSide);
         Here(mate, InHall(3));
         Here(mate, OutSide);
-        var far = Road.At(PoliceStation.VanAlong - 60, 4.75f);
+        var far = Road.At(Jail.VanAlong - 60, 4.75f);
         for (var began = Stopwatch.StartNew(); Cell(Here(mate, far)) != null; Thread.Sleep(100)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(20), "they never dropped it");
         Assert.That(Cell(Here(stranger, OutSide)).HasValue);
         // And whoever opened it, and stood about there, has a cell of their own.
@@ -175,10 +163,10 @@ public sealed class JailbreakTests
         // Away from their keyboard, with the cop walking right past the open gate.
         Assert.That(IsOpen(Here(mate, AtLock(3))));
         JsonElement here = default;
-        for (var began = Stopwatch.StartNew(); IsOpen(here = Here(mate, AtLock(3))); Thread.Sleep(250)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(PoliceStation.NoticedAfter + 5), "it's shut again after a while");
+        for (var began = Stopwatch.StartNew(); IsOpen(here = Here(mate, AtLock(3))); Thread.Sleep(250)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(Jail.NoticedAfter + 5), "it's shut again after a while");
         var cell = Cell(here).Value;
-        Assert.That((cell.GetProperty("fine").GetInt32(), cell.GetProperty("tries").GetInt32()), Is.EqualTo((150, PoliceStation.PickTries)));
+        Assert.That((cell.GetProperty("fine").GetInt32(), cell.GetProperty("tries").GetInt32()), Is.EqualTo((150, Jail.PickTries)));
         mate.Need("POST", "/station/pay");
-        Assert.That(Cell(Here(mate, PoliceStation.WayOut)), Is.Null);
+        Assert.That(Cell(Here(mate, Jail.WayOut)), Is.Null);
     }
 }

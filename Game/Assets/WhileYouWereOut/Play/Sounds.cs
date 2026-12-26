@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Which slider a sound is under: what's going on around you is one, what's on a screen is another, every radio is the third, and the rest is the fourth.</summary>
         static float Share(string name) => name switch
         {
-            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "shop_diner_inside" or "shop_store_inside" or "shop_arcade_inside" or "shop_laundry_inside" or "shop_quiet_inside" or "shop_shut_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "cityhall_rotunda_inside" or "cityhall_office_inside" or "cityhall_records_inside" or "transformer_hum" => _surroundings,
+            "night_outside" or "day_outside" or "dog_far" or "house_inside" or "storage_inside" or "shop_diner_inside" or "shop_store_inside" or "shop_arcade_inside" or "shop_laundry_inside" or "shop_quiet_inside" or "shop_shut_inside" or "rain_outside" or "rain_roof" or "thunder_far" or "flag_flap_loop" or "flag_rope" or "station_inside" or "jail_block_inside" or "jail_hall_inside" or "jail_mess_inside" or "jail_yard_outside" or "cityhall_rotunda_inside" or "cityhall_office_inside" or "cityhall_records_inside" or "transformer_hum" => _surroundings,
             "tv_murmur" or "tv_static" or "arcade_game" or "tape_hiss" or "tape_static" or "music_start" or "music_job" or Stations.TvMusic => _shows,
             "music_radio" or "radio_tune" => _radios,
             _ when IsStation(name) => _radios,
@@ -173,7 +173,9 @@ namespace WhileYouWereOut.Play
             "manhole_drag" => 0.55f,
             "meter_beep" => 0.12f,
             "transformer_hum" => 0.15f,
-            // The police station.
+            // The jail.
+            "jail_block_inside" or "jail_hall_inside" or "jail_mess_inside" or "jail_yard_outside" => 0.14f,
+            "jail_door_steel_open" or "jail_door_steel_shut" or "jail_gate_open" or "jail_gate_close" => 0.6f,
             "station_bell" => 0.4f,
             "cityhall_rotunda_inside" or "cityhall_office_inside" or "cityhall_records_inside" => 0.14f,
             "step_marble" => 0.5f,

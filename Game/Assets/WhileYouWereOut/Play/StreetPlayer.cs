@@ -615,7 +615,7 @@ namespace WhileYouWereOut.Play
             }
             if (_bunk)
             {
-                (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (_seat.x, _seat.y, _seat.z, PoliceStation.SeatYaw, 0);
+                (spot.x, spot.y, spot.z, spot.yaw, spot.pitch) = (_seat.x, _seat.y, _seat.z, Jail.SeatYaw, 0);
                 flags |= RobberFlags.Crouched;
             }
             if (IsLoaded) flags |= RobberFlags.Carrying;

@@ -418,7 +418,7 @@ public sealed class Traffic
         {
             var from = _patrolling.TryGetValue(officer.Id, out var car) && car.here ? car.at : new Vector2(officer.X, officer.Z);
             float far = Vector2.Distance(from, at);
-            if (busy || officer.Id == StationRound.Id || far >= nearest || StreetChases.Hidden(from, at, _walls.IsSolid)) continue;
+            if (busy || JailRound.IsOne(officer.Id) || far >= nearest || StreetChases.Hidden(from, at, _walls.IsSolid)) continue;
             nearest = far;
             saw = (true, officer.Kind == PatrolKind.Car && !IsStill(officer) ? (from, car.here ? car.yaw : officer.Heading, officer.Id) : null);
         }

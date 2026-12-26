@@ -1117,10 +1117,10 @@ namespace WhileYouWereOut.Play
         [Serializable] public sealed class WalkerText { public int id, doing, yells; public float late, x, z, yaw, speed; }
         /// <summary>Whether they're after you, and the last thing that came of it: "lost", "van" or "busted". N is different for every one.</summary>
         [Serializable] public sealed class WantedText { public bool on, seen; public int n; public string how; }
-        /// <summary>Your cell at the police station: the seconds you've got left, what it costs to leave now, and what it costs once they're up. On is false if you're free.</summary>
+        /// <summary>Your cell at the jail: the seconds you've got left, what it costs to leave now, and what it costs once they're up. On is false if you're free.</summary>
         [Serializable] public sealed class CellText { public bool on, first, open; public int cell, spot, seconds, fine, less, n, tries; public float picked; public string by; } // open once you've picked the lock, and until they've lost you or got you
-        /// <summary>The back of the police station, for somebody near it: what's open, the last noise and where along the hall the cop was, and whether there's a box of yours.</summary>
-        [Serializable] public sealed class StationText { public bool on, door, window, box; public long noise; public float from; public int hours, gates, mates; }
+        /// <summary>The back of the jail, for somebody near it: what's open, the last noise and where the cop in the hall was, and whether there's a box of yours.</summary>
+        [Serializable] public sealed class StationText { public bool on, window, box; public long noise; public float fromX, fromZ; public int hours, gates, cells, mates; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
         [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }
