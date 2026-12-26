@@ -1692,7 +1692,7 @@ namespace WhileYouWereOut.Play
         void ParkVan()
         {
             if (Street && Street.Van) Street.Van.PutAway();
-            View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+            View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.YourVan); // the crew's is the leader's
         }
 
         /// <summary>What you can only do on a job.</summary>

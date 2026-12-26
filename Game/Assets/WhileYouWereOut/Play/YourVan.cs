@@ -39,7 +39,7 @@ namespace WhileYouWereOut.Play
 
         public static YourVan Create(Neighborhood street, StreetPlayer.Pose at)
         {
-            var made = StreetPlayer.MakeVan(StreetPlayer.Yours, street.transform, out var headlights, Skins.Van);
+            var made = StreetPlayer.MakeVan(StreetPlayer.Yours, street.transform, out var headlights, Skins.YourVan);
             var van = made.gameObject.AddComponent<YourVan>();
             (van._street, van._headlights, van._radio) = (street, headlights, new VanRadio(made, false));
             van.Park(at);
@@ -53,7 +53,7 @@ namespace WhileYouWereOut.Play
             Move(to.At, to.Yaw);
             StreetPlayer.SetDriver(transform, false);
             gameObject.SetActive(true);
-            Skins.Paint(transform, Skins.Van); // it could have been painted while it was put away
+            Skins.Paint(transform, Skins.YourVan); // it could have been painted while it was put away
         }
 
         /// <summary>Already under way when the server said it's really here.</summary>

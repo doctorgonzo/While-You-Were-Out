@@ -511,6 +511,7 @@ namespace WhileYouWereOut.Play
                 _street.Life.Hear(heard.called, heard.trouble);
                 _street.HearLooking(heard.looking);
                 Heat = heard.heat;
+                if (Skins.HearVan(heard.myVan)) StreetPlayer.Repaint();
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {
                     _moves = put.moves;
@@ -695,11 +696,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Where the van's drawn outside the house you're robbing, or null when you aren't. It isn't always where the server's put yours.</summary>
         public StreetPlayer.Pose? JobVan { get; set; }
 
-        /// <summary>Everybody else's vans, parked or not, on the map. (Issue 15)</summary>
+        /// <summary>Everybody else's vans, parked or not, on the map, except for ones whose driver has quit. The server lets you park there too. (Issue 15)</summary>
         public IEnumerable<(System.Numerics.Vector2 at, float yaw)> Vans()
         {
             foreach (var person in _people.Values)
-                if (person.Van && person.Heard.Count > 0) yield return (OnMap(person.Van.localPosition), person.Van.localEulerAngles.y);
+                if (person.Van && person.Heard.Count > 0 && !person.Heard[person.Heard.Count - 1].away) yield return (OnMap(person.Van.localPosition), person.Van.localEulerAngles.y);
         }
 
         /// <summary>The same, but only the ones that can be seen, and whose each one is.</summary>
@@ -757,7 +758,7 @@ namespace WhileYouWereOut.Play
 
             // Solid once it's parked, unless you're standing in it. Not while you're robbing: the server
             // doesn't have it in the way there.
-            bool solid = person.VanStill > 0.5f && You;
+            bool solid = person.VanStill > 0.5f && You && !b.away;
             if (solid && !person.VanSolid.enabled)
             {
                 var near = person.Van.InverseTransformPoint(You.Feet);
@@ -840,6 +841,7 @@ namespace WhileYouWereOut.Play
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;
+            person.Body.IsLeaving = b.away;
             if (person.Dumped >= 0 && b.dumped > person.Dumped) person.Body.ShakeOff();
             person.Dumped = b.dumped;
             if (!b.phone) person.Body.OnPhone = null;
@@ -882,6 +884,7 @@ namespace WhileYouWereOut.Play
             public int key, flags, moves, seat, driver, taken, can, hit, hitId, dumped; // taken is the police car they're in the back of. Can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string arms; // what they're carrying in from their van
+            public bool away; // they've quit, and they're only there to be seen leaving, so they're in nobody's way
             public bool doors; // the back of their van's open
             public bool unitUp; // the door of your storage unit's up, for the server
             public int unit, stock; // theirs if it is, and one more, and which list of things is in there

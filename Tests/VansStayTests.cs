@@ -138,6 +138,8 @@ public sealed class VansStayTests
         using var server = new TestServer();
         var (amy, ben, cal) = (server.Join("Amy"), server.Join("Ben"), server.Join("Cal"));
         var watcher = server.Join("Watcher");
+        var skins = Outfits.Vans.Take(3).ToArray();
+        foreach (var (p, skin) in new[] { (amy, skins[0]), (ben, skins[1]), (cal, skins[2]) }) server.Sql("UPDATE accounts SET van = $0 WHERE id = $1", skin, p.Id);
         var crews = FarFrom(Parking.Outside(amy.Lot).at);
         var bens = (at: Road.At(Road.From(crews.at.X, crews.at.Y).along + 12, Road.From(crews.at.X, crews.at.Y).left), crews.yaw);
         var cals = (at: Road.At(Road.From(crews.at.X, crews.at.Y).along + 24, Road.From(crews.at.X, crews.at.Y).left), crews.yaw);
@@ -147,10 +149,15 @@ public sealed class VansStayTests
         var mine = FarFrom(crews.at);
         var before = VansSeen(Here(watcher, crews.at, mine));
         Join(amy, ben, cal);
+        static List<(Vector2 at, string paint)> Painted(JsonElement here) => here.GetProperty("others").EnumerateArray().Select(o => (VanIn(o), o.GetProperty("van").GetString())).ToList();
+        var looked = Painted(Here(watcher, crews.at, mine));
+        Assert.That(looked.Select(v => v.paint).Distinct().Count(), Is.EqualTo(3), "or there's nothing to see change");
         void Same()
         {
             var now = VansSeen(Here(watcher, crews.at, mine));
             foreach (var spot in before) Assert.That(now.Count(v => Apart(v, spot) < 0.2f), Is.EqualTo(1), $"the one at {spot}");
+            var paint = Painted(Here(watcher, crews.at, mine));
+            foreach (var (at, was) in looked) Assert.That(paint.Single(v => Apart(v.at, at) < 0.2f).paint, Is.EqualTo(was), $"the one at {at}");
         }
         Same();
         amy.Need("POST", "/crew/leave");
@@ -163,6 +170,12 @@ public sealed class VansStayTests
             Here(cal, crews.at, cals);
             Same();
         });
+        string Bens() => Here(ben, crews.at, crews, moves: put.GetProperty("moves").GetInt32()).GetProperty("myVan").GetString();
+        Assert.That(Bens(), Is.EqualTo(skins[0]), "and Ben sees the same van as everybody else");
+        // They all go off somewhere else, and it's his own paint by the time he's back.
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 7; Thread.Sleep(400))
+            foreach (var p in new[] { amy, cal, ben, watcher }) Here(p, mine.at, p == ben ? crews : p == amy ? bens : p == cal ? cals : mine, moves: p == ben ? put.GetProperty("moves").GetInt32() : 0);
+        Assert.That(Bens(), Is.EqualTo(skins[1]));
     }
 
     /// <summary>Somebody's van is right where the burglar's would go, so the burglar's stops beside it, on the street and on the job.</summary>

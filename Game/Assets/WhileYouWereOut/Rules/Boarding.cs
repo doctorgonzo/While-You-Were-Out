@@ -15,7 +15,7 @@ namespace WhileYouWereOut.Rules
 
         const float SlidesAt = 3; // meters a second, all the way over from the other side
         const float Bother = 2; // meters they'd go out of their way for their own door
-        const float Wide = 1.35f, VanLong = 2.6f, CarLong = 2.8f; // from the middle of it, to where there's room to stand
+        internal const float Wide = 1.35f, VanLong = 2.6f, CarLong = 2.8f; // from the middle of it, to where there's room to stand
 
         static readonly Vector3[] VanSeats = { new Vector3(-0.42f, 0.55f, 0.8f), new Vector3(0.42f, 0.55f, 0.8f), new Vector3(-0.42f, 0.55f, -0.7f), new Vector3(0.42f, 0.55f, -0.7f) };
 
@@ -80,7 +80,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Whether the straight line between them goes through it.</summary>
-        static bool Crosses(Vector3 a, Vector3 b, float longest)
+        internal static bool Crosses(Vector3 a, Vector3 b, float longest)
         {
             const float body = 0.95f; // half as wide as it is
             for (int i = 1; i < 40; i++)
@@ -91,7 +91,7 @@ namespace WhileYouWereOut.Rules
             return false;
         }
 
-        static List<Vector3> Around(Vector3 from, Vector3 to, float longest)
+        internal static List<Vector3> Around(Vector3 from, Vector3 to, float longest)
         {
             List<Vector3> best = null;
             float least = float.MaxValue;

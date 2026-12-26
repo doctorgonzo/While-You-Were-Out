@@ -24,11 +24,28 @@ namespace WhileYouWereOut.Play
         /// <summary>How your van's painted.</summary>
         public static string Van => Outfits.Van(_van);
 
+        static string _onVan = "";
+
+        /// <summary>What's on the one that's yours right now. The crew's looks the way it did for whoever led before you, until nobody's watching.</summary>
+        public static string YourVan => Outfits.Van(_onVan != "" ? _onVan : _van);
+
+        /// <summary>The server's word on that. True if it isn't what it was.</summary>
+        public static bool HearVan(string skin)
+        {
+            string was = YourVan;
+            _onVan = skin ?? "";
+            return YourVan != was;
+        }
+
         /// <summary>The voice they picked, or empty until they do, and the one they have either way.</summary>
         public static string PickedVoice => _voice;
         public static string Voice => Outfits.Voice(_voice, AtHome);
 
-        public static void Wear(string home, string job, string van, string voice) => (_home, _job, _van, _voice) = (home ?? "", job ?? "", van ?? "", voice ?? "");
+        public static void Wear(string home, string job, string van, string voice)
+        {
+            if ((van ?? "") != _van) _onVan = "";
+            (_home, _job, _van, _voice) = (home ?? "", job ?? "", van ?? "", voice ?? "");
+        }
 
         /// <summary>The material the models' skins are on. Tools and everything else have their own.</summary>
         const string Skin = "character", VanSkin = "van_skin";
@@ -43,7 +60,7 @@ namespace WhileYouWereOut.Play
         {
             Materials.Clear();
             MyLot = 0;
-            (_home, _job, _van, _voice) = ("", "", "", "");
+            (_home, _job, _van, _voice, _onVan) = ("", "", "", "", "");
         }
 
         /// <summary>Who lives on a lot. It's always the same person, whoever's looking.</summary>

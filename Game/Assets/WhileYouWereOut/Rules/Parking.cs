@@ -40,6 +40,13 @@ namespace WhileYouWereOut.Rules
             return (ahead, new Vector2(ahead.Y, -ahead.X));
         }
 
+        /// <summary>Whether somewhere's inside a van, or this close to it.</summary>
+        public static bool IsAt(Vector2 van, float yaw, Vector2 at, float gap)
+        {
+            var (ahead, side) = Ways(yaw);
+            return Math.Abs(Vector2.Dot(at - van, side)) < HalfWide + gap && Math.Abs(Vector2.Dot(at - van, ahead)) < HalfLong + gap;
+        }
+
         /// <summary>Where the van outside a house stops, on the map.</summary>
         public static (Vector2 at, float yaw) Outside(int lot)
         {
