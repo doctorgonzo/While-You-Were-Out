@@ -32,6 +32,8 @@ namespace WhileYouWereOut.Play
             public VanRadio Radio;
             public double Clock; // theirs, as far as we've shown
             public float LastHeard, VanStill, StrideLeft;
+            public (Vector3 at, float yaw, string skin) VanGoes; // where it's meant to be, though it may be waiting to go
+            public float VanWaits; // seconds
             public int Dumped = -1; // how many trash cans they've had emptied on them, last we heard
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
@@ -511,10 +513,12 @@ namespace WhileYouWereOut.Play
                 _street.Life.Hear(heard.called, heard.trouble);
                 _street.HearLooking(heard.looking);
                 Heat = heard.heat;
+                string paint = Skins.YourVan;
                 if (Skins.HearVan(heard.myVan)) StreetPlayer.Repaint();
                 if (heard.put is { } put && put.moves != 0 && put.moves != _moves)
                 {
                     _moves = put.moves;
+                    if (put.crews) SwapWith(OnStreet(put.x, 0, put.z), paint);
                     VanPut?.Invoke(new StreetPlayer.Pose { At = OnStreet(put.x, 0, put.z), Yaw = put.yaw }, put.crews);
                 }
                 (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
@@ -733,18 +737,63 @@ namespace WhileYouWereOut.Play
             return false;
         }
 
+        const float SwapsWithin = 1.5f; // seconds
+        const float Swaps = 1.5f; // meters
+
+        /// <summary>
+        /// When a crew changes leaders, two parked vans change owners, and everybody's shown a different moment late. So one stays where it is until
+        /// the other's ready to take its place, and they both go at once. Then there's nothing to see.
+        /// </summary>
+        bool WaitsToSwap(Person person, bool drives, float dt)
+        {
+            var stands = person.Van.localPosition;
+            if (drives || person.VanStill <= 0 || (person.VanGoes.at - stands).sqrMagnitude < Swaps * Swaps || person.VanWaits > SwapsWithin)
+            {
+                if ((person.VanGoes.at - stands).sqrMagnitude < Swaps * Swaps) person.VanWaits = 0;
+                return false;
+            }
+            person.VanWaits += dt;
+            foreach (var other in _people.Values)
+            {
+                if (other == person || (other.VanGoes.at - stands).sqrMagnitude > Swaps * Swaps || (other.Van.localPosition - person.VanGoes.at).sqrMagnitude > Swaps * Swaps) continue;
+                other.Van.SetLocalPositionAndRotation(other.VanGoes.at, Quaternion.Euler(0, other.VanGoes.yaw, 0));
+                if (other.VanGoes.skin != other.VanSkin) Skins.Paint(other.Van, other.VanSkin = other.VanGoes.skin);
+                other.VanWaits = 0;
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Yours is going where somebody's is, so theirs is where yours was from that very moment, in the paint yours had.</summary>
+        void SwapWith(Vector3 to, string skin)
+        {
+            if (!You || !You.OwnVan) return;
+            var was = transform.InverseTransformPoint(You.OwnVan.position);
+            foreach (var person in _people.Values)
+            {
+                if ((person.Van.localPosition - to).sqrMagnitude > Swaps * Swaps || (was - to).sqrMagnitude < Swaps * Swaps) continue;
+                person.Van.SetLocalPositionAndRotation(was, Quaternion.Inverse(transform.rotation) * You.OwnVan.rotation);
+                if (skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
+                (person.VanStill, person.VanWaits) = (1, 0);
+                return;
+            }
+        }
+
         void ShowVan(Person person, Spot a, Spot b, float t, float dt)
         {
             Vector3 from = OnStreet(a.vanX, 0, a.vanZ), to = OnStreet(b.vanX, 0, b.vanZ);
             var at = (to - from).magnitude > 8 ? to : Vector3.Lerp(from, to, t);
+            person.VanGoes = (at, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), Outfits.Van(b.van));
+            bool waits = WaitsToSwap(person, b.how == Driving, dt);
+            if (waits) at = person.Van.localPosition;
             person.VanStill = (person.Van.localPosition - at).sqrMagnitude > 1e-6f ? 0 : person.VanStill + dt;
-            person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
+            if (!waits) person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, person.VanGoes.yaw, 0));
             // The leader's own is only there to see if they drive off in it. Otherwise it would be parked out there twice.
             // Nor is anybody else's in the way of the one outside the job, which is always in the same spot.
             bool twice = OnJob && !VanAway && (Leash == 0 && person == LeadersPerson || JobVan is { } mine && Parking.Overlap(OnMap(mine.At), mine.Yaw, OnMap(at), person.Van.localEulerAngles.y));
             if (person.Van.gameObject.activeSelf == twice) person.Van.gameObject.SetActive(!twice);
             if (twice) return;
-            if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
+            if (!waits && person.VanGoes.skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = person.VanGoes.skin);
             if (person.Van.TryGetComponent<VanDoors>(out var doors)) doors.Theirs = b.doors;
             person.Headlights.enabled = Dark && b.how == Driving;
             if (person.Engine.isPlaying != (b.how == Driving))
