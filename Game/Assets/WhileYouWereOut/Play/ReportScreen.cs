@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
     {
         const float Wide = 700, Half = 340, Tall = 40, Apart = 46, Top = 180, NearEnough = 40, Feet = 3.28f;
         const int MostNear = 4, MostListed = 8;
-        static readonly (string why, string label)[] Reasons = { ("cheating", "Cheating"), ("harassing", "Harassing"), ("name", "Rude name"), ("house", "Rude house") };
+        static readonly (string why, string label)[] Reasons = { ("cheating", "Cheating"), ("harassing", "Harassing"), ("name", "Rude name"), ("house", "Rude house"), ("kids", "Not OK for kids"), ("illegal", "Illegal") };
 
         readonly List<(string label, OnlineHouse.ComplaintText who)> _who = new List<(string, OnlineHouse.ComplaintText)>();
         OnlineHouse _home;

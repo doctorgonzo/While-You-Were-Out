@@ -74,6 +74,7 @@
   .reports h2 { font-size: 13px; margin: 0 0 8px; color: var(--gold); } .reports h2 span { color: var(--dim); }
   .report { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; background: var(--gold-dim); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 8px 16px; margin-bottom: 8px; }
   .report:last-child { margin-bottom: 20px; }
+  .report.urgent { background: var(--red-dim); border-color: var(--red); } .report.urgent b { color: var(--red); }
   .report .meta { flex: 1; color: var(--dim); font-size: 12px; }
   .report button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .empty { text-align: center; color: var(--dim); padding: 60px 0; }
@@ -234,7 +235,7 @@ function uptime(s) {
 
 // What players have reported, until somebody's dealt with it. Finding them puts them alone in the list, where the buttons are.
 function renderReports() {
-  $('reports').innerHTML = reports.length ? `<h2>Reports <span>${reports.length}</span></h2>` + reports.map(r => `<div class="report" data-id="${r.id}">
+  $('reports').innerHTML = reports.length ? `<h2>Reports <span>${reports.length}</span></h2>` + reports.map(r => `<div class="report${r.urgent ? ' urgent' : ''}" data-id="${r.id}">
     <b>${esc(r.why)}</b>
     <span class="on">${r.about ? `${esc(r.name)} #${r.about}${r.called !== r.name ? ` (was ${esc(r.called)})` : ''}${r.banned ? ', banned' : ''}` : 'One of our own burglars'}</span>
     <span class="meta">${esc(r.place)} · ${new Date(r.at * 1000).toLocaleString()} · from ${r.by ? `${esc(r.by)} #${r.sender}` : 'somebody who left'}${r.people > 1 ? ` · ${r.people} people have reported them` : ''}</span>

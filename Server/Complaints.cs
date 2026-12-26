@@ -11,7 +11,14 @@ public sealed class Complaints
     const long KeptFor = 90 * 86_400; // seconds, for one that's been dealt with
 
     /// <summary>What there is to complain about.</summary>
-    static readonly Dictionary<string, string> Reasons = new() { ["cheating"] = "Cheating", ["harassing"] = "Harassing", ["name"] = "Rude name", ["house"] = "Rude house" };
+    static readonly Dictionary<string, string> Reasons = new()
+    {
+        ["cheating"] = "Cheating", ["harassing"] = "Harassing", ["name"] = "Rude name", ["house"] = "Rude house", ["kids"] = "Not OK for kids", ["illegal"] = "Illegal",
+    };
+
+    /// <summary>These can't wait, so they're on top in the admin window.</summary>
+    static readonly string[] Urgent = ["illegal", "kids"];
+    static readonly string IsUrgent = $"why IN ('{string.Join("', '", Urgent)}')";
 
     readonly Database _database;
     readonly Accounts _accounts;
@@ -49,12 +56,14 @@ public sealed class Complaints
             // The same thing twice is one report, until somebody's looked at it.
             if (_database.Run("SELECT COUNT(*) FROM complaints WHERE sender = $sender AND about IS $about AND why = $why AND NOT done AND ($about IS NOT NULL OR place = $place)", c => (long)c.ExecuteScalar()!,
                 ("$sender", who.Id), ("$about", (object?)about ?? DBNull.Value), ("$why", given.Why), ("$place", found.place)) > 0) return Results.NoContent();
-            if (_database.Run("SELECT COUNT(*) FROM complaints WHERE sender = $sender AND at > $since", c => (long)c.ExecuteScalar()!, ("$sender", who.Id), ("$since", now - 86_400)) >= MostADay)
+            // The urgent ones have a day's worth of their own, so rude houses can't use them up.
+            if (_database.Run($"SELECT COUNT(*) FROM complaints WHERE sender = $sender AND at > $since AND ({IsUrgent}) = $urgent", c => (long)c.ExecuteScalar()!,
+                ("$sender", who.Id), ("$since", now - 86_400), ("$urgent", Urgent.Contains(given.Why))) >= MostADay)
                 return Results.BadRequest("That's enough reports for one day.");
             _database.Run("INSERT INTO complaints (at, sender, about, why, place, called) VALUES ($at, $sender, $about, $why, $place, $called)", c => c.ExecuteNonQuery(),
                 ("$at", now), ("$sender", who.Id), ("$about", (object?)about ?? DBNull.Value), ("$why", given.Why), ("$place", found.place), ("$called", about is { } them ? _accounts.NameOf(them) ?? "" : ""));
         }
-        Terminal.Say("AUTH", about is { } one ? $"{Terminal.Name(who)} reported account #{one}: {Reasons[given.Why].ToLowerInvariant()}. It's in the admin window" : $"{Terminal.Name(who)} reported one of our own burglars", Shade.Loud);
+        Terminal.Say("AUTH", about is { } one ? $"{Terminal.Name(who)} reported account #{one}: {Reasons[given.Why].ToLowerInvariant()}. {(Urgent.Contains(given.Why) ? "Look at it today. " : "")}It's in the admin window" : $"{Terminal.Name(who)} reported one of our own burglars", Shade.Loud);
         return Results.NoContent();
     }
 
@@ -85,10 +94,10 @@ public sealed class Complaints
 
     // For the admin window
 
-    /// <summary>What nobody's dealt with yet, newest first.</summary>
-    public object Waiting() => _database.Run("""
+    /// <summary>What nobody's dealt with yet: the urgent ones, then the rest, newest first.</summary>
+    public object Waiting() => _database.Run($"""
         SELECT c.id, c.at, c.why, c.place, c.called, c.about, a.name, a.banned, c.sender, s.name, (SELECT COUNT(DISTINCT sender) FROM complaints o WHERE o.about = c.about)
-        FROM complaints c LEFT JOIN accounts a ON a.id = c.about LEFT JOIN accounts s ON s.id = c.sender WHERE NOT c.done ORDER BY c.id DESC LIMIT $newest
+        FROM complaints c LEFT JOIN accounts a ON a.id = c.about LEFT JOIN accounts s ON s.id = c.sender WHERE NOT c.done ORDER BY c.{IsUrgent} DESC, c.id DESC LIMIT $newest
         """, c =>
     {
         using var row = c.ExecuteReader();
@@ -96,7 +105,7 @@ public sealed class Complaints
         while (row.Read())
             all.Add(new
             {
-                id = row.GetInt64(0), at = row.GetInt64(1), why = Reasons.GetValueOrDefault(row.GetString(2), row.GetString(2)), place = row.GetString(3), called = row.GetString(4),
+                id = row.GetInt64(0), at = row.GetInt64(1), why = Reasons.GetValueOrDefault(row.GetString(2), row.GetString(2)), urgent = Urgent.Contains(row.GetString(2)), place = row.GetString(3), called = row.GetString(4),
                 about = row.IsDBNull(5) ? (long?)null : row.GetInt64(5), name = row.IsDBNull(6) ? null : row.GetString(6), banned = !row.IsDBNull(7) && row.GetBoolean(7),
                 sender = row.IsDBNull(8) ? (long?)null : row.GetInt64(8), by = row.IsDBNull(9) ? null : row.GetString(9), people = row.GetInt64(10),
             });
