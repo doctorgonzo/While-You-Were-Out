@@ -10,7 +10,7 @@ namespace WhileYouWereOut.Rules
         const float HearsVan = 18, BackAtTheWheel = 1.2f, SoonestBack = 2, LatestBack = 7;
 
         /// <summary>They drove off, and the police know it. Where it goes from there is up to the street.</summary>
-        public bool Pursued { get; private set; }
+        public bool Pursued { get => Me.Pursued; private set => Me.Pursued = value; }
 
         bool IsVanHeard => CopsAbout && (Chasing || Enumerable.Range(0, MostCops).Any(c => IsHere(c) && CopThinks[c] is not (CopMind.Gone or CopMind.Down) && Flat(Cops[c].Position - VanOf(Me).At).Length() < HearsVan));
 

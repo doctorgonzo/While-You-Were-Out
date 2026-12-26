@@ -36,6 +36,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody else has the crew's van, so they only ride in it.</summary>
         public bool RidesAlong;
 
+        /// <summary>They drove off with the police after them. Nobody else in there did. (Getaway)</summary>
+        public bool Pursued;
+
         /// <summary>Which seat of the van they're in, with 0 the driver's, or -1.</summary>
         public int Seat = -1;
 

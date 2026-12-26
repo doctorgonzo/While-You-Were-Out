@@ -16,6 +16,12 @@ public sealed partial class Robberies
     public Func<long, int, int> TakeSeat = (_, _) => 0;
     public Action<long> LeaveSeat = _ => { };
 
+    /// <summary>The same: they've taken the wheel, so they lead now, and the van's theirs.</summary>
+    public Action<long> TakeWheel = _ => { };
+
+    /// <summary>How long a driver's game can say nothing before the van's taken to have stopped.</summary>
+    static readonly TimeSpan DriverQuiet = TimeSpan.FromSeconds(3);
+
     static Robber RobberOf(Job job) => job.Referee.Job.Robbers[job.Referee.Robber];
 
     /// <summary>
@@ -79,7 +85,10 @@ public sealed partial class Robberies
         if (!_drivesAway) return;
         MindVan(job);
         var robber = RobberOf(job);
-        robber.RidesAlong = LeaderOf(job.Robber) is { } leads && leads != job.Robber;
+        var inside = job.Referee.Job;
+        Job? driver = _jobs.Values.FirstOrDefault(j => j != job && !j.Ended && j.Gate == job.Gate && robber.Crew != 0 && RobberOf(j) is { Seat: 0 } at && at.Crew == robber.Crew);
+        if (driver != null && DateTime.UtcNow - driver.Heard > DriverQuiet) inside.StopVan(robber);
+        robber.RidesAlong = job.Crew is { AnybodyDrives: true } ? driver != null : LeaderOf(job.Robber) is { } leads && leads != job.Robber;
         job.Referee.FindSeat = seat => !robber.RidesAlong || robber.Seat >= 0 ? 0 : TakeSeat(job.Robber, seat);
     }
 
@@ -88,6 +97,37 @@ public sealed partial class Robberies
     {
         var robber = RobberOf(job);
         if (robber.DrivesAway && robber.RidesAlong && robber.Seat < 0) LeaveSeat(job.Robber);
+        if (robber.DrivesAway && robber.Seat == 0 && LeaderOf(job.Robber) is { } leads && leads != job.Robber && job.Crew is { AnybodyDrives: true }) TakeWheel(job.Robber);
+        SeeWhoseVan(job);
+    }
+
+    /// <summary>
+    /// Whether the van they're sitting in is really there. There's one outside every house for whoever's robbing it, but only the crew's own can
+    /// take them anywhere.
+    /// </summary>
+    void SeeWhoseVan(Job job)
+    {
+        var robber = RobberOf(job);
+        if (robber.Seat <= 0) job.InRealVan = false;
+        else if (LeaderOf(job.Robber) is { } leads && leads != job.Robber && ParkedAt(leads, job.Lot) != null) job.InRealVan = true;
+    }
+
+    /// <summary>
+    /// A leader who's done with the job and came back for them has driven off the lot with them in the van, so they're away too. The job doesn't
+    /// see it go, because nobody who's on it is driving. Called with the gate held. True if that's them out of there.
+    /// </summary>
+    bool RodeOff(Job job)
+    {
+        if (!_drivesAway || job.Ended || !job.InRealVan || LeaderOf(job.Robber) is not { } leads || leads == job.Robber) return false;
+        if (_jobs.Values.Any(j => j.Robber == leads && !j.Ended) || _walkers.VanOf(leads) is not { } van) return false;
+        var map = Road.At(van.x, van.z);
+        var at = Road.InLot(job.Lot, map.X, map.Y);
+        if (!BreakIn.IsAway(new JobVan(new Vector3(at.X, 0, at.Y), (van.yaw - Road.Lot(job.Lot).yaw + 720) % 360, 0))) return false;
+        job.Referee.Use();
+        if (!job.Referee.Job.TryRideOff()) return false;
+        job.LastWord = job.Referee.DrivenOff();
+        End(job);
+        return true;
     }
 
     /// <summary>Whoever got away in it is still in it. Anybody else isn't.</summary>

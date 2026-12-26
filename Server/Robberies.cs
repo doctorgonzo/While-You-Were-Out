@@ -55,6 +55,7 @@ public sealed partial class Robberies : BackgroundService
         public bool Ended, Settling; // and settling is while it's being worked out who lost what
         public volatile bool AtOnce; // one of ours, whose whole visit is being worked out this moment, with the gate held for all of it
         public string? Why; // if it was called off
+        public bool InRealVan; // they're sitting in the crew's van, and it's really outside (DrivingAway)
         public string? LastWord; // what their game's told next, if the crew's leader ended it
         public CrewJob? Crew; // their crew's part in it (crews)
         public int Cased; // seconds of police time from casing
@@ -1102,6 +1103,7 @@ public sealed partial class Robberies : BackgroundService
         {
             job.Referee.Use();
             if (given.Number == job.Number) return Results.Ok(new { reply = job.Reply });
+            if (given.Number == job.Number + 1) RodeOff(job);
             if (given.Number == job.Number + 1 && job.LastWord is { } last)
             {
                 (job.Number, job.Reply, job.LastWord) = (given.Number, last, null);
@@ -1858,6 +1860,8 @@ public sealed partial class Robberies : BackgroundService
             try
             {
                 if (!job.Ended && DateTime.UtcNow - job.Heard > GoneQuiet) Terminal.Say("HEIST", $"lot {job.Lot}  {job.RobberName}'s game went quiet", Shade.Warn);
+                if (job.InRealVan && !job.Ended)
+                    lock (job.Gate) RodeOff(job);
                 // A crewmate gets a minute to come back. After that it's a bail, and what they had drops for the crew. (Crews)
                 bool crewed = job.Shares.Count > 1;
                 if (crewed && DateTime.UtcNow - job.Heard > CrewGoneQuiet && !job.Ended)

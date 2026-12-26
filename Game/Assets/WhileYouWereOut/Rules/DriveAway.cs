@@ -70,6 +70,21 @@ namespace WhileYouWereOut.Rules
             _heardStart.Remove(VanKey(robber)); // that was the last time it left
         }
 
+        /// <summary>Nobody's heard from whoever's driving, so it rolls to a stop. They're still at the wheel, and the rest can get out.</summary>
+        public void StopVan(Robber robber)
+        {
+            var van = VanOf(robber);
+            if (van.Speed > 0) PutVan(robber, new JobVan(van.At, van.Yaw, 0));
+        }
+
+        /// <summary>Whoever has the van was done with the job already, and drove off with them in it.</summary>
+        public bool TryRideOff()
+        {
+            if (Over || Me.Seat <= 0) return false;
+            Outcome = Outcome.Escaped;
+            return true;
+        }
+
         /// <summary>Driven off the lot, and not back yet.</summary>
         public bool IsVanGone(Robber robber) => VanOf(robber).Corners.All(IsPast);
 
