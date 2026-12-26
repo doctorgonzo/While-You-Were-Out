@@ -201,7 +201,8 @@ int at = _crossing;  ...await...  if (Moved(at)) return;     // bool Moved(int a
 - **The server hears about the steps you took while it stuck** (`Rules/Footsteps.cs`). It only allows 0.6 m of slack, so without that you'd be yanked back to where you asked.
 - The split between the server and the building is written to the log ("door: ..."), for jobs and shops. Against a test server on the same PC, a house that was guessed right took 2 to 7 ms to put up once the answer came. The rest of the wait is the server and the connection.
 - **An already open door has no handle**, so walking 2.5 m off is what calls that off.
-- **Known, and rare:** a shop that shuts just as you let go of its door leaves a job on the server until it goes quiet, up to 45 seconds. The server's half of the fix is on branch `shut-shop`. The game's half is calling `NeverWentIn` for that job too, in `GoInShop`, and it can't go in before the server's, or it counts as dying on the job.
+- **Checked in a sideways house in Unity on 2026-12-26,** next to the same house straight: moving things, hanging a picture, mirrors, cameras on the TV, the drone, and the police wagon.
+- **A shop that shuts just as you let go of its door** lets you off. The game says you never went in, and the server only believes it if the shop had shut in the last 20 seconds.
 - Not done: the front room first in other players' houses, and walking into your own house without a key press.
 - The handle sounds are asked for (sound brief 29). Until they come, a rattle is a quiet thud, a refusal is the usual one, and the rest is silent.
 

@@ -1565,7 +1565,7 @@ namespace WhileYouWereOut.Play
                 if (!Still() || !ready)
                 {
                     if (this && Street) Street.NeverMind(lot, job.house);
-                    if (!guest && job.customer != null) await _home.NeverWentIn(job.id);
+                    if (!guest) await _home.NeverWentIn(job.id);
                     return false;
                 }
                 if (!guest) (asked, from.At) = (from.At, lot.FromStreet(walker.Feet));
