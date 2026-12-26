@@ -55,6 +55,14 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     readonly HashSet<int> _tried = [];
     volatile bool _leaveNow;
 
+    // Leaving in the van, where the server has that on. A crew's leader drives and everybody else rides, so a bot mostly rides. (DriveAway)
+    const float KeepsDriving = 40; // meters down the street after getting away. A leash starts at 60, with somebody left behind
+    bool _drives, _leads, _walks, _theyreIn = true;
+    int _lot, _seat = -1, _asksFor = -1, _refused;
+    JobVan _vanIn = new(default, 270, 0);
+    readonly Dictionary<int, int> _seats = [];
+    float _onward, _heads; // how much further it's driving now it's away, and which way along the road
+
     public bool Online => _running != null;
 
     void Say(string what) => log($"{Name}: {what}");
@@ -191,6 +199,12 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     async Task Street(CancellationToken stop)
     {
         await Task.Delay(200, stop);
+        if (_onward > 0)
+        {
+            float far = Math.Min(_onward, 8 * 0.2f);
+            (_van.X, _onward) = (_van.X + _heads * far, _onward - far);
+            _at = _van;
+        }
         var reply = await Need(HttpMethod.Post, "/street/here", Spot(_driving ? "van" : "foot"));
         if (reply.TryGetProperty("put", out var put) && put.ValueKind == JsonValueKind.Object)
         {
@@ -199,10 +213,29 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
             (_van, _vanYaw) = (new(put.GetProperty("x").GetSingle(), put.GetProperty("z").GetSingle()), put.GetProperty("yaw").GetSingle());
         }
         await Consider(reply);
-        JsonElement? leader = null;
+        JsonElement? leader = null, driver = null;
         if (reply.TryGetProperty("crew", out var crew))
             foreach (var mate in crew.EnumerateArray())
+            {
                 if (mate.GetProperty("name").GetString() == LeaderName) leader = mate;
+                if (mate.GetProperty("leads").GetBoolean()) driver = mate;
+            }
+        _leads = leader != null && driver == null;
+        if (_onward > 0) { Status = "driving away"; return; }
+        if (reply.GetProperty("seat").GetInt32() > 0)
+        {
+            // Still in the crew's van, from the job. It's where they are until whoever's driving gets out of it.
+            if (driver is { } at)
+            {
+                _at = new(at.GetProperty("vanX").GetSingle(), at.GetProperty("vanZ").GetSingle());
+                if (at.GetProperty("how").GetString() == "van") { Status = "riding in the crew's van"; return; }
+            }
+            await Need(HttpMethod.Post, "/crew/ride", new { seat = 0 });
+            _trail.Clear();
+            _trailAt = 0;
+            Say("got out of the van");
+            return;
+        }
         if (leader == null && _waitsAt != Home) Loiter(); // somebody else was picked
         if (leader is not { } him) { Status = _askedBy != null ? $"thinking about {_askedBy}'s invite" : LeaderName == null ? "on the street, following nobody" : $"on the street, not crewed with {LeaderName}"; return; }
 
@@ -334,6 +367,9 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         _jobKey = $"{lot}";
         _house = HouseFile.Read(job.GetProperty("house").GetString()!);
         _model = new BreakIn(_house);
+        (_drives, _lot, _walks, _theyreIn, _seat, _asksFor, _refused) = (job.TryGetProperty("drives", out var drives) && drives.GetBoolean(), lot, false, true, -1, -1, 0);
+        _vanIn = new JobVan(_house.Van, 270, 0);
+        _seats.Clear();
         if (job.TryGetProperty("scene", out var scene) && scene.GetString() is { } told)
             foreach (string line in told.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -417,38 +453,32 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
             if (Order == Order.Unplugged) { Status = "unplugged, inside (the server should bail them after a minute)"; await Task.Delay(250, stop); continue; }
             await Task.Delay(130, stop);
             lines.Clear();
-            Think(lines);
-            if (_heldSince is { } held && (DateTime.UtcNow - held).TotalSeconds > 1.6)
-            {
-                lines.Add("shove"); // whoever lives there, who won't let go otherwise
-                _heldSince = DateTime.UtcNow.AddSeconds(5);
-            }
-            float speed = _heldSince != null ? 0 : _doing is Doing.Leaving or Doing.Helping || _cops.Count > 0 ? 5f : 3f;
-            if (speed > 0 && (_model!.HasBothHandsFull || HandsFull)) speed = 2.4f; // the server allows 2.6 with something big
-            for (int i = 0; i < 2; i++)
-            {
-                if (Order != Order.Freeze && _doing != Doing.Helping || _doing == Doing.Helping && _helpingSince < 0) Step(speed);
-                lines.Add(FormattableString.Invariant($"move 0.066 {_in.X:0.###} {_in.Y:0.###} {_in.Z:0.###} {_inYaw:0.#} 0 0"));
-            }
-            Remember(_myPath, _in, 0.3f);
-            Doors(lines);
+            if (_seat >= 0) InTheVan(lines);
+            else OnFoot(lines);
 
             var (status, text) = await Ask(HttpMethod.Post, "/robbery/" + _job, new { number = ++_number, text = string.Join("\n", lines) });
             if (status != 200) { Say($"the server stopped hearing them: {text.Trim('"')}"); Done(); break; }
             foreach (string line in JsonDocument.Parse(text).RootElement.GetProperty("reply").GetString()!.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 if (Hear(line)) break;
             if (_job == null) break;
+            if (_asksFor >= 0)
+            {
+                (_seat, _asksFor) = (_asksFor, -1); // nobody said no
+                Say(_seat == 0 ? "got in to drive" : "got in the van");
+            }
             Grabbed();
 
             // Now and then, the street: is the one we follow still in there? Tells the street where we are, too.
-            if (++ticks % 8 == 0)
+            // At the wheel it's as often as out there, or everybody would see the van jump.
+            if (++ticks % (_seat == 0 ? 2 : 8) == 0)
             {
                 var street = await Need(HttpMethod.Post, "/street/here", Spot("in"));
-                bool stillIn = street.TryGetProperty("crew", out var crew) && crew.EnumerateArray().Any(m =>
-                    m.GetProperty("name").GetString() == LeaderName && m.TryGetProperty("robbing", out var r) && r.ValueKind == JsonValueKind.Number);
-                if (!stillIn) Leave($"{LeaderName}'s out, so out they go");
+                var mates = street.TryGetProperty("crew", out var crew) ? crew.EnumerateArray().ToList() : [];
+                _leads = mates.Count > 0 && !mates.Any(m => m.GetProperty("leads").GetBoolean());
+                _theyreIn = mates.Any(m => m.GetProperty("name").GetString() == LeaderName && m.TryGetProperty("robbing", out var r) && r.ValueKind == JsonValueKind.Number);
+                if (!_theyreIn) Leave($"{LeaderName}'s out, so out they go");
             }
-            Status = Order == Order.Freeze ? "frozen inside (let the cops have them)" : _doing switch
+            Status = Order == Order.Freeze ? "frozen inside (let the cops have them)" : _seat == 0 ? "driving off" : _seat > 0 ? "in the van, ready to go" : _doing switch
             {
                 Doing.Fetching => $"going for the {_house!.Loot[_want].Name.ToLowerInvariant()}",
                 Doing.Loading => "taking it to the van",
@@ -458,6 +488,76 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
             };
         }
     }
+
+    void OnFoot(List<string> lines)
+    {
+        Think(lines);
+        if (_heldSince is { } held && (DateTime.UtcNow - held).TotalSeconds > 1.6)
+        {
+            lines.Add("shove"); // whoever lives there, who won't let go otherwise
+            _heldSince = DateTime.UtcNow.AddSeconds(5);
+        }
+        float speed = _heldSince != null ? 0 : _doing is Doing.Leaving or Doing.Helping || _cops.Count > 0 ? 5f : 3f;
+        if (speed > 0 && (_model!.HasBothHandsFull || HandsFull)) speed = 2.4f; // the server allows 2.6 with something big
+        for (int i = 0; i < 2; i++)
+        {
+            if (Order != Order.Freeze && _doing != Doing.Helping || _doing == Doing.Helping && _helpingSince < 0) Step(speed);
+            lines.Add(FormattableString.Invariant($"move 0.066 {_in.X:0.###} {_in.Y:0.###} {_in.Z:0.###} {_inYaw:0.#} 0 0"));
+        }
+        Remember(_myPath, _in, 0.3f);
+        Doors(lines);
+        if (_asksFor >= 0) lines.Add($"getin {_asksFor}"); // from where they've just walked to
+        else if (_walks && _number % 6 == 0 && _model!.OffTheLot(_in)) lines.Add("walk");
+    }
+
+    /// <summary>Somebody drove it away without them.</summary>
+    bool VanGone => _vanIn.At.X < -HouseLayout.Yard || _vanIn.At.X > HouseLayout.LotSize + HouseLayout.Yard;
+
+    /// <summary>At the wheel, it's straight ahead till they're off the lot. In any other seat, they wait for whoever's driving.</summary>
+    void InTheVan(List<string> lines)
+    {
+        if (_seat == 0 ? _refused > 4 : !_theyreIn)
+        {
+            // It's not going anywhere, so they're on foot from here.
+            if (_seat == 0) lines.Add(FormattableString.Invariant($"roll 0.066 {_vanIn.At.X:0.####} {_vanIn.At.Z:0.####} {_vanIn.Yaw:0.#}"));
+            lines.Add("getout");
+            var ahead = HouseLayout.Facing(_vanIn.Yaw);
+            var side = new Vector3(ahead.Z, 0, -ahead.X) * (Parking.HalfWide + 0.5f);
+            _in = side.Z >= 0 ? _vanIn.At + side : _vanIn.At - side;
+            (_seat, _walks) = (-1, true);
+            Leave("the van isn't going"); // which forgets the way they were going too
+            return;
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            if (_seat > 0 || Order == Order.Freeze && _vanIn.Speed == 0) { lines.Add("sit 0.066"); continue; }
+            float speed = Math.Min(JobVan.TopSpeed, _vanIn.Speed + JobVan.Pull * 0.066f) * 0.95f;
+            _vanIn = new JobVan(_vanIn.At + HouseLayout.Facing(_vanIn.Yaw) * speed * 0.066f, _vanIn.Yaw, speed);
+            lines.Add(FormattableString.Invariant($"roll 0.066 {_vanIn.At.X:0.####} {_vanIn.At.Z:0.####} {_vanIn.Yaw:0.#}"));
+        }
+    }
+
+    /// <summary>To the van and into it, or away on foot if it's gone or nobody's going to drive it.</summary>
+    void GetAway(List<string> lines)
+    {
+        if (_walks)
+        {
+            // Around the end of it and over the road, which is as far as they have to get.
+            var van = _house!.Van;
+            if (_route == null && !_model!.OffTheLot(_in)) (_route, _routeAt) = ([new(van.X + 4, 0, van.Z + 1.2f), new(van.X + 4, 0, van.Z - BreakIn.WalkOffPastVan - 0.5f)], 0);
+            return;
+        }
+        if (!GoTo(VanGone ? _house!.Van : _vanIn.At, 1.6f)) return;
+        if (!VanGone) Load(lines);
+        if (VanGone || !_leads && !_theyreIn)
+        {
+            _walks = true;
+            Say(VanGone ? "the van's gone, so on foot it is" : "nobody's left to drive, so on foot it is");
+        }
+        else if (_number % 6 == 0) _asksFor = _leads ? 0 : 1 + _number / 6 % MostRiders; // whichever's free
+    }
+
+    const int MostRiders = BreakIn.MostSeats;
 
     void Leave(string why)
     {
@@ -470,6 +570,8 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
     void Think(List<string> lines)
     {
         if (_leaveNow) Leave("told to");
+        // They're in the van and ready to go: whoever's driving, or whoever this one's driving for.
+        if (_drives && _seats.Any(s => _mates.Contains(s.Key) && (_leads ? s.Key == 1 && s.Value > 0 : s.Value == 0))) Leave("everybody's getting in the van");
         // Cops in sight, or the dog right on them: whatever's in hand, and out.
         if (_cops.Any(c => Vector3.Distance(c, _in) < 9)) Leave("the cops are here");
         if (_dog is { } dog && Vector3.Distance(dog, _in) < 2.2f) Leave("the dog");
@@ -500,6 +602,10 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
                     Say("helped them up");
                     (_doing, _helpingSince) = (Doing.Following, -1);
                 }
+                break;
+
+            case Doing.Leaving when _drives:
+                GetAway(lines);
                 break;
 
             case Doing.Leaving:
@@ -654,7 +760,8 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
         switch (words[0])
         {
             case "back":
-                (_in, _route) = (new Vector3(Num(words[1]), Num(words[2]), Num(words[3])), null);
+                (_in, _route, _asksFor) = (new Vector3(Num(words[1]), Num(words[2]), Num(words[3])), null, -1);
+                if (_seat == 0) _refused++;
                 break;
             case "grabbed" when words.Length > 1:
                 _heldSince = words[1] == "1" ? DateTime.UtcNow : null;
@@ -696,12 +803,34 @@ public sealed class Bot(string name, string key, string[] kit, float behind, str
             case "dog" when words.Length > 5:
                 _dog = StateText.Read(words, 5).Position;
                 break;
+            case "van" when words.Length > 4:
+                _vanIn = new JobVan(new Vector3(Num(words[1]), 0, Num(words[2])), Num(words[3]), Num(words[4]));
+                break;
+            case "seat" when words.Length > 2:
+                if (Whole(1) == 0) _seat = Whole(2);
+                else _seats[Whole(1)] = Whole(2);
+                break;
             case "over":
                 Say($"done: {line[5..]}");
+                bool drove = _seat == 0 && words[1] == nameof(Outcome.Escaped);
                 Done();
+                if (drove) CarryOn();
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Off the lot at the wheel, so they're on the street, right where they'd got to and still going.</summary>
+    void CarryOn()
+    {
+        (float along, float left) Street(Vector3 at)
+        {
+            var map = Road.OutOfLot(_lot, at.X, at.Z);
+            return Road.From(map.X, map.Y);
+        }
+        var (now, next) = (Street(_vanIn.At), Street(_vanIn.At + HouseLayout.Facing(_vanIn.Yaw)));
+        (_van, _vanYaw) = (new(now.along, now.left), (_vanIn.Yaw + Road.Lot(_lot).yaw) % 360);
+        (_at, _yaw, _driving, _heads, _onward) = (_van, _vanYaw, true, next.along >= now.along ? 1 : -1, KeepsDriving);
     }
 
     static float Num(string word) => float.Parse(word, CultureInfo.InvariantCulture);
