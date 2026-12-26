@@ -153,7 +153,14 @@ public sealed partial class Robberies
     void StillThere(Job job)
     {
         var robber = RobberOf(job);
-        if (!robber.DrivesAway || job.Customer || robber.Outcome is not (Outcome.Escaped or Outcome.Busted) || robber.Seat > 0) return;
+        if (!robber.DrivesAway || job.Customer || robber.Outcome is not (Outcome.Escaped or Outcome.Busted)) return;
+        if (robber.Seat > 0)
+        {
+            // Their game might have gone quiet in there, and never say that they're riding.
+            if (robber.Outcome == Outcome.Escaped && job.Referee.Job.VanOf(robber) is var rides)
+                _walkers.PutInCar(job.Robber, Road.OutOfLot(job.Lot, rides.At.X, rides.At.Z), (rides.Yaw + Road.Lot(job.Lot).yaw) % 360);
+            return;
+        }
         bool drives = robber is { Outcome: Outcome.Escaped, Seat: 0 };
         var (at, yaw) = drives && job.Referee.Job.VanOf(robber) is var van ? (van.At, van.Yaw) : (job.Referee.Job.States[robber.Id].Position, job.Referee.Job.States[robber.Id].Yaw);
         _walkers.LeftJob(job.Robber, drives ? Walkers.Driving : Walkers.OnFoot, Road.OutOfLot(job.Lot, at.X, at.Z), at.Y, (yaw + Road.Lot(job.Lot).yaw) % 360, robber.Outcome == Outcome.Busted);
