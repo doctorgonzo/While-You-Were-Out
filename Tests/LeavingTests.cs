@@ -183,6 +183,20 @@ public sealed class LeavingTests
         var them = Enumerable.Range(0, 11).Select(i => server.Join("Player " + i)).ToList();
         for (int i = 0; i < 10; i++) Assert.That(who.Ask("POST", "/complain", new { why = "house", lot = them[i].Lot }).status, Is.EqualTo(204));
         Assert.That(who.Ask("POST", "/complain", new { why = "house", lot = them[10].Lot }).status, Is.EqualTo(400));
+        Assert.That(who.Ask("POST", "/complain", new { why = "illegal", lot = them[10].Lot }).status, Is.EqualTo(204), "but something serious still gets through");
+    }
+
+    [Test]
+    public void TheReportsThatCantWaitAreOnTop()
+    {
+        using var server = new TestServer();
+        server.Join("Runs it");
+        var (them, who) = (server.Join("Rotten"), server.Join("Fed up"));
+        foreach (string why in new[] { "illegal", "house", "kids", "name" }) Assert.That(who.Ask("POST", "/complain", new { why, lot = them.Lot }).status, Is.EqualTo(204));
+        Assert.That(Reports(server).Select(r => (r.GetProperty("why").GetString(), r.GetProperty("urgent").GetBoolean())), Is.EqualTo(new[]
+        {
+            ("Not OK for kids", true), ("Illegal", true), ("Rude name", false), ("Rude house", false),
+        }));
     }
 
     [Test]
