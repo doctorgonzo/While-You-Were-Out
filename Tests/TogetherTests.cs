@@ -168,6 +168,13 @@ public sealed class TogetherTests
             eyes.Look("on the way to the jail");
         }
         eyes.Look("at the jail");
+        bool IsWalked() => Here(robber, "foot", at, yaw).GetProperty("walks").EnumerateArray().Any(w => w.GetProperty("mine").GetBoolean());
+        Assert.That(IsWalked(), "a cop has them from the car");
+        for (var waited = Stopwatch.StartNew(); IsWalked(); Thread.Sleep(150))
+        {
+            Assert.That(waited.Elapsed.TotalSeconds, Is.LessThan(45));
+            Assert.That(eyes.Look("on the way to the cell"), Is.EqualTo("foot"));
+        }
         for (int i = 0; i < 5; i++, Thread.Sleep(150))
         {
             Assert.That(Get(Here(robber, "foot", at, yaw), "cell"), Is.Not.Null);
@@ -175,7 +182,13 @@ public sealed class TogetherTests
         }
         robber.Need("POST", "/station/pay");
         eyes.Look("as they're let out");
-        Here(robber, "foot", Jail.DoorOut, 0);
+        Assert.That(IsWalked(), "and one walks them out");
+        for (var waited = Stopwatch.StartNew(); IsWalked(); Thread.Sleep(150))
+        {
+            Assert.That(waited.Elapsed.TotalSeconds, Is.LessThan(45));
+            Assert.That(eyes.Look("on the way out"), Is.EqualTo("foot"));
+        }
+        Here(robber, "foot", Jail.WayOut, 0);
         eyes.Look("outside the jail");
         Assert.That(eyes.Saw, Does.Contain("van").And.Contain("home").And.Contain("ride"));
         TestContext.Out.WriteLine(string.Join(", ", eyes.Saw));

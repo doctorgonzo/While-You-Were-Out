@@ -55,6 +55,7 @@ public sealed partial class Robberies : BackgroundService
         public bool Ended, Settling; // and settling is while it's being worked out who lost what
         public volatile bool AtOnce; // one of ours, whose whole visit is being worked out this moment, with the gate held for all of it
         public string? Why; // if it was called off
+        public bool HasSeat; // they've got a seat in the crew's van from sitting in it on this job
         public bool InRealVan; // they're sitting in the crew's van, and it's really outside (DrivingAway)
         public string? LastWord; // what their game's told next, if the crew's leader ended it
         public CrewJob? Crew; // their crew's part in it (crews)
@@ -234,8 +235,8 @@ public sealed partial class Robberies : BackgroundService
 
     public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces, IConfiguration settings)
     {
-        _drivesAway = settings["driveAway"] == "true";
-        _bodiesStay = settings["bodiesStay"] == "true";
+        _drivesAway = Town.IsOn(settings, "driveAway");
+        _bodiesStay = Town.IsOn(settings, "bodiesStay");
         walkers.JobVan = JobVanOf;
         (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
@@ -1305,8 +1306,9 @@ public sealed partial class Robberies : BackgroundService
         job.Settling = true;
         try
         {
+            bool sat = RobberOf(job).Seat > 0; // which working it out has them get up from
             WorkOut(job, theirDoing);
-            KeepSeat(job);
+            KeepSeat(job, sat);
         }
         finally
         {

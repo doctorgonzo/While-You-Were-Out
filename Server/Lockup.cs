@@ -68,7 +68,7 @@ public sealed partial class Lockup
     public Lockup(Database database, Accounts accounts, Money money, Walkers walkers, Crews crews, Walls walls, Evidence evidence, Laundry laundry, IConfiguration settings)
     {
         (_database, _accounts, _money, _walkers, _crews, _walls, _laundry) = (database, accounts, money, walkers, crews, walls, laundry);
-        (_ridesOn, _walksOn) = (settings["jailRide"] == "true", settings["jailWalk"] == "true");
+        (_ridesOn, _walksOn) = (Town.IsOn(settings, "jailRide"), Town.IsOn(settings, "jailWalk"));
         walkers.WalksNear = WalksNear;
         walkers.Rides = RidesNow;
         walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : 0;

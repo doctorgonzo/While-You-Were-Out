@@ -181,4 +181,38 @@ public sealed class VanTroubleTests
         second.Use();
         Assert.That(second.Job.Pursued, Is.False, "they're somebody else, and still in the house");
     }
+
+    /// <summary>Anybody can drive once the leader's been arrested, so nobody's riding along while there's nobody at the wheel. Their seat's still given up. (The Count's test)</summary>
+    [Test]
+    public void AVanSeatIsGivenUpAfterTheLeadersArrest()
+    {
+        using var server = new TestServer(null, "--driveAway", "true");
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = DriveAwayTests.CrewOf(server, "Amy", "Ben", "Cal");
+        var (amy, ben, cal) = (crew[0], crew[1], crew[2]);
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        server.Stop();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        server.Sql("INSERT OR REPLACE INTO lot_scenes (lot, gone, alarm, police, taped) VALUES ($0, '', $1, $2, 0)", owner.Lot, now, now + 15);
+        server.Start();
+        foreach (var p in crew) DriveAwayTests.Here(p, "foot", at, yaw);
+        var amys = amy.Rob(owner);
+        DriveAwayTests.Here(amy, "in", at, yaw);
+        ServerTests.WalkIn(amys);
+        for (int i = 0; i < 600 && !amys.Heard.Exists(l => l.StartsWith("over")); i++) amys.Stay(0.1f);
+        Assert.That(amys.Heard, Has.Some.StartsWith("over Busted"));
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 90 && DriveAwayTests.Here(ben, "foot", at, yaw).GetProperty("police").EnumerateArray().Any(p => p.GetProperty("lot").GetInt32() == owner.Lot);) Thread.Sleep(1000);
+        DriveAwayTests.Here(cal, "foot", at, yaw);
+        var (bens, cals) = (ben.Rob(owner), cal.Rob(owner));
+        DriveAwayTests.ToTheVan(bens);
+        DriveAwayTests.ToTheVan(cals);
+        Assert.That(bens.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(cals.Send("getin 1"), Has.None.StartsWith("back "));
+        Assert.That(DriveAwayTests.SeatOf(cal, at, yaw), Is.EqualTo(1));
+        Assert.That(bens.Send("getout"), Has.None.StartsWith("back "));
+        Assert.That(cals.Send("getout"), Has.None.StartsWith("back "));
+        cals.Send("move 0.066 5 0 -3.5 0 0 0");
+        Assert.That(DriveAwayTests.SeatOf(cal, at, yaw), Is.Zero, "they got out");
+    }
 }

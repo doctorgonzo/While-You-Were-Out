@@ -74,6 +74,9 @@ public sealed class Town
     /// <summary>Whether anybody's ever in when one of the houses we keep gets robbed. Off with the clock stopped, unless a test asks.</summary>
     public static bool Residents { get; private set; } = true;
 
+    /// <summary>Whether a setting's on. A true with no quotes in a settings file gets here as "True".</summary>
+    public static bool IsOn(IConfiguration settings, string what) => bool.TryParse(settings[what], out bool on) && on;
+
     public Town(IConfiguration settings)
     {
         int Whole(string name, int usual, int least, int most) => int.TryParse(settings[name], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Clamp(n, least, most) : usual;

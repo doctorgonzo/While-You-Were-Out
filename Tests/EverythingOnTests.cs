@@ -9,11 +9,11 @@ namespace WhileYouWereOut.Tests;
 /// <summary>Driving off, the ride to the jail, and bodies that stay, all switched on at once, where one runs into another. (docs/plan-seamless.md, step 4)</summary>
 public sealed class EverythingOnTests
 {
-    internal static readonly string[] On = ["--driveAway", "true", "--jailRide", "true", "--bodiesStay", "true"];
+    internal static readonly string[] On = ["--driveAway", "true", "--jailRide", "true", "--bodiesStay", "true", "--jailWalk", "true"];
 
     internal static JsonElement Here(Player p, string how, Vector2 van, float yaw) => DriveAwayTests.Here(p, how, van, yaw);
     internal static JsonElement? Get(JsonElement here, string what) => here.GetProperty(what) is { ValueKind: JsonValueKind.Object } it ? it : null;
-    static JsonElement[] Bodies(JsonElement here) => here.GetProperty("bodies") is { ValueKind: JsonValueKind.Array } all ? [.. all.EnumerateArray()] : [];
+    internal static JsonElement[] Bodies(JsonElement here) => here.GetProperty("bodies") is { ValueKind: JsonValueKind.Array } all ? [.. all.EnumerateArray()] : [];
 
     /// <summary>Somebody across the street who keeps up with one person, and says so the moment they can't see them.</summary>
     internal sealed class Eyes(Player who, int key, Vector2 from)
@@ -105,7 +105,7 @@ public sealed class EverythingOnTests
         Here(ben, "in", at, yaw);
         // She's the one who carries it out, so she's who they want most.
         DriveAwayTests.WithJewelry(amys);
-        amys.Send("load");
+        Assert.That(amys.Send("pockets"), Has.None.StartsWith("back "), "it's in the van");
         DriveAwayTests.ToTheVan(bens);
         Assert.That(amys.Send("getin 0"), Has.None.StartsWith("back "));
         Assert.That(bens.Send("getin 1"), Has.None.StartsWith("back "));

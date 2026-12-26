@@ -28,7 +28,7 @@ public sealed class LeaderCaughtTests
         if (worth > 0)
         {
             DriveAwayTests.WithJewelry(bodies[0]);
-            bodies[0].Send("load");
+            Assert.That(bodies[0].Send("pockets"), Has.None.StartsWith("back "), "it's in the van");
         }
         else DriveAwayTests.ToTheVan(bodies[0]);
         Assert.That(bodies[0].Send("getin 0"), Has.None.StartsWith("back "));
