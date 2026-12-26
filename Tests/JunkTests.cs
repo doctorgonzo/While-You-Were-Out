@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Tests;
 public sealed class JunkTests
 {
     static readonly string[] Verbs = ["move", "helping", "help", "door", "window", "camera", "check", "take", "throw", "saw", "pick", "smash", "wedge", "steak", "eat", "pet", "wear", "flip", "cut", "plank",
-        "lift", "climb", "crack", "use", "open", "drop", "tools", "shove", "shovecop", "load", "pockets", "drive", "walk", "", "nonsense"];
+        "lift", "climb", "crack", "use", "open", "drop", "tools", "shove", "shovecop", "load", "pockets", "drive", "walk", "getin", "getout", "roll", "sit", "", "nonsense"];
 
     /// <summary>A line with anything at all after the word, mostly numbers that are nearly right.</summary>
     static string Line(Random luck, string verb)
@@ -32,6 +32,7 @@ public sealed class JunkTests
             house.Settle();
             var referee = new Referee(house, false, 2, string.Join(",", Toolbelt.All.Select(t => t.Id + " 3")), 600);
             Assert.That(referee.Job.Tools, Is.Not.Empty);
+            referee.Job.Me.DrivesAway = job % 4 > 1;
             bool somebodysHome = job % 2 == 1;
             if (somebodysHome) referee.WalkIn(luck.Next(2) == 0 ? null : referee.Job.House.Start, 0);
             // Next to something each time, or it's all too far away to get anywhere.

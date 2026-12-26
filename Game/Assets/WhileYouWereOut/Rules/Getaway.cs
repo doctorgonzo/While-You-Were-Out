@@ -12,7 +12,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>They drove off, and the police know it. Where it goes from there is up to the street.</summary>
         public bool Pursued { get; private set; }
 
-        bool IsVanHeard => CopsAbout && (Chasing || Enumerable.Range(0, MostCops).Any(c => IsHere(c) && CopThinks[c] is not (CopMind.Gone or CopMind.Down) && Flat(Cops[c].Position - House.Van).Length() < HearsVan));
+        bool IsVanHeard => CopsAbout && (Chasing || Enumerable.Range(0, MostCops).Any(c => IsHere(c) && CopThinks[c] is not (CopMind.Gone or CopMind.Down) && Flat(Cops[c].Position - VanOf(Me).At).Length() < HearsVan));
 
         /// <summary>
         /// The car that goes after them: where it is as the house has it, which way it's facing, how many seconds till somebody's back at the wheel, and

@@ -158,6 +158,8 @@ app.Services.GetRequiredService<Crews>().Map(app);
     app.Services.GetRequiredService<Robberies>().AreCrewmates = crews.Together;
     app.Services.GetRequiredService<Robberies>().CrewOf = crews.MatesOf;
     app.Services.GetRequiredService<Robberies>().LeaderOf = crews.LeaderOf;
+    app.Services.GetRequiredService<Robberies>().TakeSeat = crews.TakeSeat;
+    app.Services.GetRequiredService<Robberies>().LeaveSeat = crews.GetOut;
     crews.Metrics = app.Services.GetRequiredService<Robberies>().Metrics = app.Services.GetRequiredService<Metrics>();
     crews.Records = app.Services.GetRequiredService<Robberies>().Records = app.Services.GetRequiredService<Records>();
     crews.LooksOf = account => WhileYouWereOut.Rules.Outfits.AtHome(people.OutfitsOf(account).Home, street.HomeLot(account) ?? -1);

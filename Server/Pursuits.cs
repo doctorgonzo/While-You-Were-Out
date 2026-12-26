@@ -80,7 +80,7 @@ public sealed class Pursuits
     public bool Chase(long who)
     {
         const float behind = 25;
-        if (IsWanted(who) || !_walkers.IsAtTheWheel(who) || _walkers.QuarryOf(who) is not { } them) return false;
+        if (IsWanted(who) || _robberies.IsOnJob(who) || !_walkers.IsAtTheWheel(who) || _walkers.QuarryOf(who) is not { } them) return false;
         var (along, left) = Road.From(them.Van.X, them.Van.Y);
         float turn = (them.VanYaw - Road.YawAt(along)) * MathF.PI / 180, way = MathF.Cos(turn) < 0 ? -1 : 1;
         var side = Road.SideAt(along);
@@ -92,7 +92,7 @@ public sealed class Pursuits
     /// <summary>They've run somebody over in front of a cop, or rammed one. Car is the one that comes after them, if there's one right there. (Issue 22)</summary>
     public void Crime(long who, (Vector2 at, float yaw, int officer)? car)
     {
-        if (IsWanted(who) || !_walkers.IsAtTheWheel(who)) return;
+        if (IsWanted(who) || _robberies.IsOnJob(who) || !_walkers.IsAtTheWheel(who)) return; // the police at a job know their own business
         Begin(who, -1, car is { } c ? (c.at, c.yaw, Startled, c.officer) : null, 0, (false, false));
     }
 

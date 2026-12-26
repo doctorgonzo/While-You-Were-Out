@@ -215,8 +215,10 @@ public sealed partial class Robberies : BackgroundService
 
     readonly Faces _faces;
 
-    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces)
+    public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces, IConfiguration settings)
     {
+        _drivesAway = settings["driveAway"] == "true";
+        walkers.JobVan = JobVanOf;
         (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.Police = PoliceOut;
@@ -904,6 +906,7 @@ public sealed partial class Robberies : BackgroundService
             inside.Robbers[job.Referee.Robber].Outfit = job.Outfit; // so the others see what they're wearing
             inside.Robbers[job.Referee.Robber].Crew = CrewNumber(who.Id);
             inside.Robbers[job.Referee.Robber].Account = who.Id;
+            inside.Robbers[job.Referee.Robber].DrivesAway = _drivesAway && who.Id > 0;
             inside.Robbers[job.Referee.Robber].ToolRoom = toolRoom;
             lock (_starting)
             {
@@ -922,7 +925,7 @@ public sealed partial class Robberies : BackgroundService
             {
                 job.Id, hour = job.Hour, time = inside.Time, tools, cased = theirs ? crew!.Cased : job.Cased, disarmed = inside.Disarmed, resident = (lead.Shop ?? (lead.Owner == null ? Business.On(lead.Lot) : null)) is { } sells ? sells.ClerkOn(lead.Lot) : lead.Owner == null ? Outfits.Resident(lead.Lot) : "",
                 customer = customer != null, barred = customer?.Barred, key = customer?.Key == true, onfoot = customer?.OnFoot == true, full = inside.IsFull, startX = start.Item1.X, startY = start.Item1.Y, startZ = start.Item1.Z, perSide = _houses.PerSide(), company = (string?)null,
-                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(), placed = from != null,
+                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(), placed = from != null, drives = _drivesAway,
             });
         }
     }
@@ -1034,6 +1037,7 @@ public sealed partial class Robberies : BackgroundService
             job.Start = (EntityState[])job.Referee.Job.States.Clone();
             job.LeftOver = Leftovers.Put(job.Referee.Job, _scenes.LeftIn(lot));
             job.Referee.Job.Me.Account = who.Id;
+            job.Referee.Job.Me.DrivesAway = _drivesAway && who.Id > 0;
             job.Referee.Job.Me.ToolRoom = _money.ToolRoomOf(who.Id);
             job.Referee.Job.HearPiles(_scenes.ToolsAt(lot), moved: true);
             job.LeftOver += job.Referee.PilesNow();
@@ -1065,7 +1069,7 @@ public sealed partial class Robberies : BackgroundService
             : $"lot {lot} ► {job.RobberName} is breaking into {(shop != null ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(company != null ? $". THEY SAID THEY'RE FROM THE {company.ToUpperInvariant()} COMPANY, AND SOMEBODY'S HOME" : disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = shop != null ? shop.ClerkOn(lot) : owner == null || owner.Shop != null ? Outfits.Resident(lot) : Outfits.AtHome(_accounts.OutfitsOf(owner.Account).Home, lot);
         return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, customer = customer != null, barred = customer?.Barred, key = customer?.Key == true, onfoot = customer?.OnFoot == true, full = false,
-            startX = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.X, startY = 0f, startZ = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.Z, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null), placed = from != null });
+            startX = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.X, startY = 0f, startZ = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.Z, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null), placed = from != null, drives = _drivesAway && !proving });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
@@ -1099,7 +1103,9 @@ public sealed partial class Robberies : BackgroundService
             long began = Stopwatch.GetTimestamp();
             foreach (var robber in job.Referee.Job.Robbers) (robber.Can, robber.OnPhone) = (_walkers.CanOf(robber.Account), _walkers.IsOnPhone(robber.Account)); // so the others see it
             if (job.TheyreOut) SeeWhoComesHome(job);
+            MindSeats(job);
             job.Reply = job.Referee.Hear(text, left);
+            TakeSeats(job);
             if (!job.Turned && !job.Customer) NowRobbing(job);
             // Whoever robbed it is long gone, so it's an ordinary day in there again, and the next time's another robbery.
             if (job.Customer && !job.Together.Crews.Values.Any(c => c.IsOpen) && job.Referee.Job.TryCalm())
@@ -1118,7 +1124,7 @@ public sealed partial class Robberies : BackgroundService
             // that way: somebody has to walk through. (Issue 34 gaps)
             var inside = job.Referee.Job;
             if (!inside.Proving && inside.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor) is int front and >= 0 && inside.IsOpen(front) && ThroughTheTape(inside, front)) _scenes.BreakTape(job.Lot);
-            if (job.Referee.Job.Over) End(job);
+            if (job.Referee.Job.Over) EndAll(job);
             return Results.Ok(new { reply = job.Reply });
         }
     }
@@ -1273,6 +1279,7 @@ public sealed partial class Robberies : BackgroundService
         try
         {
             WorkOut(job, theirDoing);
+            KeepSeat(job);
         }
         finally
         {

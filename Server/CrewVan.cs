@@ -40,14 +40,20 @@ public sealed partial class Crews
         if (crew.Leader == who.Id) return Results.BadRequest("You're the one who drives.");
         if (money.IsOnJob(who.Id)) return Results.BadRequest("Not in the middle of a job.");
         if (walkers.VanOf(crew.Leader) is not { } van || walkers.FeetOf(who.Id) is not { } feet || Vector2.Distance(Road.At(van.x, van.z), feet) > DoorReach) return Results.BadRequest("The van's not here.");
+        return TakeSeat(who.Id, given.Seat) is > 0 and var seat ? Results.Ok(new { seat }) : Results.BadRequest("There's no room.");
+    }
+
+    /// <summary>Puts them in this seat, or another one if it's taken. 0 if there's no room, or it's not theirs to ride in.</summary>
+    public int TakeSeat(long account, int wanted)
+    {
+        if (Of(account) is not { } crew || crew.Leader == account) return 0;
         lock (_gate)
         {
-            var taken = crew.Members.Where(m => m != who.Id).Select(m => _seats.GetValueOrDefault(m)).ToHashSet();
-            int[] order = given.Seat == 1 ? [1, 2, 3] : [2, 3, 1];
+            var taken = crew.Members.Where(m => m != account).Select(m => _seats.GetValueOrDefault(m)).ToHashSet();
+            int[] order = wanted == 1 ? [1, 2, 3] : wanted == 3 ? [3, 2, 1] : [2, 3, 1];
             int seat = order.FirstOrDefault(s => !taken.Contains(s));
-            if (seat is 0 or > Seats) return Results.BadRequest("There's no room.");
-            _seats[who.Id] = seat;
-            return Results.Ok(new { seat });
+            if (seat is 0 or > Seats) return 0;
+            return _seats[account] = seat;
         }
     }
 

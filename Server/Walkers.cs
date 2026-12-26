@@ -70,6 +70,7 @@ public sealed partial class Walkers(Accounts accounts)
         public string Said = ""; // off the wheel
         public DateTime SaidAt;
         public int SaidIs;
+        public bool Drove; // it's been moved since, by them
         public int? JobAt; // the lot their van's been parked outside, for as long as they're robbing it
         public DateTime LockedAt; // when they were last in a cell. Being let go puts them by the door
         public int Dumped; // how many trash cans they've had emptied on them
@@ -145,10 +146,19 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<long, bool> IsShopping = _ => false, CameOnFoot = _ => false;
     public Func<long, (int Lot, float X, float Y, float Z, float Yaw, int Flags, string Outfit)?> Inside = _ => null;
 
+    /// <summary>The van somebody has on a job, which goes where they drive it before the job's over, and the seat they're in, or -1. (DrivingAway)</summary>
+    public Func<long, (Vector2 at, float yaw, int seat)?> JobVan = _ => null;
+
     /// <summary>Somebody robbing a place, as somebody in it: seen through its windows, where they really are, in their job clothes.</summary>
     (Spot at, string outfit)? InThere(long id, Spot last)
     {
         if (Inside(id) is not { } inside) return null;
+        // In the van out in front, and maybe on the way.
+        if (JobVan(id) is { seat: >= 0 } van)
+        {
+            var (vanAlong, vanLeft) = Road.From(van.at.X, van.at.Y);
+            return (last with { How = van.seat == 0 ? Driving : Riding, X = vanAlong, Y = 0, Z = vanLeft, Yaw = van.yaw, Pitch = 0, Flags = 0, Drone = false }, inside.Outfit);
+        }
         var map = Road.OutOfLot(inside.Lot, inside.X, inside.Z);
         var (along, left) = Road.From(map.X, map.Y);
         float yaw = (inside.Yaw + Road.Lot(inside.Lot).yaw) % 360;
@@ -425,6 +435,7 @@ public sealed partial class Walkers(Accounts accounts)
         int? within = Inside(who.Id)?.Lot, job = within is { } lotIn && !IsShopping(who.Id) && !CameOnFoot(who.Id) ? lotIn : null; // a customer's van stays put
         bool wanted = Pursuit?.IsWanted(who.Id) == true;
         bool ownVan = leader is null || leader == who.Id; // the rest of a crew's are at home
+        var driven = job != null && ownVan ? JobVan(who.Id) : null;
         lock (_parking)
         lock (me)
         {
@@ -432,9 +443,18 @@ public sealed partial class Walkers(Accounts accounts)
             var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time, Can = given.Can, Radio = given.Radio } : given;
             if (_moved.TryGetValue(who.Id, out var moved)) spot = spot with { VanX = moved.x, VanZ = moved.z, VanYaw = moved.yaw, How = spot.How == Driving ? OnFoot : spot.How };
             if (job == null) me.JobAt = null;
-            if (job != null && ownVan && spot.How != Driving && me.JobAt != job) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job.Value), job);
+            bool parked = job != null && ownVan && spot.How != Driving && me.JobAt != job;
+            if (parked) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job!.Value), job);
+            // The job says where it's got to, and whether anybody's driving it. Their game doesn't.
+            if (driven is { } on && (on.seat == 0 || me.Drove))
+            {
+                var (along, left) = Road.From(on.at.X, on.at.Y);
+                spot = spot with { How = on.seat == 0 ? Driving : spot.How == Driving ? Indoors : spot.How, VanX = along, VanZ = left, VanYaw = on.yaw };
+                me.Drove = true;
+            }
+            else if (driven == null) me.Drove = false;
             // Only when it's just been parked, so nobody's moves because of somebody who came later.
-            else if (spot.How != Driving && (!me.Out || now - me.Heard > GoneAfter || me.At is not { } then || then.How == Driving || Vector2.Distance(then.VanAt, spot.VanAt) > 0.1f))
+            if (!me.Drove && !parked && spot.How != Driving && (!me.Out || now - me.Heard > GoneAfter || me.At is not { } then || then.How == Driving || Vector2.Distance(then.VanAt, spot.VanAt) > 0.1f))
             {
                 var free = FreeSpot(who.Id, spot.VanX, spot.VanZ, spot.VanYaw);
                 if (free != (spot.VanX, spot.VanZ, spot.VanYaw))

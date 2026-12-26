@@ -148,6 +148,7 @@ namespace WhileYouWereOut.Rules
         {
             var who = Robbers[robber];
             if (who.Left) return;
+            LeaveSeat(who);
             who.Left = true;
             if (Robbers.Count > 1) States[who.Id] = Gone;
         }
@@ -893,6 +894,7 @@ namespace WhileYouWereOut.Rules
             if (Robbers.Count == 1) Me.Time = Time;
             var from = States[Me.Id].Position;
             float moving = Flat(position - from).Length() / Math.Max(dt, 0.001f);
+            if (Me.Seat >= 0) moving = VanOf(Me).Speed; // whoever's driving says where it is, and the rest go with it
             Me.Speed = moving;
 
             if (HasBothHandsFull) flags |= RobberFlags.Carrying;
@@ -939,7 +941,7 @@ namespace WhileYouWereOut.Rules
             }
             if (Over) return;
 
-            bool grounded = (flags & RobberFlags.Airborne) == 0;
+            bool grounded = (flags & RobberFlags.Airborne) == 0 && Me.Seat < 0;
 
             if (!Me.Customer && !_noticedInside && !HasClerk && grounded && Armed && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
             {
@@ -1486,7 +1488,7 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool NearVan => !Me.OnFoot && Flat(House.Van - States[Me.Id].Position).Length() < VanReach;
+        public bool NearVan => !Me.OnFoot && Flat(VanOf(Me).At - States[Me.Id].Position).Length() < VanReach;
 
         public bool TryLoadVan()
         {
@@ -1520,9 +1522,8 @@ namespace WhileYouWereOut.Rules
 
         public bool TryDriveOff()
         {
-            if (Over || !NearVan) return false;
-            // A game can hear that they've pulled up a moment late, so whoever was leaving right then still gets to.
-            if (CopsAbout && Time > (PoliceHere && !PoliceGaveUp ? _copsAt : ChasedAt) + JustPulledUp && (Me.ByVanAt < 0 || Me.Time - Me.ByVanAt < HurriedStart * 0.9f)) return false;
+            if (Over || !NearVan || Me.DrivesAway) return false;
+            if (!HasStarted) return false;
             Pursued = IsVanHeard;
             Outcome = Outcome.Escaped;
             Did?.Invoke("drive");
@@ -1546,7 +1547,7 @@ namespace WhileYouWereOut.Rules
 
         public bool TryWalkOff()
         {
-            if (Over || Chasing && !Me.Customer || !OffTheLot(States[Me.Id].Position)) return false; // lose them first
+            if (Over || Me.Seat >= 0 || Chasing && !Me.Customer || !OffTheLot(States[Me.Id].Position)) return false; // lose them first
             WalkedOff = true;
             Outcome = Outcome.Escaped;
             Did?.Invoke("walk");

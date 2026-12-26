@@ -30,6 +30,15 @@ namespace WhileYouWereOut.Rules
         /// <summary>They walked here. There's no van of theirs outside.</summary>
         public bool OnFoot;
 
+        /// <summary>They get in their van and drive it off the lot, and don't leave the moment they touch it. The server says who. (DriveAway)</summary>
+        public bool DrivesAway;
+
+        /// <summary>Somebody else has the crew's van, so they only ride in it.</summary>
+        public bool RidesAlong;
+
+        /// <summary>Which seat of the van they're in, with 0 the driver's, or -1.</summary>
+        public int Seat = -1;
+
         /// <summary>When they stopped being a customer, by the house's clock, or -1.</summary>
         public float TurnedAt = -1;
 

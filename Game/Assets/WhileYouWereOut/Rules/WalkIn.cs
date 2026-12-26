@@ -61,7 +61,7 @@ namespace WhileYouWereOut.Rules
         public readonly HashSet<int> TheirDoing = new HashSet<int>();
 
         /// <summary>Not able to do anything much.</summary>
-        bool IsStuck => IsDown || Grabbed && !Visiting;
+        bool IsStuck => IsDown || Grabbed && !Visiting || Me.Seat >= 0;
 
         Solids _lazySolids;
         Solids Solid => _lazySolids ??= new Solids(this);
@@ -355,6 +355,7 @@ namespace WhileYouWereOut.Rules
 
         bool AreClose(float reach)
         {
+            if (Me.Seat >= 0) return false; // the doors are shut
             var off = States[Me.Id].Position - Other.Position;
             return Flat(off).Length() < reach && Math.Abs(off.Y) < 1.2f && !Solid.Hides(States[Me.Id].Position + Vector3.UnitY, Other.Position + Vector3.UnitY, true, true);
         }

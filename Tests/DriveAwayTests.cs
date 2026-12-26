@@ -1,0 +1,358 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Text.Json;
+using NUnit.Framework;
+using WhileYouWereOut.Rules;
+
+namespace WhileYouWereOut.Tests;
+
+/// <summary>Leaving a job by getting in the van and driving it off the lot, with the job going on until then. (docs/plan-seamless.md, step 4)</summary>
+public sealed class DriveAwayTests
+{
+    const float Dt = 1 / 15f;
+
+    static readonly string[] On = ["--driveAway", "true"];
+
+    static BreakIn ByTheVan(out Vector3 feet, float take = 5, int lot = 5)
+    {
+        var job = new BreakIn(StandIns.For(lot)) { StartHour = 21, PoliceTake = take };
+        job.Me.DrivesAway = true;
+        feet = job.House.Van + new Vector3(0, 0, 1.6f);
+        job.MoveRobber(feet, 0, 0, 0, Dt);
+        return job;
+    }
+
+    /// <summary>Straight ahead, with a foot down, until it's over or it's been this long. Returns how long it took.</summary>
+    static float Floor(BreakIn job, float longest = 10, float top = JobVan.TopSpeed)
+    {
+        float took = 0;
+        for (; took < longest && !job.Over; took += Dt)
+        {
+            var van = job.VanOf(job.Me);
+            float speed = Math.Min(top, van.Speed + JobVan.Pull * Dt);
+            Assert.That(job.TryRoll(van.At + HouseLayout.Facing(van.Yaw) * speed * Dt, van.Yaw, Dt), $"at {van.At}, doing {van.Speed}");
+        }
+        return took;
+    }
+
+    [Test]
+    public void DrivingOffEndsItPastTheLot()
+    {
+        var job = ByTheVan(out _);
+        Assert.That(job.TryDriveOff(), Is.False, "that's the old way");
+        Assert.That(job.TryGetIn(0));
+        Assert.That((job.Over, job.Me.Seat), Is.EqualTo((false, 0)), "getting in isn't getting away");
+        float before = job.Time, took = 0, last = 0;
+        while (!job.Over && took < 10)
+        {
+            last = job.VanOf(job.Me).At.X;
+            took += Floor(job, Dt);
+        }
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Escaped));
+        Assert.That((took, job.Time - before), Is.EqualTo((took, took)).Within(0.1f), "the job goes on the whole way");
+        Assert.That(took, Is.InRange(1.5f, 2.5f));
+        Assert.That(last, Is.GreaterThan(-HouseLayout.Yard - Parking.HalfLong - 0.01f), "not until the back of it's past the yard");
+        Assert.That(job.Pursued, Is.False);
+    }
+
+    [Test]
+    public void StoppingAtTheCurbIsntGettingAway()
+    {
+        var job = ByTheVan(out _);
+        Assert.That(job.TryGetIn(0));
+        Floor(job, 0.6f);
+        Assert.That(job.TryGetOut(), Is.False, "not while it's moving");
+        var van = job.VanOf(job.Me);
+        Assert.That(job.TryRoll(van.At, van.Yaw, Dt));
+        for (float t = 0; t < 3; t += Dt) Assert.That(job.TrySit(Dt));
+        Assert.That(job.Over, Is.False);
+        Assert.That(job.TryGetOut());
+        var at = job.States[job.Me.Id].Position;
+        Assert.That((job.Over, job.Me.Seat), Is.EqualTo((false, -1)));
+        Assert.That(at.Z, Is.GreaterThan(van.At.Z), "on the house's side");
+        Assert.That(job.NearVan, "wherever it's been left");
+        Assert.That(job.TryGetIn(0), "and in again");
+        Floor(job);
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Escaped));
+    }
+
+    [Test]
+    public void TheVanOnlyGoesWhereAVanCould()
+    {
+        var from = new JobVan(new Vector3(4, 0, -5.5f), 270, 0);
+        Assert.That(BreakIn.CanRoll(from, new Vector3(-9, 0, -5.5f), 270, 0.1f), Is.False, "all the way at once");
+        Assert.That(BreakIn.CanRoll(from, new Vector3(3.5f, 0, -5.5f), 270, 0.1f), Is.False, "flat out from a standstill");
+        Assert.That(BreakIn.CanRoll(from, new Vector3(3.96f, 0, -5.5f), 270, 0.1f));
+        Assert.That(BreakIn.CanRoll(from, from.At, 90, 0.1f), Is.False, "spinning on the spot");
+        Assert.That(BreakIn.CanRoll(from, new Vector3(float.NaN, 0, -5.5f), 270, 0.1f) || BreakIn.CanRoll(from, from.At, float.NaN, 0.1f) || BreakIn.CanRoll(from, from.At, 270, float.NaN), Is.False);
+        var moving = new JobVan(from.At, 270, 5);
+        Assert.That(BreakIn.CanRoll(moving, new Vector3(3.5f, 0, -5.5f), 270, 0.1f));
+        Assert.That(BreakIn.CanRoll(new JobVan(new Vector3(4, 0, -4.6f), 0, 5), new Vector3(4, 0, -4.1f), 0, 0.1f), Is.False, "up the front lawn");
+        var job = ByTheVan(out _);
+        Assert.That(job.TryRoll(new Vector3(3.96f, 0, -5.5f), 270, 0.1f), Is.False, "nobody's at the wheel");
+    }
+
+    [Test]
+    public void TurningAroundInTheRoadIsntGettingAway()
+    {
+        var job = ByTheVan(out _);
+        Assert.That(job.TryGetIn(0));
+        for (int i = 0; i < 60 && job.VanOf(job.Me) is { Yaw: > 91 } van; i++)
+        {
+            float speed = Math.Min(4, van.Speed + JobVan.Pull * Dt), yaw = Math.Max(90, van.Yaw - speed * Dt / JobVan.TurningCircle * 180 / MathF.PI);
+            if (!job.TryRoll(van.At + HouseLayout.Facing((yaw + van.Yaw) / 2) * speed * Dt, yaw, Dt)) break;
+            Assert.That(job.Over, Is.False, $"at {job.VanOf(job.Me).At}");
+        }
+        Assert.That(job.VanOf(job.Me).Yaw, Is.LessThan(180), "it did turn");
+    }
+
+    [Test]
+    public void ThePoliceCanStillCatchYouPullingAway()
+    {
+        // Sat there, they're dragged out of it.
+        var job = ByTheVan(out var feet, take: 3);
+        job.HearAlarm(0, 3);
+        Assert.That(job.TryGetIn(0));
+        for (float t = 0; t < 90 && !job.Over; t += Dt) Assert.That(job.TrySit(Dt));
+        Assert.That(job.Outcome, Is.EqualTo(Outcome.Busted));
+        Assert.That(job.VanOf(job.Me).Speed, Is.Zero);
+    }
+
+    [Test]
+    public void FloorItInTimeAndTheyComeAfterYou()
+    {
+        var job = ByTheVan(out _, take: 3);
+        job.HearAlarm(0, 3);
+        Assert.That(job.TryGetIn(0));
+        for (float t = 0; t < 30 && !job.PoliceHere; t += Dt) Assert.That(job.TrySit(Dt));
+        Assert.That((job.PoliceHere, job.Over), Is.EqualTo((true, false)));
+        Floor(job);
+        Assert.That((job.Outcome, job.Pursued), Is.EqualTo((Outcome.Escaped, true)));
+        job.Leave(0);
+        Assert.That(job.CarAfterThem(), Is.Not.Null);
+    }
+
+    [Test]
+    public void DrivingAwayWithoutTouchingAnythingLeavesItAlone()
+    {
+        var who = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        who.Job.Me.DrivesAway = true;
+        Near(who, 5, -3.5f);
+        who.Hear("getin 0\nsit 0.1\ngetout\ngetin 0\nroll 0.1 3.96 -5.5 270\n", 10);
+        Assert.That((who.Refusals, who.Job.Me.Seat, who.Job.Me.Touched), Is.EqualTo((0, 0, false)));
+    }
+
+    static Referee WithTwo(out Referee second)
+    {
+        var first = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        second = new Referee(first, "", first.Job.House.Start, 0);
+        foreach (var r in first.Job.Robbers) (r.Crew, r.DrivesAway) = (7, true);
+        first.Job.Robbers[second.Robber].RidesAlong = true;
+        return first;
+    }
+
+    static string Near(Referee who, float x, float z)
+    {
+        string said = "";
+        for (int i = 0; i < 40; i++)
+        {
+            who.Use();
+            var at = who.Job.States[who.Job.Me.Id].Position;
+            var way = new Vector3(x - at.X, 0, z - at.Z);
+            if (way.Length() < 0.01f) break;
+            at += way * Math.Min(1, 0.3f / way.Length());
+            said += who.Hear(FormattableString.Invariant($"move 0.1 {at.X} 0 {at.Z} 0 0 0\n"), 10);
+        }
+        return said;
+    }
+
+    [Test]
+    public void ACrewmateRidesAndEverybodysToldWhereItIs()
+    {
+        var driver = WithTwo(out var rider);
+        Near(driver, 5, -3.5f);
+        Near(rider, 5.5f, -3.5f);
+        Assert.That(rider.Hear("getin 0\n", 10), Does.Contain("back "), "it's not theirs to drive");
+        Assert.That(rider.Hear("getin 1\n", 10), Does.Not.Contain("back "));
+        Assert.That(driver.Hear("getin 1\n", 10), Does.Contain("back "), "and whoever has it drives");
+        string said = driver.Hear("getin 0\n", 10);
+        Assert.That(said, Does.Not.Contain("back "));
+        Assert.That(driver.Hear("use 0\n", 10), Does.Contain("back ").And.Contain("van ").And.Contain("seat 0 0"), "nothing else is done from in there");
+        Assert.That(driver.Hear("roll 0.1 3.96 -5.5 270\n", 10), Does.Not.Contain("back ").And.Not.Contain("van "), "it's the one that said so");
+        Assert.That(rider.Hear("sit 0.1\n", 10), Does.Contain("van 3.96 -5.5 270 0.4\n").And.Contain("seat 1 0\n"));
+        Assert.That(rider.Hear("sit 0.1\n", 10), Does.Not.Contain("van ").And.Not.Contain("seat "), "once is enough");
+        Assert.That(rider.Hear("roll 0.1 3.9 -5.5 270\n", 10), Does.Contain("back "), "a passenger has no wheel");
+    }
+
+    // On the server
+
+    static JsonElement Here(Player p, string how, Vector2 van, float yaw)
+    {
+        var (along, left) = Road.From(van.X, van.Y);
+        return p.Need("POST", "/street/here", new { how, time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves = 0 });
+    }
+
+    static (float x, float speed) Roll(Body body, (float x, float speed) van, List<string> said, float far = 0.8f)
+    {
+        var lines = new string[2];
+        for (int i = 0; i < 2; i++)
+        {
+            van.speed = Math.Min(JobVan.TopSpeed, van.speed + JobVan.Pull * 0.066f * far);
+            van.x -= van.speed * 0.066f;
+            lines[i] = FormattableString.Invariant($"roll 0.066 {van.x:0.####} -5.5 270");
+        }
+        Thread.Sleep(135);
+        said.AddRange(body.Send(lines));
+        return van;
+    }
+
+    static List<string> DriveOff(Body body, Action<float> meanwhile = null)
+    {
+        var said = new List<string>();
+        var van = (x: 4f, speed: 0f);
+        for (int i = 0; i < 60 && !said.Exists(l => l.StartsWith("over ") || l.StartsWith("back ")); i++)
+        {
+            van = Roll(body, van, said);
+            if (!said.Exists(l => l.StartsWith("over "))) meanwhile?.Invoke(van.x);
+        }
+        return said;
+    }
+
+    static void ToTheVan(Body body) => Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f));
+
+    static void WithJewelry(Body body)
+    {
+        ServerTests.WalkIn(body);
+        ServerTests.StealJewelry(body);
+        foreach (var (x, z) in new[] { (10.7f, 5.5f), (9.4f, 5.5f), (9.4f, 4f), (8.5f, 2.2f), (8.5f, 1.2f), (8.5f, -4.5f) })
+            for (int tries = 0; tries < 3 && !body.Walk(x, z); tries++) { }
+        ToTheVan(body);
+    }
+
+    [Test]
+    public void ItsOffUnlessTheServerSays()
+    {
+        using var server = new TestServer();
+        var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+        owner.MoveIn(ServerTests.House);
+        var body = robber.Rob(owner);
+        ToTheVan(body);
+        Assert.That(body.Send("getin 0"), Has.Some.StartsWith("back "));
+        Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
+    }
+
+    [Test]
+    public void EverybodySeesItGoAndTheHaulsTheSame()
+    {
+        int Haul(bool drives, out List<object[]> van)
+        {
+            using var server = new TestServer(null, drives ? On : []);
+            var (owner, robber, neighbor) = (server.Join("Owner"), server.Join("Robber"), server.Join("Neighbor"));
+            owner.MoveIn(ServerTests.House);
+            var body = robber.Rob(owner);
+            var (at, yaw) = Parking.Outside(owner.Lot);
+            Here(robber, "in", at, yaw);
+            WithJewelry(body);
+            if (drives)
+            {
+                Assert.That(body.Send("drive"), Has.Some.StartsWith("back "), "that's the old way");
+                Assert.That(body.Send("getin 0"), Has.None.StartsWith("back "));
+                bool seen = false;
+                var said = DriveOff(body, x =>
+                {
+                    Here(robber, "in", at, yaw); // their game can say what it likes
+                    var them = Here(neighbor, "foot", at, yaw).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("job").GetInt32() == owner.Lot + 1);
+                    var map = Road.At(them.GetProperty("vanX").GetSingle(), them.GetProperty("vanZ").GetSingle());
+                    Assert.That((them.GetProperty("how").GetString(), Vector2.Distance(map, Road.OutOfLot(owner.Lot, x, -5.5f))), Is.EqualTo(("van", 0f)).Within(0.05f));
+                    seen = true;
+                });
+                Assert.That(seen);
+                Assert.That(said, Has.Some.StartsWith("over Escaped").And.None.StartsWith("back "));
+                var gone = Road.OutOfLot(owner.Lot, -6, -5.5f);
+                Here(robber, "van", gone, yaw);
+                var after = Here(neighbor, "foot", at, yaw).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("how").GetString() == "van");
+                Assert.That(Vector2.Distance(Road.At(after.GetProperty("vanX").GetSingle(), after.GetProperty("vanZ").GetSingle()), gone), Is.LessThan(0.05f), "and it carries on from there");
+            }
+            else Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
+            van = server.Sql("SELECT van, bounty FROM money WHERE account = $0", robber.Id);
+            return robber.Need("GET", "/money").GetProperty("vault").GetInt32();
+        }
+        int driving = Haul(true, out var drove), before = Haul(false, out var left);
+        Assert.That(driving, Is.EqualTo(before));
+        Assert.That(drove[0], Is.EqualTo(left[0]));
+        Assert.That((string)drove[0][0], Is.Not.Empty);
+    }
+
+    [Test]
+    public void LosingTheConnectionInTheVan()
+    {
+        string Lose(bool inTheVan)
+        {
+            using var server = new TestServer(null, On);
+            var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
+            owner.MoveIn(ServerTests.House);
+            var body = robber.Rob(owner);
+            WithJewelry(body);
+            if (inTheVan) Assert.That(body.Send("getin 0"), Has.None.StartsWith("back "));
+            for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 240 && (long)server.Sql("SELECT COUNT(*) FROM robberies")[0][0] == 0; Thread.Sleep(1000)) { }
+            Assert.That(server.Sql("SELECT COUNT(*) FROM robberies")[0][0], Is.EqualTo(1L), "it ends");
+            return string.Join("|", server.Sql("SELECT van, bounty, vault FROM money WHERE account = $0", robber.Id)[0]);
+        }
+        Assert.That(Lose(true), Is.EqualTo(Lose(false)), "the same as anywhere else on a job");
+    }
+
+    static Player[] CrewOf(TestServer server, params string[] names)
+    {
+        var all = names.Select(server.Join).ToArray();
+        string code = all[0].Need("GET", "/crew").GetProperty("code").GetString();
+        foreach (var p in all) p.IsAt("foot");
+        foreach (var p in all.Skip(1)) p.Need("POST", "/crew/join", new { code });
+        return all;
+    }
+
+    static int SeatOf(Player p, Vector2 at, float yaw) => Here(p, "foot", at, yaw).GetProperty("seat").GetInt32();
+
+    [Test]
+    public void WhoeversInTheVanGetsAwayAndWhoeverIsntDoesnt()
+    {
+        using var server = new TestServer(null, On);
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Ben", "Cal");
+        var (amy, ben, cal) = (crew[0], crew[1], crew[2]);
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        var (amys, bens, cals) = (amy.Rob(owner), ben.Rob(owner), cal.Rob(owner));
+        Here(amy, "in", at, yaw);
+        ToTheVan(amys);
+        ToTheVan(bens);
+        Assert.That(bens.Send("getin 0"), Has.Some.StartsWith("back "), "only their leader drives");
+        Assert.That(bens.Send("getin 1"), Has.None.StartsWith("back "));
+        Assert.That(amys.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(DriveOff(amys), Has.Some.StartsWith("over Escaped"));
+        Assert.That(bens.Send("sit 0.066"), Has.Some.StartsWith("over Escaped"), "Ben was in it");
+        Assert.That(cals.Send("move 0.066 7 0 -4.5 0 0 0"), Has.None.StartsWith("over"), "and Cal wasn't");
+        var gone = Road.OutOfLot(owner.Lot, -6, -5.5f);
+        Here(amy, "van", gone, yaw);
+        Assert.That(SeatOf(ben, gone, yaw), Is.EqualTo(1), "still sat up front");
+        Assert.That(amy.Need("GET", "/crew").GetProperty("crew").GetProperty("job").GetBoolean(), "it's still on, with Cal in there");
+    }
+
+    [Test]
+    public void GettingOutAgainGivesTheSeatBack()
+    {
+        using var server = new TestServer(null, On);
+        var owner = server.Join("Owner");
+        owner.MoveIn(ServerTests.House);
+        var crew = CrewOf(server, "Amy", "Ben");
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        var bens = crew[1].Rob(owner);
+        var amys = crew[0].Rob(owner);
+        Here(crew[0], "in", at, yaw);
+        ToTheVan(bens);
+        Assert.That(bens.Send("getin 2"), Has.None.StartsWith("back "));
+        Assert.That(SeatOf(crew[1], at, yaw), Is.EqualTo(2));
+        Assert.That(bens.Send("getout"), Has.None.StartsWith("back "));
+        Assert.That(SeatOf(crew[1], at, yaw), Is.Zero);
+        Assert.That(amys.Send("move 0.066 7 0 -4.5 0 0 0"), Has.None.StartsWith("over"));
+    }
+}
