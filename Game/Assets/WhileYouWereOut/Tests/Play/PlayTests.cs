@@ -1350,6 +1350,49 @@ public sealed class PlayTests
         hands.Now.Move.Direction = Vector2.zero;
     }
 
+    /// <summary>They fall over once, and they're still lying there until the server stops saying so. (docs/plan-seamless.md, step 4)</summary>
+    [UnityTest]
+    public IEnumerator ABodyStaysWhereItFell()
+    {
+        yield return OnTheStreet(new Hands(), l => l.House.Business == null, vanOutside: false);
+        var (street, walker) = (_game.Street, _game.Walker);
+        var bodies = Bodies.Open(street.transform, street);
+        var spot = street.transform.InverseTransformPoint(walker.Feet + Vector3.ProjectOnPlane(-walker.Eyes.transform.forward, Vector3.up).normalized * 2);
+        var (along, left) = Road.From(spot.x, spot.z);
+        // The way the server says it.
+        void Say(float so, params int[] keys) => bodies.Hear(JsonUtility.FromJson<OnlineHouse.OthersText>("{\"bodies\":" + (keys.Length == 0 ? "null" : "[" + string.Join(",", keys.Select(k =>
+            System.FormattableString.Invariant($"{{\"key\":{k},\"job\":1,\"x\":{along + (k - 1) * 3},\"y\":{spot.y},\"z\":{left},\"yaw\":90,\"outfit\":null,\"so\":{so}}}"))) + "]") + "}").bodies);
+        RobberBody[] Lying() => bodies.GetComponentsInChildren<RobberBody>();
+        float Head(RobberBody body) => body.GetComponentsInChildren<Transform>().First(t => t.name == "Head").position.y - walker.Feet.y;
+        Say(0, 1);
+        yield return null;
+        var first = Lying().Single();
+        Assert.Greater(Head(first), 1, "they were down before they'd fallen");
+        yield return new WaitForSeconds(3);
+        Say(3, 1);
+        yield return null;
+        Assert.AreSame(first, Lying().Single(), "that's not the same one");
+        for (float until = Time.time + 2; Time.time < until;)
+        {
+            yield return null;
+            Assert.Less(Head(first), 0.6f, "they got up again");
+        }
+        // Somebody who comes along later doesn't see the other one fall.
+        Say(60, 2);
+        yield return null;
+        var second = Lying().Single();
+        Assert.IsFalse(first, "the first one's awake");
+        Assert.Less(Head(second), 0.6f, "they'd have been down for a minute");
+        var from = new GameObject("From").AddComponent<Camera>();
+        _made.Add(from.gameObject);
+        from.transform.position = second.transform.position + new Vector3(1.5f, 2, 1.5f);
+        from.transform.LookAt(second.transform.position);
+        Shoot(from, "body");
+        Say(0);
+        yield return null;
+        Assert.IsEmpty(Lying(), "nobody's named any more");
+    }
+
     /// <summary>Arrested, and in the back of a police car all the way to the jail, whatever they press. (docs/plan-seamless.md, step 4)</summary>
     [UnityTest, Timeout(150000)]
     public IEnumerator AnArrestIsARideInTheBackOfAPoliceCar()

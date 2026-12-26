@@ -224,6 +224,7 @@ public sealed partial class Robberies : BackgroundService
     readonly ConcurrentDictionary<long, (int lot, DateTime at)> _wentOut = new();
     /// <summary>Burglars who pulled up and left without going in, and where. Doing that over and over would bury the owner's tapes.</summary>
     readonly ConcurrentDictionary<(long robber, int lot), DateTime> _noShows = new();
+    readonly bool _bodiesStay; // (Bodies)
     static readonly TimeSpan NoShowWait = TimeSpan.FromMinutes(2);
     const float JustShut = 20f / TownClock.DaySeconds * 24; // hours in town, for 20 seconds: how long ago a shop can have shut on somebody who asked to go shopping
     readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
@@ -234,6 +235,7 @@ public sealed partial class Robberies : BackgroundService
     public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces, IConfiguration settings)
     {
         _drivesAway = settings["driveAway"] == "true";
+        _bodiesStay = settings["bodiesStay"] == "true";
         walkers.JobVan = JobVanOf;
         (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
@@ -1309,6 +1311,14 @@ public sealed partial class Robberies : BackgroundService
         }
     }
 
+    /// <summary>On the floor where they died, or at the bottom of whatever they fell down. Nobody's left lying there for giving up. (Bodies)</summary>
+    void LeaveBody(Job job)
+    {
+        if (job.Referee.Job.Body is not { } floor) return;
+        var at = job.Referee.Job.States[RobberOf(job).Id];
+        _walkers.Fell(job.Robber, job.Lot, floor with { Y = Math.Min(floor.Y, at.Position.Y) }, at.Yaw, job.Outfit);
+    }
+
     void WorkOut(Job job, bool theirDoing)
     {
         job.Referee.Use();
@@ -1331,6 +1341,7 @@ public sealed partial class Robberies : BackgroundService
             else if (!theirDoing && job.Referee.Job.Outcome == Outcome.Died) job.Referee.Job.PutBackPiles();
             _scenes.KeepTools(job.Lot, ToolPile.Write(job.Referee.Job.Piles));
         }
+        if (_bodiesStay) LeaveBody(job);
         job.Referee.Leave();
         // Whoever's still in there keeps the house going. What it's like after is saved when the last one's out. (Issue 34)
         // And last is the last of whoever's robbing it, since somebody can still be in there buying milk.
