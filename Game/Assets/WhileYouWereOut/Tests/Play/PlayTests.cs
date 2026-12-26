@@ -1439,14 +1439,19 @@ public sealed class PlayTests
         var (street, walker) = (_game.Street, _game.Walker);
         // There's no server, so this is what it would have said.
         var people = Passersby.Open(street, null);
-        people.enabled = false;
+        typeof(Passersby).GetField("_wait", hidden).SetValue(people, float.MaxValue);
         void Say(string what, object is_) => typeof(Passersby).GetProperty(what).GetSetMethod(true).Invoke(people, new[] { is_ });
         const int id = 1000001, friend = 7;
         var from = new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z);
         var ride = new JailRide(from);
         float began = Time.time;
-        void Car(bool full) => street.Life.HearPursuit(new[] { new OnlineHouse.CarText { id = id, lot = -1, after = full ? friend : 0, siren = full, fromX = from.X, fromZ = from.Y, so = Time.time - began } });
-        typeof(Passersby).GetMethod("Hear", hidden, null, new[] { typeof(Passersby.Spot) }, null).Invoke(people, new object[] { new Passersby.Spot { key = friend, how = Passersby.Riding, taken = id, time = 1, outfit = "male_dad", van = "" } });
+        var hear = typeof(Passersby).GetMethod("Hear", hidden, null, new[] { typeof(Passersby.Spot) }, null);
+        void Car(bool full)
+        {
+            people.News.Hear();
+            if (full) hear.Invoke(people, new object[] { new Passersby.Spot { key = friend, how = Passersby.Riding, taken = id, time = 1 + Time.time - began, outfit = "male_dad", van = "" } });
+            street.Life.HearPursuit(new[] { new OnlineHouse.CarText { id = id, lot = -1, after = full ? friend : 0, siren = full, fromX = from.X, fromZ = from.Y, so = Time.time - began } });
+        }
         Car(true);
         Say("Cell", new OnlineHouse.CellText { on = true, cell = 0, spot = 0, seconds = 60, fine = 100, tries = 3 });
         Say("InCopCar", id);

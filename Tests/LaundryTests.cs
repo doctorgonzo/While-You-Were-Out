@@ -192,6 +192,9 @@ public sealed class LaundryTests
         var boss = server.Join("Runs it");
         Here(boss, Vector2.Zero);
         Station(boss);
+        // Long enough to wait for the truck to come all the way around, and not just be let go.
+        server.Sql("UPDATE lockup SET seconds = 900 WHERE account = $0", boss.Id);
+        server.RestartWith();
         int cell = Part(Here(boss, Vector2.Zero), "cell").Value.GetProperty("cell").GetInt32();
         Assert.That(Vents.Has(cell), "one with a poster");
         var spot = Vents.StartsAt(cell);

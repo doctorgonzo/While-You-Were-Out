@@ -118,6 +118,7 @@ public sealed class WalkBackTests
         List<RobberBody> Bodies() => street.GetComponentsInChildren<RobberBody>().Where(b => b.name.StartsWith("Officer ")).ToList();
         Assert.AreEqual(officers, Bodies().Count, "they aren't all drawn");
         var was = Bodies().ToDictionary(b => b, b => b.transform.position);
+        var names = was.Keys.ToDictionary(b => b, b => b.name); // they can be gone altogether once they're in
         float hop = 0, tells = 0, left = 90, next = 1.5f, went = 0;
         int shots = 1;
         string worst = "";
@@ -143,8 +144,8 @@ public sealed class WalkBackTests
                     was[body] = body.transform.position;
                     continue;
                 }
-                Assert.Less(cars.Min(c => Vector3.ProjectOnPlane(c.position - at, Vector3.up).magnitude), 3.5f, $"{body.name} was gone before they got to a car");
-                Shoot($"walk-back-{officers}-in-{body.name}");
+                Assert.Less(cars.Min(c => Vector3.ProjectOnPlane(c.position - at, Vector3.up).magnitude), 3.5f, $"{names[body]} was gone before they got to a car");
+                Shoot($"walk-back-{officers}-in-{names[body]}");
                 was.Remove(body);
             }
             went += Time.deltaTime;
