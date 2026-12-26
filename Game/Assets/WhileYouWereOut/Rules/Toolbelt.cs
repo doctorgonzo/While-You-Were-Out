@@ -27,7 +27,7 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Toolbelt
     {
-        public const string Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch", SkiMask = "ski_mask", Can = "spray_can";
+        public const string Charge = "charge", Crowbar = "crowbar", Brick = "brick", Saw = "saw", Cutters = "wire_cutters", Plank = "plank", Picks = "lock_picks", Doorstop = "doorstop", Mask = "gas_mask", Steak = "drugged_steak", Sledge = "sledgehammer", Torch = "welding_torch", SkiMask = "ski_mask", Can = "spray_can";
         public const int Room = 6, RackRoom = 9, MostOwned = 20; // room on the belt, with a rack in the van to load it from, and the most of each on the bench
 
         public static readonly Tool[] All =
@@ -46,6 +46,8 @@ namespace WhileYouWereOut.Rules
             new Tool(Steak, "Drugged steak", "Throw it to a dog, and it'll sleep until you're gone", 75, 1, RobberFlags.Steak, "a drugged steak", "drugged steaks"),
             // Not held, just worn: on the belt, it's on your face. Without one, whoever sees you can find you. (0.8)
             new Tool(SkiMask, "Ski mask", "Keeps your face off their tapes. Wear it or they'll find you", 30, 1, RobberFlags.None, "a ski mask", "ski masks"),
+            // Only on the phone, and only good for one wall. (docs/plan-jailbreak.md, step 4)
+            new Tool(Charge, "Charge", "Blows the weak wall behind the jail. Once", 500, 2, RobberFlags.None, "a charge", "charges"),
             // The store takes a fifth off, so it's $15 there. (0.8.10)
             new Tool(Can, "Spray paint", "One can, one piece. Any wall you can reach", 19, 1, RobberFlags.Saw | RobberFlags.Doorstop, "a can of spray paint", "cans of spray paint"),
         };
@@ -99,7 +101,7 @@ namespace WhileYouWereOut.Rules
         {
             var tools = shop?.Id switch
             {
-                "hardware" => All.Where(t => t.Id != Steak),
+                "hardware" => All.Where(t => t.Id is not (Steak or Charge)),
                 "grocery" or "gas" => All.Where(t => t.Id == Steak),
                 _ => Enumerable.Empty<Tool>(),
             };
@@ -140,7 +142,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Nobody's got a good reason to walk around holding one of these, so the police don't wait to see what it's for. (docs/plan-cops.md)</summary>
-        public static bool IsBurglars(string id) => id is Saw or Cutters or Picks or Sledge or Torch;
+        public static bool IsBurglars(string id) => id is Saw or Cutters or Picks or Sledge or Torch or Charge;
 
         /// <summary>The tool these flags say is in hand: the one whose flags are all there, and the most of them. Null for the crowbar.</summary>
         public static Tool InHand(RobberFlags flags)

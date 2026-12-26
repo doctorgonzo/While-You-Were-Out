@@ -52,6 +52,22 @@ namespace WhileYouWereOut.Play
             Make("Skunk spray", with, bits, false, at.y);
         }
 
+        /// <summary>A wall that isn't there any more.</summary>
+        public static void Dust(Transform with, Vector3 at, Vector3 way)
+        {
+            var bits = new Bit[Settings.Quality == Settings.Detail.Low ? 24 : 48];
+            for (int i = 0; i < bits.Length; i++)
+                bits[i] = new Bit
+                {
+                    From = at + Vector3.Scale(Random.insideUnitSphere, new Vector3(1.6f, 1.4f, 0.4f)),
+                    Way = (way * (Random.value < 0.5f ? -1 : 1) + Random.insideUnitSphere * 0.7f + Vector3.up * 0.3f) * Random.Range(2f, 9f),
+                    Born = Random.value * 0.15f, Life = Random.Range(4f, 8f), Size = Random.Range(0.9f, 2.2f),
+                    Turn = Random.value * 360, Spin = Random.Range(-20f, 20f), Reach = float.MaxValue,
+                    Color = Color.Lerp(new Color(0.55f, 0.52f, 0.48f), new Color(0.3f, 0.29f, 0.28f), Random.value),
+                };
+            Make("Dust", with, bits, false, 0);
+        }
+
         /// <summary>A glitter bomb going off, over a floor that high up.</summary>
         public static void Glitter(Transform with, Vector3 at, Vector3 way, float floor)
         {

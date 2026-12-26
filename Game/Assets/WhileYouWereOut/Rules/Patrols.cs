@@ -19,6 +19,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>The same spot, measured along the road. Nothing for somebody who isn't on a round.</summary>
         public float Along, Left;
 
+        /// <summary>Somebody's cut the power at the jail, and they can't see half as far.</summary>
+        public bool InTheDark;
+
         /// <summary>There's a shepherd walking next to them.</summary>
         public bool HasDog;
 

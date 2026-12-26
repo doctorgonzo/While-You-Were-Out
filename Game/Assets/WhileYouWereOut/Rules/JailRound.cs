@@ -95,7 +95,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whether they'd see somebody at the lock of their cell. Bars don't hide much.</summary>
         public static bool Notices(Officer cop, Vector2 at)
         {
-            const float within = 18;
+            float within = cop.InTheDark ? 9 : 18;
             var way = at - new Vector2(cop.X, cop.Z);
             float far = way.Length(), turn = cop.Yaw * MathF.PI / 180;
             return far < within && (far < 0.5f || Vector2.Dot(way / far, new Vector2(MathF.Sin(turn), MathF.Cos(turn))) > 0.25f) && !StreetChases.Hidden(new Vector2(cop.X, cop.Z), at, Jail.Building.BlocksSight);

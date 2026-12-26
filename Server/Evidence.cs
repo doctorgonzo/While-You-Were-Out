@@ -7,7 +7,7 @@ namespace WhileYouWereOut.Server;
 /// The evidence room at the jail: what the police took off everybody they've busted, which is kept for a day, and how anybody gets
 /// in there after it. Everybody only ever sees and takes their own. (docs/plan-station.md, step 2)
 /// </summary>
-public sealed class Evidence
+public sealed partial class Evidence
 {
     public const int KeptFor = 24 * 60 * 60;
     static readonly TimeSpan DoorStaysOpen = TimeSpan.FromSeconds(30), WindowFixedAfter = TimeSpan.FromMinutes(5);
@@ -18,7 +18,7 @@ public sealed class Evidence
     readonly Money _money;
     readonly Walkers _walkers;
     readonly Lock _gate = new();
-    DateTime _westShuts, _eastShuts, _gateShuts, _windowFixed;
+    DateTime _windowFixed;
     JailRound.Noise _noise;
 
     /// <summary>How far behind either of the cops there is. Filled in by Walls, which runs all of them.</summary>
@@ -36,24 +36,18 @@ public sealed class Evidence
     /// <summary>Which cells have crewmates of theirs in them. Filled in by Lockup.</summary>
     public Func<long, int> MatesIn = _ => 0;
 
-    /// <summary>Which of the lobby's gate, the two side doors, and the laundry's two are open. (Jail.LobbyGate)</summary>
+    /// <summary>Which of the ones that open are: the lobby's gate, the two side doors, the laundry's two, and the five that take tools. (Jail.LobbyGate)</summary>
     public int Gates
     {
         get
         {
             int laundry = Laundry().gates;
             lock (_gate)
-            {
-                var now = DateTime.UtcNow;
-                return laundry | (now < _gateShuts ? Jail.LobbyGate : 0) | (now < _westShuts ? Jail.WestDoor : 0) | (now < _eastShuts ? Jail.EastDoor : 0);
-            }
+                return laundry | Opened(DateTime.UtcNow);
         }
     }
 
-    public void OpenGate()
-    {
-        lock (_gate) _gateShuts = DateTime.UtcNow + DoorStaysOpen;
-    }
+    public void OpenGate() => OpenDoor(Jail.LobbyGate);
 
     public Evidence(Database database, Accounts accounts, Money money, Walkers walkers)
     {
@@ -80,12 +74,7 @@ public sealed class Evidence
     /// <summary>Somebody's going through one of them, or it was just opened.</summary>
     public void OpenDoor(int which)
     {
-        var shuts = DateTime.UtcNow + DoorStaysOpen;
-        lock (_gate)
-        {
-            if ((which & Jail.WestDoor) != 0) _westShuts = shuts;
-            if ((which & Jail.EastDoor) != 0) _eastShuts = shuts;
-        }
+        if (which != 0) Unlock(which, DateTime.UtcNow + DoorStaysOpen);
     }
 
     /// <summary>The two on duty in there, where their rounds have them.</summary>
@@ -95,7 +84,11 @@ public sealed class Evidence
         {
             float block = Late(JailRound.Block), hall = Late(JailRound.Hall);
             var now = Town.Now;
-            lock (_gate) return [JailRound.At(JailRound.Block, now, block, _noise), JailRound.At(JailRound.Hall, now, hall, _noise)];
+            bool dark = IsDark;
+            Officer[] both;
+            lock (_gate) both = [JailRound.At(JailRound.Block, now, block, _noise), JailRound.At(JailRound.Hall, now, hall, _noise)];
+            for (int i = 0; i < both.Length; i++) both[i].InTheDark = dark;
+            return both;
         }
     }
 
@@ -129,8 +122,9 @@ public sealed class Evidence
         int gates = Gates, cells = CellsOpen(), mates = MatesIn(account);
         var (trip, last, next, _) = Laundry();
         var (holes, alarm) = Breakouts();
+        var (rope, all, lever, dark, fuse) = Goings();
         lock (_gate)
-            return new { on = true, window, gates, cells, mates, holes, alarm, trip, last, next, noise = _noise.At, fromX = _noise.From.X, fromZ = _noise.From.Y, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
+            return new { on = true, window, gates, cells, mates, holes, alarm, rope, all, lever, dark, fuse, trip, last, next, noise = _noise.At, fromX = _noise.From.X, fromZ = _noise.From.Y, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
     }
 
     sealed record Way(string? What);
@@ -160,6 +154,7 @@ public sealed class Evidence
             OpenGate();
             return Results.NoContent();
         }
+        if (Work(who, feet, given.What) is { } worked) return worked;
         if (given.What != "door") return Results.BadRequest("There's nothing like that.");
         var (door, at) = Jail.NearestSideDoor(feet);
         if (Vector2.Distance(feet, at) > Reach) return Results.BadRequest("You're too far away.");

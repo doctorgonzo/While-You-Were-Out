@@ -139,7 +139,7 @@ namespace WhileYouWereOut.Play
                 _onBelt.Clear();
                 _onBelt.Add(Toolbelt.Crowbar);
                 foreach (var tool in Toolbelt.All)
-                    if (tool.Id != Toolbelt.SkiMask && Toolbelt.Count(_breakIn.Tools, tool.Id) > 0) _onBelt.Add(tool.Id);
+                    if (tool.Flag != RobberFlags.None && Toolbelt.Count(_breakIn.Tools, tool.Id) > 0) _onBelt.Add(tool.Id);
                 return _onBelt;
             }
         }

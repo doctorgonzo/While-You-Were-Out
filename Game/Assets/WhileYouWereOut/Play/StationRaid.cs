@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
         float _pickedAt = -9;
 
         /// <summary>Working on a lock at the jail, which everybody can see.</summary>
-        bool AtLock => _lockedUp ? _picking || _digging : Time.time - _pickedAt < 0.2f;
+        bool AtLock => _lockedUp ? _picking || _digging || _tying : Time.time - _pickedAt < 0.2f;
 
         /// <summary>True if there's something to do there, and that's what the keys are for.</summary>
         bool RunStation(RobberInput input, Vector3 here, float dt)
@@ -29,6 +29,7 @@ namespace WhileYouWereOut.Play
                 return true;
             }
             if (back && ByLaundry(input, here)) return true;
+            if (RunSneaking(station, input, here, dt)) return true;
             if (IsBy(here, inside ? Jail.InsideWindow : Jail.OutsideWindow, 0.9f, 1.5f, (Jail.InsideWindow + Jail.OutsideWindow) / 2))
             {
                 Release();
@@ -113,7 +114,7 @@ namespace WhileYouWereOut.Play
                 await Home.OpenStation(what);
                 if (!this) return;
                 _street.Station.Opened(what, gates); // everybody else hears about it with the next news
-                if (what == "door") Freed(); // which counts what's left on the belt
+                if (what is "door" or Breakout.Charge or Breakout.Snip or Breakout.YardGate || what.StartsWith("north")) Freed(); // which counts what's left on the belt
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {

@@ -721,7 +721,9 @@ namespace WhileYouWereOut.Play
             person.Body.Arms = b.arms;
             if (Catalog.Find(b.arms) is { Size: LootSize.Big }) flags |= RobberFlags.Carrying;
             var onMap = new System.Numerics.Vector2(to.x, to.z);
-            person.Body.Doing = b.drone ? "fly_drone" : Vents.IsIn(onMap) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
+            bool climbs = Breakout.IsOnRope(onMap, to.y);
+            if (climbs) flags &= ~(RobberFlags.Airborne | RobberFlags.Crouched);
+            person.Body.Doing = b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;

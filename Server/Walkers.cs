@@ -96,17 +96,24 @@ public sealed partial class Walkers(Accounts accounts)
         /// <summary>How much of the hole behind the poster's dug, up to 1, whether they're in it right now, and whether that's the way they went.</summary>
         public float Dug;
         public bool InVent, Vent;
+
+        /// <summary>How far under the floor they are, for the tunnel.</summary>
+        public float Under;
+
+        /// <summary>How far along they are with getting changed and with tying the sheets, up to 1, whether they've got the rope with them, and whether anybody's seen through the uniform.</summary>
+        public float Changed, Tied;
+        public bool Rope, Known;
     }
 
     /// <summary>In a laundry cart at the jail, or the back of the truck. Seen is a cop knowing it, which is as good as standing there.</summary>
     public sealed record Hiding(int Cart, Vector2 At, float Yaw, bool Truck, bool Seen);
     public Func<long, Hiding?> HidingIn = _ => null;
 
-    /// <summary>Whoever's wearing what the jail gives people. Filled in by Lockup.</summary>
-    public Func<long, bool> IsInmate = _ => false;
+    /// <summary>What somebody's really wearing, given their own clothes: the jail has some of its own. Filled in by Lockup.</summary>
+    public Func<long, string, string> Dressed = (_, own) => own;
 
     /// <summary>Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)</summary>
-    string ClothesOf(long id, Person person) => Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1) is var own && IsInmate(id) ? Outfits.Inmate(own) : own;
+    string ClothesOf(long id, Person person) => Dressed(id, Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1));
 
     // Filled in by Lockup. The first is asked once each time their game's heard from, and that's what runs their time down.
     public Func<long, Spot, Locked?> CellOf = (_, _) => null;
@@ -374,7 +381,7 @@ public sealed partial class Walkers(Accounts accounts)
             var at = locked.InVent ? locked.At : Jail.IsInCell(locked.Cell, given.At) && given.How == OnFoot ? Jail.KeepIn(locked.Cell, given.At) : locked.At;
             (float along, float left) = Road.From(at.X, at.Y);
             var van = given.How is Indoors or Riding && me.At is { } before ? (before.VanX, before.VanZ, before.VanYaw) : (given.VanX, given.VanZ, given.VanYaw);
-            given = given with { How = OnFoot, X = along, Y = 0, Z = left, Drone = false, VanX = van.VanX, VanZ = van.VanZ, VanYaw = van.VanYaw };
+            given = given with { How = OnFoot, X = along, Y = locked.Under, Z = left, Drone = false, VanX = van.VanX, VanZ = van.VanZ, VanYaw = van.VanYaw };
             me.LockedAt = now;
         }
         if (_moved.TryGetValue(who.Id, out var put) && put.n == given.Moves) _moved.TryRemove(KeyValuePair.Create(who.Id, put));
@@ -458,7 +465,7 @@ public sealed partial class Walkers(Accounts accounts)
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
         return Results.Ok(new { clock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.shut, f.marks }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             balls = BallsNear(here), cans = CansNear(here), dumped = me.Dumped, said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
-            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By, l.Dug, l.Vent } : null, hiding = hiding == null ? null : new { on = true, hiding.Cart, hiding.Truck }, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
+            paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By, l.Dug, l.Vent, l.Under, l.Changed, l.Tied, l.Rope, l.Known } : null, hiding = hiding == null ? null : new { on = true, hiding.Cart, hiding.Truck }, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }
 
     // A centimeter and a tenth of a degree are plenty, and a lot shorter to send.

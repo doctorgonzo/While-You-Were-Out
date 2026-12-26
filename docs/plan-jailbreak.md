@@ -1,6 +1,6 @@
 # Breaking out of jail
 
-**Status:** written 2026-12-25, and the five questions at the end were decided the same day. Step 1 is written and tested, and hasn't been compiled in Unity or seen. The numbers for the other steps are guesses until they've been measured.
+**Status:** written 2026-12-25, and the five questions at the end were decided the same day. All four steps are written and tested outside Unity. None of it has been compiled in Unity, seen, or heard. What came out different from the plan is under "What step 1 turned out to be" and "What steps 2 to 4 turned out to be".
 
 **The goal:** the jail should be a place you *want* to break out of. Which way you go should be a choice, and each way should go wrong in its own way.
 
@@ -135,6 +135,25 @@ Each one can be played and released by itself.
 - **The truck** leaves every 2 minutes, goes once around the block (about 420 m), and lets you out on the west side of the jail. It drives by the clock, so it stops for nobody.
 - **The driver** wheels out the cart somebody's been in longest. If he sees somebody who's out, he shouts, and a cop comes.
 - **Not in yet:** the inmates' chant, the cup rattling, and "I've got a spoon" in words. There's a "psst," and a tip.
+
+### What steps 2 to 4 turned out to be
+
+The odds are from acting out hundreds of escapes. "Perfect timing" is somebody who always knows when nobody's looking, so people will do worse. The others have ordinary mistakes built in.
+
+| Way | Measured | Aimed for |
+| --- | --- | --- |
+| Uniform, perfect timing | 86%, and about 1% for somebody who just goes | 1 in 2 |
+| Sheets, perfect timing | 50% at night, 49% by day | 1 in 3 at night |
+| Tunnel, mistakes included | 61% | 1 in 2 |
+| A crew of three, mistakes included | 66% | 2 in 3 |
+
+- **The uniform:** the way out is through the lobby at a walk. A cop within 3 m knows your face, and running, crouching, or working on something where one can see gives you away. The desk sees everything in the lobby. Somebody who walks out clean isn't chased, and is in their own clothes the moment they're outside.
+- **The sheets:** the loading dock's door is heard all over the jail, so one cop always comes, and it's a race to the top. That's why night's no harder than day on that route. The searchlights matter more to somebody who gets into the yard quietly, through the gates that take picks. Being caught on the rope counts at any height.
+- **Being missed:** the lever brings the bell, so whoever it lets out is hunted from the start. The uniform is for people who got out quietly.
+- **Solitary:** the lever, and friends, can't open it. Being caught digging there fills the tunnel in and starts your time over, but the fine stays where it is. Somebody looks in every 13 seconds or so, and you hear them about a second and a half before.
+- **The charge:** $500, on the phone only. Both of the jail's cops go to look. No more come from town for the hole itself, since a cop on the street gives up on anything more than 30 m off. The ones in town still chase anybody who gets outside.
+- **The breaker:** 60 seconds, and then it can't be pulled again for 5 minutes.
+- **Stand-ins and leftovers:** the charge is a few plain boxes until Andy makes one. His lever-pulling and cup-rattling animations, the hum of the searchlights, and the "I've got a spoon" line aren't used.
 
 ## How it'd be built
 

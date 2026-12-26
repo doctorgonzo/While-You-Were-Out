@@ -640,6 +640,7 @@ namespace WhileYouWereOut.Play
             MindArmful();
             if (RunLockedUp()) return;
             if (RunHiding()) return;
+            if (RunRope()) return;
             if (Wants != Wish.None && !Watching && _motor)
             {
                 // A hand on the door while it opens. They can still look around.
@@ -656,6 +657,7 @@ namespace WhileYouWereOut.Play
             HoldProgress = 0;
             if (InVan || InUnit) _canOut = false;
             MindTheCops();
+            MindTheLight();
             HearThemOut();
             if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
             if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);

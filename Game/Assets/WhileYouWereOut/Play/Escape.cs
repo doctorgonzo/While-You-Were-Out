@@ -22,11 +22,12 @@ namespace WhileYouWereOut.Play
         {
             _digging = false;
             if (!Vents.Has(cell.cell)) return false;
+            bool solitary = cell.cell == Jail.Solitary;
             var here = _motor.transform.position;
-            if (_psst > 0 && (_psst -= dt) <= 0) Sounds.Play("inmate_psst", here + Quaternion.Euler(0, Jail.LooksOut(cell.cell), 0) * new Vector3(2, 1.4f, 3));
+            if (!solitary && _psst > 0 && (_psst -= dt) <= 0) Sounds.Play("inmate_psst", here + Quaternion.Euler(0, Jail.LooksOut(cell.cell), 0) * new Vector3(2, 1.4f, 3));
             bool open = cell.dug >= 1;
-            if (!open && cell.tries <= 0 || !IsBy(here, Vents.Hole(cell.cell), Vents.Reach, open ? 0.6f : 1)) return false;
-            (Prompt, OtherPrompt) = (open ? "Crawl through" : cell.dug > 0 ? "Hold to keep digging" : "Hold to dig behind the poster", $"Hold to pay ${cell.fine:n0} and leave");
+            if (!open && cell.tries <= 0 && !solitary || !IsBy(here, Vents.Hole(cell.cell), Vents.Reach, solitary ? 0 : open ? 0.6f : 1)) return false;
+            (Prompt, OtherPrompt) = (open ? "Crawl through" : cell.dug > 0 ? "Hold to keep digging" : solitary ? "Hold to dig" : "Hold to dig behind the poster", $"Hold to pay ${cell.fine:n0} and leave");
             _payHeld = input.CrackHeld ? _payHeld + dt : 0;
             if (_payHeld >= PayTakes)
             {
@@ -37,19 +38,19 @@ namespace WhileYouWereOut.Play
             {
                 HoldProgress = Mathf.Clamp01(_payHeld / PayTakes);
                 if (!input.Use) return true;
-                (_crawling, _far, _crawlLeft) = (true, 0.05f, 0);
+                (_crawling, _far, _crawlLeft, _grateOff) = (true, 0.05f, 0, solitary);
                 _yaw = Vents.LooksAt(cell.cell);
-                Sounds.PlayFlat("poster_up");
+                Sounds.PlayFlat(solitary ? "climb_out" : "poster_up");
                 return true;
             }
             _digging = input.UseHeld && _payHeld <= 0;
-            _dug = _digging ? Mathf.Clamp(_dug + dt / Vents.DigTakes, cell.dug, cell.dug + 0.03f) : cell.dug;
+            _dug = _digging ? Mathf.Clamp(_dug + dt / Vents.Takes(cell.cell), cell.dug, cell.dug + 0.03f) : cell.dug;
             HoldProgress = Mathf.Clamp01(_payHeld > 0 ? _payHeld / PayTakes : _dug);
             if (!_digging) _nextScrape = 0;
             else if ((_nextScrape -= dt) <= 0)
             {
                 _nextScrape = 1.1f;
-                Sounds.PlayVaried("spoon_scrape", Up(Vents.Hole(cell.cell), 0.5f), 0.8f);
+                Sounds.PlayVaried(solitary && Random.value < 0.4f ? "dirt_toss" : "spoon_scrape", Up(Vents.Hole(cell.cell), solitary ? 0.1f : 0.5f), 0.8f);
             }
             return true;
         }
@@ -68,22 +69,23 @@ namespace WhileYouWereOut.Play
             if (_crawlLeft <= 0 && Mathf.Abs(goes) > 0.1f && to != _far)
             {
                 _crawlLeft = 0.7f;
-                Sounds.PlayVaried("crawl_move", Up(at, 0.2f), 0.6f);
+                Sounds.PlayVaried(cell.cell == Jail.Solitary ? "crawl_dirt" : "crawl_move", Up(at, 0.2f), 0.6f);
             }
             _far = to;
             if (_far <= 0)
             {
                 _crawling = false;
                 _motor.Teleport(Up(Vents.StartsAt(cell.cell), 0.03f));
-                Sounds.PlayFlat("poster_flap");
+                if (cell.cell != Jail.Solitary) Sounds.PlayFlat("poster_flap");
                 return;
             }
             (at, _) = Vents.At(cell.cell, _far);
-            _motor.Teleport(Up(at, 0.03f));
+            float floor = Vents.Floor(cell.cell, _far);
+            _motor.Teleport(Up(at, floor + 0.03f));
             // Down onto the floor, and up again at the other end.
             float stands = Mathf.Max(1 - _far / 0.6f, (_far - end + 0.5f) / 0.5f);
             _pitch = Mathf.Clamp(_pitch, -50, 50);
-            Eyes.transform.SetPositionAndRotation(Up(at, Mathf.Lerp(Vents.Eyes, 0.95f, stands)), Quaternion.Euler(_pitch, _yaw, 0));
+            Eyes.transform.SetPositionAndRotation(Up(at, floor + Mathf.Lerp(Vents.Eyes, 0.95f, stands)), Quaternion.Euler(_pitch, _yaw, 0));
             if (_grateOff || _far < grate - 0.35f)
             {
                 _grateHeld = 0;

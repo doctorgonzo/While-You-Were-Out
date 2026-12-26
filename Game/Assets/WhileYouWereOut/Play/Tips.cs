@@ -100,6 +100,9 @@ namespace WhileYouWereOut.Play
         /// <summary>In one of the cells with a poster.</summary>
         public void Poster() => Once("jail.poster", "Psst. Look behind the poster. Then find the laundry, and stay out of sight.");
 
+        /// <summary>In the one out in the yard, on their own.</summary>
+        public void Solitary() => Once("jail.solitary", "Psst. Somebody's dug here before you. Stop when you hear footsteps.");
+
         /// <summary>There's a price on their head.</summary>
         public void Wanted() => Once("lost.bounty", "There's a price on your head now. Die or get arrested, and it comes out of your cash. Keep robbing people, and it goes up.");
 

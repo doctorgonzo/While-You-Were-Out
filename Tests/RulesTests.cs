@@ -765,8 +765,8 @@ public sealed class RulesTests
     public void ShopsSellTheirOwnToolsForLessThanThePhone()
     {
         var hardware = Toolbelt.SoldAt(Business.Find("hardware", true)).ToList();
-        Assert.That(hardware.Select(t => t.Id), Does.Not.Contain(Toolbelt.Steak).And.Contain(Toolbelt.Picks).And.Contain(Toolbelt.Brick));
-        Assert.That(hardware, NUnit.Framework.Has.Count.EqualTo(Toolbelt.All.Length - 1));
+        Assert.That(hardware.Select(t => t.Id), Does.Not.Contain(Toolbelt.Steak).And.Not.Contain(Toolbelt.Charge).And.Contain(Toolbelt.Picks).And.Contain(Toolbelt.Brick));
+        Assert.That(hardware, NUnit.Framework.Has.Count.EqualTo(Toolbelt.All.Length - 2));
         foreach (var food in new[] { Business.Grocery, Business.Gas })
             Assert.That(Toolbelt.SoldAt(food).Where(t => !t.IsSnack).Select(t => t.Id), Is.EqualTo(new[] { Toolbelt.Steak }), food.Name); // and their food (Issue 26)
         Assert.That(Toolbelt.SoldAt(Business.Find("barber", true)), Is.Empty);

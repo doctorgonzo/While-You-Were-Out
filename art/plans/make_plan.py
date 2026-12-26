@@ -124,8 +124,8 @@ PASSED = ("door", "vent_grate", "chandelier", "now_serving", "elevator", "jail_g
 SHUT = ("hole", "secret", "vault", "roller", "breach", "truck", "hatch", "cut")
 # Ways into the back of the jail that nobody has a key to.
 LOCKED = ()
-# These two open and shut for the laundry truck.
-OPENS = ("loading dock", "truck gate")
+# These open and shut: two for the laundry truck, and two for somebody's crew.
+OPENS = ("loading dock", "truck gate", "the weak bit of wall", "cut fence panel")
 
 
 # Where something's better off than in Andy's plan. Those lockers were right under the window you climb in by.

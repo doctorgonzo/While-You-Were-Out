@@ -208,7 +208,7 @@ namespace WhileYouWereOut.Rules
             (62, -12, 2.6f, 2.7f, false, "yard gate"),
             (62, 32, 5, 3.6f, false, "loading dock"),
             (65, 14, 1.5f, 2.3f, false, "boiler room"),
-            (66, 12, 4, 6, true, "the weak bit of wall"),
+            (66, 12, 4, 6, false, "the weak bit of wall"),
             (68, 22, 5.4f, 4.2f, false, "truck gate"),
             (69, -36, 1.5f, 2.3f, false, "solitary 1"),
             (69, -33, 1.5f, 2.3f, false, "solitary 2"),
@@ -240,7 +240,7 @@ namespace WhileYouWereOut.Rules
             (82, -1.35f, 1.5f, 2.4f, false, "cell B10"),
             (82, 2.65f, 1.5f, 2.4f, false, "cell B11"),
             (82, 6.65f, 1.5f, 2.4f, false, "cell B12"),
-            (84, 12, 2, 2.4f, true, "cut fence panel"),
+            (84, 12, 2, 2.4f, false, "cut fence panel"),
             (85, 23, 2.4f, 2.4f, false, "yard to the service lane"),
         };
 

@@ -2192,7 +2192,8 @@ namespace WhileYouWereOut.Play
                 if (Walker.InCell is { } held)
                 {
                     _tips.InCell(held.first);
-                    if (Vents.Has(held.cell)) _tips.Poster();
+                    if (held.cell == Jail.Solitary) _tips.Solitary();
+                    else if (Vents.Has(held.cell)) _tips.Poster();
                 }
                 else if (_home.Bounty > 0 && !Walker.LockedUp) _tips.Wanted();
             }

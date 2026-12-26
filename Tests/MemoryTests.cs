@@ -200,13 +200,13 @@ public sealed class MemoryTests
         var from = DateTime.UtcNow;
         double now = Lives.Clock(from);
         int perSide = Patrols.SideOf(MyLot);
-        var talk = Enumerable.Range(TownClock.DayAt(from), 4).SelectMany(day => Enumerable.Range(0, 60).Where(l => Business.On(l) == null && Residents.TemperOf(l) == Temper.Calls).SelectMany(l => Errands.On(l, day)))
+        var talk = Enumerable.Range(TownClock.DayAt(from), 14).SelectMany(day => Enumerable.Range(0, 60).Where(l => Business.On(l) == null && Residents.TemperOf(l) == Temper.Calls).SelectMany(l => Errands.On(l, day)))
             .Where(o => o.What == Errand.Talk && o.Talks > 40 && o.Meets > now + 60).MinBy(o => o.Meets)!;
         var seen = talk.Seen(talk.Meets + 1, perSide, out _, _ => true)!.Value;
         var yard = new Vector2(seen.At.X + 4 * MathF.Sign(MathF.Sin(seen.Yaw * MathF.PI / 180)), MathF.Sign(seen.At.Y) * (Road.Edge + 2)); // where they're looking
         using var server = new TestServer(null, "--testTraffic", "true", "--testResidents", "true", "--rules:burglarHours", "0", "--testShift", $"{(int)(talk.Meets - now)}");
         var me = server.Join("Me");
-        long until = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 5000;
+        long until = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)(talk.Meets - now) + 5000;
         server.Stop();
         server.Sql("UPDATE houses SET lot = $0 WHERE account = $1", MyLot, me.Id); // out of their way, and the street's long enough
         server.Sql("INSERT INTO faces (lot, account, saw, until) VALUES ($0, $1, 1, $2)", talk.Lot, me.Id, until);
