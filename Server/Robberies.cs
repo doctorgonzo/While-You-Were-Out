@@ -57,6 +57,7 @@ public sealed partial class Robberies : BackgroundService
         public string? Why; // if it was called off
         public bool HasSeat; // they've got a seat in the crew's van from sitting in it on this job
         public bool InRealVan; // they're sitting in the crew's van, and it's really outside (DrivingAway)
+        public bool MayTakeWheel; // the leader's been arrested or quit, so whoever gets in the driver's seat leads
         public string? LastWord; // what their game's told next, if the crew's leader ended it
         public CrewJob? Crew; // their crew's part in it (crews)
         public int Cased; // seconds of police time from casing

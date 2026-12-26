@@ -21,6 +21,7 @@ public sealed partial class Walkers
     {
         public bool Hidden, VanHidden; // nobody can see them, or it. Once that's so, they're gone
         public Departure? Way;
+        public (Spot from, bool crew, Task<(Departure? way, bool toVan)> route)? Plan; // being worked out, for as long as they're still where they were
         public float So; // seconds along it
         public bool ToVan;
         public DateTime Ran = DateTime.UtcNow, Moved = DateTime.UtcNow, GetsIn;
@@ -122,16 +123,16 @@ public sealed partial class Walkers
         if (now - quit.GetsIn < GettingIn) return at with { Time = at.Time + dt };
         if (quit.Way == null)
         {
-            bool canDrive = !crew && Departure.Drive(at.VanAt, at.VanYaw) != null; // a crew's van stays with the crew
-            if (at.How == Driving) quit.Way = canDrive ? Departure.Drive(at.VanAt, at.VanYaw) : null;
-            else if (at.How == OnFoot && at.Y < 0.5f && IsByRoad(at.At))
+            // It takes a few milliseconds, and nobody else is kept waiting for it. If they or their van have moved by then, it's worked out again.
+            if (quit.Plan is not { } plan || plan.crew != crew || (plan.from.How, plan.from.At, plan.from.Y, plan.from.VanAt, plan.from.VanYaw) != (at.How, at.At, at.Y, at.VanAt, at.VanYaw))
             {
-                quit.Way = canDrive && Vector2.Distance(at.At, at.VanAt) < Departure.WalksToVan ? Departure.ToVan(at.At, at.VanAt, at.VanYaw, spot => IsVanAt(id, spot)) : null;
-                quit.ToVan = quit.Way != null;
-                quit.Way ??= Departure.Walk(at.At);
+                quit.Plan = (at, crew, Task.Run(() => WayOff(id, at, crew)));
+                return at;
             }
+            if (!plan.route.IsCompletedSuccessfully) return at;
+            (quit.Way, quit.ToVan) = plan.route.Result;
             if (quit.Way == null) return at; // they stay there till nobody's looking
-            (quit.So, quit.Moved) = (0, now);
+            (quit.Plan, quit.So, quit.Moved) = (null, 0, now);
             at = at with { Drone = false, Radio = at.How == Driving || quit.ToVan ? at.Radio : 0 };
         }
         var (to, yaw) = quit.Way.At(quit.So + dt);
@@ -147,6 +148,16 @@ public sealed partial class Walkers
         }
         (quit.Hidden, quit.VanHidden) = (true, quit.VanHidden || at.How == Driving); // as far as the road goes
         return at;
+    }
+
+    /// <summary>How they'd go from here, and whether that's only as far as their van. Null if they can't. Called with nothing held.</summary>
+    (Departure? way, bool toVan) WayOff(long id, Spot at, bool crew)
+    {
+        if (at.How == Driving) return (crew ? null : Departure.Drive(at.VanAt, at.VanYaw), false); // a crew's van stays with the crew
+        if (at.How != OnFoot || at.Y >= 0.5f || !IsByRoad(at.At)) return (null, false);
+        if (!crew && Vector2.Distance(at.At, at.VanAt) < Departure.WalksToVan && Departure.Drive(at.VanAt, at.VanYaw) != null
+            && Departure.ToVan(at.At, at.VanAt, at.VanYaw, spot => IsVanAt(id, spot)) is { } over) return (over, true);
+        return (Departure.Walk(at.At), false);
     }
 
     /// <summary>On the road, the sidewalk, or somebody's front yard, with nothing to walk through on the way out.</summary>
