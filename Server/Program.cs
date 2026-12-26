@@ -118,6 +118,7 @@ app.Use(Timing.Watch); // how long it took goes out with every reply
 app.Use(Mishaps.SafeHeaders);
 app.Use(app.Services.GetRequiredService<Closing>().Watch); // the countdown goes out with every reply
 app.Use(app.Services.GetRequiredService<Shout>().Watch); // and so does anything said to everybody
+app.Use(app.Services.GetRequiredService<Accounts>().Watch); // and why somebody's been thrown out
 app.Use(app.Services.GetRequiredService<Countries>().Watch); // once whoever it is has been looked up
 app.UseResponseCompression();
 app.UseRateLimiter();

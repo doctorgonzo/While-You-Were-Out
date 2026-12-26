@@ -1666,7 +1666,7 @@ public sealed class PlayTests
     public IEnumerator TheGameClosesOnceTheServersCountedDown()
     {
         int closed = 0;
-        var usual = ClosingBanner.Close;
+        var usual = (ClosingBanner.Close, ClosingBanner.Leave);
         string wants = null, mine = Online.Version;
         void Say(string left)
         {
@@ -1678,12 +1678,11 @@ public sealed class PlayTests
         void Picture(string name) => SaveDrawing(name, () => typeof(ClosingBanner).GetMethod("OnGUI", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(Object.FindAnyObjectByType<ClosingBanner>(), null));
         try
         {
-            ClosingBanner.Close = () => closed++;
-            Say("0;restart");
-            yield return new WaitForSecondsRealtime(1.5f);
-            Assert.That(closed, Is.Zero, "the server may still be listening");
+            ClosingBanner.Leave = () => closed++;
+            Say("1;restart");
+            yield return new WaitForSecondsRealtime(0.5f);
             Say(null);
-            yield return new WaitForSecondsRealtime(2.5f);
+            yield return new WaitForSecondsRealtime(4.5f);
             Assert.That(closed, Is.Zero, "it was called off");
             Say("1;restart");
             yield return new WaitForSecondsRealtime(0.4f);
@@ -1693,6 +1692,13 @@ public sealed class PlayTests
             Assert.That(closed, Is.Zero);
             yield return new WaitForSecondsRealtime(3);
             Assert.That(closed, Is.EqualTo(1), "once, and only once");
+            Say("0;restart");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.That(closed, Is.EqualTo(1), "the server may still be listening");
+            Say(null); // it's back already, with nobody on the street
+            yield return new WaitForSecondsRealtime(3.5f);
+            Assert.That(closed, Is.EqualTo(2));
+            closed = 1;
 
             // On the start screen it stays open whatever the server says. That's where the update is.
             var isUp = typeof(StartScreen).GetProperty("IsUp");
@@ -1723,11 +1729,26 @@ public sealed class PlayTests
             Assert.That(closed, Is.EqualTo(1));
             yield return new WaitForSecondsRealtime(10);
             Assert.That(closed, Is.EqualTo(2));
+
+            // Kicked: it covers the screen, and closes in a moment.
+            typeof(ClosingBanner).GetMethod("Forget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
+            (ClosingBanner.Close, Online.Version) = (() => closed++, mine);
+            using var kicked = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
+            kicked.Headers.Add("X-WYWO-Out", "kicked");
+            ClosingBanner.ShowOut(kicked);
+            ClosingBanner.ShowOut(kicked);
+            Say(null); // nothing calls it off
+            yield return new WaitForSecondsRealtime(1);
+            Picture("kicked");
+            Assert.That(closed, Is.EqualTo(2));
+            yield return new WaitForSecondsRealtime(4);
+            Assert.That(closed, Is.EqualTo(3), "once, and only once");
         }
         finally
         {
             typeof(ClosingBanner).GetMethod("Forget", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
-            (ClosingBanner.Close, Online.Version) = (usual, mine);
+            (ClosingBanner.Close, ClosingBanner.Leave) = usual;
+            Online.Version = mine;
         }
     }
 

@@ -85,6 +85,7 @@ namespace WhileYouWereOut.Play
         {
             _online?.Dispose();
             _updater?.Dispose();
+            if (_at != null) BackBy = default; // it was another one that's restarting
             (_at, _hello, _updater) = (at, null, null);
             (_looking, _lookedFor) = (null, null);
             _live.Hide();
@@ -224,8 +225,28 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Until when a server that's restarting is worth trying again by itself. (ClosingBanner)</summary>
+        public static DateTime BackBy { get; set; }
+
+        const string Restarting = "The server's restarting...";
+
+        async void TryAgainSoon()
+        {
+            var at = _at;
+            Show(Restarting, (Offline, () => Done = true));
+            await Task.Delay(2000);
+            if (!this || at != _at || Done || _message != Restarting) return; // they've gone off to do something else
+            if (Updater.Possible) LookForUpdate(); // it might be back as a newer one
+            else Greet();
+        }
+
         void CantReach(Exception e = null)
         {
+            if (DateTime.UtcNow < BackBy)
+            {
+                TryAgainSoon();
+                return;
+            }
             var buttons = new List<(string, Action)> { ("Try again", Greet) };
             if (!_at.BuiltIn) buttons.Add(("It has a new address", AskNewAddress));
             buttons.Add((Offline, () => Done = true));
