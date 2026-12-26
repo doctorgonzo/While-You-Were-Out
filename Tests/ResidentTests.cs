@@ -266,6 +266,30 @@ public sealed class ResidentTests
         Assert.That(came, Is.GreaterThan(20));
     }
 
+    [Test]
+    public void TheyGetBackInFromAnywhereInTheYard()
+    {
+        var stuck = new List<string>();
+        int tried = 0;
+        float longest = 0;
+        foreach (int lot in Lots)
+            foreach (var from in new[] { new Vector3(-1.5f, 0, 8), new Vector3(17.5f, 0, 8), new Vector3(8, 0, 17.5f), new Vector3(8, 0, -2) })
+            {
+                var job = Job(StandIns.For(lot), 14, Temper.Fights);
+                job.States[job.OtherId] = new EntityState { Position = from };
+                if (!job.ResidentOut) continue;
+                tried++;
+                job.Leave(0);
+                float took = 0;
+                for (; job.ResidentOut && took < 60; took += 0.1f) job.Idle(0.1f);
+                if (job.ResidentOut) stuck.Add($"lot {lot} from {from}, got to {job.Other.Position}");
+                else longest = Math.Max(longest, took);
+            }
+        TestContext.Out.WriteLine($"{tried} tried, and the longest took {longest:0.0} s");
+        Assert.That(tried, Is.GreaterThan(150));
+        Assert.That(stuck, Is.Empty, string.Join("\n", stuck));
+    }
+
     static bool HasPhone(int lot) => StandIns.For(lot).Loot.Any(l => Catalog.IsPhone(l.Id));
 
     [Test]
