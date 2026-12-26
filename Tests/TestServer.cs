@@ -220,11 +220,12 @@ public sealed class Player
     }
 
     /// <summary>Sends bytes as they are, the way a photo goes up, and gets bytes back.</summary>
-    public (int status, byte[] bytes) AskBytes(string method, string path, byte[] body = null)
+    public (int status, byte[] bytes) AskBytes(string method, string path, byte[] body = null, string kind = null)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), _server.Address + path);
         if (_token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         if (body != null) request.Content = new ByteArrayContent(body);
+        if (kind != null) request.Content!.Headers.ContentType = new MediaTypeHeaderValue(kind);
         using var reply = _server.Http.Send(request);
         using var bytes = new MemoryStream();
         reply.Content.ReadAsStream().CopyTo(bytes);

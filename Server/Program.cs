@@ -103,6 +103,7 @@ builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Tra
 builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddSingleton<Frames>();
+builder.Services.AddSingleton<Shots>();
 builder.Services.AddSingleton(s => new BugReports(Path.Combine(Path.GetDirectoryName(databasePath)!, "bugs"), s.GetRequiredService<Accounts>()));
 builder.Services.AddSingleton<Leaving>().AddSingleton<Complaints>();
 builder.Services.AddHostedService(s => s.GetRequiredService<Robberies>());
@@ -174,6 +175,7 @@ app.Services.GetRequiredService<Fronts>().Map(app);
 app.Services.GetRequiredService<Shops>().Map(app);
 app.Services.GetRequiredService<Updates>().Map(app);
 app.Services.GetRequiredService<Frames>().Map(app);
+app.Services.GetRequiredService<Shots>().Map(app);
 app.Services.GetRequiredService<Leaving>().Map(app);
 app.Services.GetRequiredService<Complaints>().Map(app);
 app.Services.GetRequiredService<NewPlayers>().Map(app);

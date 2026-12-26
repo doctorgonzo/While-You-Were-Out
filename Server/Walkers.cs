@@ -56,6 +56,7 @@ public sealed partial class Walkers(Accounts accounts)
         public Spot? At;
         public DateTime Heard, NextLine;
         public bool Out;
+        public float Pace; // meters a second on foot, for anybody taking a photo of them
         public int Worn; // what they've got on their belt
         public bool HasDrone;
         public int? Shop; // the lot of the one they're walking around in
@@ -383,6 +384,8 @@ public sealed partial class Walkers(Accounts accounts)
                 else me.Believed = now;
             }
             else me.Believed = now;
+            if (me.At is { } stood && stood.How == spot.How && spot.How is OnFoot or AtHome && spot.Time > stood.Time)
+                me.Pace = spot.Time - stood.Time < 1 ? Math.Min(FastestOnFoot, Vector2.Distance(stood.At, spot.At) / (float)(spot.Time - stood.Time)) : 0;
             (me.At, me.Heard, me.Out, me.Shop) = (spot, now, true, spot.How == AtHome ? shop : null);
             _people.TryAdd(who.Id, me); // Tidy can have forgotten them since this began: until now, they'd not been heard from
             if (spot.How == OnFoot && fronts.Any(f => f.sprinklers > 0 && Front.Sprays(f.lot, spot.X, spot.Y, spot.Z))) me.WetUntil = now.AddSeconds(Front.WetFor);

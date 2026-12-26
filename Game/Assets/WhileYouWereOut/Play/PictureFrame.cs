@@ -7,16 +7,16 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>
-    /// A photo frame on somebody's wall, with whichever of their photos they hung in it. The photo comes from the server,
-    /// once per game, and an empty frame just shows the card it came with.
+    /// A photo frame on somebody's wall, with whichever of their photos they hung in it. The server says what was in it,
+    /// and it's drawn here, once per game (Darkroom). An empty frame just shows the card it came with.
     /// </summary>
     public sealed class PictureFrame : MonoBehaviour
     {
         static readonly Color Wood = new Color(0.16f, 0.11f, 0.07f), Card = new Color(0.9f, 0.88f, 0.82f);
         static readonly Dictionary<int, Task<Texture2D>> Fetched = new Dictionary<int, Task<Texture2D>>();
 
-        /// <summary>Where hung photos come from. Null when playing offline, when every frame is empty.</summary>
-        public static Func<int, Task<byte[]>> Source { get; set; }
+        /// <summary>Where what was in each hung photo comes from. Null when playing offline, when every frame is empty.</summary>
+        public static Func<int, Task<string>> Source { get; set; }
 
         public Placed Placed { get; private set; }
         public string Name => Appliance.NameOf(Placed);
@@ -50,22 +50,11 @@ namespace WhileYouWereOut.Play
             if (this && _showing == photo) Paint(picture);
         }
 
-        /// <summary>One you've just hung, so nobody has to fetch it back.</summary>
-        public void ShowNow(int photo, Texture2D picture)
-        {
-            Fetched[photo] = Task.FromResult(picture);
-            _showing = photo;
-            Paint(picture);
-        }
-
         static async Task<Texture2D> Fetch(int photo)
         {
             try
             {
-                var bytes = await Source(photo);
-                if (bytes == null) return null;
-                var picture = new Texture2D(2, 2);
-                return picture.LoadImage(bytes) ? picture : null;
+                return await Source(photo) is { } shot ? await Darkroom.Develop(shot) : null;
             }
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused)
             {

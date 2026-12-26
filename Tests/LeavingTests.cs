@@ -52,6 +52,7 @@ public sealed class LeavingTests
         Directory.CreateDirectory(photos);
         File.WriteAllBytes(Path.Combine(photos, $"123-{going.Id}.jpg"), [1]);
         File.WriteAllBytes(Path.Combine(photos, $"124-{neighbor.Id}.jpg"), [1]);
+        File.WriteAllText(Path.Combine(photos, $"125-{going.Id}.shot"), "{}");
 
         Assert.That(going.Ask("POST", "/me/delete", new { name = "Somebody else" }).status, Is.EqualTo(400), "they have to say it");
         Assert.That(going.Ask("POST", "/me/delete", new { }).status, Is.EqualTo(400));

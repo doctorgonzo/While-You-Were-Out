@@ -246,6 +246,7 @@ namespace WhileYouWereOut.Play
             if (!frame || _job.Visiting || _home == null || _hanging) return default;
             string file = Photos ? Photos.ShownFile : null;
             if (file == null) return new Offered { Prompt = "Put a photo up on the TV to hang it here" };
+            if (!System.IO.File.Exists(PhotoAlbum.ShotOf(file))) return new Offered { Prompt = "That photo can't be hung" }; // from before 2026-12-25, or the server wasn't there
             return new Offered { Prompt = "Hang the photo that's on the TV", Use = () => Hang(frame, file) };
         }
 
@@ -254,13 +255,11 @@ namespace WhileYouWereOut.Play
             _hanging = true;
             try
             {
-                var bytes = System.IO.File.ReadAllBytes(file);
-                int photo = await _home.HangPhoto(frame.Name, bytes);
+                string shot = System.IO.File.ReadAllText(PhotoAlbum.ShotOf(file));
+                int photo = await _home.HangPhoto(frame.Name, shot);
                 if (!this || !frame) return;
                 frame.Placed.Left = photo;
-                var picture = new Texture2D(2, 2);
-                picture.LoadImage(bytes);
-                frame.ShowNow(photo, picture);
+                frame.Show(photo); // drawn again, so you see just what everybody else will
                 Sounds.Play("photo_flip", frame.transform.position);
             }
             catch (Exception e) when (e is System.IO.IOException || Online.Unreachable(e) || e is Online.Refused)

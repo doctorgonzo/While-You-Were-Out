@@ -106,6 +106,16 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] The mailbox has a door and a handle. (Issue 103)
 - [ ] Fences and gates have their good side to the street and the neighbors, and their rails to the house. (Issue 102)
 
+## Photos in frames
+
+They're drawn again by everybody's game now, instead of being sent as pictures, so nobody can hang one that isn't from the game.
+
+- [ ] Take a photo of a house with a crewmate waving in front of it. Hang it at home: the house, your crewmate, and the wave are in it, at the same time of day
+- [ ] A crewmate who visits sees the same photo in the frame
+- [ ] Hanging one, or walking in on a wall of them, doesn't make the game stutter. A frame is blank for a moment first
+- [ ] A photo from before this update says "That photo can't be hung", and frames hung before it are blank
+- [ ] A photo from the drone, one at night with the flash on, and one in the snow
+
 ## The eleven bugs, after 0.9.2
 
 - [ ] The basketball's on the court, and it bounces. (Issue 106)

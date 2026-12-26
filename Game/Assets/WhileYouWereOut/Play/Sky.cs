@@ -51,9 +51,22 @@ namespace WhileYouWereOut.Play
             RenderSettings.skybox = _look;
         }
 
+        static (float hour, Light light, Camera eyes, float turn, float rain) _last;
+
+        /// <summary>For drawing something under another sky. Call what it gives back, in the same frame, to have this one again.</summary>
+        public static System.Action Keep()
+        {
+            var was = _last;
+            return () =>
+            {
+                if (was.light) Set(was.hour, was.light, was.eyes, was.turn, was.rain);
+            };
+        }
+
         /// <summary>turn is how far the street has been turned, so the sun stays put over it.</summary>
         public static void Set(float hour, Light light, Camera eyes, float turn = 0, float rain = 0)
         {
+            _last = (hour, light, eyes, turn, rain);
             float sun = SunHeight(hour), day = Brightness(hour);
             float glow = Mathf.Exp(-Mathf.Pow((sun - 0.05f) / 0.2f, 2)) * 0.6f;
             var sky = Color.Lerp(Color.Lerp(Night, Day, day), Dusk, glow * (1 - 0.8f * rain));

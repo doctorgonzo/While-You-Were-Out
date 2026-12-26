@@ -18,6 +18,8 @@ are kept there, with DigitalOcean, and on a PC at our home, in case something br
 - The name you go by here, and when you first came.
 - What you do in the game: your house, your money, your crew, what you've stolen and lost, the tapes of break-ins at your place, what
   you've painted, the outfit and voice you picked, and the in-game photos you've hung up.
+  We don't keep those as pictures. We keep where your camera was, when, the houses it could see, and what the players near it were wearing and
+  doing, without their names. Everybody's game draws the photo from that.
 - If you bought premium on itch.io, the number itch knows you by. itch takes the payment. We never see your card.
 - Reports about players: who sent it, who it's about, what for, where in the game, and when. Once one's been dealt with, it's thrown out
   after about three months.
@@ -65,11 +67,13 @@ Your house from the street, and the inside if they get in. On the street you don
 everybody if you put a card on the crew board. If your house gets robbed, or you rob one, there's a tape. Whoever runs the server can see
 your name, your house, and what you're doing in the game.
 
+If you're near somebody taking a photo, you can be in it, without your name, and so can your house from the street. They can hang it at home.
+
 ## How long, and how to get rid of it
 
 We keep it until you delete your account. That's a button in the game, on the first screen once you're signed in, and it happens right
-away: your house, money, photos, paint, and name are gone. A few things are left. Other players keep their own tapes of you, with no name
-on them. A report about a player that you sent stays, without your name. A bug report you sent stays until it's a year old, unless you ask us to
+away: your house, money, photos, paint, and name are gone. A few things are left. Other players keep their own tapes and photos of you, with
+no name on them. A report about a player that you sent stays, without your name. A bug report you sent stays until it's a year old, unless you ask us to
 delete it sooner. And backups keep a copy until they're thrown out, which takes up to a year.
 
 If you can't sign in, write to nick@moonbutter.cc and we'll do it for you. You can write there to ask what we have about you, or to fix it, too.

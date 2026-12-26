@@ -788,9 +788,26 @@ namespace WhileYouWereOut.Play
             if (lot == null && Physics.Raycast(Eyes.transform.position, Eyes.transform.forward, out var hit, 30, 1 << Layers.Solid | 1 << Layers.Touchable)) lot = _street.LotBeside(hit.point);
             if (lot != null && lot.IsMine) lot = null;
             var picture = Shoot();
-            if (Album) Album.Add(AlbumOwner, lot != null ? _street.NumberOf(lot) : PhotoRoll.Street, picture);
+            string file = Album ? Album.Add(AlbumOwner, lot != null ? _street.NumberOf(lot) : PhotoRoll.Street, picture) : null;
+            if (Home != null && file != null) KeepShot(file);
             Destroy(picture);
             if (Framed != null) Report(Framed, InFrame);
+        }
+
+        /// <summary>Has the server write down what's in front of the camera, so the photo can be hung in a frame. Without it, it's still a photo.</summary>
+        async void KeepShot(string file)
+        {
+            var at = _street.transform.InverseTransformPoint(Eyes.transform.position);
+            var (along, left) = Road.From(at.x, at.z);
+            try
+            {
+                string shot = await Home.TakeShot(new OnlineHouse.ShotText { x = along, y = at.y, z = left, yaw = Mathf.Repeat(LookYaw, 360), pitch = LookPitch, flash = Flashed });
+                if (System.IO.File.Exists(file)) System.IO.File.WriteAllText(PhotoAlbum.ShotOf(file), shot);
+            }
+            catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is System.IO.IOException || e is System.UnauthorizedAccessException)
+            {
+                Debug.LogWarning("That photo can't be hung: " + e.Message);
+            }
         }
 
         Texture2D Shoot()

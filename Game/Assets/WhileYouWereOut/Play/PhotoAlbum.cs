@@ -47,21 +47,33 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Keeps a photo of a lot (PhotoRoll.Street for the street). The oldest on the roll goes if it's full.</summary>
-        public void Add(string who, int lot, Texture2D picture)
+        /// <returns>The file it's in, or null if it couldn't be kept.</returns>
+        public string Add(string who, int lot, Texture2D picture)
         {
             try
             {
                 string folder = FolderOf(who, lot);
                 Directory.CreateDirectory(folder);
-                File.WriteAllBytes(Path.Combine(folder, PhotoRoll.NameFor(DateTime.Now) + ".jpg"), picture.EncodeToJPG(82));
-                foreach (var old in PhotoRoll.Over(Photos(who))) File.Delete(Path.Combine(FolderOf(who, old.Lot), old.Name + ".jpg"));
+                string file = Path.Combine(folder, PhotoRoll.NameFor(DateTime.Now) + ".jpg");
+                File.WriteAllBytes(file, picture.EncodeToJPG(82));
+                foreach (var old in PhotoRoll.Over(Photos(who)))
+                {
+                    string gone = Path.Combine(FolderOf(who, old.Lot), old.Name + ".jpg");
+                    File.Delete(gone);
+                    File.Delete(ShotOf(gone));
+                }
                 if (Open && _who == who && (_lot == Whole || _lot == lot)) Reload();
+                return file;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 Debug.LogWarning("Couldn't keep the photo: " + e.Message);
+                return null;
             }
         }
+
+        /// <summary>What the server wrote down about a photo is kept next to it. It can't be hung in a frame without that.</summary>
+        public static string ShotOf(string photo) => Path.ChangeExtension(photo, ".shot");
 
         /// <summary>Holds up one house's photos, newest first, or puts them away. Turn goes through them.</summary>
         public void Hold(bool open, string who, int lot, string title, int turn) => Look(open, who, lot, _ => title, turn);

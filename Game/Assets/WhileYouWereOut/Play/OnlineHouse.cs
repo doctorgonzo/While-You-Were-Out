@@ -890,11 +890,17 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HungText { public int photo; }
 
         /// <summary>Puts a photo up in a frame in your house, while you're home. Says its number.</summary>
-        public async Task<int> HangPhoto(string frame, byte[] jpeg) =>
-            JsonUtility.FromJson<HungText>(System.Text.Encoding.UTF8.GetString(await _online.AskBytes(HttpMethod.Post, "/frame?frame=" + Uri.EscapeDataString(frame), jpeg))).photo;
+        public async Task<int> HangPhoto(string frame, string shot) =>
+            JsonUtility.FromJson<HungText>(System.Text.Encoding.UTF8.GetString(await _online.AskBytes(HttpMethod.Post, "/frame?frame=" + Uri.EscapeDataString(frame), System.Text.Encoding.UTF8.GetBytes(shot)))).photo;
 
-        /// <summary>A photo hung up in somebody's frame, or null if it's gone.</summary>
-        public Task<byte[]> FramedPhoto(int photo) => _online.AskBytes(HttpMethod.Get, "/frame/" + photo);
+        /// <summary>What was in a photo that's hung up in somebody's frame, or null if it's gone. (Darkroom)</summary>
+        public async Task<string> FramedPhoto(int photo) => await _online.AskBytes(HttpMethod.Get, "/frame/" + photo) is { } shot ? System.Text.Encoding.UTF8.GetString(shot) : null;
+
+        /// <summary>Has the server write down and sign what's in front of the camera.</summary>
+        public Task<string> TakeShot(ShotText from) => _online.Ask(HttpMethod.Post, "/shot", JsonUtility.ToJson(from));
+
+        /// <summary>Where the camera is on the street, like Passersby.Spot.</summary>
+        [Serializable] public sealed class ShotText { public float x, y, z, yaw, pitch; public bool flash; }
 
         public async Task<string[]> Photograph(int lot, System.Numerics.Vector3 from, float yaw, float pitch) =>
             JsonUtility.FromJson<CasedText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/photo", JsonUtility.ToJson(new PhotoText { x = from.X, y = from.Y, z = from.Z, yaw = yaw, pitch = pitch }))).things;
