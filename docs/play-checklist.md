@@ -1,10 +1,90 @@
 # Issues to play, then close
 
-Sorted on 2026-12-24, and brought up to 0.9.1, which is live. 41 issues should be fixed.
+Sorted on 2026-12-24, and brought up to 0.10.2, which is live, on 2026-12-26.
 Nothing gets closed until somebody's seen it work.
 
-The street is four blocks long until more people move in, so First Penny Savings and Suds City aren't on it. 73 and 91 can't be seen on the live server yet.
 Christmas decorations come down after New Year's Day, and the snow goes after January.
+
+## The next version, with two of you
+
+Not out yet. The first four parts only happen on a server with `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay` switched on.
+A is the one doing it, and B is watching from the street, unless it says otherwise.
+
+**Driving away**
+
+- [ ] A robs a house, gets in, and drives off the lot: no end screen, no dark screen, and the same song. B sees one van the whole time
+- [ ] A crew: A floors it off the lot with B riding along. B stays in the same seat, and the van never stops, jumps, or vanishes as it leaves. The same for somebody watching from the lot
+- [ ] B is still in the house when A drives off. A comes back for them, and B gets in and gets away
+- [ ] A is arrested, and B is in the house: B can take the wheel, leads the crew, and has the loot
+- [ ] A quits the game at the wheel with B in the van: it stops within a few seconds, and B can get out
+- [ ] Park down the block and rob the house next door: the van's where it was left, and the compass says so
+- [ ] The police chase the van off the lot, and it's the same car that was after you
+- [ ] A's leading the crew, and is arrested on the road with loot in the van: everybody who wasn't arrested gets an equal share
+- [ ] A gets in and out of the van on a job, with B on the street, and then with B in A's crew inside the house: one of A the whole time, and no popping
+- [ ] A gets out while the van's still rolling: B sees no hop
+- [ ] B joins A's crew, and later takes it over: nobody sees a van jump or change color
+- [ ] A quits on the street, next to the van: A stands there for a minute, then gets in and drives off. Too far from the van, A walks off
+- [ ] B quits in a passenger seat on a job, and A drives off: B's still in the seat
+- [ ] A, who leads, quits during a job: B can't drive the van at first, and can after 60 seconds
+- [ ] A quits with the police after them: they're still arrested, and B sees them taken away
+- [ ] A gets in and out of the van on an ordinary street, by the front and by the back doors: B sees them walk to the door and climb in, and nobody's in the seat until they're there
+
+**Going to jail**
+
+- [ ] A is cuffed in a house, on the lawn, and at the wheel. Each time: no dark screen, and into the back of a police car
+- [ ] B sees A in the back of it, the cop at the wheel, and nobody's hat through the roof
+- [ ] The car that came for A is the one that leaves with them. It gets around A's van, and B never sees another one turn up
+- [ ] A is arrested after a car chase: they leave in the car that chased them, with the cop back at the wheel first
+- [ ] Three of you are arrested at one house, a few seconds apart: once the parked cars have gone, the next one drives up from down the road, and whoever's waiting stands there in cuffs
+- [ ] A breaks out of jail and is caught a long way off: a police car drives up, and takes them back
+- [ ] Two officers walk back at different times: each is the one who was standing there, and nobody swaps places
+- [ ] The owner comes home with police on the lawn: they walk back to their car and drive off. If it's already gone to the jail, they walk off down the road
+- [ ] The road closed sign and the barricade go up after the police have gone, and not while you're looking
+- [ ] Nothing A presses skips the ride or the walk
+- [ ] B stands by the jail and sees A walked in, in cuffs. The gates open for the two of them, and not for B
+- [ ] A pays, or does their time: a cop walks them to the front door, and they can walk away from there
+- [ ] Both arrested at once: they aren't standing in each other on the way in
+- [ ] A quits on the ride: B sees them in the back all the way to the jail
+- [ ] A quits on the ride, and on the walk, and comes back: they're in the cell
+
+**Bodies**
+
+- [ ] A dies on a job. B sees them lying there, from the street and from inside the house, until A wakes up
+- [ ] A crewmate dies and goes back in: the body's gone, and there's only one of them
+- [ ] A quits while they're dead: the body's gone about a minute later
+
+**People who live there**
+
+- [ ] Somebody chases A outside, and A drives off. B sees them walk back in through a door
+
+**One world**
+
+- [ ] Both in one shop. A robs it while B is shopping: B sees all of it, and isn't hurt
+- [ ] A shop shuts while you've got hold of the door: you're let off, and it doesn't count as dying
+- [ ] A opens their storage unit. B can look in, and can't walk in
+- [ ] In and out of a house, a shop, and storage at a run: no flash, no stop, and you keep your speed and your light
+- [ ] Open the builder and close it, then watch a tape: the street's right where you left it, sound and all
+
+**Breaking out of jail**
+
+- [ ] The poster, the laundry truck, the uniform, the wall, and the tunnel out of solitary
+- [ ] B helps from outside: the wall, the fence, the gates, the lever, and the power
+- [ ] The stairs are solid, with a gate at the bottom of each. (Issue 126)
+- [ ] The laundry sign can be read. (Issue 125)
+- [ ] You can see out of the laundry cart. Get pulled out of it, do your time, and leave: you aren't put back beside it
+- [ ] A quits halfway out: in about ten seconds the cell's shut and the alarm stops, and B can carry on
+- [ ] A's connection drops for a few seconds while they're running for it: they aren't put back in the cell
+
+**At home and in the menus**
+
+- [ ] No branches through the walls of a house that fills its lot. (Issue 122)
+- [ ] The paint tab has a roller on it (120), and PROVED can be read (121)
+- [ ] Nod off at home, and get out of the van: no dark flash
+
+**A bad connection**
+
+- [ ] B turns the Wi-Fi off for about 10 seconds: everybody on the street stands still, nobody vanishes, and they all carry on when it's back
+- [ ] The same with a cop at a break-in, and with A halfway through some graffiti: no second cop, and the paint stays
 
 ## Should be fixed
 
@@ -36,9 +116,9 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 
 - [ ] 43 The ice machine says ICE
 - [ ] 50 You can read the snake tank
-- [ ] 91 The Penny Savings sign isn't covered. Not on the street yet
+- [ ] 91 The Penny Savings sign isn't covered.
 - [ ] 42 The clerk does something when you cut the power
-- [ ] 73 The register at Suds City can be stolen. Not on the street yet
+- [ ] 73 The register at Suds City can be stolen.
 - [ ] 75 Shops have cash again within the hour
 - [ ] 87 The gas station gets fixed
 - [ ] 71 Leaving your own shop puts you outside it
@@ -63,14 +143,16 @@ Christmas decorations come down after New Year's Day, and the snow goes after Ja
 - [ ] 48 The police car steers in, and doesn't jump
 - [ ] 46 No roadblocks in backyards
 - [ ] 53 The intro teaches selling. Needs a new player
-- [ ] 54 Getting arrested or dying settles your bounty, and the game says who got it. Not out yet
-- [ ] A cop who runs into a house after a burglar isn't also still out on the street, noticing people. Needs two players. Not out yet
-- [ ] Watch a crewmate, or anybody, start a job from the street: there's one of them all the way in, not two. Needs two players. Not out yet
+- [ ] 54 Getting arrested or dying settles your bounty, and the game says who got it.
+- [ ] A cop who runs into a house after a burglar isn't also still out on the street, noticing people. Needs two players.
+- [ ] Watch a crewmate, or anybody, start a job from the street: there's one of them all the way in, not two. Needs two players.
+- [ ] 114 A sledgehammer to a shop's glass front door: an open metal frame, glass on the ground, and the sound of it. The back room's door is still wood
+- [ ] 76 Work trucks park along the front of houses, clear of your van and the police
+- [ ] 78 Pet a police dog once, then keep at it: "That's a working dog," "Step away from the dog," and its officer follows you
+- [ ] 74 Stolen things are back in 30 to 60 minutes
 
 ## Still to do
 
-- **Smashed shop doors:** 114 (take a sledgehammer to a shop's glass front door: an open metal frame, glass on the ground, and the sound of glass. The back room's door is still wood)
-- **Small asks:** 76 (work trucks along the front of houses, clear of your van and the cops), 78 (pet a police dog once, then keep at it: "That's a working dog," "Step away from the dog," and its officer follows you), 74 (stolen things back in 30 to 60 minutes)
 - **Big ideas, after 0.9:** 56, 57, 58, 60, 61, 62, 63, 65, 67, 68, 69, 82, 85
 
 ## New in 0.9, before strangers come in
