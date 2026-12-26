@@ -1468,6 +1468,50 @@ public sealed class PlayTests
         hands.Now.Turn = Vector2.zero;
     }
 
+    /// <summary>Pulled out of the laundry by a cop, and then let out of the cell. They're out front, or by their cell, and not back at the cart they climbed into. (docs/plan-jailbreak.md, step 1)</summary>
+    [UnityTest, Timeout(120000)]
+    public IEnumerator BeingPulledOutOfTheLaundryIsOverOnceYoureInTheCell([Values] bool pays)
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        // There's no server, so this is what it would have said.
+        var people = Passersby.Open(street, null);
+        people.enabled = false;
+        void Say(string what, object is_) => typeof(Passersby).GetProperty(what).GetSetMethod(true).Invoke(people, new[] { is_ });
+        const int cell = 1, cart = 1;
+        var shut = new OnlineHouse.CellText { on = true, cell = cell, spot = 0, seconds = 60, fine = 100, tries = 3 };
+        var open = new OnlineHouse.CellText { on = true, open = true, cell = cell, spot = 0, seconds = 60, fine = 100, tries = 3 };
+        var by = LaundryRun.Carts[cart].at + new System.Numerics.Vector2(0, -1.2f);
+        System.Numerics.Vector2 Feet() => new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z);
+
+        // Out of the cell, and into the laundry.
+        Say("Cell", open);
+        walker.You.Motor.Teleport(new Vector3(by.X, 0.05f, by.Y));
+        yield return null;
+        Say("Hiding", new OnlineHouse.HidingText { on = true, cart = cart });
+        yield return new WaitForSeconds(1);
+        Assert.Less(System.Numerics.Vector2.Distance(Feet(), by), 3, "they never climbed in");
+        // A cop's got them, and they're back where they started.
+        Say("Hiding", null);
+        Say("Cell", shut);
+        for (float end = Time.time + 20; walker.InCell == null || !Jail.IsInCell(cell, Feet());)
+        {
+            Assert.Less(Time.time, end, "they never got to the cell");
+            yield return null;
+        }
+        yield return new WaitForSeconds(1);
+        // They've paid, or picked the lock.
+        Say("Cell", pays ? null : open);
+        for (float end = Time.time + 1.5f; Time.time < end;)
+        {
+            yield return null;
+            Assert.Greater(System.Numerics.Vector2.Distance(Feet(), by), 5, "they're back at the laundry");
+        }
+        if (pays) Assert.Less(System.Numerics.Vector2.Distance(Feet(), Jail.WayOut), 0.5f, "they aren't at the front door");
+        else Assert.IsTrue(Jail.IsInCell(cell, Feet()), "nobody's walked out of it yet");
+    }
+
     /// <summary>From the car to the cell, and from the cell to the front door, with a cop, and without a blink. (docs/plan-seamless.md, step 4)</summary>
     [UnityTest, Timeout(200000)]
     public IEnumerator ACopWalksYouToYourCellAndBackOut()

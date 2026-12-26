@@ -15,7 +15,8 @@ namespace WhileYouWereOut.Play
         /// <summary>What the server says about hiding in the laundry, or null if you aren't.</summary>
         OnlineHouse.HidingText HidIn => _street.Passersby ? _street.Passersby.Hiding : null;
 
-        void NewToCell() => (_digging, _crawling, _grateOff, _dug, _far, _psst) = (false, false, false, 0, 0, PsstAfter);
+        /// <summary>Whatever they were up to, they're in the cell now. Anybody pulled out of the laundry isn't going back to it when they're let out.</summary>
+        void NewToCell() => (_digging, _crawling, _grateOff, _hiding, _wasInTruck, _dug, _far, _psst) = (false, false, false, false, false, 0, 0, PsstAfter);
 
         /// <summary>Behind the poster, with a spoon. True if that's what the keys are for.</summary>
         bool Dig(OnlineHouse.CellText cell, RobberInput input, float dt)
