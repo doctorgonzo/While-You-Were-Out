@@ -3,6 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.11.1
+
+- **Whoever arrests you waits with you** until the police car gets there. They used to walk off and leave you standing in cuffs.
+- **The ride to jail goes around things.** It slows down, stops, and steers past vans, traffic, and people.
+- **Police cars don't park inside your van,** or anybody else's car. They stop at the nearest spot with room.
+- **You can see out the front and back of a police car** from the back seat.
+- **Your dog and your newspaper stay put** while you go in and out of your house, and everybody on the street sees your dog where you do.
+- **Posters and pictures don't end up halfway into a wall.** Any that already are move over the next time you change something in the builder.
+- **The jail's desk faces the right way,** and shopping carts look like shopping carts.
+
 ## 0.11.0: Behind the poster
 
 - **You drive away from a job now.** Get in, and drive the van off the lot. There's no end screen: you're still at the wheel, and the police might be right behind you. Your crew can ride along.
