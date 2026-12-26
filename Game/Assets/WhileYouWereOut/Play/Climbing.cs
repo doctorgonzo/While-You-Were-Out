@@ -13,7 +13,6 @@ namespace WhileYouWereOut.Play
             public Boarding Way;
             public bool Out, ByTheBack, Slid, IsPolice;
             public float Time;
-            public Vector3 Began; // where they were standing on the street when they got out, which they may have walked away from since
         }
 
         /// <summary>What somebody's sitting in, as far as this game can show it. Null if they're on foot, or it isn't around.</summary>
@@ -41,7 +40,7 @@ namespace WhileYouWereOut.Play
                 var climb = was.car ? Begin(was, standing) : null;
                 if (climb != null)
                 {
-                    (climb.Out, climb.Began) = (true, standing);
+                    climb.Out = true;
                     // They'd only got so far in.
                     if (person.Climb is { Out: false } halfway) climb.Time = Mathf.Max(0, climb.Way.Takes - halfway.Time);
                     else Sounds.Play("van_door", was.car.position + Vector3.up);
@@ -66,7 +65,8 @@ namespace WhileYouWereOut.Play
             if (on.ByTheBack && on.Car.TryGetComponent<VanDoors>(out var doors)) doors.Hold();
             var (local, way, sliding) = on.Way.At(on.Out ? on.Way.Takes - on.Time : on.Time);
             at = on.Car.TransformPoint(local.ToUnity());
-            if (on.Out) at += (standing - on.Began) * (on.Time / on.Way.Takes);
+            // It can still be rolling to a stop, or they can be walking off already, so they end up right where they're standing.
+            if (on.Out) at += (standing - on.Car.TransformPoint(on.Way.At(0).at.ToUnity())) * (on.Time / on.Way.Takes);
             var facing = on.Car.TransformDirection(way.ToUnity()) * (on.Out ? -1 : 1);
             yaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
             if (sliding && !on.Slid && !on.Out) Sounds.Play("van_door", at + Vector3.up);

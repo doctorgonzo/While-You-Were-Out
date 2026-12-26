@@ -300,6 +300,7 @@ public sealed class OneMoveTests
             bool? hadBody = null;
             var seen = Vector3.zero;
             string where = "";
+            var under = Vector3.zero;
             for (float end = Time.time + seconds; Time.time < end;)
             {
                 if (drives) drove += 6 * Time.deltaTime;
@@ -341,10 +342,11 @@ public sealed class OneMoveTests
                     if (was.TryGetValue(who, out var before) && Time.deltaTime < 0.1f) 
                     {
                         float speed = (Vector3.Distance(spot, before) - 0.05f) / Mathf.Max(Time.deltaTime, 0.005f);
-                        if (speed > fastest) (fastest, where) = (speed, $"from {before} to {spot} in {Time.deltaTime:0.000} s");
+                        if (speed > fastest) (fastest, where) = (speed, $"from {before} to {spot} in {Time.deltaTime:0.000} s, with what they're getting in or out of going {rider.position - under}");
                     }
                     was[who] = spot;
                 }
+                under = rider.position;
                 if (Time.time < shoot || shot >= 6) continue;
                 shoot += 0.22f;
                 eyes.transform.position = rider.position + right * 3.6f - ahead * 5.5f + Vector3.up * 2.4f;
