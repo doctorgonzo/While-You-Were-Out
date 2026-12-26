@@ -583,14 +583,23 @@ public sealed class ServerTests
         var first = Heard();
         Assert.That(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(first[2])), Is.EqualTo("Cops are bored tonight 🚓"), "anything at all, through a header");
         Assert.That(first[1], Is.AnyOf("1", "2"));
+        JsonElement Up()
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, server.Address + "/admin/accounts");
+            ask.Headers.Add("X-WYWO-Admin", "1");
+            return JsonDocument.Parse(server.Http.Send(ask).Content.ReadAsStringAsync().Result).RootElement.GetProperty("saying");
+        }
 
         Assert.That(Say(new { text = new string('x', 500) }), Is.EqualTo(HttpStatusCode.NoContent));
         var second = Heard();
+        Assert.That(Up().GetProperty("text").GetString(), Is.EqualTo(new string('x', 140)), "the admin page knows what's up");
+        Assert.That(Up().GetProperty("left").GetInt32(), Is.InRange(1, 10));
         Assert.That(second[0], Is.Not.EqualTo(first[0]), "a new one is a new number, so the game slams it in again");
         Assert.That(Convert.FromBase64String(second[2]), Has.Length.EqualTo(140), "cut short");
 
         Assert.That(Say(new { text = "" }), Is.EqualTo(HttpStatusCode.NoContent));
         Assert.That(Heard(), Is.Null, "empty takes it down");
+        Assert.That(Up().ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(Say(new { text = "brief", seconds = 1 }), Is.EqualTo(HttpStatusCode.NoContent));
         Thread.Sleep(1300);
         Assert.That(Heard(), Is.Null, "gone when its time's up");

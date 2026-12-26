@@ -5,7 +5,7 @@ namespace WhileYouWereOut.Server;
 /// <summary>
 /// A message from whoever runs the server to everybody playing, in huge letters across their screens. Like the countdown in
 /// Closing, it goes out with every reply for as long as it's up. Type it into the server's window and press Enter (the
-/// window's title shows what's typed so far), or use run.ps1 -Say "...".
+/// window's title shows what's typed so far), use the megaphone on the admin page, or run.ps1 -Say "...".
 /// </summary>
 public sealed class Shout(TimeProvider clock)
 {
@@ -41,6 +41,16 @@ public sealed class Shout(TimeProvider clock)
             double left = (_until - clock.GetUtcNow()).TotalSeconds;
             if (left <= 0) return null;
             return $"{_number};{(int)Math.Ceiling(left)};{Convert.ToBase64String(Encoding.UTF8.GetBytes(_text))}";
+        }
+    }
+
+    /// <summary>What's up right now and the seconds it has left, for the admin page. Null if nothing is.</summary>
+    public (string text, int left)? Up()
+    {
+        lock (_gate)
+        {
+            double left = (_until - clock.GetUtcNow()).TotalSeconds;
+            return _text == null || left <= 0 ? null : (_text, (int)Math.Ceiling(left));
         }
     }
 

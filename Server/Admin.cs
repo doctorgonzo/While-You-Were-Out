@@ -113,6 +113,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
         return Results.Ok(new
         {
             people, on = doors.CountIn, most = town.MostPlayers, name = town.Name, version = updates.NewestVersion, uptime = (long)Terminal.Uptime.TotalSeconds, locked = town.LockPremium,
+            saying = shout.Up() is { } up ? new { up.text, up.left } : null,
         });
     }
 

@@ -116,6 +116,30 @@
   .logbar { display: flex; align-items: center; gap: 14px; padding: 6px 14px 8px; border-top: 1px solid #003b00; color: #008f11; }
   .logbar input { flex: 1; background: none; border: 0; outline: 0; color: #c8ffd2; font: inherit; } .logbar input::placeholder { color: #008f11; }
   #latest { visibility: hidden; color: #0d0208; background: #00ff41; padding: 2px 10px; font-weight: 700; } #latest.show { visibility: visible; }
+
+  /* Talking to everybody. The little screen is the game's, at the size its letters are measured in, and then shrunk. */
+  #talk { width: 40px; height: 40px; border-radius: 10px; background: var(--pink); color: var(--bg); display: grid; place-items: center; flex: none; position: relative; }
+  #talk:hover { filter: brightness(1.08); } #talk:focus-visible, .say button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #talk.up::before { content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--green); border: 2px solid var(--bg); }
+  .say { position: fixed; top: 82px; right: 22px; z-index: 20; width: 452px; max-width: calc(100vw - 24px); max-height: calc(100vh - 100px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: 0 20px 50px #000a; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); display: none; flex-direction: column; gap: 12px; }
+  body.talking .say { display: flex; }
+  .upnow { display: none; align-items: center; gap: 10px; background: #7fd6a41a; border: 1px solid #7fd6a455; border-radius: 10px; padding: 8px 8px 8px 12px; font-size: 13px; }
+  .upnow.show { display: flex; } .upnow b { color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; } .upnow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upnow button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; white-space: nowrap; } .upnow button:hover { background: var(--line); }
+  .screen { width: 422px; max-width: 100%; aspect-ratio: 16/9; border-radius: 9px; overflow: hidden; position: relative; background: linear-gradient(#20283f, #33364a 55%, #2a3a33 55%, #1c2823); }
+  .stage { width: 1280px; height: 720px; transform: scale(.3297); transform-origin: 0 0; position: absolute; }
+  .band { position: absolute; left: 0; right: 0; top: 150px; background: #0a0814db; border: solid var(--pink); border-width: 8px 0; padding: 8px 40px 24px; text-align: center; font-weight: 700; animation: edge .667s linear infinite alternate; }
+  .band small { display: block; font-size: 22px; line-height: 30px; margin-bottom: 12px; animation: edge .667s linear infinite alternate; }
+  .band p { margin: 0; line-height: 1.25; color: var(--ink); overflow-wrap: break-word; } .band p.none { color: #e8e4d455; }
+  .band.slam { animation: edge .667s linear infinite alternate, slam .5s linear; }
+  @keyframes edge { from { border-color: var(--pink); color: var(--pink); } to { border-color: var(--gold); color: var(--gold); } }
+  @keyframes slam { 0% { transform: translate(-16px, 12px); } 20% { transform: translate(13px, -10px); } 40% { transform: translate(-9px, -8px); } 60% { transform: translate(7px, 5px); } 80% { transform: translate(-3px, 2px); } }
+  @media (prefers-reduced-motion: reduce) { .band, .band small, .band.slam { animation: none; } }
+  .words { position: relative; } .words input { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 11px 58px 11px 12px; font: inherit; font-size: 15px; outline: none; } .words input:focus { border-color: var(--pink); }
+  .words span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; } .words span.near { color: var(--gold); }
+  .sayrow { display: flex; align-items: center; gap: 10px; } .sayrow .filters { background: var(--bg); }
+  #send { margin-left: auto; background: var(--pink); color: var(--bg); border-radius: 10px; padding: 9px 16px; font-weight: 700; white-space: nowrap; } #send:disabled { opacity: .35; cursor: default; }
+  #before { display: flex; flex-wrap: wrap; gap: 6px; } #before button { background: var(--panel2); color: var(--dim); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #before button:hover { color: var(--ink); }
   @media (max-width: 760px) { .row { grid-template-columns: 12px 1fr auto; } .via, .when { display: none; } .stats .stat:nth-child(n+4) { display: none; } }
 </style>
 </head>
@@ -133,6 +157,7 @@
     <div class="stat"><b id="s-ban">–</b><span>Banned</span></div>
     <div class="stat"><b id="s-up">–</b><span>Up</span></div>
   </div>
+  <button id="talk" aria-label="Talk to everybody" title="Talk to everybody (T)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h3l9 5V5L7 10zM8 14.5l1.5 5M19.5 9.5a4 4 0 0 1 0 5"/></svg></button>
 </header>
 <div class="bar">
   <label class="search">
@@ -151,6 +176,13 @@
 <section id="steps"><div class="filters" id="days"><button data-d="1">Today</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button></div><div id="stepped"></div></section>
 <section id="from"><div class="filters" id="spans"></div><div id="places"></div></section>
 <section id="log"><canvas id="rain"></canvas><div id="lines"></div><div class="logbar">&gt; <input id="grep" placeholder="only show lines with..." autocomplete="off" spellcheck="false"><button id="latest">Newest ↓</button></div></section>
+<div class="say" id="say" role="dialog" aria-label="Talk to everybody">
+  <div class="upnow" id="live"><b></b><span></span><button id="take">Take it down</button></div>
+  <div class="screen" aria-hidden="true"><div class="stage"><div class="band" id="band"><small>FROM THE SERVER</small><p></p></div></div></div>
+  <label class="words"><input id="words" maxlength="140" placeholder="Say something to everybody" aria-label="What to say" autocomplete="off"><span id="room">140</span></label>
+  <div class="sayrow"><div class="filters" id="long"><button data-s="10" class="on">10 s</button><button data-s="30">30 s</button><button data-s="60">1 min</button><button data-s="120">2 min</button></div><button id="send" disabled>Send</button></div>
+  <div id="before"></div>
+</div>
 <div class="down" id="down">Can't reach the server. Is it running?</div>
 <div class="toast" id="toast"></div>
 
@@ -187,6 +219,7 @@ async function load() {
   try {
     [data, { reports }] = await Promise.all([call('/admin/accounts'), call('/admin/reports')]);
     $('down').classList.remove('show');
+    heardUp();
     if (!editing) render(); // a refresh mustn't throw away a name being typed
   } catch { $('down').classList.add('show'); }
 }
@@ -319,9 +352,61 @@ document.addEventListener('click', e => { if (menuFor && !e.target.closest('.men
 $('filters').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x === b)); render(); });
 $('q').addEventListener('input', render);
 document.addEventListener('keydown', e => {
-  if (e.key === '/' && document.activeElement !== $('q') && !editing && !logging()) { e.preventDefault(); $('q').focus(); }
+  if (e.key === '/' && document.activeElement !== $('q') && !editing && !logging() && !talking()) { e.preventDefault(); $('q').focus(); }
   if (e.key === 'Escape' && document.activeElement === $('q')) { $('q').value = ''; $('q').blur(); render(); }
 });
+
+// Talking to everybody. It goes up in huge letters on every screen, and this shows how it'll look there first.
+const SAID = 'wywo-said', talking = () => document.body.classList.contains('talking');
+let long = 10, upUntil = 0;
+const before = () => { try { return JSON.parse(localStorage.getItem(SAID)) || []; } catch { return []; } };
+
+function talk(on) {
+  document.body.classList.toggle('talking', on);
+  if (!on) { $('talk').focus(); return; }
+  preview(); $('words').focus();
+}
+function preview() {
+  const typed = $('words').value.trim(), text = typed || (upUntil > Date.now() && data && data.saying ? data.saying.text : ''), size = text.length <= 24 ? 72 : text.length <= 50 ? 52 : 36, p = $('band').querySelector('p'), room = 140 - $('words').value.length, on = data ? data.on : 0;
+  p.textContent = text || 'Your message'; p.className = text ? '' : 'none'; p.style.fontSize = size + 'px';
+  $('room').textContent = room; $('room').className = room < 20 ? 'near' : '';
+  $('send').disabled = !typed; $('send').textContent = on ? `Send to ${on} ${on === 1 ? 'player' : 'players'}` : 'Send';
+  $('before').innerHTML = before().map((t, i) => `<button data-i="${i}" title="${esc(t)}">${esc(t)}</button>`).join('');
+}
+function heardUp() {
+  upUntil = data.saying ? Date.now() + data.saying.left * 1000 : 0;
+  if (data.saying) $('live').querySelector('span').textContent = data.saying.text;
+  countUp();
+  if (talking()) preview();
+}
+function countUp() {
+  const left = Math.ceil((upUntil - Date.now()) / 1000);
+  $('live').classList.toggle('show', left > 0); $('talk').classList.toggle('up', left > 0);
+  if (left > 0) $('live').querySelector('b').textContent = `Up for ${left} s`;
+  else if (upUntil) { upUntil = 0; preview(); }
+}
+async function say(text) {
+  try { await call('/admin/say', { text, seconds: long }); } catch (e) { toast(e.message, true); return; }
+  if (text) {
+    try { localStorage.setItem(SAID, JSON.stringify([text, ...before().filter(t => t !== text)].slice(0, 5))); } catch { } // it only won't be offered again
+    $('words').value = '';
+    $('band').classList.remove('slam'); void $('band').offsetWidth; $('band').classList.add('slam');
+  }
+  toast(text ? 'Everybody can see it' : 'Taken down');
+  await load();
+}
+$('talk').addEventListener('click', () => talk(!talking()));
+$('words').addEventListener('input', preview);
+$('words').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && $('words').value.trim()) say($('words').value.trim()); });
+$('send').addEventListener('click', () => say($('words').value.trim()));
+$('take').addEventListener('click', () => say(''));
+$('long').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; long = +b.dataset.s; document.querySelectorAll('#long button').forEach(x => x.classList.toggle('on', x === b)); });
+$('before').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('words').value = before()[+b.dataset.i] || ''; preview(); $('words').focus(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && talking()) talk(false);
+  if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey && !talking() && !e.target.closest('input')) { e.preventDefault(); talk(true); }
+});
+setInterval(countUp, 250);
 
 // The log, the way the server's own window used to show it.
 const Most = 2500, TAGS = 5;
