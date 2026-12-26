@@ -842,7 +842,7 @@ namespace WhileYouWereOut.Play
                 job.customer ? new Coming { Barred = string.IsNullOrEmpty(job.barred) ? null : job.barred, Key = job.key, OnFoot = job.onfoot, Full = job.full } : null);
         }
 
-        /// <summary>They let go of a shop's door before they were in. Only for a customer: anybody else would be giving up on a job.</summary>
+        /// <summary>They let go of a shop's door before they were in. It's fine if the shop shut on them just then. Anywhere else, it's giving up on a job.</summary>
         public Task NeverWentIn(string id) => _online.Ask(HttpMethod.Delete, "/robbery/" + id);
 
         /// <summary>Who's just come to the door, as of the last time the server was told you're home. It's a company, or null.</summary>
