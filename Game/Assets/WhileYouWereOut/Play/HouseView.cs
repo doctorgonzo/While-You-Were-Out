@@ -481,12 +481,12 @@ namespace WhileYouWereOut.Play
         /// You've just left, and it's only the house on the street until it's been put up again: nobody's in it, the front door's not
         /// for strolling in by, and the van that was parked outside has gone, with whatever was in it.
         /// </summary>
-        public void Vacate(bool policeStay = false)
+        public void Vacate()
         {
             PocketsTo = null;
             if (_threshold) _threshold.SetActive(true);
             foreach (var body in GetComponentsInChildren<RobberBody>())
-                if (policeStay && body.name.StartsWith("Officer")) _staying.Add(body);
+                if (body.name == LeftOfficer) _staying.Add(body);
                 else body.gameObject.SetActive(false);
             if (!_van) return;
             _van.gameObject.SetActive(false);
@@ -497,7 +497,12 @@ namespace WhileYouWereOut.Play
 
         readonly List<RobberBody> _staying = new List<RobberBody>();
 
-        /// <summary>Whoever put the cuffs on, once the street has the police to show instead.</summary>
+        public const string LeftOfficer = "Officer from the job";
+
+        /// <summary>Whether there are any officers left from the job.</summary>
+        public bool HasOfficersLeft => _staying.Count > 0;
+
+        /// <summary>They go once the street has the police to show instead.</summary>
         public void SendOffPolice()
         {
             foreach (var body in _staying) if (body) body.gameObject.SetActive(false);

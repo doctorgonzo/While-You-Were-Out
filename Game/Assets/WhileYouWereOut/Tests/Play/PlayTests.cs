@@ -215,7 +215,9 @@ public sealed class PlayTests
     IEnumerator BesideTheVan(Hands hands)
     {
         yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        hands.Now.Move.Direction = Vector2.up;
         yield return Until(() => _game.Walker.Prompt == "Open", 5);
+        hands.Now.Move.Direction = Vector2.zero;
         hands.Now.Use = true;
         yield return Until(() => _game.Player, 10);
         Assert.IsTrue(_game.Player, "the job never started");

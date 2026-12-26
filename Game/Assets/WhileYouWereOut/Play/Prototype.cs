@@ -2128,6 +2128,7 @@ namespace WhileYouWereOut.Play
             _jobVan = null;
             if (Surveillance) Destroy(Surveillance.gameObject);
             View = null;
+            if (_police) _police.LeaveOfficers();
             HushHouse();
             Street.Enter(null);
             lot.House = _outside;

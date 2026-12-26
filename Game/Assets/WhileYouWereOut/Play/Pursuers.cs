@@ -50,6 +50,7 @@ namespace WhileYouWereOut.Play
                     (car.Siren.minDistance, car.Siren.maxDistance, car.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
                     (car.Loud, car.Siren.volume) = (car.Siren.volume, 0);
                     car.Siren.Play();
+                    car.Now = now;
                     if (now.lot < 0) SetOff(car);
                 }
                 car.Clock?.Hear(now.so);

@@ -211,6 +211,17 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>The job's over, and they're still standing there. They're left as they are, for the street to take over from.</summary>
+        public void LeaveOfficers()
+        {
+            for (int i = 0; i < _cops.Length; i++)
+            {
+                if (_cops[i] && _cops[i].gameObject.activeSelf) _cops[i].name = HouseView.LeftOfficer;
+                else if (_cops[i]) continue;
+                _cops[i] = null;
+            }
+        }
+
         void OnDestroy()
         {
             foreach (var cop in _cops)
