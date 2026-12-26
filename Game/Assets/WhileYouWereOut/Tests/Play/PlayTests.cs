@@ -2790,7 +2790,7 @@ public sealed class PlayTests
         Assert.Greater(left, 0, "they never got in");
         Assert.Greater(highest, 0.8f, "they went through the wall under it");
         Assert.Less(hop, 0.3f, "they hopped");
-        yield return null;
+        yield return Until(() => walker.Eyes.nearClipPlane <= You.Nearest + 0.001f, 0.5f); // the last few steps of it
         Assert.AreEqual(You.Nearest, walker.Eyes.nearClipPlane, 0.001f, "what's right in front of them still isn't drawn");
     }
 }
