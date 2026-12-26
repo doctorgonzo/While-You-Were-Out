@@ -13,7 +13,13 @@ namespace WhileYouWereOut.Rules
         /// <summary>Where the streetlight's post is.</summary>
         public static readonly Vector2 Light = new Vector2(11, -3.2f);
 
-        static readonly (Vector2 at, int yaw)[] Trunks = { (new Vector2(14.5f, -1.5f), 20), (new Vector2(17.5f, 10.5f), 140), (new Vector2(-1.5f, 13.5f), 250) };
+        /// <summary>How far a tree's branches reach from its trunk. The model's 1.86 m at the most, toward the house.</summary>
+        public const float Branches = 1.9f;
+
+        // Far enough off that no branch goes through the wall of a house that fills its lot. (Issue 122)
+        const float Off = Branches + 0.2f;
+
+        static readonly (Vector2 at, int yaw)[] Trunks = { (new Vector2(14.5f, -Off), 20), (new Vector2(HouseLayout.LotSize + Off, 10.5f), 140), (new Vector2(-Off, 13.5f), 250) };
 
         /// <summary>Beside the walk up to the front door, if that faces the street. A shop hasn't got one.</summary>
         public static Vector2? Mailbox(HouseLayout house)

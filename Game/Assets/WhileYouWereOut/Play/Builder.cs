@@ -2064,7 +2064,9 @@ namespace WhileYouWereOut.Play
                     if (over && !b.Faded) Gui.TipFor(b.Area, b.Label);
                     break;
                 default:
-                    Gui.Face(b.Area, b.Label, look, b.Kind == Kind.Main ? 22 : 15, Gui.Icon(b.Icon), b.Key, b.Both);
+                    // Proving it is the one that says something when it can't be pressed, so it has to be readable. (Issue 121)
+                    var tint = b.Kind != Kind.Main || !b.Faded ? (Color?)null : House.Proved ? Gui.Palette.Green : Gui.Palette.Dim;
+                    Gui.Face(b.Area, b.Label, look, b.Kind == Kind.Main ? 22 : 15, Gui.Icon(b.Icon), b.Key, b.Both, tint);
                     if (b.Chip)
                     {
                         var dab = new Rect(b.Area.xMax - 34, b.Area.y + 7, 24, b.Area.height - 14);

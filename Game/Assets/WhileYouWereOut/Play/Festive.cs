@@ -50,7 +50,8 @@ namespace WhileYouWereOut.Play
         {
             bool facesStreet = layout.TryGetFrontDoor(out var door, out var outward) && outward.Z < -0.5f;
             // The bushes are where HouseView puts them.
-            var taken = new List<(float, float, float)> { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f), (14.5f, -1.5f, 0.5f), (FrontYard.Light.X, FrontYard.Light.Y, 0.2f) };
+            var taken = new List<(float, float, float)> { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f), (FrontYard.Light.X, FrontYard.Light.Y, 0.2f) };
+            taken.AddRange(FrontYard.Trees(layout).Select(t => (t.at.X, t.at.Y, 0.5f)));
             if (FrontYard.Mailbox(layout) is { } box) taken.Add((box.X, box.Y, 0.25f));
             if (facesStreet) for (float z = -3; z < door.Center.Z; z += 0.5f) taken.Add((door.Center.X, z, 0.75f));
             taken.AddRange(layout.Rooms.Where(t => t.Y == 0 && t.Z < 5).Select(t => (t.Center.X, t.Center.Z, 0.6f)));

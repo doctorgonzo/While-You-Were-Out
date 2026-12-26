@@ -26,7 +26,7 @@ public sealed class SeasonTests
     [Test]
     public void NothingOnALawnIsInsideAnythingElse()
     {
-        var yard = new[] { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f), (14.5f, -1.5f, 0.5f) };
+        var yard = new[] { (1.2f, -0.9f, 0.6f), (2.4f, -1.1f, 0.6f) }.Concat(FrontYard.Trees(new HouseLayout()).Select(t => (t.at.X, t.at.Y, 0.5f))).ToArray();
         foreach (var piece in Season.Nice.Concat(Season.Naughty))
             for (float door = 1.5f; door < 15; door++)
             {
