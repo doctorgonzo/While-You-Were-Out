@@ -41,14 +41,25 @@ public sealed class TestServer : IDisposable
     public TestServer(Action<string> prepare = null, params string[] more)
     {
         _more = more;
-        Directory.CreateDirectory(Folder);
-        using (var spare = new TcpListener(IPAddress.Loopback, 0))
+        for (int tries = 1; ; tries++)
         {
-            spare.Start();
-            Address = $"http://localhost:{((IPEndPoint)spare.LocalEndpoint).Port}";
+            Directory.CreateDirectory(Folder);
+            FindAddress();
+            prepare?.Invoke(Database);
+            if (TryStart()) return;
+            if (tries == 5 || !Said.Contains("address already in use")) Assert.Fail("The server never started.\n" + Said);
+            // Somebody else got there first, like another run of these. It starts over with nothing left from the one that failed.
+            Stop();
+            Directory.Delete(Folder, true);
+            lock (_said) _said.Clear();
         }
-        prepare?.Invoke(Database);
-        Start();
+    }
+
+    void FindAddress()
+    {
+        using var spare = new TcpListener(IPAddress.Loopback, 0);
+        spare.Start();
+        Address = $"http://localhost:{((IPEndPoint)spare.LocalEndpoint).Port}";
     }
 
     Process Launch(params string[] more)
@@ -77,18 +88,29 @@ public sealed class TestServer : IDisposable
 
     public void Start()
     {
+        if (!TryStart()) Assert.Fail("The server never started.\n" + Said);
+    }
+
+    /// <summary>
+    /// Whether it started. It has to say so itself: if another run of these has the same address, that one's server answers just as well, and
+    /// then whoever joins is in somebody else's town.
+    /// </summary>
+    public bool TryStart()
+    {
+        int before = Said.Length;
         _process = Launch();
         for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 30 && !_process.HasExited; Thread.Sleep(100))
         {
+            if (!Said[before..].Contains("Now listening on")) continue;
             try
             {
-                if (Http.GetAsync(Address + "/hello").Result.IsSuccessStatusCode) return;
+                if (Http.GetAsync(Address + "/hello").Result.IsSuccessStatusCode) return true;
             }
             catch (AggregateException)
             {
             }
         }
-        Assert.Fail("The server never started.\n" + Said);
+        return false;
     }
 
     /// <summary>Whether it's still up, and not stopped by itself.</summary>
@@ -108,11 +130,7 @@ public sealed class TestServer : IDisposable
     public void MoveAway()
     {
         Stop();
-        using (var spare = new TcpListener(IPAddress.Loopback, 0))
-        {
-            spare.Start();
-            Address = $"http://localhost:{((IPEndPoint)spare.LocalEndpoint).Port}";
-        }
+        FindAddress();
         Start();
     }
 
@@ -200,7 +218,7 @@ public sealed class Player
         Need("GET", "/money");
         List<object[]> Mine() => server.Sql("SELECT lot FROM houses WHERE account = $0", Id);
         var mine = Mine();
-        if (mine.Count == 0) // seen once on Linux, and never explained
+        if (mine.Count == 0) // it was another run's server that answered, the one time it said why (TryStart)
         {
             Thread.Sleep(500);
             Assert.Fail($"The server said {name} had a house, and it wasn't in the database. Half a second later it {(Mine().Count > 0 ? "was" : "still wasn't")}. {string.Join(", ", new DirectoryInfo(server.Folder).GetFiles().Select(f => $"{f.Name} {f.Length}"))}\n{server.Said}");
