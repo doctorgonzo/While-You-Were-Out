@@ -175,6 +175,11 @@ Walking off the lot already works this way: no fade and no screen, only a line t
    - Both halves are written (2026-12-25), and switched off: `--jailRide true` turns it on. It hasn't been in Unity yet.
    - With driving off on too, there's no dark screen in between. You stay where you were cuffed, looking around, until the server says which car. The house you're in keeps its insides until you're out of it.
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
+   - **The server's half is written** (2026-12-25), and switched off: `--bodiesStay true` turns it on. It's all in `Server/Bodies.cs`. The game's half is `Play/Bodies.cs`, and nobody's seen it in Unity yet.
+   - Everybody near enough to see is told, and everybody in the same house. `bodies` in what `/street/here` answers has who it is, the lot and one more (`job`), where on the street, which way they faced, what they had on, and how many seconds ago it was (`so`).
+   - They're awake once their game says they're anywhere but on a job. A crew's 20 second wait is spent lying there.
+   - If they quit instead, it's cleared a minute after their game was last heard from.
+   - Giving up isn't dying, so that leaves nobody lying there.
 4. **One house to the next.** Go straight from one yard into the one next door. The first job ends and the second begins, with nothing in between.
 
 **Where:** `Play/Prototype.cs` (`EndRobbery`, the end screen, `DrivesOn`), `Rules/BreakIn.cs` (`TryDriveOff`), `Server/Robberies.cs` (`WorkOut`), `Play/LockedUp.cs`, `Rules/CarChase.cs`.

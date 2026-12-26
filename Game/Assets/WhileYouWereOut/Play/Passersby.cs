@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Play
                 if (person.OnJob || person.Body && person.Body.gameObject.activeInHierarchy) to.Add(person.Feet);
         }
         Neighborhood _street;
+        Bodies _bodies;
         OnlineHouse _home;
         Online _watching; // from the menu, where nobody's told you're there
         float Behind => _watching != null ? 0.9f : 0.25f;
@@ -468,6 +469,7 @@ namespace WhileYouWereOut.Play
                 Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
                 HearUnits(heard);
+                (_bodies ??= Bodies.Open(transform, _street)).Hear(heard.bodies);
                 // Whoever's just come into the house you're robbing is drawn in there now, so they're off the street at once.
                 if (OnJob || Shopper)
                     foreach (var (key, person) in _people)
