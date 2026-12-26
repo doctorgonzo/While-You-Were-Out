@@ -186,7 +186,7 @@ public sealed class EvidenceTests
         Try(boss, "tool", Toolbelt.Picks);
         boss.Need("POST", "/station/open", new { what = "door" });
         Assert.That(Belt(boss), Is.Empty, "that's one set used up, as on a job");
-        Assert.That(Station(OutHall).GetProperty("gates").GetInt32(), Is.EqualTo(Jail.EastDoor), "only that one");
+        Assert.That(Station(OutHall).GetProperty("gates").GetInt32() & ~(Jail.TruckGate | Jail.Dock), Is.EqualTo(Jail.EastDoor), "only that one, whatever the laundry truck's opened");
         Assert.That(No(boss, "/station/open", new { what = "window" }), Does.Contain("too far"));
         Station(Jail.OutsideWindow);
         boss.Need("POST", "/station/open", new { what = "window" });
