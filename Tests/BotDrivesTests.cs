@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -59,7 +60,12 @@ public sealed class BotDrivesTests
         body.Send("sit 0.066", "sit 0.066");
     }
 
-    static void ToTheVan(Body body) => Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f));
+    /// <summary>It's wherever it was parked, which the server says at the start if that's not the usual spot.</summary>
+    static void ToTheVan(Body body)
+    {
+        Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f));
+        if (body.Heard.FindLast(l => l.StartsWith("van ")) is { } said) Assert.That(body.Walk(float.Parse(said.Split(' ')[1], CultureInfo.InvariantCulture) + 1, -3.5f));
+    }
 
     /// <summary>Straight down the road till it's over. Returns whether it is.</summary>
     static bool DriveOff(Body body)
