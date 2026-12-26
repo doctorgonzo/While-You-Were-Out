@@ -318,7 +318,11 @@ namespace WhileYouWereOut.Play
             }
             foreach (var (name, lot) in new[] { ("City Hall", Road.CityHall), ("Police and jail", Road.Jail) })
                 Words(Spot(new System.Numerics.Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2)), name, 12, Gui.Palette.Gold, false);
-            if (street.Storage) Words(Spot(Road.At(-StorageLot.Length / 2, Road.ToLot + 4)), "Storage", 12, Gui.Palette.Gold, false);
+            foreach (var yard in street.Yards)
+            {
+                var lot = yard.transform.localPosition;
+                Words(Spot(new System.Numerics.Vector2(lot.x, lot.z + Road.ToLot + 4)), yard.IsMine ? "Your storage" : "Storage", yard.IsMine ? 12 : 11, yard.IsMine ? Gui.Palette.Gold : Gui.Palette.Dim, false);
+            }
             if (pick != null) PointTo(street.NumberOf(pick), Gui.Palette.Gold);
             if (inCrew)
             {

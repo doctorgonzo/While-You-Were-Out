@@ -30,7 +30,8 @@ namespace WhileYouWereOut.Play
 
         public sealed class StreetPlan
         {
-            public int MyLot, MyNumber, MyLook;
+            public int MyLot, MyNumber, MyLook, MyUnit = -1; // the last is your storage unit
+            public int[] Floors; // of storage units, in each square
             public bool MyTaped;
             public ClosedText[] Closed = Array.Empty<ClosedText>();
             public int YardLot = -1; // who has the sign, if anyone does
@@ -445,7 +446,7 @@ namespace WhileYouWereOut.Play
 
         static StreetPlan ReadPlan(StreetText found)
         {
-            var plan = new StreetPlan { Closed = found.closed ?? Array.Empty<ClosedText>() };
+            var plan = new StreetPlan { Closed = found.closed ?? Array.Empty<ClosedText>(), MyUnit = found.unit - 1, Floors = found.floors };
             foreach (var lot in found.lots)
             {
                 // A street that long would take all day to build. Somebody else's server could say so anyway.
@@ -525,6 +526,10 @@ namespace WhileYouWereOut.Play
             HearShift(heard.shift);
             return heard;
         }
+
+        /// <summary>What's in somebody's storage unit, for anybody by it while the door's up.</summary>
+        public async Task<ShelvesText> ShelvesOf(int key) => JsonUtility.FromJson<ShelvesText>(await _online.Ask(HttpMethod.Get, "/storage/" + key));
+        [Serializable] public sealed class ShelvesText { public string best; public int number; }
 
         /// <summary>Pays the whole fine, and they let you out of the cell. (docs/plan-station.md)</summary>
         public Task PayStation() => _online.Ask(HttpMethod.Post, "/station/pay");
@@ -1085,7 +1090,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; public int robbed, stopped; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars, robbed, stopped; public bool face, marked; }
-        [Serializable] public sealed class OthersText { public long clock; public HidingText hiding; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public long clock; public int unit; public int[] floors; public HidingText hiding; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; }
 
         /// <summary>A basketball: who has it, or how it was last thrown, from the middle of its court. By is whoever that was, and age is how long ago. (Issue 80)</summary>
         [Serializable] public sealed class BallText { public int court, n, holder, by; public float age, x, y, z, wayX, wayY, wayZ; }
@@ -1117,9 +1122,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Somebody near you with a can going, and how far along they are.</summary>
         [Serializable] public sealed class SprayText { public int key; public TagText tag; public float so, takes; }
         /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street. Calm is only following somebody, and watching is looking at that spot.</summary>
-        [Serializable] public sealed class ChaseText { public int id, after; public float late, x, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
+        [Serializable] public sealed class ChaseText { public int id, after; public float late, x, y, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
         /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over.</summary>
-        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copZ, copYaw, copSpeed; public bool siren, isOut, holds; }
+        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds; }
         /// <summary>The neighbors near you, driving and on foot, and everybody else who drives through. (Issue 22)</summary>
         [Serializable] public sealed class TrafficText { public double time; public DriverText[] cars; public WalkerText[] people; }
         /// <summary>Kind is a TripKind and one more. Late is how long it's been held up, and honks and bumps go up by one each time.</summary>
@@ -1189,7 +1194,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A house that's no use for now, and for how many seconds. 0 is until tomorrow.</summary>
         [Serializable] public sealed class ClosedText { public int lot, left; public bool died; }
         [Serializable] sealed class LotText { public int lot, number, look, rich, even; public string name, house; public bool mine, yard, taped, shop, opened, insured, ours; public int[] yours; }
-        [Serializable] sealed class StreetText { public long time, shift; public int policePercent; public LotText[] lots; public ClosedText[] closed; }
+        [Serializable] sealed class StreetText { public long time, shift; public int policePercent, unit; public int[] floors; public LotText[] lots; public ClosedText[] closed; }
 #pragma warning restore 0649
     }
 }

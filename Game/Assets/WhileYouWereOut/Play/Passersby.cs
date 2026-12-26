@@ -431,6 +431,7 @@ namespace WhileYouWereOut.Play
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
                 spot.time = Time.unscaledTimeAsDouble;
                 spot.moves = _moves;
+                spot.unitUp = _street.Storage.IsUp;
                 if (_street.Life.Hits.Count > 0) (spot.hit, spot.hitId) = _street.Life.Hits.Dequeue();
                 spot.phone = PhoneBook.InHand;
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
@@ -438,6 +439,7 @@ namespace WhileYouWereOut.Play
                 if (!this) return;
                 Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
+                HearUnits(heard);
                 // Whoever's just come into the house you're robbing is drawn in there now, so they're off the street at once.
                 if (OnJob || Shopper)
                     foreach (var (key, person) in _people)
@@ -531,6 +533,41 @@ namespace WhileYouWereOut.Play
             finally
             {
                 _fetching = false;
+            }
+        }
+
+        bool _looksIn; // one at a time
+
+        /// <summary>Whose storage units are open, and what's in them if that's not what's on the shelves.</summary>
+        void HearUnits(OnlineHouse.OthersText heard)
+        {
+            _street.HearStorage(heard.unit - 1, heard.floors);
+            var up = heard.others.Where(o => o.unit > 0).Select(o => o.unit - 1).ToList();
+            foreach (var yard in _street.Yards) yard.Hear(up);
+            if (_looksIn) return;
+            foreach (var other in heard.others)
+                if (other.unit > 0 && _street.Yards.FirstOrDefault(y => y.IsStale(other.unit - 1, other.stock)) is { } yard)
+                {
+                    LookIn(yard, other.key, other.unit - 1);
+                    return;
+                }
+        }
+
+        async void LookIn(StorageYard yard, int key, int unit)
+        {
+            _looksIn = true;
+            try
+            {
+                var shelves = await _home.ShelvesOf(key);
+                if (this && yard) yard.Stock(unit, shelves.best, shelves.number);
+            }
+            catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException)
+            {
+                // It's come down again, or it's asked for next time.
+            }
+            finally
+            {
+                _looksIn = false;
             }
         }
 
@@ -769,6 +806,8 @@ namespace WhileYouWereOut.Play
             public string how, name, outfit, van;
             public string arms; // what they're carrying in from their van
             public bool doors; // the back of their van's open
+            public bool unitUp; // the door of your storage unit's up, for the server
+            public int unit, stock; // theirs if it is, and one more, and which list of things is in there
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

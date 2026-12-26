@@ -25,6 +25,7 @@ namespace WhileYouWereOut.Rules
             public int Officer;
             public long After;
             public PatrolKind Kind;
+            public float Y; // how high up, on the stairs and the walkways at the storage lots
             public Vector2 At, Left; // the second's where they broke off their round, and where a car's still standing
             public float Yaw, Heading, Speed;
             public bool Caught, GoingBack;
@@ -45,6 +46,12 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Whether there's a fence between two spots near each other that they'd have to go around. Filled in by whoever has the houses.</summary>
         public Func<Vector2, Vector2, bool> IsFenced = (_, _) => false;
+
+        /// <summary>How high up somebody's feet are. Filled in by whoever has the people.</summary>
+        public Func<long, float> HeightOf = _ => 0;
+
+        /// <summary>One of them can't get hold of somebody who's a floor above them.</summary>
+        public const float ReachesUp = 1.6f;
 
         readonly List<Chase> _chases = new List<Chase>();
         readonly Dictionary<int, float> _late = new Dictionary<int, float>();
@@ -207,7 +214,7 @@ namespace WhileYouWereOut.Rules
                     chase.GoingBack = true;
                     continue;
                 }
-                if (away < Catches)
+                if (away < Catches && Math.Abs(chase.Y - HeightOf(chase.After)) < ReachesUp)
                 {
                     (chase.Caught, chase.Speed) = (true, 0);
                     caught(chase.After);
@@ -395,7 +402,22 @@ namespace WhileYouWereOut.Rules
         void Step(Chase chase, Vector2 to, float speed, float dt, Func<Vector2, bool> isSolid)
         {
             chase.Speed = speed;
+            if (Climb(ref chase.At, ref chase.Y, ref chase.Yaw, ref to, chase.GoingBack || chase.Following ? 0 : HeightOf(chase.After), speed * dt)) return;
             Walk(ref chase.At, ref chase.Yaw, chase.Around.Toward(chase.At, to, dt, isSolid, IsFenced), speed, dt, isSolid, IsFenced);
+        }
+
+        /// <summary>Up or down the stairs at a storage lot, if that's the way. If they've to walk to the foot of them first, that's where to is afterwards.</summary>
+        public static bool Climb(ref Vector2 at, ref float y, ref float yaw, ref Vector2 to, float toY, float step)
+        {
+            if (StorageLot.Climb(new Vector3(at.X, y, at.Y), new Vector3(to.X, toY, to.Y), step, ref to) is not { } next)
+            {
+                y = 0;
+                return false;
+            }
+            var way = new Vector2(next.X, next.Z) - at;
+            if (way.LengthSquared() > 1e-6f) yaw = MathF.Atan2(way.X, way.Y) * 180 / MathF.PI;
+            (at, y) = (new Vector2(next.X, next.Z), next.Y);
+            return true;
         }
 
         /// <summary>Straight at them, or along whatever's in the way.</summary>

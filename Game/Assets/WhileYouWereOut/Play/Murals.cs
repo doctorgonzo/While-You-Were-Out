@@ -36,7 +36,7 @@ namespace WhileYouWereOut.Play
             var turn = Quaternion.Euler(0, tag.Yaw, 0);
             var at = tag.At.ToUnity() + turn * Vector3.forward * Off;
             if (lot != null) (at, turn) = (lot.ToStreet(at), Quaternion.Euler(0, lot.Yaw, 0) * turn);
-            else at -= Vector3.right * StorageLot.Length / 2;
+            else at += new Vector3(StorageLot.Middle(Graffiti.Storage - tag.Lot).X, 0, StorageLot.Middle(Graffiti.Storage - tag.Lot).Y);
             Root.transform.SetLocalPositionAndRotation(at, turn);
             Root.transform.localScale = new Vector3(tag.Width, tag.Height, 1);
             Root.AddComponent<MeshFilter>().sharedMesh = sheet;
@@ -328,7 +328,7 @@ namespace WhileYouWereOut.Play
         {
             if (Eyes && Vector3.Distance(Eyes.transform.position, mural.Root.transform.position) > Far) return false;
             var lot = LotOf(mural.Tag);
-            if (lot == null) return mural.Tag.Lot == Graffiti.Storage;
+            if (lot == null) return Graffiti.IsStorage(mural.Tag.Lot);
             if (!lot.View || !lot.View.gameObject.activeInHierarchy) return false;
             if (!_street.IsCentered(lot)) return !mural.Tag.Inside && Graffiti.Stands(lot.House, mural.Tag);
             // In there, walls can be sawn through.

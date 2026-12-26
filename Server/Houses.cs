@@ -129,6 +129,9 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
         }
     }
 
+    /// <summary>Somebody's storage unit, if they've got one yet, and how many floors of them each square has. Filled in by Units.</summary>
+    public Func<long, (int? unit, int[] floors)> UnitOf = _ => (null, []);
+
     /// <summary>Every lot that's taken. A neighbor's house is the last one they proved, or nothing if they haven't yet.</summary>
     IResult Street(HttpRequest request, bool full = false)
     {
@@ -158,7 +161,8 @@ public sealed class Houses(Database database, Accounts accounts, Money money, Op
             house = full ? p.Live : (string?)p.Outside, yours = full ? [] : YoursIn(who.Id, p), ours = true,
             even = marked.GetValueOrDefault(Robberies.IdOf(p.Who)), rich = 0, // marked like anybody else's, once they've shown their face
         }));
-        return Results.Ok(new { time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Town.ShiftMs, shift = Town.ShiftMs, policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
+        var (unit, floors) = UnitOf(who.Id);
+        return Results.Ok(new { unit = unit + 1 ?? 0, floors, time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Town.ShiftMs, shift = Town.ShiftMs, policePercent = (int)MathF.Round(town.Police * 100), lots, closed = money.ClosedTo(who.Id).Where(c => !CanGoBack(who.Id, c.Lot)) });
     }
 
     /// <summary>An operator, on a server that's set to let them watch. They get every house whole, not just what shows from the street.</summary>

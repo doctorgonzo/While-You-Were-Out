@@ -14,7 +14,7 @@ namespace WhileYouWereOut.Rules
         public Piece(string model, string name, float width, float height, string can) => (Model, Name, Width, Height, Can) = (model, name, width, height, can);
     }
 
-    /// <summary>One of them on a wall. It's measured from the lot's corner like everything else in a house, and at the storage lot, from the middle of the lot at the road.</summary>
+    /// <summary>One of them on a wall. It's measured from the lot's corner like everything else in a house, and at a storage lot, from the middle of the lot at the road.</summary>
     public sealed class Tag
     {
         public long Id;
@@ -36,8 +36,10 @@ namespace WhileYouWereOut.Rules
     /// <summary>Which walls take paint, what fits where, and what it costs whoever lives there. (0.8.10)</summary>
     public static class Graffiti
     {
-        /// <summary>For the storage lot, which nobody owns and isn't a lot like the others.</summary>
+        /// <summary>For the storage lot in the first square, which nobody owns and isn't a lot like the others. The next square's is one less, and so on.</summary>
         public const int Storage = -1;
+        public static int StorageIn(int square) => Storage - square;
+        public static bool IsStorage(int lot) => lot <= Storage && lot > Storage - Road.MostSquares;
 
         public const int MostOnPlace = 5;
         public const long FadesAfter = 24 * 3600; // seconds, on places nobody owns
@@ -106,13 +108,13 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>
         /// A piece on the wall somebody's pointing at, slid along and shrunk to miss the corners, windows, and doors. Null if there's no
-        /// wall there, or not enough of one. House is null for the storage lot.
+        /// wall there, or not enough of one. House is null for a storage lot.
         /// </summary>
         public static Tag Place(HouseLayout house, int lot, Vector3 at, float yaw, int piece)
         {
             if (piece < 0 || piece >= Pieces.Length || !float.IsFinite(at.X + at.Y + at.Z + yaw) || at.Length() > 1000) return null;
             int turn = (int)MathF.Round(yaw / 90) & 3;
-            if ((lot == Storage ? StorageWall(at, turn) : HouseWall(house, at, turn)) is not { } wall) return null;
+            if ((IsStorage(lot) ? StorageWall(at, turn) : HouseWall(house, at, turn)) is not { } wall) return null;
             var what = Pieces[piece];
             float room = wall.Length - 2 * Margin, tall = wall.Tall - 2 * Margin;
             float scale = Math.Min(1, Math.Min(room / what.Width, tall / what.Height));
@@ -121,7 +123,7 @@ namespace WhileYouWereOut.Rules
             float along = Math.Clamp(Vector3.Dot(at - wall.From, wall.Along), wide, Math.Max(wide, wall.Length - wide));
             float up = Math.Clamp(at.Y - wall.From.Y, high, Math.Max(high, wall.Tall - high));
             var middle = wall.From + wall.Along * along + Vector3.UnitY * up;
-            return new Tag { Lot = lot, Piece = piece, At = middle, Yaw = turn * 90, Scale = scale, Inside = lot != Storage && house.IsInside(middle + Way(turn) * 0.5f) };
+            return new Tag { Lot = lot, Piece = piece, At = middle, Yaw = turn * 90, Scale = scale, Inside = !IsStorage(lot) && house.IsInside(middle + Way(turn) * 0.5f) };
         }
 
         /// <summary>Whether the wall it's on is still there, with nothing cut in it since.</summary>
@@ -129,10 +131,10 @@ namespace WhileYouWereOut.Rules
         {
             int turn = (int)MathF.Round(tag.Yaw / 90) & 3;
             if (tag.Piece < 0 || tag.Piece >= Pieces.Length) return false;
-            if (tag.Lot != Storage && house == null) return false;
-            if ((tag.Lot == Storage ? StorageWall(tag.At, turn) : HouseWall(house, tag.At, turn)) is not { } wall) return false;
+            if (!IsStorage(tag.Lot) && house == null) return false;
+            if ((IsStorage(tag.Lot) ? StorageWall(tag.At, turn) : HouseWall(house, tag.At, turn)) is not { } wall) return false;
             float along = Vector3.Dot(tag.At - wall.From, wall.Along);
-            return along - tag.Width / 2 > -0.01f && along + tag.Width / 2 < wall.Length + 0.01f && (tag.Lot == Storage || house.IsInside(tag.At + Way(turn) * 0.5f) == tag.Inside);
+            return along - tag.Width / 2 > -0.01f && along + tag.Width / 2 < wall.Length + 0.01f && (IsStorage(tag.Lot) || house.IsInside(tag.At + Way(turn) * 0.5f) == tag.Inside);
         }
 
         /// <summary>The ones this would go over. They're gone once it's done.</summary>
@@ -157,7 +159,7 @@ namespace WhileYouWereOut.Rules
         public static int CutPercent(int value, int pieces) => CutBy[NiceThings.Tier(value)] * Math.Clamp(pieces, 0, MostOnPlace);
 
         /// <summary>On the street's map.</summary>
-        public static Vector2 OnMap(int lot, Vector3 at) => lot == Storage ? new Vector2(at.X - StorageLot.Length / 2, at.Z) : Road.OutOfLot(lot, at.X, at.Z);
+        public static Vector2 OnMap(int lot, Vector3 at) => IsStorage(lot) ? StorageLot.Middle(Storage - lot) + new Vector2(at.X, at.Z) : Road.OutOfLot(lot, at.X, at.Z);
 
         static Vector3 Way(int turn) => turn == 0 ? Vector3.UnitZ : turn == 1 ? Vector3.UnitX : turn == 2 ? -Vector3.UnitZ : -Vector3.UnitX;
         static Vector3 Side(int turn) => turn % 2 == 0 ? Vector3.UnitX : Vector3.UnitZ;

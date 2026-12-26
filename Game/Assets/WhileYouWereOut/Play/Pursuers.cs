@@ -40,7 +40,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!_pursuers.TryGetValue(now.id, out var car))
                 {
-                    _pursuers[now.id] = car = new Pursuer { Car = MakeCar(true), At = At(now.x, now.z), CopAt = At(now.copX, now.copZ), Yaw = now.yaw };
+                    _pursuers[now.id] = car = new Pursuer { Car = MakeCar(true), At = At(now.x, now.z), CopAt = At(now.copX, now.copZ) + Vector3.up * now.copY, Yaw = now.yaw };
                     car.Siren = Sounds.Loop("siren", car.Car.Root, Vector3.up * 1.5f);
                     (car.Siren.minDistance, car.Siren.maxDistance, car.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
                     (car.Loud, car.Siren.volume) = (car.Siren.volume, 0);
@@ -103,7 +103,7 @@ namespace WhileYouWereOut.Play
                 (parts.Out, car.WasOut) = (null, false);
                 return;
             }
-            var to = At(now.copX, now.copZ);
+            var to = At(now.copX, now.copZ) + Vector3.up * now.copY;
             bool isNew = !car.WasOut;
             car.CopAt = isNew || Vector3.Distance(car.CopAt, to) > 6 ? to : Vector3.Lerp(car.CopAt, to, 1 - Mathf.Exp(-9 * dt));
             parts.Out ??= Make($"{(now.id % 2 == 0 ? "male" : "female")}_police_officer_{1 + now.id % 3}");

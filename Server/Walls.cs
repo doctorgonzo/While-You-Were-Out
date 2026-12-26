@@ -227,7 +227,7 @@ public sealed partial class Walls
     public bool IsSolid(Vector2 at)
     {
         var (along, left) = Road.From(at.X, at.Y);
-        if (StorageLot.Contains(at.X, at.Y)) return Math.Abs(at.X + StorageLot.Length / 2) < StorageLot.RowHalf && at.Y > StorageLot.FrontAt && at.Y < StorageLot.FrontAt + StorageLot.RowDepth;
+        if (StorageLot.Contains(at.X, at.Y)) return StorageLot.IsRow(at);
         foreach (var building in Building.All) if (building.Contains(at)) return building.IsSolid(at) && !(building.GateAt(at) is >= 0 and var gate && Jail.IsOpen(gate, _evidence.CellsOpen(), _evidence.Gates));
         int house = Road.HouseAt(along);
         if (house < 0 || Math.Abs(left) < Road.ToLot) return false;
@@ -268,7 +268,7 @@ public sealed partial class Walls
             var watched = _chases.Watched.ToDictionary(w => w.officer, w => w.at);
             return _chases.Late.Keys.Union(watched.Keys).Select(id => (id, late: _chases.LateBy(id), chase: _chases.Now.FirstOrDefault(c => c.Officer == id), look: watched.TryGetValue(id, out var at) ? at : (Vector2?)null)).Select(o => (object)new
             {
-                id = o.id, late = MathF.Round(o.late, 2), watching = o.look != null, lookX = o.look?.X ?? 0, lookZ = o.look?.Y ?? 0, calm = o.chase?.Calm == true, chasing = o.chase != null, x = o.chase?.At.X ?? 0, z = o.chase?.At.Y ?? 0, yaw = o.chase?.Yaw ?? 0, speed = o.chase?.Speed ?? 0,
+                id = o.id, late = MathF.Round(o.late, 2), watching = o.look != null, lookX = o.look?.X ?? 0, lookZ = o.look?.Y ?? 0, calm = o.chase?.Calm == true, chasing = o.chase != null, x = o.chase?.At.X ?? 0, z = o.chase?.At.Y ?? 0, y = o.chase?.Y ?? 0, yaw = o.chase?.Yaw ?? 0, speed = o.chase?.Speed ?? 0,
                 leftX = o.chase?.Left.X ?? 0, leftZ = o.chase?.Left.Y ?? 0, heading = o.chase?.Heading ?? 0, caught = o.chase?.Caught == true, after = o.chase is { GoingBack: false, Following: false } c ? _walkers.KeyOf(c.After) : 0,
             }).ToArray();
         }
@@ -281,7 +281,7 @@ public sealed partial class Walls
         if (_accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (Body(who.Id) is not { } body) return Results.BadRequest("You're not there.");
         var house = LayoutOf(given.Lot);
-        if (given.Lot != Graffiti.Storage && house == null) return Results.BadRequest("There's nothing there to paint.");
+        if (house == null && !(Graffiti.IsStorage(given.Lot) && Graffiti.Storage - given.Lot < Road.SquaresFor(_houses.PerSide()))) return Results.BadRequest("There's nothing there to paint.");
         if (Graffiti.Place(house, given.Lot, new Vector3(given.X, given.Y, given.Z), given.Yaw, given.Piece) is not { } tag) return Results.BadRequest("That won't fit there.");
         if (!InReach(body, tag)) return Results.BadRequest("You're too far away.");
         if (tag.Inside && body.job != tag.Lot && !_walkers.IsHomeOn(who.Id, tag.Lot)) return Results.BadRequest("That's inside, and you aren't.");
@@ -542,6 +542,7 @@ public sealed partial class Walls
                 _chases.Send(free, who);
             }
             _chases.IsFenced = IsFenced;
+            _chases.HeightOf = account => account == Blast ? 0 : _walkers.HeightOf(account);
             _chases.Run(utc, Patrols.IsDark(Town.Hour), officers, painting,
                 account => account == Blast ? (utc - _blown).TotalSeconds < Breakout.LooksIntoIt ? Breakout.Hole : null : _robberies.Inside(account) != null ? null : _walkers.FeetOnStreet(account), IsSolid,
                 account =>

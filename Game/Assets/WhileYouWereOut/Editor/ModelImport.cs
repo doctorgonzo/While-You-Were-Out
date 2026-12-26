@@ -73,7 +73,7 @@ namespace WhileYouWereOut.Editor
             if (Merges.Any(f => assetPath.StartsWith(Folder + f))) importer.isReadable = true;
         }
 
-        static readonly string[] Merges = { "building/", "props_outside/", "props_police/", "props_christmas/", "props_winter/", "props_flags/", "props_cars/", "building_city_hall/", "building_jail/", "building_civic/", "props_city_hall/", "props_hall/", "props_jail/" };
+        static readonly string[] Merges = { "building/", "props_outside/", "props_police/", "props_christmas/", "props_winter/", "props_flags/", "props_cars/", "building_city_hall/", "building_jail/", "building_civic/", "props_city_hall/", "props_hall/", "props_jail/", "props_storage/storage_row" };
 
         // Goes up whenever the above changes, so that models already here are brought in again.
         public override uint GetVersion() => 3;

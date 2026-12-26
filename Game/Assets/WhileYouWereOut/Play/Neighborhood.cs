@@ -126,8 +126,8 @@ namespace WhileYouWereOut.Play
         /// <summary>As far along the street as you can go.</summary>
         public float End => Road.NorthEnd(_perSide);
 
-        /// <summary>The middle of the storage lot, on the road.</summary>
-        static readonly Vector3 StorageAt = new Vector3(-StorageLot.Length / 2, 0, 0);
+        /// <summary>The middle of a square's storage lot, on the road.</summary>
+        static Vector3 StorageAt(int square) => new Vector3(StorageLot.Middle(square).X, 0, StorageLot.Middle(square).Y);
 
         /// <summary>How far along the street the phone booth is.</summary>
         public const float PayphoneAt = -6.9f;
@@ -137,7 +137,24 @@ namespace WhileYouWereOut.Play
 
         public bool IsCentered(Lot lot) => lot == _centered;
 
+        /// <summary>The storage lot with your unit in it. Every square has one.</summary>
         public StorageYard Storage { get; private set; }
+        StorageYard[] _yards;
+        public IReadOnlyList<StorageYard> Yards => _yards;
+
+        /// <summary>The storage lot this spot on the street is on, or null.</summary>
+        public StorageYard YardAt(Vector3 p) => StorageLot.SquareAt(p.x, p.z) is >= 0 and var square && square < _yards.Length ? _yards[square] : null;
+
+        /// <summary>Which unit's yours, or -1 if you're still waiting for one, and how many floors each lot has by now.</summary>
+        public void HearStorage(int unit, int[] floors)
+        {
+            for (int i = 0; i < _yards.Length; i++)
+            {
+                if (floors != null && i < floors.Length) _yards[i].Grow(floors[i]);
+                _yards[i].Settle(unit);
+                if (_yards[i].IsMine) Storage = _yards[i];
+            }
+        }
         public JailHouse Station { get; private set; }
         public LaundryTruck Laundry { get; private set; }
         public CityHallHouse Hall { get; private set; }
@@ -209,7 +226,10 @@ namespace WhileYouWereOut.Play
             Skins.MyLot = myLot;
             var (home, _) = Road.Lot(myLot);
             street._eyes = new Vector3(home.X, 0, home.Y);
-            street.Storage = StorageYard.Build(street.transform, StorageAt.x, myLot);
+            street._yards = Enumerable.Range(0, Road.SquaresFor(street._perSide)).Select(square => StorageYard.Build(street.transform, square, 1)).ToArray();
+            int near = myLot / 2 / Road.PerSquare;
+            street.Storage = street._yards[Mathf.Min(near, street._yards.Length - 1)];
+            street.HearStorage(plan?.MyUnit ?? near * StorageLot.PerSquare + StorageLot.DoorOf(myLot) - 1, plan?.Floors);
             street.Station = JailHouse.Build(street.transform);
             street.Laundry = LaundryTruck.Build(street.transform);
             street.Hall = CityHallHouse.Build(street.transform);
@@ -673,7 +693,7 @@ namespace WhileYouWereOut.Play
             float inside = SeeInside * Settings.Reach, things = SeeThings * Settings.Reach;
             Station.Mind(here, dark);
             Hall.Mind(here, dark);
-            Storage.SetLamps(dark && (here - StorageAt).magnitude < StorageLot.Length / 2 + SeeThings);
+            for (int i = 0; i < _yards.Length; i++) _yards[i].SetLamps(dark && (here - StorageAt(i)).magnitude < StorageLot.Length / 2 + SeeThings);
             foreach (var lot in _lots)
             {
                 if (!lot.View) continue;

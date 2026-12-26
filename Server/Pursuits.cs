@@ -23,7 +23,7 @@ public sealed class Pursuits
         public Quarry Last;
     }
 
-    public readonly record struct Quarry(bool Driving, bool Gone, Vector2 Van, float VanYaw, Vector2? Feet);
+    public readonly record struct Quarry(bool Driving, bool Gone, Vector2 Van, float VanYaw, Vector2? Feet, float Height = 0);
 
     const float Seen = 150, SeenLeaving = 90; // meters
     const float PatrolWithin = 300, NotOnTop = 60, NobodyWithin = 75; // of the van, and of anybody at all
@@ -146,7 +146,7 @@ public sealed class Pursuits
                 bool had = p.Chase.HasVan;
                 if (_walkers.QuarryOf(p.Who) is { } q) p.Last = q;
                 else p.Last = p.Last with { Gone = true };
-                var them = new CarChase.Quarry { Driving = p.Last.Driving, Gone = p.Last.Gone, Van = p.Last.Van, VanYaw = p.Last.VanYaw, Feet = p.Last.Feet };
+                var them = new CarChase.Quarry { Driving = p.Last.Driving, Gone = p.Last.Gone, Van = p.Last.Van, VanYaw = p.Last.VanYaw, Feet = p.Last.Feet, Height = p.Last.Height };
                 // A short step at a time, or a car would go through things.
                 for (float left = Math.Min(dt, 0.5f); left > 0.001f; left -= 0.1f)
                     p.Chase.Run(Math.Min(left, 0.1f), Patrols.IsDark(Town.Hour), them, _walls.IsSolid, More, at => _walkers.IsAnybodyNear(at, SeenLeaving));
@@ -253,7 +253,7 @@ public sealed class Pursuits
             return _going.SelectMany(p => p.Chase.Cars.Where(c => Vector2.Distance(c.At, here) < Seen).Select(c => new
             {
                 id = c.Id, lot = p.Lot, x = MathF.Round(c.At.X, 2), z = MathF.Round(c.At.Y, 2), yaw = MathF.Round(c.Yaw, 1), speed = MathF.Round(c.Speed, 1), after = p.Chase.Over ? 0 : _walkers.KeyOf(p.Who),
-                siren = !p.Chase.Over && p.Chase.Started, isOut = c.Cop != CarChase.CopIs.InCar, copX = MathF.Round(c.CopAt.X, 2), copZ = MathF.Round(c.CopAt.Y, 2), copYaw = MathF.Round(c.CopYaw, 1), copSpeed = MathF.Round(c.CopSpeed, 1), holds = c.Holds,
+                siren = !p.Chase.Over && p.Chase.Started, isOut = c.Cop != CarChase.CopIs.InCar, copX = MathF.Round(c.CopAt.X, 2), copZ = MathF.Round(c.CopAt.Y, 2), copY = MathF.Round(c.CopY, 2), copYaw = MathF.Round(c.CopYaw, 1), copSpeed = MathF.Round(c.CopSpeed, 1), holds = c.Holds,
             })).ToArray();
     }
 
@@ -261,7 +261,7 @@ public sealed class Pursuits
     IEnumerable<object> RidesNear(Vector2 here) => _walkers.Rides().Where(r => Vector2.Distance(r.At, here) < Seen).Select(r => new
     {
         id = r.Id, lot = -1, x = MathF.Round(r.At.X, 2), z = MathF.Round(r.At.Y, 2), yaw = MathF.Round(r.Yaw, 1), speed = MathF.Round(r.Speed, 1), after = r.On ? _walkers.KeyOf(r.Who) : 0, siren = r.On,
-        isOut = false, copX = 0f, copZ = 0f, copYaw = 0f, copSpeed = 0f, holds = false,
+        isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false,
     });
 
     /// <summary>Whether they're after this one, whether they can see them, and the last thing that came of it, with a number that's new each time.</summary>

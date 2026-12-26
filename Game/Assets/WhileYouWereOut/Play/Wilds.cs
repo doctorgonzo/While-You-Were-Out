@@ -55,7 +55,8 @@ namespace WhileYouWereOut.Play
                 if (PlotOf(i).Contains(at)) return CoverOn(_lots[i], _lots[i].FromStreet(p));
                 mown = Mathf.Min(mown, gap);
             }
-            if (Mathf.Abs(p.x - StorageAt.x) < StorageYard.HalfWidth + 0.5f && p.z > 0 && p.z < StorageYard.FrontAt + 6.8f) return p.z > StorageYard.FrontAt - 0.5f ? Cover.Building : Cover.Paved;
+            if (StorageLot.SquareAt(p.x, p.z) is >= 0 and var square && square < Road.SquaresFor(_perSide) && p - StorageAt(square) is var inYard &&
+                Mathf.Abs(inYard.x) < StorageYard.HalfWidth + 0.5f && inYard.z > 0 && inYard.z < StorageYard.FrontAt + 6.8f) return inYard.z > StorageYard.FrontAt - 0.5f ? Cover.Building : Cover.Paved;
             var (along, left) = Road.From(p.x, p.z);
             if (Mathf.Abs(left) < Road.EdgeAt(along) + 0.1f || Road.SideAt(along) is { } side && side.Covers(new System.Numerics.Vector2(p.x, p.z), 0.1f)) return Cover.Paved;
             foreach (var bare in _bare)

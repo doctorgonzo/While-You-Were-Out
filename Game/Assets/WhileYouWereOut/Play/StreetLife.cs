@@ -178,7 +178,7 @@ namespace WhileYouWereOut.Play
                 // Whoever a break-in held up is this game's own business, and may be later still.
                 if (cop.late > 0 && (!_late.TryGetValue(cop.id, out float late) || late < cop.late - 0.5f || _chases.ContainsKey(cop.id))) _late[cop.id] = cop.late;
                 if (!cop.chasing) continue;
-                if (!_chases.TryGetValue(cop.id, out var chase)) _chases[cop.id] = chase = new Chase { At = At(cop.x, cop.z), Yaw = cop.yaw };
+                if (!_chases.TryGetValue(cop.id, out var chase)) _chases[cop.id] = chase = new Chase { At = At(cop.x, cop.z) + Vector3.up * cop.y, Yaw = cop.yaw };
                 (chase.Now, chase.Heard) = (cop, Time.unscaledTime);
             }
             foreach (int id in _chases.Keys.ToList())
@@ -228,7 +228,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Where one of them's got to, easing along between one piece of news and the next.</summary>
         Vector3 Follow(Chase chase, float dt)
         {
-            var to = At(chase.Now.x, chase.Now.z);
+            var to = At(chase.Now.x, chase.Now.z) + Vector3.up * chase.Now.y;
             chase.At = Vector3.Distance(chase.At, to) > 6 ? to : Vector3.Lerp(chase.At, to, 1 - Mathf.Exp(-8 * dt));
             chase.Yaw = Mathf.LerpAngle(chase.Yaw, chase.Now.yaw, 1 - Mathf.Exp(-10 * dt));
             if (!chase.Shouted && chase.Now.after != 0)

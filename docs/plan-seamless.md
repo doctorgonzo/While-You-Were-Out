@@ -121,6 +121,8 @@ This finishes [plan-shared-world.md](plan-shared-world.md), which made each brea
 
 ## Step 3: One of you
 
+The functions, files, and order are in [plan-one-body.md](plan-one-body.md).
+
 This is the big one. `StreetPlayer` and `RobberPlayer` are both about 1,700 lines, and each has its own eyes, body, hands, and prompts. It's done in four parts, and the game works after each one.
 
 **3a. The street stays still.** Today the indoor code treats "where it is in the house" and "where it is in the world" as the same thing, which is why the whole street moves.

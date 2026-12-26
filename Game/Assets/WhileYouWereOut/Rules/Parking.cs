@@ -107,7 +107,7 @@ namespace WhileYouWereOut.Rules
                     yield return at + side * x * HalfWide + ahead * z * HalfLong;
         }
 
-        static bool IsPaved(Vector2 at, float yaw) => Corners(at, yaw).All(c => Math.Abs(c.X + StorageLot.Length / 2) < StorageLot.PavedHalf && c.Y > 0 && c.Y < StorageLot.PavedBack);
+        static bool IsPaved(Vector2 at, float yaw) => Corners(at, yaw).All(StorageLot.IsPaved);
         static bool IsRoad(Vector2 at, float yaw) => Corners(at, yaw).All(c => Road.IsTarmac(c, OverCurb) && (Road.From(c.X, c.Y).along is var along && along > Road.WestEnd + 1 || !Road.IsMain(along)));
 
         /// <summary>What else parks outside the houses around here: their own van, a well-off neighbor's car, which is by the edge of the lot like the old ones between two lots, and the police.</summary>
