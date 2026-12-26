@@ -219,9 +219,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>
         /// How a button looks, whatever the pointer's doing. Buttons draw themselves with it. With both, a picture goes at the left
-        /// with the word beside it; otherwise a picture stands in for the word.
+        /// with the word beside it; otherwise a picture stands in for the word. The tint is for one that isn't its look's usual color.
         /// </summary>
-        public static void Face(Rect area, string label, Look look, int size = 20, Texture picture = null, string key = null, bool both = false)
+        public static void Face(Rect area, string label, Look look, int size = 20, Texture picture = null, string key = null, bool both = false, Color? tint = null)
         {
             Color ink = Palette.Ink;
             var at = area;
@@ -235,6 +235,7 @@ namespace WhileYouWereOut.Play
                 case Look.Main: Shadow(area, 3); Bevel(area, Palette.Pink); ink = Palette.Bg; break;
                 case Look.MainHover: Shadow(area, 3); Bevel(area, Color.Lerp(Palette.Pink, Palette.Ink, 0.4f)); ink = Palette.Bg; break;
             }
+            ink = tint ?? ink;
             if (key != null)
             {
                 float wide = KeyCaps.Wide(key, KeyTall);

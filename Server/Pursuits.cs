@@ -60,7 +60,7 @@ public sealed class Pursuits
             moved();
             Tick();
         };
-        walkers.Pursuit = new Walkers.Chasing(CarsNear, Told, IsWanted);
+        walkers.Pursuit = new Walkers.Chasing(here => (object[])[.. (object[])CarsNear(here), .. RidesNear(here)], Told, IsWanted);
     }
 
     void Begin(long who, int lot, (Vector2 at, float yaw, float wait, int officer)? car, int cash, (bool, bool) job)
@@ -101,7 +101,7 @@ public sealed class Pursuits
     /// <summary>Every car that's after somebody, for the rest of the traffic to get out of the way of.</summary>
     public List<(long who, Vector2 at, float yaw, float speed, bool siren)> CarsNow()
     {
-        lock (_gate) return [.. _going.SelectMany(p => p.Chase.Cars.Select(c => (p.Who, c.At, c.Yaw, c.Speed, !p.Chase.Over && p.Chase.Started && c.Cop == CarChase.CopIs.InCar)))];
+        lock (_gate) return [.. _going.SelectMany(p => p.Chase.Cars.Select(c => (p.Who, c.At, c.Yaw, c.Speed, !p.Chase.Over && p.Chase.Started && c.Cop == CarChase.CopIs.InCar))), .. _walkers.Rides().Select(r => (r.Who, r.At, r.Yaw, r.Speed, r.On))];
     }
 
     /// <summary>Whoever's after them leaves it.</summary>
@@ -256,6 +256,13 @@ public sealed class Pursuits
                 siren = !p.Chase.Over && p.Chase.Started, isOut = c.Cop != CarChase.CopIs.InCar, copX = MathF.Round(c.CopAt.X, 2), copZ = MathF.Round(c.CopAt.Y, 2), copY = MathF.Round(c.CopY, 2), copYaw = MathF.Round(c.CopYaw, 1), copSpeed = MathF.Round(c.CopSpeed, 1), holds = c.Holds,
             })).ToArray();
     }
+
+    /// <summary>The ones taking somebody to the jail look the same as any others, with nobody out of them.</summary>
+    IEnumerable<object> RidesNear(Vector2 here) => _walkers.Rides().Where(r => Vector2.Distance(r.At, here) < Seen).Select(r => new
+    {
+        id = r.Id, lot = -1, x = MathF.Round(r.At.X, 2), z = MathF.Round(r.At.Y, 2), yaw = MathF.Round(r.Yaw, 1), speed = MathF.Round(r.Speed, 1), after = r.On ? _walkers.KeyOf(r.Who) : 0, siren = r.On,
+        isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false,
+    });
 
     /// <summary>Whether they're after this one, whether they can see them, and the last thing that came of it, with a number that's new each time.</summary>
     object? Told(long account)

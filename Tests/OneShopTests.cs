@@ -54,11 +54,11 @@ public sealed class OneShopTests
     static HouseLayout Shop(string kind, out int lot) => StandIns.For(lot = Enumerable.Range(0, 400).First(i => Business.On(i)?.Id == kind));
 
     /// <summary>The one on the server, with this many customers in it already.</summary>
-    static (Referee first, List<Referee> more) Customers(HouseLayout house, int count, float hour = 12)
+    static (Referee first, List<Referee> more) Customers(HouseLayout house, int count, float hour = 12, float policeTake = 600)
     {
         house.WalkIn();
         var at = Door(house);
-        var first = new Referee(house, false, hour, "", 600);
+        var first = new Referee(house, false, hour, "", policeTake);
         first.ComeAsCustomer();
         first.Job.StartShift();
         var more = new List<Referee>();
@@ -194,7 +194,7 @@ public sealed class OneShopTests
     [Test]
     public void ThePoliceLeaveCustomersAlone()
     {
-        var (first, more) = Customers(Shop("diner", out _), 2);
+        var (first, more) = Customers(Shop("diner", out _), 2, policeTake: 20);
         var robber = new Referee(first, "", Door(first.Job.House), 0);
         var job = first.Job;
         robber.Use();
@@ -205,9 +205,10 @@ public sealed class OneShopTests
             if (job.PoliceAt == float.MaxValue && i == 0) Assert.That(job.TrySmashWindow(NearestWindow(job, robber)), "couldn't get at a window");
             foreach (var r in new[] { robber, first, more[0] }) r.Hear(Still(r), 1);
         }
-        Assume.That(job.PoliceHere, "they came");
+        Assert.That(job.PoliceHere, "they never came");
         robber.Leave();
         first.Use();
+        float nearest = float.MaxValue;
         for (int i = 0; i < 600; i++)
         {
             foreach (var r in new[] { first, more[0] }) r.Hear(Still(r), 1);
@@ -216,7 +217,10 @@ public sealed class OneShopTests
                 r.Use();
                 Assert.That((job.Over, job.Me.Customer, job.Chasing), Is.EqualTo((false, true, false)), $"{i / 10f:0.0}s after");
             }
+            for (int c = 0; c < job.CopsSent; c++)
+                if (job.IsCopOut(c)) nearest = Math.Min(nearest, job.Robbers.Where(r => r.Customer && !r.Left).Min(r => Vector3.Distance(job.States[r.Id].Position, job.Cops[c].Position)));
         }
+        Assert.That(nearest, Is.LessThan(4), "and they had a good look at them");
     }
 
     /// <summary>Puts them next to a window first.</summary>
