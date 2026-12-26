@@ -598,7 +598,7 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < Robbers.Count; i++)
             {
                 var them = Robbers[i];
-                if (them.Left || them.Outcome != Outcome.InProgress) continue;
+                if (them.Left || them.Customer || them.Outcome != Outcome.InProgress) continue;
                 Acting = i;
                 var at = States[them.Id].Position;
                 if (!ResidentKnows) ResidentHears(Math.Max(Loudness(them.Speed, MyFlags), IsSwingingCrowbar ? Clank : 0), at);

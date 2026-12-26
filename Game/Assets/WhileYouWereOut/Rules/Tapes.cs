@@ -109,6 +109,23 @@ namespace WhileYouWereOut.Rules
             return cut;
         }
 
+        /// <summary>
+        /// The same tapes with two people's places swapped. Whoever's first is who a tape's about, and somebody who came in to shop had
+        /// one further down.
+        /// </summary>
+        public static List<Tape> Swap(IEnumerable<Tape> tapes, int one, int other)
+        {
+            Sighting Of(Sighting s) => s.Entity == one ? new Sighting(other, s.State) : s.Entity == other ? new Sighting(one, s.State) : s;
+            var swapped = new List<Tape>();
+            foreach (var tape in tapes)
+            {
+                var copy = new Tape { Camera = tape.Camera, Name = tape.Name };
+                foreach (var f in tape.Frames) copy.Frames.Add(new Frame { Time = f.Time, Signal = f.Signal, SawRobber = f.SawRobber, Eye = f.Eye, Seen = f.Seen.Select(Of).ToList() });
+                swapped.Add(copy);
+            }
+            return swapped;
+        }
+
         public static List<Tape> Read(string text)
         {
             var tapes = new List<Tape>();
@@ -175,6 +192,29 @@ namespace WhileYouWereOut.Rules
             for (int c = 0; c < Tapes.Count; c++) Watch(c, _job.Over);
         }
 
+        /// <summary>
+        /// Tapes over whatever was filmed before this, apart from how it had all ended up. A shop's open all day, and nobody keeps
+        /// hours of people buying milk.
+        /// </summary>
+        public void Forget(float before)
+        {
+            foreach (var tape in Tapes)
+            {
+                int old = tape.Frames.Count(f => f.Time <= before);
+                if (old < 2) continue;
+                var last = new SortedDictionary<int, Tape.Sighting>();
+                var start = new Tape.Frame();
+                foreach (var f in tape.Frames.Take(old))
+                {
+                    foreach (var s in f.Seen) last[s.Entity] = s;
+                    start = new Tape.Frame { Time = f.Time, Signal = f.Signal, SawRobber = f.SawRobber, Eye = f.Eye ?? start.Eye };
+                }
+                start.Seen = last.Values.ToList();
+                tape.Frames.RemoveRange(0, old);
+                tape.Frames.Insert(0, start);
+            }
+        }
+
         /// <summary>Makes every tape run to the end, even if nothing was happening.</summary>
         public void Finish()
         {
@@ -217,7 +257,7 @@ namespace WhileYouWereOut.Rules
                 }
                 frame.Seen.Add(new Tape.Sighting(id, state));
                 _last[c][id] = state;
-                if (burglar && (state.State & (int)RobberFlags.Absent) == 0) frame.SawRobber = true;
+                if (burglar && (state.State & (int)RobberFlags.Absent) == 0 && !_job.IsCustomer(id)) frame.SawRobber = true; // somebody buying milk isn't news
             }
             if (keep || before == null || tape.IsBodycam && signal || frame.Seen.Count > 0 || frame.SawRobber != before.SawRobber || frame.Signal != before.Signal ||
                 !frame.Signal && frame.Time > before.Time + 0.5f) frames.Add(frame);

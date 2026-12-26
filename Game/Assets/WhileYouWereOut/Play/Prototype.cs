@@ -1259,7 +1259,7 @@ namespace WhileYouWereOut.Play
             if (Passersby) Passersby.Chased = HearChase;
             if (Passersby) (Passersby.VanPut, Passersby.Emoted) = (PutVan, (what, at) => { if (View && View.RivalAt(at) is { } body) body.Emote(what); });
             // The lot you're in, or the one whose police are still on their way after you, are already shown here. (Issue 34, step 4)
-            if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing && !_shopping || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
+            if (_home != null) SharedPolice.For(Street).ShownElsewhere = lot => lot == _robbing && (!_shopping || _job != null) || lot.View && lot.View.GetComponentInChildren<PoliceCar>();
             // Out of your own shop is outside your shop, with the van where you left it. (Issue 71)
             StreetPlayer.Pose? at = null;
             if (_fromShop is { } shop && plan != null && Street.Lots.FirstOrDefault(l => Street.NumberOf(l) == shop.lot && l.IsMyShop) is { } mineToo)
@@ -1323,7 +1323,8 @@ namespace WhileYouWereOut.Play
             var walker = Walker;
             if (walker.WalkingIn && lot.House.Business?.IsOpenAt(Hour) == true)
             {
-                await BeginShopping(lot);
+                if (_home != null) await GoInShop(lot);
+                else await BeginShopping(lot);
                 return;
             }
             _outside = lot.House;
@@ -1347,16 +1348,9 @@ namespace WhileYouWereOut.Play
                         if (!this || !Street || !walker || Walker != walker) return;
                     if (!this || !walker || Walker != walker) return;
                     lot.Job.StartHour = job.hour;
-                    Toolbelt.Read(job.tools, lot.Job.Tools);
-                    lot.Job.Me.ToolRoom = _home.Purse.ToolRoom;
-                    _cased = job.cased;
-                    _resident = job.resident;
-                    _perSide = Mathf.Clamp(job.perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything
-                    lot.Job.Disarmed = job.disarmed;
+                    HearJob(lot, job.tools, job.cased, job.resident, job.perSide, job.disarmed);
                     if (job.company != null) lot.Job.GoUndercover(job.company);
-                    Leftovers.Read(lot.Job, job.scene); // how the last burglar left it, or how it is right now if somebody's in there (Issue 34)
-                    lot.View.ShowAfresh(lot.Job.States); // so nothing that was broken before they came breaks in front of them
-                    if (job.time > 0) lot.Job.SyncClock(job.time); // you came in partway through somebody else's
+                    HearScene(lot, job.scene, job.time);
                 }
                 catch (System.Exception e) when (IsOnlineTrouble(e))
                 {
@@ -1382,6 +1376,168 @@ namespace WhileYouWereOut.Play
             }
             if (id == null) lot.Job.PoliceTake = Police.Response(Street.NumberOf(lot), Random.value) + bought;
             BeginRobbery(lot, id, from);
+        }
+
+        /// <summary>What goes with being in somewhere the server's running.</summary>
+        void HearJob(Neighborhood.Lot lot, string tools, bool cased, string resident, int perSide, bool disarmed)
+        {
+            Toolbelt.Read(tools, lot.Job.Tools);
+            lot.Job.Me.ToolRoom = _home.Purse.ToolRoom;
+            (_cased, _resident) = (cased, resident);
+            _perSide = Mathf.Clamp(perSide, 1, 2000); // patrols walk the whole street, and somebody else's server could say anything
+            lot.Job.Disarmed = disarmed;
+        }
+
+        /// <summary>How the last burglar left it, or how it is right now if somebody's in there. (Issue 34)</summary>
+        void HearScene(Neighborhood.Lot lot, string scene, float time)
+        {
+            Leftovers.Read(lot.Job, scene);
+            lot.View.ShowAfresh(lot.Job.States); // so nothing that was broken before they came breaks in front of them
+            if (time > 0) lot.Job.SyncClock(time); // you came in partway through somebody else's
+        }
+
+        /// <summary>
+        /// In the door of a shop that's open, or your own. There's only the one of it, so whoever else is in there is in there with you:
+        /// other customers, somebody robbing it, and the police. You're a customer till you do something about it. As a guest, it's a
+        /// crewmate's house that somebody's broken into while you were in it. False if it couldn't be done. (docs/plan-seamless.md, step 1)
+        /// </summary>
+        async System.Threading.Tasks.Task<bool> GoInShop(Neighborhood.Lot lot, bool mine = false, bool guest = false)
+        {
+            var (walker, you, before) = (Walker, Player, guest ? _outside : lot.House);
+            bool Still() => this && Street && (guest ? you && Player == you : walker && Walker == walker);
+            var stand = guest ? InStreet(you) : walker.Standing;
+            var van = guest ? _parked ?? default : walker.Parked;
+            var from = guest ? new StreetPlayer.Pose { At = you.transform.position, Yaw = you.Yaw } : new StreetPlayer.Pose { At = lot.FromStreet(stand.At), Yaw = Mathf.Repeat(stand.Yaw - lot.Yaw, 360) };
+            string id;
+            OnlineHouse.Coming customer;
+            _askingToRob = true;
+            try
+            {
+                var job = await _home.Rob(Street.NumberOf(lot), false, !guest, (from.At, from.Yaw), guest);
+                if (!Still()) return false;
+                while (!await Street.Swap(lot, job.house))
+                    if (!Still()) return false;
+                if (!Still()) return false;
+                (id, customer) = (job.id, job.customer);
+                lot.Job.StartHour = job.hour;
+                HearJob(lot, job.tools, job.cased, job.resident, job.perSide, job.disarmed);
+                HearScene(lot, job.scene, job.time);
+                if (!job.placed) from.At = job.house.Start.ToUnity();
+            }
+            catch (System.Exception e) when (IsOnlineTrouble(e))
+            {
+                if (!Still()) return false;
+                if (!guest && !mine)
+                {
+                    Notify(Explain(e), Tone.Bad);
+                    walker.NeverMind();
+                }
+                return false;
+            }
+            finally
+            {
+                _askingToRob = false;
+            }
+            if (guest) LeaveQuietly();
+            _outside = before;
+            // They shut while you had your hand on the door, so that was breaking in.
+            (_shopping, _shopIn) = (customer != null, guest);
+            if (customer != null)
+            {
+                lot.Job.ComeAsCustomer(customer.Barred, customer.Key, customer.OnFoot);
+                lot.Job.ToldFull = customer.Full;
+            }
+            BeginRobbery(lot, id, from);
+            if (customer != null) LookAround(van);
+            return true;
+        }
+
+        /// <summary>Your van's still wherever you left it while you're in there, and everybody else can see you through the glass.</summary>
+        void LookAround(StreetPlayer.Pose van)
+        {
+            (_parked, _help) = (van, 0);
+            if (_shopVan) Destroy(_shopVan.gameObject);
+            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
+            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
+            Physics.SyncTransforms();
+            _lastAt = Player.transform.position;
+        }
+
+        /// <summary>Where you are in a house, in the street's terms.</summary>
+        StreetPlayer.Pose InStreet(RobberPlayer you) => new StreetPlayer.Pose { At = Street.transform.InverseTransformPoint(you.transform.position), Yaw = you.Yaw - Street.Turn, Pitch = you.Pitch };
+
+        /// <summary>From visiting a crewmate to being in there with a burglar, or back again. Nothing's said to the server, which knows.</summary>
+        void LeaveQuietly()
+        {
+            if (_guest) Destroy(_guest.gameObject);
+            _guest = null;
+            if (Passersby) Passersby.Guest = null;
+            StopFollowing();
+            if (Surveillance) Destroy(Surveillance.gameObject);
+        }
+
+        bool _changing; // between visiting and being in a break-in, while the house goes up
+
+        /// <summary>Somebody's broken into the crewmate's house you're in, and you're still in it. (docs/plan-seamless.md, step 1)</summary>
+        async void StayInIt()
+        {
+            var lot = _robbing;
+            _changing = true;
+            await GoInShop(lot, guest: true);
+            (_changing, _stayAgain) = (false, Time.time + 2); // or it'll be tried again
+        }
+
+        float _stayAgain;
+
+        /// <summary>It's over, and you're still round at theirs.</summary>
+        async void VisitAgain()
+        {
+            var lot = _robbing;
+            _changing = true;
+            bool back = false;
+            try
+            {
+                await _job.LeaveNow();
+                if (this && _robbing == lot && Player) back = await BeginVisiting(lot, stay: true);
+            }
+            finally
+            {
+                _changing = false;
+            }
+            if (this && !back && _shopping && _robbing == lot && Player) EndShopping(new StreetPlayer.Pose { At = lot.Doorstep, Yaw = lot.Yaw });
+        }
+
+        /// <summary>You came in to shop, and you're robbing the place now. From here on it's a job like any other, from where you're standing.</summary>
+        void NowRobbing()
+        {
+            _shopping = false;
+            if (_counter)
+            {
+                Destroy(_counter.gameObject);
+                _counter = null;
+                Player.enabled = true;
+                SetPaused(false);
+            }
+            if (Passersby) Passersby.Shopper = null;
+            if (!BreakIn.Me.OnFoot)
+            {
+                // The server's put it where a van goes on a job, too.
+                if (_shopVan) Destroy(_shopVan.gameObject);
+                _parked = null;
+                ParkVan();
+            }
+            ArmPlayer();
+        }
+
+        void ParkVan() => View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+
+        /// <summary>What you can only do on a job.</summary>
+        void ArmPlayer()
+        {
+            if (Street && Street.Murals && (_robbing != null && !_shopping || BreakIn.Living)) (Player.Paint, Player.PaintOn) = (Street.Murals.Can, _robbing);
+            Player.StreetLife = _robbing != null && !_shopping && _home != null && Street ? Street.Life : null;
+            Player.CanWalkOff = _robbing != null && !_shopping && !OnFirstJob && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
         }
 
         /// <summary>Says what's happened to your money, under anything else there is to say.</summary>
@@ -1500,26 +1656,16 @@ namespace WhileYouWereOut.Play
         Transform _shopVan; // yours, wherever you left it, while you're in there
         StoreCounter _counter;
 
-        /// <summary>In the front door like anybody else. Nothing's a job until you come back to rob it. (Issue 17, and 27 and 28)</summary>
+        /// <summary>In the front door like anybody else, offline, where there's nobody else. (Issue 17, and 27 and 28)</summary>
         async System.Threading.Tasks.Task BeginShopping(Neighborhood.Lot lot)
         {
             var (walker, house, before) = (Walker, lot.House, lot.House);
-            Dictionary<string, EntityState> damage = null;
             _askingToRob = true;
             bool up = false;
             try
             {
-                if (_home != null)
-                {
-                    (house, damage) = await _home.GoShopping(Street.NumberOf(lot));
-                    if (!this || !walker || Walker != walker) return;
-                }
                 house.WalkIn();
                 up = await Street.Swap(lot, house, shopping: true); // the street's own stays up in the meantime
-            }
-            catch (System.Exception e) when (IsOnlineTrouble(e))
-            {
-                if (this && walker && Walker == walker) Notify(Explain(e), Tone.Bad);
             }
             finally
             {
@@ -1534,23 +1680,19 @@ namespace WhileYouWereOut.Play
             }
             var van = walker.Parked;
             _outside = before;
-            if (damage != null) Leftovers.Put(lot.Job, damage);
             (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(Walker.Feet) });
-            (_parked, _help) = (van, 0);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
-            if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
-            Physics.SyncTransforms();
-            _lastAt = Player.transform.position;
+            LookAround(van);
         }
 
         Company _guest; // while you're in a crewmate's house
 
         /// <summary>In a crewmate's front door. It's the same as shopping, with nothing for sale: it isn't a job, and nothing in there's yours to take. (Crews)</summary>
-        async System.Threading.Tasks.Task BeginVisiting(Neighborhood.Lot lot)
+        async System.Threading.Tasks.Task<bool> BeginVisiting(Neighborhood.Lot lot, bool stay = false)
         {
-            var (walker, before) = (Walker, lot.House);
+            // Staying is once somebody who broke in has gone, and you're still in there.
+            var (walker, you, before) = (Walker, Player, stay ? _outside : lot.House);
+            bool Still() => this && Street && (stay ? you && Player == you : walker && Walker == walker);
             _askingToRob = true;
             bool went = false, up = false;
             Dictionary<string, EntityState> damage = null;
@@ -1559,75 +1701,65 @@ namespace WhileYouWereOut.Play
                 HouseLayout house;
                 (house, damage) = await _home.GoVisiting(Street.NumberOf(lot));
                 went = true;
-                up = this && walker && Walker == walker && await Street.Swap(lot, house, shopping: true);
+                up = Still() && await Street.Swap(lot, house, shopping: true);
             }
             catch (System.Exception e) when (IsOnlineTrouble(e))
             {
-                if (this && walker && Walker == walker) Notify(Explain(e), Tone.Bad);
+                if (Still()) Notify(Explain(e), Tone.Bad);
             }
             finally
             {
                 _askingToRob = false;
             }
-            if (!up || !this || !walker || Walker != walker)
+            if (!up || !Still())
             {
                 if (went) StopVisiting();
                 if (this && walker) walker.NeverMind();
-                return;
+                return false;
             }
-            var (stood, van) = (walker.Standing, walker.Parked);
+            var (stood, van) = stay ? (InStreet(you), _parked ?? default) : (walker.Standing, walker.Parked);
+            float high = stay ? you.transform.position.y : 0;
+            if (stay) LeaveQuietly();
             _outside = before;
-            (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
+            (_resident, _cased, _shopping, _shopIn) = (null, false, true, stay);
             var built = (EntityState[])lot.Job.States.Clone();
             lot.Job.WelcomeIn();
             Leftovers.Show(lot.Job, built, damage);
-            BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(stood.At) });
+            var at = lot.FromStreet(stood.At);
+            if (stay) at.y = high;
+            BeginRobbery(lot, null, new StreetPlayer.Pose { At = at });
             (_parked, _help) = (van, 0);
+            if (Passersby) Passersby.Shopper = null;
+            if (_shopVan) Destroy(_shopVan.gameObject);
             _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
             _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
             _guest = Company.Open(Street, _home, BreakIn, Player, built, Street.transform, van);
             if (Passersby) Passersby.Guest = _guest;
             Physics.SyncTransforms();
             _lastAt = Player.transform.position;
+            return true;
         }
 
         bool _minding, _mindOpened, _toBuild; // in your own shop, whether it's one you opened, and whether you're about to change it
         float _mindNext;
 
         /// <summary>
-        /// In your own shop's front door. It's done like a crewmate's house, so nothing in there goes off, and whoever's working carries on.
-        /// False if it couldn't be put up. (Issue 72)
+        /// In your own shop's front door, with whoever else is in there. It's the same shop everybody else is in, so somebody can rob it with
+        /// you standing there. False if it couldn't be put up. (Issue 72, and docs/plan-seamless.md, step 1)
         /// </summary>
         async System.Threading.Tasks.Task<bool> BeginMinding(Neighborhood.Lot lot, bool opened)
         {
-            var (walker, before) = (Walker, lot.House);
-            var house = HouseFile.Read(HouseFile.Write(_home.House));
-            foreach (var cash in house.Loot.Where(l => l.Inside != null && Catalog.IsCash(l.Id))) cash.Id = Catalog.EmptySlot; // it's in your vault
-            house = HouseFile.Read(HouseFile.Write(house));
-            var damage = await _home.MindShop(true, opened);
+            var walker = Walker;
+            await _home.MindShop(true, opened);
             await _home.LeaveShop(); // everything else goes by your own house
-            if (!this || !walker || Walker != walker) return false;
-            if (!await Street.Swap(lot, house, shopping: true) || !this || !walker || Walker != walker) return false;
-            var (stood, van) = (walker.Standing, walker.Parked);
-            _outside = before;
-            (_resident, _cased, _shopping, _shopIn) = (null, false, true, false);
-            var built = (EntityState[])lot.Job.States.Clone();
-            lot.Job.WelcomeIn();
-            Leftovers.Show(lot.Job, built, damage);
-            BeginRobbery(lot, null, new StreetPlayer.Pose { At = lot.FromStreet(stood.At) });
-            (_minding, _mindOpened, _toBuild, _mindNext) = (true, opened, false, MindEvery);
-            (_parked, _help) = (van, 8);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
-            if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
-            Physics.SyncTransforms();
-            _lastAt = Player.transform.position;
+            if (!this || !walker || Walker != walker || !await GoInShop(lot, mine: true)) return false;
+            (_minding, _mindOpened, _toBuild, _mindNext, _help) = (true, opened, false, MindEvery, 8);
             return true;
         }
 
         const float MindEvery = 10; // the server gives it 50 seconds
 
-        /// <summary>Nobody robs it while you're in there.</summary>
+        /// <summary>You're still there, so it can be built in.</summary>
         async void SayMinding(bool there)
         {
             try
@@ -1692,7 +1824,42 @@ namespace WhileYouWereOut.Play
         /// <summary>At the counter, or walking around. True once they're back out of the door.</summary>
         bool RunShopping()
         {
+            if (_changing) return true;
             if (_toBuild && _minding) return false;
+            if (_job != null)
+            {
+                // It ended without you: the server's gone, or it put you out.
+                if (BreakIn.Over)
+                {
+                    var here = _robbing;
+                    string cut = _job.WasCut ? BreakIn.CauseOfDeath : null;
+                    EndShopping(new StreetPlayer.Pose { At = here.Doorstep, Yaw = here.Yaw });
+                    if (cut != null) Notify(cut + ", so you're back outside.", Tone.Bad);
+                    return true;
+                }
+                if (_job.JustCalmed())
+                {
+                    if (_police) Destroy(_police.gameObject);
+                    _wasCalled = _clerkKnew = _clerkDialed = false;
+                    if (BreakIn.House.Business == null)
+                    {
+                        VisitAgain();
+                        return true;
+                    }
+                }
+                if (!BreakIn.Me.Customer)
+                {
+                    if (!_job.NowRobbing) return false; // till the server's heard about it
+                    NowRobbing();
+                    return false;
+                }
+                if (_counter && !BreakIn.ClerkServes) _counter.Back(); // they've got other things on their mind
+            }
+            if (_guest && Time.time >= _stayAgain && Passersby && Passersby.Visit?.robbed == true)
+            {
+                StayInIt();
+                return true;
+            }
             if (_minding && Keys.Down(Act.Build) && Controls == null)
             {
                 BuildShop();
@@ -1734,13 +1901,6 @@ namespace WhileYouWereOut.Play
                 Notify(why, Tone.Bad);
                 return true;
             }
-            if (!_guest && _robbing.Shut)
-            {
-                var lot = _robbing;
-                EndShopping(new StreetPlayer.Pose { At = lot.Doorstep, Yaw = lot.Yaw });
-                Notify("Somebody's robbing the place. Everybody out.", Tone.Bad);
-                return true;
-            }
             var at = Player.transform.position;
             bool inside = _house.IsInside(at.ToRules());
             _shopIn |= inside;
@@ -1761,7 +1921,15 @@ namespace WhileYouWereOut.Play
             var lot = _robbing;
             if (_guest) SayGoodbye();
             if (_minding) SayMinding(_minding = false);
-            var here = to ?? new StreetPlayer.Pose { At = Street.transform.InverseTransformPoint(Player.transform.position), Yaw = Player.Yaw - Street.Turn, Pitch = Player.Pitch };
+            var here = to ?? InStreet(Player);
+            var job = _job != null ? BreakIn : null;
+            if (_counter)
+            {
+                Destroy(_counter.gameObject);
+                _counter = null;
+                SetPaused(false);
+            }
+            if (Passersby) Passersby.Shopper = null;
             (_shopping, _robbing) = (false, null);
             Destroy(_shopVan.gameObject); // you've got the real one back
             StopFollowing();
@@ -1771,7 +1939,9 @@ namespace WhileYouWereOut.Play
             Street.Center(null);
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb;
+            if (job != null) Street.Mark(lot, job); // somebody might have robbed it while you were in there
             Street.SwapBehind(lot);
+            if (job != null && job.PoliceAt < float.MaxValue && lot.View) PoliceCar.Follow(job, lot.View.transform);
             bool lit = Player.LightOn;
             GoWalking(null, here);
             Walker.LightOn = lit;
@@ -1780,10 +1950,11 @@ namespace WhileYouWereOut.Play
         void BeginRobbery(Neighborhood.Lot lot, string id, StreetPlayer.Pose? from = null)
         {
             // They could look around while it was getting ready, so which way they're facing is as of now.
-            var (looking, light, reaching) = (Walker.Standing, Walker.LightOn, Walker.Reaching);
-            Destroy(Walker.gameObject);
+            var (looking, light, reaching) = Walker ? (Walker.Standing, Walker.LightOn, Walker.Reaching) : (InStreet(Player), Player.LightOn, false);
+            if (Walker) Destroy(Walker.gameObject);
+            else Destroy(Player.gameObject); // already in there
             Walker = null;
-            if (!_shopping) Street.Mark(lot, null); // what happened last time is the house they're getting now
+            if (!_shopping || id != null) Street.Mark(lot, null); // what happened last time is the house they're getting now
             _robbing = lot;
             _parked = null;
             _house = lot.House;
@@ -1791,14 +1962,14 @@ namespace WhileYouWereOut.Play
             Street.Center(lot);
             BreakIn = lot.Job;
             BreakIn.StartHour ??= Hour;
-            BreakIn.StartedAt = TownTime;
+            BreakIn.StartedAt = TownTime.AddSeconds(-BreakIn.Time); // it can have been going for hours
             BreakIn.StartShift();
             if (Passersby && Passersby.IsClerkOnPhone(Street.NumberOf(lot))) BreakIn.ClerkWasOnPhone();
             if (!OnFirstJob) BreakIn.PutOnBeat(Street.NumberOf(lot), Street.Life.Patrols); // the same ones, which hear about whatever changes out there
             View = lot.View;
             if (!_shopping)
             {
-                View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+                ParkVan();
                 if (from == null) Sounds.PlayFlat("van_door");
             }
             BeginPlaying(id);
@@ -1851,7 +2022,9 @@ namespace WhileYouWereOut.Play
             // If they're after the van, that's the same car, and the server has it.
             if (job.PoliceAt < float.MaxValue && !job.Proving && lot.View && !drivesOn) PoliceCar.Follow(job, lot.View.transform);
             bool rides = Passersby && Passersby.Leader != null; // whoever isn't leading a crew has no van here, so they're left standing by the crew's
-            var van = new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
+            // Somebody who walked to the shop they robbed has their van wherever they left it.
+            bool farVan = job.Me.OnFoot && _parked != null;
+            var van = farVan ? _parked.Value : new StreetPlayer.Pose { At = lot.ToStreet(job.House.Van.ToUnity()), Yaw = lot.Yaw + 270 };
             if (back && !rides)
             {
                 // The leader, whose van it is, and it hasn't gone anywhere.
@@ -1872,8 +2045,9 @@ namespace WhileYouWereOut.Play
             else
             {
                 // A leader who's been arrested leaves the van for the crew that's still in there.
+                if (farVan) _parked = van;
                 if (job.Outcome == Outcome.Busted && !rides && Passersby && Passersby.Mates != null && Passersby.Mates.Any(m => m.job == Street.NumberOf(lot) + 1)) _parked = van;
-                GoWalking(gotAway ? lot : null);
+                GoWalking(gotAway && !farVan ? lot : null);
             }
             _walkedFrom = null;
             if (lit) Walker.LightOn = true;
@@ -1900,7 +2074,7 @@ namespace WhileYouWereOut.Play
             Street.Traffic.Run(Walker, Time.deltaTime);
             Street.Crews.Run(TownTime, Walker, Time.deltaTime);
             Street.Life.PeopleAhead = _streetAhead;
-            Street.Life.Run(TownTime, _robbing != null && !_shopping ? BreakIn : null, dark, Time.deltaTime);
+            Street.Life.Run(TownTime, _robbing != null && (!_shopping || _job != null) ? BreakIn : null, dark, Time.deltaTime);
             _standing.Clear();
             if (Walker && !Walker.InVan) _standing.Add(Walker.Feet);
             else if (Player) _standing.Add(Player.transform.position);
@@ -1978,11 +2152,9 @@ namespace WhileYouWereOut.Play
             if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
-            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
+            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving || BreakIn.Me.Customer ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (Controls != null) Player.Controls = Controls;
-            if (Street && Street.Murals && (_robbing != null && !_shopping || BreakIn.Living)) (Player.Paint, Player.PaintOn) = (Street.Murals.Can, _robbing);
-            Player.StreetLife = _robbing != null && !_shopping && _home != null && Street ? Street.Life : null;
-            Player.CanWalkOff = _robbing != null && !_shopping && !OnFirstJob && !BreakIn.Living && !BreakIn.Proving; // a real job, not a visit (Step 4)
+            ArmPlayer();
             View.PocketsTo = Player.Eyes.transform;
             _rivals.Clear();
             (View.Cans, View.OnPhones) = (BreakIn.Cans, BreakIn.OnPhones);
@@ -1992,6 +2164,7 @@ namespace WhileYouWereOut.Play
             {
                 _job = _home.Follow(id, BreakIn);
                 _job.PutBack += Player.PutBack;
+                BreakIn.PutBack = at => Player.PutBack(at.ToUnity());
                 _job.Revealed += loot => View.Refit(BreakIn.Id(EntityKind.Loot, loot), BreakIn);
             }
             _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("electric_hum", View.transform, f.Center.ToUnity())).ToArray();
@@ -2143,6 +2316,7 @@ namespace WhileYouWereOut.Play
             if (Walker && Passersby && Passersby.Wanted) return Score.Mood.Chase;
             if (Walker) return Walker.InVan ? Score.Mood.Off : Walker.Aiming || Walker.Flying ? Score.Mood.Casing : Score.Mood.Street;
             if (job == null || job.Over) return _mood;
+            if (job.Me.Customer) return job.ClerkKnows || job.PoliceHere ? Score.Mood.Alarm : Score.Mood.Inside; // it's somebody else's problem
             if (job.Chasing || job.LetGoBy != null && !job.LooseDogSleeps || job.DogThinks is BreakIn.DogMind.Chase or BreakIn.DogMind.Bite
                 || job.OtherIn && job.Spotted && !job.HasClerk || job.ClerkKnows) return Score.Mood.Chase;
             if (job.AlarmAt >= 0 || (job.HasCalled || job.PoliceAt < float.MaxValue) && (!job.QuietPolice || job.PoliceHere) || job.DogThinks == BreakIn.DogMind.Warn
@@ -2206,7 +2380,7 @@ namespace WhileYouWereOut.Play
             if (Passersby)
             {
                 Passersby.OnJob = _robbing != null && !_shopping && Player;
-                Passersby.JobVan = _robbing != null && Player ? new StreetPlayer.Pose { At = _robbing.ToStreet(BreakIn.House.Van.ToUnity()), Yaw = _robbing.Yaw + 270 } : (StreetPlayer.Pose?)null;
+                Passersby.JobVan = _robbing != null && Player && !BreakIn.Me.OnFoot && !(_shopping && _job != null) ? new StreetPlayer.Pose { At = _robbing.ToStreet(BreakIn.House.Van.ToUnity()), Yaw = _robbing.Yaw + 270 } : (StreetPlayer.Pose?)null;
             }
             _crew.Run(Passersby, _home, SeesInvites && Controls == null, !Tapes, (line, bad) => Notify(line, bad ? Tone.Bad : Tone.Good));
             if (Passersby && Passersby.Paid != _paid && (Walker || _atHome)) // on a job it waits until they're out
@@ -2376,8 +2550,9 @@ namespace WhileYouWereOut.Play
             if (BreakIn.Proving && Passersby && Passersby.Rings(Street.NumberOf(_robbing ?? Street.Mine))) BreakIn.PhoneRings(); // on a job, the server says what the dog does
             if (_atHome && !BreakIn.Over && RunHome()) return;
             // There's no job on the server for shopping, so nobody else says it.
-            if (_shopping && Passersby) BreakIn.HearClerkPhone(Passersby.Rings(Street.NumberOf(_robbing)) || Passersby.IsClerkOnPhone(Street.NumberOf(_robbing)));
-            if (_shopping && !BreakIn.Over && RunShopping()) return;
+            if (_shopping && _job == null && Passersby) BreakIn.HearClerkPhone(Passersby.Rings(Street.NumberOf(_robbing)) || Passersby.IsClerkOnPhone(Street.NumberOf(_robbing)));
+            if (_shopping && (!BreakIn.Over || _job != null || _changing) && RunShopping()) return;
+            if (_job?.Cased == true) _cased = true;
             if (_job != null && _robbing != null && !_shopping)
             {
                 // The crew screen, where the leader ends the job. The rest of them carry on meanwhile, the same as when you're paused.
@@ -2927,7 +3102,7 @@ namespace WhileYouWereOut.Play
         void DrawBelt(float w)
         {
             var belt = Player.Belt;
-            if (belt.Count < 2 || BreakIn.HasBothHandsFull) return;
+            if (belt.Count < 2 || BreakIn.HasBothHandsFull || Player.EmptyHanded) return;
             const float size = 66, apart = 6, top = 636;
             float x = w / 2 - (belt.Count * (size + apart) - apart) / 2;
             for (int i = 0; i < belt.Count; i++, x += size + apart)
@@ -3264,7 +3439,7 @@ namespace WhileYouWereOut.Play
             if (Busy) return;
             if (!BreakIn.Proving)
             {
-                bool hidden = BreakIn.IsHidden;
+                bool hidden = BreakIn.IsHidden && !BreakIn.Me.Customer;
                 string how = BreakIn.LetGoBy != null && _looseFor < 4 ? "A cop let the dog go. Get to the van" : BreakIn.BeatOut && BreakIn.Time - BreakIn.ChasedAt < 4 ? "\"Police. Stay where you are.\"" : BreakIn.CopHasHold && !BreakIn.Over ? "They've got you" : CopTalk() is { } talk ? talk : BreakIn.Grabbed ? "They've got you" : BreakIn.Undercover ? BreakIn.LooksBad && BreakIn.OtherIn && BreakIn.OtherSeen ? "They can see you" : "They think you're from the " + BreakIn.Company + " company" : _spottedFor > 0 && BreakIn.WasMade ? "They saw that. Run" : _spottedFor > 0 ? "They've seen you" : hidden ? "Hidden" : null;
                 if (BreakIn.Undercover && how != "They can see you")
                     how = BreakIn.Checking ? "Checking. They think you're working" : BreakIn.Doubting ? "They're wondering what you're doing in here" : how;

@@ -87,9 +87,6 @@ namespace WhileYouWereOut.Play
             /// <summary>The break-in an operator's being shown in here, as the server names it, or null.</summary>
             public string Watched;
 
-            /// <summary>A shop that's being robbed. Nobody can shop there till it's over.</summary>
-            public bool Shut;
-
             /// <summary>Which of the server's lists of broken doors and windows this has, and the newest there is. 0 is nothing broken.</summary>
             public int Marks, NewestMarks;
 
@@ -256,7 +253,6 @@ namespace WhileYouWereOut.Play
                 var lot = _lots[i];
                 bool living = lot == _centered && lot.Job.Living && !lot.Job.Shopping;
                 var front = System.Array.Find(fronts, f => f.lot == i);
-                lot.Shut = front?.shut == true; // in there too, for somebody shopping
                 if (lot == _centered && !living) continue;
                 lot.NewestMarks = front?.marks ?? 0;
                 if (front != null) lot.NewestLook = front.look;
@@ -702,7 +698,7 @@ namespace WhileYouWereOut.Play
             {
                 var lot = _lots[i];
                 if (!lot.View) continue;
-                if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null && !lot.Shut);
+                if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null);
                 if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;

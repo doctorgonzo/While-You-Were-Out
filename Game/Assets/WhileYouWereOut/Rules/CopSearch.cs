@@ -221,7 +221,8 @@ namespace WhileYouWereOut.Rules
             if (CopsSent > had) Write("More police got here");
         }
 
-        bool IsStill(int robber) => robber >= 0 && robber < Robbers.Count && !Robbers[robber].Left && Robbers[robber].Outcome == Outcome.InProgress;
+        /// <summary>Still in there, and robbing it. Customers are nobody's business.</summary>
+        bool IsStill(int robber) => robber >= 0 && robber < Robbers.Count && !Robbers[robber].Left && !Robbers[robber].Customer && Robbers[robber].Outcome == Outcome.InProgress;
 
         /// <summary>Whether it's the acting burglar this one's after.</summary>
         bool IsAfterMe(int cop) => Robbers.Count == 1 || _copAfter[cop] == Acting;
@@ -272,7 +273,7 @@ namespace WhileYouWereOut.Rules
         {
             get
             {
-                if (Over || Proving || IsDown || Grabbed || HasBothHandsFull || !CopsAbout || Me.Time < Me.ShovedCopAt + ShoveRest) return -1;
+                if (Over || Proving || !MayRob || IsDown || Grabbed || HasBothHandsFull || !CopsAbout || Me.Time < Me.ShovedCopAt + ShoveRest) return -1;
                 var me = States[Me.Id].Position;
                 int best = -1;
                 float nearest = ShoveReach + (PoliceTake != null ? CopShoveLeeway : 0);
@@ -294,6 +295,7 @@ namespace WhileYouWereOut.Rules
         {
             int cop = CopInReach;
             if (cop < 0) return false;
+            TurnBurglar();
             Me.ShovedCopAt = Me.Time;
             Me.ShovedCops++;
             Me.CopThreat += ShoveThreat;

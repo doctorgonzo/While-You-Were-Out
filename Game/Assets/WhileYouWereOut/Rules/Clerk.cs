@@ -135,13 +135,13 @@ namespace WhileYouWereOut.Rules
         public bool NeverRobbed => HasClerk && !ClerkKnows && !IsOtherDown && _crimeAt < 0 && AlarmAt < 0 && !HasCalled && !CopsAbout && !Me.CopsKnow && Me.Took.Count == 0;
 
         /// <summary>Somebody in a shop like anybody else, who could just walk out.</summary>
-        public bool IsOnlyShopping => NeverRobbed && !IsCrime;
+        public bool IsOnlyShopping => Me.Customer || NeverRobbed && !IsCrime;
 
         /// <summary>On the phone to the police, who haven't picked up yet.</summary>
         public bool ClerkIsDialing => ClerkKnows && !_clerkCalled && _dialed > 0;
 
         bool _clerkCalled;
-        float _shiftAt, _dialed, _suspicion, _looksUntil, _looksToward;
+        float _shiftAt, _dialed, _looksUntil, _looksToward;
         int _behind;
         bool _leftPost, _offPath, _cantFix;
         float _darkFor;
@@ -226,12 +226,13 @@ namespace WhileYouWereOut.Rules
         void Crime(float heard)
         {
             if (Guest) return;
+            TurnBurglar();
             _crimeAt = Time;
             PatrolsHear(heard);
             DogHears(heard);
             ResidentHears(heard, States[Me.Id].Position);
             NeighborsHear(heard, States[Me.Id].Position);
-            if (!HasClerk || ClerkKnows || Over || IsOtherDown) return;
+            if (!HasClerk || ClerkKnows || Over || IsOtherDown || ClerkIsTold) return;
             if (heard >= Uproar || ClerkSees) ClerkCatchesOn("The clerk saw somebody");
             else if (Apart < Heard(heard))
             {
@@ -243,11 +244,27 @@ namespace WhileYouWereOut.Rules
         /// <summary>Loud enough that there's no mistaking it, wherever they are.</summary>
         const float Uproar = 50;
 
-        void ClerkCatchesOn(string how)
+        /// <summary>Theirs is whether it was whoever's acting right now that they caught at it.</summary>
+        void ClerkCatchesOn(string how, bool theirs = true)
         {
             if (ClerkKnows) return;
-            (ClerkKnows, Spotted) = (true, true);
+            if (theirs) TurnBurglar();
+            ClerkKnows = true;
+            if (!Me.Customer) (Spotted, _clerkOn) = (true, Acting);
             Write(how);
+        }
+
+        int _clerkOn; // who they caught, as a place in Robbers
+
+        /// <summary>What the clerk makes of whoever's acting. Everybody in there gets looked at, by their own clock.</summary>
+        void ClerkNotices(float dt)
+        {
+            if (!HasClerk || ClerkKnows || IsOtherDown || ClerkIsTold || Over || !MayRob) return;
+            if (!ClerkSees) return;
+            var me = States[Me.Id].Position;
+            bool odd = House.Business.IsForStaff(me) || (MyFlags & (RobberFlags.Saw | RobberFlags.Picks)) != 0 && House.IsInside(me);
+            Me.Suspicion = odd ? Me.Suspicion + dt : Math.Max(0, Me.Suspicion - dt);
+            if (LooksLikeTrouble || Me.Suspicion > Patience) ClerkCatchesOn("The clerk saw somebody");
         }
 
         /// <summary>Money's missing from the register, or the register is.</summary>
@@ -282,11 +299,10 @@ namespace WhileYouWereOut.Rules
                 (_dialed, ClerkSays) = (0, null); // they dropped the phone
                 return;
             }
-            if (!ClerkKnows && ClerkSees)
+            if (ClerkIsTold)
             {
-                bool odd = shop.IsForStaff(States[Me.Id].Position) || (MyFlags & (RobberFlags.Saw | RobberFlags.Picks)) != 0 && House.IsInside(States[Me.Id].Position);
-                _suspicion = odd ? _suspicion + dt : Math.Max(0, _suspicion - dt);
-                if (LooksLikeTrouble || _suspicion > Patience) ClerkCatchesOn("The clerk saw somebody");
+                FollowTold(ref clerk, dt);
+                return;
             }
 
             float yaw = clerk.Yaw;
@@ -331,7 +347,9 @@ namespace WhileYouWereOut.Rules
                     else if (!ClerkKnows) yaw = shop.Faces + 75 * MathF.Sin(Time * 0.9f);
                     else
                     {
-                        yaw = HouseLayout.YawOf(States[Me.Id].Position - clerk.Position);
+                        // Whoever they caught, for as long as they're there, and then whoever else is robbing the place.
+                        int on = IsStill(_clerkOn) ? _clerkOn : Enumerable.Range(0, Robbers.Count).Where(IsStill).DefaultIfEmpty(Acting).First();
+                        yaw = HouseLayout.YawOf(States[Robbers[on].Id].Position - clerk.Position);
                         if (!_clerkCalled && (_dialed += dt) >= Dialing) ClerkCalls();
                     }
                 }
@@ -345,7 +363,7 @@ namespace WhileYouWereOut.Rules
             float turn = ((yaw - clerk.Yaw) % 360 + 540) % 360 - 180;
             clerk.Yaw += Math.Clamp(turn, -ClerkTurns * dt, ClerkTurns * dt);
             clerk.State = HasLight ? 0 : (int)RobberFlags.Light;
-            if (!ClerkKnows && _behind == 0 && Flat(clerk.Position - shop.Shift.Path[0]).Length() < 0.3f && HasLight && RegisterWasRobbed()) ClerkCatchesOn("The clerk found the register empty");
+            if (!ClerkKnows && _behind == 0 && Flat(clerk.Position - shop.Shift.Path[0]).Length() < 0.3f && HasLight && !_knowsRegister && RegisterWasRobbed()) ClerkCatchesOn("The clerk found the register empty", theirs: false);
         }
 
         /// <summary>Off to the breaker box to turn the power back on, wherever it is, and whoever's back there. (Issue 42)</summary>

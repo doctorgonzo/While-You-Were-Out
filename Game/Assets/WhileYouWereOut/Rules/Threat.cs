@@ -24,7 +24,7 @@ namespace WhileYouWereOut.Rules
 
         void Threaten(float speed, RobberFlags flags, float dt)
         {
-            if (Robbers.Count == 1) return;
+            if (Robbers.Count == 1 || Me.Customer) return;
             var me = Me;
             var at = States[me.Id].Position;
             float fade = MathF.Exp(-ThreatFades * dt);
@@ -45,7 +45,7 @@ namespace WhileYouWereOut.Rules
         int Target(ref int on, Func<Robber, float> threat)
         {
             if (Robbers.Count == 1) return Acting;
-            var still = Enumerable.Range(0, Robbers.Count).Where(r => !Robbers[r].Left && Robbers[r].Outcome == Outcome.InProgress).ToList();
+            var still = Enumerable.Range(0, Robbers.Count).Where(IsStill).ToList();
             if (still.Count == 0) return Acting;
             if (!still.Contains(on)) on = still[_luck.Next(still.Count)];
             int top = still.OrderByDescending(r => threat(Robbers[r])).First();

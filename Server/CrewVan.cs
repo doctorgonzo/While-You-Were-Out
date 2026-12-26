@@ -122,7 +122,7 @@ public sealed partial class Crews
         lock (_gate) members = [.. crew.Members];
         if (members.Length < 2) return 0;
         var now = DateTime.UtcNow;
-        var lots = members.Select(m => walkers.Inside(m)?.Lot).OfType<int>().Distinct().ToList();
+        var lots = members.Where(m => !walkers.IsShopping(m)).Select(m => walkers.Inside(m)?.Lot).OfType<int>().Distinct().ToList();
         bool far = lots.Count > 0 && walkers.VanOf(members[0]) is { } van && lots.All(l => Vector2.Distance(Road.At(van.x, van.z), Road.Lot(l).at) > LeashMeters);
         lock (_gate)
         {

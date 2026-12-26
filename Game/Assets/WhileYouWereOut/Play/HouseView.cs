@@ -2815,6 +2815,12 @@ namespace WhileYouWereOut.Play
                     bool in_ = (state.State & (int)RobberFlags.Absent) == 0;
                     var rival = item.Body.GetComponent<RobberBody>();
                     string dressed = Wearing != null && Wearing.TryGetValue(item.Info.Index, out var now) ? now : null;
+                    if ((state.State & (int)RobberFlags.Shopping) != 0)
+                    {
+                        // On a tape, nobody knows what they had on, but it wasn't a ski mask.
+                        dressed ??= item.Dressed ?? Outfits.FreeHome[item.Info.Index % Outfits.FreeHome.Length];
+                        state.State &= ~(int)RobberFlags.Shopping;
+                    }
                     if (in_ && rival && dressed != null && dressed != item.Dressed)
                     {
                         // Somebody else, now that the last one's gone. A body's only dressed when it's built.
