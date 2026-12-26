@@ -2842,6 +2842,9 @@ namespace WhileYouWereOut.Play
 
         readonly HashSet<int> _floored = new HashSet<int>();
 
+        /// <summary>The body of one of the other burglars in here, or null.</summary>
+        public RobberBody RivalBody(int id) => _items[id]?.Body is { } body && body ? body.GetComponent<RobberBody>() : null;
+
         /// <summary>Another burglar in here, by about where they are in the world, or null.</summary>
         public RobberBody RivalAt(Vector3 feet)
         {

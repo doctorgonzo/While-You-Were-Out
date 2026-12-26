@@ -19,6 +19,7 @@ namespace WhileYouWereOut.Play
             public readonly List<RobberBody> Cops = new();
             public readonly List<RobberBody> Burglars = new();
             public readonly List<string> Wearing = new();
+            public readonly List<int> Whose = new(); // the number each of them's known by on the street. There are as many as there are burglars out
             public float Heard;
             public Neighborhood.Lot Lot;
             public bool Beeping, Parked, Quiet, OtherWay;
@@ -116,10 +117,15 @@ namespace WhileYouWereOut.Play
                         if (i == scene.Burglars.Count) { scene.Burglars.Add(body); scene.Wearing.Add(b.outfit); }
                         else (scene.Burglars[i], scene.Wearing[i]) = (body, b.outfit);
                     }
-                    scene.Burglars[i].gameObject.SetActive(true);
+                    if (i == scene.Whose.Count) scene.Whose.Add(b.key);
+                    else scene.Whose[i] = b.key;
                     scene.Burglars[i].CanColor = Graffiti.CanFor(b.can);
+                    // Once they're in the van, that's the middle of it. They stay by the door till they're shown getting in.
+                    if (IsShown(b.key) && scene.Moving.ContainsKey(scene.Burglars[i]) && _street.Passersby.HasSatDown(b.key)) continue;
                     Head(scene, scene.Burglars[i], new EntityState { Position = new System.Numerics.Vector3(b.x, b.y, b.z), Yaw = b.yaw, State = b.state });
                 }
+                if (scene.Whose.Count > burglars.Length) scene.Whose.RemoveRange(burglars.Length, scene.Whose.Count - burglars.Length);
+                ShowBurglars(scene);
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
                 if (more && !scene.Second && (at.taken & 2) == 0) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind, scene.Quiet);
@@ -140,6 +146,24 @@ namespace WhileYouWereOut.Play
                     scene.Cops[one].gameObject.SetActive(true);
                     Head(scene, scene.Cops[one], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12, State = c.state == (int)CopMode.Down ? (int)RobberFlags.Down : 0 });
                 }
+            }
+        }
+
+        /// <summary>Not while they're in a van, or getting in or out of one. (Climbing)</summary>
+        bool IsShown(int key) => !_street.Passersby || !_street.Passersby.IsInOrAt(key);
+
+        void ShowBurglars(Scene scene)
+        {
+            for (int i = 0; i < scene.Whose.Count; i++)
+            {
+                var body = scene.Burglars[i];
+                bool shown = IsShown(scene.Whose[i]);
+                if (!body || body.gameObject.activeSelf == shown) continue;
+                body.gameObject.SetActive(shown);
+                // Right where they are by now, and not gliding out of the van.
+                if (!shown || !scene.Moving.TryGetValue(body, out var moving)) continue;
+                scene.Moving[body] = (moving.to, moving.to);
+                body.Show(moving.to, Time.deltaTime);
             }
         }
 
@@ -258,8 +282,13 @@ namespace WhileYouWereOut.Play
                 if (body) body.transform.SetParent(to, false);
         }
 
-        /// <summary>Whether the burglars on this lot are drawn from here, so nothing else should draw them as well.</summary>
-        public bool ShowsBurglarsOn(int lot) => _scenes.TryGetValue(lot, out var scene) && scene.Car && scene.Burglars.Exists(b => b && b.gameObject.activeInHierarchy);
+        /// <summary>Whether somebody robbing the place on this lot is drawn from here, so nothing else should draw them as well.</summary>
+        public bool ShowsBurglar(int lot, int key)
+        {
+            if (!_scenes.TryGetValue(lot, out var scene) || !scene.Car) return false;
+            int i = scene.Whose.IndexOf(key);
+            return i >= 0 && i < scene.Burglars.Count && scene.Burglars[i] && scene.Burglars[i].gameObject.activeInHierarchy;
+        }
 
         public void Forget(int lot)
         {
@@ -291,6 +320,7 @@ namespace WhileYouWereOut.Play
                 if (over)
                 {
                     foreach (var body in scene.Cops.Concat(scene.Burglars)) if (body && body.gameObject.activeSelf) body.gameObject.SetActive(false);
+                    scene.Whose.Clear();
                     (scene.Beeping, scene.Quiet) = (false, true);
                     if (scene.Car && scene.Lot.View && IsDone(scene)) SendOff(scene);
                 }
@@ -299,6 +329,7 @@ namespace WhileYouWereOut.Play
                 {
                     scene.Lights.On = !(scene.Quiet && scene.Sirens > 0); // nobody's to know till they're there
                     Run(scene);
+                    ShowBurglars(scene);
                     Glide(scene);
                 }
             }

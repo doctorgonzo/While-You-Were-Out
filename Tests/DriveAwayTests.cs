@@ -419,6 +419,33 @@ public sealed class DriveAwayTests
         return (robber, watcher, body, at, yaw);
     }
 
+    /// <summary>The street and the break-in both know who's who, so only one of them draws somebody getting in. (Climbing)</summary>
+    [Test]
+    public void TheStreetKnowsWhichBurglarIsWhose()
+    {
+        using var server = new TestServer(null, On);
+        var (owner, amy, friend) = (server.Join("Owner"), server.Join("Amy"), server.Join("Friend"));
+        owner.MoveIn(ServerTests.House);
+        var (at, yaw) = Parking.Outside(owner.Lot);
+        Here(amy, "foot", at, yaw);
+        var amys = amy.Rob(owner);
+        Here(amy, "in", at, yaw);
+        (string how, int job) Look()
+        {
+            var here = Here(friend, "foot", at, yaw);
+            var them = here.GetProperty("others").EnumerateArray().Single(o => o.GetProperty("job").GetInt32() == owner.Lot + 1);
+            var burglar = here.GetProperty("police").EnumerateArray().Single(p => p.GetProperty("lot").GetInt32() == owner.Lot).GetProperty("burglars").EnumerateArray().Single();
+            Assert.That(burglar.GetProperty("key").GetInt32(), Is.EqualTo(them.GetProperty("key").GetInt32()).And.Not.Zero);
+            return (them.GetProperty("how").GetString(), them.GetProperty("job").GetInt32());
+        }
+        ToTheVan(amys);
+        Assert.That(Look().how, Is.EqualTo("home"));
+        Assert.That(amys.Send("getin 0"), Has.None.StartsWith("back "));
+        Assert.That(Look().how, Is.EqualTo("van"));
+        Assert.That(amys.Send("getout"), Has.None.StartsWith("back "));
+        Assert.That(Look().how, Is.EqualTo("home"));
+    }
+
     static string Seen(Player watcher, Vector2 at, float yaw) => Here(watcher, "foot", at, yaw).GetProperty("others").EnumerateArray().Single().GetProperty("how").GetString();
 
     /// <summary>A cop comes after whoever's sat at the wheel, with or without somebody next to them.</summary>
