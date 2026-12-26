@@ -412,16 +412,21 @@ public sealed class WitnessTests
     [Test]
     public void SomebodyWalkingByCallsThePoliceForReal()
     {
-        const int warmUp = 6;
+        const int StaysFor = 15; // seconds they'd be out there for anyway, so there's time to see it
         int perSide = Patrols.SideOf(2);
         var from = DateTime.UtcNow;
         var folk = new Townsfolk(perSide) { LivesThere = _ => true, IsThere = _ => true };
         var patrols = new Patrols(perSide);
-        (int who, int lot, int shift) Find()
+        bool IsTheirs(int lot) => lot / 2 < perSide && Business.On(lot) == null;
+        // The street goes by the town's clock, but who's in when a house is robbed goes by the hour the test's server is stopped at. Somebody
+        // looking out of a window there calls first, and then nobody on the sidewalk has to.
+        double stopped = Lives.Clock(Database.Today, 12);
+        var booth = Road.At(Rules.Phones.BoothAt.X, Rules.Phones.BoothAt.Y);
+        (int who, int lot, DateTime then) Find()
         {
-            for (int s = 30; s < 6 * TownClock.DaySeconds; s += 5)
+            for (int s = 30; s < 12 * TownClock.DaySeconds; s += 5)
             {
-                var then = from.AddSeconds(s + warmUp);
+                var then = from.AddSeconds(s);
                 if (Patrols.IsDark(TownClock.HourAt(then))) continue;
                 foreach (var one in folk.At(then))
                 {
@@ -429,24 +434,45 @@ public sealed class WitnessTests
                     if (one.Id >= 0 || one.Speed <= 0 || Residents.TemperOf(home) != Temper.Calls || Lives.OutNow(home, Lives.Clock(then)) is not { Away: false } trip) continue;
                     double back = Lives.Clock(then) - trip.Leaves;
                     if (back is < 10 or > 45 || trip.Back - Lives.Clock(then) < 60) continue;
+                    if (!folk.At(then.AddSeconds(StaysFor)).Any(o => o.Id == one.Id)) continue; // about to get in their car, or go in somewhere
                     var at = new Vector2(one.X, one.Z);
                     float turn = one.Yaw * MathF.PI / 180;
                     foreach (int lot in Enumerable.Range(0, perSide * 2).Where(l => l != home && Business.On(l) == null))
                     {
                         var way = Road.OutOfLot(lot, 7, -4.5f) - at;
-                        if (way.Length() is < 9 or > 18 || Vector2.Dot(Vector2.Normalize(way), new(MathF.Sin(turn), MathF.Cos(turn))) < 0.75f) continue;
-                        if (BreakIn.LotsBy(lot).Append(lot).Any(l => l / 2 < perSide && Business.On(l) == null && Lives.IsHome(l, Lives.Clock(then)))) continue; // it's to be the one on the sidewalk who calls
+                        if (way.Length() is < 10 or > 18 || Vector2.Dot(Vector2.Normalize(way), new(MathF.Sin(turn), MathF.Cos(turn))) < 0.75f) continue;
+                        // It's to be the one on the sidewalk who calls, and from home.
+                        if (BreakIn.LotsBy(lot).Append(lot).Any(l => IsTheirs(l) && (Lives.IsHome(l, Lives.Clock(then)) || Lives.IsHome(l, stopped)))) continue;
+                        if (Vector2.Distance(booth, at) < back * one.Pace) continue;
+                        // With nothing in the way, and nobody else about who'd see it first.
+                        if (Enumerable.Range(0, 20).Any(i => Vector2.Lerp(at, at + way, i / 20f) is var p && MathF.Abs(Road.From(p.X, p.Y).left) > Road.Edge)) continue;
+                        if (new[] { 0, 4, 8 }.Any(t => folk.At(then.AddSeconds(t)).Any(o => o.Id != one.Id && Vector2.Distance(new(o.X, o.Z), at + way) < Bystanders.SeesByDay))) continue;
                         if (Enumerable.Range(0, 6).Any(i => patrols.At(then.AddSeconds(i * 7 - 7)).Any(o => Vector2.Distance(new(o.X, o.Z), at) < 80))) continue;
-                        return (home, lot, s);
+                        return (home, lot, then);
                     }
                 }
             }
             throw new InvalidOperationException("nobody's ever about");
         }
-        var (who, lot, shift) = Find();
-        shift += (int)(from - DateTime.UtcNow).TotalSeconds; // however long that took
-        using var server = new TestServer(null, "--testTraffic", "true", "--testResidents", "true", "--rules:burglarHours", "0", "--testShift", $"{shift + 2}");
-        var burglar = server.Join("Burglar");
+        var (who, lot, then) = Find();
+        // The server's up well before they come by, and the burglar waits for them. However long it takes to start, they're where they should be.
+        TestServer server = null!;
+        Player burglar = null!;
+        for (int early = 10; ; early *= 2)
+        {
+            int shift = (int)(then - DateTime.UtcNow).TotalSeconds - early;
+            server = new TestServer(null, "--testTraffic", "true", "--testResidents", "true", "--rules:burglarHours", "0", "--testShift", $"{shift}");
+            burglar = server.Join("Burglar");
+            var wait = then.AddSeconds(-shift) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+            {
+                Thread.Sleep(wait);
+                break;
+            }
+            server.Dispose();
+            Assert.That(early, Is.LessThan(40), "the server takes forever to start");
+        }
+        using var closes = server;
         var (along, left) = Road.From(Road.Lot(lot).at.X, Road.Lot(lot).at.Y);
         JsonElement Here() => burglar.Need("POST", "/street/here", new { how = "in", time = Environment.TickCount64 / 1000.0, x = along, y = 0, z = left, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = MathF.Sign(left) * 3, vanYaw = 90, moves = 0 });
         TrafficTests.Here(burglar, "foot", along, MathF.Sign(left) * 4.75f, 0);

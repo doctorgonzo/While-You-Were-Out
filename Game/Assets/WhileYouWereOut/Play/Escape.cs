@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
     // The way out behind the poster, and out to the street with the laundry. (docs/plan-jailbreak.md, step 1)
     public sealed partial class StreetPlayer
     {
-        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 0.92f, ClimbsOut = 5;
+        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 1.12f, ClimbsOut = 5;
 
         bool _digging, _crawling, _grateOff, _hiding, _wasInTruck, _hidBusy;
         float _dug, _far, _nextScrape, _crawlLeft, _psst, _grateHeld;
@@ -129,7 +129,7 @@ namespace WhileYouWereOut.Play
             _wasInTruck = truck;
             You.Turn(input.Turn, -30, 40);
             _motor.Teleport(at + Vector3.up * 0.03f);
-            var eyes = truck ? at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 1.75f, -1.4f) : at + Vector3.up * PeeksFor; // peeking out from under it
+            var eyes = truck ? at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 1.75f, -1.4f) : at + Vector3.up * PeeksFor; // peeking out over the edge. The laundry's piled as high as that
             Eyes.transform.SetPositionAndRotation(eyes, Quaternion.Euler(_pitch, _yaw, 0));
             Outdoors.Hear(this, truck, Dark, dt);
             if (truck || (laundry.Home & 1 << hid.cart) == 0) return true;

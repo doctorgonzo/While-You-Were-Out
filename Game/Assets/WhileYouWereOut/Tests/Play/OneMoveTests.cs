@@ -1,0 +1,301 @@
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using WhileYouWereOut.Play;
+using WhileYouWereOut.Rules;
+using Object = UnityEngine.Object;
+using V2 = System.Numerics.Vector2;
+
+/// <summary>The last places the game used to blink, hop, or swap something in front of you, on the offline street. (docs/plan-seamless.md)</summary>
+public sealed class OneMoveTests
+{
+    const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    sealed class Hands : IRobberControls
+    {
+        public RobberInput Now;
+        public RobberInput Read()
+        {
+            var now = Now;
+            Now.Use = false;
+            return now;
+        }
+    }
+
+    readonly Hands _hands = new Hands();
+    Prototype _game;
+    Neighborhood.Lot _lot;
+    float _hop; // the furthest the view's gone in a frame, past what it should have
+
+    [UnityTearDown]
+    public IEnumerator TearDown()
+    {
+        if (_game)
+        {
+            if (_game.View) Object.Destroy(_game.View.gameObject);
+            if (_game.Player) Object.Destroy(_game.Player.gameObject);
+            if (_game.Walker) Object.Destroy(_game.Walker.gameObject);
+            if (_game.Street) Object.Destroy(_game.Street.gameObject);
+            Object.Destroy(_game.gameObject);
+        }
+        _hands.Now = default;
+        yield return null;
+    }
+
+    static object Call(object on, string name, params object[] with) => on.GetType().GetMethod(name, Hidden).Invoke(on, with);
+    static T Read<T>(object from, string name) => (T)from.GetType().GetField(name, Hidden).GetValue(from);
+    static Vector3 Up(V2 at, float y = 0.05f) => new Vector3(at.X, y, at.Y);
+
+    static IEnumerator Until(System.Func<bool> done, float limit)
+    {
+        for (float end = Time.realtimeSinceStartup + limit; !done() && Time.realtimeSinceStartup < end;) yield return null;
+    }
+
+    /// <summary>A picture of what they can see, if WYWO_SHOTS says where to put it.</summary>
+    static void Shoot(Camera eyes, string name)
+    {
+        string folder = System.Environment.GetEnvironmentVariable("WYWO_SHOTS");
+        if (string.IsNullOrEmpty(folder)) return;
+        var target = new RenderTexture(1280, 720, 24);
+        var picture = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        (eyes.targetTexture, RenderTexture.active) = (target, target);
+        eyes.Render();
+        picture.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+        (eyes.targetTexture, RenderTexture.active) = (null, null);
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name + ".png"), picture.EncodeToPNG());
+        Object.Destroy(picture);
+        Object.Destroy(target);
+    }
+
+    /// <summary>The offline street at noon, on foot a few steps from a front door, facing it.</summary>
+    IEnumerator OnTheStreet(System.Func<Neighborhood.Lot, bool> which, HouseLayout mine = null)
+    {
+        AudioListener.volume = 0; // somebody might be working next to it
+        _game = new GameObject("Prototype").AddComponent<Prototype>();
+        _game.Controls = _hands;
+        yield return null;
+        Call(_game, "ClearAway");
+        _game.FixedHour = 12;
+        Call(_game, "OpenStreet", mine ?? new HouseLayout(), null);
+        yield return null;
+        _lot = _game.Street.Lots.FirstOrDefault(l => l.IsMine == (mine != null) && l.House.TryGetFrontDoor(out _, out _) && which(l));
+        Assert.IsNotNull(_lot, "nowhere on the street will do for this");
+        _lot.House.TryGetFrontDoor(out var door, out _);
+        var step = _lot.Doorstep;
+        var out_ = Vector3.ProjectOnPlane(step - _lot.ToStreet(door.Center.ToUnity()), Vector3.up).normalized;
+        var (at, turned) = Parking.Outside(_game.Street.NumberOf(_lot));
+        typeof(Prototype).GetField("_parked", Hidden).SetValue(_game, new StreetPlayer.Pose { At = new Vector3(at.X + Road.Plot, 0, at.Y), Yaw = turned });
+        Call(_game, "GoWalking", null, new StreetPlayer.Pose { At = step + out_ * 1.5f, Yaw = Quaternion.LookRotation(-out_).eulerAngles.y, Pitch = 5 });
+        _game.Walker.Controls = _hands.Read;
+        yield return null;
+    }
+
+    /// <summary>Keeps an eye on the view for this long, and takes a picture partway if there's a name for it. Far is how much of a move it has to make, and speed is how fast it might be carried along besides.</summary>
+    IEnumerator Watch(StreetPlayer walker, float seconds, float far, float speed, System.Action each = null, string midway = null)
+    {
+        var eyes = walker.Eyes.transform;
+        var last = eyes.position;
+        // WaitForEndOfFrame never comes round without a window.
+        var watching = new GameObject("Watching");
+        float since = 0;
+        AtTheEnd.Of(watching, () =>
+        {
+            // The view isn't where it's going to be drawn till now.
+            if (midway != null && (since += Time.deltaTime) >= 0.25f)
+            {
+                Shoot(walker.Eyes, midway);
+                midway = null;
+            }
+            // As fast as it ever goes on a smooth step.
+            _hop = Mathf.Max(_hop, Vector3.Distance(last, eyes.position) - far * 1.6f * Mathf.Min(1, Time.deltaTime / 0.5f) - speed * Time.deltaTime);
+            last = eyes.position;
+        });
+        for (float t = 0; t < seconds; t += Time.deltaTime)
+        {
+            yield return null;
+            each?.Invoke();
+        }
+        Object.Destroy(watching);
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator NoddingOffPutsYouOnYourDoorstep()
+    {
+        yield return OnTheStreet(l => true, StandIns.For(4));
+        _hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        _hands.Now.Move.Direction = Vector2.zero;
+        _hands.Now.Use = true;
+        yield return Until(() => _game.Player, 15);
+        Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
+        yield return new WaitForSeconds(0.7f);
+        _hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => _game.BreakIn.House.IsInside(_game.Player.Spot), 6);
+        _hands.Now.Move.Direction = Vector2.zero;
+        Assert.IsTrue(_game.BreakIn.House.IsInside(_game.Player.Spot), "couldn't walk in");
+        yield return null;
+
+        var street = _game.Street;
+        var others = street.Lots.Where(l => !l.IsMine && l.View).Select(l => (l, l.View)).ToList();
+        Call(_game, "WanderOff");
+        Assert.IsTrue(_game.Walker, "they aren't anywhere");
+        Assert.IsFalse(_game.Player, "they're in two places");
+        Assert.AreSame(street, _game.Street, "it's another street");
+        Assert.IsTrue(street.gameObject.activeSelf, "the street went away");
+        yield return new WaitForSeconds(1.5f); // for their eyes to open
+        Assert.IsTrue(_game.Walker, "they didn't stay out");
+        Shoot(_game.Walker.Eyes, "nodded-off");
+        Assert.Less(Vector3.Distance(Vector3.ProjectOnPlane(_game.Walker.Feet - street.Mine.Doorstep, Vector3.up), Vector3.zero), 0.5f, "they aren't on their own doorstep");
+        Assert.Less(Mathf.Abs(Mathf.DeltaAngle(_game.Walker.You.Yaw, street.Mine.Yaw + 180)), 1, "they aren't facing the street");
+        foreach (var (lot, view) in others) Assert.IsTrue(lot.View == view, $"{lot.Label} was put up all over again");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheirNewCarComesWhileYoureNotLooking()
+    {
+        ParkedCar? was = null;
+        yield return OnTheStreet(l =>
+        {
+            if (l.House.Business != null || !l.View) return false;
+            var spot = l.ToStreet(l.House.Van.ToUnity() + Vector3.left * 7); // as it is in Neighborhood.GetTheirCar
+            var (along, left) = Road.From(spot.x, spot.z);
+            foreach (var car in ParkedCars.On(_game.Street.Lots.Count / 2))
+                if (Mathf.Abs(car.Along - along) < 6 && car.Left * left > 0 && _game.Street.IsAtCurb(car)) was = car;
+            return was != null;
+        });
+        var (street, walker, old) = (_game.Street, _game.Walker, was.Value);
+        var at = Road.At(old.Along, old.Left);
+        bool Theirs() => _lot.View && _lot.View.transform.Find("Well off/Their car");
+
+        // They've come into money while you were standing right there.
+        _lot.Neighbor = new OnlineHouse.Neighbor { Lot = street.NumberOf(_lot), Number = _lot.Number, Look = _lot.Look, House = _lot.House, CanRob = true, Rich = 2 };
+        street.Rebuild(_lot);
+        yield return Until(() => _lot.View, 20);
+        Assert.IsTrue(_lot.View && _lot.View.transform.Find("Well off"), "they don't look well off");
+        for (float t = 0; t < 2; t += Time.deltaTime)
+        {
+            yield return null;
+            Assert.IsTrue(street.IsAtCurb(old), "a car went away in front of you");
+            Assert.IsFalse(Theirs(), "a car turned up in front of you");
+        }
+        walker.You.Yaw = Quaternion.LookRotation(Up(at) - walker.Feet).eulerAngles.y;
+        yield return null;
+        Shoot(walker.Eyes, "their-car-before");
+
+        // Off into the haze, but not so far that their house comes down.
+        var stood = walker.Feet;
+        float gone = RenderSettings.fogEndDistance + 16;
+        Vector3? away = null;
+        for (float d = 20; d < 400 && away == null; d += 4)
+            foreach (int way in new[] { 1, -1 })
+                if (away == null && Road.At(old.Along + way * d, 0) is var there && V2.Distance(there, at) > gone) away = Up(there);
+        Assert.IsNotNull(away, "nowhere's far enough off");
+        walker.You.Motor.Teleport(away.Value);
+        yield return Until(Theirs, 10);
+        Assert.IsTrue(Theirs(), "their car never came");
+        Assert.IsFalse(street.IsAtCurb(old), "there are two cars in one spot");
+
+        walker.You.Motor.Teleport(stood + Vector3.up * 0.05f);
+        yield return new WaitForSeconds(1);
+        Assert.IsTrue(Theirs(), "it didn't stay");
+        walker.You.Yaw = Quaternion.LookRotation(Up(at) - walker.Feet).eulerAngles.y;
+        yield return null;
+        Shoot(walker.Eyes, "their-car-after");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator GettingInTheLaundryIsOneMove()
+    {
+        yield return OnTheStreet(l => true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        walker.You.Motor.Teleport(Up(LaundryRun.Carts[0].at - new V2(0, 1.2f)));
+        yield return Until(() => street.Laundry.Home != 0, 5);
+        yield return new WaitForSeconds(1); // for the jail to be put up
+        int cart = Enumerable.Range(0, 2).FirstOrDefault(c => (street.Laundry.Home & 1 << c) != 0); // whichever of the two in the laundry he hasn't got
+        Assert.AreNotEqual(0, street.Laundry.Home & 1 << cart, "there's no cart to get in");
+        var beside = Up(LaundryRun.Carts[cart].at - new V2(0, 1.2f));
+        walker.You.Motor.Teleport(beside);
+        (walker.You.Yaw, walker.You.Pitch) = (0, 20);
+        yield return new WaitForSeconds(0.3f);
+        Shoot(walker.Eyes, "laundry-0");
+
+        // Offline there's nobody to say they're in it, so that's done here, in place of the walker's own Update.
+        var says = new GameObject("Passersby");
+        says.SetActive(false);
+        says.transform.SetParent(_game.transform);
+        var passersby = says.AddComponent<Passersby>();
+        bool Hides(OnlineHouse.HidingText hid)
+        {
+            typeof(Passersby).GetProperty("Hiding").GetSetMethod(true).Invoke(passersby, new object[] { hid });
+            street.Passersby = passersby;
+            try
+            {
+                return (bool)Call(walker, "RunHiding");
+            }
+            finally
+            {
+                street.Passersby = null; // nobody else should ask it anything
+            }
+        }
+        var into = new OnlineHouse.HidingText { on = true, cart = cart };
+        walker.enabled = false;
+        yield return null;
+        var eyes = walker.Eyes.transform;
+        var stood = eyes.position;
+        var peeks = Up(LaundryRun.Carts[cart].at, 1.12f);
+        float far = Vector3.Distance(stood, peeks);
+
+        yield return Watch(walker, 1, far, 2, () => Assert.IsTrue(Hides(into), "they aren't in it"), "laundry-1");
+        Shoot(walker.Eyes, "laundry-2");
+        Assert.Less(_hop, 0.4f, "the view hopped getting in");
+        Assert.Less(Vector3.Distance(eyes.position, street.Laundry.Hidden(cart, false).at + Vector3.up * 1.12f), 0.1f, "it never got into the cart");
+
+        _hop = 0;
+        yield return Watch(walker, 1, far, 2, () =>
+        {
+            Assert.IsFalse(Hides(null), "they're still in it");
+            walker.You.See(Time.deltaTime); // as the rest of the walker's Update would
+        }, "laundry-3");
+        Shoot(walker.Eyes, "laundry-4");
+        Assert.Less(_hop, 0.4f, "the view hopped getting out");
+        Assert.Less(Vector3.Distance(eyes.position, stood), 0.3f, "they aren't back where they got in");
+        walker.enabled = true;
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheRopesOneMove()
+    {
+        yield return OnTheStreet(l => true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        var station = new OnlineHouse.StationText { on = true, rope = true };
+        walker.You.Motor.Teleport(Up(Breakout.RopeAt - new V2(0, 1.1f)));
+        (walker.You.Yaw, walker.You.Pitch) = (0, 0);
+        yield return new WaitForSeconds(1); // for the jail to be put up
+        street.Station.Hear(station);
+        yield return null;
+        Shoot(walker.Eyes, "rope-0");
+        var stood = walker.Eyes.transform.position;
+        // Asking for it takes a server, so this goes straight to the part that does it.
+        Assert.IsTrue((bool)Call(walker, "RunSneaking", station, new RobberInput { Use = true }, walker.Feet, Time.deltaTime), "there's no rope there");
+        Assert.IsTrue(Read<bool>(walker, "_onRope"), "they never took hold of it");
+        _hands.Now.Move.Direction = Vector2.up;
+        yield return Watch(walker, 1, Vector3.Distance(stood, Up(Breakout.RopeAt, 1.6f)), 1.5f);
+        Shoot(walker.Eyes, "rope-1");
+        Assert.Less(_hop, 0.4f, "the view hopped taking hold");
+
+        _hop = 0;
+        float highest = 0;
+        for (float t = 0; t < 20 && Read<bool>(walker, "_onRope"); t += 0.5f)
+            yield return Watch(walker, 0.5f, 0, 5, () => highest = Mathf.Max(highest, walker.Feet.y));
+        _hands.Now.Move.Direction = Vector2.zero;
+        Assert.IsFalse(Read<bool>(walker, "_onRope"), "they never got over");
+        yield return new WaitForSeconds(0.5f);
+        Shoot(walker.Eyes, "rope-2");
+        Assert.Greater(highest, Breakout.WallTall - 0.2f, "they went through the wall");
+        Assert.Greater(walker.Feet.z, Breakout.RopeEnds.Y - 0.5f, "they came down the wrong side");
+        Assert.Less(_hop, 0.5f, "the view hopped on the way over");
+    }
+}
