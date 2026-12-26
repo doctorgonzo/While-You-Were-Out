@@ -1282,13 +1282,14 @@ namespace WhileYouWereOut.Play
         public void Face(float yaw, float pitch = 0) => (Yaw, Pitch) = (Mathf.Repeat(yaw, 360), pitch);
 
         /// <summary>Carries on from the street with the same step: where they stood, what they were looking at, and a hand out to whatever they'd gone to use.</summary>
-        public void CarryOn(Vector3 at, float yaw, float pitch, bool light, bool reaching)
+        public void CarryOn(Vector3 at, float yaw, float pitch, bool light, bool reaching, (System.Numerics.Vector3 asked, Footsteps steps)? walked = null)
         {
             if (!You.IsAt(at)) PutBack(at); // they're there already, and maybe still walking
             Face(yaw, pitch);
-            _breakIn.States[_breakIn.Me.Id].Position = Frame.InHouse(at);
+            _breakIn.States[_breakIn.Me.Id].Position = walked?.asked ?? Frame.InHouse(at);
             _breakIn.States[_breakIn.Me.Id].Yaw = Frame.HouseYaw(Yaw);
             _light.On = light; // it was on already
+            walked?.steps.Retrace(_breakIn, Frame.InHouse(at), Frame.HouseYaw(Yaw), Pitch, light ? RobberFlags.Light : RobberFlags.None);
             _reachingUntil = reaching ? Time.time + 1 : 0;
         }
 

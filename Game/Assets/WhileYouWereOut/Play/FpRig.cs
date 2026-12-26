@@ -27,6 +27,7 @@ namespace WhileYouWereOut.Play
 
         /// <summary>From the left target to its wrist, as they were at rest.</summary>
         public Vector3 LeftWrist => _left.HandAt;
+        public Vector3 RightWrist => _right.HandAt;
 
         /// <summary>Puts the rig under the hands, lined up with the targets as they are now. Null if there's no model.</summary>
         public static FpRig Build(Transform hands, Transform right, Transform left)

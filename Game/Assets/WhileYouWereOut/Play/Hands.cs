@@ -256,6 +256,33 @@ namespace WhileYouWereOut.Play
             Tidy();
         }
 
+        /// <summary>On a door's handle with the right one, turning it this far, from 0 to 1. It lets go if it's too far off to reach.</summary>
+        public void Turn(Vector3 handle, float turned, float dt)
+        {
+            var way = transform.InverseTransformPoint(handle);
+            bool reaches = way.z > 0 && way.magnitude < ArmsLength;
+            if (reaches) Up = true;
+            if (!Up) return;
+            Hold(null);
+            _pop = 0;
+            var (to, turn) = (RightRests, Quaternion.Euler(-10, 0, 0));
+            if (reaches)
+            {
+                turn = Quaternion.Inverse(transform.rotation) * Quaternion.Euler(12, transform.eulerAngles.y - 10, -HandleTurns * turned);
+                var fingers = new Vector3(-Fingers.x, Fingers.y, Fingers.z);
+                to = way - turn * ((_rig ? _rig.RightWrist : Vector3.zero) + fingers);
+            }
+            float part = 1 - Mathf.Exp(-22 * dt);
+            _rightLow = Vector3.MoveTowards(_rightLow, reaches ? Vector3.zero : Away, 4 * dt);
+            _rightAt = Vector3.Lerp(_rightAt, to, part);
+            _right.localRotation = Quaternion.Slerp(_right.localRotation, turn, part);
+            if (_rig) _rig.RightGrip = 0.7f;
+            PlaceRight();
+            Tidy();
+        }
+
+        const float HandleTurns = 48; // degrees
+
         /// <summary>Something out of the van, in the left one, or in both if it's big.</summary>
         public void Carry(Vector3 thing, float tall, bool big, Quaternion facing)
         {
