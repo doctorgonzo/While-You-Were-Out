@@ -1537,7 +1537,13 @@ namespace WhileYouWereOut.Rules
         public bool OffTheLot(Vector3 p) => ToTheEdge(p) < 0;
 
         /// <summary>How far they are from being off the property, or below zero if they are. (0.9)</summary>
-        public float ToTheEdge(Vector3 p) => Math.Min(Math.Min(p.X + HouseLayout.Yard, HouseLayout.LotSize + HouseLayout.Yard - p.X), Math.Min(HouseLayout.LotSize + HouseLayout.Yard - p.Z, p.Z - (House.Van.Z - WalkOffPastVan)));
+        public float ToTheEdge(Vector3 p)
+        {
+            float edge = Math.Min(Math.Min(p.X + HouseLayout.Yard, HouseLayout.LotSize + HouseLayout.Yard - p.X), Math.Min(HouseLayout.LotSize + HouseLayout.Yard - p.Z, p.Z - (House.Van.Z - WalkOffPastVan)));
+            // Loading a van that's parked somewhere else outside isn't leaving.
+            if (Me.DrivesAway && !Me.OnFoot && VanOf(Me) is var van && van.At != House.Van && !IsAway(van)) edge = Math.Max(edge, VanReach - Flat(van.At - p).Length());
+            return edge;
+        }
 
         /// <summary>How far past the van, across the road, counts as gone.</summary>
         public const float WalkOffPastVan = 2.5f;

@@ -1627,9 +1627,11 @@ namespace WhileYouWereOut.Play
             if (Passersby) Passersby.Shopper = null;
             if (!BreakIn.Me.OnFoot)
             {
-                // The server's put it where a van goes on a job, too.
+                // It's right where they left it, if that's outside. Otherwise the server's put it where a van goes on a job, too.
+                if (BreakIn.Me.DrivesAway && _parked is { } left && BreakIn.CanStay(View.Frame.InHouse(Street.transform.TransformPoint(left.At)), Mathf.Repeat(View.Frame.HouseYaw(left.Yaw + Street.Turn), 360)) is { } stays) BreakIn.HearVanAt(stays);
                 _parked = null;
                 ParkVan();
+                _jobVan?.Show();
             }
             ArmPlayer();
         }
@@ -2087,7 +2089,9 @@ namespace WhileYouWereOut.Play
             }
             BeginPlaying(id, from != null);
             BreakIn.Me.DrivesAway = !OnFirstJob && (id == null || _home.DrivesAway);
+            if (BreakIn.Me.DrivesAway && id != null && _home.VanAt is { } stays) BreakIn.HearVanAt(stays); // it doesn't hop to the usual spot
             Player.Van = _jobVan = BreakIn.Me.DrivesAway ? new VanOnJob(BreakIn, View, Street, Passersby) : null;
+            _jobVan?.Show();
             if (from is { } here) Player.CarryOn(lot.ToStreet(new Vector3(here.At.x, Mathf.Max(0, here.At.y), here.At.z)), looking.Yaw, looking.Pitch, light, reaching, walked);
         }
 
@@ -2165,6 +2169,7 @@ namespace WhileYouWereOut.Play
                 // A leader who's been arrested leaves the van for the crew that's still in there.
                 if (farVan) _parked = van;
                 if (job.Outcome == Outcome.Busted && !rides && Passersby && Passersby.Mates != null && Passersby.Mates.Any(m => m.job == Street.NumberOf(lot) + 1)) _parked = van;
+                if (cuffed && !rides) _parked = van; // it's still outside, until the server's had it brought to the jail
                 if (cuffed && _walkedFrom is { } there) GoWalking(null, new StreetPlayer.Pose { At = lot.ToStreet(there.At), Yaw = lot.Yaw + there.Yaw, Pitch = there.Pitch });
                 else GoWalking(gotAway && !farVan ? lot : null);
             }

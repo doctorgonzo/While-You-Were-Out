@@ -106,6 +106,9 @@ namespace WhileYouWereOut.Play
             }
         }
 
+        /// <summary>Whether there are officers out at this one, as the server has them.</summary>
+        public bool HasOfficers(Neighborhood.Lot lot) => _scenes.Values.Any(s => s.Lot == lot && s.Cops.Any(c => c && c.gameObject.activeSelf));
+
         Scene Build(Neighborhood.Lot lot)
         {
             var scene = new Scene { Car = new GameObject("Police car (shared)").transform, Lot = lot };

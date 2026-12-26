@@ -56,6 +56,32 @@ public sealed class DriveAwayTests
     }
 
     [Test]
+    public void AVanLeftNearTheEdgeCanStillBeLoaded()
+    {
+        var job = ByTheVan(out _);
+        var beside = new Vector3(-4.5f, 0, -4.2f);
+        Assert.That(job.OffTheLot(beside), "that's off the side of it, with the van in the usual spot");
+        var stays = BreakIn.CanStay(new Vector3(-3.5f, 0, -5.5f), 270);
+        Assert.That(stays, Is.Not.Null);
+        job.HearVanAt(stays);
+        Assert.That((job.VanOf(job.Me).At, job.VanOf(job.Me).Yaw), Is.EqualTo((new Vector3(-3.5f, 0, -5.5f), 270f)));
+        Assert.That(job.OffTheLot(beside), Is.False, "they're only at the van");
+        Assert.That(job.OffTheLot(new Vector3(-9, 0, -4.2f)), "and that's leaving");
+        Assert.That(job.OffTheLot(new Vector3(20, 0, -4.2f)));
+    }
+
+    [TestCase(4, -5.5f, 270, true, TestName = "InTheUsualSpot")]
+    [TestCase(12, -5.5f, 90, true, TestName = "FurtherAlongAndTheOtherWayRound")]
+    [TestCase(-7, -5.5f, 270, false, TestName = "OutsideNextDoor")]
+    [TestCase(8, 2, 0, false, TestName = "UpOnTheGrass")]
+    [TestCase(8, -30, 0, false, TestName = "WayOverTheRoad")]
+    public void AVanStaysWhereItWasLeft(float x, float z, float yaw, bool stays)
+    {
+        Assert.That(BreakIn.CanStay(new Vector3(x, 0, z), yaw) != null, Is.EqualTo(stays));
+        if (stays) Assert.That(BreakIn.CanRoll(BreakIn.CanStay(new Vector3(x, 0, z), yaw), new Vector3(x, 0, z), yaw, 0.1f), "or it could never leave");
+    }
+
+    [Test]
     public void StoppingAtTheCurbIsntGettingAway()
     {
         var job = ByTheVan(out _);

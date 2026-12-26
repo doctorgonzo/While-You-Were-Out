@@ -97,6 +97,15 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>The van, if it can be on the job right where it was parked, in the house's terms. Null if it's too far off or up on the grass, and it goes in the usual spot.</summary>
+        public static JobVan CanStay(Vector3 at, float yaw)
+        {
+            var van = new JobVan(new Vector3(at.X, 0, at.Z), yaw, 0);
+            const float near = -HouseLayout.Yard, far = HouseLayout.LotSize + HouseLayout.Yard;
+            bool outside = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(Math.Clamp(at.X, near, far), Math.Clamp(at.Z, near, far))) <= Parking.WithinReach;
+            return outside && !IsAway(van) && van.Corners.All(IsOnRoad) ? van : null; // off the road, it couldn't be driven away
+        }
+
         /// <summary>The server's word on where a van is, for whoever isn't driving it or got it wrong.</summary>
         public void HearVanAt(JobVan van)
         {
@@ -186,8 +195,10 @@ namespace WhileYouWereOut.Rules
             // Asked this way round, so something that isn't a number is no.
             if (!(dt > 0 && far / dt <= Math.Min(JobVan.TopSpeed, from.Speed + JobVan.Pull * dt) + 0.1f)) return false;
             if (!(turned <= far / JobVan.TurningCircle * 1.1f + 0.01f)) return false; // it doesn't spin on the spot
-            return new JobVan(to, yaw, 0).Corners.All(c => IsPast(c) || c.Z < OverCurb - HouseLayout.Yard - Sidewalk);
+            return new JobVan(to, yaw, 0).Corners.All(IsOnRoad);
         }
+
+        static bool IsOnRoad(Vector3 corner) => IsPast(corner) || corner.Z < OverCurb - HouseLayout.Yard - Sidewalk;
 
         const float Sidewalk = Road.Edge - Road.Half;
 

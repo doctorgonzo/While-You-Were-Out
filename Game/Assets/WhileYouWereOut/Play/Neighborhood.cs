@@ -422,10 +422,14 @@ namespace WhileYouWereOut.Play
         public async void SwapBehind(Lot lot, System.Func<bool> stillInIt = null)
         {
             var was = lot.View;
-            if (was) was.Vacate();
+            if (was) was.Vacate(policeStay: stillInIt != null);
             _known.Add(lot);
             if (stillInIt != null)
-                do await Awaitable.NextFrameAsync(); // whoever's asking may not be out there yet
+                do
+                {
+                    await Awaitable.NextFrameAsync(); // whoever's asking may not be out there yet
+                    if (this && was && GetComponent<SharedPolice>() is { } others && others && others.HasOfficers(lot)) was.SendOffPolice();
+                }
                 while (this && stillInIt());
             if (!this || lot.View != was) return; // it's been swapped for something newer
             await Swap(lot, lot.House, false, false, true);
@@ -585,7 +589,7 @@ namespace WhileYouWereOut.Play
                 bool shop = swap.Job.Shopping || lot.Job.Shopping; // in or out, whoever's out front is still out there
                 if (swap.Behind || shop)
                     foreach (var car in lot.View.GetComponentsInChildren<PoliceCar>()) car.transform.SetParent(view.transform, false);
-                if ((swap.Look != null || shop) && GetComponent<SharedPolice>() is { } police && police) police.Move(lot, view.transform);
+                if ((swap.Look != null || swap.Behind || shop) && GetComponent<SharedPolice>() is { } police && police) police.Move(lot, view.transform);
                 Destroy(lot.View.gameObject);
             }
             lot.Watched = null;

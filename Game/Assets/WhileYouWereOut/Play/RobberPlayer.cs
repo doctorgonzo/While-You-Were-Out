@@ -225,6 +225,20 @@ namespace WhileYouWereOut.Play
         const float NearTheEdge = 2.5f, SecondThoughts = 1.5f;
         float _edge, _outFor, _leavingUntil, _nextLook;
 
+        /// <summary>They're off the property, and the server's about to say what they got. Nobody stands still for that.</summary>
+        void KeepWalking(float dt)
+        {
+            Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = Leaving = Warning = null;
+            var input = Controls.Read();
+            You.Turn(input.Turn);
+            _motor.IsHeld = false;
+            _motor.Step(input.Move, Yaw, dt);
+            You.Footsteps(dt, _breakIn.HasBothHandsFull);
+            You.See(dt);
+            _light.Run(dt);
+            AnimateHands(dt);
+        }
+
         /// <summary>Says so before they walk off the property, and with nothing on them, gives them a moment to turn round. True once they've gone.</summary>
         bool WalkingOff()
         {
@@ -337,6 +351,7 @@ namespace WhileYouWereOut.Play
                 Sounds.Fade(_wheel, "vault_wheel", false, dt, 0.15f);
                 Sounds.Fade(_saw, "saw_cutting", false, dt, 0.15f);
                 Sounds.Fade(_picks, "lock_picking", false, dt, 0.15f);
+                if (_breakIn.WalkedOff && _climb < 0) KeepWalking(dt);
                 return;
             }
             var input = Controls.Read();
