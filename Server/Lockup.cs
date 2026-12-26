@@ -71,7 +71,8 @@ public sealed partial class Lockup
         (_ridesOn, _walksOn) = (Town.IsOn(settings, "jailRide"), Town.IsOn(settings, "jailWalk"));
         walkers.WalksNear = WalksNear;
         walkers.Rides = RidesNow;
-        walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : 0;
+        walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : SeenRiding(account)?.id ?? 0;
+        walkers.SeenRiding = SeenRiding;
         database.Run("""
             CREATE TABLE IF NOT EXISTS lockup (account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
                 fine INTEGER NOT NULL, first INTEGER NOT NULL, cell INTEGER NOT NULL, spot INTEGER NOT NULL, seconds REAL NOT NULL)

@@ -21,6 +21,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Somebody else's: whether they've left theirs open.</summary>
         public bool Theirs;
 
+        float _held;
+
+        /// <summary>Somebody's climbing through them, so they're open for now, whoever's they are.</summary>
+        public void Hold() => _held = Time.time + 0.25f;
+
         readonly List<(Transform door, float turn)> _doors = new List<(Transform, float)>();
         readonly List<(string id, GameObject thing)> _inside = new List<(string, GameObject)>();
         float _open = -1;
@@ -44,7 +49,7 @@ namespace WhileYouWereOut.Play
         void Update()
         {
             bool mine = name == StreetPlayer.Yours;
-            float to = (mine ? AreOpen(transform.localPosition.x, transform.localPosition.z) : Theirs) ? 1 : 0;
+            float to = (mine ? AreOpen(transform.localPosition.x, transform.localPosition.z) : Theirs) || Time.time < _held ? 1 : 0;
             if (_open != to)
             {
                 _open = _open < 0 ? to : Mathf.MoveTowards(_open, to, Speed * Time.deltaTime); // already however they were left, to begin with

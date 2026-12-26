@@ -123,7 +123,17 @@ public sealed partial class Walkers(Accounts accounts)
         /// <summary>Where it set off from, and how many seconds ago, which is all a game needs to have it in the same place.</summary>
         public Vector2 From;
         public float So;
+
+        /// <summary>The lot it was parked at, having come for them, and which way it was facing. -1 if there wasn't one, and it's only there for the ride.</summary>
+        public int ParkedAt = -1;
+        public float Facing;
+        public bool IsSecond;
     }
+
+    /// <summary>The lot somebody's being arrested on, or -1, and the police car there that'll take them. That one's spoken for once it's been asked for. Filled in by Robberies.</summary>
+    public Func<long, int> ArrestedOn = _ => -1;
+    public Func<long, (Vector2 at, float yaw, bool isSecond)?> TakePoliceCar = _ => null;
+
     public Func<List<PoliceCar>> Rides = () => [];
 
     /// <summary>The cops walking somebody in or out of the jail, near a spot. Filled in by Lockup.</summary>
@@ -131,6 +141,12 @@ public sealed partial class Walkers(Accounts accounts)
 
     /// <summary>The number of the one they're in the back of, or 0. Filled in by Lockup.</summary>
     public Func<long, int> TakenIn = _ => 0;
+
+    /// <summary>Somebody who's quit and is still in the back of a police car, for whoever's watching: which one, and where it is. Null once it's got there. Filled in by Lockup.</summary>
+    public Func<long, (int id, Vector2 at, float yaw)?> SeenRiding = _ => null;
+
+    /// <summary>Somebody whose game's gone quiet, and who can still be seen standing there.</summary>
+    public Func<long, bool> IsLeftStanding = _ => false;
 
     /// <summary>In a laundry cart at the jail, or the back of the truck. Seen is a cop knowing it, which is as good as standing there.</summary>
     public sealed record Hiding(int Cart, Vector2 At, float Yaw, bool Truck, bool Seen);
@@ -389,7 +405,7 @@ public sealed partial class Walkers(Accounts accounts)
     public Func<IEnumerable<(int lot, float time, EntityState at, string skin)>> ResidentsOut = () => [];
 
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
-    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay)>> Police = () => [];
+    public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken)>> Police = () => [];
 
     /// <summary>Whether somebody's out on the street and close enough to a house to see it. Their van will do, unless they have to be there themselves.</summary>
     public bool IsNear(long account, int lot, float meters, bool orVan = true) => _people.TryGetValue(account, out var person) && person is { Out: true, At: { } at } &&
@@ -568,7 +584,7 @@ public sealed partial class Walkers(Accounts accounts)
             others.Add(Shown(id, person, at, quiet, mates.Contains(id) ? NameOf(id) : who.Operator ? person.Name : null, mates.Contains(id)));
         // Only lots near enough to see. Positions are the lot's own; their game knows where each lot is.
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
-            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
+            .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, p.taken, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can }).ToArray() }).ToList();
         var residents = ResidentsOut().Where(r => Vector2.Distance(Road.OutOfLot(r.lot, r.at.Position.X, r.at.Position.Z), here) <= FarthestSeen)
             .Select(r => new { r.lot, time = MathF.Round(r.time, 2), r.skin, x = Cm(r.at.Position.X), y = Cm(r.at.Position.Y), z = Cm(r.at.Position.Z), yaw = Turn(r.at.Yaw), state = r.at.State }).ToList();

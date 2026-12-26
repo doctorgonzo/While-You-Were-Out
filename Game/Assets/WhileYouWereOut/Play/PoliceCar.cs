@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Play
             return car;
         }
 
+        /// <summary>Which of these two have gone to the jail with somebody in them, as everybody else's game has it. The wagon's never needed then.</summary>
+        int Taken => _street && _job.OnLot >= 0 ? SharedPolice.For(_street).Taken(_job.OnLot) : 0;
+
         /// <summary>One that's pulled up after its burglar left. From then on, whoever the server says is there is there.</summary>
         public bool HasPulledUp => _onStreet && _left <= 0;
 
@@ -68,6 +71,11 @@ namespace WhileYouWereOut.Play
 
         void Update()
         {
+            if (!_street) _street = GetComponentInParent<Neighborhood>();
+            int taken = Taken;
+            if (_job.CarsTaken != taken) _job.HearCarsTaken(taken);
+            bool gone = (taken & 1) != 0;
+            if (taken != 0 && _wagon) Destroy(_wagon.gameObject);
             _quiet &= _onStreet || _job.QuietPolice; // until something in there goes off after all
             if (!_onStreet) _left = Mathf.Max(0, _job.PoliceAt - _job.Time);
             else _left = Mathf.Max(0, _left - Time.deltaTime);
@@ -75,7 +83,7 @@ namespace WhileYouWereOut.Play
             if (_onStreet)
             {
                 // Out of sight until it would have been heard, and gone again after a while out front.
-                bool coming = left < _drives;
+                bool coming = left < _drives && !gone;
                 foreach (var part in _parts ??= GetComponentsInChildren<Renderer>()) part.enabled = coming;
                 _headlights.Hidden = !coming;
                 _wheels.enabled = coming; // nobody runs into one they can't see
@@ -85,29 +93,50 @@ namespace WhileYouWereOut.Play
                 if (left <= 0 && (_parked += Time.deltaTime) > StaysFor)
                 {
                     var lot = _street.Lots[_job.OnLot];
-                    PoliceLeaving.Go(transform, _second, _street, lot, _job.House.Van, _job.Answering?.OtherWay == true);
+                    PoliceLeaving.Go(gone ? null : transform, _second, _street, lot, _job.House.Van, _job.Answering?.OtherWay == true);
                     _second = null; // it isn't this one's any more
                     enabled = false;
                     Destroy(_siren.gameObject);
-                    Destroy(this);
+                    if (gone) Destroy(gameObject);
+                    else Destroy(this);
                     return;
                 }
             }
-            if (!_street) _street = GetComponentInParent<Neighborhood>();
+            else if (gone != _hidden) Hide(gone);
             Drive(transform, _street, _job.OnLot, _job.House.Van, left, 0, _job.Answering?.OtherWay == true);
             if (!_onStreet) ShowOfficers();
-            if (_second || _job.CopsSent > BreakIn.Responders)
+            if ((taken & 2) != 0)
+            {
+                if (_second) Destroy(_second.gameObject);
+                _second = null;
+            }
+            else if (_second || _job.CopsSent > BreakIn.Responders)
             {
                 _secondLeft = Mathf.Max(0, _secondLeft - Time.deltaTime);
                 SecondCar(ref _second, transform.parent, _street, _job.OnLot, _job.House.Van, _secondLeft, _quiet);
             }
             bool seen = (!_onStreet || left < _drives) && !(_quiet && left > 0); // no siren, and no lights until it's pulled up
             if (_quiet) _siren.volume = 0;
-            _lights.On = seen;
+            _lights.On = seen && !gone;
+            if (gone) _siren.volume = 0;
             if (!_quiet && !_onStreet && !_job.Over && left > 0) _siren.volume = _loud;
             if (_job.Over && !_onStreet) _siren.volume = Mathf.MoveTowards(_siren.volume, 0, Time.deltaTime);
-            if (!_onStreet && _job.Outcome == Outcome.Busted) SendWagon();
+            if (!_onStreet && _job.Outcome == Outcome.Busted && taken == 0 && !RidesInstead()) SendWagon();
         }
+
+        bool _hidden;
+
+        /// <summary>Gone from the curb, with the officers it brought still around.</summary>
+        void Hide(bool gone)
+        {
+            _hidden = gone;
+            foreach (var part in _parts ??= GetComponentsInChildren<Renderer>()) part.enabled = !gone;
+            _headlights.Hidden = gone;
+            _wheels.enabled = !gone;
+        }
+
+        /// <summary>They're being taken in one of the cars that's here already, whichever way that's shown.</summary>
+        bool RidesInstead() => _street && _street.Passersby && _street.Passersby.Cell != null;
 
         /// <summary>One of their cars, this many seconds from pulling up, along the road from whichever end it's coming. behind is how far back it stops from the first.</summary>
         public static void Drive(Transform car, Neighborhood street, int lot, System.Numerics.Vector3 van, float left, float behind = 0, bool otherWay = false)

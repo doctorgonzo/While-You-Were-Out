@@ -266,6 +266,7 @@ public sealed class Pursuits
     {
         id = r.Id, lot = -1, x = MathF.Round(r.At.X, 2), z = MathF.Round(r.At.Y, 2), yaw = MathF.Round(r.Yaw, 1), speed = MathF.Round(r.Speed, 1), after = r.On ? _walkers.KeyOf(r.Who) : 0, siren = r.On,
         isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false, fromX = r.From.X, fromZ = r.From.Y, so = r.So,
+        isParked = r.ParkedAt >= 0, parkedAt = r.ParkedAt, facing = r.Facing, isSecond = r.IsSecond,
     });
 
     /// <summary>Whether they're after this one, whether they can see them, and the last thing that came of it, with a number that's new each time.</summary>
