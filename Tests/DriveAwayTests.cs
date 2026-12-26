@@ -239,6 +239,26 @@ public sealed class DriveAwayTests
         return first;
     }
 
+    /// <summary>One that a cop going by let go can't get at anybody through the side of a van. It waits, though.</summary>
+    [Test]
+    public void APoliceDogDoesntBiteSomebodyInTheVan()
+    {
+        var who = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        who.Use();
+        who.Job.Me.DrivesAway = true;
+        Near(who, 5, -3.5f);
+        Assert.That(who.Hear("getin 0\n", 10), Does.Not.Contain("back "));
+        typeof(BreakIn).GetMethod("LetGo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(who.Job, [new Officer()]);
+        who.Job.LooseDog.Position = new Vector3(10, 0, -4);
+        for (int i = 0; i < 100; i++) who.Hear("sit 0.1\n", 10);
+        Assert.That(who.Job.Over, Is.False);
+        Assert.That(Vector3.Distance(who.Job.LooseDog.Position, who.Job.States[who.Job.Me.Id].Position), Is.LessThan(3), "it never came");
+        Assert.That(who.Hear("getout\n", 10), Does.Not.Contain("back "));
+        var out_ = who.Job.States[who.Job.Me.Id].Position;
+        for (int i = 0; i < 100 && !who.Job.Over; i++) who.Hear(FormattableString.Invariant($"move 0.1 {out_.X} {out_.Y} {out_.Z} 0 0 0\n"), 10);
+        Assert.That(who.Job.CauseOfDeath, Is.EqualTo(BreakIn.CaughtByDog));
+    }
+
     internal static string Near(Referee who, float x, float z)
     {
         string said = "";

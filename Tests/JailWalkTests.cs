@@ -55,6 +55,7 @@ public sealed class JailWalkTests
 
     static readonly string[] On = ["--jailWalk", "true"], Both = ["--jailWalk", "true", "--jailRide", "true"];
     static readonly Vector2 AtTheDoor = Jail.DoorOut - new Vector2(0, 3);
+    static readonly Vector2 OutFront = Jail.WayOut - new Vector2(0, 8); // a friend who came any further in would be arrested too, whenever a cop looked
 
     static JsonElement Here(Player p, Vector2 at)
     {
@@ -96,7 +97,7 @@ public sealed class JailWalkTests
                 Assert.That(boss.Ask("POST", $"/street/{friend.Lot}/rob", new { kind = 0 }).text, Does.Contain("locked up"));
             }
             var at = walk.At(so).at;
-            var theirs = Here(friend, at + new Vector2(0, 1));
+            var theirs = Here(friend, OutFront);
             if (so > walk.Takes - 1) continue; // it could get there between one look and the next
             var them = Seen(theirs, key);
             Assert.That(them, Is.Not.Null, $"out of sight after {so:0.0} seconds");
@@ -124,14 +125,14 @@ public sealed class JailWalkTests
         var here = Here(boss, AtTheDoor);
         int cell = Get(here, "cell").Value.GetProperty("cell").GetInt32();
         Assert.That(Seconds(here), Is.InRange(2, 10));
-        Assert.That(Jail.IsInCell(cell, At(Seen(Here(friend, Jail.OutsideCell(cell)), key).Value)));
-        Assert.That(Here(friend, Jail.OutsideCell(cell)).GetProperty("walks").GetArrayLength(), Is.EqualTo(1), "the cop's still on the way back");
+        Assert.That(Jail.IsInCell(cell, At(Seen(Here(friend, OutFront), key).Value)));
+        Assert.That(Here(friend, OutFront).GetProperty("walks").GetArrayLength(), Is.EqualTo(1), "the cop's still on the way back");
         // Then they come for them, without anybody pressing anything.
         var spot = Jail.InCell(cell, 0);
         for (var began = Stopwatch.StartNew(); Mine(Here(boss, spot)) == null; Thread.Sleep(100)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(12), "nobody came");
         Follow(boss, friend, key, spot, true);
         Assert.That(Get(Here(boss, Jail.WayOut), "cell"), Is.Null);
-        Assert.That(Vector2.Distance(At(Seen(Here(friend, Jail.WayOut), key).Value), Jail.WayOut), Is.LessThan(0.1f));
+        Assert.That(Vector2.Distance(At(Seen(Here(friend, OutFront), key).Value), Jail.WayOut), Is.LessThan(0.1f));
         Assert.That(server.Said, Does.Not.Contain("jumped from"), "being walked out isn't cheating");
     }
 

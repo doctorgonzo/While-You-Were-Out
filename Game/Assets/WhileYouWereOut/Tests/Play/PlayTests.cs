@@ -1488,18 +1488,22 @@ public sealed class PlayTests
             id++;
             var way = new JailWalk(from, cell, 0, isOut);
             float began = Time.time, next = 0, worst = 0;
+            string where = null;
             void Told(bool mine) => people.Escorts.Hear(new[] { new OnlineHouse.WalkText { id = id, key = 9, mine = mine, isOut = isOut, cell = cell, fromX = from.X, fromZ = from.Y, so = Time.time - began } });
             Vector3? was = null;
+            var feet = walker.Feet;
             int shots = 0;
             for (; Time.time - began < way.Takes; was = walker.Eyes.transform.position)
             {
                 float so = Time.time - began;
-                if (Time.time > next)
+                // And for a while, the server has nothing to say.
+                if (Time.time > next && (so < way.Takes / 3 || so > way.Takes / 3 + 4.5f))
                 {
                     Told(true);
                     next = Time.time + 0.15f;
                 }
-                people.Escorts.Run(Time.deltaTime);
+                float ran = Time.deltaTime; // which is what they see of it after the next frame's begun, and that one can be a lot shorter than one with a picture in it
+                people.Escorts.Run(ran);
                 street.Station.LetsBy = people.Escorts.Opens;
                 Say("Cell", cellNow);
                 hands.Now.Use = true; // the way to skip anything
@@ -1508,14 +1512,20 @@ public sealed class PlayTests
                 if (so < 0.5f) continue;
                 Assert.IsTrue(walker.IsWalked && walker.LockedUp, $"they were let go of after {so:0.0} of {way.Takes:0.0} seconds");
                 Assert.IsNull(walker.InCell, "they're in the cell already");
+                var went = Vector3.ProjectOnPlane(walker.Feet - feet, Vector3.up);
+                feet = walker.Feet;
+                if (so > (isOut ? JailWalk.Comes : 0) + 1 && went.magnitude > 0.02f)
+                    Assert.Less(Vector3.Angle(went, Vector3.ProjectOnPlane(walker.Eyes.transform.forward, Vector3.up)), 50, $"they aren't facing the way they're going after {so:0.0} of {way.Takes:0.0} seconds");
                 Assert.IsNull(walker.Prompt, "there's something to press");
                 var cop = people.GetComponentsInChildren<RobberBody>().Single(b => b.name == "Jail escort"); // only counts anybody who can be seen
                 if (so > way.Takes / 3 && so < way.Takes - 2) Assert.Less(Vector3.Distance(cop.transform.position, walker.Feet), 3.5f, "the cop's left them behind");
-                if (so > 1.5f && was is { } before) worst = Mathf.Max(worst, Vector3.Distance(before, walker.Eyes.transform.position) / Mathf.Max(Time.deltaTime, 0.02f));
+                if (so > 1.5f && was is { } before && Vector3.Distance(before, walker.Eyes.transform.position) is var moved && moved / Mathf.Max(ran, 0.02f) > worst)
+                    (worst, where) = (moved / Mathf.Max(ran, 0.02f), $"{moved:0.00} meters, {so:0.00} of {way.Takes:0.0} seconds in, over {ran:0.000} seconds, with {Time.deltaTime:0.000} for the frame after, and {shots} pictures taken");
                 if (so < way.Takes * (shots + 1) / 5) continue;
                 Shoot(walker.Eyes, $"jail-walk-{(isOut ? "out" : "in")}-{++shots}");
             }
-            Assert.Less(worst, 9, "the view jumped");
+            Assert.Less(worst, 9, $"the view jumped: {where}");
+            Debug.Log($"The fastest the view went on the way {(isOut ? "out" : "in")}: {worst:0.0} m/s, {where}");
             var eyes = walker.Eyes.transform.position;
             Told(false);
             Say("Cell", isOut ? null : cellNow);
@@ -1538,6 +1548,78 @@ public sealed class PlayTests
         var stood = walker.Feet;
         yield return new WaitForSeconds(1);
         Assert.Greater(Vector3.Distance(stood, walker.Feet), 0.5f, "they can't walk away");
+    }
+
+    /// <summary>The same walk, for somebody who's only there to see it: another player, in cuffs, with a cop, and through the gates. (docs/plan-seamless.md, step 4)</summary>
+    [UnityTest, Timeout(200000)]
+    public IEnumerator YouSeeSomebodyElseWalkedInCuffs()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && JailRide.Needed(new System.Numerics.Vector2(l.At.x, l.At.z)), vanOutside: true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        // There's no server, so this is what it would have said. It never gets around to asking.
+        var people = Passersby.Open(street, null);
+        typeof(Passersby).GetField("_wait", hidden).SetValue(people, float.MaxValue);
+        var hear = typeof(Passersby).GetMethod("Hear", hidden, null, new[] { typeof(Passersby.Spot) }, null);
+        const int cell = 1, key = 9;
+        int gate = Jail.Building.GateAt(Jail.CellGate(cell));
+        var stood = walker.Feet;
+
+        IEnumerator Watched(int id, System.Numerics.Vector2 from, bool isOut)
+        {
+            var way = new JailWalk(from, cell, 0, isOut);
+            // A slow frame, like one with a picture in it, only counts for as much as it does on the street.
+            float so = 0, next = 0;
+            double began = Time.unscaledTimeAsDouble;
+            void Told()
+            {
+                var (at, yaw) = way.At(so);
+                var (along, left) = Road.From(at.X, at.Y);
+                hear.Invoke(people, new object[] { new Passersby.Spot { key = key, how = "foot", time = began + so, x = along, y = 0.03f, z = left, yaw = yaw, outfit = isOut ? "" : Outfits.Inmate(null) } });
+                people.Escorts.Hear(new[] { new OnlineHouse.WalkText { id = id, key = key, isOut = isOut, cell = cell, fromX = from.X, fromZ = from.Y, so = so } });
+            }
+            Vector3? was = null;
+            int shots = 0;
+            bool opened = false;
+            while (so < way.Takes + 1)
+            {
+                if (so >= next)
+                {
+                    Told();
+                    next = so + 0.15f;
+                }
+                yield return null; // everybody's been drawn by the time this carries on
+                float took = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                so += took;
+                if (so < 0.5f) continue;
+                Assert.IsFalse(walker.IsWalked || walker.LockedUp, "it's happening to whoever's watching");
+                var them = people.BodyOf(key);
+                Assert.IsNotNull(them, $"nobody can see them after {so:0.0} of {way.Takes:0.0} seconds");
+                var cop = people.GetComponentsInChildren<RobberBody>().Single(b => b.name == "Jail escort"); // only counts anybody who can be seen
+                var feet = them.transform.position;
+                // At the end of it, they're where the server says again, and that's the same place.
+                if (was is { } before) Assert.Less(Vector3.Distance(before, feet), 0.4f + 6 * took, $"they jumped after {so:0.0} of {way.Takes:0.0} seconds");
+                was = feet;
+                if (so > way.Takes - 0.5f) continue;
+                Assert.AreEqual(isOut ? null : "cuffed_walk", them.Doing);
+                if (so > way.Takes / 3 && so < way.Takes - 2) Assert.Less(Vector3.Distance(cop.transform.position, feet), 3.5f, "the cop's left them behind");
+                if (way.Opens(gate, so)) opened |= street.Station.LetsBy != null && street.Station.LetsBy(gate);
+                if (so < way.Takes * (shots + 1) / 5) continue;
+                // From in front of the two of them, looking back.
+                var eyes = walker.Eyes.transform;
+                var (wasAt, wasTurned) = (eyes.position, eyes.rotation);
+                eyes.position = feet + Vector3.up * 1.7f + them.transform.forward * 3.2f;
+                eyes.LookAt((feet + cop.transform.position) / 2 + Vector3.up * 1.1f);
+                Shoot(walker.Eyes, $"jail-watch-{(isOut ? "out" : "in")}-{++shots}");
+                eyes.SetPositionAndRotation(wasAt, wasTurned);
+            }
+            Assert.IsTrue(opened, "the cell's gate never opened for them");
+        }
+
+        yield return Watched(1, JailWalk.FromCar(new JailRide(new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z))), false);
+        yield return Watched(2, Jail.InCell(cell, 0), true);
+        Assert.Less(Vector3.Distance(stood, walker.Feet), 0.2f, "whoever's watching was moved");
     }
 
     /// <summary>A handle takes a moment to turn, however quick the answer, and nobody's frozen while it does. (docs/plan-one-body.md, step 3d)</summary>

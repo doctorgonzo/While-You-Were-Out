@@ -565,7 +565,7 @@ namespace WhileYouWereOut.Rules
                 if (_looseLegs.Reaches) return;
             }
             bool arrived = _looseLegs.Go(ref LooseDog, me, 5.2f, dt);
-            bool close = Flat(me - LooseDog.Position).Length() < Bites && Math.Abs(me.Y - LooseDog.Position.Y) < 1.1f && !Solid.Hides(LooseDog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
+            bool close = Me.Seat < 0 && Flat(me - LooseDog.Position).Length() < Bites && Math.Abs(me.Y - LooseDog.Position.Y) < 1.1f && !Solid.Hides(LooseDog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
             if (arrived) DogLegs.Face(ref LooseDog, HouseLayout.YawOf(me - LooseDog.Position), dt);
             LooseDog.State = (int)(close ? DogMode.Biting : arrived ? DogMode.Barking : DogMode.Running);
             if (!close || PoliceTake == null) return;

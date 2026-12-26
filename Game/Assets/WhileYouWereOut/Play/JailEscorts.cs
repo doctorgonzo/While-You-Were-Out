@@ -65,7 +65,8 @@ namespace WhileYouWereOut.Play
             _gone.Clear();
             foreach (var (id, escort) in _escorts)
             {
-                if (Time.unscaledTime - escort.Heard > StaysFor)
+                // Yours isn't over till the server says so. A slow answer would have you in the cell, and back out of it with the next one.
+                if (!escort.Told.mine && Time.unscaledTime - escort.Heard > StaysFor)
                 {
                     _gone.Add(id); // the server's gone
                     continue;
