@@ -11,9 +11,9 @@ public sealed class BugReportTests
 {
     static readonly byte[] Picture = [0xFF, 0xD8, 0xFF, 0xE0, .. new byte[700_000]], Clip = [0, 0, 0, 24, .. "ftypmp42"u8, .. new byte[2_000_000]];
 
-    static (int status, string said) Send(TestServer server, string text, string token = null, byte[][] pictures = null, byte[] clip = null, string log = "", string version = "0.9.5", string caption = "Just before the menu")
+    static (int status, string said) Send(TestServer server, string text, string token = null, byte[][] pictures = null, byte[] clip = null, string log = "", string version = "0.9.5", string caption = "Just before the menu", bool? idea = null)
     {
-        using var form = new MultipartFormDataContent { { new StringContent(JsonSerializer.Serialize(new { version, text, from = "The pause screen", doing = "On the street", machine = "A PC", screen = "1920 x 1080", log, captions = new[] { caption }, clipAgo = 200f }), Encoding.UTF8), "details" } };
+        using var form = new MultipartFormDataContent { { new StringContent(JsonSerializer.Serialize(new { version, text, from = "The pause screen", doing = "On the street", machine = "A PC", screen = "1920 x 1080", log, captions = new[] { caption }, clipAgo = 200f, idea }, OldGamesLeaveItOut), Encoding.UTF8), "details" } };
         foreach (var picture in pictures ?? []) form.Add(new ByteArrayContent(picture), "picture", "picture.jpg");
         if (clip != null) form.Add(new ByteArrayContent(clip), "clip", "clip.mp4");
         using var ask = new HttpRequestMessage(HttpMethod.Post, server.Address + "/report/bug") { Content = form };
@@ -21,6 +21,8 @@ public sealed class BugReportTests
         using var reply = server.Http.Send(ask);
         return ((int)reply.StatusCode, reply.Content.ReadAsStringAsync().Result);
     }
+
+    static readonly JsonSerializerOptions OldGamesLeaveItOut = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     static string[] Pages(TestServer server) => Directory.Exists(Path.Combine(server.Folder, "bugs")) ? Directory.GetFiles(Path.Combine(server.Folder, "bugs")) : [];
 
@@ -38,6 +40,18 @@ public sealed class BugReportTests
 
         Assert.That(Send(server, "From the first screen").status, Is.EqualTo(204), "nobody has to be signed in");
         Assert.That(Pages(server).Select(File.ReadAllText), Has.One.Contains("Not signed in"));
+    }
+
+    [Test]
+    public void ASuggestionSaysSoAndNeverHasTheLog()
+    {
+        using var server = new TestServer();
+        string token = server.Join("Thinker").Token;
+        Assert.That(Send(server, "Let us sit down", token, log: "Log: secret", idea: true).status, Is.EqualTo(204));
+        string page = File.ReadAllText(Pages(server).Single());
+        Assert.That(page, Does.Contain("<h1>Suggestion</h1>").And.Contain("Let us sit down").And.Contain("Thinker").And.Not.Contain("secret"));
+        Assert.That(Send(server, "It fell over", token, log: "Log: useful", idea: false).status, Is.EqualTo(204));
+        Assert.That(Pages(server).Select(File.ReadAllText), Has.One.Contains("<h1>Bug report</h1>").And.One.Contains("useful"));
     }
 
     [Test]

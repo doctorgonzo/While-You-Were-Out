@@ -45,7 +45,7 @@ else's server. To turn it off, go to Settings and set "If the game breaks" to "K
 
 There's a "Report a bug" button in the game. Nothing goes until you press Send, and then it's what you wrote, the pictures and the short
 video you left in, your name here if you're signed in, which version it was, what you were doing, what kind of PC you have, and the last few
-lines of the game's log. The pictures and video are of the game's own window, so they can show other people's names and houses. You see
+lines of the game's log. If you tick "It's a suggestion", there's no log, and no pictures or video unless you add them. The pictures and video are of the game's own window, so they can show other people's names and houses. You see
 them first, and you can leave out any of them. It comes to us even if you were playing on somebody else's server.
 
 To have a video to send, the game keeps the last 10 seconds of its own window in your PC's memory. It isn't written to your disk until you open
