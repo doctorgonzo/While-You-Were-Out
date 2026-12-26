@@ -344,6 +344,9 @@ public sealed partial class Walkers(Accounts accounts)
     // Filled in by Fronts: how often a house has changed to look at, and how many more seconds of sprinkler there are.
     public Func<IEnumerable<(int lot, int look, float sprinklers, bool taped, int marks)>> Fronts = () => [];
 
+    /// <summary>Whoever lives somewhere of ours and is out on the lot because of a break-in, with the job still on or not. Never anybody who's indoors.</summary>
+    public Func<IEnumerable<(int lot, float time, EntityState at, string skin)>> ResidentsOut = () => [];
+
     /// <summary>The police at every lot that's called them, where they are on it, so everybody out there sees the same ones. (Issue 34, step 4)</summary>
     public Func<IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay)>> Police = () => [];
 
@@ -515,6 +518,8 @@ public sealed partial class Walkers(Accounts accounts)
         var police = Police().Where(p => Vector2.Distance(Road.Lot(p.lot).at, here) <= FarthestSeen + HouseLayout.LotSize)
             .Select(p => new { p.lot, time = MathF.Round(p.time, 2), p.beeping, sirens = MathF.Round(p.sirens, 1), p.round, p.quiet, p.otherWay, cops = p.cops.Select(c => new { x = Cm(c.Position.X), y = Cm(c.Position.Y), z = Cm(c.Position.Z), yaw = Turn(c.Yaw), state = c.State }).ToArray(),
                 burglars = p.burglars.Select(b => new { x = Cm(b.at.Position.X), y = Cm(b.at.Position.Y), z = Cm(b.at.Position.Z), yaw = Turn(b.at.Yaw), state = b.at.State, b.outfit, b.can }).ToArray() }).ToList();
+        var residents = ResidentsOut().Where(r => Vector2.Distance(Road.OutOfLot(r.lot, r.at.Position.X, r.at.Position.Z), here) <= FarthestSeen)
+            .Select(r => new { r.lot, time = MathF.Round(r.time, 2), r.skin, x = Cm(r.at.Position.X), y = Cm(r.at.Position.Y), z = Cm(r.at.Position.Z), yaw = Turn(r.at.Yaw), state = r.at.State }).ToList();
         // Crewmates wherever they are, near or not, for the compass and the map.
         // Somebody on a job is where they are in the house, and job is the lot it's at, and one more, so 0 is none.
         var crew = mates.Select(id => _people.TryGetValue(id, out var p) && p.At is { } last && (InThere(id, last)?.at ?? last) is var at
@@ -524,7 +529,7 @@ public sealed partial class Walkers(Accounts accounts)
         if (given.Hit != 0) Traffic?.Hit(who.Id, given.Hit, given.HitId);
         var (yes, soon) = PromisesOf(who.Id);
         object? invite = InviteFor(who.Id) is { } i ? new { i.from, i.crew, i.seconds, i.joining } : null;
-        return Results.Ok(new { clock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.marks }), police, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
+        return Results.Ok(new { clock = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), others, fronts = fronts.Select(f => new { f.lot, f.look, f.sprinklers, f.taped, f.marks }), police, residents, crew, crewColor = ColorOf(who.Id), visit = VisitFor(who.Id, given.Dog, given.Near), invite, yes, soon, loner = IsLoner(who.Id), pings = PingsFor(who.Id).Select(p => new { p.name, p.lot, p.mine }),
             ride = locked?.Ride, balls = BallsNear(here), cans = CansNear(here), dumped = me.Dumped, said = SaidNear(who.Id, me.At!, here, mates), seat = SeatOf(who.Id), leash = LeashOf(who.Id), paid = PaidOf(who.Id), put = _moved.TryGetValue(who.Id, out var sent) ? new { moves = sent.n, sent.x, sent.z, sent.yaw, sent.crews } : null,
             unit = unit + 1 ?? 0, floors = Floors(), paint = Paint?.Version() ?? 0, sprays = Paint?.Near(who.Id, here), cops = Paint?.Police(), fined = Paint?.Fined(who.Id) ?? 0, heat = Pursuit?.IsWanted(who.Id) == true ? 3 : Paint?.Heat(who.Id) ?? 0, cars = Pursuit?.Cars(here), traffic = Traffic?.Near(here), chase = Pursuit?.Told(who.Id), cell = locked is { } l ? new { on = true, l.Cell, l.Spot, l.Seconds, l.Fine, l.Less, l.First, l.N, l.Open, l.Picked, l.Tries, l.By, l.Dug, l.Vent, l.Under, l.Changed, l.Tied, l.Rope, l.Known } : null, hiding = hiding == null ? null : new { on = true, hiding.Cart, hiding.Truck }, station = StationFor(who.Id, here), parked = Paint?.Parked(), looking = Paint?.LookingOut(), called = Paint?.Called(), trouble = Paint?.Trouble(), extras = Paint?.Extras(), shift = Town.ShiftMs, phone = PhoneFor(who.Id, InThere(who.Id, me.At!)?.at.At ?? here) });
     }

@@ -233,6 +233,39 @@ public sealed class ResidentTests
         Assert.That(job.StateOf(EntityKind.Loot, loot), Is.EqualTo(LootState.Loose));
     }
 
+    [Test]
+    public void WhoeverFollowedYouOutGoesBackInOnceYouveGone([Values] bool policeComing)
+    {
+        int came = 0;
+        float longest = 0;
+        foreach (int lot in Lots)
+        {
+            var house = StandIns.For(lot);
+            var job = Job(house, 14, Temper.Calls);
+            Assert.That(job.ResidentOut, Is.False);
+            if (!house.TryGetFrontDoor(out var door, out var outward)) continue;
+            // Running up and down out front is enough to bring them out for a look.
+            if (!Run(job, door.Center + outward * 2.2f, 30, () => job.ResidentOut && !job.ResidentKnows, speed: 6)) continue;
+            came++;
+            if (policeComing) job.HearAlarm(0, 400);
+            job.Leave(0);
+            Assert.That(job.StillGoing, $"lot {lot} stopped with them out in the yard");
+            bool called = job.HasCalled;
+            float took = 0;
+            for (var was = job.Other.Position; job.ResidentOut && took < 60; took += 0.1f)
+            {
+                job.Idle(0.1f);
+                Assert.That(Vector3.Distance(job.Other.Position, was), Is.LessThan(0.5f), "no jumps");
+                was = job.Other.Position;
+            }
+            Assert.That((job.ResidentOut, job.OtherIn), Is.EqualTo((false, true)), $"lot {lot} never got back in from {job.Other.Position}");
+            Assert.That((job.HasCalled, job.StillGoing), Is.EqualTo((called, policeComing)), "and nobody's called about it");
+            longest = Math.Max(longest, took);
+        }
+        TestContext.Out.WriteLine($"{came} came out, and the longest took {longest:0.0} s to go back in");
+        Assert.That(came, Is.GreaterThan(20));
+    }
+
     static bool HasPhone(int lot) => StandIns.For(lot).Loot.Any(l => Catalog.IsPhone(l.Id));
 
     [Test]
