@@ -19,7 +19,9 @@ namespace WhileYouWereOut.Play
             public bool Moving, Cuffed;
             public readonly Sidestep Aside = new Sidestep();
             public int With; // whoever they're out with, or 0
-            public float Was, Says; // how far they were into what they're doing, and when they next say something with their hands
+            public float Was; // how far they were into what they're doing
+            public bool Waters;
+            public long Turn; // whose it was to talk, the last time anybody looked, or 0
         }
 
         sealed class Car

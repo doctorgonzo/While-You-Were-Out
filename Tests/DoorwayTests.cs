@@ -46,6 +46,7 @@ public sealed class DoorwayTests
         var door = new Doorway();
         float stuck = -1, lowest = 1;
         var shoulders = new HashSet<int>();
+        var harder = new List<int>();
         Go(door, 3, each: d =>
         {
             Assert.That(d.Handle, Is.InRange(0, 1));
@@ -53,10 +54,12 @@ public sealed class DoorwayTests
             if (stuck < 0) stuck = d.Since;
             lowest = MathF.Min(lowest, d.Handle);
             if (d.IsShoulder) shoulders.Add(d.Rattles);
+            else if (harder.Count == 0 || harder[^1] != d.Harder) harder.Add(d.Harder);
         });
         Assert.That(stuck, Is.EqualTo(Doorway.SticksAfter).Within(0.03f));
         Assert.That(lowest, Is.InRange(0.7f, 0.95f), "it rattles, and stays turned");
         Assert.That(door.Rattles, Is.EqualTo(5));
+        Assert.That(harder, Is.EqualTo(new[] { 1, 2, 3, 4 }), "each rattle's the next one up, and the shoulder isn't one of them");
         Assert.That(shoulders, Is.EquivalentTo(new[] { 3 }));
         Assert.That(door.Now, Is.EqualTo(Doorway.Is.Open));
     }

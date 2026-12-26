@@ -23,9 +23,6 @@ namespace WhileYouWereOut.Rules
         /// <summary>Seconds they give themselves to get to where they're talking, and to get home.</summary>
         internal const float ToTalk = 26;
 
-        /// <summary>Whether there's anything to see. Andy hasn't done a hose or a broom yet, so nobody waters or sweeps. (docs/briefs)</summary>
-        public static bool IsDrawn(Errand what) => what != Errand.Water && what != Errand.Sweep;
-
         /// <summary>They're in their own yard, or right outside it, and they've left the alarm off.</summary>
         public static bool IsOutFront(Errand what) => what is Errand.Mail or Errand.Water or Errand.Sweep or Errand.Shovel or Errand.Talk;
 
@@ -77,7 +74,7 @@ namespace WhileYouWereOut.Rules
             {
                 case Errand.Mail: return luck.Next(24, 32);
                 case Errand.Shovel: return luck.Next(90, 160);
-                case Errand.Water: case Errand.Sweep: return luck.Next(60, 110);
+                case Errand.Water: case Errand.Sweep: return luck.Next(45, 75); // any longer, and too few are in by day
                 case Errand.Shop: return 2 * (Road.Plot * Math.Abs(ShopFor(lot) / 2 - lot / 2) + 24) / 1.1f + luck.Next(30, 60);
                 default: return luck.Next(95, 150);
             }
@@ -128,20 +125,19 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Everything they go out for on this day, in order.</summary>
-        public static List<Outing> On(int lot, int day, Func<Errand, bool> drawn = null)
+        public static List<Outing> On(int lot, int day)
         {
-            drawn ??= IsDrawn;
-            if ((day & 1) == 0) return Pick(lot, day, drawn, null, null);
+            if ((day & 1) == 0) return Pick(lot, day, null, null);
             // Every other day's picked knowing what the ones on either side of it are like, so no two come out the same.
-            var (before, after) = (Pick(lot, day - 1, drawn, null, null), Pick(lot, day + 1, drawn, null, null));
+            var (before, after) = (Pick(lot, day - 1, null, null), Pick(lot, day + 1, null, null));
             var firsts = new HashSet<Errand>(new[] { FirstOf(before), FirstOf(after) });
-            return Pick(lot, day, drawn, firsts, new HashSet<Errand>(before.Concat(after).Select(o => o.What)));
+            return Pick(lot, day, firsts, new HashSet<Errand>(before.Concat(after).Select(o => o.What)));
         }
 
         /// <summary>What they'd pick first, going by themselves.</summary>
         public static Errand FirstOf(IEnumerable<Outing> errands) => errands.FirstOrDefault(o => o.What != Errand.Talk)?.What ?? Errand.None;
 
-        static List<Outing> Pick(int lot, int day, Func<Errand, bool> drawn, HashSet<Errand> notFirst, HashSet<Errand> lately)
+        static List<Outing> Pick(int lot, int day, HashSet<Errand> notFirst, HashSet<Errand> lately)
         {
             var found = new List<Outing>();
             var free = Free(lot, day);
@@ -172,7 +168,7 @@ namespace WhileYouWereOut.Rules
                         {
                             float takes = Takes(what, lot, ref luck), whim = luck.Next(0.7f, 1.3f);
                             double ends = now + takes;
-                            if (!drawn(what) || done.Contains(what) || ends > to || done.Count == (done.Contains(Errand.Walk) ? 1 : 0) && notFirst?.Contains(what) == true) continue;
+                            if (done.Contains(what) || ends > to || done.Count == (done.Contains(Errand.Walk) ? 1 : 0) && notFirst?.Contains(what) == true) continue;
                             if (!IsTimeFor(what, Lives.HourOf(now), lot) || !IsTimeFor(what, Lives.HourOf(ends), lot)) continue;
                             float score = Likes(lot, what) * whim * Suits(what, now, ends) * (lately?.Contains(what) == true ? Again : 1);
                             if (score <= 0) continue;

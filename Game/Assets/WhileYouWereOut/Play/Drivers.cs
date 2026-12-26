@@ -305,19 +305,21 @@ namespace WhileYouWereOut.Play
                 person.Body.IsDirty = now - walk.Soaked < TrashCan.StaysDirty;
                 AtThePhone(person, doing == Bystanders.Does.Calls);
                 bool down = doing == Bystanders.Does.Down;
-                Busy(person, doing == Bystanders.Does.Walk && one.Speed <= 0 ? one.Doing : null, now);
+                Busy(person, doing == Bystanders.Does.Walk && one.Speed <= 0 ? one.Doing : null, one.Id, town);
                 Show(person, walk.At, yaw, down ? RobberFlags.Down : 0, dt, IsLookingAway(one.Id, town));
                 if (person.Body.IsDiving && !walk.Dove) Yell(one.Id, walk.At, true); // that was close
                 walk.Dove = person.Body.IsDiving;
             }
         }
 
-        const float Digs = 0.45f, Tosses = 1.5f; // seconds into the animation
+        const float Digs = 0.45f, Tosses = 1.5f, Sweeps = 0.1f, SweepsBack = 1.3f, Nods = 1, NodsAgain = 3.5f; // seconds into the animation
+        const float TalksFor = 5, LaughsFor = 1.6f; // seconds, and that's how long the animations are
 
         /// <summary>What they're doing out there, if it isn't walking. (Errands)</summary>
-        static void Busy(Person person, string doing, float now)
+        static void Busy(Person person, string doing, int id, DateTime town)
         {
             var body = person.Body;
+            string had = body.Doing;
             body.Doing = doing switch
             {
                 "mail" => "mail",
@@ -325,24 +327,56 @@ namespace WhileYouWereOut.Play
                 "water" => "work_water",
                 "sweep" => "work_sweep",
                 "browse" => "browse",
+                "talk" => Chat(person, id, town),
                 _ => null,
             };
             var at = person.Last + Vector3.up;
             float into = body.Into, was = person.Was;
             person.Was = into;
+            bool Passed(float then) => had == body.Doing && was < then && into >= then;
+            if (doing == "water" != person.Waters)
+            {
+                person.Waters = !person.Waters;
+                Sounds.Play(person.Waters ? "hose_on" : "hose_off", at);
+            }
+            if (doing == "sweep" && (Passed(Sweeps) || Passed(SweepsBack))) Sounds.PlayVaried("broom_sweep", person.Last);
+            if (body.Doing == "chat_idle" && (Passed(Nods) || Passed(NodsAgain))) Sounds.PlayVaried("neighbor_mm" + VoiceOf(body), person.Last + Vector3.up * Mouth);
             if (doing == "shovel")
             {
                 body.Shovel = "snow_shovel";
                 if (was < Digs && into >= Digs) Sounds.PlayVaried("shovel_dig", at, 0.6f);
                 if (was < Tosses && into >= Tosses) Sounds.PlayVaried("dirt_toss", at, 0.5f);
             }
-            if (doing != "talk") person.Says = 0;
-            else if (now > person.Says)
+            if (doing != "talk") person.Turn = 0;
+        }
+
+        const float Mouth = 1.5f;
+        static string VoiceOf(RobberBody body) => body.Skin.StartsWith("female_") ? "_b" : "_a";
+
+        /// <summary>
+        /// Two neighbors take turns, and now and then what one of them says is funny. It goes by the time and which house is whose, and they
+        /// live next door to each other, so it's always one of them and never both.
+        /// </summary>
+        static string Chat(Person person, int id, DateTime town)
+        {
+            double at = town.Ticks / (double)TimeSpan.TicksPerSecond / TalksFor;
+            long turn = (long)at;
+            int house = Memories.LotOf(id) / 2;
+            bool talks = (turn + house & 1) == 0;
+            uint luck = (uint)turn * 2654435761u >> 16; // only by the turn, so it comes out the same for both of them
+            bool laughs = !talks && luck % 10 < 3 && (at - turn) * TalksFor < LaughsFor;
+            if (turn != person.Turn)
             {
-                // A wave to start with, and then whatever goes with what they're saying.
-                body.Emote(person.Says == 0 ? "emote_wave" : UnityEngine.Random.Range(0, 3) switch { 0 => "emote_shrug", 1 => "emote_point", _ => "emote_thumbs_up" });
-                person.Says = now + UnityEngine.Random.Range(4f, 9f);
+                bool first = person.Turn == 0;
+                person.Turn = turn;
+                var mouth = person.Last + Vector3.up * Mouth;
+                string voice = VoiceOf(person.Body);
+                if (first) person.Body.Emote("emote_wave");
+                // Mostly it's too far off to make out the words.
+                else if (talks) Sounds.PlayVaried((luck / 10 % 8) switch { 0 => "neighbor_gossip", 1 => "neighbor_lawn", 2 => "neighbor_alarm", _ => "neighbor_talk" } + voice, mouth, pitch: 0.03f);
+                else if (laughs) Sounds.PlayVaried("neighbor_laugh" + voice, mouth, pitch: 0.03f);
             }
+            return talks ? "chat_talk_idle" : laughs ? "chat_laugh" : "chat_idle";
         }
 
         /// <summary>Whether one of the neighbors is about to walk through a spot, going by the ground.</summary>

@@ -683,7 +683,7 @@ namespace WhileYouWereOut.Play
             if (Door.Rattles != _rattled)
             {
                 _rattled = Door.Rattles;
-                DoorSound(Door.IsShoulder ? "shoulder" : "rattle", "thud");
+                DoorSound(Door.IsShoulder ? "shoulder" : $"rattle_0{Mathf.Min(Door.Harder, _doorOn.House.Business != null ? 3 : 4)}", "thud");
                 if (Door.IsShoulder) Jolt.Shake(0.02f);
             }
             if (now == Doorway.Is.Sticking && _doorOn.View) _doorOn.View.Rattle(_doorIs, (Door.IsShoulder ? 9 : 5) * (1 - Door.Handle)); // which is a degree or so

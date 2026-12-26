@@ -1636,7 +1636,7 @@ namespace WhileYouWereOut.Play
         static readonly HashSet<string> Vehicles = new HashSet<string>
         {
             "van", "van_cab", "car_parked", "police_car", "police_wagon", "unmarked_car", "cable_van", "telecom_van",
-            "bucket_truck", "garbage_truck", "gas_truck", "oil_truck", "sewer_truck", "water_truck",
+            "bucket_truck", "garbage_truck", "gas_truck", "oil_truck", "sewer_truck", "water_truck", "laundry_truck",
         };
         Transform EdgeRoot(Edge edge, string name)
         {

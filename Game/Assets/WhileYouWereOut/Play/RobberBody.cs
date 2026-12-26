@@ -878,6 +878,7 @@ namespace WhileYouWereOut.Play
                 case "rope_climb": case "crawl": case "spoon_dig_idle": return Had(Doing, "crouch_idle"); // on their stomach, or on their knees, however fast they're going
                 case "cart_push_walk": return Had(Doing, pose); // standing still, it just stops mid-step
                 case "mail" when pose == "idle": return Had(_doingFor < 1.8f ? "mail_check" : "work_stand", Had("work_stand", pose)); // out of the box, and then they go through it
+                case "chat_idle" or "chat_talk_idle" or "chat_laugh" when pose == "idle": return Had(Doing, pose);
                 case "browse" when pose == "idle": return Had("browse_idle", pose);
                 case "cones": return pose == "crouch_idle" ? pose : Had("cone_walk", pose); // standing still, it just stops mid-step
                 case { } lays when lays.StartsWith("cone_"): return Had(lays, pose);
@@ -995,7 +996,7 @@ namespace WhileYouWereOut.Play
         /// <summary>How many seconds into what they're doing.</summary>
         public float Into => _pose?.Time ?? 0;
 
-        GameObject _shovel, _meter;
+        GameObject _shovel, _meter, _broom, _hose, _trail;
 
         /// <summary>What they dig with. Set it before they start.</summary>
         public string Shovel { get; set; } = "work_shovel";
@@ -1013,6 +1014,12 @@ namespace WhileYouWereOut.Play
             }
             Hold(ref _shovel, Shovel, pose == "work_shovel", _toolSpot);
             Hold(ref _meter, "test_meter", pose == "work_meter", _leftHand);
+            Hold(ref _broom, "broom", pose == "work_sweep", _toolSpot);
+            bool waters = pose == "work_water";
+            Hold(ref _trail, "hose_trail", waters, transform);
+            bool had = _hose;
+            Hold(ref _hose, "hose_nozzle_long", waters, _toolSpot);
+            if (_hose && !had) _hose.AddComponent<HoseWater>().Ground = transform;
         }
 
         const float HangsBelow = 0.73f; // a cone's foot, from the hand that has it by the top
@@ -1036,12 +1043,13 @@ namespace WhileYouWereOut.Play
             Hang(InLeft, _leftHand, _turnsLeft);
         }
 
-        /// <summary>The shaft goes through both hands, with the right one lower down and the blade below that.</summary>
+        /// <summary>The shaft goes through both hands, with the right one lower down and the blade below that. A broom's the same.</summary>
         void AimShovel()
         {
-            if (!_shovel || !_shovel.activeSelf || AcrossHands.sqrMagnitude < 0.01f) return;
+            var held = _shovel && _shovel.activeSelf ? _shovel : _broom && _broom.activeSelf ? _broom : null;
+            if (!held || AcrossHands.sqrMagnitude < 0.01f) return;
             var up = -AcrossHands.normalized;
-            _shovel.transform.rotation = Quaternion.LookRotation(Vector3.Cross(transform.right, up), up);
+            held.transform.rotation = Quaternion.LookRotation(Vector3.Cross(transform.right, up), up);
         }
 
         void Advance(float time, float moved, bool atOnce)

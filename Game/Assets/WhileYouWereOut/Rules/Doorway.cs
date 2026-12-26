@@ -42,6 +42,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Every so often it's a shoulder instead.</summary>
         public bool IsShoulder => Rattles > 0 && Rattles % ShoulderEvery == 0;
 
+        /// <summary>Which rattle this is, leaving the shoulders out. They get harder as they go. (Sound brief 29)</summary>
+        public int Harder => Rattles - Rattles / ShoulderEvery;
+
         /// <summary>How far the handle's turned, from 0 to 1.</summary>
         public float Handle
         {

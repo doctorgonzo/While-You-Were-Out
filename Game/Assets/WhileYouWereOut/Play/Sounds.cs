@@ -173,6 +173,14 @@ namespace WhileYouWereOut.Play
             "manhole_drag" => 0.55f,
             "meter_beep" => 0.12f,
             "transformer_hum" => 0.15f,
+            // The neighbors' chores.
+            "hose_spray_loop" => 0.25f,
+            "hose_on" or "hose_off" => 0.35f,
+            "broom_sweep" => 0.45f,
+            _ when name.StartsWith("neighbor_") && name != "neighbor_shout" => name.StartsWith("neighbor_mm") ? 0.3f : 0.55f, // it's none of your business
+            // A hand on a door. It's heard all the time, so it isn't loud until there's a shoulder in it.
+            "door_handle_turn" or "shop_handle_pull" or "door_handle_back" => 0.35f,
+            _ when name.StartsWith("door_handle_") || name.StartsWith("shop_handle_") => name.Contains("_shoulder") ? 0.7f : 0.5f,
             // The jail.
             "jail_block_inside" or "jail_hall_inside" or "jail_mess_inside" or "jail_yard_outside" => 0.14f,
             "jail_door_steel_open" or "jail_door_steel_shut" or "jail_gate_open" or "jail_gate_close" => 0.6f,

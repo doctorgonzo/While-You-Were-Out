@@ -15,8 +15,8 @@ public sealed class ErrandsTests
     static int Day(DateTime utc) => TownClock.DayAt(utc);
     static IEnumerable<int> Lots => Enumerable.Range(0, PerSide * 2).Where(l => Business.On(l) == null);
     static string Say(Outing o) => $"lot {o.Lot}, {o.What} at {TownClock.Show(Lives.HourOf(o.Leaves))}, day {(int)(o.Leaves / 3600)}";
-    static IEnumerable<Outing> All(int days, Func<Errand, bool>? drawn = null) =>
-        Seasons.SelectMany(first => Enumerable.Range(first, days)).SelectMany(day => Lots.SelectMany(lot => Errands.On(lot, day, drawn)));
+    static IEnumerable<Outing> All(int days) =>
+        Seasons.SelectMany(first => Enumerable.Range(first, days)).SelectMany(day => Lots.SelectMany(lot => Errands.On(lot, day)));
 
     [Test]
     public void TheClockGoesBothWays()
@@ -57,15 +57,14 @@ public sealed class ErrandsTests
                 }
             }
         TestContext.Out.WriteLine($"{busy} days with something on; " + string.Join(", ", picked.OrderBy(p => p.Key).Select(p => $"{p.Key} {p.Value}")));
-        foreach (var what in new[] { Errand.Mail, Errand.Shovel, Errand.Shop, Errand.Talk, Errand.Walk }) Assert.That(picked.GetValueOrDefault(what), Is.GreaterThan(20), $"{what} hardly ever happens");
-        Assert.That(picked.Keys, Has.No.Member(Errand.Water).And.No.Member(Errand.Sweep), "there's nothing to see yet");
+        foreach (var what in new[] { Errand.Mail, Errand.Water, Errand.Sweep, Errand.Shovel, Errand.Shop, Errand.Talk, Errand.Walk }) Assert.That(picked.GetValueOrDefault(what), Is.GreaterThan(20), $"{what} hardly ever happens");
     }
 
     [Test]
     public void EverythingSuitsTheHourAndTheWeather()
     {
         var seen = new HashSet<Errand>();
-        foreach (var o in All(24, _ => true))
+        foreach (var o in All(24))
         {
             seen.Add(o.What);
             Assert.That(o.Back, Is.GreaterThan(o.Leaves));
@@ -81,7 +80,7 @@ public sealed class ErrandsTests
                 if (o.What == Errand.Shop) Assert.That(Business.On(o.Other).IsOpenAt(hour), $"{Say(o)}: {Business.On(o.Other).Name} is shut");
             }
         }
-        Assert.That(seen, Is.EquivalentTo(Enum.GetValues<Errand>().Where(e => e != Errand.None)), "every one of them happens once it's drawn");
+        Assert.That(seen, Is.EquivalentTo(Enum.GetValues<Errand>().Where(e => e != Errand.None)), "every one of them happens");
     }
 
     [Test]
@@ -91,7 +90,7 @@ public sealed class ErrandsTests
             foreach (int lot in Lots)
                 for (int day = start; day < start + 20; day++)
                 {
-                    var all = Lives.Going(lot, day).Concat(Errands.On(lot, day, _ => true)).OrderBy(o => o.Leaves).ToList();
+                    var all = Lives.Going(lot, day).Concat(Errands.On(lot, day)).OrderBy(o => o.Leaves).ToList();
                     for (int i = 1; i < all.Count; i++)
                         Assert.That(all[i].Leaves - all[i - 1].Back, Is.GreaterThan(2 * Lives.GetsReady), $"{Say(all[i - 1])}, then {Say(all[i])}");
                 }
@@ -123,7 +122,7 @@ public sealed class ErrandsTests
     {
         var fastest = new Dictionary<Errand, float>();
         var doing = new Dictionary<Errand, float>();
-        foreach (var o in All(8, _ => true))
+        foreach (var o in All(8))
         {
             var yard = Lives.WayOut(o.Lot);
             Vector2? last = null;
