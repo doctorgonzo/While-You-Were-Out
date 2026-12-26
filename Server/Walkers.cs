@@ -71,7 +71,8 @@ public sealed partial class Walkers(Accounts accounts)
         public DateTime SaidAt;
         public int SaidIs;
         public bool Drove; // it's been moved since, by them
-        public DateTime DroveAt; // and when they were last at the wheel of it
+        public (DateTime when, Spot spot)? Left; // how they got away from a job, until their game says where they've gone since
+        public Vector2? Cuffed; // where the police car comes for them, if it's a job they were arrested on
         public int? JobAt; // the lot their van's been parked outside, for as long as they're robbing it
         public DateTime LockedAt; // when they were last in a cell. Being let go puts them by the door
         public int Dumped; // how many trash cans they've had emptied on them
@@ -258,7 +259,38 @@ public sealed partial class Walkers(Accounts accounts)
         }
     }
 
-    static readonly TimeSpan StillDriving = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan JustLeft = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// A job's over for them, and this is where they are, on foot or at the wheel. Their game goes on saying they're indoors for a moment, and
+    /// nobody who's looking at them should lose them for it. Not for anybody who's died. (docs/plan-seamless.md, step 4)
+    /// </summary>
+    public void LeftJob(long account, string how, Vector2 at, float y, float yaw, bool arrested)
+    {
+        if (!_people.TryGetValue(account, out var person)) return;
+        lock (person)
+        {
+            if (person.At is not { } last) return;
+            var (along, left) = Road.From(at.X, at.Y);
+            var spot = how == Driving ? last with { How = how, VanX = along, VanZ = left, VanYaw = yaw } : last with { How = how, X = along, Y = y, Z = left, Yaw = yaw, Pitch = 0, Flags = 0, Drone = false };
+            if (arrested) person.Cuffed = last.How == Driving ? last.VanAt : last.At;
+            else person.Left = (DateTime.UtcNow, spot);
+            if (how == OnFoot) person.LockedAt = DateTime.UtcNow; // their game might not have them come out right there
+            person.At = spot;
+        }
+    }
+
+    /// <summary>Where the car that takes them to the jail starts from.</summary>
+    public Vector2? CuffedAt(long account) => _people.TryGetValue(account, out var p) ? p.Cuffed ?? SpotOf(account)?.at : null;
+
+    /// <summary>They're in the back of a police car from now on, and not only once their game's been heard from again.</summary>
+    public void PutInCar(long account, Vector2 at, float yaw)
+    {
+        if (!_people.TryGetValue(account, out var person)) return;
+        var (along, left) = Road.From(at.X, at.Y);
+        lock (person)
+            if (person.At is { } last) (person.At, person.Left, person.Cuffed) = (last with { How = Riding, X = along, Y = 0, Z = left, Yaw = yaw, Pitch = 0, Flags = 0, Drone = false }, null, null);
+    }
 
     void PutVan(long account, float x, float z, float yaw, bool crews)
     {
@@ -474,11 +506,13 @@ public sealed partial class Walkers(Accounts accounts)
                 var (along, left) = Road.From(on.at.X, on.at.Y);
                 spot = spot with { How = on.seat == 0 ? Driving : spot.How == Driving ? Indoors : spot.How, VanX = along, VanZ = left, VanYaw = on.yaw };
                 me.Drove = true;
-                if (on.seat == 0) me.DroveAt = now;
             }
-            // They've just driven it off the job, and their game hasn't got as far as saying so. It isn't parked, so it isn't in anybody's way.
-            else if (driven == null && given.How == Indoors && now - me.DroveAt < StillDriving) spot = spot with { How = Driving };
             else if (driven == null) me.Drove = false;
+            // They've just got away, and their game hasn't got as far as saying so. A van they're driving isn't parked, so it isn't in anybody's way.
+            if (job == null && given.How == Indoors && me.Left is { } gone && now - gone.when < JustLeft)
+                spot = spot with { How = gone.spot.How, X = gone.spot.X, Y = gone.spot.Y, Z = gone.spot.Z, Yaw = gone.spot.Yaw, VanX = gone.spot.VanX, VanZ = gone.spot.VanZ, VanYaw = gone.spot.VanYaw };
+            else me.Left = null;
+            me.Cuffed = null;
             // Only when it's just been parked, so nobody's moves because of somebody who came later.
             if (!me.Drove && !parked && spot.How != Driving && (!me.Out || now - me.Heard > GoneAfter || me.At is not { } then || then.How == Driving || Vector2.Distance(then.VanAt, spot.VanAt) > 0.1f))
             {

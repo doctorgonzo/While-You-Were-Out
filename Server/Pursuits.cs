@@ -226,6 +226,7 @@ public sealed class Pursuits
         {
             Say(p.Who, "lost");
             foreach (long rider in _walkers.RidingWith(p.Who)) Say(rider, "lost");
+            _money.DriverStopped(p.Who, arrested: false);
             Terminal.Say("HEIST", $"lot {p.Lot}  {name} lost the police{(p.Chase.HasVan ? ", but not the van" : "")}", Shade.Loud);
             return;
         }
@@ -234,11 +235,14 @@ public sealed class Pursuits
         if (!had) p.Haul += _money.SeizeVan(p.Who, p.Cash);
         List<long> all = had ? [p.Who] : [p.Who, .. riders];
         foreach (long who in all) Bust(p, who, had ? p.Among : all.Count);
+        _money.DriverStopped(p.Who, arrested: true);
+        _money.PayCrews();
         Terminal.Say("HEIST", $"lot {p.Lot}  {name} {(p.Chase.End == CarChase.Ending.InVan ? "was dragged out of the van" : "was caught on foot")}", Shade.Loud);
     }
 
     void Bust(Pursuit p, long who, int among)
     {
+        _robberies.ArrestedOnRoad(who);
         _money.BustOnRoad(who, _accounts.Logged(who), p.Haul / among, _robberies.Records?.Of(who).Busted == 0);
         _robberies.Records?.WasBusted(who);
         if (p.Job.counts && who == p.Who) _robberies.Records?.DidNotGetAway(who, p.Job.alone);

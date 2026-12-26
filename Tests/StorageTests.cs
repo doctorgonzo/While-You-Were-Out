@@ -151,6 +151,31 @@ public sealed class StorageTests
         Assert.That(players.Where((_, i) => i != 3).Select(UnitOf), Is.EqualTo(units.Where((_, i) => i != 3)));
     }
 
+    /// <summary>The street gets longer when somebody moves in past the end of it, and nobody who was here already is moved.</summary>
+    [Test]
+    public void NobodysUnitMovesWhenTheresANewSquare()
+    {
+        using var server = new TestServer();
+        int Lots() => server.Join("Counts " + Guid.NewGuid().ToString("N")[..6]).Need("GET", "/street").GetProperty("floors").GetArrayLength();
+        var players = Enumerable.Range(0, 6).Select(i => server.Join($"P{i}")).ToList();
+        var units = players.Select(UnitOf).ToList();
+        int before = Lots();
+        Assert.That(before, Is.LessThan(Road.MostSquares), "there's no room for another square");
+
+        // Moved in the database, so the server's started again to be sure of it.
+        var far = server.Join("Far away");
+        server.Stop();
+        server.Sql("UPDATE houses SET lot = $0 WHERE account = $1", before * Road.PerSquare * 2, far.Id); // the first lot past the end
+        server.Start();
+        Assert.That(Lots(), Is.EqualTo(before + 1), "no square was added");
+        Assert.That(players.Select(UnitOf), Is.EqualTo(units));
+
+        // Whoever comes next gets one of their own, and so on from there.
+        var late = server.Join("Late");
+        Assert.That(units, Has.No.Member(UnitOf(late)));
+        Assert.That(players.Select(UnitOf), Is.EqualTo(units));
+    }
+
     [Test]
     public void ANewFloorWaitsUntilNobodysThere()
     {

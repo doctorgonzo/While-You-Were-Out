@@ -371,6 +371,103 @@ public sealed class DriveAwayTests
         Assert.That((string)drove[0][0], Is.Not.Empty);
     }
 
+    /// <summary>A house where whoever drives off is right beside a car at the curb when the job ends.</summary>
+    static int LotByAParkedCar()
+    {
+        // Where the van is each time DriveOff says, up to the last one before it's away.
+        var (x, speed, last) = (4f, 0f, 4f);
+        while (!BreakIn.IsAway(new JobVan(new Vector3(x, 0, -5.5f), 270, 0)))
+        {
+            last = x;
+            for (int i = 0; i < 2; i++) x -= (speed = Math.Min(JobVan.TopSpeed, speed + JobVan.Pull * 0.066f * 0.8f)) * 0.066f;
+        }
+        return Enumerable.Range(4, 56).First(l => Business.On(l) == null && ParkedCars.IsInTheWay(Road.OutOfLot(l, last, -5.5f), (Road.Lot(l).yaw + 270) % 360));
+    }
+
+    static (Player robber, Player watcher, Body body, Vector2 at, float yaw) ByAParkedCar(TestServer server)
+    {
+        server.Join("Runs it");
+        var (robber, watcher) = (server.Join("Robber"), server.Join("Watcher"));
+        int lot = LotByAParkedCar();
+        var (at, yaw) = Parking.Outside(lot);
+        Here(robber, "foot", at, yaw);
+        var said = robber.Need("POST", $"/street/{lot}/rob");
+        var body = new Body(robber, "/robbery/" + said.GetProperty("id").GetString(), new Vector3(said.GetProperty("startX").GetSingle(), 0, said.GetProperty("startZ").GetSingle()));
+        Here(robber, "in", at, yaw);
+        ToTheVan(body);
+        Assert.That(body.Send("getin 0"), Has.None.StartsWith("back "));
+        return (robber, watcher, body, at, yaw);
+    }
+
+    static string Seen(Player watcher, Vector2 at, float yaw) => Here(watcher, "foot", at, yaw).GetProperty("others").EnumerateArray().Single().GetProperty("how").GetString();
+
+    /// <summary>A cop comes after whoever's sat at the wheel, with or without somebody next to them.</summary>
+    [Test]
+    public void ACopGetsWhoeversSittingInTheVan([Values] bool company, [Values(6, 12)] float away)
+    {
+        var driver = WithTwo(out var rider);
+        foreach (var r in new[] { driver, rider })
+        {
+            r.Use();
+            r.Job.PoliceTake = 60;
+        }
+        Near(driver, 5, -3.5f);
+        driver.Hear("getin 0\n", 10);
+        if (company)
+        {
+            Near(rider, 5.5f, -3.5f);
+            Assert.That(rider.Hear("getin 1\n", 10), Does.Not.Contain("back "));
+        }
+        driver.Use();
+        var job = driver.Job;
+        var by = Road.OutOfLot(0, 4 + away, -5.5f);
+        Assert.That(job.SendAfter(new Officer { Id = 7, Kind = PatrolKind.OnFoot, Skin = "male_police_officer_1", X = by.X, Z = by.Y, Yaw = 270, Heading = 270 }));
+        for (int i = 0; i < 600; i++)
+        {
+            string said = driver.Hear("sit 0.1\n", 10);
+            if (i % 20 == 0)
+            {
+                driver.Use();
+                TestContext.Out.WriteLine(FormattableString.Invariant($"{i / 10f:0} s: ") + string.Join(" | ", job.Cops.Select((c, n) => $"{job.CopThinks[n]} {c.Position.X:0.0},{c.Position.Z:0.0}")));
+            }
+            if (said.Contains("over ")) break;
+            if (company) rider.Hear("sit 0.1\n", 10);
+        }
+        driver.Use();
+        TestContext.Out.WriteLine(string.Join("\n", job.Log.Select(l => $"{l.Time:0.0} {l.Text}")));
+        Assert.That(job.Me.Outcome, Is.EqualTo(Outcome.Busted));
+    }
+
+    [Test]
+    public void TheVanKeepsGoingPastAParkedCarAsTheJobEnds()
+    {
+        using var server = new TestServer(null, On);
+        var (robber, watcher, body, at, yaw) = ByAParkedCar(server);
+        Assert.That(DriveOff(body, _ => Here(robber, "in", at, yaw)), Has.Some.StartsWith("over Escaped"));
+        for (int i = 0; i < 3; i++, Thread.Sleep(200)) // their game's a moment behind
+        {
+            Assert.That(Here(robber, "in", at, yaw).GetProperty("put").ValueKind, Is.EqualTo(JsonValueKind.Null), "it isn't parked there");
+            Assert.That(Seen(watcher, at, yaw), Is.EqualTo("van"));
+        }
+    }
+
+    [Test]
+    public void NobodyWhosGivenUpIsStillDriving()
+    {
+        using var server = new TestServer(null, On);
+        var (robber, watcher, body, at, yaw) = ByAParkedCar(server);
+        var (van, said) = ((x: 4f, speed: 0f), new List<string>());
+        for (int i = 0; i < 3; i++)
+        {
+            van = Roll(body, van, said);
+            Here(robber, "in", at, yaw);
+        }
+        Assert.That(Seen(watcher, at, yaw), Is.EqualTo("van"));
+        robber.Need("DELETE", body.Path);
+        Here(robber, "in", at, yaw);
+        Assert.That(Seen(watcher, at, yaw), Is.EqualTo("in"));
+    }
+
     [Test]
     public void LosingTheConnectionInTheVan()
     {

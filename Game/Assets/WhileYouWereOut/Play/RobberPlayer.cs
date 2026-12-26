@@ -352,6 +352,7 @@ namespace WhileYouWereOut.Play
                 Sounds.Fade(_saw, "saw_cutting", false, dt, 0.15f);
                 Sounds.Fade(_picks, "lock_picking", false, dt, 0.15f);
                 if (_breakIn.WalkedOff && _climb < 0) KeepWalking(dt);
+                if (_breakIn.Outcome == Outcome.Busted) GiveUpTools(dt);
                 return;
             }
             var input = Controls.Read();
@@ -1553,6 +1554,16 @@ namespace WhileYouWereOut.Play
 
         /// <summary>How near the hammer is to the nail: 1 as it lands.</summary>
         float Blow => Mathf.Pow(Mathf.Cos(Mathf.PI * (_nextNail - Time.time) / NailEvery), 2);
+
+        /// <summary>In cuffs. Whatever they were going to use is gone, and their hands go down, unless there's something in them that was being stolen.</summary>
+        void GiveUpTools(float dt)
+        {
+            _hands.Hold(null);
+            if (_breakIn.Held >= 0) return;
+            var down = Vector3.down * 0.6f;
+            _hands.transform.localPosition = Vector3.MoveTowards(_hands.transform.localPosition, down, 3.5f * dt);
+            if (_hands.transform.localPosition == down) _hands.Up = false;
+        }
 
         void AnimateHands(float dt)
         {

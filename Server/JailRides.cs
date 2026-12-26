@@ -31,7 +31,7 @@ public sealed partial class Lockup
     /// <summary>In the back of a police car, if they're arrested anywhere but the jail. Whoever's caught with them goes in the same one. Null puts them straight in the cell.</summary>
     Ride? TakeAway(long account)
     {
-        if (!_ridesOn || !_walkers.IsHeard(account) || _walkers.SpotOf(account) is not { at: var from } || !JailRide.Needed(from)) return null;
+        if (!_ridesOn || !_walkers.IsHeard(account) || _walkers.CuffedAt(account) is not { } from || !JailRide.Needed(from)) return null;
         lock (_rides)
         {
             var ride = _rides.Find(r => Vector2.Distance(r.ride.From, from) < SameCar && (DateTime.UtcNow - r.ride.Began).TotalSeconds < SameTime).ride ?? new Ride(FirstRide + ++_rideCount, from);

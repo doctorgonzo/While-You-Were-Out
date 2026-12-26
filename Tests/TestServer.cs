@@ -18,7 +18,7 @@ public sealed class TestServer : IDisposable
     public static readonly ParallelOptions OnePerCore = new() { MaxDegreeOfParallelism = Environment.ProcessorCount };
 
     readonly StringBuilder _said = new();
-    readonly string[] _more;
+    string[] _more;
     Process _process;
 
     public string Folder { get; } = Path.Combine(Path.GetTempPath(), "wywo-tests", Guid.NewGuid().ToString("N"));
@@ -84,6 +84,14 @@ public sealed class TestServer : IDisposable
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
+    }
+
+    /// <summary>Goes down and comes back with other settings, the way it does when somebody's turned something on or off.</summary>
+    public void RestartWith(params string[] more)
+    {
+        Stop();
+        _more = more;
+        Start();
     }
 
     public void Start()

@@ -202,6 +202,26 @@ Walking off the lot already works this way: no fade and no screen, only a line t
 - `NextDoorIsASecondJob`: two tapes, two owners told, and nothing stolen counted twice.
 - `LosingTheConnectionInTheVan`: the same result as losing it today.
 
+### Turning it on, and off again
+
+There are four switches, all off until they're turned on: `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay`. Any mix of them works, so they can go on one at a time (`Tests/SwitchTests.cs`).
+
+1. **Release first.** A 0.10.2 game can't drive away once `driveAway` is on, because the server won't take its old message. It can still leave on foot. After a release the server only lets in the new version, so nobody can be on the old one by the time a switch is on.
+2. On the rented machine, add the ones you want to `/etc/wywo/server.json`, beside what's in there already:
+   ```json
+   "driveAway": true, "jailRide": true, "jailWalk": true, "bodiesStay": true
+   ```
+   It's edited by hand. No script here touches that file, so a release leaves it alone.
+3. Restart it from home with `Server\cloud.ps1 -Restart`, which warns players first. They're only read as the server starts, so nothing changes until then.
+
+To turn one off, set it to `false` and restart again. In a hurry, `Server\cloud.ps1 -Restart -Now` skips the warning.
+
+What a restart does to somebody in the middle of it, whichever way the switch went:
+- **In the police car, or being walked in:** they're in their cell.
+- **Being walked out:** they're out, and they don't pay twice.
+- **At the wheel on the way off the lot:** the job's called off, the same as with any restart. What they brought and what the owner had is all still there.
+- **Lying dead:** they get up.
+
 ---
 
 ## Step 5: The street's always there

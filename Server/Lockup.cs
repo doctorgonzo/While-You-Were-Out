@@ -68,7 +68,7 @@ public sealed partial class Lockup
     public Lockup(Database database, Accounts accounts, Money money, Walkers walkers, Crews crews, Walls walls, Evidence evidence, Laundry laundry, IConfiguration settings)
     {
         (_database, _accounts, _money, _walkers, _crews, _walls, _laundry) = (database, accounts, money, walkers, crews, walls, laundry);
-        (_ridesOn, _walksOn) = (settings["jailRide"] == "true", settings["jailWalk"] == "true");
+        (_ridesOn, _walksOn) = (Town.IsOn(settings, "jailRide"), Town.IsOn(settings, "jailWalk"));
         walkers.WalksNear = WalksNear;
         walkers.Rides = RidesNow;
         walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : 0;
@@ -134,6 +134,7 @@ public sealed partial class Lockup
             (now.Walk, now.Walks) = was == null ? (now.Ride == null ? WalkFromHere(account, cell, spot) : null, _walksOn && now.Ride != null) : (was.Walk, was.Walks);
             _goingOut.TryRemove(account, out _);
             _in[account] = now;
+            if (now is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
             Save(account, now);
         }
         Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(_in[account].IsComing ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);

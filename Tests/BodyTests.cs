@@ -20,10 +20,12 @@ public sealed class BodyTests
     static JsonElement[] Bodies(JsonElement here) => here.GetProperty("bodies") is { ValueKind: JsonValueKind.Array } all ? [.. all.EnumerateArray()] : [];
 
     /// <summary>In by the front door, onto the plate, and back over the floor it turns on.</summary>
-    static void Electrocuted(Body burglar)
+    internal static void Electrocuted(Body burglar, Action meanwhile = null)
     {
         ServerTests.WalkIn(burglar);
+        meanwhile?.Invoke(); // or a driver who's said nothing in all this time has gone
         Assert.That(burglar.Walk(9.4f, 6.5f) && burglar.Walk(8.5f, 6.5f) && burglar.Walk(9.4f, 6.5f));
+        meanwhile?.Invoke();
         Assert.That(burglar.Walk(9.4f, 4.5f), Is.False, "the floor's not on");
         Assert.That(burglar.Heard, Has.Some.StartsWith("over Died"), string.Join(" / ", burglar.Heard.TakeLast(5)));
     }

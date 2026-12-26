@@ -55,6 +55,7 @@ public sealed partial class Robberies : BackgroundService
         public bool Ended, Settling; // and settling is while it's being worked out who lost what
         public volatile bool AtOnce; // one of ours, whose whole visit is being worked out this moment, with the gate held for all of it
         public string? Why; // if it was called off
+        public bool HasSeat; // they've got a seat in the crew's van from sitting in it on this job
         public bool InRealVan; // they're sitting in the crew's van, and it's really outside (DrivingAway)
         public string? LastWord; // what their game's told next, if the crew's leader ended it
         public CrewJob? Crew; // their crew's part in it (crews)
@@ -234,8 +235,8 @@ public sealed partial class Robberies : BackgroundService
 
     public Robberies(Database database, Accounts accounts, Houses houses, Walkers walkers, Money money, Casings casings, Cards cards, Town town, Shops shops, Hideouts hideouts, Scenes scenes, Faces faces, IConfiguration settings)
     {
-        _drivesAway = settings["driveAway"] == "true";
-        _bodiesStay = settings["bodiesStay"] == "true";
+        _drivesAway = Town.IsOn(settings, "driveAway");
+        _bodiesStay = Town.IsOn(settings, "bodiesStay");
         walkers.JobVan = JobVanOf;
         (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
@@ -261,6 +262,9 @@ public sealed partial class Robberies : BackgroundService
                 GoneIn(account, lot);
             }
         };
+        // Until who's been arrested has been worked out too.
+        money.IsStillOn = (incident, account) => _jobs.Values.Any(j => (!j.Ended || j.Settling) && !j.Customer && j.Together.Id == incident && j.Shares.Contains(account))
+            || _live.Values.Any(l => l.job.Together.Id == incident && l.job.Together.Crews.Values.Any(c => c.Waits && c.Shares.Contains(account)));
         money.IsBeingRobbed = account => _jobs.Values.Any(j => j.Owner == account && j.Shop == null && !j.Customer && (!j.Ended || j.Settling));
         (money.IsAtStorage, money.IsVanAtStorage, money.IsVanHome) = (walkers.IsAtStorage, walkers.IsVanAtStorage, walkers.IsVanHome);
         money.HasPhone = account => IsHome(account) && _lots.TryGetValue(account, out int lot) && _houses.OnLot(lot) is { Shop: null } && _houses.HasPhone(account);
@@ -1302,13 +1306,15 @@ public sealed partial class Robberies : BackgroundService
         job.Settling = true;
         try
         {
+            bool sat = RobberOf(job).Seat > 0; // which working it out has them get up from
             WorkOut(job, theirDoing);
-            KeepSeat(job);
+            KeepSeat(job, sat);
         }
         finally
         {
             job.Settling = false;
         }
+        _money.PayCrews();
     }
 
     /// <summary>On the floor where they died, or at the bottom of whatever they fell down. Nobody's left lying there for giving up. (Bodies)</summary>
@@ -1322,6 +1328,7 @@ public sealed partial class Robberies : BackgroundService
     void WorkOut(Job job, bool theirDoing)
     {
         job.Referee.Use();
+        StillThere(job);
         job.Ended = true;
         if (job.Customer)
         {
@@ -1584,6 +1591,7 @@ public sealed partial class Robberies : BackgroundService
         if (result.Company != null && (result.WasMade || theirDoing && result.Outcome != Outcome.Escaped)) _money.LoseDisguise(job.Robber, job.RobberName);
         if (result.Outcome == Outcome.Busted)
         {
+            if (job.Shares.Count > 1) _money.ArrestedOn(job.Together.Id, job.Robber);
             _money.Bust(job.Robber, job.RobberName, result.Tools, caughtWith, Records?.Of(job.Robber).Busted == 0, result.Me.ShovedCops > 0);
             Records?.WasBusted(job.Robber);
             if (job.Shares.Count > 1) _money.GainForCrew(job.Robber, LeaderOf(job.Robber) ?? job.Robber, job.Shares, stolen, insured, job.Together.Id); // they'd loaded it before that
@@ -1857,6 +1865,7 @@ public sealed partial class Robberies : BackgroundService
     void Tick(int tick, CancellationToken stopping)
     {
         Every();
+        _money.PayCrews(); // or a crew that nobody came back to
         _walkers.Tidy();
         if (tick % 6 == 0 || _town.BurglarsHurry) SendSomebody(stopping);
         // Once a minute, so a quiet window still shows it's alive.

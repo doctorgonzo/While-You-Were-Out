@@ -89,14 +89,24 @@ public sealed partial class Robberies
         Job? driver = _jobs.Values.FirstOrDefault(j => j != job && !j.Ended && j.Gate == job.Gate && robber.Crew != 0 && RobberOf(j) is { Seat: 0 } at && at.Crew == robber.Crew);
         if (driver != null && DateTime.UtcNow - driver.Heard > DriverQuiet) inside.StopVan(robber);
         robber.RidesAlong = job.Crew is { AnybodyDrives: true } ? driver != null : LeaderOf(job.Robber) is { } leads && leads != job.Robber;
-        job.Referee.FindSeat = seat => !robber.RidesAlong || robber.Seat >= 0 ? 0 : TakeSeat(job.Robber, seat);
+        job.Referee.FindSeat = seat =>
+        {
+            int found = !robber.RidesAlong || robber.Seat >= 0 ? 0 : TakeSeat(job.Robber, seat);
+            job.HasSeat |= found > 0;
+            return found;
+        };
     }
 
     /// <summary>And after: whoever isn't in it any more has given theirs up.</summary>
     void TakeSeats(Job job)
     {
         var robber = RobberOf(job);
-        if (robber.DrivesAway && robber.RidesAlong && robber.Seat < 0) LeaveSeat(job.Robber);
+        // Whoever's allowed to drive isn't riding along once there's nobody at the wheel, but they've still got the seat they were in.
+        if (robber.DrivesAway && (robber.RidesAlong && robber.Seat < 0 || job.HasSeat && robber.Seat <= 0))
+        {
+            LeaveSeat(job.Robber);
+            job.HasSeat = false;
+        }
         if (robber.DrivesAway && robber.Seat == 0 && LeaderOf(job.Robber) is { } leads && leads != job.Robber && job.Crew is { AnybodyDrives: true }) TakeWheel(job.Robber);
         SeeWhoseVan(job);
     }
@@ -130,11 +140,22 @@ public sealed partial class Robberies
         return true;
     }
 
-    /// <summary>Whoever got away in it is still in it. Anybody else isn't.</summary>
-    void KeepSeat(Job job)
+    /// <summary>They've got away or been arrested, and nobody who was looking at them should lose them over it. Whoever rode along is wherever the van is.</summary>
+    void StillThere(Job job)
     {
         var robber = RobberOf(job);
-        if (robber.DrivesAway && robber.RidesAlong && robber.Outcome != Outcome.Escaped) LeaveSeat(job.Robber);
+        if (!robber.DrivesAway || job.Customer || robber.Outcome is not (Outcome.Escaped or Outcome.Busted) || robber.Seat > 0) return;
+        bool drives = robber is { Outcome: Outcome.Escaped, Seat: 0 };
+        var (at, yaw) = drives && job.Referee.Job.VanOf(robber) is var van ? (van.At, van.Yaw) : (job.Referee.Job.States[robber.Id].Position, job.Referee.Job.States[robber.Id].Yaw);
+        _walkers.LeftJob(job.Robber, drives ? Walkers.Driving : Walkers.OnFoot, Road.OutOfLot(job.Lot, at.X, at.Z), at.Y, (yaw + Road.Lot(job.Lot).yaw) % 360, robber.Outcome == Outcome.Busted);
+    }
+
+    /// <summary>Whoever got away in it is still in it. Anybody else isn't.</summary>
+    void KeepSeat(Job job, bool sat)
+    {
+        var robber = RobberOf(job);
+        if (robber.DrivesAway && (robber.RidesAlong && robber.Outcome != Outcome.Escaped || job.HasSeat && !(sat && robber.Outcome == Outcome.Escaped))) LeaveSeat(job.Robber);
+        job.HasSeat = false;
     }
 
     /// <summary>It's over for them, and for everybody who was in the van if they drove it off. The driver's is last, since the police go after all of them. Called with the gate held.</summary>
