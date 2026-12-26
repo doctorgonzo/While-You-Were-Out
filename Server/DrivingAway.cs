@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using WhileYouWereOut.Rules;
 
@@ -31,22 +32,45 @@ public sealed partial class Robberies
     }
 
     /// <summary>
-    /// The van's been driven off and parked outside again, so it's where it really is for whoever's still in there, and for whoever drove it once
-    /// they go back in. If they walked back from wherever they left it, it comes to where it always starts, the same as on the street. (ParkAtJob)
-    /// Called with the gate held, and before a new job of theirs counts as one.
+    /// When somebody last drove off a job. Until their game's said something since, the street still has the van where it stood before that.
+    /// </summary>
+    readonly ConcurrentDictionary<long, DateTime> _droveOffAt = new();
+
+    /// <summary>
+    /// Where whoever has the van has parked it, as the lot sees it, or null if it's not outside, somebody's in the middle of driving it, or it's
+    /// stopped somewhere that it couldn't be driven away from.
+    /// </summary>
+    JobVan? ParkedAt(long leads, int lot)
+    {
+        if (_droveOffAt.TryGetValue(leads, out var left) && _walkers.QuietFor(leads) >= DateTime.UtcNow - left) return null;
+        if (_walkers.IsAtTheWheel(leads) || _walkers.VanOf(leads) is not { } van) return null;
+        var map = Road.At(van.x, van.z);
+        var at = Road.InLot(lot, map.X, map.Y);
+        return BreakIn.CanStay(new Vector3(at.X, 0, at.Y), (van.yaw - Road.Lot(lot).yaw + 720) % 360);
+    }
+
+    /// <summary>
+    /// The job's van is the one on the street, and it stays right where they parked it, whether that was to rob this place or the one next door.
+    /// It's also how it comes back after being driven off, for whoever's still in there. If it isn't outside when its driver goes in, it comes to
+    /// where it always starts, the same as on the street. (ParkAtJob) Called with the gate held, and before a new job of theirs counts as one, or as
+    /// somebody who was only shopping starts robbing the place.
     /// </summary>
     void MindVan(Job job, bool goingIn = false)
     {
-        if (!_drivesAway || job.IsOurs || job.Customer || job.Crew == null) return;
+        if (!_drivesAway || job.IsOurs || job.Customer || job.Referee.Job.Proving || RobberOf(job).OnFoot) return;
         long leads = LeaderOf(job.Robber) ?? job.Robber;
-        if (_jobs.Values.Any(j => j.Robber == leads && !j.Ended)) return; // then the job says where it is
-        bool heard = job.Crew.VanLeft is not { } left || _walkers.QuietFor(leads) < DateTime.UtcNow - left;
-        if (heard && !_walkers.IsAtTheWheel(leads) && _walkers.VanOf(leads) is { } van && Road.At(van.x, van.z) is var map && Parking.IsOutside(job.Lot, map))
-        {
-            var at = Road.InLot(job.Lot, map.X, map.Y);
-            job.Referee.Job.BringVanBack(RobberOf(job), new Vector3(at.X, 0, at.Y), (van.yaw - Road.Lot(job.Lot).yaw + 720) % 360);
-        }
-        else if (goingIn && leads == job.Robber) job.Referee.Job.BringVanBack(RobberOf(job), job.Referee.Job.House.Van, 270);
+        if (_jobs.Values.Any(j => j.Robber == leads && !j.Ended && !(goingIn && j == job))) return; // then the job says where it is
+        var inside = job.Referee.Job;
+        if (ParkedAt(leads, job.Lot) is { } parked) inside.BringVan(RobberOf(job), JobVan.IsUsual(parked, inside.House.Van) ? new JobVan(inside.House.Van, 270, 0) : parked);
+        else if (goingIn && leads == job.Robber && inside.IsVanGone(RobberOf(job))) inside.BringVan(RobberOf(job), new JobVan(inside.House.Van, 270, 0));
+    }
+
+    /// <summary>What their game's told as the job starts: where the van is, in the house's own space, or null if it's where every house has it.</summary>
+    object? VanAt(Job job)
+    {
+        if (!_drivesAway || job.Customer || job.Referee.Job.Proving) return null;
+        var van = job.Referee.Job.VanOf(RobberOf(job));
+        return JobVan.IsUsual(van, job.Referee.Job.House.Van) ? null : new { x = van.At.X, z = van.At.Z, yaw = van.Yaw };
     }
 
     /// <summary>Before their report's gone through: who has the crew's van, and which of its seats are taken by somebody who isn't on the job.</summary>
@@ -77,7 +101,7 @@ public sealed partial class Robberies
     void EndAll(Job job)
     {
         job.Referee.Use();
-        if (job.Crew != null && RobberOf(job) is { DrivesAway: true, Seat: 0, Outcome: Outcome.Escaped }) job.Crew.VanLeft = DateTime.UtcNow;
+        if (RobberOf(job) is { DrivesAway: true, Seat: 0, Outcome: Outcome.Escaped }) _droveOffAt[job.Robber] = DateTime.UtcNow;
         foreach (var with in _jobs.Values.Where(j => j != job && !j.Ended && j.Gate == job.Gate).ToList())
         {
             job.Referee.Use();

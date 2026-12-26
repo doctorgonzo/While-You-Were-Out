@@ -16,6 +16,9 @@ namespace WhileYouWereOut.Rules
 
         public JobVan(Vector3 at, float yaw, float speed) => (At, Yaw, Speed) = (at, yaw, speed);
 
+        /// <summary>Whether it's where every house has it, as near as anybody could see.</summary>
+        public static bool IsUsual(JobVan van, Vector3 usual) => Vector3.Distance(van.At, usual) < 0.1f && Math.Abs((van.Yaw - 270 + 540) % 360 - 180) < 1;
+
         public IEnumerable<Vector3> Corners
         {
             get
@@ -57,17 +60,18 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>
-        /// Somebody drove it off the lot and has parked it outside again, with one of their crew still in there or going back in. Only once it's gone:
-        /// on the lot, it's wherever the job left it. True if that moved it.
+        /// Whoever has it parked it here, before going in or while the rest of their crew were in there. Not from under anybody who's sitting in it.
         /// </summary>
-        public bool BringVanBack(Robber robber, Vector3 at, float yaw)
+        public void BringVan(Robber robber, JobVan to)
         {
             var van = VanOf(robber);
-            if (!van.Corners.All(IsPast) || van.At == at && van.Yaw == yaw || Aboard(robber).Any()) return false;
-            PutVan(robber, new JobVan(at, yaw, 0));
+            if (van.At == to.At && van.Yaw == to.Yaw || Aboard(robber).Any()) return;
+            PutVan(robber, to);
             _heardStart.Remove(VanKey(robber)); // that was the last time it left
-            return true;
         }
+
+        /// <summary>Driven off the lot, and not back yet.</summary>
+        public bool IsVanGone(Robber robber) => VanOf(robber).Corners.All(IsPast);
 
         bool ShareVan(Robber a, Robber b) => a == b || a.Crew != 0 && a.Crew == b.Crew;
 

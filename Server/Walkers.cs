@@ -448,10 +448,14 @@ public sealed partial class Walkers(Accounts accounts)
             var spot = given.How == Indoors && me.At is { } last ? last with { How = Indoors, Time = given.Time, Can = given.Can, Radio = given.Radio } : given;
             if (_moved.TryGetValue(who.Id, out var moved)) spot = spot with { VanX = moved.x, VanZ = moved.z, VanYaw = moved.yaw, How = spot.How == Driving ? OnFoot : spot.How };
             if (job == null) me.JobAt = null;
+            // Or it's right outside already, and that's where it stays. (MindVan)
+            var usual = job is { } robbing ? Parking.Outside(robbing) : default;
+            bool stays = driven is { } there && (Vector2.Distance(there.at, usual.at) > 0.1f || MathF.Abs((there.yaw - usual.yaw + 900) % 360 - 180) > 1);
+            if (stays) me.JobAt = job;
             bool parked = job != null && ownVan && spot.How != Driving && me.JobAt != job;
             if (parked) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job!.Value), job);
             // The job says where it's got to, and whether anybody's driving it. Their game doesn't.
-            if (driven is { } on && (on.seat == 0 || me.Drove || Vector2.Distance(on.at, Parking.Outside(job!.Value).at) > 0.1f))
+            if (driven is { } on && (on.seat == 0 || me.Drove || stays))
             {
                 var (along, left) = Road.From(on.at.X, on.at.Y);
                 spot = spot with { How = on.seat == 0 ? Driving : spot.How == Driving ? Indoors : spot.How, VanX = along, VanZ = left, VanYaw = on.yaw };

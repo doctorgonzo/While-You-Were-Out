@@ -929,7 +929,7 @@ public sealed partial class Robberies : BackgroundService
             {
                 job.Id, hour = job.Hour, time = inside.Time, tools, cased = theirs ? crew!.Cased : job.Cased, disarmed = inside.Disarmed, resident = (lead.Shop ?? (lead.Owner == null ? Business.On(lead.Lot) : null)) is { } sells ? sells.ClerkOn(lead.Lot) : lead.Owner == null ? Outfits.Resident(lead.Lot) : "",
                 customer = customer != null, barred = customer?.Barred, key = customer?.Key == true, onfoot = customer?.OnFoot == true, full = inside.IsFull, startX = start.Item1.X, startY = start.Item1.Y, startZ = start.Item1.Z, perSide = _houses.PerSide(), company = (string?)null,
-                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(), placed = from != null, drives = _drivesAway,
+                insured = false, vaultStacks = HouseLayout.StacksFor(house.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.Referee.AsItIs(), yours = Array.Empty<int>(), placed = from != null, drives = _drivesAway, vanAt = VanAt(job),
             });
         }
     }
@@ -968,6 +968,7 @@ public sealed partial class Robberies : BackgroundService
             if (!theirs) crew.Cased = job.Cased;
             (job.Crew, job.Together.Crews[crew.Number], crew.EmptySince) = (crew, crew, null);
         }
+        MindVan(job, goingIn: true);
         if ((theirs ? crew!.Cased : job.Cased) is > 0 and var cased) job.Reply += $"cased {cased}\n";
         Terminal.Say("HEIST", $"lot {job.Lot} ► {job.RobberName} came in to shop, and NOW THEY'RE ROBBING IT", Shade.Loud);
     }
@@ -1043,6 +1044,7 @@ public sealed partial class Robberies : BackgroundService
             job.Referee.Job.Me.Account = who.Id;
             job.Referee.Job.Me.DrivesAway = _drivesAway && who.Id > 0;
             job.Referee.Job.Me.ToolRoom = _money.ToolRoomOf(who.Id);
+            MindVan(job, goingIn: true);
             job.Referee.Job.HearPiles(_scenes.ToolsAt(lot), moved: true);
             job.LeftOver += job.Referee.PilesNow();
         }
@@ -1073,7 +1075,7 @@ public sealed partial class Robberies : BackgroundService
             : $"lot {lot} ► {job.RobberName} is breaking into {(shop != null ? shop.Name + (owner == null ? "" : $", which is {job.OwnerName}'s") : job.OwnerName == null ? "the house we keep there" : job.OwnerName + "'s house")}. Town clock {TownClock.Show(hour)}. Police take {police:0}s, {cased} of that from casing{(company != null ? $". THEY SAID THEY'RE FROM THE {company.ToUpperInvariant()} COMPANY, AND SOMEBODY'S HOME" : disarmed ? ". THE ALARM WAS LEFT ON HOME" : "")}", Shade.Loud);
         string resident = shop != null ? shop.ClerkOn(lot) : owner == null || owner.Shop != null ? Outfits.Resident(lot) : Outfits.AtHome(_accounts.OutfitsOf(owner.Account).Home, lot);
         return Results.Ok(new { job.Id, hour, tools, cased, disarmed, resident, perSide, company, customer = customer != null, barred = customer?.Barred, key = customer?.Key == true, onfoot = customer?.OnFoot == true, full = false,
-            startX = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.X, startY = 0f, startZ = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.Z, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null), placed = from != null, drives = _drivesAway && !proving });
+            startX = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.X, startY = 0f, startZ = job.Referee.Job.States[job.Referee.Job.Me.Id].Position.Z, insured = owner != null && _money.Insured().Contains(owner.Account), vaultStacks = HouseLayout.StacksFor(layout.VaultCash), house = job.Referee.HouseForBurglar(), scene = job.LeftOver, yours = Enumerable.Range(0, loot.Count).Where(i => loot[i].Yours && loot[i].Inside == null), placed = from != null, drives = _drivesAway && !proving, vanAt = VanAt(job) });
     }
 
     /// <summary>What the burglar has done since last time. Sending the same number again gets the same answer, in case it was lost.</summary>
