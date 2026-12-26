@@ -5,7 +5,7 @@ namespace WhileYouWereOut.Server;
 /// money, the tapes, the photos, and the paint, and their lot's free for somebody else. What's left is on other people's tapes and
 /// boards, under a number that isn't anybody's any more. Backups keep it until they're thrown out. (0.9)
 /// </summary>
-public sealed class Leaving(Database database, Accounts accounts, Doors doors, Crews crews, Money money, Houses houses, Scenes scenes, Walkers walkers, Robberies robberies, Walls walls, Lockup lockup, Frames frames, BugReports bugs)
+public sealed class Leaving(Database database, Accounts accounts, Doors doors, Crews crews, Money money, Houses houses, Scenes scenes, Walkers walkers, Robberies robberies, Walls walls, Lockup lockup, Frames frames, BugReports bugs, Faces faces)
 {
     readonly Lock _one = new();
 
@@ -53,6 +53,7 @@ public sealed class Leaving(Database database, Accounts accounts, Doors doors, C
             robberies.Forget(account, lots);
             lockup.Forget(account);
             walls.Forget(account);
+            faces.Forget(account);
             frames.Forget(account);
             bugs.Forget(account);
             foreach (int lot in lots)

@@ -193,6 +193,20 @@ Somebody who saw your face doing it knows you after that.
 **What to build:** a small table on the server: which lot, which player, how sure, and until when. It's dropped when it runs out, and with the account. The privacy page
 already says that what people do in the game is kept, but read it again before this goes out.
 
+**How it came out:**
+
+- The table's called `faces`: which lot, which account, whether they saw it themselves or were only told, and until when. `Rules/Memories.cs` has the rules, and
+  `Server/Faces.cs` keeps it. Only people who live here remember. A stranger on the sidewalk is gone by tomorrow, and so is a clerk.
+- They get a good look when they're sure what they're seeing, from within 14 meters, with your face showing. Anybody further off only saw a burglar. A ski mask on your belt is
+  on your head, the same as everywhere else, so it hides you when you come back, too. Somebody in a van isn't recognized.
+- Whoever lives in the house you robbed remembers for three days, if they saw you. If they never did, they don't know you.
+- When you walk by again, they stop and stare. Whoever hid from you the first time runs the other way without a word. Nobody calls about you only going by.
+- If you're in somebody's yard, whoever saw you last time treats it like a crime: a caller calls, a hider runs, and a fighter yells at you, or comes over if you're in
+  the middle of a break-in. The same goes for a neighbor at the window during one, for just standing in that yard. With no break-in, that call only means the next cop to go by follows you, for five minutes. Nobody's arrested for it.
+- Two of them who stop to talk each hear who the other saw. It isn't passed on again, and it runs out when it does for whoever saw it.
+- `rules:memoryPercent` turns it down, from 100 to 0, which is off.
+- The privacy page still covers it, so it didn't change: it's part of what you do in the game, and it goes with the account.
+
 **Tests:** a mask leaves nothing behind, it runs out on time, deleting an account takes it along, being told never leads to a call, and one player's reputation never touches
 another's.
 

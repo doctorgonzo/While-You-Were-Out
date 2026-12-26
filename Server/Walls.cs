@@ -369,6 +369,7 @@ public sealed partial class Walls
         _fined.TryRemove(account, out _);
         _heat.TryRemove(account, out _);
         _known.TryRemove(account, out _);
+        _reported.TryRemove(account, out _);
     }
 
     static string Where(int lot) => lot < 0 ? "storage" : $"lot {lot}";
@@ -552,6 +553,7 @@ public sealed partial class Walls
     Looks LooksOf(long account, (float along, float left, RobberFlags flags, bool phone) them)
     {
         var looks = new Looks { Crouched = (them.flags & RobberFlags.Crouched) != 0, Filming = (them.flags & RobberFlags.Filming) != 0, Petting = (them.flags & RobberFlags.Petting) != 0, Late = Suspicion.IsLate(Town.Hour), Record = Known(account).record };
+        looks.Reported = _reported.TryGetValue(account, out var until) && DateTime.UtcNow < until;
         int house = Road.HouseAt(them.along);
         if (house < 0 || Math.Abs(them.left) is < 2 or > Road.Back) return looks;
         int lot = house * 2 + (them.left > 0 ? 0 : 1);
@@ -562,6 +564,20 @@ public sealed partial class Walls
         looks.ByHouse = place.house && !them.phone;
         looks.InYard = place.house && Math.Abs(them.left) > Road.Edge + 0.4f;
         return looks;
+    }
+
+    static readonly TimeSpan ReportedFor = TimeSpan.FromMinutes(5);
+    readonly ConcurrentDictionary<long, DateTime> _reported = new(); // whoever one of the neighbors has called about, and until when it counts
+
+    /// <summary>One of the neighbors knows them, and doesn't like them being there. Whichever cop goes by next will be following them. (docs/plan-people.md)</summary>
+    public void Report(long account) => _reported[account] = DateTime.UtcNow + ReportedFor;
+
+    /// <summary>There's a ski mask on their belt, so nobody can tell who they are.</summary>
+    public bool IsMasked(long account)
+    {
+        var belt = new Dictionary<string, int>();
+        Toolbelt.Read(_money.BeltOf(account), belt);
+        return Toolbelt.Count(belt, Toolbelt.SkiMask) > 0;
     }
 
     /// <summary>Whether somebody on foot's in a yard that isn't theirs, or a friend's, or a shop's.</summary>

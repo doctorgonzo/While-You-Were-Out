@@ -30,6 +30,7 @@ public sealed class Traffic
     readonly Pursuits _pursuits;
     readonly Robberies _robberies;
     readonly Hideouts _hideouts;
+    readonly Faces _faces;
     HashSet<int> _ours = []; // the lots with one of our own people on them
     HashSet<int> _shops = []; // the ones that nobody's bought
     readonly Dictionary<int, double> _keptIn = []; // the ones who'd be out if there weren't a burglar in there, and until when on the town's clock
@@ -43,15 +44,15 @@ public sealed class Traffic
     Townsfolk? _folk;
     Kids? _kids;
     List<(ParkedCar car, InTheRoad box)> _parked = [];
-    DateTime _sideAsked;
+    DateTime _sideAsked, _talked; // and when they were last asked who's stopped to talk
     readonly long _began = DateTime.UtcNow.Ticks;
     long _ran = DateTime.UtcNow.Ticks, _drove = DateTime.UtcNow.Ticks; // when it was last asked to, and when everybody's where they are
     int _side;
     long _numbers;
 
-    public Traffic(Walkers walkers, Walls walls, Houses houses, Pursuits pursuits, Robberies robberies, Hideouts hideouts, IConfiguration settings)
+    public Traffic(Walkers walkers, Walls walls, Houses houses, Pursuits pursuits, Robberies robberies, Hideouts hideouts, Faces faces, IConfiguration settings)
     {
-        (_walkers, _walls, _houses, _pursuits, _robberies, _hideouts) = (walkers, walls, houses, pursuits, robberies, hideouts);
+        (_walkers, _walls, _houses, _pursuits, _robberies, _hideouts, _faces) = (walkers, walls, houses, pursuits, robberies, hideouts, faces);
         _on = Town.TestHour == null || settings["testTraffic"] == "true";
         if (!_on) return;
         var moved = walkers.Moved;
@@ -75,11 +76,14 @@ public sealed class Traffic
         long ran = Interlocked.Read(ref _ran);
         float dt = (float)TimeSpan.FromTicks(now.Ticks - ran).TotalSeconds;
         if (dt < 0.09f || Interlocked.CompareExchange(ref _ran, now.Ticks, ran) != ran) return; // everybody's game asks, and it doesn't take that many
+        var talked = _talked;
         var answering = _walls.Answering(); // which waits for the break-ins, so nothing's held while it does
         var caught = _robberies.CaughtInside();
         var sights = _robberies.SeenFromStreet();
         var outside = sights.Where(s => !s.Inside).Select(s => s.At).ToList();
         AddOdd(sights, now);
+        List<(int who, long player)> faces;
+        List<(int one, int other)> talks = [];
         List<(int who, long what, bool fromHome)> calls;
         List<(int lot, Vector2 at)> shouts;
         lock (_gate)
@@ -180,15 +184,21 @@ public sealed class Traffic
                 sights.Add(what);
                 _cases[what.Id] = (-1, account, what.At);
             }
-            foreach (var s in sights) if (s.Crime && s.Lot >= 0) _cases[s.Id] = (s.Lot, 0, s.At);
+            foreach (var s in sights) if (s.Lot >= 0 || s.Who != 0 && !s.Passing) _cases[s.Id] = (s.Lot, s.Who, s.At);
             if (_cases.Count > 200) foreach (long old in _cases.Keys.Order().Take(100).ToList()) _cases.Remove(old);
             var around = new Surroundings
             {
                 Sights = sights, InTheWay = [.. _walkers.OnFootNow().Select(p => p.at), .. outside], IsDark = Patrols.IsDark(Town.Hour), IsHidden = (from, to) => Surroundings.Hidden(from, to, _walls.IsSolid, _walls.IsFenced), IsSolid = _walls.IsSolid, IsFenced = _walls.IsFenced,
-                Home = id => WayHome(id, town), Booth = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y), Phone = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y + 0.9f),
+                Remembers = (id, player) => _faces.Of(Memories.LotOf(id), player), Home = id => WayHome(id, town), Booth = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y), Phone = Road.At(WhileYouWereOut.Rules.Phones.BoothAt.X, WhileYouWereOut.Rules.Phones.BoothAt.Y + 0.9f),
             };
             _bystanders.Run(dt, late => _folk!.At(town, late), things, IsWalkedNear, around);
-            (calls, shouts) = (_bystanders.TakeCalls(), _bystanders.TakeShouts());
+            (calls, shouts, faces) = (_bystanders.TakeCalls(), _bystanders.TakeShouts(), _bystanders.TakeFaces());
+            if (now - _talked > TimeSpan.FromSeconds(10))
+            {
+                _talked = now;
+                talks.AddRange(_ours.Select(lot => (lot, trip: Lives.OutNow(lot, Lives.Clock(town)))).Where(t => t.trip is { What: Errand.Talk } trip && t.lot < trip.Other && IsOurs(t.lot) && IsOurs(trip.Other)
+                    && Lives.Clock(town) - trip.Meets is var into && into >= 0 && into < trip.Talks).Select(t => (t.lot, t.trip!.Other)));
+            }
             foreach (int id in _bystanders.TakeWentHome())
             {
                 // They stay in till they'd have been back, and by then it doesn't matter how late any of this made them.
@@ -218,6 +228,10 @@ public sealed class Traffic
             foreach (int gone in _patrolling.Keys.Where(id => _motoring.Find(TripKind.Patrol, id) == null).ToList()) _patrolling.TryRemove(gone, out _);
         }
         // A break-in has a lock of its own, so all of this waits until nothing's held.
+        foreach (var (who, player) in faces)
+            if (Memories.LotOf(who) is >= 0 and var home) _robberies.RememberFace(home, player, robbed: false);
+        foreach (var (one, other) in talks) _faces.Talk(one, other);
+        if (talked != _talked) _faces.Fade();
         foreach (var (lot, at) in shouts) _robberies.ShoutAt(lot, at);
         foreach (var (who, what, fromHome) in calls) CallIn(who, what, fromHome);
     }
@@ -234,6 +248,12 @@ public sealed class Traffic
             return;
         }
         if (about.lot >= 0) _robberies.CallFromStreet(about.lot, what);
+        else if (what < 0)
+        {
+            // Only somebody who knows them calls about that.
+            Terminal.Say("WALK", $"somebody who knows {_walkers.LoggedName(about.account)}'s face called the police about them", Shade.Loud);
+            _walls.Report(about.account);
+        }
         else if (_walkers.IsAtTheWheel(about.account) && _walkers.QuarryOf(about.account) is { } them && Vector2.Distance(them.Van, about.at) < StillThere)
         {
             Terminal.Say("WALK", $"somebody called the police on {_walkers.LoggedName(about.account)} for running somebody over", Shade.Loud);
@@ -241,7 +261,7 @@ public sealed class Traffic
         }
     }
 
-    /// <summary>Whoever's been standing around in somebody else's yard. It's only ever something to stare at.</summary>
+    /// <summary>Whoever's been standing around in somebody else's yard, which is only ever something to stare at. And whoever the neighbors would know, wherever they are.</summary>
     void AddOdd(List<Spectacle> sights, DateTime now)
     {
         lock (_standing)
@@ -251,9 +271,12 @@ public sealed class Traffic
             {
                 here.Add(account);
                 if (!_standing.TryGetValue(account, out var was) || Vector2.Distance(was.at, at) > Budges) _standing[account] = was = (at, now);
-                if ((now - was.since).TotalSeconds < StandsAround || !_walls.IsTrespassing(account, along, left, flags)) continue;
+                long who = _faces.IsKnown(account) && !_walls.IsMasked(account) ? account : 0;
                 // A new number every few minutes, so that it's worth another look by then.
-                sights.Add(new Spectacle { Id = -(account * 1000003 + now.Ticks / TimeSpan.TicksPerMinute / 5) - (1L << 43), At = at, Lot = -1 });
+                long number = -(account * 1000003 + now.Ticks / TimeSpan.TicksPerMinute / 5);
+                if (who != 0) sights.Add(new Spectacle { Id = number - (1L << 44), At = at, Lot = -1, Who = who, Passing = true });
+                if ((now - was.since).TotalSeconds < StandsAround || !_walls.IsTrespassing(account, along, left, flags)) continue;
+                sights.Add(new Spectacle { Id = number - (1L << 43), At = at, Lot = -1, Who = who });
             }
             foreach (long gone in _standing.Keys.Where(k => !here.Contains(k)).ToList()) _standing.Remove(gone);
         }

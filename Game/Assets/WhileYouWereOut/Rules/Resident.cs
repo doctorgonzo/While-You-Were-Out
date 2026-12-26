@@ -606,6 +606,7 @@ namespace WhileYouWereOut.Rules
                 if (AreClose(BumpReach))
                 {
                     ResidentCatchesOn("The owner walked into somebody");
+                    SeesFace(-1);
                     continue;
                 }
                 var way = at - Other.Position;
@@ -613,6 +614,7 @@ namespace WhileYouWereOut.Rules
                 sees = true;
                 if (ResidentKnows) (Spotted, _after) = (true, _temper == Temper.Fights ? _after : i);
                 else if ((_sure += dt) >= Certain) ResidentCatchesOn("The owner saw somebody");
+                if (ResidentKnows) SeesFace(-1);
             }
             Acting = was;
             if (!sees) _sure = Math.Max(0, _sure - dt);
