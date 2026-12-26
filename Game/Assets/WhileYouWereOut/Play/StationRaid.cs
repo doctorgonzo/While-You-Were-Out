@@ -13,7 +13,7 @@ namespace WhileYouWereOut.Play
         float _pickedAt = -9;
 
         /// <summary>Working on a lock at the jail, which everybody can see.</summary>
-        bool AtLock => _lockedUp ? _picking : Time.time - _pickedAt < 0.2f;
+        bool AtLock => _lockedUp ? _picking || _digging : Time.time - _pickedAt < 0.2f;
 
         /// <summary>True if there's something to do there, and that's what the keys are for.</summary>
         bool RunStation(RobberInput input, Vector3 here, float dt)
@@ -28,6 +28,7 @@ namespace WhileYouWereOut.Play
                 if (Holds(input, TakesFor, dt)) TakeTools();
                 return true;
             }
+            if (back && ByLaundry(input, here)) return true;
             if (IsBy(here, inside ? Jail.InsideWindow : Jail.OutsideWindow, 0.9f, 1.5f, (Jail.InsideWindow + Jail.OutsideWindow) / 2))
             {
                 Release();

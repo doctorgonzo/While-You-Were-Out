@@ -157,6 +157,11 @@ public sealed class Traffic
                 things.Add(new Commotion { Id = -1 - lot, At = at });
             }
 
+            // The jail's laundry truck, which stops for nobody.
+            var (_, into) = LaundryRun.Now(town);
+            LaundryRun.Scene laundry = LaundryRun.At(into, 0, -1), soon = LaundryRun.At(Math.Min(into + 0.2f, LaundryRun.Every - 0.01f), 0, -1);
+            if (IsNear(laundry.Truck)) others.Add(new InTheRoad { At = laundry.Truck, Yaw = laundry.TruckYaw, Going = (soon.Truck - laundry.Truck) / 0.2f, HalfWide = LaundryRun.HalfWide, HalfLong = LaundryRun.HalfLong });
+
             var people = new List<(Vector2, Vector2)>();
             foreach (var (account, at, _, _, _, _) in _walkers.OnFootNow()) people.Add((at, Vector2.Zero));
             foreach (var chase in _walls.ChasesNow())

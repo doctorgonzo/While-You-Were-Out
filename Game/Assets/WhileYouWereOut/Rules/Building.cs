@@ -104,8 +104,8 @@ namespace WhileYouWereOut.Rules
                     for (int g = 0; g < (gates?.Count ?? 0); g++) if (gates[g] == o.name) gate = g;
                     doors.Add(new Door(along ? new Vector2(o.at, line) : new Vector2(line, o.at), o.wide, o.tall, along, o.shut, o.name, gate));
                     if (o.shut) continue; // as good as a wall
-                    // The narrow ones in a wall are steel, and everything else is bars.
-                    if (gate >= 0) shutGates.Add(along ? new Box(o.at - o.wide / 2, line - GateHalf, o.at + o.wide / 2, line + GateHalf, o.tall, 0, seen || o.wide > 2, gate) : new Box(line - GateHalf, o.at - o.wide / 2, line + GateHalf, o.at + o.wide / 2, o.tall, 0, seen || o.wide > 2, gate));
+                    // The narrow ones in a wall are steel, and so are the ones big enough for a truck. Everything else is bars.
+                    if (gate >= 0) shutGates.Add(along ? new Box(o.at - o.wide / 2, line - GateHalf, o.at + o.wide / 2, line + GateHalf, o.tall, 0, seen || o.wide > 2 && o.wide < 4, gate) : new Box(line - GateHalf, o.at - o.wide / 2, line + GateHalf, o.at + o.wide / 2, o.tall, 0, seen || o.wide > 2 && o.wide < 4, gate));
                     allWalls.Add(Part(from, o.at - o.wide / 2, 0));
                     lintels.Add(Part(o.at - o.wide / 2, o.at + o.wide / 2, o.tall));
                     from = o.at + o.wide / 2;

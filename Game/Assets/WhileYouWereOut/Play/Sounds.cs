@@ -177,6 +177,9 @@ namespace WhileYouWereOut.Play
             "jail_block_inside" or "jail_hall_inside" or "jail_mess_inside" or "jail_yard_outside" => 0.14f,
             "jail_door_steel_open" or "jail_door_steel_shut" or "jail_gate_open" or "jail_gate_close" => 0.6f,
             "station_bell" => 0.4f,
+            "jail_siren_loop" => 0.3f,
+            "laundry_truck_idle" or "laundry_cart_roll_loop" => 0.4f,
+            "crawl_move" or "spoon_scrape" => 0.5f,
             "cityhall_rotunda_inside" or "cityhall_office_inside" or "cityhall_records_inside" => 0.14f,
             "step_marble" => 0.5f,
             "station_inside" => 0.12f, // there's somebody to listen for

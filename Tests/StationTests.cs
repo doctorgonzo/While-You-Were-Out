@@ -215,7 +215,7 @@ public sealed class StationTests
         foreach (var p in all.Skip(5)) Station(p);
         var spots = all.Select(p => Cell(Here(p)).Value).Select(c => (cell: c.GetProperty("cell").GetInt32(), spot: c.GetProperty("spot").GetInt32())).ToList();
         Assert.That(spots, Is.Unique);
-        Assert.That(spots.Take(24).Select(s => s.cell), Is.EqualTo(Enumerable.Range(0, 24)), "block A first, and then B");
+        Assert.That(spots.Take(24).Select(s => s.cell), Is.EqualTo(Enumerable.Range(0, 5).Concat(Vents.Order.Where(c => c >= 5))), "the ones with a poster first");
         Assert.That(spots.GroupBy(s => s.cell).Max(g => g.Count()), Is.EqualTo(2));
         foreach (var p in all) Assert.That(Here(p).GetProperty("others").GetArrayLength(), Is.GreaterThan(0));
     }

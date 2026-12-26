@@ -49,10 +49,11 @@ namespace WhileYouWereOut.Play
         bool RunLockedUp()
         {
             var cell = Told;
+            if (_street.Station) _street.Station.Lifts = _lockedUp && cell != null && (_digging || _crawling && _far < 2) ? cell.cell : -1;
             if (_street.Station) _street.Station.Holds = _lockedUp && cell is { open: false } ? cell.cell : -1;
             if (cell is { open: true })
             {
-                if (_lockedUp) SlipOut(cell.by);
+                if (_lockedUp) SlipOut(cell);
                 return false; // out and about, until they've lost you or got you
             }
             if (_slipped)
@@ -104,6 +105,7 @@ namespace WhileYouWereOut.Play
             // Somebody who quit and came back has had theirs, and nobody's driven across the lobby.
             bool rides = !_street.Passersby.CellAtFirst && Jail.FarFrom(new System.Numerics.Vector2(Feet.x, Feet.z)) > 20;
             (_tries, _picked, _picking) = (cell.tries, 0, false);
+            NewToCell();
             if (Phone) Destroy(Phone.gameObject);
             if (Packing) Destroy(Packing.gameObject);
             if (CrewUp) Destroy(CrewUp.gameObject);
@@ -197,6 +199,11 @@ namespace WhileYouWereOut.Play
         void Serve(OnlineHouse.CellText cell, RobberInput input, float dt)
         {
             (_motor.Flies, _motor.Ghost, _motor.IsHeld) = (false, false, false);
+            if (_crawling)
+            {
+                Crawl(cell, input, dt);
+                return;
+            }
             if (_bunk) input.Move = default;
             _motor.Step(input.Move, _yaw, dt);
             var here = _motor.transform.position;
@@ -212,10 +219,16 @@ namespace WhileYouWereOut.Play
             if (cell.tries < _tries)
             {
                 (_picked, _picking) = (0, false);
-                if (_street.Station) _street.Station.Say(cell.tries > 0 ? "hall_hands_off" : "hall_watching", here);
+                if (_street.Station) _street.Station.Say(_dug > 0 ? "jail_guard_poster" : cell.tries > 0 ? "hall_hands_off" : "hall_watching", here);
+                _dug = 0;
             }
             _tries = cell.tries;
             if (_paying || _paid)
+            {
+                _picking = false;
+                return;
+            }
+            if (Dig(cell, input, dt))
             {
                 _picking = false;
                 return;
@@ -248,7 +261,7 @@ namespace WhileYouWereOut.Play
                 _seat = new Vector3(seat.X, 0.03f, seat.Y);
                 var (walls, middle) = (Jail.RoomOf(cell.cell), Jail.Building.Middle);
                 var room = Rect.MinMaxRect(middle.X + walls.X0 + off, middle.Y + walls.Z0 + off, middle.X + walls.X1 - off, middle.Y + walls.Z1 - off);
-                _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = Jail.SeatYaw }, Skins.AtHome, room);
+                _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = Jail.SeatYaw }, Outfits.Inmate(Skins.AtHome), room);
                 _flashlight.enabled = false;
             }
             (Prompt, OtherPrompt) = (_bunk ? "Stand up" : "Sit down", $"Hold to pay ${cell.fine:n0} and leave");
@@ -265,11 +278,13 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>The lock's open, and you're on your own from here.</summary>
-        void SlipOut(string by)
+        void SlipOut(OnlineHouse.CellText cell)
         {
+            string by = cell.by;
             StandUp();
+            (_crawling, _digging) = (false, false);
             (_lockedUp, _picking, _slipped, _payHeld) = (false, false, true, 0);
-            Tell(string.IsNullOrEmpty(by) ? "It's open. Go." : $"{by} got it open. Go.");
+            Tell(cell.vent ? "You're out of the cell. Find the laundry." : string.IsNullOrEmpty(by) ? "It's open. Go." : $"{by} got it open. Go.");
             if (!string.IsNullOrEmpty(by) && _street.Station) _street.Station.Ring();
         }
 
@@ -294,6 +309,7 @@ namespace WhileYouWereOut.Play
         void LetGo()
         {
             StandUp();
+            (_crawling, _digging) = (false, false);
             if (_wagon) Destroy(_wagon.gameObject);
             (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
             _motor.Teleport(new Vector3(Jail.WayOut.X, 0.03f, Jail.WayOut.Y));

@@ -142,6 +142,7 @@ namespace WhileYouWereOut.Play
 
         public StorageYard Storage { get; private set; }
         public JailHouse Station { get; private set; }
+        public LaundryTruck Laundry { get; private set; }
         public CityHallHouse Hall { get; private set; }
 
         public IReadOnlyList<Lot> Lots => _lots;
@@ -213,6 +214,7 @@ namespace WhileYouWereOut.Play
             street._eyes = new Vector3(home.X, 0, home.Y);
             street.Storage = StorageYard.Build(street.transform, StorageAt.x, myLot);
             street.Station = JailHouse.Build(street.transform);
+            street.Laundry = LaundryTruck.Build(street.transform);
             street.Hall = CityHallHouse.Build(street.transform);
             for (int i = 0; i < street._perSide * 2; i++)
             {

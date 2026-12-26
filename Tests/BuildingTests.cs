@@ -41,7 +41,7 @@ public class BuildingTests(string plan)
         {
             Vector2 from = new(F(wall, "x0"), F(wall, "z0")), to = new(F(wall, "x1"), F(wall, "z1"));
             bool along = from.Y == to.Y;
-            var gaps = wall.GetProperty("openings").EnumerateArray().Where(o => o.GetProperty("kind").GetString() is not ("window" or "hole" or "secret" or "vault" or "roller" or "breach" or "truck" or "hatch" or "cut")).Select(o => (at: F(o, "at"), wide: F(o, "wide"))).ToList();
+            var gaps = wall.GetProperty("openings").EnumerateArray().Where(o => o.GetProperty("name").GetString() is "loading dock" or "truck gate" || o.GetProperty("kind").GetString() is not ("window" or "hole" or "secret" or "vault" or "roller" or "breach" or "truck" or "hatch" or "cut")).Select(o => (at: F(o, "at"), wide: F(o, "wide"))).ToList();
             doors += wall.GetProperty("openings").EnumerateArray().Count(o => o.GetProperty("kind").GetString() != "window");
             float far = Vector2.Distance(from, to);
             for (float on = 0.05f; on < far; on += 0.1f)

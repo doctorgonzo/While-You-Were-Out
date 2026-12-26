@@ -90,6 +90,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The cell you're in at the jail, or null.</summary>
         public OnlineHouse.CellText Cell { get; private set; }
 
+        /// <summary>The laundry you're hiding in at the jail, or null.</summary>
+        public OnlineHouse.HidingText Hiding { get; private set; }
+
         /// <summary>You were in it already when the street opened, so you've quit and come back.</summary>
         public bool CellAtFirst { get; private set; }
         bool _toldOnce;
@@ -474,6 +477,7 @@ namespace WhileYouWereOut.Play
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
                 HearChase(heard.chase);
                 Cell = heard.cell is { on: true } cell ? cell : null;
+                Hiding = heard.hiding is { on: true } hid ? hid : null;
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
                 _toldOnce = true;
                 if (_street.Station) _street.Station.Hear(heard.station);
@@ -716,7 +720,8 @@ namespace WhileYouWereOut.Play
             if (can) flags |= (RobberFlags)b.flags & (Toolbelt.Find(Toolbelt.Can).Flag | (flashing ? 0 : RobberFlags.Swinging));
             person.Body.Arms = b.arms;
             if (Catalog.Find(b.arms) is { Size: LootSize.Big }) flags |= RobberFlags.Carrying;
-            person.Body.Doing = b.drone ? "fly_drone" : picking ? "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(new System.Numerics.Vector2(b.x, b.z)) ? "sit_bunk" : null;
+            var onMap = new System.Numerics.Vector2(to.x, to.z);
+            person.Body.Doing = b.drone ? "fly_drone" : Vents.IsIn(onMap) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;

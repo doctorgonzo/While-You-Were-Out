@@ -535,7 +535,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Opens a cell from the hall, for whoever from your crew's in it.</summary>
         public Task FreeCell(int cell) => _online.Ask(HttpMethod.Post, "/station/free", JsonUtility.ToJson(new CellAsked { cell = cell }));
 
+        /// <summary>Into a cart of laundry at the jail, or out again with -1.</summary>
+        public Task HideInLaundry(int cart) => _online.Ask(HttpMethod.Post, "/station/hide", JsonUtility.ToJson(new CartAsked { cart = cart }));
+
         [Serializable] sealed class CellAsked { public int cell; }
+        [Serializable] sealed class CartAsked { public int cart; }
 
         // Crewmates' houses
 
@@ -1080,7 +1084,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class PhotoText { public float x, y, z, yaw, pitch; }
         [Serializable] sealed class TapeList { public Taped[] tapes; public int robbed, stopped; }
         [Serializable] sealed class TapeText { public string house, outcome, log, stolen, tapes, who, outfit; public string[] also; public long at; public float hour; public int times, burglars, robbed, stopped; public bool face, marked; }
-        [Serializable] public sealed class OthersText { public long clock; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; }
+        [Serializable] public sealed class OthersText { public long clock; public HidingText hiding; public Passersby.Spot[] others; public FrontText[] fronts; public PoliceText[] police; public MateText[] crew; public VisitText visit; public int crewColor; public InviteText invite; public string yes, soon; public bool loner; public PingText[] pings; public int seat, leash, paid; public PutText put; public SaidText[] said; public int paint, fined, heat; public int[] parked, looking, called; public string[] trouble; public SprayText[] sprays; public ChaseText[] cops; public PhoneText phone; public CarText[] cars; public TrafficText traffic; public WantedText chase; public CellText cell; public StationText station; public BallText[] balls; public CanText[] cans; public int dumped; public ExtraText[] extras; public long shift; }
 
         /// <summary>A basketball: who has it, or how it was last thrown, from the middle of its court. By is whoever that was, and age is how long ago. (Issue 80)</summary>
         [Serializable] public sealed class BallText { public int court, n, holder, by; public float age, x, y, z, wayX, wayY, wayZ; }
@@ -1124,9 +1128,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Whether they're after you, and the last thing that came of it: "lost", "van" or "busted". N is different for every one.</summary>
         [Serializable] public sealed class WantedText { public bool on, seen; public int n; public string how; }
         /// <summary>Your cell at the jail: the seconds you've got left, what it costs to leave now, and what it costs once they're up. On is false if you're free.</summary>
-        [Serializable] public sealed class CellText { public bool on, first, open; public int cell, spot, seconds, fine, less, n, tries; public float picked; public string by; } // open once you've picked the lock, and until they've lost you or got you
+        [Serializable] public sealed class CellText { public bool on, first, open; public int cell, spot, seconds, fine, less, n, tries; public float picked, dug; public bool vent; public string by; } // open once you've picked the lock, and until they've lost you or got you
         /// <summary>The back of the jail, for somebody near it: what's open, the last noise and where the cop in the hall was, and whether there's a box of yours.</summary>
-        [Serializable] public sealed class StationText { public bool on, window, box; public long noise; public float fromX, fromZ; public int hours, gates, cells, mates; }
+        [Serializable] public sealed class StationText { public bool on, window, box; public long noise; public float fromX, fromZ; public int hours, gates, cells, mates, holes, last, next; public long trip; public bool alarm; }
+        /// <summary>Which cart of laundry you're in, and whether it's in the back of the truck.</summary>
+        [Serializable] public sealed class HidingText { public bool on, truck; public int cart; }
         /// <summary>Something off the wheel, and where whoever said it is. N is different for every one.</summary>
         [Serializable] public sealed class SaidText { public int key, n; public string what, voice; public bool mate; public float x, y, z; }
         [Serializable] sealed class SayAsked { public string what; }

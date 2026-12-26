@@ -97,6 +97,9 @@ namespace WhileYouWereOut.Play
         /// <summary>In a cell, with the clock going.</summary>
         public void InCell(bool first) => Once("lost.jail", (first ? "First one's cheap. " : "") + $"The next one costs more, until you've kept clean for {Shop.RecordFades} days. They've got your tools too, in the evidence room, for a day.");
 
+        /// <summary>In one of the cells with a poster.</summary>
+        public void Poster() => Once("jail.poster", "Psst. Look behind the poster. Then find the laundry, and stay out of sight.");
+
         /// <summary>There's a price on their head.</summary>
         public void Wanted() => Once("lost.bounty", "There's a price on your head now. Die or get arrested, and it comes out of your cash. Keep robbing people, and it goes up.");
 

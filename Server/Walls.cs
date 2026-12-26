@@ -53,6 +53,24 @@ public sealed partial class Walls
     /// <summary>Somebody's just opened a cell from the hall, and the bell's going. The one there comes straight for them.</summary>
     public void Ring(long account) => _rung.Enqueue(account);
 
+    /// <summary>Whether the laundry's driver would see somebody there. Filled in by Laundry.</summary>
+    public Func<Vector2, bool> IsNoticed = _ => false;
+
+    /// <summary>He's seen this one and said so. Filled in by Lockup.</summary>
+    public Action<long> Spotted = _ => { };
+    readonly ConcurrentDictionary<long, DateTime> _spotted = new();
+    static readonly TimeSpan ShoutsEvery = TimeSpan.FromSeconds(4);
+
+    /// <summary>There's a cop running after them right now.</summary>
+    public bool IsHunted(long account) => Array.IndexOf(_hunted, account) >= 0;
+    volatile long[] _hunted = [];
+
+    /// <summary>One of the cops after them has their eyes on this spot.</summary>
+    public bool IsWatched(long account, Vector2 at)
+    {
+        lock (_chases) return _chases.Now.Any(c => c.After == account && !c.GoingBack && !StreetChases.Hidden(c.At, at, Jail.Building.BlocksSight));
+    }
+
     /// <summary>The ones on duty at the jail, except any with something better to do.</summary>
     public IEnumerable<Officer> JailCops => _evidence.Cops.Where(c => Array.IndexOf(_chasing, c.Id) < 0);
 
@@ -418,6 +436,13 @@ public sealed partial class Walls
             if (going.For > going.Takes + LeftBehind || Body(account) is not { } body || !InReach(body, going.Tag)) _going.TryRemove(account, out _);
         ExtrasGoHome();
         var behind = _walkers.OnFootNow().Where(p => Jail.IsRestricted(p.at) && _robberies.Inside(p.account) == null).Select(p => (p.account, p.at)).ToList();
+        foreach (var (account, at) in behind)
+            if (IsNoticed(at) && (!_spotted.TryGetValue(account, out var before) || DateTime.UtcNow - before > ShoutsEvery))
+            {
+                _spotted[account] = DateTime.UtcNow;
+                Spotted(account);
+                Ring(account);
+            }
         var runaways = Runaways().ToList();
         if (Town.TestHour != null && Town.TestCop == null && _extras.IsEmpty && behind.Count == 0 && runaways.Count == 0 && !_chasing.Any(JailRound.IsOne))
         {
@@ -493,6 +518,7 @@ public sealed partial class Walls
                     else (caught ??= []).Add(account);
                 }, walking, account => LooksOf(account, facts[account]), account => _robberies.Inside(account) != null ? null : _walkers.WentQuiet(account));
             _chasing = [.. _chases.Now.Select(c => c.Officer)];
+            _hunted = [.. _chases.Now.Where(c => !c.GoingBack && !c.Following && !c.Caught).Select(c => c.After)];
             if (_chasing.Any(JailRound.IsOne))
             {
                 // It's no trouble for them.

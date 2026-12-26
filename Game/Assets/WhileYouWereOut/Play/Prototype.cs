@@ -2189,7 +2189,11 @@ namespace WhileYouWereOut.Play
             if (_tips != null && !_waitingEyes && !_paused && _first?.IsTalking != true) _tips.Talk(Time.unscaledDeltaTime);
             if (_tips != null && _home != null && Walker && !_waitingEyes && !_paused)
             {
-                if (Walker.InCell is { } held) _tips.InCell(held.first);
+                if (Walker.InCell is { } held)
+                {
+                    _tips.InCell(held.first);
+                    if (Vents.Has(held.cell)) _tips.Poster();
+                }
                 else if (_home.Bounty > 0 && !Walker.LockedUp) _tips.Wanted();
             }
             if (_first?.Teaches != true && _tips != null && !_waitingEyes && !_paused)

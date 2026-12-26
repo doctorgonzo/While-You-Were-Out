@@ -639,6 +639,7 @@ namespace WhileYouWereOut.Play
         {
             MindArmful();
             if (RunLockedUp()) return;
+            if (RunHiding()) return;
             if (Wants != Wish.None && !Watching && _motor)
             {
                 // A hand on the door while it opens. They can still look around.

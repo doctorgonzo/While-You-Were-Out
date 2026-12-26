@@ -12,25 +12,30 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Jail
     {
-        // Every way through that opens and shuts. The cells come first, and then the three that anybody ever opens. The rest stay shut.
+        // Every way through that opens and shuts. The cells come first, then the three that anybody opens, and then the two that open for the laundry truck. The rest stay shut.
         public const int Cells = 24;
         const int LobbyGateNumber = Cells, WestDoorNumber = Cells + 1, EastDoorNumber = Cells + 2;
+        public const int DockNumber = Cells + 4;
         static readonly string[] Gates = Enumerable.Range(0, Cells).Select(c => "cell " + NameOf(c)).Concat(new[]
         {
-            "lobby gate", "west side door", "east side door",
+            "lobby gate", "west side door", "east side door", "truck gate", "loading dock",
             "staff door", "booking gate", "visitors", "yard gate", "block A, north gate", "block B, north gate",
         }).ToArray();
 
-        /// <summary>A bit for each of the three, for saying which are open. Which cells are has a number of its own, with a bit for each.</summary>
-        public const int LobbyGate = 1, WestDoor = 2, EastDoor = 4, SideDoors = WestDoor | EastDoor;
+        /// <summary>A bit for each of those five, for saying which are open. Which cells are has a number of its own, with a bit for each.</summary>
+        public const int LobbyGate = 1, WestDoor = 2, EastDoor = 4, TruckGate = 8, Dock = 16, SideDoors = WestDoor | EastDoor;
 
         public static readonly Building Building = Build();
 
         static Building Build()
         {
             var lot = Road.Jail;
-            return new Building(new Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2), new Vector2(lot.x1 - lot.x0, lot.z1 - lot.z0), JailPlan.Rooms, JailPlan.Walls, JailPlan.Openings, JailPlan.Solids, JailPlan.Bars, Gates, 6);
+            return new Building(new Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2), new Vector2(lot.x1 - lot.x0, lot.z1 - lot.z0), JailPlan.Rooms, JailPlan.Walls, JailPlan.Openings, JailPlan.Solids.Where(StaysPut), JailPlan.Bars, Gates, 6);
         }
+
+        /// <summary>The laundry's truck and its carts come and go, so they aren't part of the building.</summary>
+        static bool StaysPut((float x0, float z0, float x1, float z1, float tall) solid) =>
+            !JailPlan.Furniture.Any(f => f.model is "laundry_truck" or "jail_laundry_cart" && f.x > solid.x0 && f.x < solid.x1 && f.z > solid.z0 && f.z < solid.z1);
 
         static Vector2 On(float x, float z) => Building.Middle + new Vector2(x, z);
 
@@ -64,7 +69,7 @@ namespace WhileYouWereOut.Rules
         public static float FarFrom(Vector2 at) => Vector2.Max(Vector2.Abs(at - Building.Middle) - Building.Half, Vector2.Zero).Length();
 
         /// <summary>Whether the gate with that number is open, with these cells and gates open.</summary>
-        public static bool IsOpen(int gate, int cells, int gates) => gate < Cells ? (cells & 1 << gate) != 0 : gate <= EastDoorNumber && (gates & 1 << gate - Cells) != 0;
+        public static bool IsOpen(int gate, int cells, int gates) => gate < Cells ? (cells & 1 << gate) != 0 : gate <= DockNumber && (gates & 1 << gate - Cells) != 0;
 
         /// <summary>Whether there's a wall there, or bars, or a gate that isn't one of these.</summary>
         public static bool IsSolid(Vector2 at, int cells, int gates) => Building.IsSolid(at) && !(Building.GateAt(at) is >= 0 and var gate && IsOpen(gate, cells, gates));

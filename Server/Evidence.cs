@@ -27,18 +27,25 @@ public sealed class Evidence
     /// <summary>Which cells somebody's got open. Filled in by Lockup.</summary>
     public Func<int> CellsOpen = () => 0;
 
+    /// <summary>Which cart the laundry took last, which it's taking next, and which of its two doors are open. Filled in by Laundry.</summary>
+    public Func<(long trip, int last, int next, int gates)> Laundry = () => (0, 0, -1, 0);
+
+    /// <summary>Which cells have a hole behind the poster, and whether they know somebody's out. Filled in by Lockup.</summary>
+    public Func<(int holes, bool alarm)> Breakouts = () => (0, false);
+
     /// <summary>Which cells have crewmates of theirs in them. Filled in by Lockup.</summary>
     public Func<long, int> MatesIn = _ => 0;
 
-    /// <summary>Which of the lobby's gate and the two side doors are open. (Jail.LobbyGate)</summary>
+    /// <summary>Which of the lobby's gate, the two side doors, and the laundry's two are open. (Jail.LobbyGate)</summary>
     public int Gates
     {
         get
         {
+            int laundry = Laundry().gates;
             lock (_gate)
             {
                 var now = DateTime.UtcNow;
-                return (now < _gateShuts ? Jail.LobbyGate : 0) | (now < _westShuts ? Jail.WestDoor : 0) | (now < _eastShuts ? Jail.EastDoor : 0);
+                return laundry | (now < _gateShuts ? Jail.LobbyGate : 0) | (now < _westShuts ? Jail.WestDoor : 0) | (now < _eastShuts ? Jail.EastDoor : 0);
             }
         }
     }
@@ -120,8 +127,10 @@ public sealed class Evidence
         var boxes = BoxesOf(account);
         bool window = WindowIsBroken;
         int gates = Gates, cells = CellsOpen(), mates = MatesIn(account);
+        var (trip, last, next, _) = Laundry();
+        var (holes, alarm) = Breakouts();
         lock (_gate)
-            return new { on = true, window, gates, cells, mates, noise = _noise.At, fromX = _noise.From.X, fromZ = _noise.From.Y, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
+            return new { on = true, window, gates, cells, mates, holes, alarm, trip, last, next, noise = _noise.At, fromX = _noise.From.X, fromZ = _noise.From.Y, box = boxes.Count > 0, hours = boxes.Count == 0 ? 0 : (int)Math.Ceiling((boxes[0].until - Database.Now) / 3600.0) };
     }
 
     sealed record Way(string? What);

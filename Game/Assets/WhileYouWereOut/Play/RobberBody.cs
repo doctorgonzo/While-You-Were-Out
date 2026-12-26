@@ -514,8 +514,8 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
-                    Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
+                    Clip = playable, Length = clips[i].length, Loops = name == "crawl" || name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
+                    Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : name == "crawl" ? 0.7f : 0) * Size,
                 };
             }
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
@@ -870,6 +870,8 @@ namespace WhileYouWereOut.Play
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "sit_bunk": return Had(Doing, pose);
+                case "crawl": case "spoon_dig_idle": return Had(Doing, "crouch_idle"); // on their stomach, or on their knees, however fast they're going
+                case "cart_push_walk": return Had(Doing, pose); // standing still, it just stops mid-step
                 case "mail" when pose == "idle": return Had(_doingFor < 1.8f ? "mail_check" : "work_stand", Had("work_stand", pose)); // out of the box, and then they go through it
                 case "browse" when pose == "idle": return Had("browse_idle", pose);
                 case "cones": return pose == "crouch_idle" ? pose : Had("cone_walk", pose); // standing still, it just stops mid-step

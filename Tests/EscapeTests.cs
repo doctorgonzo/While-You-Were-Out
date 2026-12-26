@@ -91,7 +91,7 @@ public sealed class EscapeTests
             Assert.That(Jail.IsSolid(gate, 0, -1) && Jail.IsSolid(gate, ~(1 << cell), -1), Jail.NameOf(cell));
             Assert.That(Jail.IsSolid(gate, 1 << cell, 0), Is.False, Jail.NameOf(cell));
         }
-        foreach (var (at, bit) in new[] { (Jail.LobbyGateAt, Jail.LobbyGate), (Jail.WestSideDoor, Jail.WestDoor), (Jail.EastSideDoor, Jail.EastDoor) })
+        foreach (var (at, bit) in new[] { (Jail.LobbyGateAt, Jail.LobbyGate), (Jail.WestSideDoor, Jail.WestDoor), (Jail.EastSideDoor, Jail.EastDoor), (JailRuns.On(32, 16), Jail.Dock), (JailRuns.On(44, 22), Jail.TruckGate) })
         {
             Assert.That(Jail.IsSolid(at, -1, ~bit));
             Assert.That(Jail.IsSolid(at, 0, bit), Is.False);
@@ -108,7 +108,7 @@ public sealed class EscapeTests
     {
         var gates = Jail.Building.Doors.Where(d => d.Gate >= 0).ToList();
         Assert.That(gates.Select(d => d.Gate), Is.Unique);
-        Assert.That(gates, Has.Count.EqualTo(Jail.Cells + 9));
+        Assert.That(gates, Has.Count.EqualTo(Jail.Cells + 11));
         for (int cell = 0; cell < Jail.Cells; cell++) Assert.That(gates.Single(d => d.Gate == cell).Name, Is.EqualTo("cell " + Jail.NameOf(cell)));
     }
 
