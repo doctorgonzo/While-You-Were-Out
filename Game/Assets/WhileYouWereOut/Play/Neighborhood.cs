@@ -93,6 +93,8 @@ namespace WhileYouWereOut.Play
             public bool SprinklersOn => Sprinklers;
 
             /// <summary>For this many seconds, or until tomorrow if it's 0.</summary>
+            public void Reopen() => _closed = null;
+
             public void Close(bool died, int seconds) => (_closed, _opensAt) =
                 ((died ? "you died in there" : "you've cleaned it out") + (seconds == 0 ? " today" : ""), seconds == 0 ? 0 : Time.unscaledTime + seconds);
 
@@ -272,6 +274,119 @@ namespace WhileYouWereOut.Play
             return street;
         }
 
+        // Kept for when they're back from building or the tapes (docs/plan-seamless.md, step 5)
+
+        const float InFrontOfThem = 40;
+        Lot _left; // the one they were in when it was hidden
+        readonly List<AudioSource> _wasPlaying = new List<AudioSource>();
+
+        /// <summary>The street they live on, and not one that's only for a lesson.</summary>
+        public bool Stays { get; set; }
+
+        /// <summary>
+        /// Out of sight, with everything on it stopped, until Show. A house that was still going up is given up on, and so is the inside of
+        /// the one they were in.
+        /// </summary>
+        public void Hide()
+        {
+            if (!gameObject.activeSelf) return;
+            foreach (var lot in _swaps.Keys.ToList())
+            {
+                if (_swaps[lot] is { } swap && (swap.Behind || swap.Owes)) TakeDown(lot); // it's the inside of it that's up
+                CallOff(lot);
+            }
+            _guessed = null;
+            StopGoing();
+            _left = _within;
+            if (_left != null) TakeDown(_left);
+            _within = null;
+            // Any police that are still around by then are put back by what the server says.
+            foreach (var car in GetComponentsInChildren<PoliceCar>(true)) Destroy(car.gameObject);
+            if (GetComponent<SharedPolice>() is { } police && police) police.ForgetAll();
+            // Switching something off stops its sound for good. One that's only paused still knows how far it was.
+            _wasPlaying.Clear();
+            foreach (var source in GetComponentsInChildren<AudioSource>())
+                if (source.loop && source.clip && (source.isPlaying || source.timeSamples > 0)) _wasPlaying.Add(source);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>The house itself goes, and the lot's left ready for putting it up again.</summary>
+        void TakeDown(Lot lot)
+        {
+            if (lot.View) Destroy(lot.View.gameObject);
+            lot.View = null;
+            lot.Watched = null;
+            lot.Job = new BreakIn(lot.House);
+            (lot.Living, lot.Burglar) = (false, null);
+            LeaveMarks(lot);
+        }
+
+        public void Show()
+        {
+            if (gameObject.activeSelf) return;
+            gameObject.SetActive(true);
+            foreach (var source in _wasPlaying)
+                if (source && source.isActiveAndEnabled && !source.isPlaying) source.Play();
+            _wasPlaying.Clear();
+            _nextLook = 0;
+        }
+
+        /// <summary>
+        /// Catches up with what's changed since it was hidden. Yours is always put up again, or left for whoever's going straight in.
+        /// Anybody else's gets swapped as it would with you out there. Stale is when how much of them we're given has changed. False if it
+        /// isn't the same street any more, and then nothing's been touched.
+        /// </summary>
+        public bool CatchUp(HouseLayout mine, OnlineHouse.StreetPlan plan, bool goingIn, bool stale = false)
+        {
+            int myLot = plan?.MyLot ?? 2, last = plan == null ? myLot : plan.Neighbors.Select(n => n.Lot).Append(myLot).Max();
+            if (_offline != (plan == null) || !StreetReturn.IsSame(_perSide, NumberOf(Mine), last, myLot)) return false;
+            static (string, bool, int)? As(OnlineHouse.Neighbor who) => who == null ? ((string, bool, int)?)null : ($"{who.Name} {who.Number} {who.IsOurs}", who.IsMyShop, who.Look); // only operators are told a name
+            for (int i = 0; i < _lots.Count; i++)
+            {
+                var lot = _lots[i];
+                var neighbor = plan?.Neighbors.Find(n => n.Lot == i);
+                bool left = lot == _left, sign = i == plan?.YardLot, signed = lot.HasSign != sign, taped = lot.IsMine ? plan?.MyTaped == true : neighbor?.Taped == true;
+                lot.Reopen();
+                if (plan != null && System.Array.Find(plan.Closed, c => c.lot == i) is { } closed) lot.Close(closed.died, closed.left);
+                (lot.HasSign, lot.CanRob, lot.Insured) = (sign, !lot.IsMine && (neighbor == null || neighbor.CanRob), neighbor?.Insured == true);
+                if (lot.Taped != taped)
+                {
+                    lot.Taped = taped;
+                    if (lot.View) lot.View.ShowTape(lot.Taped || lot.Crossed);
+                }
+                if (plan != null) lot.Filmed.Clear(); // the server says what's been filmed
+                if (lot.IsMine)
+                {
+                    (lot.House, lot.Look, lot.NewestLook) = (mine, plan?.MyLook ?? 0, plan?.MyLook ?? 0);
+                    if (!goingIn) Rebuild(lot);
+                    continue;
+                }
+                var (was, wasRich, wasEven) = (As(lot.Neighbor), lot.Neighbor?.Rich ?? 0, lot.Neighbor?.Even ?? 0);
+                lot.Neighbor = neighbor;
+                if (plan != null) lot.Number = neighbor?.Number is int given and > 0 ? given : AddressOf(i);
+                bool dressed = signed || wasRich != (neighbor?.Rich ?? 0) || wasEven != (neighbor?.Even ?? 0);
+                // What's been heard since the last time it was put up counts too, or it'd be fetched all over again.
+                if (!StreetReturn.IsNew(was is { } old ? (old.Item1, old.Item2, lot.Look) : was, As(neighbor), left || dressed || stale && neighbor != null)) continue;
+                var (house, look) = (neighbor?.House ?? (left || was != null || _offline ? StandIns.For(i) : lot.House), neighbor?.Look ?? 0);
+                lot.NewestLook = look;
+                if (left)
+                {
+                    // It's right behind them, so it has to be there.
+                    lot.Becomes(house, look);
+                    Rebuild(lot);
+                }
+                else Renew(lot, house, look);
+            }
+            if (plan != null) HearStorage(plan.MyUnit, plan.Floors);
+            _left = null;
+            // They may have been a long way from home when it was hidden, and nothing should go up right in front of them.
+            _eyes = new Vector3(Mine.At.x, 0, Mine.At.z);
+            foreach (var lot in _lots)
+                if (!lot.View && !lot.IsMine && Away(lot, _eyes) < InFrontOfThem) PutUp(lot);
+            Physics.SyncTransforms();
+            return true;
+        }
+
         /// <summary>The houses with somebody at the window, looking at whatever's going on by them. (docs/plan-cops.md)</summary>
         public void HearLooking(int[] lots)
         {
@@ -437,6 +552,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         public async void Renew(Lot lot, HouseLayout house, int look)
         {
+            if (!gameObject.activeSelf) return; // it's still out of date when they're back
             if (lot.View)
             {
                 await Swap(lot, house, false, false, false, look: look);

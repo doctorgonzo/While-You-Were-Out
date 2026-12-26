@@ -208,6 +208,12 @@ namespace WhileYouWereOut.Play
             _scenes.Remove(lot);
         }
 
+        /// <summary>Nobody's looking for a while. Whoever's still out there then gets put back by what the server says.</summary>
+        public void ForgetAll()
+        {
+            foreach (int lot in _scenes.Keys.ToList()) Forget(lot);
+        }
+
         readonly List<int> _gone = new();
 
         void Update()
