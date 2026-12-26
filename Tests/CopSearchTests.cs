@@ -95,6 +95,21 @@ public class CopSearchTests
         Assert.That(gotIn, Is.True, "and they still get in");
     }
 
+    /// <summary>Branches used to go through the wall of a house that filled its lot, and into the upstairs hallway. (Issue 122)</summary>
+    [Test]
+    public void NoTreeReachesTheHouse()
+    {
+        var trees = FrontYard.Trees(new HouseLayout()).ToList();
+        Assert.That(trees, Has.Count.EqualTo(3));
+        foreach (var (at, _) in trees)
+        {
+            var wall = Vector2.Clamp(at, Vector2.Zero, new Vector2(HouseLayout.LotSize));
+            Assert.That(Vector2.Distance(at, wall), Is.GreaterThan(FrontYard.Branches + 0.15f), $"the one at {at}");
+            Assert.That(InYard(at), Is.True, $"the one at {at} is in the yard");
+        }
+        static bool InYard(Vector2 at) => Math.Min(at.X, at.Y) > -HouseLayout.Yard + 0.3f && Math.Max(at.X, at.Y) < HouseLayout.LotSize + HouseLayout.Yard - 0.3f;
+    }
+
     /// <summary>They used to walk halfway into a shut door, and stand in it until it opened.</summary>
     [Test]
     public void NobodyStandsInAShutDoor()
