@@ -34,8 +34,26 @@ namespace WhileYouWereOut.Rules
             return van - new Vector2(ahead.Y, -ahead.X) * (Parking.HalfWide + 0.5f);
         }
 
-        /// <summary>Straight over to their van.</summary>
-        public static Departure ToVan(Vector2 feet, Vector2 van, float yaw) => new Departure(Line(feet, Door(van, yaw)), Strolls);
+        /// <summary>Over to their van and around it if they have to, to the nearer side of it, or the other if something's in the way there. Null if they can't get in on either. (Boarding)</summary>
+        public static Departure ToVan(Vector2 feet, Vector2 van, float yaw, Func<Vector2, bool> isBlocked = null)
+        {
+            var ahead = Ahead(yaw);
+            var right = new Vector2(ahead.Y, -ahead.X);
+            var from = new Vector3(Vector2.Dot(feet - van, right), 0, Vector2.Dot(feet - van, ahead));
+            Vector2 OnStreet(Vector3 p) => van + right * p.X + ahead * p.Z;
+            int near = from.X > 0 ? 1 : -1;
+            foreach (int side in new[] { near, -near })
+            {
+                var door = new Vector3(side * (Parking.HalfWide + 0.5f), 0, 0);
+                if (isBlocked != null && isBlocked(OnStreet(door))) continue;
+                var points = new List<Vector2> { feet };
+                var stops = Boarding.Crosses(from, door, Boarding.VanLong) ? Boarding.Around(from, door, Boarding.VanLong) : new List<Vector3>();
+                stops.Add(door);
+                foreach (var stop in stops) points.AddRange(Line(points[points.Count - 1], OnStreet(stop)).GetRange(1, Math.Max(1, (int)Vector2.Distance(points[points.Count - 1], OnStreet(stop)))));
+                return new Departure(points, Strolls);
+            }
+            return null;
+        }
 
         /// <summary>Off down the road, the way it's facing. Null if it isn't on one.</summary>
         public static Departure Drive(Vector2 van, float yaw)

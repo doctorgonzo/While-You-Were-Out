@@ -517,7 +517,7 @@ namespace WhileYouWereOut.Play
         public static void Repaint()
         {
             foreach (var van in FindObjectsByType<VanWheels>())
-                if (van.name == Yours) Skins.Paint(van.transform, Skins.Van);
+                if (van.name == Yours) Skins.Paint(van.transform, Skins.YourVan);
         }
 
         /// <summary>A van, with its headlights off.</summary>

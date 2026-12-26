@@ -31,7 +31,7 @@ public sealed partial class Walkers
                 body, drives, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), pace = MathF.Round(person.Pace, 1), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
                 outfit = OutfitOf(id, person), can = at.CanFor, arms = body ? at.ArmsFor : null, dirty = IsDirty(person),
                 emote = body && now - person.SaidAt < SaidFor && person.Said.StartsWith("emote_") ? person.Said : null, into = MathF.Round((float)(now - person.SaidAt).TotalSeconds % 1000, 2),
-                van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw), doors = !away && at.DoorsFor,
+                van = person.VanLook, vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw), doors = !away && at.DoorsFor,
                 seats = riders.Select(SeatOf).ToArray(), riders = riders.Select(r => OutfitOf(r, _people[r])).ToArray(),
                 drone = body && at.Drone && id != account, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
             }));

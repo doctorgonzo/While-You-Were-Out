@@ -156,6 +156,38 @@ public sealed class QuittingTests
         Assert.That(Here(robber, van.at, van).GetProperty("cell").GetProperty("on").GetBoolean(), "and that's where they are when they come back");
     }
 
+    /// <summary>However they're standing, they go around their van and not through it, and everybody's game can show them climb in from there.</summary>
+    [Test]
+    public void TheyWalkAroundTheirVanToGetIn()
+    {
+        var van = Road.At(Middle, -3);
+        foreach (float yaw in new[] { 0f, 37, 90, 215 })
+            for (int turn = 0; turn < 360; turn += 10)
+                foreach (bool blocked in new[] { false, true })
+                {
+                    float a = turn * MathF.PI / 180;
+                    var feet = van + new Vector2(MathF.Sin(a), MathF.Cos(a)) * 5;
+                    string where = $"facing {yaw}, standing at {turn}, blocked {blocked}";
+                    Vector2? shut = blocked ? Departure.ToVan(feet, van, yaw).At(1000).at : null;
+                    var way = Departure.ToVan(feet, van, yaw, at => shut is { } no && Vector2.Distance(at, no) < 0.5f);
+                    var last = feet;
+                    for (float t = 0; t < way.Takes + 0.1f; t += 0.05f)
+                    {
+                        var at = way.At(t).at;
+                        Assert.That(Vector2.Distance(at, last), Is.LessThan(0.3f), where);
+                        Assert.That(Parking.IsAt(van, yaw, at, 0), Is.False, where);
+                        last = at;
+                    }
+                    if (shut is { } other) Assert.That(Vector2.Distance(last, other), Is.GreaterThan(2), where);
+                    float r = yaw * MathF.PI / 180;
+                    Vector2 ahead = new(MathF.Sin(r), MathF.Cos(r)), right = new(ahead.Y, -ahead.X);
+                    var climb = Boarding.Van(new Vector3(Vector2.Dot(last - van, right), 0, Vector2.Dot(last - van, ahead)), 0);
+                    Assert.That(climb, Is.Not.Null, where);
+                    Assert.That(climb.Takes, Is.LessThan(2.5f), where);
+                }
+        Assert.That(Departure.ToVan(van + new Vector2(5, 0), van, 0, _ => true), Is.Null, "blocked on both sides, they walk instead");
+    }
+
     /// <summary>They quit with the police after them, and whoever's looking sees them driven off to the jail. (JailRides.SeenRiding)</summary>
     [Test]
     public void WhoeversArrestedAfterQuittingIsSeenTakenAway()

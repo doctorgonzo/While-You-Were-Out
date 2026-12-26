@@ -110,8 +110,9 @@ public sealed partial class Walkers
             if (at.How == Driving) quit.Way = canDrive ? Departure.Drive(at.VanAt, at.VanYaw) : null;
             else if (at.How == OnFoot && at.Y < 0.5f && IsByRoad(at.At))
             {
-                quit.ToVan = canDrive && Vector2.Distance(at.At, at.VanAt) < Departure.WalksToVan;
-                quit.Way = quit.ToVan ? Departure.ToVan(at.At, at.VanAt, at.VanYaw) : Departure.Walk(at.At);
+                quit.Way = canDrive && Vector2.Distance(at.At, at.VanAt) < Departure.WalksToVan ? Departure.ToVan(at.At, at.VanAt, at.VanYaw, spot => IsVanAt(id, spot)) : null;
+                quit.ToVan = quit.Way != null;
+                quit.Way ??= Departure.Walk(at.At);
             }
             if (quit.Way == null) return at; // they stay there till nobody's looking
             (quit.So, quit.Moved) = (0, now);
@@ -139,6 +140,9 @@ public sealed partial class Walkers
         int lot = Road.LotAround(at);
         return lot >= 0 && IsOnLot(lot, at) && Road.InLot(lot, at.X, at.Y).Y < 0;
     }
+
+    /// <summary>Whether somebody else's van is standing there, so there's no room to get in.</summary>
+    bool IsVanAt(long id, Vector2 at) => _people.Any(p => p.Key != id && p.Value is { At: { } there } && p.Value.Quit is not { VanHidden: true } && Parking.IsAt(there.VanAt, there.VanYaw, at, 0.25f));
 
     bool IsInTheWay(long id, Vector2 at, float yaw)
     {

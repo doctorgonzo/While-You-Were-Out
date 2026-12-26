@@ -545,8 +545,11 @@ namespace WhileYouWereOut.Play
         /// <summary>Somebody's playing them, or might be. They're in your way, but they never push you anywhere.</summary>
         public bool IsPlayer { get; set; }
 
+        /// <summary>They've quit, so you walk right through them. (Departure)</summary>
+        public bool IsLeaving { get; set; }
+
         /// <summary>On their feet, where you'd bump into them.</summary>
-        public bool IsSolid => !IsYou && !_sitting && !_dead && !_asleep && !StrungUp && _hung <= 0 && _downFor <= 0 && _risingFor <= 0;
+        public bool IsSolid => !IsYou && !IsLeaving && !_sitting && !_dead && !_asleep && !StrungUp && _hung <= 0 && _downFor <= 0 && _risingFor <= 0;
 
         void OnDestroy()
         {

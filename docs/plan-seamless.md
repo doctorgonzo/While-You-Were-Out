@@ -263,3 +263,15 @@ A release after step 1, one after step 2, and then one for each of the rest.
 4. **The results screen goes.** The haul is a line, with the music. The first night keeps its screen, since it's a lesson.
 5. **An arrest is a real ride to the jail, and it can never be skipped.**
 6. **Storage lots grow upward,** to three floors of 8, when they're needed.
+
+## Nothing vanishes: vans and quitting (decided 2026-12-26)
+
+**A van only moves by itself when no player can see where it is or where it's going.** If somebody's always watching, it just stays, and nothing depends on it having moved.
+- A van that's in a job's spot stays there, and the burglar parks beside it.
+- Whoever's driving when they join a crew keeps driving. A parked van goes home once nobody's looking.
+- When a crew changes leaders, the two vans change owners where they stand, so the loot stays in the crew's. Each keeps the paint it had until nobody can see it. The new leader is always near the van they're driving, so that can be a while.
+
+**Somebody who quits in front of people stands there for a minute,** in case they come back. Then they get in their van from whichever side's clear and drive off, or walk if it's over 30 m away, can't drive off, or belongs to a crew, until nobody can see them. If nobody can see them to begin with, they're gone after 5 seconds.
+- You can walk right through them, and park where they are. They're no witness, and they don't hold a place on the server.
+- Whoever the police are after stays, gets arrested, and is seen taken away. Quitting in the back of the police car leaves them in it.
+- Still true: somebody inside a building stays until nobody's within 40 m, and a dead player's body goes a minute after they quit.
