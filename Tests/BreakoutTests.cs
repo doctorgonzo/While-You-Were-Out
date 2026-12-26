@@ -372,9 +372,14 @@ public sealed class BreakoutTests
     /// <summary>Out of B11 with nobody any the wiser, for a while.</summary>
     static void PickOut(Player boss)
     {
+        // One who'd come after them sees further than one who'd notice them at the lock.
+        var hall = Jail.OutsideCell(22);
+        bool Clear(DateTime when) => !JailRuns.Cops(when, null).Any(c => new Vector2(c.X, c.Z) is var cop && Vector2.Distance(cop, hall) < 25 &&
+            Vector2.Dot(hall - cop, new(MathF.Sin(c.Yaw * MathF.PI / 180), MathF.Cos(c.Yaw * MathF.PI / 180))) > 0 && !StreetChases.Hidden(cop, hall, Jail.Building.BlocksSight));
         Wait(() => Cell(Here(boss, Jail.AtLock(22), Quiet(Jail.AtLock(22)))).Value.GetProperty("open").GetBoolean(), 80, "never got it open");
-        Wait(() => Quiet(Jail.OutsideCell(22)), 60, "never quiet");
-        Here(boss, Jail.OutsideCell(22));
+        // Still playing while they wait for it: go quiet for ten seconds, and that's quitting, which shuts the cell again.
+        Wait(() => Here(boss, Jail.InCell(22, 0)).ValueKind == JsonValueKind.Object && Clear(DateTime.UtcNow) && Clear(DateTime.UtcNow.AddSeconds(0.7)), 40, "never clear");
+        Here(boss, hall);
     }
 
     /// <summary>The quickest way out of a cell, with whoever pulled the lever gone again.</summary>

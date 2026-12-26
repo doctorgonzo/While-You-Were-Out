@@ -17,6 +17,8 @@ public sealed partial class Lockup
         public int Fine, Cell, Spot, N;
         public bool First, VanBrought;
         public double Left;
+        public Ride? Ride; // on the way there. Until it's over, they aren't in the cell
+        public bool IsRiding => Ride is { HasThem: true };
         public DateTime Heard = DateTime.UtcNow, Saved = DateTime.UtcNow;
 
         // Getting out without paying. None of it's written down, so after a restart they're back in there with the lock as it was.
@@ -60,9 +62,12 @@ public sealed partial class Lockup
     readonly Evidence _evidence;
     int _count;
 
-    public Lockup(Database database, Accounts accounts, Money money, Walkers walkers, Crews crews, Walls walls, Evidence evidence, Laundry laundry)
+    public Lockup(Database database, Accounts accounts, Money money, Walkers walkers, Crews crews, Walls walls, Evidence evidence, Laundry laundry, IConfiguration settings)
     {
         (_database, _accounts, _money, _walkers, _crews, _walls, _laundry) = (database, accounts, money, walkers, crews, walls, laundry);
+        _ridesOn = settings["jailRide"] == "true";
+        walkers.Rides = RidesNow;
+        walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : 0;
         database.Run("""
             CREATE TABLE IF NOT EXISTS lockup (account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
                 fine INTEGER NOT NULL, first INTEGER NOT NULL, cell INTEGER NOT NULL, spot INTEGER NOT NULL, seconds REAL NOT NULL)
@@ -78,11 +83,11 @@ public sealed partial class Lockup
         walkers.CellOf = Step;
         walkers.IsLockedUp = account => _in.TryGetValue(account, out var p) && (p.Opened == null || !p.Stepped);
         evidence.MatesIn = MatesIn;
-        walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null;
+        walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null && !p.IsRiding;
         _evidence = evidence;
         evidence.CellsOpen = () => evidence.AllOpen ? (1 << Jail.Cells) - 1 : _in.IsEmpty ? 0 : _in.Values.Where(p => p.Opened != null && !p.Outside && !p.Vent).Aggregate(0, (all, p) => all | 1 << p.Cell);
         evidence.Breakouts = () => _in.IsEmpty ? (0, evidence.AllOpen) : (_in.Values.Where(p => p.Vent || p.Dug >= Vents.Takes(p.Cell)).Aggregate(0, (all, p) => all | 1 << p.Cell), evidence.AllOpen || _in.Any(i => i.Value is { Opened: not null, Stepped: true, Clean: false } && IsMissed(i.Key, i.Value) && walkers.HidingIn(i.Key) is not { Truck: true }));
-        walkers.Dressed = (account, own) => !_in.TryGetValue(account, out var p) || p.Clean ? own : p.Uniform ? Outfits.Stolen(own) : Outfits.Inmate(own);
+        walkers.Dressed = (account, own) => !_in.TryGetValue(account, out var p) || p.Clean || p.IsRiding ? own : p.Uniform ? Outfits.Stolen(own) : Outfits.Inmate(own);
         walls.IsDisguised = account => _in.TryGetValue(account, out var p) && p.IsDisguised;
         evidence.TakeRope = TakeRope;
         evidence.EverybodyOut = EverybodyOut;
@@ -117,10 +122,11 @@ public sealed partial class Lockup
             int cell = was?.Cell ?? Vents.Order.MinBy(c => _in.Values.Count(p => p.Cell == c));
             int spot = was?.Spot ?? Enumerable.Range(0, 100).First(s => !_in.Values.Any(p => p.Cell == cell && p.Spot == s));
             var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? Jail.FirstSentence : Jail.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
+            now.Ride = was == null ? TakeAway(account) : was.Ride;
             _in[account] = now;
             Save(account, now);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(IsRiding(account) ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
     }
 
     void Save(long account, Prisoner p)
@@ -134,12 +140,14 @@ public sealed partial class Lockup
     Walkers.Locked? Step(long account, Walkers.Spot given)
     {
         if (!_in.TryGetValue(account, out var p)) return null;
+        if (p.IsRiding) _crews.GetOut(account); // out of the van, and into the back of the car
         bool save, bring, over;
         double left;
         bool caught = false, opened = false, dug, crawled = false, changed = false, known = false;
         lock (p)
         {
             var now = DateTime.UtcNow;
+            if (OnTheWay(p, now) is { } riding) return riding;
             double dt = Math.Clamp((now - p.Heard).TotalSeconds, 0, MostAtOnce);
             // Closing the game halfway out is no way out.
             bool quit = now - p.Heard > QuitAfter;
@@ -262,7 +270,7 @@ public sealed partial class Lockup
         foreach (var (_, p) in _in)
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind || p.Cell == Jail.Solitary) continue;
+                if (p.Opened != null || p.IsBehind || p.IsRiding || p.Cell == Jail.Solitary) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(by));
                 freed++;
@@ -371,6 +379,7 @@ public sealed partial class Lockup
         if (_in.TryGetValue(who.Id, out var p))
         {
             if (p.Opened != null) return Results.BadRequest("It's too late for that.");
+            if (p.IsRiding) return Results.BadRequest("Not until you get there.");
             LetGo(who.Id, p, p.Fine);
         }
         return Results.NoContent(); // out already is as good as paid
@@ -379,7 +388,7 @@ public sealed partial class Lockup
     // A friend letting them out (step 4)
 
     /// <summary>Which cells have somebody from their crew behind a shut gate.</summary>
-    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
+    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && !i.Value.IsRiding && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
 
     public sealed record FreeIn(int Cell);
 
@@ -395,7 +404,7 @@ public sealed partial class Lockup
             if (p.Cell != given.Cell || account == who.Id || !_crews.Together(who.Id, account)) continue;
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind) continue;
+                if (p.Opened != null || p.IsBehind || p.IsRiding) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(who.Id));
             }
