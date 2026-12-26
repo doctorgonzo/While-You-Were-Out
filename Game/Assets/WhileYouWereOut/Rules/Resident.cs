@@ -276,6 +276,34 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody who lives here is in, or was when it started.</summary>
         public bool HasResident { get; private set; }
 
+        /// <summary>Out on the lot, where anybody going by can see them.</summary>
+        public bool ResidentOut => HasResident && OtherIn && !House.IsInside(Other.Position);
+
+        const float LongestWayHome = 60; // seconds, in case there's no way back in
+        float _headsHome; // how long they've been at it
+
+        /// <summary>Everybody's gone, and they followed somebody out. They go back in, and that's all they do about it: nobody's calling the police by then.</summary>
+        void ResidentHeadsHome(float dt)
+        {
+            if (!ResidentOut) return;
+            _headsHome += dt;
+            ref var them = ref States[OtherId];
+            if (IsOtherDown)
+            {
+                if (Time < _otherDownUntil) return;
+                them.State &= ~(int)(RobberFlags.Down | RobberFlags.Crouched);
+            }
+            if (Time < _doorTill) return;
+            if (_homeDoor >= 0)
+            {
+                Set(EntityKind.Door, _homeDoor, DoorState.Open);
+                ResidentDid.Add(Id(EntityKind.Door, _homeDoor));
+                _homeDoor = -1;
+                _homeLegs.Forget();
+            }
+            Walk(ref them, _atHome.Stops[0], ResidentWalks, dt, 0.5f);
+        }
+
         /// <summary>They know there's a burglar.</summary>
         public bool ResidentKnows { get; private set; }
 
@@ -446,6 +474,7 @@ namespace WhileYouWereOut.Rules
         void RunResident(float dt)
         {
             if (!HasResident) return;
+            _headsHome = 0;
             if (_neighborAt >= 0 && Time >= _neighborAt && !_residentCalled)
             {
                 _residentCalled = true;

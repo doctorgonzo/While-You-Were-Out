@@ -164,6 +164,19 @@ public sealed partial class Robberies : BackgroundService
         _lookingOut = [.. looking.Distinct()];
     }
 
+    /// <summary>Residents who've followed somebody out of the house, till they're back in it. PoliceOut has just caught the empty ones up.</summary>
+    IEnumerable<(int lot, float time, EntityState at, string skin)> ResidentsOut()
+    {
+        foreach (var one in _jobs.Values.Where(j => !j.Ended).Concat(_live.Values.Select(l => l.job)).Where(j => !j.AtOnce && j.Referee.Job is { HasResident: true, Proving: false }).DistinctBy(j => j.Referee.Job))
+        {
+            var job = one.Referee.Job;
+            (float, EntityState)? outside = null;
+            lock (job)
+                if (job.ResidentOut) outside = (job.Time, job.Other);
+            if (outside is var (time, at)) yield return (one.Lot, time, at, Outfits.Resident(one.Lot));
+        }
+    }
+
     /// <summary>The houses with a neighbor at the window, because of whatever's going on by them. Never changed, only swapped for another.</summary>
     volatile int[] _lookingOut = [];
     public int[] LookingOutNow() => _lookingOut;
@@ -224,6 +237,7 @@ public sealed partial class Robberies : BackgroundService
         (_town, _shops, _hideouts, _scenes, _faces) = (town, shops, hideouts, scenes, faces);
         (_database, _accounts, _houses, _walkers, _money, _casings, _cards) = (database, accounts, houses, walkers, money, casings, cards);
         walkers.Police = PoliceOut;
+        walkers.ResidentsOut = ResidentsOut;
         _trouble = new Trouble(database);
         walkers.IsShopping = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended && j.Customer);
         walkers.CameOnFoot = account => _jobs.Values.Any(j => j.Robber == account && !j.Ended && j.Referee.Job.Robbers[j.Referee.Robber].OnFoot);
