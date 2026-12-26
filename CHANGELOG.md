@@ -3,6 +3,25 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.10.0: Bigger town, longer sentences
+
+- **The town is a lot bigger.** There's always a second square, with 24 more houses and eight more shops, plus side roads, an alley, dead ends, and a long road west. No house has moved.
+- **The police station is a county jail now,** with two cellblocks, a mess hall, a yard, and two cops on their rounds. That's where you break out of, and where your things are kept as evidence.
+- **City Hall is open.** Walk in and look around. Nobody minds.
+- **The neighbors have lives.** They go to work, drive home, get the mail, shovel snow, shop, and talk to each other. Piled-up mail means somebody's away. Some will walk in on you halfway through a job.
+- **They do something when they see a burglar.** Some call the police, some run home, and some get in your way. You can shove them, or cut their phone line.
+- **They remember your face.** Wear a ski mask, or whoever saw you will know you next time. They'll tell a neighbor, too.
+- **Police cars know the side streets.** One chases you, and another tries to get ahead of you.
+- **Carry loot from your van into your own house,** a piece at a time.
+- **Drivers can look around,** the same as passengers. Settings can bring the view back behind the van by itself.
+- **The van's radio remembers its station** and keeps playing after you get out. All the radios are louder.
+- **Report a bug** from the pause screen, with pictures and the last ten seconds of video. You choose what gets sent.
+- **It's easier to get started.** Your first loot is yours to sell, the first TV you take is yours to keep, and he points you at a good first house. If you skip the intro, you still get a house.
+- **He explains what you've lost** the first time you're arrested, killed, or robbed, and what to do about it.
+- **The shops have their names on the map.**
+- **Photos in frames are drawn by everybody's own game now,** with whoever was there in them. Ones you'd already hung go blank, and photos from before this version can't be hung, so take some new ones.
+- **The privacy policy says how we count players in each country.** Only totals are kept, and never who was where.
+
 ## 0.9.4: Heads up
 
 - **Falling pianos hit people again.** They'd been nudging you out of the way and landing next to you. Paint cans did a bit of the same.
