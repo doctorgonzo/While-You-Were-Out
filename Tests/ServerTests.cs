@@ -41,9 +41,17 @@ public sealed class ServerTests
         burglar.Stay(0.3f);
     }
 
+    /// <summary>From the jewelry back out to the street.</summary>
+    internal static void ToTheCurb(Body burglar)
+    {
+        foreach (var (x, z) in new[] { (10.7f, 5.5f), (9.4f, 5.5f), (9.4f, 4f), (8.5f, 2.2f), (8.5f, 1.2f), (8.5f, -4.5f) })
+            for (int tries = 0; tries < 3 && !burglar.Walk(x, z); tries++) { }
+    }
+
     internal static void GetAway(Body burglar)
     {
-        foreach (var (x, z) in new[] { (10.7f, 5.5f), (9.4f, 5.5f), (9.4f, 4f), (8.5f, 2.2f), (8.5f, 1.2f), (8.5f, -4.5f), (5f, -4.5f), (5f, -3.5f) })
+        ToTheCurb(burglar);
+        foreach (var (x, z) in new[] { (5f, -4.5f), (5f, -3.5f) })
             for (int tries = 0; tries < 3 && !burglar.Walk(x, z); tries++) { }
         Assert.That(burglar.Send("drive"), Has.Some.StartsWith("over Escaped"), "didn't get away");
     }
@@ -721,6 +729,7 @@ public sealed class ServerTests
             Assert.That(said.ToString(), Does.Contain("done: Escaped"), "and got away after you\n" + said);
             Assert.That(server.Said, Does.Not.Contain("Pressure plate stepped on"), "it knows where the traps are, and keeps off them");
             Assert.That(said.ToString(), Does.Not.Contain("couldn't take"), "it knows when its hands are full");
+            Assert.That(said.ToString(), Does.Not.Contain("got in"), "and drove off the old way, since this server has no other");
         }
         finally
         {
