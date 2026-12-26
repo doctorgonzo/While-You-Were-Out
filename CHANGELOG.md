@@ -3,6 +3,11 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.10.2: Please return it
+
+- **You can shop in a store that's been robbed.** If the register or the safe had been left open, the game said it wasn't up to date and kept you out.
+- **The jail library has books.**
+
 ## 0.10.1: Around the back
 
 - **Your own van unloads from the back.** Open the doors first. Nothing comes out through the sides anymore, and everybody can see them standing open.

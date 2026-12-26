@@ -802,7 +802,8 @@ public sealed partial class Robberies : BackgroundService
         if (_houses.SeenFromStreet(lot) is not { Business: not null } house) return Results.BadRequest("That's not a shop.");
         _scenes.Strip(lot, house);
         var left = _scenes.LeftIn(lot);
-        foreach (var cash in house.Loot.Where(l => Catalog.IsCash(l.Id) && l.Inside is LootDef box && Leftovers.IsLeftOpen(box, left))) cash.Id = Catalog.EmptySlot;
+        // Taken out, and not an empty slot, which is only for a job: a house file can't say that, so nobody could read it.
+        house.Loot.RemoveAll(l => Catalog.IsCash(l.Id) && l.Inside is LootDef box && Leftovers.IsLeftOpen(box, left));
         return Results.Ok(new { house = HouseFile.Write(house), damage = Leftovers.Write(Leftovers.In(new BreakIn(house), left)) });
     }
 
