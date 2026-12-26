@@ -170,11 +170,12 @@ Walking off the lot already works this way: no fade and no screen, only a line t
    - The game's told `drives` when a job starts, so it knows which way to do it. "drive" is refused then, and "walk" still works.
    - In the game, `Play/VanOnJob.cs` decides which van is drawn (the house's while it's parked, the street's while somebody drives), `Play/Cab.cs` is the view and the sounds in one, and it's the same `Cab` before and after the job ends. `Rules/VanSteps.cs` is what the driver's game reports.
    - The dark screen goes for getaways and arrests online, for jobs that work this way. The first night, dying, and offline arrests keep theirs.
+   - In Unity on a test server (2026-12-26), it kept rolling with 0, 90, and 250 ms of lag each way.
    - Before it's turned on: `Bots/Bot.cs` still leaves with "drive".
 2. **Arrested.** The cuffs go on, the cop walks you to the car, and you ride to the jail in the back. You see it, and so does everybody else. **There's no skipping it, ever.**
-   - Both halves are written (2026-12-25), and switched off: `--jailRide true` turns it on. It hasn't been in Unity yet.
+   - Both halves are written (2026-12-25), and switched off: `--jailRide true` turns it on. Two real arrests on a test server went all the way to the cell in Unity (2026-12-26), one inside and one in the yard. It hasn't been played by two people.
    - With driving off on too, there's no dark screen in between. You stay where you were cuffed, looking around, until the server says which car. The house you're in keeps its insides until you're out of it.
-   - From the car, a cop walks you to your cell, and back to the front door when you're let go: 3 meters a second, with no blink. Both halves are written (2026-12-26), and switched off: `--jailWalk true` turns it on. It hasn't been in Unity yet. `Rules/JailWalk.cs` works the whole walk out before they set off, `Server/JailWalks.cs` has the server's half, and `Play/JailEscorts.cs` draws the cops.
+   - From the car, a cop walks you to your cell, and back to the front door when you're let go: 3 meters a second, with no blink. Both halves are written (2026-12-26), and switched off: `--jailWalk true` turns it on. It's been seen in Unity on a test server. `Rules/JailWalk.cs` works the whole walk out before they set off, `Server/JailWalks.cs` has the server's half, and `Play/JailEscorts.cs` draws the cops.
    - Your time runs on the way in, but there's always at least 5 seconds left when you get there. Quitting on the way in puts you in the cell. Quitting on the way out, you're out.
    - The gates open for the two of you, and stay solid for everybody else.
    - Still a blink: an escapee who's caught further than 40 m from the jail goes straight back in the cell.
