@@ -3,6 +3,30 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## Next version (draft: no number or name yet)
+
+- **You drive away from a job now.** Get in, and drive the van off the lot. There's no end screen: you're still at the wheel, and the police might be right behind you. Your crew can ride along.
+- **An arrest is a ride to jail.** The police car that came for you is the one you leave in. You sit in the back the whole way, a cop walks you to your cell in cuffs, and another walks you out when you're done. Everybody on the street can see it.
+- **Ways out of jail.** There's something behind one of the posters. There's also a laundry truck, a staff uniform, tied sheets, and a tunnel, and a crew on the outside can help. Everybody locked up wears orange. If somebody quits halfway out, their cell shuts and everybody else can carry on. A few seconds of bad connection won't put you back in yours.
+- **Everybody in a shop is in the same shop,** customers, burglars, the owner, the clerk, and the police.
+- **Your storage unit is really in the yard.** Roll up the door and walk in. Anybody going by can look in while it's open.
+- **Doors don't stop the world.** The handle turns, you walk in, and you keep your speed, your view, and your light. The street's still there when you come back out, too.
+- **Whoever dies on a job stays where they fell** until they wake up.
+- **Somebody who chases you outside walks home again.** They used to vanish.
+- **The van stays where you parked it,** even if you rob the house next door, and it's on your compass. In a crew, that's the leader's van.
+- **If your crew's leader is arrested, anybody can take the wheel,** and whoever does leads the crew. If the driver drops out, everybody can still get out.
+- **If your leader's arrested on the road, whoever wasn't splits what was in the van.**
+- **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat.
+- **The police leave when they're done.** They walk back to their car and drive off, and the road closed sign waits until they've gone.
+- **A bad connection doesn't empty the street.** For a few seconds, people stand still. They used to vanish.
+- **No dark flash** when you get out of the van or nod off at home.
+- **The jail's stairs are solid, with a gate at the bottom of each,** and the signs in the jail and City Hall can be read.
+- **Trees stay out of houses.**
+- **The builder's paint tab has an icon,** and you can read PROVED.
+- **When the server restarts, you're back at the main menu,** and it signs you in again by itself.
+- **Somebody who's kicked or banned is out right away.**
+- **Bug reports can be suggestions,** and a slow patch doesn't stop the video anymore.
+
 ## 0.10.2: Please return it
 
 - **You can shop in a store that's been robbed.** If the register or the safe had been left open, the game said it wasn't up to date and kept you out.
