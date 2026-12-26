@@ -58,6 +58,7 @@ namespace WhileYouWereOut.Play
                     body.transform.SetParent(yard, false);
                     body.Build(Skins.Resident(r.lot));
                     (body.EmptyHanded, body.IsPlayer, body.InHouse) = (true, true, true);
+                    body.gameObject.SetActive(true);
                     _out[r.lot] = who = new Person { Lot = lot, Yard = yard, Body = body, At = to };
                 }
                 if ((to.Position - who.At.Position).Length() > SnapPast) who.At = to;

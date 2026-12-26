@@ -52,7 +52,11 @@ namespace WhileYouWereOut.Play
             body.transform.localPosition = CopCar.Seats[seat].ToUnity();
             body.transform.localScale = Vector3.one * CopCar.Fits;
             body.Build(skin);
-            if (body.Sit(seat == CopCar.Driver ? "sit_drive" : "sit_back")) _people[seat] = body;
+            if (body.Sit(seat == CopCar.Driver ? "sit_drive" : "sit_back"))
+            {
+                _people[seat] = body;
+                body.gameObject.SetActive(true);
+            }
             else Destroy(body.gameObject);
         }
 
