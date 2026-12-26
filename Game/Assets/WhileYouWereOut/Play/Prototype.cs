@@ -2811,6 +2811,25 @@ namespace WhileYouWereOut.Play
             new GameObject("Prototype").AddComponent<Prototype>();
         }
 
+        /// <summary>
+        /// The same from anywhere, whatever's open: everything goes, and the game's scene starts over. It's for when the server has stopped. (ClosingBanner)
+        /// </summary>
+        public static void BackToMenu()
+        {
+            Time.timeScale = 1;
+            AudioListener.pause = false;
+            Replay.Held = true;
+            Keys.IsOperator = false;
+            PictureFrame.Source = null;
+            Skins.Wear("", "", "", "");
+#if UNITY_EDITOR
+            var usual = new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single);
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode("Assets/WhileYouWereOut/Prototype.unity", usual); // the editor's own list has another one first
+#else
+            UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+#endif
+        }
+
         static Rect WaitingAt(int which) => new Rect(Gui.Width / 2 - 215 + which * 220, 366, 210, 44);
 
         void OnGUI()

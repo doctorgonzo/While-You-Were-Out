@@ -10,9 +10,9 @@ namespace WhileYouWereOut.Play
     /// The server's about to stop or restart: a countdown in huge letters over everything, on every screen. Also whatever
     /// whoever runs it types to everybody (Server/Shout.cs), the same size and just as hard to miss. Every reply from a
     /// server that's counting down says how many seconds are left (see Server/Closing.cs), so it shows up within a moment of
-    /// being asked for. Clicks and keys go through to the game under it. When the time's up, it closes the game,
-    /// unless that's still on the start screen. Nobody's in the middle of anything there, except maybe an update.
-    /// Somebody who's been kicked or banned gets it over the whole screen, and right away.
+    /// being asked for. Clicks and keys go through to the game under it. When the time's up, it's back to the start screen,
+    /// unless that's still up. Nobody's in the middle of anything there, except maybe an update.
+    /// Somebody who's been kicked or banned gets it over the whole screen right away, and then the game closes.
     /// </summary>
     public sealed class ClosingBanner : MonoBehaviour
     {
@@ -21,13 +21,14 @@ namespace WhileYouWereOut.Play
         const int BehindFor = 7; // seconds of countdown for a game that's behind
 
         /// <summary>
-        /// Seconds from the end of the countdown to the game closing. By then the server's gone, so nobody in the middle of a
+        /// Seconds from the end of the countdown to the start screen. By then the server's gone, so nobody in the middle of a
         /// job can be heard leaving it, which would count as dying in there. Jobs are only in its memory, so they're just off.
         /// </summary>
         const double Lingers = 3;
+        const int RestartsWithin = 90; // seconds the start screen keeps trying for
 
-        /// <summary>What closes the game. The tests put something else here.</summary>
-        public static Action Close = Prototype.Quit;
+        /// <summary>What closes the game, and what goes back to the start screen. The tests put something else here.</summary>
+        public static Action Close = Prototype.Quit, Leave = Prototype.BackToMenu;
 
         static readonly object Gate = new();
         static DateTime? _endsAt; // on this computer's clock, so the two clocks never have to agree
@@ -53,13 +54,13 @@ namespace WhileYouWereOut.Play
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget()
         {
-            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, _newer, _out, Close) = (null, null, 0, false, false, null, null, Prototype.Quit);
+            lock (Gate) (_endsAt, _said, _saidNumber, _closed, _behind, _newer, _out, Close, Leave) = (null, null, 0, false, false, null, null, Prototype.Quit, Prototype.BackToMenu);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Begin() => DontDestroyOnLoad(new GameObject("Closing banner").AddComponent<ClosingBanner>().gameObject);
 
-        /// <summary>Every reply from the server comes through here. One without the countdown means it was called off.</summary>
+        /// <summary>Every reply from the server comes through here. One without the countdown means it was called off, unless its time was up: then it's restarted already.</summary>
         public static void Heard(HttpResponseMessage reply)
         {
             HearVersion(reply.Headers.TryGetValues(VersionHeader, out var wanted) ? wanted.FirstOrDefault() : null);
@@ -70,7 +71,7 @@ namespace WhileYouWereOut.Play
                 if (_behind) return; // that's closing whatever the server does
                 if (said == null)
                 {
-                    _endsAt = null;
+                    if (!IsPast) _endsAt = null;
                     return;
                 }
                 string[] parts = said.Split(';');
@@ -78,6 +79,14 @@ namespace WhileYouWereOut.Play
                 _endsAt = DateTime.UtcNow.AddSeconds(seconds);
                 _restart = parts.Length < 2 || parts[1] != "stop";
             }
+        }
+
+        static bool IsPast => _endsAt is { } ends && DateTime.UtcNow >= ends;
+
+        /// <summary>They've left that server, for another one or to play offline, so its countdown isn't theirs.</summary>
+        public static void NeverMind()
+        {
+            lock (Gate) (_endsAt, _behind) = (null, false);
         }
 
         /// <summary>They're not signed in any more, in the middle of playing. Nothing calls that off.</summary>
@@ -90,14 +99,14 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        /// <summary>The server only lets the newest version play. This one closes if it isn't, and it updates as it opens again.</summary>
+        /// <summary>The server only lets the newest version play. If this isn't it, it's back to the start screen, which updates it.</summary>
         static void HearVersion(string wanted)
         {
             lock (Gate)
             {
                 bool behind = Version.TryParse(wanted, out var newest) && Version.TryParse(Online.Version, out var mine) && mine < newest;
                 _newer = behind ? wanted : null;
-                if (_behind || !behind || StartScreen.IsUp) return;
+                if (_behind || !behind || StartScreen.IsUp || IsPast) return; // they're on their way to the start screen, which updates it
                 (_behind, _endsAt) = (true, DateTime.UtcNow.AddSeconds(BehindFor));
             }
         }
@@ -129,21 +138,21 @@ namespace WhileYouWereOut.Play
         {
             lock (Gate)
             {
-                if (_endsAt == null && _out == null) _closed = false;
                 if (_out != null)
                 {
                     if (_closed || (DateTime.UtcNow - _outAt).TotalSeconds < Lingers) return;
                     _closed = true;
                 }
-                else if (_closed || _endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
-                _closed = true;
-                if (StartScreen.IsUp)
+                else
                 {
-                    (_endsAt, _out) = (null, null);
-                    return;
+                    if (_endsAt is not { } ends || (DateTime.UtcNow - ends).TotalSeconds < Lingers) return;
+                    bool back = _restart || _behind;
+                    (_endsAt, _behind) = (null, false);
+                    if (StartScreen.IsUp) return;
+                    if (back) StartScreen.BackBy = DateTime.UtcNow.AddSeconds(RestartsWithin);
                 }
             }
-            Close();
+            (_out != null ? Close : Leave)();
         }
 
         void OnGUI()
@@ -174,9 +183,9 @@ namespace WhileYouWereOut.Play
             Gui.Fill(new Rect(0, band.y, wide, 8), edge);
             Gui.Fill(new Rect(0, band.yMax - 8, wide, 8), edge);
 
-            string what = (behind ? "NEW VERSION" : restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN") + (StartScreen.IsUp ? "" : ". GAME CLOSES");
+            string what = (behind ? "NEW VERSION" : restart ? "SERVER RESTARTING" : "SERVER SHUTTING DOWN") + (StartScreen.IsUp ? "" : ". BACK TO THE MENU");
             Gui.Text(new Rect(0, band.y + 22, wide, 70), what, 44, Gui.Palette.Ink, TextAnchor.MiddleCenter, bold: true);
-            string count = left > 0 ? $"IN {left}" : behind ? "OPEN IT AGAIN" : restart ? "BACK IN A MINUTE" : "NOW";
+            string count = left > 0 ? $"IN {left}" : behind ? "UPDATE IT THERE" : restart ? "BACK IN A MINUTE" : "NOW";
             int size = left > 0 ? 150 : 72;
             var number = new Rect(0, band.y + 92, wide, 190);
             Gui.Text(new Rect(number.x + 6, number.y + 6, number.width, number.height), count, size, new Color(0, 0, 0, 0.7f), TextAnchor.MiddleCenter, bold: true);

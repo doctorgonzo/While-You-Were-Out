@@ -146,7 +146,11 @@ namespace WhileYouWereOut.Play
         public void Dispose()
         {
             _over = true;
-            if (Current == this) Current = null;
+            if (Current == this)
+            {
+                Current = null;
+                ClosingBanner.NeverMind();
+            }
             _http.Dispose();
         }
 
