@@ -35,7 +35,7 @@ public sealed class OneShopTests
     }
 
     /// <summary>A window they could put in from outside, and where they'd stand to do it.</summary>
-    static (int window, Vector3 at) WindowOf(HouseLayout house)
+    internal static (int window, Vector3 at) WindowOf(HouseLayout house)
     {
         var job = new BreakIn(house);
         for (int i = 0; i < job.Windows.Count; i++)
