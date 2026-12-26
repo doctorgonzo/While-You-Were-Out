@@ -292,7 +292,7 @@ namespace WhileYouWereOut.Play
             float Any(float from, float to) => Mathf.Lerp(from, to, (float)random.NextDouble());
             void Tree(float x, float z, bool solid = false)
             {
-                if (IsBySideRoad(x, z, 1.2f))
+                if (IsBySideRoad(x, z, 1.2f) || Road.IsOnPath(new System.Numerics.Vector2(x, z), 1.2f, _perSide))
                 {
                     // There used to be some here. The rest still stand where they always have.
                     Any(0, 360);
@@ -336,22 +336,14 @@ namespace WhileYouWereOut.Play
             Some(9, Road.TownWest + 2, 9, Road.CrossingX - 8, Road.Back);
             for (int square = 0; square < Road.SquaresFor(_perSide); square++)
             {
-                var (west, south, east, northSide) = Road.Middle(square);
+                float south = Road.Middle(square).south;
                 var cross = Road.Crossing(square);
                 // In every square but the first, where the storage lot would be: a stand of trees.
                 if (square > 0) Some(6, cross.X + 9, cross.Y + 9, cross.X - Road.CrossingX - 3, cross.Y + Road.Back);
                 // Along the road in from the last square, between it and the new one's yards.
                 if (square > 0) Some(10, cross.X - Road.SquareEast + Road.Edge + 3, south, cross.X - Road.Back - 2, cross.Y - Road.Bend - 4);
                 // The middle.
-                foreach (var (x0, z0, x1, z1, many) in square % 2 == 0 ? new[]
-                {
-                    (west + 2, northSide - 14, east - 2, northSide - 3, 8), (west + 2, south + 3, east - 10, south + 17, 12),
-                    (east - 22, northSide - 30, east - 2, northSide - 12, 4),
-                } : new[]
-                {
-                    (west + 2, northSide - 14, east - 2, northSide - 3, 6), (west + 2, south + 3, east - 2, south + 14, 8),
-                    (west + 3, south + 16, west + 20, northSide - 16, 14), (east - 20, south + 16, east - 3, northSide - 16, 14),
-                }) Some(many, x0, z0, x1, z1);
+                foreach (var (x0, z0, x1, z1, many) in Road.Stands(square)) Some(many, x0, z0, x1, z1);
             }
         }
 
@@ -362,22 +354,15 @@ namespace WhileYouWereOut.Play
         void BuildSquare(int square)
         {
             var (squareWest, squareSouth, squareEast, squareNorth) = Road.Middle(square);
-            var (northWay, southWay) = Road.WaysIn(square);
-            const float wide = 1.8f, above = 0.01f;
-            float middle = (squareNorth + squareSouth) / 2, west = northWay - 2, east = southWay;
-            void Path(float x0, float z0, float x1, float z1) => Slab("Path", Rect.MinMaxRect(x0, z0, x1, z1), HouseView.PathColor, above);
-            if (square > 0)
-            {
-                Path(west - wide / 2, middle - wide / 2, west + wide / 2, squareNorth + Road.Back - Road.Edge);
-                Path(east - wide / 2, squareSouth - Plot, east + wide / 2, middle + wide / 2);
-                Path(west + wide / 2, middle - wide / 2, east - wide / 2, middle + wide / 2);
-            }
+            const float above = 0.01f;
+            float middle = (squareNorth + squareSouth) / 2;
+            foreach (var (x0, z0, x1, z1) in Road.Paths(square)) Slab("Path", Rect.MinMaxRect(x0, z0, x1, z1), HouseView.PathColor, above);
 
             float courtX = (squareWest + squareEast) / 2;
             var feeder = new Vector3(courtX - 11, Top, middle - 4);
             Put(Pets.Feeder, feeder, 180, new Vector3(0.12f, 1.6f, 0.12f));
             _feeders.Add(feeder);
-            if (square % 2 == 1)
+            if (!Road.HasCourt(square))
             {
                 foreach (var (model, x, z, yaw, size) in new[]
                 {
@@ -389,8 +374,6 @@ namespace WhileYouWereOut.Play
 
             const float courtLong = Court.Long, courtDeep = Court.Deep; // the ball's bounces are worked out from the same numbers
             float courtZ = Court.Middle(square).Y;
-            // Up from the alley, which is where the paths used to be.
-            Path(courtX - wide / 2, -75.6f, courtX + wide / 2, courtZ - courtDeep / 2);
             Slab("Street", new Rect(courtX - courtLong / 2, courtZ - courtDeep / 2, courtLong, courtDeep), HouseView.StreetColor, above);
             foreach (int side in new[] { -1, 1 })
             {

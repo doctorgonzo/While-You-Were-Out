@@ -23,7 +23,7 @@ public sealed partial class Walkers(Accounts accounts)
     /// Games from before there were drones don't send the last few.
     /// </summary>
     public sealed record Spot(string? How, double Time, float X, float Y, float Z, float Yaw, float Pitch, int Flags, float VanX, float VanZ, float VanYaw,
-        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0, string? Arms = null)
+        bool Drone = false, float DroneX = 0, float DroneY = 0, float DroneZ = 0, float DroneYaw = 0, int Moves = 0, int Can = 0, bool Phone = false, int Hit = 0, int HitId = 0, string? Dog = null, string? Near = null, int Radio = 0, string? Arms = null, bool Doors = false)
     {
         // Which way something's facing is a number of degrees. One that's merely finite can still be too big to do sums with: turning it
         // into a direction overflows, and then a cop chasing that van is nowhere, which nobody near them could be told.
@@ -41,6 +41,9 @@ public sealed partial class Walkers(Accounts accounts)
         public Vector2 At => Road.At(X, Z);
         public Vector2 VanAt => Road.At(VanX, VanZ);
         public Vector2 DroneAt => Road.At(DroneX, DroneZ);
+
+        /// <summary>They've left the back of their van open.</summary>
+        public bool DoorsFor => Doors && How is OnFoot or AtHome;
 
         /// <summary>What they're carrying in from their van, for everybody to see, or null.</summary>
         public string? ArmsFor => Arms != null && How is OnFoot or AtHome && Catalog.Find(Arms) is { IsLoot: true } ? Arms : null;
@@ -445,7 +448,7 @@ public sealed partial class Walkers(Accounts accounts)
         key = person.Key, name, mate, job = Inside(id)?.Lot + 1 ?? 0, how = quiet ? Indoors : at.How, seat = !quiet && at.How == Riding ? SeatOf(id) : 0, driver = at.How == Riding && LeaderOf(id) is { } drives ? KeyOf(drives) : 0, time = at.Time, x = Cm(at.X), y = Cm(at.Y), z = Cm(at.Z), yaw = Turn(at.Yaw), pitch = Turn(at.Pitch), flags = at.Flags & ~Toolbelt.WornMask | person.Worn,
         // Their own clothes around the neighborhood. The job outfit's only for a job. (Issue 11)
         outfit = InThere(id, at) is { } robbing ? robbing.outfit : Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1),
-        van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw),
+        van = Outfits.Van(person.Outfits.Van), vanX = Cm(at.VanX), vanZ = Cm(at.VanZ), vanYaw = Turn(at.VanYaw), doors = !quiet && at.DoorsFor,
         drone = at.Drone && at.How == OnFoot && !quiet, droneX = Cm(at.DroneX), droneY = Cm(at.DroneY), droneZ = Cm(at.DroneZ), droneYaw = Turn(at.DroneYaw),
         radio = quiet ? 0 : at.RadioFor, can = at.CanFor, arms = quiet ? null : at.ArmsFor, phone = at.Phone && !quiet && at.How is OnFoot or AtHome, dumped = person.Dumped, dirty = IsDirty(person),
     };

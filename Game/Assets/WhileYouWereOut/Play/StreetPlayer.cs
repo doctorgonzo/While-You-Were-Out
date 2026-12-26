@@ -514,6 +514,7 @@ namespace WhileYouWereOut.Play
                 HouseView.AddModel(HouseView.Model("van"), van, Vector3.zero, Color.white);
                 if (HouseView.Model("van_cab")) HouseView.AddModel(HouseView.Model("van_cab"), van, Vector3.zero, Color.white);
                 van.gameObject.AddComponent<VanWheels>();
+                van.gameObject.AddComponent<VanDoors>();
                 Skins.Paint(van, skin);
             }
             headlights = Headlights.Add(van, "van", new Vector3(0.62f, 0.78f, 2), 9, 62, 30, 90, new Color(1f, 0.93f, 0.78f));
@@ -1041,7 +1042,7 @@ namespace WhileYouWereOut.Play
             bool byVan = Mathf.Abs(toVan.x) < VanHalfWidth + 1.3f && Mathf.Abs(toVan.z) < VanHalfLength + 1.3f;
             if (byVan)
             {
-                if (them == 0 && UnloadByHand(toVan, input)) return;
+                if (ByTheBack(here, input, them == 0 && pressed)) return;
                 var leader = _street.Passersby ? _street.Passersby.Leader : null;
                 if (leader != null)
                 {
@@ -1051,12 +1052,10 @@ namespace WhileYouWereOut.Play
                 }
                 Prompt = "Get in the van";
                 int loaded = Home == null ? 0 : Home.Purse.InVan + Home.CrewHaul;
-                if (them == 0 && loaded > 0 && storage.Contains(_van.position))
-                {
-                    OtherPrompt = $"Unload the van ({loaded} {(loaded == 1 ? "thing" : "things")})";
-                    if (pressed && !_unloading) Unload();
-                }
+                if (loaded > 0 && storage.Contains(_van.position)) Looking = "Unload from the back";
                 if (!input.Use) return;
+                if (BackIsOpen) Sounds.PlayFlat("van_back_door");
+                VanDoors.Shut();
                 Sounds.PlayFlat("van_door");
                 Sounds.PlayFlat("van_start", 0.35f);
                 _stationUntil = Time.time + 4; // what's on, and how to change it

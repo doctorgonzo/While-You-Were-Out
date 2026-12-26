@@ -198,6 +198,7 @@ namespace WhileYouWereOut.Play
                 foreach (var part in new[] { item.Body, item.Whole ? item.Whole.transform : null, item.Broken ? item.Broken.transform : null })
                     if (part) loose.Add(part);
             }
+            foreach (var roll in _shutters.Values) loose.Add(roll.parent);
             foreach (var gate in GetComponentsInChildren<SwingGate>()) loose.Add(gate.Door); // or it'd swing without being seen to (Issue 55)
             _merged = gameObject.AddComponent<Merged>();
             foreach (int story in _merged.TakeIn(loose)) yield return story;
@@ -493,11 +494,18 @@ namespace WhileYouWereOut.Play
         bool Load(int id, Transform body)
         {
             if (_load.ContainsKey(id)) return true;
-            if (!_van) return false;
-            var taken = _load.Values.Concat(WheelArches).ToList();
+            if (!_van || !FindRoom(_load.Values, body, out var spot, out var at, out var turned)) return false;
+            _load[id] = spot;
+            body.SetLocalPositionAndRotation(_van.localPosition + _van.localRotation * at, _van.localRotation * turned);
+            return true;
+        }
+
+        /// <summary>Where something goes in a van with this much in it already, from the van. False if there's no room.</summary>
+        internal static bool FindRoom(IEnumerable<Bounds> load, Transform body, out Bounds spot, out Vector3 at, out Quaternion turned)
+        {
+            var taken = load.Concat(WheelArches).ToList();
             float best = float.MaxValue;
-            var spot = new Bounds();
-            var turned = Quaternion.identity;
+            (spot, at, turned) = (new Bounds(), Vector3.zero, Quaternion.identity);
             foreach (int yaw in new[] { 180, 90 })
             {
                 var turn = Quaternion.Euler(0, yaw, 0);
@@ -518,9 +526,7 @@ namespace WhileYouWereOut.Play
                     }
             }
             if (best == float.MaxValue) return false;
-            _load[id] = spot;
-            var at = spot.center - BoundsOf(body, turned).center;
-            body.SetLocalPositionAndRotation(_van.localPosition + _van.localRotation * at, _van.localRotation * turned);
+            at = spot.center - BoundsOf(body, turned).center;
             return true;
         }
 
@@ -1057,10 +1063,18 @@ namespace WhileYouWereOut.Play
                     var down = new GameObject("Shutter");
                     down.transform.SetParent(face, false);
                     down.transform.localScale = new Vector3(1, _house.Business.ShutterTop / tall, 1);
-                    AddModel(shutter, down.transform, Vector3.zero, new Color(0.6f, 0.62f, 0.65f));
+                    // It rolls up to the top, the way a steel door does, once there's a way in behind it.
+                    var roll = new GameObject("Roll").transform;
+                    roll.SetParent(down.transform, false);
+                    roll.localPosition = Vector3.up * tall;
+                    AddModel(shutter, roll, Vector3.down * tall, new Color(0.6f, 0.62f, 0.65f));
                     foreach (var c in down.GetComponentsInChildren<Collider>()) c.enabled = false;
+                    // Nobody walks through it, and whatever's behind it can still be looked at and worked on, which is what that layer's for.
+                    Look.Box("Slats", roll, new Vector3(0, -tall / 2, 0.14f), new Vector3(1, tall, 0.08f), Color.gray, 0).GetComponent<Renderer>().enabled = false;
                     down.SetActive(_shownOpen == false);
                     _openSigns.Add((null, down));
+                    _shutters[edge.X] = roll;
+                    _panels[roll] = 1;
                 }
                 void Part(string name, float x, float bottom, float top, float width, Color color)
                 {
@@ -1509,6 +1523,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Hides a box and shows the real model in its place. The box stays as the collision shape.</summary>
         // The card on a shop's glass door says OPEN or CLOSED, and the sticker under it has the hours.
         readonly List<(GameObject open, GameObject closed)> _openSigns = new List<(GameObject, GameObject)>();
+        readonly Dictionary<int, Transform> _shutters = new Dictionary<int, Transform>(); // by how far along the front they are
         bool? _shownOpen;
 
         void DressShopDoor(Transform hinge)
@@ -1542,6 +1557,14 @@ namespace WhileYouWereOut.Play
             board.localPosition = new Vector3(-0.48f, 0, 0); // the middle of where they're written, from the hinge
             var lines = new[] { 1.302f, 1.264f, 1.226f, 1.188f, 1.150f, 1.112f, 1.074f };
             StreetSign.Write(board, hours, 0.0095f, 0.2f, 0.022f, new Color(0.1f, 0.1f, 0.1f), lines.Select(l => (Vector3.forward, l + 0.013f)).ToArray()); // the street side of the door model is +Z (Issue 33)
+        }
+
+        /// <summary>A shutter's forced up along with whatever it was covering, so nobody ever goes through one that's down.</summary>
+        void ForceShutter(EntityInfo info, int state)
+        {
+            if (_shutters.Count == 0) return;
+            var edge = info.Kind == EntityKind.Door ? _ids.Doors[info.Index] : _ids.Windows[info.Index];
+            if (IsShopFront(edge) && _shutters.TryGetValue(edge.X, out var roll)) _panels[roll] = Business.IsShutterUp(info.Kind, state) ? PanelUp : 1;
         }
 
         /// <summary>Turns the card on the door over, when the shop opens or shuts.</summary>
@@ -2888,6 +2911,7 @@ namespace WhileYouWereOut.Play
                     item.Body.SetLocalPositionAndRotation(state.Position.ToUnity(), Quaternion.Euler(flat ? -90 : 0, state.Yaw, 0));
                     break;
                 case EntityKind.Door:
+                    ForceShutter(item.Info, state.State);
                     if (!item.Panel)
                     {
                         _hinges[item.Hinge] = Quaternion.Euler(0, state.State == DoorState.Open ? -88 : 0, 0);
@@ -2941,6 +2965,7 @@ namespace WhileYouWereOut.Play
                     break;
                 case EntityKind.Window:
                 case EntityKind.Camera:
+                    if (item.Info.Kind == EntityKind.Window) ForceShutter(item.Info, state.State);
                     if (_shown && item.Info.Kind == EntityKind.Window && state.State == 1 && item.Whole.activeSelf)
                     {
                         // Just now, not one that was already broken when the house went up.

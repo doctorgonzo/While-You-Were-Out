@@ -33,7 +33,7 @@ namespace WhileYouWereOut.Play
         [Serializable]
         public sealed class Someone
         {
-            public bool body, drives, dirty, drone;
+            public bool body, drives, dirty, drone, doors;
             public float x, y, z, yaw, pitch, pace, into, vanX, vanZ, vanYaw, droneX, droneY, droneZ, droneYaw;
             public int flags, can;
             public string outfit, arms, emote, van;
@@ -160,6 +160,7 @@ namespace WhileYouWereOut.Play
             var van = StreetPlayer.MakeVan("Van in a photo", _set, out var headlights, one.van);
             van.SetLocalPositionAndRotation(Neighborhood.OnStreet(one.vanX, 0, one.vanZ), Quaternion.Euler(0, one.vanYaw, 0));
             headlights.enabled = dark && one.drives;
+            if (van.TryGetComponent<VanDoors>(out var doors)) doors.Theirs = one.doors;
             StreetPlayer.SetDriver(van, one.drives, Outfits.Worn(one.outfit));
             for (int i = 0; i < (one.riders?.Length ?? 0) && i < one.seats.Length; i++) StreetPlayer.SetSeat(van, one.seats[i], true, Outfits.Worn(one.riders[i]));
             if (one.drone) Drone.Build(_set).transform.SetLocalPositionAndRotation(Neighborhood.OnStreet(one.droneX, one.droneY, one.droneZ), Quaternion.Euler(0, one.droneYaw, 0));

@@ -312,7 +312,7 @@ namespace WhileYouWereOut.Play
 
         // Selling what they took on the first job (Issue 53)
 
-        const string InTheVan = "Now, your first job. It's still in the van. Drive it to the storage lot, past the west end, and unload.";
+        const string InTheVan = "Now, your first job. It's still in the van. Drive it to the storage lot, past the west end, and unload it from the back.";
         const string InTheUnit = "It's in your unit. Open it up. There's a phone in there. Call me, and I'll buy the lot.";
 
         static readonly string[] Haul = StandIns.FirstJob().Loot.Select(l => l.Id).Distinct().ToArray();

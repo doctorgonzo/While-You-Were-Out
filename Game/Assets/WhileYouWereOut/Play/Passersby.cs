@@ -422,6 +422,7 @@ namespace WhileYouWereOut.Play
                 else if (Guest) Guest.Describe(spot);
                 else if (Shopper) DescribeShopper(spot);
                 if (Together) Together.DescribeDog(spot);
+                spot.doors = VanDoors.AreOpen(spot.vanX, spot.vanZ);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
                 (spot.vanX, spot.vanZ) = Road.From(spot.vanX, spot.vanZ);
                 (spot.droneX, spot.droneZ) = Road.From(spot.droneX, spot.droneZ);
@@ -649,6 +650,7 @@ namespace WhileYouWereOut.Play
             if (person.Van.gameObject.activeSelf == twice) person.Van.gameObject.SetActive(!twice);
             if (twice) return;
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);
+            if (person.Van.TryGetComponent<VanDoors>(out var doors)) doors.Theirs = b.doors;
             person.Headlights.enabled = Dark && b.how == Driving;
             StreetPlayer.SetDriver(person.Van, b.how == Driving, Outfits.Worn(b.outfit));
             if (person.Engine.isPlaying != (b.how == Driving))
@@ -759,6 +761,7 @@ namespace WhileYouWereOut.Play
             public int key, flags, moves, seat, driver, can, hit, hitId, dumped; // can is the piece their paint is for, and one more. Hit is the kind of thing your van's just run into
             public string how, name, outfit, van;
             public string arms; // what they're carrying in from their van
+            public bool doors; // the back of their van's open
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;

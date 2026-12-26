@@ -180,7 +180,7 @@ namespace WhileYouWereOut.Play
             (_busy, _trouble) = (true, "");
             try
             {
-                using var form = new MultipartFormDataContent();
+                var form = new MultipartFormDataContent(); // the request throws it away, and a second time is an error that hides any other
                 var going = _pieces.Where(p => !p.Out && p.File != null).ToList();
                 var pictures = going.Where(p => !p.IsClip).ToList();
                 var (doing, machine, log) = CrashReports.Now;

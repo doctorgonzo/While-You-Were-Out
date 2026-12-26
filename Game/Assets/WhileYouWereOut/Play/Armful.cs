@@ -22,22 +22,70 @@ namespace WhileYouWereOut.Play
         int _whichLoad;
         float _choosingUntil; // the wheel's for picking something out, and not for the can
 
-        /// <summary>At the back of your own van, outside your own house, with something in it.</summary>
-        bool UnloadByHand(Vector3 toVan, RobberInput input)
+        bool AtTheBack(Vector3 here) => Parking.AtTheBack(new System.Numerics.Vector2(_van.position.x, _van.position.z), _vanYaw, new System.Numerics.Vector2(here.x, here.z), _yaw);
+
+        bool BackIsOpen => VanDoors.AreOpen(_van.localPosition.x, _van.localPosition.z);
+
+        /// <summary>
+        /// At the back doors of your own van, with something in it you can get at: outside your own house, or at the storage lot. They have
+        /// to be opened first.
+        /// </summary>
+        bool ByTheBack(Vector3 here, RobberInput input, bool pressed)
         {
-            if (Home == null || Home.AtShop || _motor.Flies || toVan.z > -0.8f || _street.Mine == null) return false;
-            if (!Parking.IsOutside(_street.NumberOf(_street.Mine), new System.Numerics.Vector2(_van.position.x, _van.position.z))) return false;
-            List<string> loads = Home.Purse.Van.Keys.Where(id => Catalog.Find(id) is { IsLoot: true }).OrderBy(id => id, System.StringComparer.Ordinal).ToList();
-            if (loads.Count == 0) return false;
+            if (Home == null || !AtTheBack(here)) return false;
+            bool leads = !_street.Passersby || _street.Passersby.Leader == null; // or it isn't your van that's in use
+            bool storage = leads && _street.Storage.Contains(_van.position);
+            int loaded = storage ? Home.Purse.InVan + Home.CrewHaul : 0;
+            List<string> loads = storage || !IsHome ? new List<string>() : Loads().Distinct().ToList();
+            bool any = loaded > 0 || loads.Count > 0;
+            if (!BackIsOpen)
+            {
+                if (any) OpenBack(input);
+                return any;
+            }
+            if (!any) Prompt = "Shut the doors";
+            else if (OtherPrompt == null) OtherPrompt = "Shut the doors";
+            if (any ? pressed && OtherPrompt == "Shut the doors" : input.Use)
+            {
+                VanDoors.Shut();
+                Sounds.PlayFlat("van_back_door");
+            }
+            else if (loaded > 0)
+            {
+                Prompt = $"Unload the van ({loaded} {(loaded == 1 ? "thing" : "things")})";
+                if (input.Use && !_unloading) Unload();
+            }
+            else if (any) PickOne(loads, input);
+            return true;
+        }
+
+        void OpenBack(RobberInput input)
+        {
+            Prompt = "Open the back";
+            if (!input.Use) return;
+            VanDoors.Open(_van);
+            Sounds.PlayFlat("van_back_door");
+        }
+
+        /// <summary>The van's outside your own house, and not your shop.</summary>
+        bool IsHome => !Home.AtShop && !_motor.Flies && _street.Mine != null && Parking.IsOutside(_street.NumberOf(_street.Mine), new System.Numerics.Vector2(_van.position.x, _van.position.z));
+
+        /// <summary>Everything you stole that's still in the van, and not in your arms.</summary>
+        IEnumerable<string> Loads()
+        {
+            foreach (var (id, count) in Home.Purse.Van.OrderBy(v => v.Key, System.StringComparer.Ordinal).Select(v => (v.Key, v.Value)))
+                if (Catalog.Find(id) is { IsLoot: true })
+                    for (int i = id == InArms ? 1 : 0; i < count; i++) yield return id;
+        }
+
+        void PickOne(List<string> loads, RobberInput input)
+        {
             _choosingUntil = Time.time + 0.2f;
             _whichLoad = (_whichLoad + input.Next + loads.Count) % loads.Count;
             string load = loads[_whichLoad];
             Prompt = "Take out the " + Catalog.Find(load).Name;
             if (loads.Count > 1) ToolPrompt = KeyCaps.Of(Act.NextTool) + $"Next thing ({Home.Purse.InVan} in there)";
-            if (!input.Use) return true;
-            Sounds.PlayFlat("van_door");
-            TakeUp(load);
-            return true;
+            if (input.Use) TakeUp(load);
         }
 
         /// <summary>Into your arms, out of the van or back out of the house.</summary>
@@ -65,6 +113,7 @@ namespace WhileYouWereOut.Play
         {
             if (InArms != null && (LockedUp || InVan || InUnit || Home == null || !Home.Purse.Van.ContainsKey(InArms))) EmptyArms();
             if (_motor) _motor.IsBurdened = IsLoaded;
+            if (Home != null) VanDoors.Hold(Loads().ToList());
         }
 
         void HoldArmful()
@@ -100,8 +149,12 @@ namespace WhileYouWereOut.Play
                 }
                 if (AimedOutside() is { } touching && OfferDoor(touching, input, false)) return;
             }
-            var toVan = _van.InverseTransformPoint(here);
-            if (Mathf.Abs(toVan.x) > VanHalfWidth + 1.3f || Mathf.Abs(toVan.z) > VanHalfLength + 1.3f) return;
+            if (!AtTheBack(here)) return;
+            if (!BackIsOpen)
+            {
+                OpenBack(input);
+                return;
+            }
             Prompt = "Put it back in the van";
             if (!input.Use) return;
             EmptyArms();

@@ -12,6 +12,7 @@ namespace WhileYouWereOut.Rules
     public static class Parking
     {
         public const float HalfWide = 0.9f, HalfLong = 2;
+        const float DoorReach = 1.6f;
         const float Gap = 0.4f, OverCurb = 0.8f, Farthest = 200;
 
         /// <summary>Whether two vans are in the same place, or closer together than this.</summary>
@@ -58,6 +59,17 @@ namespace WhileYouWereOut.Rules
             var at = Road.InLot(lot, van.X, van.Y);
             const float near = -HouseLayout.Yard, far = HouseLayout.LotSize + HouseLayout.Yard;
             return Vector2.Distance(at, new Vector2(Math.Clamp(at.X, near, far), Math.Clamp(at.Y, near, far))) <= WithinReach;
+        }
+
+        /// <summary>
+        /// Whether somebody's standing at the back doors and facing them, which is the only way to what's in a van. Nobody reaches in
+        /// through the side of one.
+        /// </summary>
+        public static bool AtTheBack(Vector2 van, float vanYaw, Vector2 feet, float facing)
+        {
+            var (ahead, side) = Ways(vanYaw);
+            float along = Vector2.Dot(feet - van, ahead), across = Vector2.Dot(feet - van, side);
+            return along < 0.1f - HalfLong && along > -HalfLong - DoorReach && Math.Abs(across) < HalfWide + 0.1f && Vector2.Dot(Ways(facing).ahead, ahead) > 0.5f;
         }
 
         /// <summary>The spot given if nobody's in it, or the nearest one that's free. Along and left are along the road, like everything on the street.</summary>

@@ -26,6 +26,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>How high its shutters go: up to the sign, or in under the awning. Any higher and their boxes cover the one and stick out of the other. (Issue 91)</summary>
         public float ShutterTop => Outside.Any(o => o.model.StartsWith("awning_")) ? 2.2f : 2.5f;
 
+        /// <summary>Whether the shutter over a shop's front door or window has been forced up, because there's a way in there now.</summary>
+        public static bool IsShutterUp(EntityKind kind, int state) =>
+            kind == EntityKind.Door ? state is DoorState.Open or DoorState.Wedged or DoorState.Smashed : kind == EntityKind.Window && state != 0;
+
         /// <summary>What the bank wants for it, and what it takes in over a real day.</summary>
         public readonly int Price, PerDay;
 

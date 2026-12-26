@@ -110,6 +110,49 @@ public sealed class ParkingTests
         Fill(-14, 10, 180, 30); // and nobody's ever stuck without a spot
     }
 
+    [TestCase(0f)]
+    [TestCase(90f)]
+    [TestCase(270f)]
+    [TestCase(37f)]
+    public void TheOnlyWayIntoAVanIsTheBack(float yaw)
+    {
+        var van = new Vector2(12, -7);
+        float turn = yaw * MathF.PI / 180;
+        // Across is how far to the right of the middle of the van, and along is how far in front of it.
+        bool Reaches(float across, float along, float facing = 0) => Parking.AtTheBack(van, yaw,
+            van + new Vector2(MathF.Cos(turn), -MathF.Sin(turn)) * across + new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * along, yaw + facing);
+
+        foreach (float across in new[] { -0.8f, 0, 0.8f }) Assert.That(Reaches(across, -2.5f), $"{across} across");
+        foreach (float side in new[] { -1.3f, 1.3f })
+            for (float along = -2; along <= 2.5f; along += 0.25f)
+                for (int facing = 0; facing < 360; facing += 15) Assert.That(Reaches(side, along, facing), Is.False, $"through the side, {along} along, facing {facing}");
+        for (int facing = 0; facing < 360; facing += 15) Assert.That(Reaches(0, 2.5f, facing), Is.False, "through the front");
+        Assert.That(Reaches(0, -2.5f, 180), Is.False, "with their back to it");
+        Assert.That(Reaches(0, -4), Is.False, "too far back");
+    }
+
+    [Test]
+    public void EverybodySeesTheBackOfAVanLeftOpen()
+    {
+        using var server = new TestServer();
+        var (amy, ben) = (server.Join("Amy"), server.Join("Ben"));
+        var house = StandIns.Starters.First(h => h.name == "Rental").house;
+        house.Proved = true;
+        amy.MoveIn(HouseFile.Write(house)); // or she has nowhere to be indoors
+        bool Seen(string how, bool doors)
+        {
+            amy.Need("POST", "/street/here", new { how, time = (DateTime.UtcNow - Began).TotalSeconds, x = 30, y = 0, z = 5, yaw = 0, pitch = 0, flags = 0, vanX = 30, vanZ = 3, vanYaw = 270, doors });
+            return Here(ben, "foot", 45, 3, 270).GetProperty("others").EnumerateArray().Single().GetProperty("doors").GetBoolean();
+        }
+        Assert.That(Seen("foot", false), Is.False);
+        Assert.That(Seen("foot", true));
+        amy.Need("POST", "/home", new { home = true });
+        Assert.That(Seen("home", true), "gone indoors with something, and left it open");
+        Assert.That(Seen("van", true), Is.False, "nobody drives with it open");
+        Here(amy, "foot", 30, 3, 270);
+        Assert.That(Here(ben, "foot", 45, 3, 270).GetProperty("others").EnumerateArray().Single().GetProperty("doors").GetBoolean(), Is.False, "a game from before this");
+    }
+
     static JsonElement Here(Player p, string how, float along, float left, float yaw, int moves = 0) =>
         p.Need("POST", "/street/here", new { how, time = (DateTime.UtcNow - Began).TotalSeconds, x = along, y = 0, z = left + 2, yaw = 0, pitch = 0, flags = 0, vanX = along, vanZ = left, vanYaw = yaw, moves });
 
