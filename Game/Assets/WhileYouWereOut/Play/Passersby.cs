@@ -36,6 +36,7 @@ namespace WhileYouWereOut.Play
             public bool Flashing; // their camera flash, last we heard
             public Vector3 Feet;
             public Spot Now; // what they're shown doing, which is a little behind the last we heard
+            public bool Waits; // for their seat in a police car to be filled
             public Climb Climb; // on their way into a seat, or out of one
             public (Transform car, int seat, bool isPolice)? Sat; // where they're sitting, or getting to
             public bool OnJob; // somebody else's break-in is drawing them
@@ -789,11 +790,19 @@ namespace WhileYouWereOut.Play
             if (!visible)
             {
                 bool boards = RunClimb(person, b, false, person.Feet, dt, out var on, out float toward, out bool ducking);
+                // The police car seats them when it's next moved, so they're there till then.
+                if (!boards && b.taken != 0 && person.Body.gameObject.activeSelf && !person.Waits)
+                {
+                    person.Waits = true;
+                    return;
+                }
+                person.Waits = false;
                 if (person.Body.gameObject.activeSelf != boards) person.Body.gameObject.SetActive(boards);
                 if (!boards) return;
                 person.Feet = on;
                 person.Body.Doing = null;
                 person.Body.Show(new EntityState { Position = on.ToRules(), Yaw = toward, State = (int)(ducking ? RobberFlags.Crouched : RobberFlags.None) }, dt);
+                KeepUnder(person);
                 return;
             }
             if (person.Body.gameObject.activeSelf != drawn) person.Body.gameObject.SetActive(drawn);
@@ -844,6 +853,7 @@ namespace WhileYouWereOut.Play
             {
                 Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
             }, dt);
+            if (drawn) KeepUnder(person);
 
             float moved = Vector3.Distance(world, person.Feet);
             person.Feet = world;
