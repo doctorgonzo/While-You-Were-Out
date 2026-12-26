@@ -55,6 +55,15 @@ namespace WhileYouWereOut.Play
             if (!Settled) _ = Leave();
         }
 
+        /// <summary>Out of it, and not till the server's heard.</summary>
+        public Task LeaveNow()
+        {
+            Job.Moved = null;
+            Job.Did = null;
+            _closing.Cancel();
+            return Settled ? Task.CompletedTask : Leave();
+        }
+
         async Task Leave()
         {
             try
@@ -150,6 +159,22 @@ namespace WhileYouWereOut.Play
             Job.End(Outcome.Died, why);
         }
 
+        /// <summary>You came in to shop, and the server's heard you're robbing the place. (docs/plan-seamless.md, step 1)</summary>
+        public bool NowRobbing { get; private set; }
+
+        /// <summary>You've got photos of the place, so you know how long the police take.</summary>
+        public bool Cased { get; private set; }
+
+        bool _calmed;
+
+        /// <summary>True once each time whoever robbed it is long gone, and it's an ordinary day in there again.</summary>
+        public bool JustCalmed()
+        {
+            bool now = _calmed;
+            _calmed = false;
+            return now;
+        }
+
         /// <summary>It ended because the server went away, so nothing was taken.</summary>
         public bool WasCut { get; private set; }
 
@@ -206,6 +231,23 @@ namespace WhileYouWereOut.Play
                         break;
                     case "tools":
                         Toolbelt.Read(line.Substring(6), Job.Tools);
+                        break;
+                    case "customer":
+                        Job.HearCustomer(Number(1) == 1);
+                        NowRobbing = Number(1) == 0;
+                        break;
+                    case "full":
+                        Job.ToldFull = Number(1) == 1;
+                        break;
+                    case "cased":
+                        Cased = true;
+                        break;
+                    case "keeper":
+                        Job.HearClerk(words);
+                        break;
+                    case "calm":
+                        Job.Calm();
+                        _calmed = true;
                         break;
                     case "piles":
                         Job.HearPiles(line.Substring(6));

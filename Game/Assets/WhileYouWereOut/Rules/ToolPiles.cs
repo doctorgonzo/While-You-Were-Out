@@ -148,6 +148,7 @@ namespace WhileYouWereOut.Rules
             if (!(PileOf(id) is ToolPile pile) || !CanReachPile(pile) || pile.Only != 0 && pile.Only != Me.Account) return false;
             var fits = FitsFrom(pile);
             if (fits.Count == 0) return false;
+            TurnBurglar();
             var had = new ToolPile { Position = pile.Position, Yaw = pile.Yaw, Only = pile.Only };
             foreach (var tool in fits)
             {

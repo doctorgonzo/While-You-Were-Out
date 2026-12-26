@@ -51,6 +51,9 @@ public sealed partial class Robberies
     readonly ConcurrentDictionary<long, Guest> _guests = new();
     readonly ConcurrentDictionary<int, Room> _rooms = new();
     readonly ConcurrentDictionary<long, (string why, DateTime at)> _shownOut = new();
+    /// <summary>Whose house they stayed in through a break-in, so they can go back to visiting once it's over, from where they're standing.</summary>
+    readonly ConcurrentDictionary<long, (int lot, DateTime at)> _stayed = new();
+    static readonly TimeSpan StayedFor = TimeSpan.FromSeconds(30);
     int _changes;
 
     void MapGuests(WebApplication app)
@@ -82,7 +85,8 @@ public sealed partial class Robberies
                 house = HouseFile.Read(row.Live);
                 if (!house.TryGetFrontDoor(out door, out _)) return Results.BadRequest("There's no way in.");
             }
-            if (_walkers.FeetOnStreet(who.Id) is not { } feet || Vector2.Distance(Road.OutOfLot(row.Lot, door.Center.X, door.Center.Z), feet) > ByTheDoor) return Results.BadRequest("You have to be at the door.");
+            bool stayed = _stayed.TryRemove(who.Id, out var stay) && stay.lot == row.Lot && DateTime.UtcNow - stay.at < StayedFor;
+            if (!stayed && (_walkers.FeetOnStreet(who.Id) is not { } feet || Vector2.Distance(Road.OutOfLot(row.Lot, door.Center.X, door.Center.Z), feet) > ByTheDoor)) return Results.BadRequest("You have to be at the door.");
             _home.TryRemove(who.Id, out _); // nobody's in two places at once
             _shownOut.TryRemove(who.Id, out _);
             _guests[who.Id] = new Guest { Lot = row.Lot, Owner = row.Account };
@@ -130,7 +134,7 @@ public sealed partial class Robberies
     {
         if (!_guests.TryGetValue(account, out var guest)) return null;
         if (inside) guest.Heard = DateTime.UtcNow;
-        string? why = !AreCrewmates(account, guest.Owner) ? "You're not in a crew with them any more." : IsBeingRobbed(guest.Lot) ? "Somebody broke in, so you got out of there." : null;
+        string? why = !AreCrewmates(account, guest.Owner) ? "You're not in a crew with them any more." : null;
         if (why == null && DateTime.UtcNow - guest.Heard < GuestLasts) return guest.Lot;
         if (why != null) _shownOut[account] = (why, DateTime.UtcNow);
         EndVisit(account);
@@ -146,6 +150,8 @@ public sealed partial class Robberies
     object? VisitFor(long account, string? dog, string? near)
     {
         int? visiting = GuestLot(account);
+        // Somebody broke in, and they're still in there: their game goes in on it from where they are. (docs/plan-seamless.md, step 1)
+        if (visiting is { } robbed && Going(robbed) is { AtOnce: false }) return new { on = true, robbed = true, things = Array.Empty<object>(), others = Array.Empty<object>() };
         if (visiting == null && _shownOut.TryGetValue(account, out var told))
         {
             if (DateTime.UtcNow - told.at < ToldFor) return new { on = false, why = told.why };

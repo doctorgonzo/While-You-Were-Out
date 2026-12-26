@@ -149,7 +149,22 @@ namespace WhileYouWereOut.Rules
             ref var dog = ref States[DogId];
             void Show(ref EntityState it, DogMode mode) => it.State = (int)mode;
 
-            bool calm = Proving;
+            // With nobody in there but customers, it's got nothing to be cross about.
+            bool calm = Proving || Me.Customer;
+            if (Me.Customer && DogThinks is DogMind.Warn or DogMind.Chase or DogMind.Bite or DogMind.Edge)
+            {
+                if (PoliceTake != null) GiveUp();
+                else
+                {
+                    // A customer's game: it's after somebody else, and the server says where.
+                    var after = DogGoal;
+                    bool gotThere = DogThinks == DogMind.Warn || _dogLegs.Go(ref dog, after, RunsAt, dt);
+                    if (gotThere && Flat(after - dog.Position).Length() > 0.1f) DogLegs.Face(ref dog, HouseLayout.YawOf(after - dog.Position), dt);
+                    Show(ref dog, DogThinks == DogMind.Bite && Thought < BitesFor ? DogMode.Biting : gotThere ? DogMode.Barking : DogMode.Running);
+                    if (Time > _knewAt + 3) GiveUp(); // they've stopped saying so
+                    return;
+                }
+            }
             if (!calm) UseSenses(speed, dt);
             var me = States[Me.Id].Position;
 
@@ -529,7 +544,7 @@ namespace WhileYouWereOut.Rules
 
         void RunLooseDog(float dt)
         {
-            if (LetGoBy == null || LooseDogSleeps) return;
+            if (LetGoBy == null || LooseDogSleeps || Me.Customer) return;
             var me = States[Me.Id].Position;
             if (_ateAt >= 0 && _busyFor > 0 && Time > _ateAt + EatsFor + _busyFor)
             {

@@ -378,7 +378,7 @@ namespace WhileYouWereOut.Rules
             float ahead = far < 0.5f ? 1 : Vector2.Dot(way / far, new Vector2(MathF.Sin(turn), MathF.Cos(turn)));
             if (ahead < (turned ? -0.3f : 0.25f)) return false; // they've turned their head
             float reach = keener * (!dark ? ByDay : officer.Kind != PatrolKind.OnFoot || ahead > 0.86f || turned ? InBeam : InDark);
-            return far <= reach && !Hidden(from, at, isSolid);
+            return far <= (officer.InTheDark ? reach / 2 : reach) && !Hidden(from, at, isSolid);
         }
 
         public static bool Hidden(Vector2 from, Vector2 to, Func<Vector2, bool> isSolid)

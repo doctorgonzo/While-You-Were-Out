@@ -639,6 +639,8 @@ namespace WhileYouWereOut.Play
         {
             MindArmful();
             if (RunLockedUp()) return;
+            if (RunHiding()) return;
+            if (RunRope()) return;
             if (Wants != Wish.None && !Watching && _motor)
             {
                 // A hand on the door while it opens. They can still look around.
@@ -655,6 +657,7 @@ namespace WhileYouWereOut.Play
             HoldProgress = 0;
             if (InVan || InUnit) _canOut = false;
             MindTheCops();
+            MindTheLight();
             HearThemOut();
             if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
             if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
@@ -1128,7 +1131,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Where you're standing and looking, on the street.</summary>
         public Pose Standing => new Pose { At = Feet, Yaw = _yaw, Pitch = _pitch };
 
-        bool IsOpenShop(Neighborhood.Lot lot) => lot.House.Business?.IsOpenAt(Hour) == true && !lot.Shut;
+        bool IsOpenShop(Neighborhood.Lot lot) => lot.House.Business?.IsOpenAt(Hour) == true;
 
         void GoIn(Neighborhood.Lot lot, bool walkingIn, bool reaching, bool knocking = false) =>
             (Target, WalkingIn, Reaching, Knocking, Wants) = (lot, walkingIn, reaching, knocking ? lot : null, Wish.Rob);

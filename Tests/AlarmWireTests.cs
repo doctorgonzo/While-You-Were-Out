@@ -58,7 +58,7 @@ public sealed class AlarmWireTests
             Assert.That(house.IsInside(Feet(house)), Is.False);
             var job = AtTheBox(house, 1);
             Assert.That(job.CanCut(EntityKind.AlarmWire, 0), "can't get at it");
-            Assert.That(job.Entities.Last().Kind, Is.EqualTo(EntityKind.AlarmWire), "it goes last, so old tapes keep their numbers");
+            Assert.That(job.Entities[^(1 + BreakIn.MostPeople - BreakIn.MostRobbers)].Kind, Is.EqualTo(EntityKind.AlarmWire), "it goes last but for the customers, so old tapes keep their numbers");
             var phones = house.PhoneBox();
             house.HasAlarmPanel = false;
             Assert.That((house.AlarmBox(), house.PhoneBox()), Is.EqualTo((((Vector3, float)?)null, phones)));

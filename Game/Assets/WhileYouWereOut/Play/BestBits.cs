@@ -73,6 +73,7 @@ namespace WhileYouWereOut.Play
                     {
                         const int cant = (int)(RobberFlags.Dead | RobberFlags.Down | RobberFlags.Absent);
                         if (plan.Entities[seen.Entity].Kind != EntityKind.Robber || (seen.State.State & cant) != 0) continue;
+                        if (seen.Entity != 0 && (seen.State.State & (int)RobberFlags.Shopping) != 0) continue; // they were only buying milk
                         var to = eye - (seen.State.Position.ToUnity() + Vector3.up * 1.6f);
                         var facing = Quaternion.Euler(0, seen.State.Yaw, 0) * Vector3.forward;
                         if (to.magnitude >= closest || Vector3.Dot(new Vector3(to.x, 0, to.z).normalized, facing) < 0.9f) continue;

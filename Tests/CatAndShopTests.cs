@@ -73,7 +73,7 @@ public sealed class CatAndShopTests
     }
 
     [Test]
-    public void NobodyRobsAShopWithItsOwnerWalkingAroundInIt() // issue 72
+    public void AShopCanBeRobbedWithItsOwnerWalkingAroundInIt() // issue 72, and docs/plan-seamless.md, step 1
     {
         using var server = new TestServer(null, "--testHour", "12");
         var (owner, robber) = (server.Join("Owner"), server.Join("Robber"));
@@ -89,11 +89,10 @@ public sealed class CatAndShopTests
         owner.Need("POST", "/home?shop=true", new { home = true });
         At("in");
         owner.Need("GET", "/house"); // their own house is loaded again while they look around
-        Assert.That(robber.Ask("POST", $"/street/{lot}/rob").text, Does.Contain("The owner's in there"));
         owner.Need("POST", "/shops/in"); // from the inside, to change something
         owner.Need("POST", "/home?shop=true", new { home = false });
         Assert.That(owner.Ask("POST", "/shops/in").status, Is.EqualTo(400), "they've left");
-        Assert.That(robber.Ask("POST", $"/street/{lot}/rob").text, Does.Not.Contain("The owner's in there"));
+        Assert.That(robber.Ask("POST", $"/street/{lot}/rob").status, Is.EqualTo(200));
     }
 
     [Test]

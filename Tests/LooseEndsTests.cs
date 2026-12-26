@@ -189,7 +189,7 @@ public sealed class LooseEndsTests
         var (who, body) = GoShopping(server, "Shopper");
         who.Need("DELETE", body.Path);
         Assert.That(who.Need("GET", "/money").GetProperty("belt").GetString(), Does.Contain("wire_cutters"));
-        Assert.That(server.Said, Does.Contain("2 of that from casing"));
+        Assert.That(server.Said, Does.Not.Contain("from casing"), "not till they rob it");
         Assert.That(server.Sql("SELECT COUNT(*) FROM cased WHERE account = $0", who.Id)[0][0], Is.EqualTo(1L), "nobody robbed anything");
 
         // At a house it still is.

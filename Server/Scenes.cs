@@ -56,9 +56,6 @@ public sealed class Scenes
     /// <summary>Whether there's no player to come home to a lot. Filled in by Robberies.</summary>
     public Func<int, bool> IsNobodys = _ => false;
 
-    /// <summary>The shops that are being robbed right now, which are shut till it's over. Filled in by Robberies.</summary>
-    public Func<HashSet<int>> ShutNow = () => [];
-
     /// <summary>How long the tape stays up where nobody's coming home to take it down, in seconds.</summary>
     public const int TapeLasts = 4 * 60 * 60;
 

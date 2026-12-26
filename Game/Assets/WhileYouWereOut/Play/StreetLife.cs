@@ -244,6 +244,7 @@ namespace WhileYouWereOut.Play
         public void Run(DateTime town, BreakIn job, bool dark, float dt)
         {
             RunPursuit(dark, dt);
+            if (_street.Station) _street.Station.RunLaundry(_street.Laundry, town, dt);
             _inJob = job != null;
             Headlights.Dark = dark;
             // People out front go around whoever's on a job, the same as anybody else who's playing.

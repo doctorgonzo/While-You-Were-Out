@@ -36,21 +36,19 @@ public sealed class TogetherTests
         var (andy, nick) = (server.Join("Andy"), server.Join("Nick"));
         On(andy, Diner, "foot", 8, -2);
         On(nick, Diner, "foot", 6, -2);
-        andy.Need("GET", $"/shops/{Diner}/look");
-        On(andy, Diner, "home", 8, 7);
+        var said = andy.Need("POST", $"/street/{Diner}/rob?walkin=true");
+        var body = new Body(andy, "/robbery/" + said.GetProperty("id").GetString(), new Vector3(said.GetProperty("startX").GetSingle(), 0, said.GetProperty("startZ").GetSingle()));
+        body.Stay(0.3f);
+        On(andy, Diner, "home", 8, 7); // the shop knows where he really is, whatever his game says
 
         var (how, at) = Other(On(nick, Diner, "foot", 6, -2), Diner);
         Assert.That(how, Is.EqualTo("home"), "through the glass");
-        Assert.That(Vector2.Distance(at, new Vector2(8, 7)), Is.LessThan(0.1f), "right where he's standing");
+        Assert.That(Vector2.Distance(at, new Vector2(body.At.X, body.At.Z)), Is.LessThan(0.1f), "right where he's standing");
 
-        nick.Need("GET", $"/shops/{Diner}/look");
-        On(andy, Diner, "home", 9, 8);
-        (how, at) = Other(On(nick, Diner, "home", 6, 6), Diner);
-        Assert.That(how, Is.EqualTo("home"), "from inside");
-        Assert.That(Vector2.Distance(at, new Vector2(9, 8)), Is.LessThan(0.1f), "and he moves");
-        (how, at) = Other(On(andy, Diner, "home", 9, 8), Diner);
-        Assert.That(how, Is.EqualTo("home"), "and the other way around");
-        Assert.That(Vector2.Distance(at, new Vector2(6, 6)), Is.LessThan(0.1f));
+        // Once they're both in there, the shop itself shows them to each other, so the street mustn't as well.
+        nick.Need("POST", $"/street/{Diner}/rob?walkin=true");
+        Assert.That(On(nick, Diner, "home", 6, 6).GetProperty("others").GetArrayLength(), Is.Zero);
+        Assert.That(On(andy, Diner, "home", 9, 8).GetProperty("others").GetArrayLength(), Is.Zero);
     }
 
     [Test]

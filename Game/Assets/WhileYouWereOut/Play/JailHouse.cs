@@ -39,7 +39,25 @@ namespace WhileYouWereOut.Play
         RobberBody _sergeant;
         Renderer _bellGlow;
         Light _bellLight;
-        AudioSource _bell;
+        AudioSource _bell, _siren;
+        Transform _rope, _charge;
+        readonly List<Transform> _mouths = new List<Transform>(); // both ends of the tunnel
+        readonly List<(int gate, Transform shut, Transform open)> _gone = new List<(int, Transform, Transform)>(); // the wall and the fence, before and after
+        readonly List<Renderer> _panels = new List<Renderer>();
+        readonly List<(Transform light, Vector3 rests, Quaternion turned, Light beam, int which)> _beams = new List<(Transform, Vector3, Quaternion, Light, int)>();
+        float _allAt = -99, _nextBeep, _nextYell;
+        bool _dark;
+        const float LeverWave = 0.12f; // seconds from one cell to the next
+
+        /// <summary>What time it is there, which the lights and whoever looks in on solitary go by.</summary>
+        public System.DateTime Town { get; private set; }
+
+        /// <summary>The searchlights are on.</summary>
+        public bool Lights => _dark && !(Now?.dark > 0);
+        readonly Dictionary<int, Transform> _loose = new Dictionary<int, Transform>(); // the bit of wall behind each poster
+        readonly Dictionary<int, Transform> _posters = new Dictionary<int, Transform>();
+        static readonly Vector3 SpeakerAt = new Vector3(0, 4, -18.5f);
+        long _paged = -1;
         int _room = -1;
         float _ringing;
         bool _heard;
@@ -47,6 +65,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The cell whose gate's shut for you, even if somebody else in there has it open. -1 if you're free.</summary>
         public int Holds = -1;
+
+        /// <summary>The cell whose poster you've got hold of, or -1.</summary>
+        public int Lifts = -1;
 
         /// <summary>What the server says about the back of the place, or null from too far off to be told.</summary>
         public OnlineHouse.StationText Now { get; private set; }
@@ -59,6 +80,17 @@ namespace WhileYouWereOut.Play
         {
             var was = Now;
             Now = now is { on: true } ? now : null;
+            foreach (var (gate, shut, open) in _gone)
+            {
+                if (shut) shut.gameObject.SetActive(!IsOpen(Now, gate));
+                if (open) open.gameObject.SetActive(IsOpen(Now, gate));
+            }
+            if (_rope) _rope.gameObject.SetActive(Now?.rope == true);
+            foreach (var mouth in _mouths) mouth.gameObject.SetActive(IsHole(Jail.Solitary));
+            if (_charge) _charge.gameObject.SetActive(Now?.fuse > 0);
+            bool powered = !(Now?.dark > 0);
+            foreach (var panel in _panels) panel.sharedMaterial = powered ? Look.Material(new Color(0.93f, 1, 0.92f), "Glow") : Look.Material(new Color(0.2f, 0.22f, 0.2f), "Solid");
+            foreach (var (cell, wall) in _loose) if (wall.gameObject.activeSelf == IsHole(cell)) wall.gameObject.SetActive(!IsHole(cell));
             if (Now == null)
             {
                 _heard = false;
@@ -66,18 +98,76 @@ namespace WhileYouWereOut.Play
             }
             Noise = new JailRound.Noise(now.noise, new System.Numerics.Vector2(now.fromX, now.fromZ));
             if (_heard && now.window && was?.window != true) Sounds.Play("smash_glass", transform.parent.TransformPoint(new Vector3(Jail.OutsideWindow.X, 1.9f, Jail.OutsideWindow.Y)));
+            bool all = _heard && now.all && was?.all != true, shutAll = _heard && !now.all && was?.all == true;
+            if (all)
+            {
+                _allAt = Time.time;
+                Sounds.Play("jail_buzzer", transform.TransformPoint(new Vector3(0, 3, -8)));
+                Sounds.Play("jail_all_cells_open", transform.TransformPoint(new Vector3(_here.x < 0 ? -30 : 30, 3, -4)));
+            }
+            if (_heard && now.dark > 0 != was?.dark > 0) Sounds.PlayFlat(now.dark > 0 ? "power_off" : "power_on");
+            if (_heard && now.rope && was?.rope != true && _rope) Sounds.Play("sheet_climb", _rope.position + Vector3.up * 2);
             if (_heard)
                 foreach (var way in _ways)
-                    if (IsOpen(now, way.Gate) is var open && open != IsOpen(was, way.Gate))
+                    if (way.Gate < Jail.Cells && (all || shutAll)) continue; // that's one noise, and not two dozen
+                    else if (way.Gate == Jail.WeakWallNumber || way.Gate == Jail.CutFenceNumber) Breaks(way, IsOpen(was, way.Gate), IsOpen(now, way.Gate));
+                    else if (IsOpen(now, way.Gate) is var open && open != IsOpen(was, way.Gate) && way.Gate == Jail.DockNumber) Sounds.Play("jail_roller_door", way.Solid.transform.position);
+                    else if (open != IsOpen(was, way.Gate))
                         Sounds.Play(way.Swings ? open ? "jail_door_steel_open" : "jail_door_steel_shut" : way.Gate >= Jail.Cells ? open ? "jail_gate_open" : "jail_gate_close" : open ? "cell_gate_open" : "cell_gate_close", way.Solid.transform.position);
+            if (_heard && now.alarm && was?.alarm != true)
+            {
+                Page("jail_pa_escape");
+                Sounds.Play("inmate_cheer", transform.TransformPoint(new Vector3(-30, 3, -2)));
+            }
             _heard = true;
             _pane.gameObject.SetActive(!now.window);
             _broken.gameObject.SetActive(now.window);
             _box.gameObject.SetActive(now.box);
         }
 
+        void Breaks(Way way, bool was, bool now)
+        {
+            if (was || !now) return;
+            var at = way.Solid.transform.position;
+            if (way.Gate == Jail.CutFenceNumber)
+            {
+                Sounds.Play("wire_cut", at);
+                return;
+            }
+            Sounds.Play("wall_breach", at);
+            Burst.Dust(transform, new Vector3(at.x, 1.8f, at.z), Vector3.forward);
+            float far = Vector3.Distance(at, transform.TransformPoint(_here));
+            if (far < 60) Jolt.Shake(Mathf.Lerp(0.12f, 0.01f, far / 60));
+        }
+
+        bool IsHole(int cell) => Now != null && (Now.holes & 1 << cell) != 0;
+
+        /// <summary>Over the speakers, wherever you are in there.</summary>
+        void Page(string says)
+        {
+            if (!IsNear || _room < 0) return;
+            Sounds.PlayFlat("jail_pa_click");
+            Sounds.PlayFlat(says, 0.6f);
+        }
+
+        /// <summary>The laundry comes and goes by the clock, and so does dinner.</summary>
+        public void RunLaundry(LaundryTruck laundry, System.DateTime town, float dt)
+        {
+            Town = town;
+            if (Now?.dark > 0) Now.dark = Mathf.Max(0.01f, Now.dark - dt);
+            if (!laundry) return;
+            if (Now != null && Now != _told) laundry.Hear(_told = Now);
+            laundry.Run(town, _here + transform.localPosition, dt);
+            var (trip, into) = LaundryRun.Now(town);
+            if (trip % 4 != 1 || into < 45 || into > 47 || _paged == trip) return;
+            _paged = trip;
+            if (Now?.alarm != true) Page(trip % 8 == 1 ? "jail_pa_dinner" : "jail_pa_visiting");
+        }
+
+        OnlineHouse.StationText _told;
+
         /// <summary>The same as it was, for changing one thing in.</summary>
-        OnlineHouse.StationText Same() => new OnlineHouse.StationText { on = true, window = Now.window, box = Now.box, noise = Now.noise, fromX = Now.fromX, fromZ = Now.fromZ, hours = Now.hours, gates = Now.gates, cells = Now.cells, mates = Now.mates };
+        OnlineHouse.StationText Same() => new OnlineHouse.StationText { on = true, window = Now.window, box = Now.box, noise = Now.noise, fromX = Now.fromX, fromZ = Now.fromZ, hours = Now.hours, gates = Now.gates, cells = Now.cells, mates = Now.mates, holes = Now.holes, alarm = Now.alarm, rope = Now.rope, all = Now.all, lever = Now.lever, dark = Now.dark, fuse = Now.fuse, trip = Now.trip, last = Now.last, next = Now.next };
 
         /// <summary>You've just done that yourself. Gates is which one it was, if it was one.</summary>
         public void Opened(string what, int gates)
@@ -86,6 +176,10 @@ namespace WhileYouWereOut.Play
             var now = Same();
             now.window |= what == "window";
             now.gates |= gates;
+            now.rope |= what == "rope";
+            if (what == Breakout.Charge) now.fuse = Breakout.Fuse;
+            if (what == Breakout.Breaker) now.dark = Breakout.DarkFor;
+            if (what == Breakout.Lever) (now.all, now.lever, now.alarm, now.cells) = (true, false, true, (1 << Jail.Cells) - 1);
             Hear(now);
         }
 
@@ -188,10 +282,24 @@ namespace WhileYouWereOut.Play
                     glow.GetComponent<Renderer>().sharedMaterial = Look.Material(new Color(1, 0.9f, 0.7f), "Glow");
                     _glows.Add(glow.gameObject);
                 }
-                if (Part(section, model + "_lights") is { } lights && lights) lights.GetComponent<Renderer>().sharedMaterial = Look.Material(new Color(0.93f, 1, 0.92f), "Glow");
-                // Nobody's blown the wall or cut the fence.
-                foreach (string open in new[] { "_breach_open", "_fence_cut_open" })
-                    if (Part(section, model + open) is { } gone && gone) gone.gameObject.SetActive(false);
+                if (Part(section, model + "_lights") is { } lights && lights)
+                {
+                    _panels.Add(lights.GetComponent<Renderer>());
+                    _panels[_panels.Count - 1].sharedMaterial = Look.Material(new Color(0.93f, 1, 0.92f), "Glow");
+                }
+                foreach (var (part, name, slides) in new[] { ("_truck_gate", "truck gate", new Vector3(0, 0, 5.3f)), ("_loading_dock", "loading dock", new Vector3(0, 3.35f, 0)) })
+                    if (Part(section, model + part) is { } leaf && leaf && _ways.Find(w => w.Gate == It.Doors.First(d => d.Name == name).Gate) is { } way)
+                        (way.Leaf, way.Shut, way.Slides) = (leaf, leaf.localPosition, leaf.parent.InverseTransformVector(transform.TransformVector(slides)));
+                if (model == "jail_cellblock")
+                    for (int cell = x < 0 ? 0 : 12, end = cell + 12; cell < end; cell++)
+                        if (Vents.Has(cell) && Part(section, model + "_loose_wall_" + (cell % 12 + 1)) is { } loose && loose) _loose[cell] = loose;
+                // Nobody's blown the wall or cut the fence yet.
+                foreach (var (part, gate) in new[] { ("_breach", Jail.WeakWallNumber), ("_fence_cut", Jail.CutFenceNumber) })
+                    if (Part(section, model + part + "_open") is { } gone && gone)
+                    {
+                        gone.gameObject.SetActive(false);
+                        _gone.Add((gate, Part(section, model + part + "_shut"), gone));
+                    }
                 if (model != "jail_front") continue;
                 var door = It.Doors.First(d => d.Name == "front door");
                 _front.Add(new Vector3(door.At.X, 0, door.At.Y), Vector3.right, door.Wide, (Part(section, "jail_front_front_door_left"), 1), (Part(section, "jail_front_front_door_right"), -1));
@@ -220,6 +328,7 @@ namespace WhileYouWereOut.Play
             var moves = new HashSet<Transform>();
             foreach (var (model, x, z, yaw, up) in JailPlan.Furniture)
             {
+                if (model is "laundry_truck" or "jail_laundry_cart") continue; // LaundryTruck has those
                 bool gate = model == "jail_gate" || model == "jail_cell_front", door = model == "jail_door_steel", tower = model == "jail_tower";
                 bool outer = Mathf.Abs(x) > It.Half.X - 0.5f || tower; // a door in an outside wall's seen from the street
                 var group = z < -16.5f ? groups[0].group : z > 15 ? groups[5].group : z > 12 ? groups[4].group : x < -16 ? groups[1].group : x > 16 ? groups[2].group : groups[3].group;
@@ -233,8 +342,23 @@ namespace WhileYouWereOut.Play
                         _glows.Add(glow.gameObject);
                         _searchlights.Add(glow);
                         _searchlights.Add(Part(piece, "jail_tower_searchlight"));
+                        if (z > 0) Beam(glow, x < 0 ? 0 : 1);
                     }
                     continue;
+                }
+                if (model == "bedsheet_rope" || model == "tunnel_mouth")
+                {
+                    if (model == "tunnel_mouth") _mouths.Add(piece);
+                    else _rope = piece;
+                    piece.gameObject.SetActive(false);
+                    moves.Add(piece);
+                    continue;
+                }
+                if (model == "cell_poster")
+                {
+                    var spot = It.Middle + new System.Numerics.Vector2(x, z);
+                    for (int cell = 1; cell < Jail.Cells; cell += 3) if (System.Numerics.Vector2.Distance(Vents.Hole(cell), spot) < 0.5f) _posters[cell] = piece;
+                    moves.Add(piece);
                 }
                 if (!gate && !door) continue;
                 // Whichever way through it's nearest is the one it's in.
@@ -258,7 +382,40 @@ namespace WhileYouWereOut.Play
             }
             foreach (var (group, _) in groups)
                 foreach (int _ in group.gameObject.AddComponent<Merged>().TakeIn(moves)) { }
-            foreach (var way in _ways.Where(w => !w.Leaf)) Debug.LogWarning("Nothing's drawn for a gate: " + It.Doors.First(d => d.Gate == way.Gate).Name);
+            foreach (var way in _ways.Where(w => !w.Leaf && w.Gate != Jail.WeakWallNumber && w.Gate != Jail.CutFenceNumber)) Debug.LogWarning("Nothing's drawn for a gate: " + It.Doors.First(d => d.Gate == way.Gate).Name);
+        }
+
+        /// <summary>One that follows its spot along the wall. Whichever way its glass faces is the way it points.</summary>
+        void Beam(Transform glow, int which)
+        {
+            var glass = glow.GetComponent<MeshFilter>();
+            if (!glass) return;
+            var rests = glow.TransformVector(glass.sharedMesh.bounds.center).normalized;
+            var beam = new GameObject("Beam").AddComponent<Light>();
+            beam.transform.SetParent(transform, false);
+            beam.transform.position = glow.position;
+            (beam.type, beam.color, beam.shadows, beam.enabled) = (LightType.Spot, new Color(1, 0.97f, 0.85f), LightShadows.None, false);
+            foreach (var part in new[] { glow, _searchlights[_searchlights.Count - 1] }) if (part) _beams.Add((part, rests, part.rotation, part == glow ? beam : null, which));
+        }
+
+        void RunBeams()
+        {
+            foreach (var (part, rests, turned, beam, which) in _beams)
+            {
+                if (beam && beam.enabled != Lights) beam.enabled = Lights;
+                if (!Lights) continue;
+                var spot = Breakout.LightAt(which, Town);
+                var way = new Vector3(spot.X, 0, spot.Y) - part.position;
+                part.rotation = Quaternion.FromToRotation(new Vector3(rests.x, 0, rests.z), new Vector3(way.x, 0, way.z)) * turned;
+                // And then down at it.
+                part.rotation = Quaternion.FromToRotation(part.rotation * Quaternion.Inverse(turned) * rests, way) * part.rotation;
+                if (!beam) continue;
+                beam.transform.rotation = Quaternion.LookRotation(way);
+                float far = way.magnitude;
+                (beam.range, beam.intensity) = (far + 12, 1.6f * far * far);
+                beam.spotAngle = 2 * Mathf.Atan2(Breakout.LightWide, far) * Mathf.Rad2Deg;
+                beam.innerSpotAngle = beam.spotAngle * 0.8f;
+            }
         }
 
         static void Show(Way way, float open)
@@ -284,6 +441,11 @@ namespace WhileYouWereOut.Play
             _box.localPosition = new Vector3(Jail.Box.X - It.Middle.X + 0.55f, 0.01f, Jail.Box.Y - It.Middle.Y + 0.6f); // on the floor in front of the lockers
             Put("evidence_box", _box, Vector3.zero, 82);
             _box.gameObject.SetActive(false);
+            _charge = new GameObject("Charge").transform;
+            _charge.SetParent(transform, false);
+            _charge.localPosition = new Vector3(12, 1.1f, It.Half.Y + 0.3f);
+            RobberBody.AddTool(Toolbelt.Charge, _charge).transform.localScale = Vector3.one * 1.8f;
+            _charge.gameObject.SetActive(false);
             if (Put("station_bell", _inside, BellAt, 0) is { } bell) _bellGlow = bell.GetComponentsInChildren<Renderer>().FirstOrDefault(r => r.name.EndsWith("_glow"));
             _bellLight = Lamp(BellAt + new Vector3(0, -0.2f, 0.4f), 7, 12, new Color(1, 0.15f, 0.1f));
             ShowBell(false);
@@ -330,11 +492,14 @@ namespace WhileYouWereOut.Play
             bool near = Jail.FarFrom(new System.Numerics.Vector2(here.x, here.z)) < SeeInside;
             _room = _here.y < 10 ? It.RoomAt(new System.Numerics.Vector2(here.x, here.z)) : -1;
             if (_inside.gameObject.activeSelf != near) _inside.gameObject.SetActive(near);
+            _dark = dark;
+            bool power = !(Now?.dark > 0);
             foreach (var glow in _glows)
             {
-                bool on = dark && (!near || _searchlights.Contains(glow.transform));
+                bool on = dark && power && (!near || _searchlights.Contains(glow.transform));
                 if (glow.activeSelf != on) glow.SetActive(on);
             }
+            if (!near) foreach (var (_, _, _, beam, _) in _beams) if (beam) beam.enabled = false;
             if (!near) return;
             if (!_sergeant)
             {
@@ -348,7 +513,7 @@ namespace WhileYouWereOut.Play
             {
                 var off = lamp.transform.localPosition - _here;
                 off.y = 0;
-                bool on = off.sqrMagnitude < SeeLamps * SeeLamps;
+                bool on = power && off.sqrMagnitude < SeeLamps * SeeLamps;
                 if (lamp.enabled != on) lamp.enabled = on;
             }
         }
@@ -376,6 +541,15 @@ namespace WhileYouWereOut.Play
                 if (!loop.isPlaying) loop.Play(); // it stops whenever the inside's put away
                 Sounds.Fade(loop, name, sound == name, dt);
             }
+            if (!_siren)
+            {
+                _siren = Sounds.Loop("jail_siren_loop", _inside, SpeakerAt);
+                (_siren.minDistance, _siren.maxDistance, _siren.volume) = (12, 110, 0);
+            }
+            bool wails = Now?.alarm == true;
+            if (wails && !_siren.isPlaying) _siren.Play();
+            Sounds.Fade(_siren, "jail_siren_loop", wails, dt);
+            if (!wails && _siren.volume <= 0 && _siren.isPlaying) _siren.Stop();
             bool rings = (_ringing -= dt) > 0;
             bool lit = rings && Mathf.Repeat(_ringing * 2.5f, 1) < 0.5f;
             if (_bellLight.enabled != lit) ShowBell(lit);
@@ -392,15 +566,38 @@ namespace WhileYouWereOut.Play
             float dt = Time.deltaTime;
             RunSounds(dt);
             _front.Run(dt);
+            RunBeams();
+            if (Now?.fuse > 0)
+            {
+                Now.fuse = Mathf.Max(0.01f, Now.fuse - dt);
+                if (Time.time > _nextBeep)
+                {
+                    _nextBeep = Time.time + Mathf.Clamp(Now.fuse / 10, 0.12f, 1);
+                    Sounds.Play("meter_beep", _charge.position, 4);
+                }
+            }
+            // Somebody in there's always got something to say.
+            if (Time.time > _nextYell && _room >= 0 && SoundOf(_room) == "jail_block_inside")
+            {
+                if (_nextYell > 0) Sounds.Play(Now?.alarm == true ? "inmate_take_me" : Random.value < 0.3f ? "inmate_chant" : "inmate_in_for", transform.TransformPoint(new Vector3((_here.x < 0 ? -30 : 30) + Random.Range(-10f, 10f), Random.value < 0.5f ? 1.5f : 4.5f, Random.Range(-14f, 6f))));
+                _nextYell = Time.time + Random.Range(35f, 90f);
+            }
             foreach (var way in _ways)
             {
                 bool open = IsOpen(Now, way.Gate), stops = !open || Holds >= 0 && way.Gate == Holds;
                 if (way.Solid.enabled != stops) way.Solid.enabled = stops; // nobody's shoved by it
                 if (!way.Leaf) continue;
                 _moved.TryGetValue(way, out float was);
+                if (open && way.Gate < Jail.Cells && Time.time < _allAt + way.Gate * LeverWave) continue; // one after another
                 float now = Mathf.MoveTowards(was, open ? 1 : 0, dt * 1.8f);
                 if (now == was) continue;
                 Show(way, _moved[way] = now);
+            }
+            // Up out of the way while somebody's behind it.
+            foreach (var (cell, poster) in _posters)
+            {
+                var turned = Quaternion.Euler(0, Vents.LooksAt(cell) + 180, 0) * Quaternion.Euler(Lifts == cell ? -70 : 0, 0, 0);
+                poster.localRotation = Quaternion.RotateTowards(poster.localRotation, turned, 200 * dt);
             }
             if (_sergeant) _sergeant.Show(new EntityState { Position = transform.TransformPoint(SergeantAt).ToRules(), Yaw = 200 + transform.eulerAngles.y }, dt);
         }

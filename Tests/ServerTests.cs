@@ -1764,17 +1764,10 @@ public sealed class ServerTests
         Assert.That(marks.GetProperty("left").GetString(), Does.Contain(front).And.Not.Contain("Wall"), "only what's a door or a window");
         JsonElement Front() => shopper.Need("POST", "/street/here", new { how = "foot", time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, flags = 0 }).GetProperty("fronts").EnumerateArray().Single(f => f.GetProperty("lot").GetInt32() == lot);
         Assert.That(Front().GetProperty("marks").GetInt32(), Is.EqualTo(marks.GetProperty("marks").GetInt32()).And.Not.Zero);
-        Assert.That(Front().GetProperty("shut").GetBoolean(), Is.False);
-
         var job = robber.Need("POST", $"/street/{lot}/rob");
-        Assert.That(Front().GetProperty("shut").GetBoolean());
-        var (status, why) = shopper.Ask("GET", $"/shops/{lot}/look");
-        Assert.That(status, Is.EqualTo(400));
-        Assert.That(why, Does.Contain("robbing the place"));
         var body = new Body(robber, "/robbery/" + job.GetProperty("id").GetString(), new System.Numerics.Vector3(7, 0, -4.5f));
         Assert.That(body.Walk(5, -4.5f) && body.Walk(5, -3.5f), "couldn't get to the van");
         Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
-        Assert.That(Front().GetProperty("shut").GetBoolean(), Is.False, "it's over, so it's open again");
         shopper.Need("GET", $"/shops/{lot}/look");
         Assert.That(shopper.Ask("GET", $"/shops/{lot + 1}/look").status, Is.EqualTo(400), "a house isn't a shop");
     }

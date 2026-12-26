@@ -99,7 +99,7 @@ builder.Services.AddSingleton<Scenes>();
 builder.Services.AddSingleton<Casings>();
 builder.Services.AddSingleton<Faces>();
 builder.Services.AddSingleton<Robberies>();
-builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Traffic>().AddSingleton<Lockup>().AddSingleton<Evidence>().AddSingleton<Testing>();
+builder.Services.AddSingleton<Walls>().AddSingleton<Pursuits>().AddSingleton<Traffic>().AddSingleton<Lockup>().AddSingleton<Evidence>().AddSingleton<Laundry>().AddSingleton<Testing>();
 builder.Services.AddSingleton<WhileYouWereOut.Server.Phones>();
 builder.Services.AddSingleton<Updates>();
 builder.Services.AddSingleton<Frames>();
@@ -169,6 +169,7 @@ app.Services.GetRequiredService<Pursuits>(); // which nothing asks for, but it h
 app.Services.GetRequiredService<Traffic>(); // the same
 app.Services.GetRequiredService<Lockup>().Map(app);
 app.Services.GetRequiredService<Evidence>().Map(app);
+app.Services.GetRequiredService<Laundry>().Map(app);
 app.Services.GetRequiredService<Testing>().Map(app);
 app.Services.GetRequiredService<WhileYouWereOut.Server.Phones>().Map(app);
 app.Services.GetRequiredService<Robberies>().Painted = app.Services.GetRequiredService<Walls>().News;

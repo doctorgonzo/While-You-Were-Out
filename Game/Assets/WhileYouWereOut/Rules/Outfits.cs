@@ -119,6 +119,19 @@ namespace WhileYouWereOut.Rules
         /// <summary>Not somebody in a costume. He has a body, a skeleton, and moves of his own. (docs/plan-santa.md)</summary>
         public const string Krampus = "krampus";
 
+        /// <summary>What they put on everybody they lock up, on whichever body they have. Nobody can pick it, and it's gone once they're out. (docs/plan-jailbreak.md)</summary>
+        public static string Inmate(string? home) => home != null && home.StartsWith("female_", StringComparison.Ordinal) ? "female_inmate" : "male_inmate";
+
+        /// <summary>
+        /// Out of a locker in the staff room at the jail, on whichever body they have. It never leaves the building, so nobody's ever taken for the
+        /// police out on the street. (docs/plan-jailbreak.md, step 2)
+        /// </summary>
+        public static string Stolen(string? home) => home != null && home.StartsWith("female_", StringComparison.Ordinal) ? "female_police_officer_1" : "male_police_officer_1";
+
+        static bool IsStolen(string? outfit) => outfit is "male_police_officer_1" or "female_police_officer_1";
+
+        static bool IsInmate(string? outfit) => outfit is "male_inmate" or "female_inmate";
+
         /// <summary>What whoever's on a tape was wearing, which can be something only one of ours has.</summary>
         public static string OnTape(string? outfit) => outfit == BadSanta || outfit == Krampus ? outfit! : OnJob(outfit);
 
@@ -136,7 +149,7 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>Whatever the server says somebody has on, if it's something there is: their own clothes, a job outfit or a uniform.</summary>
         public static string Worn(string? outfit) =>
-            Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) || outfit != null && outfit.EndsWith(Bare, StringComparison.Ordinal) && Has(Job, outfit[..^Bare.Length]) ? outfit! : Home[0];
+            Has(Home, outfit) || Has(Job, outfit) || IsUniform(outfit) || IsInmate(outfit) || IsStolen(outfit) || outfit != null && outfit.EndsWith(Bare, StringComparison.Ordinal) && Has(Job, outfit[..^Bare.Length]) ? outfit! : Home[0];
 
         // Without premium: one outfit for at home and one for a job, in either body, no mohawks or hats, and the first van.
         // Which ones are placeholders until they're picked.

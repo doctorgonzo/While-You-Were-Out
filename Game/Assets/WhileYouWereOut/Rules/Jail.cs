@@ -12,30 +12,38 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public static class Jail
     {
-        // Every way through that opens and shuts. The cells come first, and then the three that anybody ever opens. The rest stay shut.
+        // Every way through that opens and shuts. The cells come first, then the three that anybody opens, the two that open for the laundry truck, and the five that take tools. The rest stay shut.
         public const int Cells = 24;
         const int LobbyGateNumber = Cells, WestDoorNumber = Cells + 1, EastDoorNumber = Cells + 2;
+        public const int DockNumber = Cells + 4, WeakWallNumber = Cells + 8, CutFenceNumber = Cells + 9;
         static readonly string[] Gates = Enumerable.Range(0, Cells).Select(c => "cell " + NameOf(c)).Concat(new[]
         {
-            "lobby gate", "west side door", "east side door",
-            "staff door", "booking gate", "visitors", "yard gate", "block A, north gate", "block B, north gate",
+            "lobby gate", "west side door", "east side door", "truck gate", "loading dock",
+            "yard gate", "block A, north gate", "block B, north gate", "the weak bit of wall", "cut fence panel", "staff door", "booking gate", "visitors", "solitary 2",
         }).ToArray();
 
-        /// <summary>A bit for each of the three, for saying which are open. Which cells are has a number of its own, with a bit for each.</summary>
-        public const int LobbyGate = 1, WestDoor = 2, EastDoor = 4, SideDoors = WestDoor | EastDoor;
+        /// <summary>A bit for each of those ten, for saying which are open. Which cells are has a number of its own, with a bit for each.</summary>
+        public const int LobbyGate = 1, WestDoor = 2, EastDoor = 4, TruckGate = 8, Dock = 16, YardGate = 32, NorthGateA = 64, NorthGateB = 128, WeakWall = 256, CutFence = 512, SideDoors = WestDoor | EastDoor;
 
         public static readonly Building Building = Build();
 
         static Building Build()
         {
             var lot = Road.Jail;
-            return new Building(new Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2), new Vector2(lot.x1 - lot.x0, lot.z1 - lot.z0), JailPlan.Rooms, JailPlan.Walls, JailPlan.Openings, JailPlan.Solids, JailPlan.Bars, Gates, 6);
+            return new Building(new Vector2((lot.x0 + lot.x1) / 2, (lot.z0 + lot.z1) / 2), new Vector2(lot.x1 - lot.x0, lot.z1 - lot.z0), JailPlan.Rooms, JailPlan.Walls, JailPlan.Openings, JailPlan.Solids.Where(StaysPut), JailPlan.Bars, Gates, 6);
         }
+
+        /// <summary>The laundry's truck and its carts come and go, so they aren't part of the building.</summary>
+        static bool StaysPut((float x0, float z0, float x1, float z1, float tall) solid) =>
+            !JailPlan.Furniture.Any(f => f.model is "laundry_truck" or "jail_laundry_cart" && f.x > solid.x0 && f.x < solid.x1 && f.z > solid.z0 && f.z < solid.z1);
 
         static Vector2 On(float x, float z) => Building.Middle + new Vector2(x, z);
 
+        /// <summary>The middle one out in the yard, for anybody they've caught three times. It isn't one of the cells: nothing opens it. (docs/plan-jailbreak.md, step 3)</summary>
+        public const int Solitary = Cells;
+
         /// <summary>A1 to A12, and then B1 to B12.</summary>
-        public static string NameOf(int cell) => (cell < Cells / 2 ? "A" : "B") + (cell % (Cells / 2) + 1);
+        public static string NameOf(int cell) => cell == Solitary ? "solitary" : (cell < Cells / 2 ? "A" : "B") + (cell % (Cells / 2) + 1);
 
         // The ways into the back: the door at either end of the hall, and a window into the evidence room, on the front of the building.
         public static readonly Vector2 DoorOut = On(0, -33), WestSideDoor = On(-44, -18.5f), EastSideDoor = On(44, -18.5f), LobbyGateAt = On(0, -21), OutsideWindow = On(30, -33.8f), InsideWindow = On(30, -32.2f), EvidenceDoor = On(30, -21);
@@ -64,7 +72,7 @@ namespace WhileYouWereOut.Rules
         public static float FarFrom(Vector2 at) => Vector2.Max(Vector2.Abs(at - Building.Middle) - Building.Half, Vector2.Zero).Length();
 
         /// <summary>Whether the gate with that number is open, with these cells and gates open.</summary>
-        public static bool IsOpen(int gate, int cells, int gates) => gate < Cells ? (cells & 1 << gate) != 0 : gate <= EastDoorNumber && (gates & 1 << gate - Cells) != 0;
+        public static bool IsOpen(int gate, int cells, int gates) => gate < Cells ? (cells & 1 << gate) != 0 : gate <= CutFenceNumber && (gates & 1 << gate - Cells) != 0;
 
         /// <summary>Whether there's a wall there, or bars, or a gate that isn't one of these.</summary>
         public static bool IsSolid(Vector2 at, int cells, int gates) => Building.IsSolid(at) && !(Building.GateAt(at) is >= 0 and var gate && IsOpen(gate, cells, gates));
@@ -92,7 +100,8 @@ namespace WhileYouWereOut.Rules
             public Cell(Building.Room room, bool east, Vector2 gate) => (Room, Bars, Out, Gate) = (room, east ? room.X0 : room.X1, east ? -1 : 1, gate);
         }
 
-        static readonly Cell[] All = Enumerable.Range(0, Cells).Select(c => new Cell(Building.Rooms.First(r => r.Name == NameOf(c)), c % 12 >= 6, Building.GateSpot(c))).ToArray();
+        static readonly Cell[] All = Enumerable.Range(0, Cells).Select(c => new Cell(Building.Rooms.First(r => r.Name == NameOf(c)), c % 12 >= 6, Building.GateSpot(c)))
+            .Append(new Cell(new Building.Room("solitary", -34.5f, 23.5f, -31.5f, 27), false, Building.GateSpot(Array.IndexOf(Gates, "solitary 2")))).ToArray();
 
         /// <summary>All of a cell, in meters from the middle of the jail.</summary>
         public static Building.Room RoomOf(int cell) => All[cell].Room;
@@ -108,10 +117,10 @@ namespace WhileYouWereOut.Rules
         public static Vector2 OutsideCell(int cell) => All[cell].Gate + new Vector2(All[cell].Out * 1.2f, 0);
 
         /// <summary>Which way somebody at the bars faces, to look out.</summary>
-        public static float LooksOut(int cell) => All[cell].Out > 0 ? 90 : 270;
+        public static float LooksOut(int cell) => cell == Solitary ? 180 : All[cell].Out > 0 ? 90 : 270;
 
         /// <summary>Where somebody's put in a cell. There's room for a few of them before anybody's standing in the same place.</summary>
-        public static Vector2 InCell(int cell, int which) => Building.Middle + new Vector2(All[cell].Bars - All[cell].Out * (1 + which % 3 * 1.1f), All[cell].Room.Z0 + 1.7f + which / 3 % 2 * 1.1f);
+        public static Vector2 InCell(int cell, int which) => cell == Solitary ? On(-33.9f + which % 3 * 0.9f, 24.3f) : Building.Middle + new Vector2(All[cell].Bars - All[cell].Out * (1 + which % 3 * 1.1f), All[cell].Room.Z0 + 1.7f + which / 3 % 2 * 1.1f);
 
         /// <summary>
         /// Where somebody sits on the bottom bunk, on the floor under its edge, facing north. There's room for three. The bunk's in the way of

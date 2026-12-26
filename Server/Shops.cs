@@ -12,8 +12,8 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
     public sealed record Plan(string? Kind);
 
     // Filled in by Robberies, which knows.
-    /// <summary>Puts somebody in their shop. False if there's a burglar in there, who'd have the same money in their hands.</summary>
-    public Func<long, int, bool> TryGoIn = (_, _) => false;
+    /// <summary>Puts somebody in their shop, even if it's being robbed: whatever's in the till goes to whoever gets to it first.</summary>
+    public Action<long, int> LetIn = (_, _) => { };
 
     public void Map(WebApplication app)
     {
@@ -138,7 +138,7 @@ public sealed class Shops(Database database, Accounts accounts, Houses houses, M
         if (accounts.WhoIs(request) is not { } who) return Results.Unauthorized();
         if (houses.Find(who, Houses.Asked(true, opened)) is not { } row) return Results.BadRequest("You don't own a shop.");
         if (!walkers.IsOnFootBy(who.Id, row.Lot) && !houses.IsIn(who.Id, row.Lot)) return Results.BadRequest("You're not there.");
-        if (!TryGoIn(who.Id, row.Lot)) return Results.BadRequest("It's locked from the inside, and somebody's moving around in there.");
+        LetIn(who.Id, row.Lot);
         lock (database.Changing)
         {
             double there = Takings(row);

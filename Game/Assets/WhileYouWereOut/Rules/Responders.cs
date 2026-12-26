@@ -305,7 +305,8 @@ namespace WhileYouWereOut.Rules
         {
             if (Proving) return;
             bool anybody = Enumerable.Range(0, Robbers.Count).Any(IsStill);
-            if (!anybody && !_idling) return;
+            bool alone = _idling || Robbers.Any(r => r.Customer && !r.Left); // whoever it was has gone, and the police still have a look
+            if (!anybody && !alone) return;
             SendNearest();
             if (!PoliceHere && Time >= PoliceAt) Arrive();
             if (!CopsAbout) return;
@@ -317,7 +318,7 @@ namespace WhileYouWereOut.Rules
                 Acting = r;
                 LookForMe(dt);
             }
-            for (int i = 0; i < MostCops && (anybody || _idling); i++)
+            for (int i = 0; i < MostCops && (anybody || alone); i++)
             {
                 if (!IsHere(i)) continue;
                 Acting = TargetOf(i);
@@ -326,7 +327,7 @@ namespace WhileYouWereOut.Rules
                 anybody = Enumerable.Range(0, Robbers.Count).Any(IsStill);
             }
             Acting = was;
-            if (!anybody && !_idling) return;
+            if (!anybody && !alone) return;
 
             if (Time > _lastSeen + GivesUpAfter && (_lookedAll || Time > _lastSeen + StaysAtMost) && CopThinks.All(m => m is not (CopMind.Chase or CopMind.Down)))
                 for (int i = 0; i < MostCops; i++)
@@ -556,6 +557,11 @@ namespace WhileYouWereOut.Rules
                     if (checkedIt) CopThink(cop, CopMind.Look);
                     break;
 
+                case CopMind.Chase when Me.Customer:
+                    // A customer's game: they're after somebody else, and the server says where.
+                    Show(ref them, Go(ref them, CopGoal[cop], CopRuns) ? CopMode.Standing : CopMode.Running);
+                    break;
+
                 case CopMind.Chase:
                     CopGoal[cop] = Me.LastKnown;
                     float off = Flat(me - them.Position).Length();
@@ -716,9 +722,13 @@ namespace WhileYouWereOut.Rules
             {
                 // Whoever's nearest where they're headed is who they want.
                 int who = Enumerable.Range(0, Robbers.Count).Where(IsStill).OrderBy(r => (States[Robbers[r].Id].Position - goal).LengthSquared()).DefaultIfEmpty(Acting).First();
-                _copAfter[cop] = who;
-                CopsOnTo = Robbers[who].CopsKnow = true;
-                (Robbers[who].LastKnown, Robbers[who].KnownAt, _lastSeen) = (goal, Time, Time);
+                (CopsOnTo, _lastSeen) = (true, Time);
+                if (IsStill(who))
+                {
+                    _copAfter[cop] = who;
+                    Robbers[who].CopsKnow = true;
+                    (Robbers[who].LastKnown, Robbers[who].KnownAt) = (goal, Time);
+                }
             }
             if ((state.Position - Cops[cop].Position).Length() > (mind == CopMind.Chase ? 2.5f : 1.2f)) Cops[cop] = state;
         }

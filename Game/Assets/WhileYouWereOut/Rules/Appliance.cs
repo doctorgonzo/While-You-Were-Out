@@ -189,7 +189,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Opens or shuts the part where things can be hidden. Anyone in a hurry makes a racket.</summary>
         public bool TryOpen(int appliance)
         {
-            if (!CanUse(appliance) || !OpenOrShut(appliance)) return false;
+            if (!CanUse(appliance) || !MayRob || !OpenOrShut(appliance)) return false;
             if (!Proving) _loud = Math.Max(_loud, SearchNoise);
             Crime(Appliances[appliance].Id == "cash_register" ? 3 : 0);
             Did?.Invoke($"open {appliance}");

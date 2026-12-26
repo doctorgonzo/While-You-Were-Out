@@ -113,6 +113,11 @@ namespace WhileYouWereOut.Play
         bool Painting => Paint != null && Paint.Painting && Tool == Toolbelt.Can;
         string _canColor;
 
+        bool _drew;
+
+        /// <summary>Nobody walks around a shop with a crowbar in their hand. It's out once they go for it. (docs/plan-seamless.md, step 1)</summary>
+        public bool EmptyHanded => _breakIn.Me.Customer && !_drew;
+
         /// <summary>There's a phone to your ear, so all you can do is walk around, and you're seen from outside. (0.8.11)</summary>
         public bool OnPhone
         {
@@ -139,7 +144,7 @@ namespace WhileYouWereOut.Play
                 _onBelt.Clear();
                 _onBelt.Add(Toolbelt.Crowbar);
                 foreach (var tool in Toolbelt.All)
-                    if (tool.Id != Toolbelt.SkiMask && Toolbelt.Count(_breakIn.Tools, tool.Id) > 0) _onBelt.Add(tool.Id);
+                    if (tool.Flag != RobberFlags.None && Toolbelt.Count(_breakIn.Tools, tool.Id) > 0) _onBelt.Add(tool.Id);
                 return _onBelt;
             }
         }
@@ -247,7 +252,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Takes note of what's in front of them, near enough and lit enough to see what it is, with nothing in the way.</summary>
         void TakeStock()
         {
-            if (Home || _breakIn.Living || _breakIn.Proving || _breakIn.Visiting || Time.time < _nextLook) return;
+            if (Home || _breakIn.Living || _breakIn.Proving || _breakIn.Visiting || _breakIn.Me.Customer || Time.time < _nextLook) return;
             _nextLook = Time.time + 0.25f;
             if (!_light.enabled && !_breakIn.Powered) return;
             Vector3 from = Eyes.transform.position;
@@ -477,11 +482,15 @@ namespace WhileYouWereOut.Play
                 _light.intensity = _bright * (_lit < 0.02f ? 0.6f : _lit < 0.04f ? 0.1f : Mathf.Clamp01(_lit / 0.06f));
             }
             if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || _cuttingLine || Painting) flags |= RobberFlags.Swinging;
-            flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
+            if (!EmptyHanded) flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
             _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
 
-            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone && !SelfView.IsEmoting) Act(input, dt);
+            if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone && !SelfView.IsEmoting)
+            {
+                Act(input, dt);
+                if (EmptyHanded) ToolPrompt = null;
+            }
             else
             {
                 Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = null;
@@ -610,6 +619,9 @@ namespace WhileYouWereOut.Play
             if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", _breakIn.Appliances[appliance].Position.ToUnity());
         }
 
+        /// <summary>It's no mistake to be made by accident, in a shop.</summary>
+        string Verb => _breakIn.Me.Customer ? "Steal" : "Take";
+
         void Act(RobberInput input, float dt)
         {
             var target = Aimed(out var seen);
@@ -626,6 +638,12 @@ namespace WhileYouWereOut.Play
                 SwitchTools(input);
             }
             Snacking(input);
+            if (EmptyHanded)
+            {
+                if (input.Swing && _breakIn.CanSwing) Draw();
+                input.Swing = input.SwingHeld = false; // getting it out is one press, and using it's another
+            }
+            else if (!_breakIn.Proving && !_drew) Draw();
             SeeInTheDark();
             WatchingFor = watching && !input.Use && !input.CrackHeld ? WatchingFor + dt : 0;
             bool other = input.CrackHeld && !_otherHeld; // once for each press
@@ -642,7 +660,7 @@ namespace WhileYouWereOut.Play
             bool turning = false;
             System.Action use = null;
 
-            if (target && target.Entity == Usable.Van && _breakIn.NearVan && !_breakIn.Proving)
+            if (target && target.Entity == Usable.Van && _breakIn.NearVan && !_breakIn.Proving && !_breakIn.Me.Customer)
             {
                 if (_breakIn.Held >= 0)
                 {
@@ -686,7 +704,7 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Loot or EntityKind.Appliance when !_breakIn.Proving && _breakIn.BoxAt(target.Entity) is Placed box && _breakIn.IsOpened(box) && _breakIn.Contents(box).Any():
                         int inside = _breakIn.Contents(box).First();
                         if (!_breakIn.CanTake(inside)) break;
-                        Prompt = $"Take {(_breakIn.House.Loot[inside].Yours ? "back YOUR" : "the")} {_breakIn.House.Loot[inside].Name} from the {Arranging.NameOf(box)}  ${_breakIn.House.Loot[inside].Value:n0}";
+                        Prompt = $"{Verb} {(_breakIn.House.Loot[inside].Yours ? "back YOUR" : "the")} {_breakIn.House.Loot[inside].Name} from the {Arranging.NameOf(box)}  ${_breakIn.House.Loot[inside].Value:n0}";
                         use = () => { if (_breakIn.TryTake(inside)) Sounds.Play("take", transform.position); };
                         break;
                     case EntityKind.Appliance when _breakIn.Living:
@@ -740,10 +758,13 @@ namespace WhileYouWereOut.Play
                     case EntityKind.Loot when _breakIn.House.Loot[info.Index].StaysPut:
                         if (_breakIn.IsCracked(info.Index)) Prompt = "Empty";
                         break;
+                    case EntityKind.Loot when !_breakIn.MayRob:
+                        Note = _breakIn.WhyNotRob;
+                        break;
                     case EntityKind.Loot when _breakIn.CanTake(info.Index):
                         var loot = _breakIn.House.Loot[info.Index];
                         Prompt = loot.InVault && _breakIn.House.VaultEmpty ? "Hold to open the vault"
-                            : $"{(loot.HoldSeconds > 0 ? "Hold to take" : "Take")} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
+                            : $"{(loot.HoldSeconds > 0 ? "Hold to " + Verb.ToLowerInvariant() : Verb)} {(loot.Yours ? "back YOUR" : "the")} {loot.Name}" + (loot.InVault && loot.Value == 0 ? "" : $"  ${loot.Value:n0}");
                         hold = loot.HoldSeconds;
                         turning = loot.InVault;
                         use = () =>
@@ -787,7 +808,8 @@ namespace WhileYouWereOut.Play
             {
                 var kind = _breakIn.KindOf(appliance);
                 var thing = _breakIn.Appliances[appliance];
-                if (kind.Hides != null && !_breakIn.IsOpened(thing)) (search, OtherPrompt) = (appliance, "Hold to look in the " + kind.Hides);
+                if (kind.Hides != null && !_breakIn.MayRob) { }
+                else if (kind.Hides != null && !_breakIn.IsOpened(thing)) (search, OtherPrompt) = (appliance, "Hold to look in the " + kind.Hides);
                 else if (kind.Hides != null)
                 {
                     OtherPrompt = (_breakIn.Contents(thing).Any() ? "" : "Nothing in there. ") + "Shut the " + kind.Hides;
@@ -923,7 +945,7 @@ namespace WhileYouWereOut.Play
             }
 
             // Whoever's behind the counter of a shop that's open will sell you what it sells. (Issues 27 and 28)
-            if (_breakIn.Shopping && !_breakIn.Guest && use == null && Prompt == null && _breakIn.HasClerk && !_breakIn.IsOtherDown && Toolbelt.SoldAt(_breakIn.House.Business).Any())
+            if ((_breakIn.Shopping && !_breakIn.Guest || _breakIn.Me.Customer && _breakIn.House.Business != null) && use == null && Prompt == null && _breakIn.ClerkServes && Toolbelt.SoldAt(_breakIn.House.Business).Any())
             {
                 var across = _breakIn.Other.Position - _breakIn.States[_breakIn.Me.Id].Position;
                 if (new Vector2(across.X, across.Z).magnitude < 3)
@@ -984,6 +1006,7 @@ namespace WhileYouWereOut.Play
                 if (_searched >= BreakIn.SearchTime) _breakIn.TryOpen(search);
             }
 
+            if (cracking && EmptyHanded) Draw();
             if (cracking) Hold(Toolbelt.Crowbar);
             _crackTime = cracking ? _crackTime + dt : 0;
             if (cracking)
@@ -1056,11 +1079,24 @@ namespace WhileYouWereOut.Play
         void SwitchTools(RobberInput input)
         {
             if (_swingLeft > 0) return;
+            if (EmptyHanded)
+            {
+                if (!_breakIn.CanSwing || input.Slot <= 0 && input.Next == 0) return;
+                Draw();
+                if (input.Next != 0) return;
+            }
             var belt = Belt;
             int now = belt.IndexOf(Tool);
             if (now < 0) Hold(Toolbelt.Crowbar); // that was the last one
             else if (input.Slot > 0 && input.Slot <= belt.Count) Hold(belt[input.Slot - 1]);
             else if (input.Next != 0) Hold(belt[(now + input.Next + belt.Count) % belt.Count]);
+        }
+
+        void Draw()
+        {
+            _drew = true;
+            _hands.gameObject.SetActive(!_onPhone);
+            Sounds.Play("tool_switch", transform.position);
         }
 
         void Hold(string tool)
@@ -1542,7 +1578,7 @@ namespace WhileYouWereOut.Play
             bool big = _breakIn.HasBothHandsFull && !(Home && Home.Arranging.Lowered);
             float swing = _swingLeft > 0 ? Mathf.Sin((1 - _swingLeft / SwingTime) * Mathf.PI) : 0;
             var down = new Vector3(0, big ? -0.95f : 0, 0);
-            if (_breakIn.Proving && dt > 0)
+            if ((_breakIn.Proving || EmptyHanded) && dt > 0)
             {
                 // At home they're only out for the dog.
                 if (_hands.gameObject.activeSelf != _petting > 0) _hands.gameObject.SetActive(_petting > 0);

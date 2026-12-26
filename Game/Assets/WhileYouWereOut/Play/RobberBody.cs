@@ -514,8 +514,8 @@ namespace WhileYouWereOut.Play
                 _graph.Connect(playable, 0, _mixer, i);
                 _poses[name] = new Pose
                 {
-                    Clip = playable, Length = clips[i].length, Loops = name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
-                    Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : 0) * Size,
+                    Clip = playable, Length = clips[i].length, Loops = name == "crawl" || name == "rope_climb" || name.EndsWith("idle") || name.EndsWith("walk") || name == "run" || name.StartsWith("sit_") || name == "down_loop" || name == "sniff" || name == "spray_shake" || name.StartsWith("spray_paint") || name == "help_up" || name == "grab_hold" || name == "held" || name == "take_photo" || name == "fly_drone" || name == "flashlight_aim" || name == "radio_talk" || name == "hands_up" || name == "clipboard_hold" || name == "pick_lock" || name == "phone_talk" || name == "phone_listen" || name == "sleep" || name == "scrub_wall" || name.StartsWith("work_"),
+                    Stride = (name == "run" ? _krampus ? 2.44f : 2.6f : name.EndsWith("walk") ? _krampus ? 1.3f : 1.6f : name == "crawl" ? 0.7f : 0) * Size,
                 };
             }
             AnimationPlayableOutput.Create(_graph, "Burglar", animator).SetSourcePlayable(_mixer);
@@ -596,6 +596,11 @@ namespace WhileYouWereOut.Play
                 case Toolbelt.Picks:
                     Part(new Vector3(0, -0.02f, 0), new Vector3(0.07f, 0.1f, 0.02f), new Color(0.2f, 0.14f, 0.1f));
                     for (int i = -1; i <= 1; i++) Part(new Vector3(i * 0.022f, 0.08f, 0), new Vector3(0.007f, 0.12f - i * 0.02f, 0.005f), steel, i * -8);
+                    break;
+                case Toolbelt.Charge: // until Andy makes one
+                    for (int i = -1; i <= 1; i++) Part(new Vector3(i * 0.05f, 0, 0), new Vector3(0.045f, 0.22f, 0.045f), new Color(0.7f, 0.12f, 0.1f));
+                    Part(new Vector3(0, 0, 0.03f), new Vector3(0.16f, 0.03f, 0.02f), new Color(0.12f, 0.12f, 0.12f));
+                    Part(new Vector3(0, 0.02f, 0.04f), new Vector3(0.08f, 0.07f, 0.03f), new Color(0.2f, 0.22f, 0.2f));
                     break;
                 case Toolbelt.Steak:
                     Part(Vector3.zero, new Vector3(0.2f, 0.025f, 0.14f), new Color(0.85f, 0.78f, 0.68f));
@@ -870,6 +875,8 @@ namespace WhileYouWereOut.Play
                 case "fly_drone" when pose == "idle": return Had("fly_drone", pose);
                 case { } work when work.StartsWith("work_") && pose != "walk": return Had(work, pose);
                 case "sit_bunk": return Had(Doing, pose);
+                case "rope_climb": case "crawl": case "spoon_dig_idle": return Had(Doing, "crouch_idle"); // on their stomach, or on their knees, however fast they're going
+                case "cart_push_walk": return Had(Doing, pose); // standing still, it just stops mid-step
                 case "mail" when pose == "idle": return Had(_doingFor < 1.8f ? "mail_check" : "work_stand", Had("work_stand", pose)); // out of the box, and then they go through it
                 case "browse" when pose == "idle": return Had("browse_idle", pose);
                 case "cones": return pose == "crouch_idle" ? pose : Had("cone_walk", pose); // standing still, it just stops mid-step

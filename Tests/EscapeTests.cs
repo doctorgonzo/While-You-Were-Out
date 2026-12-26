@@ -50,7 +50,7 @@ public sealed class EscapeTests
                 noticed = true;
                 if (chases.Now.Count == 0) JailRuns.Send(chases, cops, at, 1);
             }
-            chases.Run(now, false, cops, [(1L, at)], _ => at, p => Jail.IsSolid(p, 1 << cell, -1), _ => caught = true, [(1L, at)], _ => new Looks());
+            chases.Run(now, false, cops, [(1L, at)], _ => at, p => Jail.IsSolid(p, 1 << cell, Jail.LobbyGate | Jail.SideDoors), _ => caught = true, [(1L, at)], _ => new Looks());
         }
         return false;
     }
@@ -91,13 +91,14 @@ public sealed class EscapeTests
             Assert.That(Jail.IsSolid(gate, 0, -1) && Jail.IsSolid(gate, ~(1 << cell), -1), Jail.NameOf(cell));
             Assert.That(Jail.IsSolid(gate, 1 << cell, 0), Is.False, Jail.NameOf(cell));
         }
-        foreach (var (at, bit) in new[] { (Jail.LobbyGateAt, Jail.LobbyGate), (Jail.WestSideDoor, Jail.WestDoor), (Jail.EastSideDoor, Jail.EastDoor) })
+        foreach (var (at, bit) in new[] { (Jail.LobbyGateAt, Jail.LobbyGate), (Jail.WestSideDoor, Jail.WestDoor), (Jail.EastSideDoor, Jail.EastDoor), (JailRuns.On(32, 16), Jail.Dock), (JailRuns.On(44, 22), Jail.TruckGate),
+            (JailRuns.On(-12, 16), Jail.YardGate), (JailRuns.On(-30, 12), Jail.NorthGateA), (JailRuns.On(30, 12), Jail.NorthGateB), (JailRuns.On(12, 33), Jail.WeakWall), (JailRuns.On(12, 29.5f), Jail.CutFence) })
         {
             Assert.That(Jail.IsSolid(at, -1, ~bit));
             Assert.That(Jail.IsSolid(at, 0, bit), Is.False);
         }
         // Nobody has the key to the rest of them.
-        foreach (string shut in new[] { "staff door", "booking gate", "yard gate", "block A, north gate" })
+        foreach (string shut in new[] { "staff door", "booking gate", "solitary 2" })
             Assert.That(Jail.IsSolid(Jail.Building.Middle + Jail.Building.Doors.Single(d => d.Name == shut).At, -1, -1), shut);
         // The holding cell has a doorway with no gate drawn in it, so nothing may stop anybody there.
         Assert.That(Jail.IsSolid(Jail.Building.Middle + Jail.Building.Doors.Single(d => d.Name == "holding cell").At, 0, 0), Is.False);
@@ -108,7 +109,7 @@ public sealed class EscapeTests
     {
         var gates = Jail.Building.Doors.Where(d => d.Gate >= 0).ToList();
         Assert.That(gates.Select(d => d.Gate), Is.Unique);
-        Assert.That(gates, Has.Count.EqualTo(Jail.Cells + 9));
+        Assert.That(gates, Has.Count.EqualTo(Jail.Cells + 14));
         for (int cell = 0; cell < Jail.Cells; cell++) Assert.That(gates.Single(d => d.Gate == cell).Name, Is.EqualTo("cell " + Jail.NameOf(cell)));
     }
 
@@ -191,7 +192,7 @@ public sealed class EscapeTests
                 bool caught = false;
                 var now = start;
                 for (; !caught && now < start.AddSeconds(30) && chases.Now.Any(c => !c.GoingBack); now = now.AddSeconds(0.05))
-                    chases.Run(now, false, JailRuns.Cops(now, chases), [], who => who == 1 ? at : null, p => Jail.IsSolid(p, 0, -1), _ => caught = true, [(1, at)], _ => new Looks());
+                    chases.Run(now, false, JailRuns.Cops(now, chases), [], who => who == 1 ? at : null, p => Jail.IsSolid(p, 0, Jail.LobbyGate | Jail.SideDoors), _ => caught = true, [(1, at)], _ => new Looks());
                 Assert.That(caught, $"the one from {new Vector2(cop.X, cop.Z) - Jail.Building.Middle} was at {string.Join(" ", chases.Now.Select(c => c.At - Jail.Building.Middle))} after {(now - start).TotalSeconds:0} seconds");
             }
     }

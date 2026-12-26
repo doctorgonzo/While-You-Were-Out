@@ -2863,7 +2863,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": -15.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -2884,7 +2884,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": -11.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -2912,7 +2912,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": -7.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -2933,7 +2933,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": -3.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -2954,7 +2954,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": 0.56,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -2982,7 +2982,7 @@
    "model": "props_police/cell_bunk",
    "x": -41.3,
    "z": 4.56,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3168,10 +3168,17 @@
    "up": 0
   },
   {
-   "model": "props_bowling/mop_bucket",
+   "model": "props_outside/scrub_bucket",
    "x": -19,
    "z": 9.2,
    "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_business/wet_floor_sign",
+   "x": -19.8,
+   "z": 9.3,
+   "yaw": 200,
    "up": 0
   },
   {
@@ -3199,7 +3206,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": -15.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3220,7 +3227,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": -11.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3248,7 +3255,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": -7.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3269,7 +3276,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": -3.44,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3290,7 +3297,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": 0.56,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3318,7 +3325,7 @@
    "model": "props_police/cell_bunk",
    "x": 18.7,
    "z": 4.56,
-   "yaw": 0,
+   "yaw": 180,
    "up": 0
   },
   {
@@ -3504,10 +3511,17 @@
    "up": 0
   },
   {
-   "model": "props_bowling/mop_bucket",
+   "model": "props_outside/scrub_bucket",
    "x": 41,
    "z": 9.2,
    "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_business/wet_floor_sign",
+   "x": 40.2,
+   "z": 9.3,
+   "yaw": 200,
    "up": 0
   },
   {
@@ -4043,9 +4057,16 @@
    "up": 1.0
   },
   {
-   "model": "props_jail/library_shelf",
-   "x": -14.4,
-   "z": -7.14,
+   "model": "props_furniture/bookshelf",
+   "x": -14.85,
+   "z": -7.31,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -13.95,
+   "z": -7.31,
    "yaw": 180,
    "up": 0
   },
@@ -4057,10 +4078,59 @@
    "up": 0
   },
   {
-   "model": "props_jail/library_shelf",
-   "x": -10.6,
-   "z": -7.14,
+   "model": "props_furniture/bookshelf",
+   "x": -11.05,
+   "z": -7.31,
    "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -10.15,
+   "z": -7.31,
+   "yaw": 180,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -15.47,
+   "z": -12.8,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -15.47,
+   "z": -11.9,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -15.47,
+   "z": -11,
+   "yaw": 90,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -9.27,
+   "z": -12.8,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -9.27,
+   "z": -11.9,
+   "yaw": 270,
+   "up": 0
+  },
+  {
+   "model": "props_furniture/bookshelf",
+   "x": -9.27,
+   "z": -11,
+   "yaw": 270,
    "up": 0
   },
   {

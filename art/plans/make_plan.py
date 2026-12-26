@@ -124,6 +124,8 @@ PASSED = ("door", "vent_grate", "chandelier", "now_serving", "elevator", "jail_g
 SHUT = ("hole", "secret", "vault", "roller", "breach", "truck", "hatch", "cut")
 # Ways into the back of the jail that nobody has a key to.
 LOCKED = ()
+# These open and shut: two for the laundry truck, and two for somebody's crew.
+OPENS = ("loading dock", "truck gate", "the weak bit of wall", "cut fence panel")
 
 
 # Where something's better off than in Andy's plan. Those lockers were right under the window you climb in by.
@@ -207,7 +209,7 @@ def main(name):
     if bars: table("Bars", "(float x0, float z0, float x1, float z1, float thick, float tall)", ["(%s)" % ", ".join(f(w[k]) for k in ("x0", "z0", "x1", "z1", "thick", "height")) for w in bars])
     # A window's a hole nobody fits through, so it's as good as a wall.
     table("Openings", "(int wall, float at, float wide, float tall, bool shut, string name)",
-          ['(%d, %s, %s, %s, %s, "%s")' % (i, f(o["at"]), f(o["wide"]), f(o.get("to", 2.4)), "true" if o["kind"] in SHUT or o["name"] in LOCKED else "false", o["name"])
+          ['(%d, %s, %s, %s, %s, "%s")' % (i, f(o["at"]), f(o["wide"]), f(o.get("to", 2.4)), "true" if o["name"] not in OPENS and o["kind"] in SHUT or o["name"] in LOCKED else "false", o["name"])
            for i, w in enumerate(plan["walls"] + bars) for o in w["openings"] if o["kind"] != "window"])
     table("Furniture", "(string model, float x, float z, float yaw, float up)", ['("%s", %s)' % (p["model"].split("/")[-1], ", ".join(f(p[k]) for k in ("x", "z", "yaw", "up"))) for p in plan["furniture"]])
     table("Lamps", "(float x, float up, float z)", ["(%s, %s, %s)" % (f(x), f(y), f(z)) for lamps in plan["lights"].values() for x, z, y in lamps])

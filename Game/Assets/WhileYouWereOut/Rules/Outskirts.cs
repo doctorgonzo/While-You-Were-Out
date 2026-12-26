@@ -76,6 +76,9 @@ namespace WhileYouWereOut.Rules
         static (float a, float b) CityCrossing => (Out(2, Outward(8).From.X, 0), Out(8, 0, Outward(2).From.Y));
         static (float a, float b) JailCrossing => (Out(17, 0, Outward(23).From.Y), Out(23, Outward(17).From.X, 0));
 
+        /// <summary>The same corner of the road around the jail, on the way down its west side and then along its front.</summary>
+        public static (float a, float b) AroundJail => JailCrossing;
+
         const float PerpZ = 204, BailX = -219.5f, KickX = -312.1f, LoopZ = -21.6f;
 
         delegate Pen NewRoad(string name, float x, float z, float yaw, bool deadEnd, float half, float edge);

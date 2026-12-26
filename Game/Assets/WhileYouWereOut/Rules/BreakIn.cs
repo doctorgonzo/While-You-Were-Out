@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Rules
     public enum EntityKind { Robber, Loot, Door, Window, Plate, ElectricFloor, Camera, SafeDoor, Wall, Tripwire, Trapdoor, Gear, Pit, Hanging, Other, Appliance, Dog, Treat, Snare, PhoneLine, AlarmWire }
 
     [Flags]
-    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Checking = Filming, Absent = 1 << 30, Petting = Absent, Steak = 1 << 31 } // 15 to 28 are what's on the belt
+    public enum RobberFlags { None = 0, Crouched = 1, Airborne = 2, Light = 4, Swinging = 8, Dead = 16, Carrying = 32, Brick = 64, Saw = 128, Cutters = 256, Picks = 512, Plank = 1024, Doorstop = 2048, Mask = 4096, Down = 8192, Masked = 16384, Filming = 1 << 29, Checking = Filming, Shopping = Filming, Absent = 1 << 30, Petting = Absent, Steak = 1 << 31 } // 15 to 28 are what's on the belt
 
     public static class LootState { public const int Loose = 0, Held = 1, Pocketed = 2, InVan = 3, InSafe = 4, Nothing = 5; }
 
@@ -99,16 +99,32 @@ namespace WhileYouWereOut.Rules
         /// <summary>How many burglars a house can hold at once.</summary>
         public const int MostRobbers = 4;
 
+        /// <summary>And how many customers on top of that, who have places of their own. (docs/plan-seamless.md, step 1)</summary>
+        public const int MostShoppers = 12, MostPeople = MostRobbers + MostShoppers;
+
+        /// <summary>Who had each robber slot last, as a place in Robbers, or -1.</summary>
+        readonly int[] _lastIn = Enumerable.Range(0, MostPeople).Select(k => k == 0 ? 0 : -1).ToArray();
+
+        /// <summary>Whoever had a slot last, as a place in Robbers, or -1 if nobody's had it.</summary>
+        public int LastIn(int slot) => slot < 0 || slot >= MostPeople ? -1 : _lastIn[slot];
+
         /// <summary>Somebody else comes in. Returns their place in Robbers.</summary>
-        public int Join(Vector3 at, float yaw)
+        public int Join(Vector3 at, float yaw, bool customer = false)
         {
             // Somebody who's left has no use for theirs any more. One nobody's had comes first, and the first burglar's is the last resort.
-            int slot = Enumerable.Range(1, MostRobbers - 1).Append(0).Where(k => Robbers.All(r => r.Left || r.Id != Id(EntityKind.Robber, k)))
-                .OrderBy(k => Robbers.Any(r => r.Id == Id(EntityKind.Robber, k))).First();
-            var robber = new Robber { Id = Id(EntityKind.Robber, slot), Time = Time };
+            // A burglar who came in to shop has a customer's, so there's always one going.
+            var burglars = Enumerable.Range(1, MostRobbers - 1).Append(0);
+            var shoppers = Enumerable.Range(MostRobbers, MostShoppers);
+            bool IsFree(int k) => _lastIn[k] < 0 || Robbers[_lastIn[k]].Left;
+            var ours = (customer ? shoppers : burglars).Where(IsFree).OrderBy(k => _lastIn[k] >= 0).ToList();
+            int slot = ours.Count > 0 ? ours[0] : (customer ? burglars : shoppers).First(IsFree);
+            var robber = new Robber { Id = Id(EntityKind.Robber, slot), Time = Time, Customer = customer };
             int before = Crowd;
             Robbers.Add(robber);
+            _lastIn[slot] = Robbers.Count - 1;
             States[robber.Id] = new EntityState { Position = at, Yaw = yaw };
+            if (customer) return Robbers.Count - 1;
+            Robbed = true;
             // The police are on their way already, and somebody else's racket gets them here sooner.
             if (PoliceTake != null && AlarmAt >= 0 && PoliceAt < float.MaxValue && PoliceAt > Time) ComeAt(Time + (PoliceAt - Time) * Noise(before) / Noise(Crowd));
             return Robbers.Count - 1;
@@ -122,7 +138,10 @@ namespace WhileYouWereOut.Rules
         /// <summary>For a game that's come in partway through: the house's clock as it stands.</summary>
         public void SyncClock(float time) => Time = Me.Time = time;
 
-        public bool HasRoom => Robbers.Count(r => !r.Left) < MostRobbers && Robbers.Count < 64;
+        public bool HasRoom => Burglars < MostRobbers && Robbers.Count(r => !r.Left) < MostPeople;
+
+        /// <summary>The same for somebody who's only there to buy something.</summary>
+        public bool HasRoomForCustomer => Robbers.Count(r => r.Customer && !r.Left) < MostShoppers && Robbers.Count(r => !r.Left) < MostPeople;
 
         /// <summary>They're gone. Their slot's free for somebody else, once nobody needs to know where they went.</summary>
         public void Leave(int robber)
@@ -270,6 +289,12 @@ namespace WhileYouWereOut.Rules
             for (int i = 0; i < house.Snares.Count; i++) Add(EntityKind.Snare, i, house.Snares[i].Center); // after all of that, for the same reason
             if (house.PhoneBox() is { } phones) Add(EntityKind.PhoneLine, 0, phones.at, phones.yaw); // and this after those
             if (house.AlarmBox() is { } alarm) Add(EntityKind.AlarmWire, 0, alarm.at, alarm.yaw); // and then this
+            // And room for customers, after that.
+            for (int k = MostRobbers; k < MostPeople; k++)
+            {
+                Add(EntityKind.Robber, k, Gone.Position);
+                states[infos.Count - 1] = Gone;
+            }
 
             Entities = infos.ToArray();
             States = states.ToArray();
@@ -425,7 +450,7 @@ namespace WhileYouWereOut.Rules
             {
                 if (House.Gears[i].Kind != GearKind.Sensor || StateOf(EntityKind.Gear, i) == FloorState.Cut) continue;
                 bool was = StateOf(EntityKind.Gear, i) == 1;
-                if (Armed && SeesMoving(House.Gears[i], from, States[Me.Id].Position, flags, dt))
+                if (Armed && !Me.Customer && SeesMoving(House.Gears[i], from, States[Me.Id].Position, flags, dt))
                 {
                     _sawUntil[i] = Time + LiveSeconds;
                     _setOff[(EntityKind.Gear, i)] = Acting;
@@ -464,12 +489,17 @@ namespace WhileYouWereOut.Rules
                 {
                     if (state.Pitch < Hanging.LandTime - Early) continue;
                     state.State = 2;
-                    if (IsUnder(h, States[Me.Id].Position)) Die("Hit by a piano", "The piano landed on someone");
+                    // Everybody in there, and not only whoever's moving.
+                    ForEachBurglar(() =>
+                    {
+                        if (IsUnder(h, States[Me.Id].Position)) Die("Hit by a piano", "The piano landed on someone");
+                    });
                     _otherCrushed |= OtherIn && IsUnder(h, Other.Position);
                     continue;
                 }
                 if (state.Pitch >= Hanging.SwingDelay + Hanging.SwingTime) state.State = 2;
-                Swing(i, Me.Id, before, state.Pitch);
+                float now = state.Pitch;
+                ForEachBurglar(() => Swing(i, Me.Id, before, now));
                 if (OtherIn) Swing(i, OtherId, before, state.Pitch);
             }
         }
@@ -726,6 +756,7 @@ namespace WhileYouWereOut.Rules
             InSmoke = IsIn(GearKind.Smoke, States[Me.Id].Position + Vector3.UnitY * 0.5f);
             if (InGas && MaskLeft > 0) MaskLeft = Math.Max(0, MaskLeft - dt);
             else if (InGas) _breath += dt;
+            if (Me.Customer) _breath = 0;
             if (!InGas || MaskLeft > 0) _breath = Math.Max(0, _breath - dt * 2 * Strength(Buff.BreathBack, 1));
             if (_breath >= BreathLimit - Early && !Visiting) Die("Gassed", "The gas got someone");
         }
@@ -777,7 +808,7 @@ namespace WhileYouWereOut.Rules
 
         public bool HasBothHandsFull => Held >= 0 && House.Loot[Held].Size == LootSize.Big;
         public bool CanJump => !HasBothHandsFull;
-        public bool CanSwing => !HasBothHandsFull && !Proving && !IsStuck && !IsSnapped;
+        public bool CanSwing => !HasBothHandsFull && !Proving && !IsStuck && !IsSnapped && MayRob;
 
         /// <summary>What's gone for good, or would be if the robber drove off now.</summary>
         public IEnumerable<LootDef> Stolen =>
@@ -867,6 +898,7 @@ namespace WhileYouWereOut.Rules
             if (HasBothHandsFull) flags |= RobberFlags.Carrying;
             if (IsDown) flags |= RobberFlags.Down | RobberFlags.Crouched;
             if (MaskLeft > 0) flags |= RobberFlags.Masked;
+            if (Me.Customer && PoliceTake != null) flags |= RobberFlags.Shopping; // for the others in there, and the tapes. Nobody shops with a clipboard
             States[Me.Id] = new EntityState { Position = position, Yaw = yaw, Pitch = pitch, State = (int)flags & ~Toolbelt.WornMask | Toolbelt.Worn(Tools) };
             Me.ByVanAt = !NearVan ? -1 : Me.ByVanAt < 0 ? Me.Time : Me.ByVanAt;
             if (Visiting)
@@ -884,12 +916,14 @@ namespace WhileYouWereOut.Rules
             Me.WentIn |= House.IsInside(position);
             if (Held >= 0) CarryHeld(yaw);
             Threaten(moving, flags, dt);
+            ClerkNotices(dt);
             if (world > 0)
             {
                 float speed = moving;
                 RunAppliances();
-                RunOther(speed, world);
+                RunOther(Me.Customer ? 0 : speed, world);
                 RunClerk(world);
+                RunHours();
                 RunResident(world);
                 RunCover(world);
                 RunPatrols(world);
@@ -907,20 +941,20 @@ namespace WhileYouWereOut.Rules
 
             bool grounded = (flags & RobberFlags.Airborne) == 0;
 
-            if (!_noticedInside && !HasClerk && grounded && Armed && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
+            if (!Me.Customer && !_noticedInside && !HasClerk && grounded && Armed && House.IsInside(position) && !IsQuiet((position - from).Length() / Math.Max(dt, 0.001f), flags))
             {
                 _noticedInside = true;
                 Write("Movement inside");
                 Trip();
             }
 
-            if (grounded) Stand(position);
+            if (grounded && !Me.Customer) Stand(position);
             for (int i = 0; i < House.Plates.Count; i++)
                 if ((StateOf(EntityKind.Plate, i) & FloorState.On) != 0 && Time > _liveUntil[i]) Set(EntityKind.Plate, i, StateOf(EntityKind.Plate, i) & ~FloorState.On);
             for (int i = 0; i < House.Tripwires.Count; i++)
                 if (StateOf(EntityKind.Tripwire, i) == FloorState.On && Time > _snappedUntil[i]) Set(EntityKind.Tripwire, i, FloorState.Spent);
-            CrossWires(from, position);
-            RunSnares(position, grounded);
+            if (!Me.Customer) CrossWires(from, position);
+            RunSnares(position, grounded && !Me.Customer);
             RunSensors(from, flags, dt);
             if (world > 0)
             {
@@ -929,6 +963,11 @@ namespace WhileYouWereOut.Rules
             }
             if (!Over) Breathe(dt);
             if (Over) return;
+            if (Me.Customer)
+            {
+                KeepOnTheirFeet(position, grounded);
+                return;
+            }
 
             if (grounded)
             {
@@ -980,7 +1019,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>The owner has a key.</summary>
-        public bool IsLocked(int door) => (!Proving || Shopping) && !Guest && StateOf(EntityKind.Door, door) == DoorState.Locked;
+        public bool IsLocked(int door) => (!Proving || Shopping) && !Guest && !Me.HasKey && StateOf(EntityKind.Door, door) == DoorState.Locked;
 
         public bool TryUseDoor(int door)
         {
@@ -988,8 +1027,8 @@ namespace WhileYouWereOut.Rules
             bool open = StateOf(EntityKind.Door, door) != DoorState.Open;
             Set(EntityKind.Door, door, open ? 1 : 0);
             Write((Doors[door].Kind == EdgeKind.FrontDoor ? "Front door " : "Door ") + (open ? "opened" : "closed"));
-            if (open && !_picked.Contains(door)) Trip();
-            DogHears(5);
+            if (open && !_picked.Contains(door) && !Me.Customer) Trip();
+            if (!Me.Customer) DogHears(5);
             Did?.Invoke($"door {door}");
             return true;
         }
@@ -1102,6 +1141,7 @@ namespace WhileYouWereOut.Rules
         {
             if (!CanLift(kind, index)) return false;
             Set(kind, index, StateOf(kind, index) & ~FloorState.Planked);
+            TurnBurglar();
             Toolbelt.Add(Tools, Toolbelt.Plank, 1);
             Did?.Invoke($"lift {(int)kind} {index}");
             return true;
@@ -1111,6 +1151,7 @@ namespace WhileYouWereOut.Rules
         {
             if (Over || !CanSwing || Toolbelt.Count(Tools, tool) == 0) return false;
             Toolbelt.Add(Tools, tool, -1);
+            if (Toolbelt.Find(tool) is { IsSnack: false } && tool != Toolbelt.Mask && tool != Toolbelt.Steak) TurnBurglar(); // nobody brings one of those shopping
             return true;
         }
 
@@ -1334,7 +1375,7 @@ namespace WhileYouWereOut.Rules
 
         public bool CanTake(int loot)
         {
-            if (Over || Proving || IsStuck || _foundOut.Contains(loot) || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot || House.Loot[loot].StaysPut) return false;
+            if (Over || Proving || IsStuck || !MayRob || _foundOut.Contains(loot) || !InReach(EntityKind.Loot, loot) || House.Loot[loot].Id == Catalog.UnknownSlot || House.Loot[loot].StaysPut) return false;
             int state = StateOf(EntityKind.Loot, loot);
             if (state == LootState.InSafe ? !IsOpened(House.Loot[loot].Inside) || House.Loot[loot].Inside is LootDef box && StateOf(EntityKind.Loot, House.Loot.IndexOf(box)) != LootState.Loose : state != LootState.Loose) return false;
             return House.Loot[loot].Size == LootSize.Small || Held < 0;
@@ -1445,7 +1486,7 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
-        public bool NearVan => Flat(House.Van - States[Me.Id].Position).Length() < VanReach;
+        public bool NearVan => !Me.OnFoot && Flat(House.Van - States[Me.Id].Position).Length() < VanReach;
 
         public bool TryLoadVan()
         {
@@ -1505,7 +1546,7 @@ namespace WhileYouWereOut.Rules
 
         public bool TryWalkOff()
         {
-            if (Over || Chasing || !OffTheLot(States[Me.Id].Position)) return false; // lose them first
+            if (Over || Chasing && !Me.Customer || !OffTheLot(States[Me.Id].Position)) return false; // lose them first
             WalkedOff = true;
             Outcome = Outcome.Escaped;
             Did?.Invoke("walk");

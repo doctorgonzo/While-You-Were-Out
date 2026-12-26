@@ -15,7 +15,10 @@ static class JailRuns
     public static Vector2[] BySide(int cell) => cell < Jail.Cells / 2 ? ByWest : ByEast;
 
     const float Apart = 0.05f;
-    static bool Solid(Vector2 p) => Jail.IsSolid(p, -1, -1);
+    static bool Solid(Vector2 p) => Jail.IsSolid(p, -1, ByHand);
+
+    /// <summary>The ones that open without any tools.</summary>
+    const int ByHand = Jail.LobbyGate | Jail.SideDoors | Jail.TruckGate | Jail.Dock;
     static readonly ConcurrentDictionary<string, List<Vector2>> Known = new();
 
     /// <summary>From one of these to the next, a twentieth of a meter at a time, with every gate on the way open.</summary>

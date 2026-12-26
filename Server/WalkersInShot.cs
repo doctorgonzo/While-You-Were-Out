@@ -39,5 +39,5 @@ public sealed partial class Walkers
         return [.. found.OrderBy(f => f.away).Take(MostSeen).Select(f => f.shown)];
     }
 
-    string OutfitOf(long id, Person person) => Outfits.AtHome(person.Outfits.Home, HomeLot(id) ?? -1);
+    string OutfitOf(long id, Person person) => ClothesOf(id, person);
 }
