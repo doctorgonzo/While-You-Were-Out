@@ -26,6 +26,7 @@ namespace WhileYouWereOut.Play
             public Quaternion Turned;
             public Collider Solid;
             public float Open;
+            public bool Lets;
         }
 
         readonly List<Light> _lamps = new List<Light>();
@@ -65,6 +66,9 @@ namespace WhileYouWereOut.Play
 
         /// <summary>The cell whose gate's shut for you, even if somebody else in there has it open. -1 if you're free.</summary>
         public int Holds = -1;
+
+        /// <summary>Whether a gate's standing open for a cop walking somebody through. It's still shut to everybody else.</summary>
+        public System.Func<int, bool> LetsBy = _ => false;
 
         /// <summary>The cell whose poster you've got hold of, or -1.</summary>
         public int Lifts = -1;
@@ -591,6 +595,10 @@ namespace WhileYouWereOut.Play
                 bool open = IsOpen(Now, way.Gate), stops = !open || Holds >= 0 && way.Gate == Holds;
                 if (way.Solid.enabled != stops) way.Solid.enabled = stops; // nobody's shoved by it
                 if (!way.Leaf) continue;
+                bool lets = LetsBy(way.Gate);
+                if (lets != way.Lets && !open) Sounds.Play(way.Swings ? lets ? "jail_door_steel_open" : "jail_door_steel_shut" : way.Gate >= Jail.Cells ? lets ? "jail_gate_open" : "jail_gate_close" : lets ? "cell_gate_open" : "cell_gate_close", way.Solid.transform.position);
+                way.Lets = lets;
+                open |= lets;
                 _moved.TryGetValue(way, out float was);
                 if (open && way.Gate < Jail.Cells && Time.time < _allAt + way.Gate * LeverWave) continue; // one after another
                 float now = Mathf.MoveTowards(was, open ? 1 : 0, dt * 1.8f);

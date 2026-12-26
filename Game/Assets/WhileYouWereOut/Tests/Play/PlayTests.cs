@@ -1468,6 +1468,78 @@ public sealed class PlayTests
         hands.Now.Turn = Vector2.zero;
     }
 
+    /// <summary>From the car to the cell, and from the cell to the front door, with a cop, and without a blink. (docs/plan-seamless.md, step 4)</summary>
+    [UnityTest, Timeout(200000)]
+    public IEnumerator ACopWalksYouToYourCellAndBackOut()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && JailRide.Needed(new System.Numerics.Vector2(l.At.x, l.At.z)), vanOutside: true);
+        var (street, walker) = (_game.Street, _game.Walker);
+        // There's no server, so this is what it would have said.
+        var people = Passersby.Open(street, null);
+        people.enabled = false;
+        void Say(string what, object is_) => typeof(Passersby).GetProperty(what).GetSetMethod(true).Invoke(people, new[] { is_ });
+        const int cell = 1;
+        int id = 0;
+        var cellNow = new OnlineHouse.CellText { on = true, cell = cell, spot = 0, seconds = 60, fine = 100, tries = 3 };
+
+        IEnumerator Walked(System.Numerics.Vector2 from, bool isOut)
+        {
+            id++;
+            var way = new JailWalk(from, cell, 0, isOut);
+            float began = Time.time, next = 0, worst = 0;
+            void Told(bool mine) => people.Escorts.Hear(new[] { new OnlineHouse.WalkText { id = id, key = 9, mine = mine, isOut = isOut, cell = cell, fromX = from.X, fromZ = from.Y, so = Time.time - began } });
+            Vector3? was = null;
+            int shots = 0;
+            for (; Time.time - began < way.Takes; was = walker.Eyes.transform.position)
+            {
+                float so = Time.time - began;
+                if (Time.time > next)
+                {
+                    Told(true);
+                    next = Time.time + 0.15f;
+                }
+                people.Escorts.Run(Time.deltaTime);
+                street.Station.LetsBy = people.Escorts.Opens;
+                Say("Cell", cellNow);
+                hands.Now.Use = true; // the way to skip anything
+                hands.Now.Move.Direction = Vector2.up;
+                yield return null;
+                if (so < 0.5f) continue;
+                Assert.IsTrue(walker.IsWalked && walker.LockedUp, $"they were let go of after {so:0.0} of {way.Takes:0.0} seconds");
+                Assert.IsNull(walker.InCell, "they're in the cell already");
+                Assert.IsNull(walker.Prompt, "there's something to press");
+                var cop = people.GetComponentsInChildren<RobberBody>().Single(b => b.name == "Jail escort"); // only counts anybody who can be seen
+                if (so > way.Takes / 3 && so < way.Takes - 2) Assert.Less(Vector3.Distance(cop.transform.position, walker.Feet), 3.5f, "the cop's left them behind");
+                if (so > 1.5f && was is { } before) worst = Mathf.Max(worst, Vector3.Distance(before, walker.Eyes.transform.position) / Mathf.Max(Time.deltaTime, 0.02f));
+                if (so < way.Takes * (shots + 1) / 5) continue;
+                Shoot(walker.Eyes, $"jail-walk-{(isOut ? "out" : "in")}-{++shots}");
+            }
+            Assert.Less(worst, 9, "the view jumped");
+            var eyes = walker.Eyes.transform.position;
+            Told(false);
+            Say("Cell", isOut ? null : cellNow);
+            hands.Now.Use = false;
+            hands.Now.Move.Direction = Vector2.zero;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(walker.IsWalked);
+            Assert.Less(Vector3.Distance(eyes, walker.Eyes.transform.position), 0.4f, "a blink at the end of it");
+        }
+
+        yield return Walked(JailWalk.FromCar(new JailRide(new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z))), false);
+        Assert.IsNotNull(walker.InCell, "they never got to the cell");
+        Assert.IsTrue(Jail.IsInCell(cell, new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z)), "they're somewhere else");
+        yield return new WaitForSeconds(1);
+        yield return Walked(new System.Numerics.Vector2(walker.Feet.x, walker.Feet.z), true);
+        Assert.IsFalse(walker.LockedUp, "they're still locked up");
+        Assert.Less(Vector2.Distance(new Vector2(walker.Feet.x, walker.Feet.z), new Vector2(Jail.WayOut.X, Jail.WayOut.Y)), 0.5f, "they aren't at the front door");
+        hands.Now.Move.Direction = Vector2.up;
+        var stood = walker.Feet;
+        yield return new WaitForSeconds(1);
+        Assert.Greater(Vector3.Distance(stood, walker.Feet), 0.5f, "they can't walk away");
+    }
+
     /// <summary>A handle takes a moment to turn, however quick the answer, and nobody's frozen while it does. (docs/plan-one-body.md, step 3d)</summary>
     [UnityTest, Timeout(100000)]
     public IEnumerator ADoorsHandleTurnsBeforeItOpens()

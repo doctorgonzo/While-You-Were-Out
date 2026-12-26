@@ -103,6 +103,10 @@ namespace WhileYouWereOut.Play
         /// <summary>The cell you're in at the jail, or null.</summary>
         public OnlineHouse.CellText Cell { get; private set; }
 
+        /// <summary>The cops walking people in and out of the jail.</summary>
+        public JailEscorts Escorts => _escorts ? _escorts : _escorts = JailEscorts.Open(transform, _street);
+        JailEscorts _escorts;
+
         /// <summary>The police car you're in the back of, on the way there, or 0.</summary>
         public int InCopCar { get; private set; }
 
@@ -421,6 +425,9 @@ namespace WhileYouWereOut.Play
                 else Ask();
             }
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            Escorts.Dark = Dark;
+            Escorts.Run(dt);
+            if (_street.Station) _street.Station.LetsBy = Escorts.Opens;
             FollowMates(dt);
             _sayings.RemoveAll(s => Time.unscaledTime > s.Until);
             foreach (int key in _people.Keys.ToList())
@@ -505,6 +512,7 @@ namespace WhileYouWereOut.Play
                 SharedResidents.For(_street).Hear(heard.residents);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 _street.Life.HearPursuit(heard.cars);
+                Escorts.Hear(heard.walks);
                 _street.Life.Hear(heard.traffic);
                 foreach (var car in heard.cars ?? Array.Empty<OnlineHouse.CarText>())
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
@@ -772,6 +780,9 @@ namespace WhileYouWereOut.Play
             Vector3 from = OnStreet(a.x, a.y, a.z), to = OnStreet(b.x, b.y, b.z);
             var at = !IsOut(a) || (to - from).magnitude > 3 ? to : Vector3.Lerp(from, to, t);
             var world = transform.TransformPoint(at);
+            float yaw = Mathf.LerpAngle(a.yaw, b.yaw, t);
+            bool walked = Escorts.Find(person.Heard[person.Heard.Count - 1].key, out var led, out float heads, out bool cuffed);
+            if (walked) (world, yaw) = (led, heads);
             // They change when they get home.
             string skin = string.IsNullOrEmpty(b.outfit) ? person.Body.Skin : Outfits.Worn(b.outfit);
             if (skin != person.Body.Skin)
@@ -793,7 +804,7 @@ namespace WhileYouWereOut.Play
             var onMap = new System.Numerics.Vector2(to.x, to.z);
             bool climbs = Breakout.IsOnRope(onMap, to.y);
             if (climbs) flags &= ~(RobberFlags.Airborne | RobberFlags.Crouched);
-            person.Body.Doing = b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
+            person.Body.Doing = walked ? cuffed ? "cuffed_walk" : null : b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;
@@ -808,7 +819,7 @@ namespace WhileYouWereOut.Play
             }
             if (drawn) person.Body.Show(new EntityState
             {
-                Position = world.ToRules(), Yaw = Mathf.LerpAngle(a.yaw, b.yaw, t) + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
+                Position = world.ToRules(), Yaw = yaw + _street.Turn, Pitch = Mathf.LerpAngle(a.pitch, b.pitch, t), State = (int)flags,
             }, dt);
 
             float moved = Vector3.Distance(world, person.Feet);

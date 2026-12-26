@@ -40,13 +40,11 @@ public sealed partial class Lockup
         }
     }
 
-    bool IsRiding(long account) => _in.TryGetValue(account, out var p) && p.IsRiding;
-
     /// <summary>Where they are on the way there. Null once they've arrived, or if they quit: closing the game's no way out of it, and it's no way to wait in the car. Called with them held.</summary>
     static Walkers.Locked? OnTheWay(Prisoner p, DateTime now)
     {
         if (p.Ride == null) return null;
-        if (now - p.Heard > QuitAfter) p.Ride = null;
+        if (now - p.Heard > QuitAfter) (p.Ride, p.Walks) = (null, false);
         if (!p.IsRiding) return null;
         p.Heard = now;
         float so = p.Ride!.Now;
