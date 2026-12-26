@@ -822,6 +822,9 @@ namespace WhileYouWereOut.Play
         /// <summary>Whoever you robbed last had only just moved in.</summary>
         public bool RobbedNewcomer { get; private set; }
 
+        /// <summary>The server has them get in the van and drive it off the lot. An older one's done with the job as soon as they touch it.</summary>
+        public bool DrivesAway { get; private set; }
+
         /// <summary>What it means to be in somewhere as a customer: why you couldn't rob it, whether it's yours, whether you've no van outside, and whether four others are at it. (docs/plan-seamless.md, step 1)</summary>
         public sealed class Coming
         {
@@ -837,7 +840,7 @@ namespace WhileYouWereOut.Play
             var house = Foresight.AsTold(job.house, job.vaultStacks); // from a server that doesn't say, a full vault as before
             if (job.startX != 0 || job.startZ != 0) house.Start = new System.Numerics.Vector3(job.startX, job.startY, job.startZ);
             Claim(house, job.yours);
-            RobbedNewcomer = job.insured;
+            (RobbedNewcomer, DrivesAway) = (job.insured, job.drives);
             return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene, job.time, job.placed,
                 job.customer ? new Coming { Barred = string.IsNullOrEmpty(job.barred) ? null : job.barred, Key = job.key, OnFoot = job.onfoot, Full = job.full } : null);
         }
@@ -1082,7 +1085,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class HomeText { public string company, damage, piles; public bool burglar, inside; public long robbed; public int outside; }
         [Serializable] sealed class ToolsText { public int id; }
         [Serializable] sealed class RepairText { public string key; }
-        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured, placed, customer, key, onfoot, full; public string barred; public float startX, startY, startZ; public int vaultStacks = HouseLayout.MostStacks; }
+        [Serializable] sealed class JobText { public string id, house, tools, resident, company, scene; public float hour, time; public int cased, perSide; public int[] yours; public bool disarmed, insured, placed, drives, customer, key, onfoot, full; public string barred; public float startX, startY, startZ; public int vaultStacks = HouseLayout.MostStacks; }
         [Serializable] sealed class WalkInText { public string house, state, outfit, company; public float hour; public bool disarmed; }
         [Serializable] sealed class CasedText { public int lot; public string[] things; }
         [Serializable] sealed class CasedList { public CasedText[] lots; }

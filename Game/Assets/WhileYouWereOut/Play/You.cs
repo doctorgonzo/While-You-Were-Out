@@ -19,6 +19,9 @@ namespace WhileYouWereOut.Play
         public RobberMotor Motor { get; private set; }
         public Headlamp Light { get; private set; }
 
+        /// <summary>For when you're in a van.</summary>
+        public Cab Cab { get; private set; }
+
         /// <summary>Which way they're facing, in the world.</summary>
         public float Yaw;
         public float Pitch;
@@ -42,6 +45,7 @@ namespace WhileYouWereOut.Play
             you.Light = new Headlamp(you.Eyes.transform);
             you._breath = Sounds.FlatLoop("breath_hurry", you.transform);
             you._air = Sounds.FlatLoop("mask_breathing", you.transform);
+            you.Cab = Cab.Of(you);
             return you;
         }
 

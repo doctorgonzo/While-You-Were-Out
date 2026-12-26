@@ -87,10 +87,8 @@ namespace WhileYouWereOut.Play
             HoldProgress = 0;
             Outdoors.Hear(this, false, Dark, dt);
             You.Breathe(false, false, dt);
-            Sounds.Fade(_idle, "van_idle", 0, dt, 0.4f);
-            _radio.Play(_onRadio = -1, 0, dt);
+            You.Cab.Hear(false, 0, _onRadio = -1, dt);
             Sounds.Fade(_hum, "storage_inside", false, dt);
-            Sounds.Fade(_engine, "van_drive", 0, dt, 0.4f);
             if (!_bunk)
             {
                 You.Turn(input.Turn);

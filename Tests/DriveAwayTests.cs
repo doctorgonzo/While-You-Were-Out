@@ -133,6 +133,68 @@ public sealed class DriveAwayTests
     }
 
     [Test]
+    public void TheServerBelievesHoweverUnevenlyAGameRuns([Values(1, 2, 3, 4, 5, 6)] int seed)
+    {
+        var random = new Random(seed);
+        var who = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);
+        who.Job.Me.DrivesAway = true;
+        Near(who, 5, -3.5f);
+        // Their own game's copy of it, driven the way YourVan is, with frames of any length and some of them stuck.
+        var game = new BreakIn(HouseFile.Read(ServerTests.House)) { StartHour = who.Job.StartHour };
+        game.Me.DrivesAway = true;
+        game.MoveRobber(who.Job.States[who.Job.Me.Id].Position, 0, 0, 0, Dt);
+        Assert.That(game.TryGetIn(0));
+        Assert.That(who.Hear("getin 0\n", 10), Does.Not.Contain("back "));
+        var steps = new VanSteps();
+        steps.Start(game.VanOf(game.Me));
+        float since = 0, claimed = 0, real = 0, speed = 0;
+        string said = "";
+        for (int frame = 0; frame < 5000 && !game.Over; frame++)
+        {
+            float dt = random.Next(12) == 0 ? 0.1f : 0.004f + 0.03f * random.NextSingle();
+            // On and off the gas, and the brakes now and then.
+            speed = random.Next(6) == 0 ? Math.Max(0, speed - 12 * dt) : Math.Min(JobVan.TopSpeed, speed + JobVan.Pull * dt);
+            var van = game.VanOf(game.Me);
+            Assert.That(game.TryRoll(van.At + HouseLayout.Facing(van.Yaw) * speed * dt, van.Yaw, dt), $"frame {frame}");
+            (since, real) = (since + dt, real + dt);
+            if (since < 1 / 15f && !game.Over && random.Next(9) != 0) continue;
+            string line = steps.Step(game.VanOf(game.Me), ref since);
+            claimed += float.Parse(line.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
+            said += who.Hear(line, 10);
+        }
+        Assert.That((game.Outcome, who.Refusals, who.Job.Outcome), Is.EqualTo((Outcome.Escaped, 0, Outcome.Escaped)));
+        Assert.That(said, Does.Contain("over Escaped").And.Not.Contain("back "));
+        Assert.That(claimed + since, Is.EqualTo(real).Within(0.001f), "it knows how much time it's borrowed");
+        Assert.That(since, Is.GreaterThan(-VanSteps.Longest), "and that's never more than a step");
+    }
+
+    [Test]
+    public void AGameHearsWhereTheCrewsVanIsAndWhoseSeatsAreTaken()
+    {
+        var game = ByTheVan(out _);
+        Assert.That((game.SeatFrom(true), game.SeatFrom(false)), Is.EqualTo((0, 0)), "it's theirs to drive");
+        game.Me.RidesAlong = true;
+        game.Mates.Add(1);
+        game.Mates.Add(2);
+        Assert.That((game.SeatFrom(true), game.SeatFrom(false)), Is.EqualTo((2, 1)));
+        game.HearSeat(1, 2);
+        game.HearSeat(2, 1);
+        Assert.That((game.SeatFrom(true), game.SeatFrom(false)), Is.EqualTo((3, 3)));
+        game.HearSeat(1, -1);
+        Assert.That(game.SeatFrom(true), Is.EqualTo(2));
+        Assert.That(game.TryGetIn(2));
+        game.HearVanAt(new JobVan(new Vector3(1, 0, -5.5f), 270, 6));
+        Assert.That(game.States[game.Me.Id].Position, Is.EqualTo(new Vector3(1, 0, -5.5f)), "and they go with it");
+        Assert.That((game.TryGetOut(), BreakIn.IsAway(game.VanOf(game.Me))), Is.EqualTo((false, false)));
+        game.HearVanAt(new JobVan(new Vector3(-20, 0, -5.5f), 270, 6));
+        Assert.That(BreakIn.IsAway(game.VanOf(game.Me)));
+        game.End(Outcome.Escaped, null);
+        Assert.That(game.DroveOff);
+        game.HearSeat(0, -1);
+        Assert.That(game.DroveOff, Is.False, "somebody who wasn't in it hasn't");
+    }
+
+    [Test]
     public void DrivingAwayWithoutTouchingAnythingLeavesItAlone()
     {
         var who = new Referee(HouseFile.Read(ServerTests.House), false, 2, "", 600);

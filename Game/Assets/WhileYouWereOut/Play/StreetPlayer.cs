@@ -19,20 +19,16 @@ namespace WhileYouWereOut.Play
         YourVan _yours;
         Transform _van => _yours ? _yours.transform : null;
         Headlamp _flashlight => You.Light;
-        AudioSource _hum, _idle, _engine;
-        VanRadio _radio; // all around you, in a van
+        AudioSource _hum;
         bool _leftOn; // you got out with it playing, and it stays that way until you go in somewhere
         int _station = -1, _onRadio = -1; // what your van's radio is on, and what you're hearing in whoever's you're in, or -1 with it off
         float _stationUntil; // how long the station's name stays up after the dial's turned
-        const float RadioLevel = 1; // of a radio's usual level: right beside you, and well over the engine and the score (Issue 19)
         WetLens _lens;
         float _started = -9;
         float _yaw { get => You.Yaw; set => You.Yaw = value; }
         float _pitch { get => You.Pitch; set => You.Pitch = value; }
-        float _chaseYaw;
         float _vanYaw => _yours.Yaw;
         float _speed => _yours.Speed;
-        bool _settled;
 
         public bool Driving { get; private set; }
 
@@ -452,20 +448,39 @@ namespace WhileYouWereOut.Play
         public Pose Parked => _yours.At;
 
         /// <summary>Starts in the van outside somebody's house, or at a spot on foot, which is beside your own front door if nothing else.</summary>
-        public static StreetPlayer Open(You you, Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
+        public static StreetPlayer Open(You you, Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null, int? inSeat = null)
         {
+            float wide = you.Eyes.fieldOfView;
             var player = you.Become<StreetPlayer>();
             player._street = street;
-            player.Setup(drivingFrom, at, van);
+            if (inSeat is { } seat)
+            {
+                player.CarryOn(seat);
+                you.Eyes.fieldOfView = wide; // it was looking from behind the van already
+            }
+            else player.Setup(drivingFrom, at, van);
             return player;
+        }
+
+        /// <summary>Already in a van and on the way, at the wheel of your own or in another seat of the crew's. Nothing stops for it.</summary>
+        void CarryOn(int seat)
+        {
+            _hum = Sounds.FlatLoop("storage_inside", OnBody);
+            _station = Stations.Last;
+            if (seat == 0)
+            {
+                (_yours, Driving) = (_street.Van, true);
+                return;
+            }
+            // Your own's at home. The server says where if it isn't.
+            _yours = _street.ParkVan(new Pose { At = _street.Mine.ToStreet(_street.Mine.House.Van.ToUnity()), Yaw = _street.Mine.Yaw + 270 });
+            (Seat, _askedRide) = (seat, Time.unscaledTime);
+            (_rideAt, _rideRight) = (You.transform.position, You.transform.right);
         }
 
         void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
-            _idle = Sounds.FlatLoop("van_idle", OnBody);
-            _engine = Sounds.FlatLoop("van_drive", OnBody);
             _hum = Sounds.FlatLoop("storage_inside", OnBody);
-            _radio = new VanRadio(OnBody, true);
             _station = Stations.Last;
 
             var parked = drivingFrom ?? _street.Mine;
@@ -483,6 +498,7 @@ namespace WhileYouWereOut.Play
                 You.Motor.Sit();
                 LightOn = false;
                 Driving = _yours.LightsOn = true;
+                You.Cab.GetIn(false);
             }
             else
             {
@@ -763,20 +779,16 @@ namespace WhileYouWereOut.Play
             if (_hands) _hands.Spray(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
             Outdoors.Hear(this, !InUnit, Dark, dt);
             You.Breathe(false, false, dt);
-            float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
-            Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
             // Riding along, it's whatever the driver has on.
             _onRadio = running ? _station : Riding && _street.Passersby ? _street.Passersby.CrewRadio : -1;
-            if (_radio.Play(_onRadio, RadioLevel, dt))
+            if (You.Cab.Hear(running, _speed, _onRadio, dt))
             {
                 Sounds.PlayFlat("radio_tune");
                 _stationUntil = Time.time + 3;
             }
             if (running) _leftOn = true;
             _yours.Play(IsLeftOn ? _station : -1, dt);
-            Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
-            _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
             if (Phone)
             {
@@ -1157,8 +1169,7 @@ namespace WhileYouWereOut.Play
                 _flashlight.On = false;
                 Eyes.fieldOfView = Unzoomed;
                 Driving = true;
-                _settled = false;
-                (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0); // the view backs out of your head to behind the van
+                You.Cab.GetIn();
                 _yours.LightsOn = Dark;
                 return;
             }
@@ -1511,8 +1522,7 @@ namespace WhileYouWereOut.Play
                 (Seat, _askedRide) = (got, Time.unscaledTime);
                 _stationUntil = Time.time + 4;
                 _rideAt = _street.Passersby.CrewVan.position;
-                _settled = false;
-                (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0);
+                You.Cab.GetIn();
             }
             catch (System.Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate)
             {
@@ -1545,8 +1555,7 @@ namespace WhileYouWereOut.Play
             if (van)
             {
                 (_rideAt, _rideRight) = (van.position, van.right);
-                LookAround(van.eulerAngles.y, input);
-                Chase(dt, _rideAt, 0, Quaternion.Euler(_pitch, _yaw, 0));
+                You.Cab.Ride(van, input, dt);
                 Nearby = _street.LotBeside(_rideAt);
             }
             if (Time.time < _stationUntil && _onRadio >= 0) Looking = Stations.Name(_onRadio); // the driver has the dial
@@ -1574,7 +1583,7 @@ namespace WhileYouWereOut.Play
             Seat = 0;
             Driving = true;
             _started = Time.time;
-            _settled = false;
+            You.Cab.GetIn(false);
             Sounds.PlayFlat("take_the_wheel");
             Tell("You're driving now.");
         }
@@ -1587,11 +1596,7 @@ namespace WhileYouWereOut.Play
             _yours.LightsOn = Dark;
             SetDriver(_van, true);
 
-            LookAround(_vanYaw, input);
-            // Only going forward: stopped or backing up, they're looking somewhere else on purpose.
-            if (Settings.Centers && _speed > 1 && Time.time > _lookedAt + CenterAfter) Center(_vanYaw, dt);
-            float jolt = _yours.Jolt;
-            Chase(dt, _van.position, _speed, Quaternion.Euler(_pitch + jolt * 2.5f, _yaw, jolt * 1.5f));
+            You.Cab.Drive(_yours, input, dt);
 
             if (input.Light) Retune();
             if (Time.time < _stationUntil) (Looking, LookingDetail) = (Stations.Name(_station), KeyCaps.Of(Act.Light) + "next station");
@@ -1672,56 +1677,6 @@ namespace WhileYouWereOut.Play
             {
                 // It asks again next time.
             }
-        }
-
-        const float ChaseNear = 7, ChaseFarthest = 8.5f, ChaseWider = 6, ChaseBack = 4, ChaseFrom = 2.8f, ClimbInTime = 0.5f, ChasePitch = 14, CenterAfter = 1.5f;
-        Vector3 _cameFrom;
-        Quaternion _cameTurn;
-        float _climbIn = 1, _chaseFar, _lookedAt;
-
-        /// <summary>
-        /// Looking around from behind a van, whether you're driving it or not. The view turns when the van does, and otherwise stays where
-        /// you put it. It starts out right behind.
-        /// </summary>
-        void LookAround(float van, RobberInput input)
-        {
-            if (!_settled) (_yaw, _pitch, _chaseYaw, _chaseFar) = (van, ChasePitch, van, ChaseFar(0));
-            _settled = true;
-            if (input.Turn != Vector2.zero) _lookedAt = Time.time;
-            _yaw = Mathf.Repeat(_yaw + Mathf.DeltaAngle(_chaseYaw, van) + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -5, 50);
-            _chaseYaw = van;
-        }
-
-        /// <summary>Eases the view back to right behind the van. At the usual speed it's most of the way there in under a second.</summary>
-        void Center(float van, float dt)
-        {
-            float k = 1 - Mathf.Exp(-3 * Settings.CenterSpeed * dt);
-            (_yaw, _pitch) = (Mathf.Repeat(Mathf.LerpAngle(_yaw, van, k), 360), Mathf.Lerp(_pitch, ChasePitch, k));
-        }
-
-        /// <summary>Further back, and a little wider, the faster it goes.</summary>
-        static float ChaseFar(float speed) => Mathf.Lerp(ChaseNear, ChaseFarthest, Mathf.Abs(speed) / TopSpeed);
-
-        /// <summary>
-        /// Behind the van, but never through a house or a wall: it comes in to whatever's in the way, and backs out again slowly once
-        /// it's clear. Getting in, it eases there from where your eyes were.
-        /// </summary>
-        void Chase(float dt, Vector3 van, float speed, Quaternion look)
-        {
-            var middle = van + Vector3.up * 1.7f;
-            var back = -(look * Vector3.forward);
-            float want = ChaseFar(speed), far = want;
-            // From behind the van's own back end, so it doesn't find the van.
-            if (Physics.SphereCast(middle + back * ChaseFrom, 0.3f, back, out var hit, want - ChaseFrom, Layers.SightMask, QueryTriggerInteraction.Ignore))
-                far = ChaseFrom + hit.distance;
-            _chaseFar = far < _chaseFar ? far : Mathf.MoveTowards(_chaseFar, far, ChaseBack * dt);
-            var at = middle + back * _chaseFar;
-            float fov = Unzoomed + ChaseWider * Mathf.Clamp01(speed / TopSpeed);
-            _climbIn = Mathf.Min(1, _climbIn + dt / ClimbInTime);
-            float k = Mathf.SmoothStep(0, 1, _climbIn);
-            Eyes.transform.SetPositionAndRotation(Vector3.Lerp(_cameFrom, at, k), Quaternion.Slerp(_cameTurn, look, k));
-            Eyes.fieldOfView = Mathf.Lerp(Unzoomed, fov, k);
         }
 
         bool IsLeftOn => _leftOn && !Driving;

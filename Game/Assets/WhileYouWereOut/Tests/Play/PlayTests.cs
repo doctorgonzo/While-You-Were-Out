@@ -211,6 +211,93 @@ public sealed class PlayTests
         Shoot(_game.Player.Eyes, "door-inside");
     }
 
+    /// <summary>In at the door and out again to beside the van, looking at it. Everything on the way's been done by the other tests.</summary>
+    IEnumerator BesideTheVan(Hands hands)
+    {
+        yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        yield return Until(() => _game.Walker.Prompt == "Open", 5);
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player, 10);
+        Assert.IsTrue(_game.Player, "the job never started");
+        yield return new WaitForSeconds(0.3f);
+        LookAtTheVan();
+        yield return Until(() => _game.Player.Prompt?.StartsWith("Get in") == true, 3);
+        Assert.AreEqual("Get in the van", _game.Player.Prompt);
+    }
+
+    void LookAtTheVan()
+    {
+        var job = _game.BreakIn;
+        var van = job.VanOf(job.Me).At;
+        _game.Player.PutBack(_game.View.Frame.InWorld(van + new System.Numerics.Vector3(0, 0, 1.8f)));
+        _game.Player.Face(_game.View.Frame.WorldYaw(180), 10);
+    }
+
+    /// <summary>No screen, no fade, and nobody's moved. (docs/plan-seamless.md, step 4)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YouGetInTheVanAndDriveStraightOutOfTheJob()
+    {
+        var hands = new Hands();
+        yield return BesideTheVan(hands);
+        hands.Now.Use = true;
+        yield return Until(() => _game.BreakIn.Me.Seat == 0, 2);
+        Assert.AreEqual(0, _game.BreakIn.Me.Seat, "couldn't get in");
+        yield return new WaitForSeconds(0.8f);
+        var van = _game.Street.Van;
+        Assert.IsTrue(van && van.gameObject.activeSelf, "there's no van to drive");
+        Assert.IsFalse(_game.View.Van.gameObject.activeSelf, "there are two of it");
+        Assert.IsFalse(_game.BreakIn.Over, "getting in isn't getting away");
+        Shoot(_game.Player.Eyes, "van-in");
+        hands.Now.Move.Direction = Vector2.up;
+        float fastest = 0, jumped = 0, turned = 0;
+        Vector3 last = van.transform.position, eyes = _game.Player.Eyes.transform.position;
+        var facing = _game.Player.Eyes.transform.rotation;
+        for (float end = Time.realtimeSinceStartup + 12; !_game.Walker && Time.realtimeSinceStartup < end;)
+        {
+            yield return null;
+            var camera = _game.Walker ? _game.Walker.Eyes : _game.Player.Eyes;
+            fastest = Mathf.Max(fastest, van.Speed);
+            jumped = Mathf.Max(jumped, (camera.transform.position - eyes).magnitude - (van.transform.position - last).magnitude);
+            turned = Mathf.Max(turned, Quaternion.Angle(facing, camera.transform.rotation));
+            (last, eyes, facing) = (van.transform.position, camera.transform.position, camera.transform.rotation);
+        }
+        Assert.IsTrue(_game.Walker && _game.Walker.Driving, "never got away");
+        Assert.AreSame(van, _game.Street.Van, "it's another van");
+        yield return null;
+        yield return null;
+        Assert.Greater(van.Speed, fastest - 0.5f, "it stopped for the end of the job");
+        Assert.Less(jumped, 1f, "the view jumped");
+        Assert.Less(turned, 5f, "the view swung round");
+        Shoot(_game.Walker.Eyes, "van-away");
+        hands.Now.Move.Direction = Vector2.zero;
+    }
+
+    /// <summary>The van stays where it's left, and it's the same job.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YouCanGetOutOfTheVanAgain()
+    {
+        var hands = new Hands();
+        yield return BesideTheVan(hands);
+        hands.Now.Use = true;
+        yield return Until(() => _game.BreakIn.Me.Seat == 0, 2);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return new WaitForSeconds(0.7f);
+        hands.Now.Move.Direction = Vector2.zero;
+        yield return Until(() => _game.Player.Prompt == "Get out", 6);
+        Assert.IsFalse(_game.BreakIn.Over, "that's not off the lot");
+        var left = _game.Street.Van.transform.position;
+        hands.Now.Use = true;
+        yield return Until(() => _game.BreakIn.Me.Seat < 0, 2);
+        yield return new WaitForSeconds(0.6f);
+        Assert.IsTrue(_game.View.Van.gameObject.activeSelf && !_game.Street.Van.gameObject.activeSelf, "the wrong van's there");
+        Assert.Less(Vector3.Distance(left, _game.View.Van.position), 0.1f, "the van isn't where it stopped");
+        Assert.Less(Vector3.Distance(left, _game.Player.transform.position), 2.5f, "they aren't beside it");
+        Shoot(_game.Player.Eyes, "van-out");
+        LookAtTheVan();
+        yield return Until(() => _game.Player.Prompt == "Get in the van", 3);
+        Assert.AreEqual("Get in the van", _game.Player.Prompt, "and back in");
+    }
+
     /// <summary>It used to be moved so that whatever house you were in was in the middle of the world. (docs/plan-seamless.md, step 3a)</summary>
     [UnityTest, Timeout(100000)]
     public IEnumerator TheStreetNeverMoves()

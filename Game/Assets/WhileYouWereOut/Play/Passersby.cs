@@ -76,6 +76,18 @@ namespace WhileYouWereOut.Play
         /// <summary>Seconds left for a leader who's driven off from a job to go back, 0 if they haven't, or -1 for a moment after it's called off.</summary>
         public int Leash { get; private set; }
 
+        /// <summary>The leader's at the wheel of the crew's van, wherever they are.</summary>
+        public bool LeaderDrives => LeadersPerson is { } person && person.Heard[person.Heard.Count - 1].how == Driving;
+
+        /// <summary>The crew's van isn't outside the house any more, so the leader's own is the one to look at. (VanOnJob)</summary>
+        public bool VanAway { get; set; }
+
+        /// <summary>The seat of it you're in on a job, or 0.</summary>
+        public int JobSeat { get; set; }
+
+        /// <summary>What's on in the van you're driving away from one, or -1.</summary>
+        public int JobRadio { get; set; } = -1;
+
         /// <summary>Changes when a crewmate's unloaded the van and you've been paid your cut.</summary>
         public int Paid { get; private set; }
 
@@ -140,6 +152,7 @@ namespace WhileYouWereOut.Play
                 if (van) Sit(van, spot.seat, Outfits.Worn(spot.outfit));
             }
             if (You && You.Riding && CrewVan) Sit(CrewVan, You.Seat, null);
+            else if (OnJob && VanAway && JobSeat > 0 && CrewVan) Sit(CrewVan, JobSeat, Skins.OnJob);
             foreach (var (van, seat) in _wereTaken)
                 if (van && !_taken.Contains((van, seat))) StreetPlayer.SetSeat(van, seat, false);
 
@@ -424,6 +437,7 @@ namespace WhileYouWereOut.Play
                 else if (Resident) Resident.Describe(spot);
                 else if (Guest) Guest.Describe(spot);
                 else if (Shopper) DescribeShopper(spot);
+                else if (OnJob) spot.radio = JobRadio + 1;
                 if (Together) Together.DescribeDog(spot);
                 spot.doors = VanDoors.AreOpen(spot.vanX, spot.vanZ);
                 (spot.x, spot.z) = Road.From(spot.x, spot.z);
@@ -687,7 +701,7 @@ namespace WhileYouWereOut.Play
             person.Van.SetLocalPositionAndRotation(at, Quaternion.Euler(0, Mathf.LerpAngle(a.vanYaw, b.vanYaw, t), 0));
             // The leader's own is only there to see if they drive off in it. Otherwise it would be parked out there twice.
             // Nor is anybody else's in the way of the one outside the job, which is always in the same spot.
-            bool twice = OnJob && (Leash == 0 && person == LeadersPerson || JobVan is { } mine && Parking.Overlap(OnMap(mine.At), mine.Yaw, OnMap(at), person.Van.localEulerAngles.y));
+            bool twice = OnJob && !VanAway && (Leash == 0 && person == LeadersPerson || JobVan is { } mine && Parking.Overlap(OnMap(mine.At), mine.Yaw, OnMap(at), person.Van.localEulerAngles.y));
             if (person.Van.gameObject.activeSelf == twice) person.Van.gameObject.SetActive(!twice);
             if (twice) return;
             if (Outfits.Van(b.van) is var skin && skin != person.VanSkin) Skins.Paint(person.Van, person.VanSkin = skin);

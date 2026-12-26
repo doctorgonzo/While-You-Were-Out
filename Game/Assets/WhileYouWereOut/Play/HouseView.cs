@@ -380,9 +380,41 @@ namespace WhileYouWereOut.Play
             if (Model("van_cab")) AddModel(Model("van_cab"), van, Vector3.zero, Color.white);
             foreach (var (name, turn) in new[] { ("van_door_left", 165), ("van_door_right", -165) })
                 if (copy.Find(name) is Transform door && door) door.localRotation = Quaternion.Euler(0, turn, 0);
-            _van = van;
+            (_van, _vanOut) = (van, false);
             if (skin != null) Skins.Paint(van, skin);
             Lamp("Cargo light", van.localPosition + van.localRotation * new Vector3(0, 2.02f, -0.7f), new Color(1f, 0.9f, 0.7f), 1.6f, 3.5f);
+        }
+
+        bool _vanOut;
+
+        /// <summary>The one outside, whether or not it's to be seen just now.</summary>
+        public Transform Van => _van;
+
+        /// <summary>While somebody's driving it, it's one of the street's, and this one isn't there. Nor is what's in it, with the doors shut. (docs/plan-seamless.md, step 4)</summary>
+        public void TakeVan(bool away)
+        {
+            if (!_van || _vanOut == away) return;
+            _vanOut = away;
+            _van.gameObject.SetActive(!away);
+            foreach (int id in _load.Keys) _items[id].Body.gameObject.SetActive(!away);
+            if (CargoLight is { } bulb) bulb.gameObject.SetActive(!away);
+        }
+
+        Transform CargoLight => transform.Cast<Transform>().FirstOrDefault(part => part.name.StartsWith("Cargo light"));
+
+        /// <summary>Somewhere else on the lot, with everything that's in it.</summary>
+        public void MoveVan(Vector3 at, float yaw)
+        {
+            if (!_van) return;
+            var (was, turned) = (_van.localPosition, _van.localRotation);
+            var turn = Quaternion.Euler(0, yaw, 0);
+            if ((was - at).sqrMagnitude < 1e-6f && Quaternion.Angle(turned, turn) < 0.05f) return;
+            var by = turn * Quaternion.Inverse(turned);
+            _van.SetLocalPositionAndRotation(at, turn);
+            foreach (int id in _load.Keys) Along(_items[id].Body);
+            if (CargoLight is { } bulb) Along(bulb);
+
+            void Along(Transform part) => part.SetLocalPositionAndRotation(at + by * (part.localPosition - was), by * part.localRotation);
         }
 
         public const float SidewalkWidth = 1.5f;
@@ -2891,7 +2923,7 @@ namespace WhileYouWereOut.Play
                     }
                     bool visible = state.State == LootState.Loose || state.State == LootState.Held;
                     bool loaded = state.State == LootState.InVan;
-                    if (loaded) visible = Load(id, item.Body);
+                    if (loaded) visible = Load(id, item.Body) && !_vanOut;
                     else _load.Remove(id);
                     if (visible && _pocketing.Remove(item.Body, out var was)) item.Body.localScale = was.scale; // dropped again on the way
                     if (!visible && state.State == LootState.Pocketed && PocketsTo && item.Body.gameObject.activeSelf && !_pocketing.ContainsKey(item.Body))

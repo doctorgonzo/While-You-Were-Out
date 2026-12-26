@@ -56,6 +56,13 @@ namespace WhileYouWereOut.Play
             Skins.Paint(transform, Skins.Van); // it could have been painted while it was put away
         }
 
+        /// <summary>Already under way when the server said it's really here.</summary>
+        public void PutBack(StreetPlayer.Pose to, float speed)
+        {
+            Move(to.At, to.Yaw);
+            Speed = speed;
+        }
+
         public void Stop() => (Speed, _headlights.enabled) = (0, false);
 
         /// <summary>It's part of the house for now.</summary>

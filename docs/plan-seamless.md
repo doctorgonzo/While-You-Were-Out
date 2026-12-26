@@ -161,14 +161,16 @@ This is the big one. `StreetPlayer` and `RobberPlayer` are both about 1,700 line
 Walking off the lot already works this way: no fade and no screen, only a line that says what you got. The rest should match.
 
 1. **Driving off.** You get in and drive. The job's over once you're away from the lot, and the haul is a line on the screen, with the music. The big results screen goes.
-   - **The server's half is written** (2026-12-25), and switched off: `--driveAway true` turns it on. The game's half isn't started. `Rules/DriveAway.cs` has the rules, `Rules/RefereeVan.cs` says what the game sends and hears, and `Server/DrivingAway.cs` has the rest.
+   - **The server's half is written** (2026-12-25), and switched off: `--driveAway true` turns it on. The game's half is written too, and does it the old way with a server that has it off. It hasn't been in Unity yet. `Rules/DriveAway.cs` has the rules, `Rules/RefereeVan.cs` says what the game sends and hears, and `Server/DrivingAway.cs` has the rest.
    - The van starts where it's parked, and it's over once all four corners are past the side of the lot, either way.
    - Getting out before that, the job's still on. The van stays where it was left.
    - The police can pull somebody out of it while it's slower than they run. A cop who gets within 5 m and looks knows whoever's in it, even if they'd have passed for somebody walking by.
    - In a crew, only the leader drives. The rest get in one of the other seats, and whoever's in it gets away with it. Anybody still in the house carries on.
    - Everybody on the street sees it go. Where it is comes from the job, and never from what the game says about the street.
    - The game's told `drives` when a job starts, so it knows which way to do it. "drive" is refused then, and "walk" still works.
-   - Before it's turned on: `Bots/Bot.cs` still leaves with "drive".
+   - In the game, `Play/VanOnJob.cs` decides which van is drawn (the house's while it's parked, the street's while somebody drives), `Play/Cab.cs` is the view and the sounds in one, and it's the same `Cab` before and after the job ends. `Rules/VanSteps.cs` is what the driver's game reports.
+   - The dark screen goes for getaways and arrests online, for jobs that work this way. The first night, dying, and offline arrests keep theirs.
+   - Before it's turned on: a leader who drives off and comes back has to have the van outside again, by the job's reckoning too. And `Bots/Bot.cs` still leaves with "drive".
 2. **Arrested.** The cuffs go on, the cop walks you to the car, and you ride to the jail in the back. You see it, and so does everybody else. **There's no skipping it, ever.**
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
 4. **One house to the next.** Go straight from one yard into the one next door. The first job ends and the second begins, with nothing in between.

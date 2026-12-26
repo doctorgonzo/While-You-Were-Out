@@ -80,17 +80,33 @@ namespace WhileYouWereOut.Play
         void Moved(float dt)
         {
             _sinceStep += dt;
+            _last = Job.States[Job.Me.Id];
             int flags = Job.States[Job.Me.Id].State;
             if (_sinceStep < StepTime && flags == _flags && Job.Log.Count == _logged && !Job.Over) return;
             WriteStep();
         }
 
+        EntityState _last; // where they were when they last moved
+        int _seat = -1; // the one the server's been told about
+        readonly VanSteps _van = new VanSteps();
+
         void WriteStep()
         {
-            var me = Job.States[Job.Me.Id];
+            var me = Job.Me.Seat == _seat ? Job.States[Job.Me.Id] : _last; // getting in or out has moved them, and this is from before that
             _flags = me.State;
             _logged = Job.Log.Count;
+            if (_seat == 0)
+            {
+                if (_sinceStep > 0 || Job.Over) _news.Append(_van.Step(Job.VanOf(Job.Me), ref _sinceStep));
+                return;
+            }
             if (_sinceStep < 0.00001f) return;
+            if (_seat > 0)
+            {
+                _news.Append(FormattableString.Invariant($"sit {_sinceStep:0.######}\n"));
+                _sinceStep = 0;
+                return;
+            }
             _news.Append(FormattableString.Invariant($"move {_sinceStep:0.######} {me.Position.X:0.####} {me.Position.Y:0.####} {me.Position.Z:0.####} {me.Yaw:0.#} {me.Pitch:0.#} {me.State}\n"));
             _sinceStep = 0;
         }
@@ -100,6 +116,15 @@ namespace WhileYouWereOut.Play
             Job.Me.Touched |= BreakIn.Touches(what);
             WriteStep();
             _news.Append(what).Append('\n');
+            HearSeat();
+        }
+
+        /// <summary>The server's been told about the seat they're in, or told them.</summary>
+        void HearSeat()
+        {
+            _seat = Job.Me.Seat;
+            if (_seat != 0) _sinceStep = Mathf.Max(0, _sinceStep);
+            else _van.Start(Job.VanOf(Job.Me));
         }
 
         async Task Run()
@@ -285,6 +310,15 @@ namespace WhileYouWereOut.Play
                         Job.Mates.Remove(Number(1)); // whoever that was has gone, and this is somebody else
                         Job.Wearing.Remove(Number(1));
                         Job.Cans.Remove(Number(1));
+                        break;
+                    case "van" when words.Length > 2:
+                        float Van(int i) => float.Parse(words[i], CultureInfo.InvariantCulture);
+                        Job.HearVanAt(new JobVan(new System.Numerics.Vector3(Van(1), 0, Van(2)), Van(3), Van(4)));
+                        if (corrected) HearSeat();
+                        break;
+                    case "seat":
+                        Job.HearSeat(Number(1), Number(2));
+                        if (Number(1) == 0) HearSeat();
                         break;
                     case "van":
                         _backAt = Time.realtimeSinceStartup + Number(1);

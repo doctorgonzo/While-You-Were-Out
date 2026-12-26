@@ -84,6 +84,43 @@ namespace WhileYouWereOut.Rules
             return true;
         }
 
+        /// <summary>The server's word on where a van is, for whoever isn't driving it or got it wrong.</summary>
+        public void HearVanAt(JobVan van)
+        {
+            PutVan(Me, van);
+            if (Me.Seat >= 0) SitTight(Me);
+        }
+
+        readonly Dictionary<int, int> _seats = new Dictionary<int, int>(); // everybody else's, by their slot
+
+        /// <summary>And on who's in which seat. Slot 0 is whoever's game this is.</summary>
+        public void HearSeat(int slot, int seat)
+        {
+            if (slot == 0) Me.Seat = seat;
+            else _seats[slot] = seat;
+        }
+
+        /// <summary>The seat somebody else is in, or -1.</summary>
+        public int SeatOf(int slot) => _seats.TryGetValue(slot, out int seat) ? seat : -1;
+
+        /// <summary>The seat they'd get from where they're standing, or -1 with none left: one in the back from behind, or up front, and the other if that's taken.</summary>
+        public int SeatFrom(bool back)
+        {
+            if (!Me.RidesAlong) return 0;
+            foreach (int seat in back ? new[] { 2, 3, 1 } : new[] { 1, 2, 3 })
+                if (!Mates.Any(m => SeatOf(m) == seat)) return seat;
+            return -1;
+        }
+
+        /// <summary>How long the van's door has to be held before they're in.</summary>
+        public float GetsInAfter => Me.RidesAlong || !CopsAbout ? 0 : HurriedStart;
+
+        /// <summary>Whether they got away by driving off in it, or riding along.</summary>
+        public bool DroveOff => Outcome == Outcome.Escaped && Me.Seat >= 0;
+
+        /// <summary>The whole of it is past the edge of the lot.</summary>
+        public static bool IsAway(JobVan van) => van.Corners.All(IsPast);
+
         /// <summary>Where getting out puts them: beside it, on the house's side.</summary>
         public Vector3 StepOut
         {
@@ -154,7 +191,7 @@ namespace WhileYouWereOut.Rules
             MoveRobber(VanOf(driver).At, yaw, 0, RobberFlags.None, dt);
             if (Over) return true; // dragged out of it, and that did happen
             HearVan();
-            if (!VanOf(driver).Corners.All(IsPast)) return true;
+            if (!IsAway(VanOf(driver))) return true;
             Pursued = _heardStart.Contains(VanKey(driver));
             foreach (int r in Aboard(driver).ToList())
                 if (Robbers[r].Outcome == Outcome.InProgress) Robbers[r].Outcome = Outcome.Escaped;

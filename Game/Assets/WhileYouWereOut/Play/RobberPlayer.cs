@@ -301,7 +301,7 @@ namespace WhileYouWereOut.Play
         {
             var job = _breakIn;
             return !job.Proving && SelfView.Emote(Eyes, () => Frame.World(job.States[job.Me.Id]), _self.Skin, job.Living, what,
-                () => this && isActiveAndEnabled && Eyes.enabled && !job.Over && !job.IsDown && !OnPhone && _climb < 0 && (!job.Grabbed || job.Visiting));
+                () => this && isActiveAndEnabled && Eyes.enabled && !job.Over && job.Me.Seat < 0 && !job.IsDown && !OnPhone && _climb < 0 && (!job.Grabbed || job.Visiting));
         }
 
         void BuildView()
@@ -328,7 +328,8 @@ namespace WhileYouWereOut.Play
             Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
             You.Breathe(_breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
-            Sounds.Fade(_indoors, _indoorsIs, inside, dt);
+            Sounds.Fade(_indoors, _indoorsIs, inside && !_sat, dt);
+            if (RunVan(dt)) return;
             if (_breakIn.Over)
             {
                 WantsAlbum = false;
@@ -433,6 +434,74 @@ namespace WhileYouWereOut.Play
                 }
             }
             AnimateHands(dt);
+        }
+
+        // In the van (docs/plan-seamless.md, step 4)
+
+        /// <summary>The one outside the house, or null where nobody drives away.</summary>
+        public VanOnJob Van;
+        bool _sat, _drove;
+        float _startedUp;
+
+        /// <summary>Sitting in it, with the job still on. True if there's nothing else they can do.</summary>
+        bool RunVan(float dt)
+        {
+            int seat = Van == null || _breakIn.Over && !_breakIn.DroveOff ? -1 : _breakIn.Me.Seat;
+            if (seat >= 0 != _sat)
+            {
+                if (_sat) StandUp();
+                else SitDown(seat);
+            }
+            if (!_sat) return false;
+            var input = Controls.Read();
+            if (_drove) Van.Drive(input, Dark, dt);
+            else if (!_breakIn.Over) _breakIn.TrySit(dt);
+            if (_drove && input.Light) Van.Retune();
+            bool running = _drove && Time.time > _startedUp;
+            if (You.Cab.Hear(running, _drove ? Van.Mine.Speed : 0, running || !_drove ? Van.Radio : -1, dt)) Sounds.PlayFlat("radio_tune");
+            if (Van.Drawn is { } van && van)
+            {
+                You.transform.position = van.position;
+                if (_drove) You.Cab.Drive(Van.Mine, input, dt);
+                else You.Cab.Ride(van, input, dt);
+            }
+            Prompt = !_breakIn.Over && Mathf.Abs(_drove ? Van.Mine.Speed : _breakIn.VanOf(_breakIn.Me).Speed) < 0.6f ? "Get out" : null;
+            if (Prompt != null && input.Use) _breakIn.TryGetOut();
+            return true;
+        }
+
+        void SitDown(int seat)
+        {
+            (_sat, _drove) = (true, seat == 0);
+            Prompt = OtherPrompt = ToolPrompt = LiftPrompt = Note = Warning = Leaving = null;
+            StopSawing();
+            StopPicking();
+            _cuttingLine = WantsAlbum = false;
+            _holdTime = _crackTime = _swingLeft = HoldProgress = 0;
+            Sounds.PlayFlat(seat > 1 ? "van_back_door" : "van_door");
+            You.Motor.Sit();
+            _light.On = false;
+            OnHead.gameObject.SetActive(false); // both hands, and whatever's in them
+            You.Cab.GetIn();
+            if (!_drove) return;
+            Sounds.PlayFlat("van_start", 0.35f);
+            _startedUp = Time.time + 1.25f;
+            Van.TakeWheel();
+        }
+
+        /// <summary>Beside it again, whether they got out or somebody got them out.</summary>
+        void StandUp()
+        {
+            if (_drove) Van.LeaveWheel();
+            (_sat, _drove) = (false, false);
+            Prompt = null;
+            Sounds.PlayFlat("van_door");
+            Eyes.fieldOfView = Settings.FieldOfView;
+            Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
+            You.Stand(Frame.InWorld(_breakIn.Over ? _breakIn.StepOut : _breakIn.States[_breakIn.Me.Id].Position) + Vector3.up * 0.02f);
+            Face(Frame.WorldYaw(0));
+            OnHead.gameObject.SetActive(true);
+            You.See(0);
         }
 
         /// <summary>Whoever's out on the sidewalk, or coming over from it, while you're robbing somewhere. (Witnesses)</summary>
@@ -590,6 +659,17 @@ namespace WhileYouWereOut.Play
                 {
                     Prompt = $"Load the {_breakIn.House.Loot[_breakIn.Held].Name}";
                     use = () => { if (_breakIn.TryLoadVan()) Sounds.Play("thud", transform.position); };
+                }
+                else if (_breakIn.Me.DrivesAway)
+                {
+                    int seat = Van == null ? -1 : _breakIn.SeatFrom(target.transform.InverseTransformPoint(transform.position).z < -0.8f);
+                    if (seat >= 0)
+                    {
+                        Prompt = seat > 1 ? "Get in the back" : seat == 1 ? "Ride up front" : _breakIn.KnownValue > 0 ? $"Get in with ${_breakIn.KnownValue:n0}" : "Get in the van";
+                        if (seat == 0 && _breakIn.LockedSafes.Any(i => _breakIn.House.Loot[i].IsSafe)) Prompt += " and whatever's in the safe";
+                        hold = _breakIn.GetsInAfter;
+                        use = () => _breakIn.TryGetIn(seat);
+                    }
                 }
                 else
                 {
@@ -1298,6 +1378,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Stands them somewhere else, whatever they were doing.</summary>
         public void PutBack(Vector3 at)
         {
+            if (_sat) return; // it's the van that goes anywhere
             _climb = -1;
             _holdTime = _crackTime = 0;
             _motor.Teleport(at + Vector3.up * 0.02f);
