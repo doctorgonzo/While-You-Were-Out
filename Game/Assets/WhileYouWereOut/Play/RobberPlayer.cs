@@ -942,6 +942,7 @@ namespace WhileYouWereOut.Play
             }
 
             // Going from one thing to the next with it still held down starts over.
+            if (_witness != 0) (Prompt, hold, use) = ("Shove them", 0, null); // which has the key already, above
             if (_holding != (target, Prompt, safe))
             {
                 _holding = (target, Prompt, safe);
@@ -1028,7 +1029,6 @@ namespace WhileYouWereOut.Play
             Paint.Run(input, Eyes, PaintOn, dt);
             OtherPrompt ??= Paint.OtherPrompt;
             ToolPrompt = Paint.Prompt ?? ToolPrompt;
-            if (_witness != 0) Prompt = "Shove them";
             if (Paint.Progress > 0) HoldProgress = Paint.Progress;
             if (Paint.Color == _canColor) return;
             _canColor = Paint.Color;
