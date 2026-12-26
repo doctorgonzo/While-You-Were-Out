@@ -1380,6 +1380,10 @@ public sealed class PlayTests
         Assert.AreEqual(2, others.Length, "there's whoever's driving, and the friend");
         float worst = 0, next = 0;
         bool shot = false, looked = false;
+        AtTheEnd.Of(_game.gameObject, () =>
+        {
+            if (walker && walker.InCopCar && car && Time.time - began > 2) worst = Mathf.Max(worst, Vector3.Distance(walker.Eyes.transform.position, car.TransformPoint(CopCar.Eyes.ToUnity())));
+        });
         while (Time.time - began < ride.Takes)
         {
             hands.Now.Use = true; // the way to skip anything
@@ -1389,10 +1393,9 @@ public sealed class PlayTests
                 Car(true);
                 next = Time.time + 0.15f;
             }
-            yield return new WaitForEndOfFrame();
+            yield return null;
             Assert.IsTrue(walker.InCopCar, $"they were out of it after {Time.time - began:0.0} of {ride.Takes:0.0} seconds");
             Assert.IsNull(walker.Prompt, "there's something to press");
-            if (Time.time - began > 2) worst = Mathf.Max(worst, Vector3.Distance(walker.Eyes.transform.position, car.TransformPoint(CopCar.Eyes.ToUnity())));
             if (!shot && Time.time - began > 6)
             {
                 Shoot(walker.Eyes, "jail-ride-inside");
@@ -2327,4 +2330,13 @@ public sealed class PlayTests
         Assert.Greater(Vector3.Distance(lay, walker.Feet), 0.5f, "they can't walk");
         Assert.IsFalse(walker.IsDown, "it did it again");
     }
+}
+
+/// <summary>Does something once everything's moved for the frame. There's no waiting for the end of one when nothing's on screen.</summary>
+[DefaultExecutionOrder(32000)]
+public sealed class AtTheEnd : MonoBehaviour
+{
+    System.Action _do;
+    public static void Of(GameObject what, System.Action does) => what.AddComponent<AtTheEnd>()._do = does;
+    void LateUpdate() => _do?.Invoke();
 }
