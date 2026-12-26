@@ -16,7 +16,7 @@ namespace WhileYouWereOut.Rules
         public const float Side = 0.88f, Under = 0.34f, Sill = 0.9f, Lintel = 1.3f;
 
         /// <summary>How big people are in there. It's a low car.</summary>
-        public const float Fits = 0.85f;
+        public const float Fits = 0.85f, DriverFits = 0.82f; // up front they sit up straighter
 
         // Where these colors are in the palette, counting from the top left.
         public const int Roof = 10, Metal = 13, Silver = 22, Black = 15, Gray = 16, Vinyl = 33;

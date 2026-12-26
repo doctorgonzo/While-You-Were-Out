@@ -25,7 +25,7 @@ namespace WhileYouWereOut.Play
             var materials = paint.sharedMaterials;
             if (!Opened.TryGetValue(body.sharedMesh, out var open) || !open) Opened[body.sharedMesh] = open = OpenUp(body.sharedMesh, car.worldToLocalMatrix * body.transform.localToWorldMatrix);
             body.sharedMesh = open;
-            if (materials.Length > 1 && Reflections.Windshield(materials[0]) is { } glass) (materials[1], paint.sharedMaterials) = (glass, new[] { materials[0], glass });
+            if (materials.Length > 1 && Reflections.Clear(materials[0]) is { } glass) (materials[1], paint.sharedMaterials) = (glass, new[] { materials[0], glass });
             if (!_inside) _inside = Furnish();
             var inside = new GameObject("Inside");
             inside.transform.SetParent(cabin.transform, false);
@@ -50,7 +50,8 @@ namespace WhileYouWereOut.Play
             var body = new GameObject(seat == CopCar.Driver ? "Officer" : "Under arrest").AddComponent<RobberBody>();
             body.transform.SetParent(transform, false);
             body.transform.localPosition = CopCar.Seats[seat].ToUnity();
-            body.transform.localScale = Vector3.one * CopCar.Fits;
+            body.transform.localScale = Vector3.one * (seat == CopCar.Driver ? CopCar.DriverFits : CopCar.Fits);
+            body.LowRoof = true;
             body.Build(skin);
             if (body.Sit(seat == CopCar.Driver ? "sit_drive" : "sit_back")) _people[seat] = body;
             else Destroy(body.gameObject);

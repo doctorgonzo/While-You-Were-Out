@@ -174,6 +174,10 @@ Walking off the lot already works this way: no fade and no screen, only a line t
 2. **Arrested.** The cuffs go on, the cop walks you to the car, and you ride to the jail in the back. You see it, and so does everybody else. **There's no skipping it, ever.**
    - Both halves are written (2026-12-25), and switched off: `--jailRide true` turns it on. It hasn't been in Unity yet.
    - With driving off on too, there's no dark screen in between. You stay where you were cuffed, looking around, until the server says which car. The house you're in keeps its insides until you're out of it.
+   - From the car, a cop walks you to your cell, and back to the front door when you're let go: 3 meters a second, with no blink. Both halves are written (2026-12-26), and switched off: `--jailWalk true` turns it on. It hasn't been in Unity yet. `Rules/JailWalk.cs` works the whole walk out before they set off, `Server/JailWalks.cs` has the server's half, and `Play/JailEscorts.cs` draws the cops.
+   - Your time runs on the way in, but there's always at least 5 seconds left when you get there. Quitting on the way in puts you in the cell. Quitting on the way out, you're out.
+   - The gates open for the two of you, and stay solid for everybody else.
+   - Still a blink: an escapee who's caught further than 40 m from the jail goes straight back in the cell.
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
 4. **One house to the next.** Go straight from one yard into the one next door. The first job ends and the second begins, with nothing in between.
 
