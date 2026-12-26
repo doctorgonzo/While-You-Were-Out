@@ -249,7 +249,7 @@ public sealed class LaundryTests
 
         // Out of the gate, and nobody after them.
         bool boarded = false;
-        for (began.Restart(); Part(Here(boss, end), "cell") != null; Thread.Sleep(200)) // whatever their game says about where they are
+        for (began.Restart(); Part(Here(boss, end), "cell") != null; Thread.Sleep(boarded ? 4500 : 200)) // whatever their game says about where they are, and with a bad connection once they're on the truck
         {
             Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(200), "still in there");
             boarded |= Part(Here(boss, end), "hiding") is { } h && h.GetProperty("truck").GetBoolean();

@@ -46,6 +46,9 @@ public sealed partial class Walls
     /// <summary>Whoever's got out of a cell, whether anybody's noticed, and whether they're out of the building. What happens when they're caught, and when they aren't. Filled in by Lockup.</summary>
     public Func<IEnumerable<(long account, bool noticed, bool outside, bool clean)>> Runaways = () => [];
 
+    /// <summary>Shuts the cell of anybody who's quit on their way out. Filled in by Lockup.</summary>
+    public Action Quitters = () => { };
+
     /// <summary>In a uniform that nobody's seen through. Filled in by Lockup.</summary>
     public Func<long, bool> IsDisguised = _ => false;
 
@@ -456,6 +459,7 @@ public sealed partial class Walls
                 Spotted(account);
                 Ring(account);
             }
+        Quitters();
         var runaways = Runaways().ToList();
         if (Town.TestHour != null && Town.TestCop == null && _extras.IsEmpty && behind.Count == 0 && runaways.Count == 0 && !_evidence.IsLit && !_chasing.Any(JailRound.IsOne))
         {
