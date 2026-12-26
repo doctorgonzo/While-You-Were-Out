@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
     // The way out behind the poster, and out to the street with the laundry. (docs/plan-jailbreak.md, step 1)
     public sealed partial class StreetPlayer
     {
-        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 0.92f;
+        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 0.92f, ClimbsOut = 5;
 
         bool _digging, _crawling, _grateOff, _hiding, _wasInTruck, _hidBusy;
         float _dug, _far, _nextScrape, _crawlLeft, _psst, _grateHeld;
@@ -114,13 +114,18 @@ namespace WhileYouWereOut.Play
                 (_hiding, _hidFrom) = (true, _motor.transform.position);
                 (_canOut, Aiming, _flashlight.On) = (false, false, false);
                 Sounds.PlayFlat("laundry_hide");
+                EaseOver();
             }
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
             var (at, yaw, truck) = laundry.Hidden(hid.cart, hid.truck);
-            if (truck && !_wasInTruck) Tell("Stay down. It's leaving.");
+            if (truck && !_wasInTruck)
+            {
+                Tell("Stay down. It's leaving.");
+                EaseOver();
+            }
             _wasInTruck = truck;
             You.Turn(input.Turn, -30, 40);
             _motor.Teleport(at + Vector3.up * 0.03f);
@@ -136,6 +141,8 @@ namespace WhileYouWereOut.Play
         void LeaveLaundry()
         {
             _hiding = false;
+            var was = Eyes.transform.position;
+            EaseOver();
             if (_wasInTruck && !Jail.IsInside(new System.Numerics.Vector2(Feet.x, Feet.z)))
             {
                 var (at, yaw) = LaundryRun.LetOut;
@@ -146,6 +153,9 @@ namespace WhileYouWereOut.Play
             }
             else if (Told == null || Told.open) _motor.Teleport(_hidFrom);
             _wasInTruck = false;
+            if (Vector3.Distance(was, _motor.transform.position) < ClimbsOut) return;
+            // They've been wheeled off somewhere since.
+            You.Cab.GetIn(false);
             Jolt.Flash(Color.black, 0.3f);
         }
 

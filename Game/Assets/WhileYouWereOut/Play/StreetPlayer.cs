@@ -771,6 +771,7 @@ namespace WhileYouWereOut.Play
             if (RunLockedUp()) return;
             if (RunHiding()) return;
             if (RunRope()) return;
+            if (RunThrough()) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             MindTheDoor(dt);
             if (Wants != Wish.None && !Watching && _motor) WaitAtTheDoor(dt);
@@ -1627,7 +1628,7 @@ namespace WhileYouWereOut.Play
         void StepOut(Vector3 van, Vector3 right)
         {
             Eyes.fieldOfView = Unzoomed;
-            Jolt.Flash(Color.black, 0.3f); // out of the chase view and into your own eyes, through a blink
+            You.Cab.GetOut();
             var (far, left) = Road.From(van.x, van.z);
             _yaw = Road.Turned(far, left > 0 ? 0 : 180);
             if (left > Neighborhood.RoadHalf && Road.IsMain(far))

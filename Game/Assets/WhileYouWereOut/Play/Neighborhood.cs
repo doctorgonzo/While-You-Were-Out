@@ -271,6 +271,7 @@ namespace WhileYouWereOut.Play
             street.GrowWild();
             street.Blinds = Blinds.Hang(street);
             street.Cans = TrashCans.Open(street);
+            street._opened = true;
             return street;
         }
 
@@ -763,8 +764,9 @@ namespace WhileYouWereOut.Play
             if ((lot.Taped || lot.Crossed) && !lot.Living) lot.View.TapeOff();
             if (lot.Neighbor is { Rich: > 0 } well && !lot.Living)
             {
-                if (well.Rich >= 2) MakeRoom(lot);
                 lot.View.LooksWellOff(well.Rich, _lots.IndexOf(lot)); // (0.8)
+                _wantCars.Remove(lot);
+                if (well.Rich >= 2 && !GetTheirCar(lot)) _wantCars.Add(lot);
             }
             if (lot.Neighbor is { Even: > 0 } && !lot.Living) lot.View.MarkedForEven(); // (0.8)
             if (lot.Neighbor == null && !lot.IsMine) Festive.Dress(lot.View.transform, lot.House, _lots.IndexOf(lot), System.DateTime.UtcNow);
@@ -777,17 +779,28 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Somebody with money has a car of their own, where the street's would be.</summary>
-        void MakeRoom(Lot lot)
+        bool GetTheirCar(Lot lot)
         {
             var spot = lot.ToStreet(lot.House.Van.ToUnity() + Vector3.left * 7);
             var (along, left) = Road.From(spot.x, spot.z);
-            foreach (var taken in _cars.Where(c => Mathf.Abs(c.car.Along - along) < 6 && c.car.Left * left > 0).ToList())
+            var inTheWay = _cars.Where(c => Mathf.Abs(c.car.Along - along) < 6 && c.car.Left * left > 0).ToList();
+            // Not in front of anybody. It's there the next time they come by.
+            if (_opened && inTheWay.Exists(c => c.root && CanBeSeen(c.root.transform.localPosition))) return false;
+            foreach (var taken in inTheWay)
             {
                 taken.root.SetActive(false);
                 Destroy(taken.root);
                 _cars.Remove(taken);
             }
+            lot.View.ParkTheirCar(lot.Neighbor.Rich, _lots.IndexOf(lot));
+            return true;
         }
+
+        readonly List<Lot> _wantCars = new List<Lot>(); // somebody's watching the spot
+        bool _opened;
+
+        /// <summary>Whether whoever's looking could make out something this big at this spot on the street, or it's lost in the haze.</summary>
+        public bool CanBeSeen(Vector3 at) => (at - _eyes).magnitude < RenderSettings.fogEndDistance + 8;
 
         bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _within || lot.Watched != null;
 
@@ -809,6 +822,7 @@ namespace WhileYouWereOut.Play
         public void KeepNear(Vector3 eyes)
         {
             _eyes = transform.InverseTransformPoint(eyes);
+            if (_wantCars.Count > 0) _wantCars.RemoveAll(l => !l.View || l.Living || !(l.Neighbor is { Rich: >= 2 }) || GetTheirCar(l)); // a house that isn't up gets it when it is
             if (_going != null)
             {
                 if (_goingFor != _going.Job || _going.View || Away(_going, _eyes) > TakeDownPast && !MustStayUp(_going)) StopGoing();

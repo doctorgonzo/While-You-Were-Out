@@ -34,7 +34,39 @@ namespace WhileYouWereOut.Play
         public void GetIn(bool climbing = true)
         {
             _settled = false;
+            (_gettingOut, _hands) = (1, null);
             (_cameFrom, _cameTurn, _climbIn) = (_you.Eyes.transform.position, _you.Eyes.transform.rotation, climbing ? 0 : 1);
+        }
+
+        float _gettingOut = 1;
+        GameObject _hands;
+
+        /// <summary>
+        /// Out of it, and on your feet already: the view comes in from behind the van to your own eyes. Hands are what's in them, which would
+        /// hang in the air till then.
+        /// </summary>
+        public void GetOut(GameObject hands = null)
+        {
+            var eyes = _you.Eyes.transform;
+            (_cameFrom, _cameTurn, _gettingOut, _hands) = (eyes.position, eyes.rotation, 0, hands);
+            if (hands) hands.SetActive(false);
+        }
+
+        /// <summary>After everything else has had its say about where your eyes are this frame.</summary>
+        void ComeBack()
+        {
+            var eyes = _you.Eyes.transform;
+            _gettingOut = Mathf.Min(1, _gettingOut + Time.deltaTime / ClimbInTime);
+            // Put somewhere else altogether since, or in the back of a police car.
+            if (!_you.Motor.IsStanding || Vector3.Distance(_cameFrom, eyes.position) > ChaseFarthest * 2) _gettingOut = 1;
+            if (_gettingOut < 1)
+            {
+                float k = Mathf.SmoothStep(0, 1, _gettingOut);
+                eyes.SetPositionAndRotation(Vector3.Lerp(_cameFrom, eyes.position, k), Quaternion.Slerp(_cameTurn, eyes.rotation, k));
+                return;
+            }
+            if (_hands) _hands.SetActive(true);
+            _hands = null;
         }
 
         /// <summary>What it sounds like in there. A station below 0 is off. True if the radio's just been turned to another one.</summary>
@@ -51,6 +83,7 @@ namespace WhileYouWereOut.Play
         /// <summary>It dies away behind you once you're somewhere else.</summary>
         void LateUpdate()
         {
+            if (_gettingOut < 1) ComeBack();
             if (Time.frameCount - _heard > 1) Hear(false, 0, -1, Mathf.Min(Time.deltaTime, 0.1f));
         }
 

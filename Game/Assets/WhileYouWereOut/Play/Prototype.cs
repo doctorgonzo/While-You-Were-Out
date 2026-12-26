@@ -1025,6 +1025,14 @@ namespace WhileYouWereOut.Play
         void WanderOff()
         {
             _living.Idle = 0;
+            if (_atHome && Player && !Builder && !Tapes)
+            {
+                // The street's right outside, so it's only your eyes closing for a moment.
+                Jolt.Flash(Color.black, 0.8f);
+                Notify("You nodded off, so you went out for some air.");
+                EndLiving(new StreetPlayer.Pose { At = Street.Mine.Doorstep, Yaw = Street.Mine.Yaw + 180 });
+                return;
+            }
             LeaveStreet();
             if (Builder) Destroy(Builder.gameObject);
             Builder = null;

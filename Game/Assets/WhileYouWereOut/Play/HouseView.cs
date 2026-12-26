@@ -782,7 +782,13 @@ namespace WhileYouWereOut.Play
                 glow.transform.localPosition = at + Vector3.up * 2 + o * 0.65f;
                 (glow.type, glow.range, glow.intensity, glow.color) = (LightType.Point, 6, 1.6f, new Color(1, 0.8f, 0.55f));
             }
-            if (tier >= 2 && Model(ParkedCars.Nice(lot, tier >= 3, Winter.IsHere)) is { } car)
+        }
+
+        /// <summary>The car that goes with it, once the street's own is out of its spot.</summary>
+        public void ParkTheirCar(int tier, int lot)
+        {
+            if (transform.Find("Well off") is not { } root || root.Find("Their car")) return;
+            if (Model(ParkedCars.Nice(lot, tier >= 3, Winter.IsHere)) is { } car)
             {
                 var spot = new GameObject("Their car").transform;
                 spot.SetParent(root, false);

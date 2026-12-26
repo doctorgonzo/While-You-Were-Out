@@ -88,7 +88,9 @@ namespace WhileYouWereOut.Play
             {
                 Release();
                 Prompt = "Climb";
-                if (input.Use) (_onRope, _rope, _yaw, _pitch) = (true, 0.05f, 0, 20);
+                if (!input.Use) return true;
+                EaseOver();
+                (_onRope, _rope, _yaw, _pitch) = (true, 0.05f, 0, 20);
                 return true;
             }
             int which = Breakout.WorkAt(new System.Numerics.Vector2(here.x, here.z));

@@ -24,6 +24,10 @@ namespace WhileYouWereOut.Play
             public bool Beeping, Parked, Quiet, OtherWay;
             public int Number;
             public float Sirens = -1, NextBeep;
+
+            /// <summary>There's a car there or on its way, and when the server last said there was any reason for one.</summary>
+            public bool HasCar;
+            public float Needed;
             public AudioSource Siren;
 
             /// <summary>Where the server last had each of them, and where they're shown, which catches up smoothly. (Issue 34 gaps)</summary>
@@ -64,9 +68,14 @@ namespace WhileYouWereOut.Play
                 scene.Heard = now;
                 at.cops ??= System.Array.Empty<OnlineHouse.CopText>();
                 // On its way with the siren going, then parked out front. Neither, for a burglar out in the yard nobody's called about.
-                (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, at.sirens, at.cops.Length > (at.round != 0 ? 1 : 0)); // one off their round didn't come in this car
-                (scene.Quiet, scene.OtherWay, scene.Number) = (at.quiet, at.otherWay, at.lot);
-                scene.Car.gameObject.SetActive(scene.Parked || scene.Sirens >= 0);
+                bool needed = at.sirens >= 0 || at.cops.Length > (at.round != 0 ? 1 : 0);
+                if (needed) (scene.HasCar, scene.Needed) = (true, now);
+                // Called off on the way, it still comes by. It only turns off the siren.
+                float sirens = !needed && scene.Sirens > 0 ? scene.Sirens : at.sirens;
+                (scene.Beeping, scene.Sirens, scene.Parked) = (at.beeping, sirens, at.cops.Length > (at.round != 0 ? 1 : 0)); // one off their round didn't come in this car
+                (scene.Quiet, scene.OtherWay, scene.Number) = (at.quiet || !needed, at.otherWay, at.lot);
+                if (IsDone(scene)) SendOff(scene);
+                scene.Car.gameObject.SetActive(scene.HasCar);
                 var burglars = at.burglars ?? System.Array.Empty<OnlineHouse.BurglarText>();
                 for (int i = 0; i < burglars.Length; i++)
                 {
@@ -111,7 +120,15 @@ namespace WhileYouWereOut.Play
 
         Scene Build(Neighborhood.Lot lot)
         {
-            var scene = new Scene { Car = new GameObject("Police car (shared)").transform, Lot = lot };
+            var scene = new Scene { Lot = lot };
+            AddCar(scene);
+            return scene;
+        }
+
+        void AddCar(Scene scene)
+        {
+            var lot = scene.Lot;
+            scene.Car = new GameObject("Police car (shared)").transform;
             scene.Car.SetParent(lot.View.transform, false);
             scene.Car.SetLocalPositionAndRotation(lot.House.Van.ToUnity() + Vector3.right * 6.5f, Quaternion.Euler(0, 270, 0));
             if (HouseView.Model("police_car") is { } model) HouseView.AddModel(model, scene.Car, Vector3.zero, Color.white);
@@ -120,7 +137,20 @@ namespace WhileYouWereOut.Play
             Headlights.WhenDark(scene.Car, "police_car");
             scene.Siren = Sounds.Loop("siren", scene.Car, Vector3.up * 1.5f);
             (scene.Siren.minDistance, scene.Siren.maxDistance, scene.Siren.dopplerLevel) = (12, Police.SirensFor * Police.Speed + 30, 0.4f);
-            return scene;
+        }
+
+        const float SitsFor = 4; // back in the car, before they set off
+
+        static bool IsDone(Scene scene) => scene.HasCar && scene.Sirens <= 0 && Time.time - scene.Needed > SitsFor;
+
+        /// <summary>They're all back in, and that's that. It drives off, and there's another one if they're ever called again.</summary>
+        void SendOff(Scene scene)
+        {
+            Destroy(scene.Siren.gameObject);
+            PoliceLeaving.Go(scene.Car, scene.Second, _street, scene.Lot, scene.Lot.House.Van, scene.OtherWay);
+            (scene.Car, scene.Second, scene.SecondLeft, scene.HasCar, scene.Sirens) = (null, null, BreakIn.SecondCarBehind, false, -1);
+            AddCar(scene);
+            scene.Car.gameObject.SetActive(false);
         }
 
         /// <summary>Somewhere new for one of them to go. A long way off, and they're just there.</summary>
@@ -177,7 +207,7 @@ namespace WhileYouWereOut.Play
             }
             if (scene.Second)
             {
-                scene.Second.gameObject.SetActive(scene.Parked);
+                scene.Second.gameObject.SetActive(scene.HasCar);
                 scene.SecondLeft = Mathf.Max(0, scene.SecondLeft - Time.deltaTime);
                 PoliceCar.SecondCar(ref scene.Second, scene.Lot.View.transform, _street, scene.Number, scene.Lot.House.Van, scene.SecondLeft, scene.Quiet);
             }
@@ -215,6 +245,7 @@ namespace WhileYouWereOut.Play
         public void ForgetAll()
         {
             foreach (int lot in _scenes.Keys.ToList()) Forget(lot);
+            foreach (var car in _street.GetComponentsInChildren<PoliceLeaving>(true)) Destroy(car.gameObject);
         }
 
         readonly List<int> _gone = new();
@@ -224,8 +255,15 @@ namespace WhileYouWereOut.Play
             _gone.Clear();
             foreach (var (lot, scene) in _scenes)
             {
-                // Nothing about it for a few seconds: they've left.
-                if (!scene.Car || Time.time - scene.Heard > 4) _gone.Add(lot);
+                // Nothing about it for a few seconds: they've left, and the car's next, once it's got here.
+                bool over = Time.time - scene.Heard > 4;
+                if (over)
+                {
+                    foreach (var body in scene.Cops.Concat(scene.Burglars)) if (body && body.gameObject.activeSelf) body.gameObject.SetActive(false);
+                    (scene.Beeping, scene.Quiet) = (false, true);
+                    if (scene.Car && scene.Lot.View && IsDone(scene)) SendOff(scene);
+                }
+                if (!scene.Car || over && !scene.HasCar) _gone.Add(lot);
                 else
                 {
                     scene.Lights.On = !(scene.Quiet && scene.Sirens > 0); // nobody's to know till they're there
