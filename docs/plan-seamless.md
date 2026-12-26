@@ -169,6 +169,11 @@ Walking off the lot already works this way: no fade and no screen, only a line t
    - Before it's turned on: `Bots/Bot.cs` still leaves with "drive".
 2. **Arrested.** The cuffs go on, the cop walks you to the car, and you ride to the jail in the back. You see it, and so does everybody else. **There's no skipping it, ever.**
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
+   - **The server's half is written** (2026-12-25), and switched off: `--bodiesStay true` turns it on. The game's half isn't started. It's all in `Server/Bodies.cs`.
+   - Everybody near enough to see is told, and everybody in the same house. `bodies` in what `/street/here` answers has who it is, the lot and one more (`job`), where on the street, which way they faced, what they had on, and how many seconds ago it was (`so`).
+   - They're awake once their game says they're anywhere but on a job. A crew's 20 second wait is spent lying there.
+   - If they quit instead, it's cleared a minute after their game was last heard from.
+   - Giving up isn't dying, so that leaves nobody lying there.
 4. **One house to the next.** Go straight from one yard into the one next door. The first job ends and the second begins, with nothing in between.
 
 **Where:** `Play/Prototype.cs` (`EndRobbery`, the end screen, `DrivesOn`), `Rules/BreakIn.cs` (`TryDriveOff`), `Server/Robberies.cs` (`WorkOut`), `Play/LockedUp.cs`, `Rules/CarChase.cs`.
