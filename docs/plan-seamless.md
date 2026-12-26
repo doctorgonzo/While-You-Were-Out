@@ -129,6 +129,8 @@ This is the big one. `StreetPlayer` and `RobberPlayer` are both about 1,700 line
 - `Neighborhood.Center` goes away.
 - The server doesn't change. It keeps getting spots in the house's own terms.
 
+**3a is written** (2026-12-25, branch `still-street`). It compiles, and `ASpotComesBackTheSame` and `TheServerHearsTheSameRobbery` pass. `TheStreetNeverMoves` is written, but nothing has run in Unity yet. No lot is at an angle: every house faces one of four ways, and the bends have none. At the farthest lot of the biggest town there can be, a spot comes back within half a millimeter. How long the slowest frame at a door takes still has to be measured in Unity on main, before this is merged, for step 3d.
+
 **3b. One body.** Eyes, walking, hands, the flashlight, and being hurt move to one `You` that's made once when the street opens. What you can do outdoors and indoors become two parts that plug into it.
 
 **3c. Doors are only doors.** Crossing one changes which part is in charge. Nothing is destroyed or made. What's in your hands, how you're moving, which way you're looking, and your phone call all carry over.

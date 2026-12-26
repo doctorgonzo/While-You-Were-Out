@@ -286,7 +286,7 @@ namespace WhileYouWereOut.Play
         {
             Neighborhood.Lot within = null;
             for (int i = 0; i < _street.Lots.Count && within == null; i++)
-                if (_street.IsCentered(_street.Lots[i])) within = _street.Lots[i];
+                if (_street.IsWithin(_street.Lots[i])) within = _street.Lots[i];
             if (within != _within)
             {
                 // The pieces on the walls indoors are only told to whoever's in there, once the server knows they are.
@@ -330,7 +330,7 @@ namespace WhileYouWereOut.Play
             var lot = LotOf(mural.Tag);
             if (lot == null) return mural.Tag.Lot == Graffiti.Storage;
             if (!lot.View || !lot.View.gameObject.activeInHierarchy) return false;
-            if (!_street.IsCentered(lot)) return !mural.Tag.Inside && Graffiti.Stands(lot.House, mural.Tag);
+            if (!_street.IsWithin(lot)) return !mural.Tag.Inside && Graffiti.Stands(lot.House, mural.Tag);
             // In there, walls can be sawn through.
             var face = mural.Root.transform;
             return Physics.CheckSphere(face.position - face.forward * 0.1f, 0.04f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore);

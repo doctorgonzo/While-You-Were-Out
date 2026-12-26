@@ -96,21 +96,9 @@ namespace WhileYouWereOut.Play
         /// <summary>What the other person looks like.</summary>
         public string OtherSkin { get; set; } = Skins.Burglar;
 
-        /// <summary>
-        /// Whether the people in it are put where they are in this house, wherever it is, rather than where they are in the world.
-        /// Only a house that's off on its own needs it: on the street, whoever shows them works out where that is in the world.
-        /// </summary>
-        public bool PeopleAreLocal
-        {
-            get => _peopleAreLocal;
-            set
-            {
-                _peopleAreLocal = value;
-                if (Robber) Robber.InHouse = value;
-                if (_other) _other.InHouse = value;
-            }
-        }
-        bool _peopleAreLocal;
+        /// <summary>Where the house stands. Everybody in it is put where they are in the house, wherever that is.</summary>
+        public HouseFrame Frame => new HouseFrame(transform.position.ToRules(), transform.eulerAngles.y);
+
         RobberBody _other;
         string _burglarSkin = Skins.Burglar;
 
@@ -1937,7 +1925,7 @@ namespace WhileYouWereOut.Play
                 case EntityKind.Robber:
                     Robber = root.AddComponent<RobberBody>();
                     Robber.Build(_burglarSkin);
-                    Robber.IsYou = true;
+                    (Robber.IsYou, Robber.InHouse) = (true, true);
                     break;
 
                 case EntityKind.Loot:
@@ -2242,7 +2230,7 @@ namespace WhileYouWereOut.Play
             if (AddProp(model, body.transform, Layers.Touchable) is GameObject prop)
             {
                 var head = prop.transform.Find(headName);
-                if (head) head.rotation = Quaternion.LookRotation((camera.LookAt - camera.Position).ToUnity());
+                if (head) head.rotation = root.rotation * Quaternion.Euler(0, -camera.MountYaw, 0) * Quaternion.LookRotation((camera.LookAt - camera.Position).ToUnity());
                 // Roomy enough to hit wherever the head is turned.
                 var box = prop.GetComponent<BoxCollider>();
                 box.center = new Vector3(0, 0, 0.2f);
@@ -2832,7 +2820,7 @@ namespace WhileYouWereOut.Play
                     if (in_ && !rival)
                     {
                         rival = item.Body.gameObject.AddComponent<RobberBody>();
-                        (rival.InHouse, rival.IsPlayer) = (PeopleAreLocal, true);
+                        (rival.InHouse, rival.IsPlayer) = (true, true);
                         rival.Build(dressed != null ? Outfits.Worn(dressed) : _burglarSkin);
                         item.Dressed = dressed;
                     }
@@ -2854,7 +2842,7 @@ namespace WhileYouWereOut.Play
                     if (here && !_other)
                     {
                         _other = item.Body.gameObject.AddComponent<RobberBody>();
-                        (_other.InHouse, _other.IsPlayer) = (PeopleAreLocal, true); // it could be the owner, back early
+                        (_other.InHouse, _other.IsPlayer) = (true, true); // it could be the owner, back early
                         _other.EmptyHanded = !OtherIsBurglar;
                         _other.Build(OtherSkin);
                     }

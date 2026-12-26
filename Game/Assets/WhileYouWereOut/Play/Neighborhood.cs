@@ -105,6 +105,9 @@ namespace WhileYouWereOut.Play
             public Vector3 ToStreet(Vector3 p) => At + Quaternion.Euler(0, Yaw, 0) * p;
             public Vector3 FromStreet(Vector3 p) => Quaternion.Euler(0, -Yaw, 0) * (p - At);
 
+            /// <summary>The same, for the rules.</summary>
+            public HouseFrame Frame => new HouseFrame(At.ToRules(), Yaw);
+
             /// <summary>Just outside the front door, or the front of the yard if there isn't one.</summary>
             public Vector3 Doorstep => House.TryGetFrontDoor(out var door, out var outward)
                 ? ToStreet((door.Center + outward * 1.2f).ToUnity())
@@ -113,7 +116,7 @@ namespace WhileYouWereOut.Play
 
         readonly List<Lot> _lots = new List<Lot>();
         float _nextLook;
-        Lot _centered; // being robbed
+        Lot _within; // the one you're in
         int _perSide;
         Vector3 _eyes; // on the street, the last we heard
 
@@ -135,7 +138,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Everything in every house is put out and lit, however far off. For the wall of screens, which looks at all of it.</summary>
         public bool ShowAll { get; set; }
 
-        public bool IsCentered(Lot lot) => lot == _centered;
+        public bool IsWithin(Lot lot) => lot == _within;
 
         public StorageYard Storage { get; private set; }
         public JailHouse Station { get; private set; }
@@ -253,15 +256,15 @@ namespace WhileYouWereOut.Play
             for (int i = 0; i < _lots.Count; i++)
             {
                 var lot = _lots[i];
-                bool living = lot == _centered && lot.Job.Living && !lot.Job.Shopping;
+                bool living = lot == _within && lot.Job.Living && !lot.Job.Shopping;
                 var front = System.Array.Find(fronts, f => f.lot == i);
-                if (lot == _centered && !living) continue;
+                if (lot == _within && !living) continue;
                 lot.NewestMarks = front?.marks ?? 0;
                 if (front != null) lot.NewestLook = front.look;
                 if (front != null && front.taped != lot.Crossed)
                 {
                     lot.Crossed = front.taped;
-                    if (lot.View && lot != _centered) lot.View.ShowTape(lot.Taped || lot.Crossed);
+                    if (lot.View && lot != _within) lot.View.ShowTape(lot.Taped || lot.Crossed);
                 }
                 if (front == null || front.sprinklers <= 0) continue;
                 float until = Time.unscaledTime + front.sprinklers;
@@ -274,14 +277,14 @@ namespace WhileYouWereOut.Play
         /// A house that's changed since it was put up here, or null. If it's yours, that wasn't you. One that's being built already is left
         /// alone, or somebody on their way in there would never get in.
         /// </summary>
-        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _centered && l.Watched == null && l.NewestLook > l.Look && !_swaps.ContainsKey(l));
+        public Lot OutOfDate => _lots.Find(l => (l.Neighbor != null || l.IsMine) && l != _within && l.Watched == null && l.NewestLook > l.Look && !_swaps.ContainsKey(l));
 
         /// <summary>Has every neighbor's house fetched again, because how much of them we're given has changed.</summary>
         public void MarkAllStale()
         {
             foreach (var lot in _lots)
             {
-                if (lot.Neighbor == null || lot == _centered) continue;
+                if (lot.Neighbor == null || lot == _within) continue;
                 lot.Look = -1;
                 if (_swaps.TryGetValue(lot, out var swap) && swap.Look != null) swap.Look = -1; // it's from before, too
             }
@@ -291,7 +294,7 @@ namespace WhileYouWereOut.Play
         public void StopShowing(Lot lot)
         {
             lot.Watched = null;
-            if (lot == _centered) return;
+            if (lot == _within) return;
             Rebuild(lot);
             lot.Look = -1;
         }
@@ -329,7 +332,7 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>One whose doors and windows aren't how the server says somebody's left them, or null.</summary>
-        public Lot OutOfMarks => _lots.Find(l => l.NewestMarks != l.Marks && l != _centered && l.Watched == null && !_swaps.ContainsKey(l));
+        public Lot OutOfMarks => _lots.Find(l => l.NewestMarks != l.Marks && l != _within && l.Watched == null && !_swaps.ContainsKey(l));
 
         /// <summary>What the server says is broken or standing open here, which everybody sees the same.</summary>
         public void HearMarks(Lot lot, int marks, Dictionary<string, EntityState> left)
@@ -342,7 +345,7 @@ namespace WhileYouWereOut.Play
                     found.Add(((kind == EntityKind.Window ? plain.Windows : plain.Doors)[index], kind, state));
             if (found.Count > 0) _marks[lot] = found;
             else _marks.Remove(lot);
-            if (lot == _centered || lot.Living || lot.Watched != null || lot.Job.States.Length != plain.States.Length) return; // it's put up with them next time
+            if (lot == _within || lot.Living || lot.Watched != null || lot.Job.States.Length != plain.States.Length) return; // it's put up with them next time
             foreach (var (kind, index, id) in plain.Everything())
                 if (kind is EntityKind.Door or EntityKind.Window) lot.Job.States[id] = plain.States[id];
             LeaveMarks(lot);
@@ -568,7 +571,7 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _centered || lot.Watched != null;
+        bool MustStayUp(Lot lot) => ShowAll || lot.IsMine || lot == _within || lot.Watched != null;
 
         /// <summary>Every house this near to whoever's looking has been put up.</summary>
         public bool IsUpWithin(float meters) => _lots.All(l => l.View || Away(l, _eyes) > meters);
@@ -630,25 +633,19 @@ namespace WhileYouWereOut.Play
 
         public Blinds Blinds { get; private set; }
 
-        /// <summary>The house that's at the middle of the world, or null.</summary>
-        public HouseView CenteredView => _centered?.View;
+        /// <summary>The lot you're in, or null out on the street.</summary>
+        public Lot Within => _within;
 
-        /// <summary>Moves the street so this lot is where the rules expect a house to be. Null puts it back.</summary>
-        public void Center(Lot lot)
+        /// <summary>You're going into this one, or null for back outside. The street stays where it is. (docs/plan-seamless.md, step 3a)</summary>
+        public void Enter(Lot lot)
         {
             if (lot != null)
             {
                 FinishSwap(lot);
                 PutUp(lot);
             }
-            _centered = lot;
-            if (lot == null) transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            else
-            {
-                var turn = Quaternion.Euler(0, -lot.Yaw, 0);
-                transform.SetPositionAndRotation(turn * -lot.At, turn);
-                lot.View.LetIn();
-            }
+            _within = lot;
+            lot?.View.LetIn();
             Physics.SyncTransforms();
             _nextLook = 0;
         }
@@ -679,7 +676,7 @@ namespace WhileYouWereOut.Play
                 if (!lot.View) continue;
                 float away = Away(lot, here);
                 lot.View.SetLamps(dark, ShowAll || lot.LooksOut || away < inside);
-                lot.View.LightLookout(dark && lot.LooksOut && lot != _centered);
+                lot.View.LightLookout(dark && lot.LooksOut && lot != _within);
                 lot.View.ShowInside(ShowAll || away < things);
             }
         }
@@ -687,7 +684,7 @@ namespace WhileYouWereOut.Play
         bool _offline; // so nobody can walk in on a robbery
 
         /// <summary>One of ours lives there: it isn't a shop, and no player or burglar has it.</summary>
-        public bool IsOurs(int lot) => lot >= 0 && lot < _lots.Count && _lots[lot] is { IsMine: false, Neighbor: null } ours && ours.House?.Business == null && !(_offline && ours == _centered);
+        public bool IsOurs(int lot) => lot >= 0 && lot < _lots.Count && _lots[lot] is { IsMine: false, Neighbor: null } ours && ours.House?.Business == null && !(_offline && ours == _within);
 
         /// <summary>Whether a shop hasn't been bought, or there's one of our own people in a house.</summary>
         public bool IsNobodys(int lot) => IsOurs(lot) || lot >= 0 && lot < _lots.Count && _lots[lot] is { IsMine: false, Neighbor: null, House: { Business: { } } };
@@ -701,7 +698,7 @@ namespace WhileYouWereOut.Play
                 var lot = _lots[i];
                 if (!lot.View) continue;
                 if (lot.House.Business is { } open) lot.View.ShowOpen(open.IsOpenAt(hour) && lot.Closed == null);
-                if (lot != _centered && lot.Watched == null && lot.DogsDay is { } day)
+                if (lot != _within && lot.Watched == null && lot.DogsDay is { } day)
                 {
                     bool near = ShowAll || (lot.At - here).magnitude < (SeeThings + HouseLayout.LotSize) * Settings.Reach;
                     if (lot.Dog?.Round != day) lot.Dog = lot.Dog?.On(day) ?? new DogOutside(day); // still as far behind as it was (Issue 92)
@@ -715,7 +712,7 @@ namespace WhileYouWereOut.Play
                     }
                     lot.View.ShowDog(lot.Dog.IsHere ? dog : new EntityState { State = (int)RobberFlags.Absent }, dt, happy: lot.Dog.Petted, barks: barks);
                 }
-                if (lot == _centered || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
+                if (lot == _within || lot.Watched != null || lot.Neighbor != null && lot.House.Business == null || lot.IsMine) continue;
                 var shop = lot.House.Business;
                 float late = shop == null ? Life.LateBy(Lives.IdOf(i)) + Life.LateHome(i) : 0;
                 if (shop != null) lot.View.LetThrough(lot.View.FrontDoorAt is { } door && Life.IsSomebodyAt(door, 1.1f));
@@ -735,14 +732,6 @@ namespace WhileYouWereOut.Play
                         ? (lot.OnCall?.Home == home ? lot.OnCall : lot.OnCall = new ResidentOnCall(home)).Run(hour, Bells && Bells.Rings(i), Bells && Bells.IsClerkOnPhone(i), dt, Lives.Inside(home, i, clock - late)) : (EntityState?)null : null;
                 if (clerk == null) lot.OnCall = null;
                 if (lot.LooksOut && shop == null) clerk = new EntityState { Position = BreakIn.LookoutOf(lot.House), Yaw = 180 }; // straight at you
-                if (clerk is { } at)
-                {
-                    // The shift is on the shop's own lot, but people are put where they are in the world, and the shop is somewhere down the street.
-                    var view = lot.View.transform;
-                    at.Position = view.TransformPoint(at.Position.ToUnity()).ToRules();
-                    at.Yaw += view.eulerAngles.y;
-                    clerk = at;
-                }
                 lot.View.OtherOnPhone = clerk != null && (shop != null ? lot.Clerk.Talking : !lot.LooksOut && lot.OnCall != null && lot.OnCall.Talking); // at the window, they may not be anywhere else
                 lot.View.ShowOther(lot.Job.OtherId, clerk ?? new EntityState { State = (int)RobberFlags.Absent }, dt);
             }

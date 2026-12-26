@@ -200,12 +200,15 @@ namespace WhileYouWereOut.Play
 
         BreakIn.CopMind _beatWas = BreakIn.CopMind.Gone;
 
+        /// <summary>Where the house that's being robbed stands, which is the one you're in.</summary>
+        HouseFrame JobFrame => _street.Within is { } lot ? lot.Frame : default;
+
         /// <summary>One who was going by, after you: wherever the break-in has them, with their car left where they got out of it.</summary>
         void ShowBeat(Officer officer, BreakIn job, bool dark, float dt)
         {
             var cop = job.Cops[BreakIn.Beat];
             var mode = (CopMode)cop.State;
-            var person = ShowOnFoot(officer, transform.InverseTransformPoint(cop.Position.ToUnity() + Vector3.up * job.JumpOf(BreakIn.Beat)), cop.Yaw - _street.Turn, PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
+            var person = ShowOnFoot(officer, JobFrame.InWorld(cop.Position) + Vector3.up * job.JumpOf(BreakIn.Beat), JobFrame.WorldYaw(cop.Yaw), PoliceCar.Doing(mode), At(officer.X, officer.Z), officer.Heading,
                 dark || job.House.IsInside(cop.Position), dt, mode == CopMode.Down);
             var mind = job.CopThinks[BreakIn.Beat];
             if (mind != _beatWas && mind is BreakIn.CopMind.Waiting or BreakIn.CopMind.Lost) Sounds.Play("police_radio", person.Last + Vector3.up * 1.4f);
@@ -252,7 +255,7 @@ namespace WhileYouWereOut.Play
                 for (int i = 0; i < job.Robbers.Count; i++)
                 {
                     if (i == _robbers.Count) _robbers.Add(new Sidestep());
-                    if (!job.Robbers[i].Left) _street.Traffic.Stand(_robbers[i], transform.InverseTransformPoint(job.States[job.Robbers[i].Id].Position.ToUnity()), Traffic.Grownup);
+                    if (!job.Robbers[i].Left) _street.Traffic.Stand(_robbers[i], JobFrame.InWorld(job.States[job.Robbers[i].Id].Position), Traffic.Grownup);
                 }
             if (job == null && _late.Count > 0)
                 foreach (int id in _late.Keys.ToList())
@@ -300,7 +303,7 @@ namespace WhileYouWereOut.Play
             foreach (var officer in police)
             {
                 bool caught = job?.CaughtBy is { } by && by.Id == officer.Id;
-                var them = job != null ? transform.InverseTransformPoint(job.States[job.Me.Id].Position.ToUnity()) : Vector3.zero; // whoever they've caught
+                var them = job != null ? JobFrame.InWorld(job.States[job.Me.Id].Position) : Vector3.zero; // whoever they've caught
                 if (job == null && _chases.TryGetValue(officer.Id, out var chase) && !chase.Now.calm)
                 {
                     ShowChase(officer, chase, dark, dt);
@@ -363,7 +366,7 @@ namespace WhileYouWereOut.Play
             if (!_dogs.TryGetValue(officer.Id, out var dog)) _dogs[officer.Id] = dog = DogBody.Make(officer.Id % 3 == 0 ? "k9_shepherd_police_black" : "k9_shepherd_police", transform);
             if (job?.LetGoBy is { } by && by.Id == officer.Id)
             {
-                dog.Show(transform.InverseTransformPoint(job.LooseDog.Position.ToUnity()), job.LooseDog.Yaw - _street.Turn, (DogMode)job.LooseDog.State, dt);
+                dog.Show(JobFrame.InWorld(job.LooseDog.Position), JobFrame.WorldYaw(job.LooseDog.Yaw), (DogMode)job.LooseDog.State, dt);
                 return;
             }
             var beside = At(officer.X, officer.Z) + Quaternion.Euler(0, officer.Yaw, 0) * new Vector3(-0.6f, 0, 0.25f);
