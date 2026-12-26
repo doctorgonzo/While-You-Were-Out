@@ -274,9 +274,11 @@ namespace WhileYouWereOut.Play
         // Being walked in, and out
 
         const float StepsOut = 0.8f; // seconds the view takes to get from wherever it was
+        const float TurnsAround = 2.5f; // seconds, which is before they set off from a cell
         Vector3 _walkedFrom;
         Quaternion _wasLooking;
         float _setOff, _strideLeft, _headed;
+        float _turned, _turnBy, _tiltBy;
 
         void SetOff()
         {
@@ -285,8 +287,9 @@ namespace WhileYouWereOut.Play
             (_crawling, _digging, _picking, _tying, _payHeld) = (false, false, false, false, 0);
             _street.Passersby.Escorts.FindMine(out var at, out float yaw, out bool cuffed);
             StandAt(at);
-            // Out of a car, you're facing the way you're going. In a cell, you're looking wherever you were.
+            // Out of a car, you're facing the way you're going. In a cell, you're looking wherever you were, and turn around while the cop's coming.
             if (cuffed) (_yaw, _pitch) = (yaw, 0);
+            (_turned, _turnBy, _tiltBy) = (0, Mathf.DeltaAngle(_yaw, yaw), -_pitch);
             (IsWalked, _setOff, _strideLeft, _headed) = (true, _cameDark ? 1 : 0, 1, yaw);
             _cameDark = false;
         }
@@ -299,6 +302,11 @@ namespace WhileYouWereOut.Play
             _motor.Teleport(at);
             _yaw = Mathf.Repeat(_yaw + Mathf.DeltaAngle(_headed, yaw), 360);
             _headed = yaw;
+            // On top of wherever they look meanwhile, so nobody's view is taken away from them.
+            float turned = Mathf.SmoothStep(0, 1, _turned);
+            _turned = Mathf.Min(1, _turned + dt / TurnsAround);
+            turned = Mathf.SmoothStep(0, 1, _turned) - turned;
+            (_yaw, _pitch) = (Mathf.Repeat(_yaw + _turnBy * turned, 360), Mathf.Clamp(_pitch + _tiltBy * turned, -89, 89));
             You.See(dt);
             if (_setOff < 1)
             {

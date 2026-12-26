@@ -612,7 +612,7 @@ namespace WhileYouWereOut.Rules
                     break;
 
                 case CopMind.Leave:
-                    bool atCar = Go(ref them, cop == Beat ? _beatFrom : CarOf(cop) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, 0, 1.3f), CopWalks);
+                    bool atCar = WalksOff(cop, ref them, dt) || !_onFoot[cop] && Go(ref them, cop == Beat ? _beatFrom : CarOf(CarFor(cop) * 2) + new Vector3(cop % 2 == 0 ? -0.6f : 0.6f, 0, 1.3f), CopWalks) && (cop == Beat || HasCarFor(cop));
                     Show(ref them, CopMode.Walking);
                     if (atCar) CopThink(cop, CopMind.Gone);
                     break;

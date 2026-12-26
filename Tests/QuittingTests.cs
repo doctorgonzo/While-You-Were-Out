@@ -140,6 +140,97 @@ public sealed class QuittingTests
     public void QuittingDoesntGetYouAwayFromThePolice()
     {
         using var server = new TestServer(null, "--rules:policePercent", "25");
+        var (robber, neighbor, van) = Chased(server);
+
+        var before = Here(neighbor, van.at, van).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("how").GetString() == "van");
+        int key = before.GetProperty("key").GetInt32();
+        var stood = Seen(Here(neighbor, van.at, van), key).Value.Van;
+        long Bounty() => (long)server.Sql("SELECT bounty FROM money WHERE account = $0", robber.Id)[0][0];
+        Assert.That(Bounty(), Is.GreaterThan(0));
+        var quit = Stopwatch.StartNew();
+        for (; Bounty() > 0; Thread.Sleep(200))
+        {
+            Assert.That(quit.Elapsed.TotalSeconds, Is.LessThan(40), "they were never arrested");
+            Assert.That(Seen(Here(neighbor, van.at, van), key) is { How: "van" } look && Vector2.Distance(look.Van, stood) < 0.1f || Bounty() == 0, $"after {quit.Elapsed.TotalSeconds:0.0} seconds");
+        }
+        Assert.That(Here(robber, van.at, van).GetProperty("cell").GetProperty("on").GetBoolean(), "and that's where they are when they come back");
+    }
+
+    /// <summary>They quit with the police after them, and whoever's looking sees them driven off to the jail. (JailRides.SeenRiding)</summary>
+    [Test]
+    public void WhoeversArrestedAfterQuittingIsSeenTakenAway()
+    {
+        using var server = new TestServer(null, "--rules:policePercent", "25", "--jailRide", "true");
+        var (robber, neighbor, van) = Chased(server);
+        int key = Here(neighbor, van.at, van).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("how").GetString() == "van").GetProperty("key").GetInt32();
+        var beside = van.at;
+        Vector2? last = null;
+        int rode = 0;
+        bool caught = false;
+        for (var quit = Stopwatch.StartNew(); ; Thread.Sleep(150))
+        {
+            Assert.That(quit.Elapsed.TotalSeconds, Is.LessThan(110), "it never got there");
+            var here = Here(neighbor, beside, van);
+            var look = Seen(here, key);
+            caught = caught || (long)server.Sql("SELECT bounty FROM money WHERE account = $0", robber.Id)[0][0] == 0;
+            if (look is not { How: not "in" } now)
+            {
+                Assert.That(rode, Is.GreaterThan(20), $"gone in front of somebody after {quit.Elapsed.TotalSeconds:0.0} seconds");
+                break;
+            }
+            if (now.How != "ride") continue;
+            Assert.That(caught);
+            if (last is { } before) Assert.That(Vector2.Distance(now.Body, before), Is.LessThan(20), "a jump");
+            Assert.That(here.GetProperty("cars").EnumerateArray().Any(c => c.GetProperty("after").GetInt32() == key), "in a police car that's there to see");
+            (last, beside) = (now.Body, now.Body + new Vector2(4, 0));
+            rode++;
+        }
+        Assert.That(Vector2.Distance(last.Value, Jail.DoorOut), Is.LessThan(40), "all the way to the jail");
+        Assert.That(Here(robber, van.at, van).GetProperty("cell").GetProperty("on").GetBoolean());
+    }
+
+    /// <summary>They're in the back of the car already when they quit, and it doesn't empty itself on the way.</summary>
+    [Test]
+    public void QuittingInThePoliceCarLeavesThemInIt()
+    {
+        using var server = new TestServer(null, "--jailRide", "true");
+        var (boss, friend) = (server.Join("Boss"), server.Join("Friend"));
+        server.Stop();
+        File.WriteAllLines(Path.Combine(server.Folder, "operators.txt"), server.Sql("SELECT provider, subject FROM accounts").Select(r => $"{r[0]}:{r[1]}"));
+        server.Start();
+        // From the farthest off there is, so it's a long way.
+        var from = Enumerable.Range(0, 62).Select(Parking.Outside).MaxBy(s => new JailRide(s.at).Takes);
+        Here(boss, from.at, from);
+        int key = KeyOf(Here(friend, from.at, Along(Middle)));
+        boss.Need("POST", "/operator/test", new { what = "station", kind = (string)null, n = 0, on = false });
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 4; Thread.Sleep(200)) Here(boss, from.at, from);
+        var beside = from.at;
+        Vector2 last = default;
+        int looks = 0;
+        for (var quit = Stopwatch.StartNew(); ; Thread.Sleep(150))
+        {
+            Assert.That(quit.Elapsed.TotalSeconds, Is.LessThan(90), "it never got there");
+            var here = Here(friend, beside, Along(Middle));
+            var car = here.GetProperty("cars").EnumerateArray().Where(c => c.GetProperty("lot").GetInt32() == -1).Select(c => (JsonElement?)c).SingleOrDefault();
+            if (car is not { } police || police.GetProperty("after").GetInt32() != key) break; // it's got there
+            var at = new Vector2(police.GetProperty("x").GetSingle(), police.GetProperty("z").GetSingle());
+            beside = at + new Vector2(4, 0);
+            string when = $"after {quit.Elapsed.TotalSeconds:0.0} seconds";
+            var them = here.GetProperty("others").EnumerateArray().Where(o => o.GetProperty("key").GetInt32() == key).Select(o => (JsonElement?)o).SingleOrDefault();
+            Assert.That(them, Is.Not.Null, when);
+            Assert.That((them.Value.GetProperty("how").GetString(), them.Value.GetProperty("taken").GetInt32()), Is.EqualTo(("ride", police.GetProperty("id").GetInt32())), when);
+            if (quit.Elapsed.TotalSeconds > 6) Assert.That(Vector2.Distance(Seen(here, key).Value.Body, at), Is.LessThan(12), when);
+            last = at;
+            looks++;
+        }
+        Assert.That(looks, Is.GreaterThan(60), "long enough to have been missed");
+        Assert.That(Vector2.Distance(last, Jail.DoorOut), Is.LessThan(40));
+        Assert.That(Here(boss, from.at, from).GetProperty("cell").GetProperty("on").GetBoolean());
+    }
+
+    /// <summary>Drives off with something while the police are there, so they come after them.</summary>
+    static (Player robber, Player neighbor, (Vector2 at, float yaw) van) Chased(TestServer server)
+    {
         var (owner, robber, neighbor) = (server.Join("Owner"), server.Join("Robber"), server.Join("Neighbor"));
         var house = DemoHouse.Create();
         house.Proved = true;
@@ -155,18 +246,6 @@ public sealed class QuittingTests
         Here(robber, van.at, van, "van");
         Assert.That(body.Send("drive"), Has.Some.StartsWith("over Escaped"));
         Assert.That(Here(robber, van.at, van, "van").GetProperty("chase").GetProperty("on").GetBoolean());
-
-        var before = Here(neighbor, van.at, van).GetProperty("others").EnumerateArray().Single(o => o.GetProperty("how").GetString() == "van");
-        int key = before.GetProperty("key").GetInt32();
-        var stood = Seen(Here(neighbor, van.at, van), key).Value.Van;
-        long Bounty() => (long)server.Sql("SELECT bounty FROM money WHERE account = $0", robber.Id)[0][0];
-        Assert.That(Bounty(), Is.GreaterThan(0));
-        var quit = Stopwatch.StartNew();
-        for (; Bounty() > 0; Thread.Sleep(200))
-        {
-            Assert.That(quit.Elapsed.TotalSeconds, Is.LessThan(40), "they were never arrested");
-            Assert.That(Seen(Here(neighbor, van.at, van), key) is { How: "van" } look && Vector2.Distance(look.Van, stood) < 0.1f || Bounty() == 0, $"after {quit.Elapsed.TotalSeconds:0.0} seconds");
-        }
-        Assert.That(Here(robber, van.at, van).GetProperty("cell").GetProperty("on").GetBoolean(), "and that's where they are when they come back");
+        return (robber, neighbor, van);
     }
 }

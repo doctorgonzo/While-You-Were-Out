@@ -278,6 +278,9 @@ namespace WhileYouWereOut.Play
         /// <summary>1 for a grown-up.</summary>
         public float Size { get; private set; } = 1;
 
+        /// <summary>How high the top of their head is, in the world.</summary>
+        public float Top => _head ? _head.position.y + 0.3f * Size * transform.localScale.y : transform.position.y;
+
         /// <summary>The police carry a flashlight, and don't wear one.</summary>
         bool _police;
         bool _onShift; // a clerk or a worker. Their light's in their hand, and headlamps are for burglars

@@ -54,7 +54,7 @@ namespace WhileYouWereOut.Play
                     if (now.lot < 0) SetOff(car);
                 }
                 car.Clock?.Hear(now.so);
-                (car.Now, car.Heard) = (now, Time.unscaledTime);
+                (car.Now, car.Heard) = (now, _street.Passersby.News.Now);
             }
             _lostTrackOf.Clear();
             foreach (var (id, car) in _pursuers)
@@ -75,7 +75,7 @@ namespace WhileYouWereOut.Play
             _lostTrackOf.Clear();
             foreach (var (id, car) in _pursuers)
             {
-                float age = Time.unscaledTime - car.Heard;
+                float age = _street.Passersby.News.Now - car.Heard;
                 if (age > StaysFor && id != RidingIn)
                 {
                     _lostTrackOf.Add(id); // the server's gone

@@ -51,6 +51,10 @@ namespace WhileYouWereOut.Play
 
         Kind _kind;
         GameObject[] _lamps;
+
+        /// <summary>A police car's, and not a work truck's.</summary>
+        public bool IsPolice => _kind.Lamps[0].color != Amber;
+
         Light[] _beams;
         bool _on;
 

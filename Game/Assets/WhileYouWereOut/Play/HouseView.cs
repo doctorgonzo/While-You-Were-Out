@@ -749,12 +749,13 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
-        /// A barricade across the front walk and a road closed sign out by the curb. They go with the tape, under the same
+        /// A barricade across the front walk and a road closed sign out by the curb, once the police have gone. They go with the tape, under the same
         /// object, so they come down when it does. (docs/plan-unused-models.md)
         /// </summary>
         void Cordon(Transform tape, Vector3 door, Vector3 outward)
         {
             var flat = Quaternion.LookRotation(outward);
+            var cordon = tape.gameObject.AddComponent<PoliceSigns>();
             void Put(string model, Vector3 at, Quaternion facing)
             {
                 if (Model(model) is not { } found) return;
@@ -764,6 +765,7 @@ namespace WhileYouWereOut.Play
                 thing.SetParent(tape, true);
                 AddModel(found, thing, Vector3.zero, Color.white);
                 Barricade.Open(thing);
+                cordon.Hold(thing.gameObject);
             }
             var across = door + outward * 2.6f;
             if (_mailbox is { } box) // it's right beside the walk, so the barricade goes toward the other side of it (Issue 99)

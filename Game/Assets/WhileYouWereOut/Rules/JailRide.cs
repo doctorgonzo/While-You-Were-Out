@@ -27,25 +27,36 @@ namespace WhileYouWereOut.Rules
         /// <summary>Somebody caught at the jail is walked in.</summary>
         public static bool Needed(Vector2 from) => Jail.FarFrom(from) > NextDoor;
 
-        readonly Drive _there, _away;
+        const float BacksUp = 5, Backing = 3; // meters, and meters a second
+        const float Passes = 1, PastVan = 20, BackInLane = 32; // how far right of the middle it goes around their van, and for how long
+        const float Turns = 10; // meters it goes first to get over to the other curb, when it's on the wrong side for turning around
+
+        readonly Drive _back, _there, _away; // the first is null if there's nothing in front of it to back away from
+
+        /// <summary>Seconds till it's done backing up.</summary>
+        float Goes => Loads + (_back?.Takes ?? 0);
 
         /// <summary>Seconds till they're at the jail.</summary>
-        public float Takes => Loads + _there.Takes;
+        public float Takes => Goes + _there.Takes;
 
         /// <summary>Seconds till there's nothing left of it to see.</summary>
         public float Over => Takes + Waits + Math.Min(LeavesFor, _away.Takes);
 
         public float Meters => _there.Long;
 
-        public JailRide(Vector2 from)
+        /// <summary>
+        /// Facing is for a car that's parked there already, because it came for whoever's in the back: it's which way that one's turned. It leaves
+        /// from right where it is, around the van it pulled up behind. Without that, it's in the road by where they were caught.
+        /// </summary>
+        public JailRide(Vector2 from, float? facing = null)
         {
-            float start = Road.From(from.X, from.Y).along;
+            var (start, side) = Road.From(from.X, from.Y);
             var way = ShortWay.Between(start, Jail.VanAlong);
-            var points = Points(way);
+            var points = facing is { } yaw ? PullOut(start, side, yaw, way, out _back) : Points(way);
             // It stops short of the door, where their own van's going to be.
             float all = Length(points);
             while (points.Count > 2 && Length(points) > all - StopsShort) points.RemoveAt(points.Count - 1);
-            _there = new Drive(points, Speed);
+            _there = new Drive(points, Speed, _back?.FacingAtEnd ?? facing);
 
             // And on the way it was going, around the block if that's how the road goes.
             var last = way.Last(w => w.from != w.to);
@@ -62,10 +73,58 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Where it is this long after setting off, which way it's facing, and how fast it's going.</summary>
-        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Takes ? _there.At(seconds - Loads) : seconds < Takes + Waits || _away.Long < 1 ? _there.At(float.MaxValue) : _away.At(seconds - Takes - Waits);
+        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Goes && _back != null ? _back.At(seconds - Loads) : seconds < Takes ? _there.At(seconds - Goes) : seconds < Takes + Waits || _away.Long < 1 ? _there.At(float.MaxValue) : _away.At(seconds - Takes - Waits);
 
-        /// <summary>A line down the right side of the road, with its corners cut the way a car would.</summary>
-        internal static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, float lane = Lane, float corner = Corner)
+        /// <summary>Away from the curb: back a bit if there's a van in front of it, and then around that, or around to face the other way.</summary>
+        static List<Vector2> PullOut(float start, float side, float yaw, List<(float from, float to)> way, out Drive back)
+        {
+            back = null;
+            int faces = MathF.Cos((yaw - Road.Turned(start, 90)) * MathF.PI / 180) >= 0 ? 1 : -1;
+            // It pulls up behind the van with the curb on its right. One that came the other way cut across in front of it, and has a clear road.
+            bool behind = side * faces < 0;
+            if (behind)
+            {
+                var backs = new List<Vector2>();
+                for (int i = 0; i <= BacksUp; i++) backs.Add(Road.At(start - faces * i, side));
+                back = new Drive(backs, Backing, yaw, reverse: true);
+                start -= faces * BacksUp;
+            }
+            int first = way.FindIndex(w => w.from != w.to);
+            if (first < 0) return new List<Vector2> { Road.At(start, side) };
+            int on = way[first].to < way[first].from ? -1 : 1;
+            float over = behind ? 7 : 10;
+            if (on == faces)
+            {
+                way[first] = (start, way[first].to);
+                return Points(way, lateral: gone => gone < PastVan ? Eased(side, -on * Passes, gone / over) : Eased(-on * Passes, -on * Lane, (gone - PastVan) / (BackInLane - PastVan)));
+            }
+            var points = new List<Vector2>();
+            float curb = -faces * Math.Max(2.6f, Math.Abs(side) - 0.4f);
+            if (behind) points.Add(Road.At(start, side));
+            else
+            {
+                for (int i = 0; i <= Turns; i++) points.Add(Road.At(start + faces * i, Eased(side, curb, i / Turns)));
+                start += faces * Turns;
+            }
+            way[first] = (start, way[first].to);
+            // Having come the other way, it goes back past their van, which is parked on this side.
+            float past = Turns + PastVan;
+            var rest = Points(way, lateral: behind ? null : gone => Eased(-on * Passes, -on * Lane, (gone - past) / (BackInLane - PastVan)));
+            var ahead = Vector2.Normalize(Road.At(start + faces * 0.5f, 0) - Road.At(start - faces * 0.5f, 0));
+            if (rest.Count > 0) Bend(points, ahead, rest[0], -ahead, 0.667f); // half a circle, near enough
+            foreach (var p in rest) Add(points, p);
+            return points;
+        }
+
+        /// <summary>From one to the other, starting and ending straight.</summary>
+        static float Eased(float a, float b, float k)
+        {
+            k = Math.Clamp(k, 0, 1);
+            return a + (b - a) * k * k * k * (k * (6 * k - 15) + 10);
+        }
+
+        /// <summary>A line down the right side of the road, with its corners cut the way a car would. Lateral is how far to the left of the middle the first stretch goes, by how far along it is.</summary>
+        internal static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, Func<float, float> lateral = null, float lane = Lane, float corner = Corner)
         {
             var legs = new List<List<Vector2>>();
             foreach (var (from, to) in way)
@@ -74,8 +133,9 @@ namespace WhileYouWereOut.Rules
                 int on = to < from ? -1 : 1;
                 var leg = new List<Vector2>();
                 float far = Math.Abs(to - from);
-                for (float gone = 0; gone < far; gone += 1) leg.Add(Road.At(from + on * gone, -on * lane));
-                leg.Add(Road.At(to, -on * lane));
+                float Left(float gone) => lateral != null && legs.Count == 0 ? lateral(gone) : -on * lane;
+                for (float gone = 0; gone < far; gone += 1) leg.Add(Road.At(from + on * gone, Left(gone)));
+                leg.Add(Road.At(to, Left(far)));
                 // Carrying straight on is no corner.
                 if (legs.Count > 0 && Vector2.Distance(legs[legs.Count - 1][^1], leg[0]) < 0.5f) legs[legs.Count - 1].AddRange(leg);
                 else legs.Add(leg);
@@ -104,10 +164,10 @@ namespace WhileYouWereOut.Rules
             return way.Length() < 0.001f ? Vector2.UnitX : Vector2.Normalize(way);
         }
 
-        internal static void Bend(List<Vector2> points, Vector2 heading, Vector2 to, Vector2 then)
+        internal static void Bend(List<Vector2> points, Vector2 heading, Vector2 to, Vector2 then, float pulls = 0.4f)
         {
             var from = points[points.Count - 1];
-            float pull = Vector2.Distance(from, to) * 0.4f;
+            float pull = Vector2.Distance(from, to) * pulls;
             Vector2 a = from + heading * pull, b = to - then * pull;
             for (int i = 1; i <= 16; i++)
             {
@@ -128,12 +188,18 @@ namespace WhileYouWereOut.Rules
         {
             readonly Vector2[] _at;
             readonly float[] _far, _speed, _when;
+            readonly float? _faces; // which way it's turned before it's moved
+            readonly bool _reverse;
 
             public float Long => _far[_far.Length - 1];
             public float Takes => _when[_when.Length - 1];
 
-            public Drive(List<Vector2> points, float most)
+            /// <summary>Which way it's turned once it's stopped.</summary>
+            public float FacingAtEnd => At(float.MaxValue).yaw;
+
+            public Drive(List<Vector2> points, float most, float? faces = null, bool reverse = false)
             {
+                (_faces, _reverse) = (faces, reverse);
                 _at = points.ToArray();
                 int n = _at.Length;
                 (_far, _speed, _when) = (new float[n], new float[n], new float[n]);
@@ -163,6 +229,8 @@ namespace WhileYouWereOut.Rules
                 return Vector2.Lerp(_at[i - 1], _at[i], (far - _far[i - 1]) / (_far[i] - _far[i - 1]));
             }
 
+            const float Straightens = 3; // meters
+
             public (Vector2 at, float yaw, float speed) At(float seconds)
             {
                 int i = Array.BinarySearch(_when, seconds);
@@ -179,7 +247,10 @@ namespace WhileYouWereOut.Rules
                 }
                 const float axles = 1.4f;
                 var way = On(Math.Min(Long, far + axles)) - On(Math.Max(0, far - axles));
-                return (On(far), way.Length() < 0.001f ? 0 : (Route.YawOf(way) + 360) % 360, speed);
+                float yaw = way.Length() < 0.001f ? _faces ?? 0 : Route.YawOf(way) + (_reverse ? 180 : 0);
+                // It only comes around as it moves.
+                if (_faces is { } was && far < Straightens) yaw = was + (((yaw - was) % 360 + 540) % 360 - 180) * Eased(0, 1, far / Straightens);
+                return (On(far), (yaw % 360 + 360) % 360, speed);
             }
         }
     }

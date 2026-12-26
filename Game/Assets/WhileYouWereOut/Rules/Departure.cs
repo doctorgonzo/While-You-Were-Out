@@ -58,7 +58,7 @@ namespace WhileYouWereOut.Rules
         {
             var (along, left) = Road.From(feet.X, feet.Y);
             if (Math.Abs(left) > Road.Edge + HouseLayout.Yard) return null;
-            var walk = JailRide.Points(Ways(along, left > 0 ? -1 : 1), null, Sidewalk, WideCorner);
+            var walk = JailRide.Points(Ways(along, left > 0 ? -1 : 1), lane: Sidewalk, corner: WideCorner);
             if (walk.Count < 2) return null;
             var points = Line(feet, walk[0]);
             foreach (var p in walk) JailRide.Add(points, p);

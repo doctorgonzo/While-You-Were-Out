@@ -20,9 +20,14 @@ namespace WhileYouWereOut.Play
         /// <summary>One of them, or null if it isn't around.</summary>
         public Transform JailCar(int id) => _pursuers.TryGetValue(id, out var car) && car.Ride != null ? car.Car.Root : null;
 
-        static void SetOff(Pursuer car)
+        void SetOff(Pursuer car)
         {
-            car.Ride = new JailRide(new System.Numerics.Vector2(car.Now.fromX, car.Now.fromZ));
+            car.Ride = new JailRide(new System.Numerics.Vector2(car.Now.fromX, car.Now.fromZ), car.Now.isParked ? car.Now.facing : (float?)null);
+            // The one that was parked there is this one now, from the same frame on.
+            if (car.Now.isParked) SharedPolice.For(_street).TakeCar(car.Now.parkedAt, car.Now.isSecond);
+            var (at, yaw, _) = car.Ride.At(car.Now.so);
+            (car.At, car.Yaw) = (At(at.X, at.Y), yaw);
+            car.Car.Root.SetLocalPositionAndRotation(car.At, Quaternion.Euler(0, yaw, 0));
             car.Clock = new RideClock(car.Now.so);
             car.Cabin = CopCabin.Open(car.Car.Root);
             if (car.Cabin) car.Cabin.Seat(CopCar.Driver, $"{(car.Now.id % 2 == 0 ? "male" : "female")}_police_officer_{1 + car.Now.id % 3}");

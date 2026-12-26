@@ -1131,7 +1131,7 @@ namespace WhileYouWereOut.Play
         /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street. Calm is only following somebody, and watching is looking at that spot.</summary>
         [Serializable] public sealed class ChaseText { public int id, after; public float late, x, y, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
         /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over. One with a lot of -1 is taking them to the jail, and has where it set off from and how many seconds ago.</summary>
-        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds; public float fromX, fromZ, so; }
+        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds, isParked, isSecond; public float fromX, fromZ, so, facing; public int parkedAt; }
         /// <summary>The police car you're in the back of, or 0.</summary>
         [Serializable] public sealed class InCarText { public int id; }
 
@@ -1195,7 +1195,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class KickText { public int slot; public string name; }
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
-        [Serializable] public sealed class PoliceText { public int lot, round; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }
+        [Serializable] public sealed class PoliceText { public int lot, round, taken; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public int[] who; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class ResidentText { public int lot, state; public float time, x, y, z, yaw; public string skin; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }

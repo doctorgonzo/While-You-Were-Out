@@ -6,7 +6,7 @@ namespace WhileYouWereOut.Play
     // The way out behind the poster, and out to the street with the laundry. (docs/plan-jailbreak.md, step 1)
     public sealed partial class StreetPlayer
     {
-        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 0.92f, ClimbsOut = 5;
+        const float GrateTakes = 1.2f, PsstAfter = 7, PeeksFor = 1.12f, ClimbsOut = 5;
 
         bool _digging, _crawling, _grateOff, _hiding, _wasInTruck, _hidBusy;
         float _dug, _far, _nextScrape, _crawlLeft, _psst, _grateHeld;
@@ -15,7 +15,8 @@ namespace WhileYouWereOut.Play
         /// <summary>What the server says about hiding in the laundry, or null if you aren't.</summary>
         OnlineHouse.HidingText HidIn => _street.Passersby ? _street.Passersby.Hiding : null;
 
-        void NewToCell() => (_digging, _crawling, _grateOff, _dug, _far, _psst) = (false, false, false, 0, 0, PsstAfter);
+        /// <summary>Whatever they were up to, they're in the cell now. Anybody pulled out of the laundry isn't going back to it when they're let out.</summary>
+        void NewToCell() => (_digging, _crawling, _grateOff, _hiding, _wasInTruck, _dug, _far, _psst) = (false, false, false, false, false, 0, 0, PsstAfter);
 
         /// <summary>Behind the poster, with a spoon. True if that's what the keys are for.</summary>
         bool Dig(OnlineHouse.CellText cell, RobberInput input, float dt)
@@ -129,7 +130,7 @@ namespace WhileYouWereOut.Play
             _wasInTruck = truck;
             You.Turn(input.Turn, -30, 40);
             _motor.Teleport(at + Vector3.up * 0.03f);
-            var eyes = truck ? at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 1.75f, -1.4f) : at + Vector3.up * PeeksFor; // peeking out from under it
+            var eyes = truck ? at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 1.75f, -1.4f) : at + Vector3.up * PeeksFor; // peeking out over the edge. The laundry's piled as high as that
             Eyes.transform.SetPositionAndRotation(eyes, Quaternion.Euler(_pitch, _yaw, 0));
             Outdoors.Hear(this, truck, Dark, dt);
             if (truck || (laundry.Home & 1 << hid.cart) == 0) return true;
