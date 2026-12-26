@@ -28,12 +28,7 @@ namespace WhileYouWereOut.Play
         StreetPlayer.Pose _van;
 
         /// <summary>The server's put your van somewhere else.</summary>
-        public void PutVan(StreetPlayer.Pose to)
-        {
-            _van = to;
-            var van = transform.Find(StreetPlayer.Yours);
-            if (van) van.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
-        }
+        public void PutVan(StreetPlayer.Pose to) => _van = to;
         bool _asking;
 
         /// <summary>There's something on tape.</summary>
@@ -316,7 +311,7 @@ namespace WhileYouWereOut.Play
                 if (on && next < TvScreen.ChannelCount) (offer.Prompt, offer.Use) = ("Change the channel", () =>
                 {
                     if (!_job.TryChangeChannel(index, next)) return;
-                    Sounds.Play("switch_flip", _job.Appliances[index].Position.ToUnity());
+                    Sounds.Play("switch_flip", _player.Frame.InWorld(_job.Appliances[index].Position));
                     Remember(index);
                 });
                 else if (!on) offer.Use = () =>
@@ -424,13 +419,13 @@ namespace WhileYouWereOut.Play
             bool home = !_job.Disarmed;
             if (_job.Visiting)
             {
-                if (_job.TrySetPanel(home)) Sounds.Play("panel_beep", _job.House.AlarmPanel.ToUnity());
+                if (_job.TrySetPanel(home)) Sounds.Play("panel_beep", _player.Frame.InWorld(_job.House.AlarmPanel));
                 return;
             }
             Ask(() => _home.SetPanel(home), () =>
             {
                 _job.Disarmed = home;
-                Sounds.Play("panel_beep", _job.House.AlarmPanel.ToUnity());
+                Sounds.Play("panel_beep", _player.Frame.InWorld(_job.House.AlarmPanel));
             });
         }
 
@@ -443,7 +438,7 @@ namespace WhileYouWereOut.Play
             {
                 if (!Front.Pull(_job.House, name, shut)) return;
                 _street.Mine.View.Pulled(Covering(window));
-                Sounds.Play(shut ? "blinds_shut" : "blinds_open", window.Center.ToUnity() + Vector3.up * 1.5f);
+                Sounds.Play(shut ? "blinds_shut" : "blinds_open", _player.Frame.InWorld(window.Center) + Vector3.up * 1.5f);
                 if (_home == null) Arranging.Done();
             });
         }

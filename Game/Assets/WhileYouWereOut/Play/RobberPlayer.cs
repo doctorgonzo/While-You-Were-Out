@@ -60,7 +60,7 @@ namespace WhileYouWereOut.Play
     }
 
     /// <summary>The first-person burglar. Asks the rules for everything it does, and reports where it is.</summary>
-    public sealed class RobberPlayer : MonoBehaviour
+    public sealed class RobberPlayer : Part
     {
         internal const float UseDistance = 2.5f;
         const float SwingTime = 0.4f, ClimbTime = 0.8f, DropDistance = 1.9f;
@@ -68,17 +68,14 @@ namespace WhileYouWereOut.Play
         public IRobberControls Controls = new KeyboardAndMouse();
 
         BreakIn _breakIn;
-        RobberMotor _motor;
-        Light _light;
-        Transform _hands, _rightHand, _leftHand, _carryHands;
-        FpRig _rig; // the rigged hands, if there's a model for them
-        readonly Dictionary<string, Transform> _tools = new Dictionary<string, Transform>();
+        RobberMotor _motor => You.Motor;
+        Headlamp _light => You.Light;
+        Hands _hands;
 
         /// <summary>What comes with the uniform.</summary>
         public const string Clipboard = "clipboard";
-        Transform _clipboard;
+        bool _checking; // it's up to be read
         float _sawed, _reach; // how long at this wall, and how far the hand has come up with the tool
-        float _bright, _lit = 1, _dip; // the flashlight's full brightness, and how long it's been on
         int _sawing = -1;
         AudioSource _saw, _picks, _torchLoop;
         readonly HashSet<int> _steel = new HashSet<int>(); // walls that turned out to be
@@ -88,20 +85,22 @@ namespace WhileYouWereOut.Play
         EntityKind _cuts = EntityKind.PhoneLine; // or the alarm's wire
         float _picked;
         (Usable what, string prompt, int safe) _holding; // what E or the crowbar's being held on
-        float _swingLeft, _holdTime, _crackTime, _climb = -1, _strideLeft, _eye = BreakIn.EyeHeight;
+        float _swingLeft, _holdTime, _crackTime, _climb = -1;
         Vector3 _climbFrom, _climbTo;
         int _climbing;
-        AudioSource _wheel, _indoors, _air, _breath;
+        AudioSource _wheel, _indoors;
         string _indoorsIs = "house_inside";
         bool _down, _strung; // and whether they're down by way of up
-        float _roll, _nextCough;
+        float _nextCough;
 
-        public Camera Eyes { get; private set; }
         public BreakIn Job => _breakIn;
-        public float Yaw { get; private set; }
-        public float Pitch { get; private set; }
+        /// <summary>Where the house they're in stands. They're somewhere in the world, and the break-in only knows spots in the house.</summary>
+        public HouseFrame Frame { get; private set; }
+
+        /// <summary>Where they're standing, in the house.</summary>
+        public System.Numerics.Vector3 Spot => Frame.InHouse(transform.position);
+
         public RobberMotor Motor => _motor;
-        public bool LightOn => _light.enabled;
 
         /// <summary>Knows what there is to do around the house, when it's your own.</summary>
         public Homebody Home;
@@ -111,7 +110,6 @@ namespace WhileYouWereOut.Play
         public SprayCan Paint;
         public Neighborhood.Lot PaintOn;
         bool Painting => Paint != null && Paint.Painting && Tool == Toolbelt.Can;
-        string _canColor;
 
         bool _drew;
 
@@ -125,7 +123,7 @@ namespace WhileYouWereOut.Play
             set
             {
                 _onPhone = value;
-                if (!_breakIn.Proving) _hands.gameObject.SetActive(!value);
+                if (!_breakIn.Proving) _hands.Up = !value;
             }
         }
         bool _onPhone;
@@ -149,9 +147,6 @@ namespace WhileYouWereOut.Play
             }
         }
         readonly List<string> _onBelt = new List<string>(), _inPocket = new List<string>(); // the same ones every time
-
-        /// <summary>What clicking would do, if it isn't obvious.</summary>
-        public string ToolPrompt { get; private set; }
 
         /// <summary>What's in the snack pocket, one of each kind, in the list's order. (Issue 26)</summary>
         public List<string> Pocket
@@ -215,9 +210,6 @@ namespace WhileYouWereOut.Play
         public bool WantsAlbum { get; private set; }
         public int AlbumTurn { get; private set; }
 
-        /// <summary>What pressing E would do right now, or null.</summary>
-        public string Prompt { get; private set; }
-
         /// <summary>Walking off their property ends the job, unless it's not that sort of visit. (Issue 34, step 4)</summary>
         public bool CanWalkOff;
 
@@ -238,7 +230,7 @@ namespace WhileYouWereOut.Play
         {
             Warning = Leaving = null;
             if (!CanWalkOff) return false;
-            float edge = _breakIn.ToTheEdge(transform.position.ToRules());
+            float edge = _breakIn.ToTheEdge(Spot);
             if (edge < NearTheEdge && edge < _edge - 0.001f) _leavingUntil = Time.time + 0.7f;
             _edge = edge;
             if (edge >= 0) _outFor = 0;
@@ -254,13 +246,13 @@ namespace WhileYouWereOut.Play
         {
             if (Home || _breakIn.Living || _breakIn.Proving || _breakIn.Visiting || _breakIn.Me.Customer || Time.time < _nextLook) return;
             _nextLook = Time.time + 0.25f;
-            if (!_light.enabled && !_breakIn.Powered) return;
+            if (!_light.On && !_breakIn.Powered) return;
             Vector3 from = Eyes.transform.position;
             for (int i = 0; i < _breakIn.House.Loot.Count; i++)
             {
                 if (Seen.Contains(i) || !_breakIn.IsOutInTheOpen(i)) continue;
                 int id = _breakIn.Id(EntityKind.Loot, i);
-                var way = _breakIn.States[id].Position.ToUnity() + Vector3.up * (_breakIn.House.Loot[i].Box.Y / 2) - from;
+                var way = Frame.InWorld(_breakIn.States[id].Position) + Vector3.up * (_breakIn.House.Loot[i].Box.Y / 2) - from;
                 if (way.magnitude > 8 || Vector3.Angle(Eyes.transform.forward, way) > 30) continue;
                 if (Physics.Raycast(from, way, out var hit, way.magnitude - 0.1f, Layers.SightMask, QueryTriggerInteraction.Ignore) && !(hit.collider.GetComponentInParent<Usable>() is { } thing && thing.Entity == id)) continue;
                 Seen.Add(i);
@@ -273,22 +265,17 @@ namespace WhileYouWereOut.Play
         /// <summary>On a job, whether the phones here can be used, whether they're ringing, and whether you've just picked one up. (0.8.11)</summary>
         public bool HasPhones, PhoneRings, WantsPhone;
 
-        /// <summary>What holding R would do right now, or null.</summary>
-        public string OtherPrompt { get; private set; }
-
         /// <summary>What pressing G would do right now, or null. It's only for moving your own things.</summary>
         public string LiftPrompt { get; private set; }
 
         /// <summary>Something to know about what you're looking at, with nothing to press.</summary>
         public string Note { get; private set; }
-        public float HoldProgress { get; private set; }
 
-        public static RobberPlayer Create(BreakIn breakIn, string skin = Skins.Burglar)
+        public static RobberPlayer Create(BreakIn breakIn, HouseFrame frame, string skin = Skins.Burglar)
         {
-            var motor = RobberMotor.Create(breakIn.House.Start.ToUnity());
-            var player = motor.gameObject.AddComponent<RobberPlayer>();
-            player._breakIn = breakIn;
-            player._motor = motor;
+            var you = You.Create(frame.InWorld(breakIn.House.Start));
+            var player = you.gameObject.AddComponent<RobberPlayer>();
+            (player._breakIn, player.Frame, player.You, you.Yaw) = (breakIn, frame, you, frame.WorldYaw(0));
             player.BuildView();
             player._self = MirrorSelf.Of(player, breakIn);
             player.Wear(skin);
@@ -307,81 +294,35 @@ namespace WhileYouWereOut.Play
         public bool Emote(string what)
         {
             var job = _breakIn;
-            return !job.Proving && SelfView.Emote(Eyes, () => job.States[job.Me.Id], _self.Skin, job.Living, what,
+            return !job.Proving && SelfView.Emote(Eyes, () => Frame.World(job.States[job.Me.Id]), _self.Skin, job.Living, what,
                 () => this && isActiveAndEnabled && Eyes.enabled && !job.Over && !job.IsDown && !OnPhone && _climb < 0 && (!job.Grabbed || job.Visiting));
         }
 
         void BuildView()
         {
-            Eyes = new GameObject("Eyes").AddComponent<Camera>();
-            Play.Look.Bloom(Eyes);
-            Eyes.transform.SetParent(transform, false);
-            Eyes.fieldOfView = Settings.FieldOfView;
-            Eyes.nearClipPlane = 0.04f;
             Eyes.farClipPlane = 70;
             Eyes.backgroundColor = new Color(0.02f, 0.03f, 0.06f);
-            Eyes.clearFlags = CameraClearFlags.SolidColor;
-            Eyes.gameObject.AddComponent<AudioListener>();
             _wheel = Sounds.Loop("vault_wheel", Eyes.transform, Vector3.forward);
             _saw = Sounds.Loop("saw_cutting", Eyes.transform, Vector3.forward);
             _torchLoop = Sounds.Loop("torch_cutting", Eyes.transform, Vector3.forward);
             _picks = Sounds.Loop("lock_picking", Eyes.transform, Vector3.forward);
-            _breath = Sounds.FlatLoop("breath_hurry", transform);
-            _air = Sounds.FlatLoop("mask_breathing", transform);
             if (_breakIn.House.Business is { } shop) _indoorsIs = shop.Inside(_breakIn.HasClerk || _breakIn.StartHour is float hour && shop.IsOpenAt(hour));
             _indoors = Sounds.FlatLoop(_indoorsIs, transform);
 
-            _light = new GameObject("Flashlight").AddComponent<Light>();
-            _light.transform.SetParent(Eyes.transform, false);
-            Fog.AddFlashlight(_light); // it cuts a beam through smoke
-            _light.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
-            RobberBody.Flashlight(_light);
-            _bright = _light.intensity;
-            _light.enabled = false;
-
-            _hands = new GameObject("Hands").transform;
-            _hands.SetParent(Eyes.transform, false);
-            _hands.gameObject.SetActive(!_breakIn.Proving); // the owner goes in with no tools
-            _rightHand = Hand("hand_right", _hands);
-            _leftHand = Hand("hand_left", _hands);
-            _rig = FpRig.Build(_hands, _rightHand, _leftHand);
-            if (_rig)
-            {
-                // The rigged hands take over, and the two old ones are only somewhere for them to go.
-                foreach (Transform old in new[] { _rightHand, _leftHand }.SelectMany(h => h.Cast<Transform>()).ToList()) Destroy(old.gameObject);
-            }
-            foreach (string tool in Toolbelt.All.Select(t => t.Id).Prepend(Toolbelt.Crowbar))
-            {
-                _tools[tool] = RobberBody.AddTool(tool, _rightHand).transform;
-                _tools[tool].gameObject.SetActive(tool == Tool);
-            }
-            _carryHands = Hand("hands_carry", transform);
-            _clipboard = RobberBody.AddTool(Clipboard, _rightHand).transform; // its pivot is where the right hand grips it
-            _clipboard.gameObject.SetActive(false);
+            _hands = Hands.ForJob(Eyes.transform, transform);
+            _hands.Up = !_breakIn.Proving; // the owner goes in with no tools
             AnimateHands(0);
-            foreach (var part in GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        internal static Transform Hand(string name, Transform parent)
-        {
-            var hand = new GameObject(name).transform;
-            hand.SetParent(parent, false);
-            var model = ModelSet.Current.Find(name);
-            if (model) Instantiate(model, hand).transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            foreach (var part in hand.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Robber;
-            return hand;
         }
 
         void Update()
         {
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            bool inside = _breakIn.House.IsInside(transform.position.ToRules());
+            bool inside = _breakIn.House.IsInside(Spot);
             Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
-            Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
+            You.Breathe(_breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
             Sounds.Fade(_indoors, _indoorsIs, inside, dt);
-            Sounds.Fade(_air, "mask_breathing", _breakIn.MaskLeft > 0 && !_breakIn.Over, dt);
             if (_breakIn.Over)
             {
                 WantsAlbum = false;
@@ -396,22 +337,13 @@ namespace WhileYouWereOut.Play
             WantsAlbum = input.Album;
             AlbumTurn = input.Album ? input.Next : 0;
             if (input.Album) (input.Next, input.Swing, input.SwingHeld) = (0, false, false); // both hands are on the photos
-            Yaw = Mathf.Repeat(Yaw + input.Turn.x, 360);
-            Pitch = Mathf.Clamp(Pitch + input.Turn.y, -85, 85);
-            if (_petting > PetTime - 0.7f)
-            {
-                // Look at it, at least to begin with.
-                var toDog = Quaternion.LookRotation(PettedHead - Eyes.transform.position).eulerAngles;
-                float ease = 1 - Mathf.Exp(-7 * Time.deltaTime);
-                (Yaw, Pitch) = (Mathf.Repeat(Mathf.LerpAngle(Yaw, toDog.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(Pitch, toDog.x, ease), -85, 85));
-            }
+            You.Turn(input.Turn);
+            if (_petting > PetTime - 0.7f) You.TurnTo(PettedHead, Time.deltaTime); // look at it, at least to begin with
             if (WalkingOff()) return;
             TakeStock();
             if (input.Light)
             {
-                _light.enabled = !_light.enabled;
-                _lit = 0; // it comes on with a flicker and a quick rise, like a bulb, not all at once
-                Sounds.PlayFlat("flashlight");
+                _light.Toggle();
             }
             if (_breakIn.IsDown)
             {
@@ -423,7 +355,7 @@ namespace WhileYouWereOut.Play
                 }
                 else if (!_down)
                 {
-                    bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, _breakIn.Other.Position.ToUnity()) < 2.2f;
+                    bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, Frame.InWorld(_breakIn.Other.Position)) < 2.2f;
                     Sounds.Play(shoved ? "shove" : "can_hit", Eyes.transform.position);
                     Sounds.Play("body_fall", transform.position);
                     Jolt.Shake(0.12f);
@@ -442,8 +374,6 @@ namespace WhileYouWereOut.Play
             bool caught = _breakIn.Grabbed && !_breakIn.Visiting;
             if (caught) input.Move = new MoveInput { Crouch = input.Move.Crouch };
             if (_cuttingLine) input.Move = new MoveInput { Crouch = true }; // on your knees
-            // Over quickly and slowing as it lands; back up slowly and steadily.
-            _roll = _down ? Mathf.Lerp(_roll, _strung ? 180 : 70, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_roll, 0, 110 * dt);
             if (_breakIn.InGas && _breakIn.MaskLeft <= 0 && Time.time > _nextCough)
             {
                 _nextCough = Time.time + Mathf.Lerp(0.9f, 2.4f, _breakIn.Breath);
@@ -451,10 +381,8 @@ namespace WhileYouWereOut.Play
             }
 
             // In uniform, the camera key holds up the clipboard instead. Both hands are on it, so nothing else gets done, and nobody runs with one.
-            bool checking = _breakIn.Undercover && input.Aim && _breakIn.Held < 0 && _climb < 0 && !_down;
+            bool checking = _checking = _breakIn.Undercover && input.Aim && _breakIn.Held < 0 && _climb < 0 && !_down;
             if (checking) input.Move.Sprint = false;
-            if (_clipboard && _clipboard.gameObject.activeSelf != checking) _clipboard.gameObject.SetActive(checking);
-            if (_breakIn.Undercover && Tool != null && _tools.TryGetValue(Tool, out var held)) held.gameObject.SetActive(!checking);
             if (_climb >= 0) Climb(dt);
             else
             {
@@ -462,29 +390,20 @@ namespace WhileYouWereOut.Play
                 (_motor.Boost, _motor.LoadedBoost) = (_breakIn.RunBoost, _breakIn.CarryBoost);
                 _motor.IsHeld = caught || _down;
                 _motor.Step(input.Move, Yaw, dt);
-                Footsteps(dt);
+                You.Footsteps(dt, _breakIn.HasBothHandsFull);
             }
 
-            float eye = _strung ? SnareView.Height - BreakIn.EyeHeight : _down ? 0.3f : _motor.Crouched || _climb >= 0 ? 0.95f : BreakIn.EyeHeight;
-            float room = _climb >= 0 ? eye : _motor.EyeRoom;
-            _eye = room < _eye ? Mathf.MoveTowards(_eye, room, 9 * dt) : Mathf.MoveTowards(_eye, Mathf.Min(eye, room), 5 * dt);
-            _dip = Mathf.MoveTowards(_dip, 0, 0.08f / 0.25f * dt);
-            Eyes.transform.SetLocalPositionAndRotation(Vector3.up * (_eye - _dip) + Jolt.Offset, Quaternion.Euler(Pitch, 0, _roll + (_strung ? Mathf.Sin(Time.time * 2.6f) * 9 : 0)));
-            transform.rotation = Quaternion.Euler(0, Yaw, 0);
+            You.See(dt, _down, _strung, _climb >= 0);
 
             var flags = RobberFlags.None;
             if (_motor.Crouched || _climb >= 0) flags |= RobberFlags.Crouched;
             if (!_motor.Grounded || _climb >= 0) flags |= RobberFlags.Airborne;
-            if (_light.enabled) flags |= RobberFlags.Light;
-            if (_light.enabled)
-            {
-                _lit += dt;
-                _light.intensity = _bright * (_lit < 0.02f ? 0.6f : _lit < 0.04f ? 0.1f : Mathf.Clamp01(_lit / 0.06f));
-            }
+            if (_light.On) flags |= RobberFlags.Light;
+            _light.Run(dt);
             if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || _cuttingLine || Painting) flags |= RobberFlags.Swinging;
             if (!EmptyHanded) flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
-            _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
+            _breakIn.MoveRobber(Spot, Frame.HouseYaw(Yaw), Pitch, flags, dt);
 
             if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone && !SelfView.IsEmoting)
             {
@@ -517,19 +436,18 @@ namespace WhileYouWereOut.Play
         void Shove()
         {
             if (!_breakIn.TryShove()) return;
-            Sounds.Play("shove", _breakIn.Other.Position.ToUnity() + Vector3.up);
+            Sounds.Play("shove", Frame.InWorld(_breakIn.Other.Position) + Vector3.up);
             _shoved = ShoveTime;
         }
 
         /// <summary>Whether the other one is right in front of you.</summary>
         bool IsFacingOther => _breakIn.OtherIn && _breakIn.OtherSeen &&
-            Vector3.Dot(Eyes.transform.forward, (_breakIn.Other.Position.ToUnity() + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
+            Vector3.Dot(Eyes.transform.forward, (Frame.InWorld(_breakIn.Other.Position) + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
 
         int _helping; // the crewmate the key's being held over
         float _helpedUntil;
         float _nextNail;
         const float NailEvery = 0.5f;
-        GameObject _hammer; // only at home, for fixing things
         bool _hammering;
 
         /// <summary>A crewmate pulled you up, the last time you were on the floor.</summary>
@@ -616,7 +534,7 @@ namespace WhileYouWereOut.Play
             if (!on || kind.ChannelCount < 2) return;
             int next = (channel + 1) % (kind.IsTv ? TvScreen.ChannelCount : kind.ChannelCount);
             OtherPrompt = kind.IsRadio ? "Change to " + Stations.Name(next) : "Change the channel";
-            if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", _breakIn.Appliances[appliance].Position.ToUnity());
+            if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", Frame.InWorld(_breakIn.Appliances[appliance].Position));
         }
 
         /// <summary>It's no mistake to be made by accident, in a shop.</summary>
@@ -886,17 +804,17 @@ namespace WhileYouWereOut.Play
 
             // A cop close enough to put on the floor. It buys a couple of seconds, and costs a lot more. (docs/plan-cops.md)
             int cop = _breakIn.CopInReach;
-            if (cop >= 0 && Vector3.Dot(Eyes.transform.forward, (_breakIn.Cops[cop].Position.ToUnity() + Vector3.up * 1.2f - Eyes.transform.position).normalized) > (_breakIn.CopHasHold ? 0.2f : 0.75f))
+            if (cop >= 0 && Vector3.Dot(Eyes.transform.forward, (Frame.InWorld(_breakIn.Cops[cop].Position) + Vector3.up * 1.2f - Eyes.transform.position).normalized) > (_breakIn.CopHasHold ? 0.2f : 0.75f))
                 (Prompt, hold, use) = (_breakIn.CopHasHold ? "Shove them off" : "Shove them", 0, () =>
                 {
                     if (!_breakIn.TryShoveCop()) return;
-                    Sounds.Play("shove", _breakIn.Cops[cop].Position.ToUnity() + Vector3.up);
+                    Sounds.Play("shove", Frame.InWorld(_breakIn.Cops[cop].Position) + Vector3.up);
                     _shoved = ShoveTime;
                 });
 
             // A crewmate on the floor, when you're looking their way. (Crews)
             int mate = _breakIn.MateDown();
-            if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, _breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;
+            if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, Frame.InWorld(_breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position) + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;
             if (mate != 0)
             {
                 (Prompt, hold, use) = ("Hold to help them up", BreakIn.HelpTakes + 0.2f, () =>
@@ -923,8 +841,8 @@ namespace WhileYouWereOut.Play
                     {
                         if (!_breakIn.TryPet()) return;
                         (_petting, _cat) = (PetTime, null);
-                        Sounds.Play("dog_pet", _breakIn.Dog.Position.ToUnity());
-                        if (_breakIn.DogThinks == BreakIn.DogMind.Pet) Sounds.Play("dog_happy", _breakIn.Dog.Position.ToUnity()); // let it sleep
+                        Sounds.Play("dog_pet", Frame.InWorld(_breakIn.Dog.Position));
+                        if (_breakIn.DogThinks == BreakIn.DogMind.Pet) Sounds.Play("dog_happy", Frame.InWorld(_breakIn.Dog.Position)); // let it sleep
                     });
                 }
                 else if (!_breakIn.Living) ToolPrompt = name; // it's on the collar
@@ -1057,10 +975,7 @@ namespace WhileYouWereOut.Play
             OtherPrompt ??= Paint.OtherPrompt;
             ToolPrompt = Paint.Prompt ?? ToolPrompt;
             if (Paint.Progress > 0) HoldProgress = Paint.Progress;
-            if (Paint.Color == _canColor) return;
-            _canColor = Paint.Color;
-            Destroy(_tools[Toolbelt.Can].gameObject);
-            _tools[Toolbelt.Can] = SprayHands.MakeCan(_canColor, _rightHand);
+            _hands.Color(Paint.Color);
         }
 
         int _searching = -1;
@@ -1095,7 +1010,7 @@ namespace WhileYouWereOut.Play
         void Draw()
         {
             _drew = true;
-            _hands.gameObject.SetActive(!_onPhone);
+            _hands.Up = !_onPhone;
             Sounds.Play("tool_switch", transform.position);
         }
 
@@ -1103,7 +1018,6 @@ namespace WhileYouWereOut.Play
         {
             if (Tool == tool) return;
             Tool = tool;
-            foreach (var each in _tools) each.Value.gameObject.SetActive(each.Key == tool);
             _reach = 1;
             Sounds.Play("tool_switch", transform.position);
         }
@@ -1111,7 +1025,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Keep at it for long enough and there's a hole.</summary>
         void Saw(RobberInput input, RaycastHit seen, float dt)
         {
-            int wall = seen.collider && _breakIn.CanSwing ? _breakIn.WallAt(seen.point.ToRules()) : -1;
+            int wall = seen.collider && _breakIn.CanSwing ? _breakIn.WallAt(Frame.InHouse(seen.point)) : -1;
             if (wall < 0 || !_breakIn.IsInReach(EntityKind.Wall, wall) || _breakIn.StateOf(EntityKind.Wall, wall) == 1)
             {
                 StopSawing();
@@ -1233,7 +1147,7 @@ namespace WhileYouWereOut.Play
             if (ahead.y > -0.05f) return null;
             float far = (height - eye.y) / ahead.y;
             if (far > BreakIn.Reach + 0.4f || seen.collider && seen.distance < far - 0.3f) return null;
-            return Tile.At((eye + ahead * far + Vector3.up * 0.01f).ToRules());
+            return Tile.At(Frame.InHouse(eye + ahead * far + Vector3.up * 0.01f));
         }
 
         /// <summary>Tools that do their one thing on a click.</summary>
@@ -1251,8 +1165,8 @@ namespace WhileYouWereOut.Play
             {
                 var ahead = Eyes.transform.forward;
                 int door = Enumerable.Range(0, _breakIn.Doors.Count).Where(_breakIn.CanWedge)
-                    .OrderByDescending(i => Vector3.Dot(ahead, (_breakIn.Doors[i].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized)).DefaultIfEmpty(-1).First();
-                if (door < 0 || Vector3.Dot(ahead, (_breakIn.Doors[door].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized) < 0.7f) return;
+                    .OrderByDescending(i => Vector3.Dot(ahead, (Frame.InWorld(_breakIn.Doors[i].Center) + Vector3.up - Eyes.transform.position).normalized)).DefaultIfEmpty(-1).First();
+                if (door < 0 || Vector3.Dot(ahead, (Frame.InWorld(_breakIn.Doors[door].Center) + Vector3.up - Eyes.transform.position).normalized) < 0.7f) return;
                 ToolPrompt = Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to wedge it open";
                 if (input.Swing && _breakIn.TryWedge(door)) Sounds.Play("doorstop_in", transform.position);
             }
@@ -1288,11 +1202,11 @@ namespace WhileYouWereOut.Play
                 var target = hit.collider.GetComponentInParent<Usable>();
                 var info = target && target.Entity > 0 ? _breakIn.Entities[target.Entity] : default;
                 if (info.Kind == EntityKind.Window && _breakIn.StateOf(info.Kind, info.Index) == 0 || info.Kind == EntityKind.Camera && _breakIn.House.Cameras[info.Index].Smashable || info.Kind == EntityKind.Gear && _breakIn.House.Gears[info.Index].Kind == GearKind.Sensor) (kind, index) = (info.Kind, info.Index);
-                else if (hit.normal.y > 0.5f && _breakIn.House.Plates.IndexOf(Tile.At(hit.point.ToRules())) is int plate && plate >= 0 && Mathf.Abs(hit.point.y - _breakIn.House.Plates[plate].Center.Y) < 0.2f) (kind, index) = (EntityKind.Plate, plate);
+                else if (hit.normal.y > 0.5f && _breakIn.House.Plates.IndexOf(Tile.At(Frame.InHouse(hit.point))) is int plate && plate >= 0 && Mathf.Abs(hit.point.y - _breakIn.House.Plates[plate].Center.Y) < 0.2f) (kind, index) = (EntityKind.Plate, plate);
             }
             if (!_breakIn.TryThrow(kind, index) && !_breakIn.TryThrow(EntityKind.Robber, 0)) return;
             var end = hits ? hit.point + hit.normal * 0.06f : from + ahead * (BreakIn.ThrowReach - 1);
-            ThrownBrick.Throw(_tools[Toolbelt.Brick].position, end);
+            ThrownBrick.Throw(_hands.Tool(Toolbelt.Brick).position, end);
             Sounds.Play(kind == EntityKind.Window ? "smash_glass" : kind == EntityKind.Camera || kind == EntityKind.Gear ? "smash_camera" : "brick_hit", end);
             _reach = 1;
         }
@@ -1303,12 +1217,12 @@ namespace WhileYouWereOut.Play
             const float most = 8;
             var from = Eyes.transform.position;
             var end = Physics.Raycast(from, Eyes.transform.forward, out var hit, most, Layers.UseMask, QueryTriggerInteraction.Ignore) ? hit.point + hit.normal * 0.25f - Eyes.transform.forward * 0.1f : from + Eyes.transform.forward * most;
-            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore) || !_breakIn.TryThrowSteak(ground.point.ToRules(), treat))
+            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore) || !_breakIn.TryThrowSteak(Frame.InHouse(ground.point), treat))
             {
                 Sounds.PlayFlat("ui_denied");
                 return;
             }
-            ThrownBrick.Throw(treat == Toolbelt.Steak ? _tools[Toolbelt.Steak].position : Eyes.transform.position + Eyes.transform.forward * 0.4f - Vector3.up * 0.3f, ground.point, treat);
+            ThrownBrick.Throw(treat == Toolbelt.Steak ? _hands.Tool(Toolbelt.Steak).position : Eyes.transform.position + Eyes.transform.forward * 0.4f - Vector3.up * 0.3f, ground.point, treat);
             Sounds.Play("steak_land", ground.point);
             _reach = 1;
         }
@@ -1317,7 +1231,7 @@ namespace WhileYouWereOut.Play
         bool IsFacingDog(float reach)
         {
             if (!_breakIn.HasDog || !_breakIn.IsDogHere) return false;
-            var way = _breakIn.Dog.Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position;
+            var way = Frame.InWorld(_breakIn.Dog.Position) + Vector3.up * 0.4f - Eyes.transform.position;
             return way.magnitude < reach && Vector3.Dot(Eyes.transform.forward, way.normalized) > 0.8f && !Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore);
         }
 
@@ -1353,11 +1267,12 @@ namespace WhileYouWereOut.Play
             distance = Mathf.Max(distance, 0.1f);
             var landing = transform.position + forward * distance;
             if (Physics.Raycast(landing + Vector3.up * 1.2f, Vector3.down, out var ground, 6, Layers.SightMask)) landing = ground.point;
-            var (at, turned) = _breakIn.RoomToPutDown(landing.ToRules(), Yaw, p =>
-                Physics.Raycast(new Vector3(p.X, transform.position.y + 1.2f, p.Z), Vector3.down, out var under, 6, Layers.SightMask) ? under.point.ToRules() : p);
-            if (_breakIn.TryDrop(at, turned)) Sounds.Play("thud", at.ToUnity());
+            var (at, turned) = _breakIn.RoomToPutDown(Frame.InHouse(landing), Frame.HouseYaw(Yaw), p =>
+                Physics.Raycast(Frame.InWorld(new System.Numerics.Vector3(p.X, transform.position.y + 1.2f, p.Z)), Vector3.down, out var under, 6, Layers.SightMask) ? Frame.InHouse(under.point) : p);
+            if (_breakIn.TryDrop(at, turned)) Sounds.Play("thud", Frame.InWorld(at));
         }
 
+        /// <summary>Both of these are in the world, the same as out on the street.</summary>
         public void Face(float yaw, float pitch = 0) => (Yaw, Pitch) = (Mathf.Repeat(yaw, 360), pitch);
 
         /// <summary>Carries on from the street with the same step: where they stood, what they were looking at, and a hand out to whatever they'd gone to use.</summary>
@@ -1365,10 +1280,9 @@ namespace WhileYouWereOut.Play
         {
             PutBack(at);
             Face(yaw, pitch);
-            _breakIn.States[_breakIn.Me.Id].Position = at.ToRules();
-            _breakIn.States[_breakIn.Me.Id].Yaw = Yaw;
-            _light.enabled = light;
-            _lit = 1; // it was on already
+            _breakIn.States[_breakIn.Me.Id].Position = Frame.InHouse(at);
+            _breakIn.States[_breakIn.Me.Id].Yaw = Frame.HouseYaw(Yaw);
+            _light.On = light; // it was on already
             _reachingUntil = reaching ? Time.time + 1 : 0;
         }
 
@@ -1386,7 +1300,7 @@ namespace WhileYouWereOut.Play
         {
             _climbFrom = transform.position;
             _climbing = window;
-            _climbTo = _breakIn.PastWindow(window, at => Prototype.HasRoom(at.ToUnity())).ToUnity();
+            _climbTo = Frame.InWorld(_breakIn.PastWindow(window, at => Prototype.HasRoom(Frame.InWorld(at))));
             _climb = 0;
             Sounds.Play("window_climb", transform.position);
         }
@@ -1395,28 +1309,13 @@ namespace WhileYouWereOut.Play
         {
             _climb += dt / ClimbTime;
             float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(_climb)); // slow to start, slow to finish, like a body
-            var at = _breakIn.ClimbingThrough(_climbing, _climbFrom.ToRules(), _climbTo.ToRules(), t).ToUnity();
+            var at = Frame.InWorld(_breakIn.ClimbingThrough(_climbing, Frame.InHouse(_climbFrom), Frame.InHouse(_climbTo), t));
             if (t > 0.5f) at.y = Mathf.Max(at.y, transform.position.y - 7 * dt); // off the far side of a bed, it's a drop and not a blink
             _motor.Teleport(at);
             if (_climb < 1) return;
             _climb = -1;
             Sounds.Play("land", transform.position);
-            _dip = 0.05f;
-        }
-
-        void Footsteps(float dt)
-        {
-            if (_motor.Landed)
-            {
-                Sounds.Play("land", transform.position);
-                _dip = 0.08f; // the knees take it
-            }
-            if (!_motor.Grounded || _motor.Speed < 0.5f) return;
-            _strideLeft -= _motor.Speed * dt;
-            if (_strideLeft > 0) return;
-            _strideLeft = Stride(_motor.Speed, _motor.Crouched);
-            string step = Underfoot(transform.position);
-            Sounds.PlayVaried(step == "step_wood" && _breakIn.HasBothHandsFull ? "step_carry" : step, transform.position, _motor.Crouched ? 0.3f : 1);
+            You.Dip(0.05f);
         }
 
         /// <summary>How far between footsteps: longer running, shorter creeping.</summary>
@@ -1438,9 +1337,6 @@ namespace WhileYouWereOut.Play
             return name == "Ramp" ? "step_stairs" : name == CityHallHouse.Marble ? "step_marble" : name.StartsWith("Lawn") ? GrassStep(ground.collider, at) : name == "Path" || name == "Street" || name == "Sidewalk" ? Rain.IsWetUnderfoot ? "step_wet" : "step_path" : "step_wood";
         }
 
-        static readonly Vector3 RightRests = new Vector3(0.24f, -0.26f, 0.42f), LeftRests = new Vector3(-0.24f, -0.28f, 0.42f);
-        Vector3 _right = RightRests, _left = LeftRests;
-        Quaternion _rightTurn = Quaternion.Euler(-10, 0, 0), _leftTurn = Quaternion.Euler(-10, 0, 0);
         const float PetTime = 2.4f;
         const float CatReach = 2.2f;
         float _petting; // seconds left
@@ -1452,7 +1348,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Where the hands go for whatever they're doing. They get there quickly, but they don't jump.</summary>
         void PoseHands(float dt)
         {
-            Vector3 right = RightRests, left = LeftRests, rightTurn = new Vector3(-10, 0, 0), leftTurn = new Vector3(-10, 0, 0);
+            Vector3 right = Hands.RightRests, left = Hands.LeftRests, rightTurn = new Vector3(-10, 0, 0), leftTurn = new Vector3(-10, 0, 0);
             float quick = 14;
             _touched = Mathf.Max(0, _touched - dt);
             _shoved = Mathf.Max(0, _shoved - dt);
@@ -1462,7 +1358,7 @@ namespace WhileYouWereOut.Play
             {
                 // Flat on its head, and back along its neck.
                 float stroke = Mathf.Sin((PetTime - _petting) * 7);
-                var to = _hands.InverseTransformPoint(PettedHead);
+                var to = _hands.transform.InverseTransformPoint(PettedHead);
                 left = Vector3.ClampMagnitude(to, 0.85f) + new Vector3(0.09f, 0.24f, 0) + new Vector3(0, 0.05f, -0.02f) * stroke;
                 leftTurn = new Vector3(18 + stroke * 8, 8, 0);
                 quick = 14;
@@ -1482,7 +1378,7 @@ namespace WhileYouWereOut.Play
                 (right, left) = (new Vector3(0.17f, -0.17f, 0.56f) + pull, new Vector3(-0.17f, -0.17f, 0.56f) + pull);
                 (rightTurn, leftTurn) = (new Vector3(-25, -18, 0), new Vector3(-25, 18, 0));
             }
-            else if (_clipboard && _clipboard.gameObject.activeSelf)
+            else if (_checking)
             {
                 // Held up to read, the left hand steadying the far edge.
                 (right, left) = (new Vector3(0.13f, -0.19f, 0.36f), new Vector3(-0.1f, -0.21f, 0.38f));
@@ -1502,7 +1398,7 @@ namespace WhileYouWereOut.Play
                 right = new Vector3(0.18f, -0.2f, 0.44f + Mathf.Sin(_sawed * 14) * 0.09f);
                 (left, leftTurn) = (new Vector3(-0.2f, -0.08f, 0.56f), new Vector3(-55, 12, 0));
             }
-            else if (Painting) (right, rightTurn) = (SprayHands.Sweep(Paint.Progress), new Vector3(-4, 0, 0));
+            else if (Painting) (right, rightTurn) = (Hands.Sweep(Paint.Progress), new Vector3(-4, 0, 0));
             else if (_picking >= 0)
             {
                 // One to turn it, and one to feel about inside.
@@ -1538,9 +1434,7 @@ namespace WhileYouWereOut.Play
                 var sway = new Vector3(Mathf.Sin(_stepping) * 0.008f, -Mathf.Abs(Mathf.Cos(_stepping)) * 0.011f, 0) * pace;
                 (right, left) = (right + sway, left + sway);
             }
-            float part_ = dt <= 0 ? 1 : 1 - Mathf.Exp(-quick * dt);
-            (_right, _left) = (Vector3.Lerp(_right, right, part_), Vector3.Lerp(_left, left, part_));
-            (_rightTurn, _leftTurn) = (Quaternion.Slerp(_rightTurn, Quaternion.Euler(rightTurn), part_), Quaternion.Slerp(_leftTurn, Quaternion.Euler(leftTurn), part_));
+            _hands.Reach(right, rightTurn, left, leftTurn, quick, dt);
         }
 
         /// <summary>The top of it, about.</summary>
@@ -1551,7 +1445,7 @@ namespace WhileYouWereOut.Play
                 var dog = _breakIn.Dog;
                 float small = Dogs.BodyOf(_breakIn.House.Dog?.Coat) == "dog_terrier" ? 0.5f : 1;
                 bool lying = _breakIn.DogIs is DogMode.Asleep or DogMode.Drugged;
-                return dog.Position.ToUnity() + Quaternion.Euler(0, dog.Yaw, 0) * Vector3.forward * 0.28f * small + Vector3.up * (lying ? 0.35f : 0.75f) * small;
+                return Frame.InWorld(dog.Position) + Quaternion.Euler(0, Frame.WorldYaw(dog.Yaw), 0) * Vector3.forward * 0.28f * small + Vector3.up * (lying ? 0.35f : 0.75f) * small;
             }
         }
 
@@ -1560,65 +1454,32 @@ namespace WhileYouWereOut.Play
 
         void AnimateHands(float dt)
         {
-            if (_hammering && !_hammer && ModelSet.Current.Find("claw_hammer"))
-            {
-                (_hammer = RobberBody.AddTool("claw_hammer", _rightHand)).SetActive(false);
-                foreach (var part in _hammer.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            if (_hammer)
-            {
-                if (_hammer.activeSelf != _hammering)
-                {
-                    _hammer.SetActive(_hammering);
-                    if (Tool != null && _tools.TryGetValue(Tool, out var other)) other.gameObject.SetActive(!_hammering);
-                }
-                // It strikes with the side facing -X, so that's turned to face ahead.
-                if (_hammering) _hammer.transform.localRotation = Quaternion.Euler(Blow * 62 - 6, 0, 0) * Quaternion.Euler(0, 86, 0);
-            }
+            bool hammering = _hammering && ModelSet.Current.Find(Hands.Hammer);
+            _hands.Hold(_checking ? Clipboard : hammering ? Hands.Hammer : Tool);
+            // It strikes with the side facing -X, so that's turned to face ahead.
+            if (hammering) _hands.Tool(Hands.Hammer).localRotation = Quaternion.Euler(Blow * 62 - 6, 0, 0) * Quaternion.Euler(0, 86, 0);
             bool big = _breakIn.HasBothHandsFull && !(Home && Home.Arranging.Lowered);
             float swing = _swingLeft > 0 ? Mathf.Sin((1 - _swingLeft / SwingTime) * Mathf.PI) : 0;
             var down = new Vector3(0, big ? -0.95f : 0, 0);
             if ((_breakIn.Proving || EmptyHanded) && dt > 0)
             {
                 // At home they're only out for the dog.
-                if (_hands.gameObject.activeSelf != _petting > 0) _hands.gameObject.SetActive(_petting > 0);
-                if (_petting <= 0) _hands.localPosition = down + Vector3.down * 0.5f;
+                _hands.Up = _petting > 0;
+                if (_petting <= 0) _hands.transform.localPosition = down + Vector3.down * 0.5f;
                 else if (_petting < 0.25f) down += Vector3.down * 0.5f;
             }
-            _hands.localPosition = Vector3.MoveTowards(_hands.localPosition, down, 3.5f * dt);
+            _hands.transform.localPosition = Vector3.MoveTowards(_hands.transform.localPosition, down, 3.5f * dt);
             // Leaned away from the fist, or it stands up in the middle of the view. Most of a swing is in the wrist.
-            _tools[Toolbelt.Crowbar].localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
-            _tools[Toolbelt.Saw].localRotation = _tools[Toolbelt.Can].localRotation = Quaternion.Euler(0, 78, 0);
-            _tools[Toolbelt.Brick].SetLocalPositionAndRotation(new Vector3(-0.02f, 0.06f, 0.06f), Quaternion.Euler(-12, 14, 0));
-            _tools[Toolbelt.Cutters].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.08f, 0.04f), Quaternion.Euler(40, -14, 0));
-            _tools[Toolbelt.Picks].SetLocalPositionAndRotation(new Vector3(-0.01f, 0.07f, 0.04f), Quaternion.Euler(55, -20, 0));
-            _tools[Toolbelt.Doorstop].SetLocalPositionAndRotation(new Vector3(-0.02f, 0.08f, 0.05f), Quaternion.Euler(10, 20, 0));
-            _tools[Toolbelt.Steak].SetLocalPositionAndRotation(new Vector3(-0.05f, 0.1f, 0.05f), Quaternion.Euler(-50, 14, 0));
-            _tools[Toolbelt.Mask].SetLocalPositionAndRotation(new Vector3(-0.04f, 0.12f, 0.04f), Quaternion.Euler(8, 205, 0));
-            _tools[Toolbelt.Plank].SetLocalPositionAndRotation(new Vector3(0.06f, 0, 0.25f), Quaternion.Euler(78, -8, 0));
+            _hands.Tool(Toolbelt.Crowbar).localRotation = Quaternion.Euler(38 + swing * 55, -12, 0);
             _reach = Mathf.MoveTowards(_reach, 0, 5 * dt);
             PoseHands(dt);
-            _rightHand.localPosition = _right + new Vector3(-swing * 0.12f, swing * 0.12f - _reach * 0.35f, swing * 0.15f);
-            _rightHand.localRotation = _rightTurn * Quaternion.Euler(swing * 18, -swing * 25, 0);
-
-            if (_carryHands.gameObject.activeSelf != big) _carryHands.gameObject.SetActive(big);
-            if (_rig)
-            {
-                // Closed on the tool, open on the wall while sawing, and around whatever the left hand's got.
-                _rig.RightGrip = _shoved > 0 ? 0.2f : 0.9f;
-                _rig.LeftGrip = _petting > 0 ? 0.08f : _breakIn.Visiting && _breakIn.Grabbed ? 0.9f : _breakIn.Held >= 0 && !big ? 0.75f : _sawing >= 0 || _shoved > 0 ? 0 : 0.25f;
-                if (_rig.gameObject.activeSelf == big) _rig.gameObject.SetActive(!big); // the carrying hands have it
-            }
-            if (_breakIn.Held < 0)
-            {
-                _leftHand.SetLocalPositionAndRotation(_left, _leftTurn);
-                return;
-            }
-            // Hold on to the thing where it really is: by the sides if it's big, and by the top if not.
-            var thing = _breakIn.States[_breakIn.Id(EntityKind.Loot, _breakIn.Held)].Position.ToUnity();
-            float tall = _breakIn.House.Loot[_breakIn.Held].Box.Y;
-            if (big) _carryHands.position = thing + Vector3.up * tall * 0.5f;
-            else _leftHand.SetPositionAndRotation(thing + Vector3.up * tall, transform.rotation);
+            _hands.Swing(swing, _reach);
+            _hands.Fill(big); // the carrying hands have it
+            // Closed on the tool, open on the wall while sawing, and around whatever the left hand's got.
+            _hands.Close(_shoved > 0 ? 0.2f : 0.9f,
+                _petting > 0 ? 0.08f : _breakIn.Visiting && _breakIn.Grabbed ? 0.9f : _breakIn.Held >= 0 && !big ? 0.75f : _sawing >= 0 || _shoved > 0 ? 0 : 0.25f);
+            if (_breakIn.Held < 0) return;
+            _hands.Grip(Frame.InWorld(_breakIn.States[_breakIn.Id(EntityKind.Loot, _breakIn.Held)].Position), _breakIn.House.Loot[_breakIn.Held].Box.Y, transform.rotation);
         }
     }
 

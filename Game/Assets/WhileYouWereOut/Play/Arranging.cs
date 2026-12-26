@@ -124,23 +124,24 @@ namespace WhileYouWereOut.Play
                 if (_ghost) _ghost.transform.SetParent(_parent, false);
             }
             bool fits = FindPlace(loot, eyes, feet, out var at, out float yaw);
+            var (stands, turned) = (Frame.InWorld(at.ToRules()), Quaternion.Euler(0, Frame.WorldYaw(yaw), 0)); // in the world, where the rest is in the house
             if (_ghost)
             {
                 _ghost.SetActive(true);
-                _ghost.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+                _ghost.transform.SetPositionAndRotation(stands, turned);
             }
             // Something big would be all you could see, so once you're looking at where it goes, that's where you see it.
             Lowered = fits && loot.Size != LootSize.Small && (loot.OnWall || Mathf.DeltaAngle(0, eyes.transform.eulerAngles.x) > 15);
             ShowHeld(!Lowered);
             var size = loot.Box.ToUnity();
             var middle = loot.OnWall ? Vector3.forward * size.z / 2 : Vector3.up * size.y / 2;
-            Graphics.RenderMesh(new RenderParams(Look.Material(fits ? Good : Wrong, "Glass")), Cube, 0, Matrix4x4.TRS(at + Quaternion.Euler(0, yaw, 0) * middle, Quaternion.Euler(0, yaw, 0), size + Vector3.one * 0.03f));
+            Graphics.RenderMesh(new RenderParams(Look.Material(fits ? Good : Wrong, "Glass")), Cube, 0, Matrix4x4.TRS(stands + turned * middle, turned, size + Vector3.one * 0.03f));
             if (!fits) return (loot.OnWall ? "It needs a bit of wall" : "It doesn't fit there", null);
             string prompt = (loot.OnWall ? "Hang up the " : "Put down the ") + loot.Name;
             if (_reach != null && !_reach.CanReach(at.ToRules())) prompt += ", but you'll have to prove the house again";
             return (prompt, () => PutIt(() =>
             {
-                if (_job.TryPlaceOwn(at.ToRules(), yaw)) Finish(loot.Size == LootSize.Big ? "thud" : "take", at);
+                if (_job.TryPlaceOwn(at.ToRules(), yaw)) Finish(loot.Size == LootSize.Big ? "thud" : "take", stands);
             }));
         }
 
@@ -180,11 +181,15 @@ namespace WhileYouWereOut.Play
         static Mesh _cube;
         static Mesh Cube => _cube ? _cube : _cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
 
+        HouseFrame Frame => _view.Frame;
+
+        /// <summary>Where it would go, in the house.</summary>
         bool FindPlace(LootDef loot, Camera eyes, float feet, out Vector3 at, out float yaw)
         {
             var (from, ahead) = (eyes.transform.position, eyes.transform.forward);
             bool hit = Physics.Raycast(from, ahead, out var seen, Far, Layers.UseMask, QueryTriggerInteraction.Ignore);
-            var point = hit ? seen.point : from + ahead * Far;
+            var point = Frame.InHouse(hit ? seen.point : from + ahead * Far).ToUnity();
+            seen.normal = Frame.HouseWay(seen.normal.ToRules()).ToUnity();
             float floor = HouseLayout.StoryOf(feet) * HouseLayout.StoryHeight;
             yaw = _yaw;
             return loot.OnWall ? OnWall(loot, hit, seen, point, floor, out at, ref yaw) : Standing(loot, hit, seen, point, floor, out at);

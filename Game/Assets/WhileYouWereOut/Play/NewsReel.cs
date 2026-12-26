@@ -127,7 +127,6 @@ namespace WhileYouWereOut.Play
             _view = HouseView.Build(job, burglar: _clip.Outfit);
             _view.name = "On the news";
             _view.DogIsMuted = true;
-            _view.PeopleAreLocal = true; // it's nowhere near where it is on the street
             if (_clip.House.Business is Business shop) _view.OtherSkin = shop.ClerkOn(0);
             _view.transform.position = Away;
             _before = (EntityState[])job.States.Clone();

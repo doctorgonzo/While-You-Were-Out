@@ -86,14 +86,14 @@ namespace WhileYouWereOut.Play
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
             Outdoors.Hear(this, false, Dark, dt);
+            You.Breathe(false, false, dt);
             Sounds.Fade(_idle, "van_idle", 0, dt, 0.4f);
             _radio.Play(_onRadio = -1, 0, dt);
             Sounds.Fade(_hum, "storage_inside", false, dt);
             Sounds.Fade(_engine, "van_drive", 0, dt, 0.4f);
             if (!_bunk)
             {
-                _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-                _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+                You.Turn(input.Turn);
             }
             if (_rideLeft > 0) RideWagon(input, dt);
             else Serve(cell, input, dt);
@@ -115,15 +115,16 @@ namespace WhileYouWereOut.Play
             if (_drone) Destroy(_drone.gameObject);
             if (Album) Album.HoldRoll(false, AlbumOwner, _street.NameOfLot, 0);
             (Phone, Packing, CrewUp, Board, Paper, _drone, _droneBody, _homing) = (null, null, null, null, null, null, null, null);
-            (Flying, Aiming, InUnit, _canOut, _speed, _waiting, _payHeld, _paid) = (false, false, false, false, 0, 0, 0, false);
+            (Flying, Aiming, InUnit, _canOut, _waiting, _payHeld, _paid) = (false, false, false, false, 0, 0, false);
             (Nearby, Framed, Target, Wants) = (null, null, null, Wish.None);
-            if (_hands) _hands.Run(false, false, 0, "red", 1);
-            _headlights.enabled = _flashlight.enabled = false;
+            if (_hands) _hands.Spray(false, false, 0, "red", 1);
+            if (_hands) _hands.Pet(null, 1);
+            _yours.Stop();
+            _flashlight.On = false;
             Eyes.fieldOfView = Unzoomed;
             StandInCell(cell);
             _lockedUp = true;
             _downUntil = -1;
-            _fallen = 0;
             if (rides) GetInWagon();
             else Arrive();
         }
@@ -141,7 +142,6 @@ namespace WhileYouWereOut.Play
             (_rideLeft, _yaw, _pitch, _nextRadio) = (RideTakes, float.NaN, 6, Time.time + 1.6f); // you're looking out of the back, wherever that's pointing
             Sounds.PlayFlat("van_back_door");
             _wagon = new GameObject("In the wagon").transform;
-            _wagon.SetParent(transform, false);
             _ride = Sounds.FlatLoop("wagon_inside", _wagon);
             const float back = -1.5f, middle = -0.2f, under = 0.58f; // its floor's a little above that, and you see out over the back of the van
             HouseView.AddModel(HouseView.Model("police_wagon_inside"), _wagon, new Vector3(0, under, middle), Color.white).transform.localRotation *= Quaternion.Euler(0, 180, 0);
@@ -193,7 +193,7 @@ namespace WhileYouWereOut.Play
             int line = Random.Range(0, Told?.first == true ? DeskSays.Length - 1 : DeskSays.Length); // the last one's only for regulars
             Tell(DeskSays[line]);
             Sounds.PlayFlat(DeskLines[line], 1.3f); // once the gate's done ringing
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
+            You.See(0);
         }
 
         /// <summary>Walking up and down in there, and the way out.</summary>
@@ -214,8 +214,8 @@ namespace WhileYouWereOut.Play
                 var at = Jail.InCell(cell.cell, cell.spot);
                 _motor.Teleport(new Vector3(at.X, 0.03f, at.Y));
             }
-            Footsteps(dt);
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+            You.Footsteps(dt);
+            You.See(dt);
             bool solitary = cell.cell == Jail.Solitary;
             ListenForThem(cell);
             if (cell.tries < _tries) Tell(solitary ? $"\"Solitary. That's it for you.\" The fine's ${cell.fine:n0} now." : cell.tries > 0 ? $"\"Hands off that.\" The fine's ${cell.fine:n0} now." : $"\"I'm watching you.\" The fine's ${cell.fine:n0} now.");
@@ -276,7 +276,7 @@ namespace WhileYouWereOut.Play
                 var (walls, middle) = (Jail.RoomOf(cell.cell), Jail.Building.Middle);
                 var room = Rect.MinMaxRect(middle.X + walls.X0 + off, middle.Y + walls.Z0 + off, middle.X + walls.X1 - off, middle.Y + walls.Z1 - off);
                 _bunk = SelfView.Sit(Eyes, () => new EntityState { Position = _seat.ToRules(), Yaw = Jail.SeatYaw }, Outfits.Inmate(Skins.AtHome), room);
-                _flashlight.enabled = false;
+                _flashlight.On = false;
             }
             if (_bunk) Prompt = "Stand up";
             OtherPrompt = $"Hold to pay ${cell.fine:n0} and leave";
@@ -329,7 +329,7 @@ namespace WhileYouWereOut.Play
             (_wagon, _beacon, _rideLeft, _lockedUp) = (null, null, 0, false);
             _motor.Teleport(new Vector3(Jail.WayOut.X, 0.03f, Jail.WayOut.Y));
             (_yaw, _pitch) = (180, 0);
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Rules.BreakIn.EyeHeight, Quaternion.Euler(0, _yaw, 0));
+            You.See(0);
             Jolt.Flash(Color.black, 0.5f);
             Sounds.PlayFlat("lock_open");
             Freed();

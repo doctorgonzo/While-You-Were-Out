@@ -135,7 +135,6 @@ namespace WhileYouWereOut.Play
                 view.transform.SetParent(_set, false);
                 view.transform.SetLocalPositionAndRotation(lot.At, Quaternion.Euler(0, lot.Yaw, 0));
                 for (var steps = view.Steps(job); steps.MoveNext();) yield return null;
-                view.PeopleAreLocal = true;
                 view.ShowNumber(lot.Number);
                 bool ours = lot.Neighbor == null && !lot.IsMine;
                 if (ours) Festive.Dress(view.transform, job.House, one.lot, town);

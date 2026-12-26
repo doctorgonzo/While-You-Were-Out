@@ -112,7 +112,7 @@ namespace WhileYouWereOut.Play
             if (!_hiding)
             {
                 (_hiding, _hidFrom) = (true, _motor.transform.position);
-                (_canOut, Aiming, _flashlight.enabled) = (false, false, false);
+                (_canOut, Aiming, _flashlight.On) = (false, false, false);
                 Sounds.PlayFlat("laundry_hide");
             }
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
@@ -122,8 +122,7 @@ namespace WhileYouWereOut.Play
             var (at, yaw, truck) = laundry.Hidden(hid.cart, hid.truck);
             if (truck && !_wasInTruck) Tell("Stay down. It's leaving.");
             _wasInTruck = truck;
-            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -30, 40);
+            You.Turn(input.Turn, -30, 40);
             _motor.Teleport(at + Vector3.up * 0.03f);
             var eyes = truck ? at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 1.75f, -1.4f) : at + Vector3.up * PeeksFor; // peeking out from under it
             Eyes.transform.SetPositionAndRotation(eyes, Quaternion.Euler(_pitch, _yaw, 0));

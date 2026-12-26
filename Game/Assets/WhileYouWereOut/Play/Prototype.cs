@@ -208,11 +208,11 @@ namespace WhileYouWereOut.Play
             _robbing = lot;
             _house = lot.House;
             _help = again ? 0 : 14;
-            Street.Center(lot);
+            Street.Enter(lot);
             BreakIn = lot.Job;
             BreakIn.StartHour = FirstNight.Hour;
             View = lot.View;
-            View.ParkVan(Skins.Van);
+            ParkVan();
             BeginPlaying();
             BreakIn.Tools.Clear(); // a crowbar's plenty
             _cased = false;
@@ -492,8 +492,8 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>
-        /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is, with
-        /// the street moved so that your house is in the middle. Ready is when it's been put up to live in already.
+        /// Puts you in your own house, with the street still going on outside. It's done the way a robbery is.
+        /// Ready is when it's been put up to live in already.
         /// </summary>
         void BeginLiving((HouseLayout house, float hour, bool disarmed, string state, string outfit, string company)? walkedIn = null, bool ready = false, string since = null)
         {
@@ -512,7 +512,7 @@ namespace WhileYouWereOut.Play
                 mine.House = house;
                 Street.Rebuild(mine, living: true);
             }
-            Street.Center(mine);
+            Street.Enter(mine);
             _house = mine.House;
             BreakIn = mine.Job;
             BreakIn.StartHour = walkedIn?.hour ?? Hour;
@@ -534,7 +534,7 @@ namespace WhileYouWereOut.Play
             if (_visit != null)
                 _visit.PutBack += at =>
                 {
-                    Player.PutBack(at);
+                    Player.PutBack(View.Frame.InWorld(at.ToRules()));
                     _hasBeenIn = _house.IsInside(at.ToRules()); // being put back on the porch isn't walking out
                 };
             _atHome = Homebody.Open(Street, _home, Player, van, built);
@@ -545,32 +545,31 @@ namespace WhileYouWereOut.Play
             _atHome.Tell = text => Notify(text);
             if (_home != null && _visit == null) Company.Open(Street, _home, BreakIn, Player, built, _atHome.transform); // for when the crew come round
             _atHome.Arranging.Done = KeepArrangement;
-            StreetPlayer.MakeVan(StreetPlayer.Yours, _atHome.transform, out _, Skins.Van).SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
             if (Passersby) Passersby.Resident = _atHome;
             _help = 8;
             Physics.SyncTransforms();
 
-            _hasBeenIn = _backTo is { } back && _house.IsInside(back.at.ToRules()) && !BreakIn.TryGetHole(Tile.At(back.at.ToRules()), out _, out _) && HasRoom(back.at);
+            _hasBeenIn = _backTo is { } back && _house.IsInside(back.at.ToRules()) && !BreakIn.TryGetHole(Tile.At(back.at.ToRules()), out _, out _) && HasRoom(View.Frame.InWorld(back.at.ToRules()));
             if (_hasBeenIn)
             {
-                Player.PutBack(_backTo.Value.at);
-                Player.Face(_backTo.Value.yaw);
+                Player.PutBack(View.Frame.InWorld(_backTo.Value.at.ToRules()));
+                Player.Face(View.Frame.WorldYaw(_backTo.Value.yaw));
             }
             else if (_house.TryGetFrontDoor(out var door, out var outward))
             {
                 var at = door.Center + outward * 1.2f;
                 // From wherever by the door they were standing, looking the way they were.
                 if (cameFrom is { } stood && mine.FromStreet(stood.At) is var here && Vector3.ProjectOnPlane(here - door.Center.ToUnity(), Vector3.up).magnitude < RobberPlayer.UseDistance + 0.6f && !_house.IsInside(here.ToRules()))
-                    Player.CarryOn(here, stood.Yaw - mine.Yaw, stood.Pitch, lit, false);
+                    Player.CarryOn(stood.At, stood.Yaw, stood.Pitch, lit, false);
                 else
                 {
-                    Player.PutBack(at.ToUnity());
-                    Player.Face(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg);
+                    Player.PutBack(View.Frame.InWorld(at));
+                    Player.Face(View.Frame.WorldYaw(Mathf.Atan2(-outward.X, -outward.Z) * Mathf.Rad2Deg));
                     BreakIn.States[BreakIn.Me.Id].Position = at;
                 }
                 int index = Enumerable.Range(0, BreakIn.Doors.Count).First(i => BreakIn.Doors[i].Kind == EdgeKind.FrontDoor && BreakIn.Doors[i].Center == door.Center);
                 _letIn = !BreakIn.IsOpen(index) && BreakIn.TryUseDoor(index);
-                if (_letIn) Sounds.Play("door_open", door.Center.ToUnity());
+                if (_letIn) Sounds.Play("door_open", View.Frame.InWorld(door.Center));
             }
             if (_bringing is { } brought) _atHome.Arranging.BroughtIn(_house.Loot.IndexOf(brought.thing), () => TakeOutOfVan(brought.id));
             _backTo = null;
@@ -603,12 +602,12 @@ namespace WhileYouWereOut.Play
             bool open = BreakIn.IsOpen(index);
             if (_visit != null || BreakIn.HandsOff) return;
             _letIn &= open;
-            if (_letIn && !leaving && _hasBeenIn && Vector3.ProjectOnPlane(Player.transform.position - door.Center.ToUnity(), Vector3.up).magnitude > 1.3f)
+            if (_letIn && !leaving && _hasBeenIn && Vector3.ProjectOnPlane(Player.transform.position - View.Frame.InWorld(door.Center), Vector3.up).magnitude > 1.3f)
             {
                 _letIn = false;
                 if (!running && BreakIn.TryUseDoor(index))
                 {
-                    Sounds.Play("door_close", door.Center.ToUnity());
+                    Sounds.Play("door_close", View.Frame.InWorld(door.Center));
                     open = false;
                 }
             }
@@ -716,7 +715,7 @@ namespace WhileYouWereOut.Play
             var you = Player;
             you.OnPhone = true;
             bool working = !BreakIn.Living && !BreakIn.Proving;
-            return PhoneView.Open(you.Eyes, you.Motor, () => BreakIn.States[BreakIn.Me.Id], !working ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob,
+            return PhoneView.Open(you.Eyes, you.Motor, () => you.Frame.World(BreakIn.States[BreakIn.Me.Id]), !working ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob,
                 working, phone, at, handset, () =>
                 {
                     if (you) you.OnPhone = false;
@@ -789,7 +788,7 @@ namespace WhileYouWereOut.Play
             Destroy(_atHome.gameObject);
             (Player, _atHome, View, _alarmLog) = (null, null, null, null);
             HushHouse();
-            Street.Center(null);
+            Street.Enter(null);
             if (!staying) Street.SwapBehind(Street.Mine);
             GoWalking(null, here);
             if (_bringing is { } still) Walker.TakeUp(still.id); // back out with it
@@ -887,16 +886,16 @@ namespace WhileYouWereOut.Play
             }
             // Step out of the door, and you're out.
             var at = Player.transform.position;
-            bool inside = _house.IsInside(at.ToRules());
+            bool inside = _house.IsInside(Player.Spot);
             _hasBeenIn |= inside;
             bool running = Vector3.ProjectOnPlane(at - _lastAt, Vector3.up).magnitude > 3.2f * Time.deltaTime;
             _lastAt = at;
             if (!_house.TryGetFrontDoor(out var door, out _)) return false;
             MindTheDoor(door, running, false);
             if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
-            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_hasBeenIn ? 0.9f : 3.5f)) return false;
+            if (Vector3.ProjectOnPlane(at - View.Frame.InWorld(door.Center), Vector3.up).magnitude < (_hasBeenIn ? 0.9f : 3.5f)) return false;
             MindTheDoor(door, running, true);
-            if (!running || _visit != null) Sounds.Play("door_close", door.Center.ToUnity());
+            if (!running || _visit != null) Sounds.Play("door_close", View.Frame.InWorld(door.Center));
             EndLiving();
             return true;
         }
@@ -911,7 +910,7 @@ namespace WhileYouWereOut.Play
             var lawn = mine.Doorstep;
             foreach (var spot in new[] { ahead * 2.6f + aside * 2, ahead * 2.6f - aside * 2, ahead * 2.6f, ahead * 1.6f + aside * 1.5f })
             {
-                if (!HasRoom(middle + spot)) continue; // the house is still in the middle of the world
+                if (!HasRoom(mine.ToStreet(middle + spot))) continue;
                 lawn = mine.ToStreet(middle + spot);
                 break;
             }
@@ -972,6 +971,9 @@ namespace WhileYouWereOut.Play
             GoOutside();
         }
 
+        /// <summary>Where you are in the house, and which way you're facing in it.</summary>
+        (Vector3 at, float yaw) InTheHouse() => (Player.Spot.ToUnity(), Player.Frame.HouseYaw(Player.Yaw));
+
         bool _lettingIn;
 
         /// <summary>
@@ -984,7 +986,7 @@ namespace WhileYouWereOut.Play
             var (street, living, job) = (Street, _atHome, BreakIn);
             var steps = new Visit.Footsteps(job);
             _lettingIn = true;
-            (Vector3 at, float yaw) here = (Player.transform.position, Player.Yaw);
+            var here = InTheHouse();
             bool inside = _house.IsInside(here.at.ToRules());
             try
             {
@@ -998,14 +1000,14 @@ namespace WhileYouWereOut.Play
                     return;
                 }
                 string since = steps.Stop();
-                here = (Player.transform.position, Player.Yaw);
+                here = InTheHouse();
                 var (pitch, light) = (Player.Pitch, Player.LightOn);
                 EndLiving(staying: ready);
                 if (inside) _backTo = here;
                 BeginLiving(found, ready, inside ? since : null);
                 if (inside)
                 {
-                    Player.CarryOn(here.at, here.yaw, pitch, light, false);
+                    Player.CarryOn(View.Frame.InWorld(here.at.ToRules()), View.Frame.WorldYaw(here.yaw), pitch, light, false);
                     (_hasBeenIn, _lastAt) = (true, Player.transform.position);
                 }
                 // Broken in on: nothing says so, not even the phone. You find out the way anybody would. (Step 4)
@@ -1407,7 +1409,7 @@ namespace WhileYouWereOut.Play
             bool Still() => this && Street && (guest ? you && Player == you : walker && Walker == walker);
             var stand = guest ? InStreet(you) : walker.Standing;
             var van = guest ? _parked ?? default : walker.Parked;
-            var from = guest ? new StreetPlayer.Pose { At = you.transform.position, Yaw = you.Yaw } : new StreetPlayer.Pose { At = lot.FromStreet(stand.At), Yaw = Mathf.Repeat(stand.Yaw - lot.Yaw, 360) };
+            var from = guest ? new StreetPlayer.Pose { At = you.Spot.ToUnity(), Yaw = you.Frame.HouseYaw(you.Yaw) } : new StreetPlayer.Pose { At = lot.FromStreet(stand.At), Yaw = Mathf.Repeat(stand.Yaw - lot.Yaw, 360) };
             string id;
             OnlineHouse.Coming customer;
             _askingToRob = true;
@@ -1456,9 +1458,7 @@ namespace WhileYouWereOut.Play
         void LookAround(StreetPlayer.Pose van)
         {
             (_parked, _help) = (van, 0);
-            if (_shopVan) Destroy(_shopVan.gameObject);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            Street.ParkVan(van);
             if (Passersby) (Passersby.Shopper, Passersby.ShopperVan) = (Player, van);
             Physics.SyncTransforms();
             _lastAt = Player.transform.position;
@@ -1523,14 +1523,18 @@ namespace WhileYouWereOut.Play
             if (!BreakIn.Me.OnFoot)
             {
                 // The server's put it where a van goes on a job, too.
-                if (_shopVan) Destroy(_shopVan.gameObject);
                 _parked = null;
                 ParkVan();
             }
             ArmPlayer();
         }
 
-        void ParkVan() => View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+        /// <summary>Outside the house you're robbing, with its doors open, and nowhere else.</summary>
+        void ParkVan()
+        {
+            if (Street && Street.Van) Street.Van.PutAway();
+            View.ParkVan(Passersby && Passersby.Leader is { } leader && !string.IsNullOrEmpty(leader.van) ? leader.van : Skins.Van); // the crew's is the leader's
+        }
 
         /// <summary>What you can only do on a job.</summary>
         void ArmPlayer()
@@ -1559,7 +1563,7 @@ namespace WhileYouWereOut.Play
         {
             if (Walker) Walker.PutVan(to, crews);
             else _parked = to;
-            if (_shopVan) _shopVan.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
+            if (!Walker && Street && Street.Van && Street.Van.gameObject.activeSelf) Street.ParkVan(to);
             if (_atHome) _atHome.PutVan(to);
             if (_guest) _guest.PutVan(to);
         }
@@ -1653,7 +1657,6 @@ namespace WhileYouWereOut.Play
         // Walking into a shop that's open, to buy something
 
         bool _shopping, _shopIn;
-        Transform _shopVan; // yours, wherever you left it, while you're in there
         StoreCounter _counter;
 
         /// <summary>In the front door like anybody else, offline, where there's nobody else. (Issue 17, and 27 and 28)</summary>
@@ -1730,9 +1733,7 @@ namespace WhileYouWereOut.Play
             BeginRobbery(lot, null, new StreetPlayer.Pose { At = at });
             (_parked, _help) = (van, 0);
             if (Passersby) Passersby.Shopper = null;
-            if (_shopVan) Destroy(_shopVan.gameObject);
-            _shopVan = StreetPlayer.MakeVan(StreetPlayer.Yours, Street.transform, out _, Skins.Van);
-            _shopVan.SetLocalPositionAndRotation(van.At, Quaternion.Euler(0, van.Yaw, 0));
+            Street.ParkVan(van);
             _guest = Company.Open(Street, _home, BreakIn, Player, built, Street.transform, van);
             if (Passersby) Passersby.Guest = _guest;
             Physics.SyncTransforms();
@@ -1902,16 +1903,16 @@ namespace WhileYouWereOut.Play
                 return true;
             }
             var at = Player.transform.position;
-            bool inside = _house.IsInside(at.ToRules());
+            bool inside = _house.IsInside(Player.Spot);
             _shopIn |= inside;
             bool running = Vector3.ProjectOnPlane(at - _lastAt, Vector3.up).magnitude > 3.2f * Time.deltaTime;
             _lastAt = at;
             if (!_house.TryGetFrontDoor(out var door, out _)) return false;
             MindTheDoor(door, running, false);
             if (inside || at.y > 0.5f || !Player.Motor.Grounded) return false;
-            if (Vector3.ProjectOnPlane(at - door.Center.ToUnity(), Vector3.up).magnitude < (_shopIn ? 0.9f : 3.5f)) return false;
+            if (Vector3.ProjectOnPlane(at - View.Frame.InWorld(door.Center), Vector3.up).magnitude < (_shopIn ? 0.9f : 3.5f)) return false;
             MindTheDoor(door, running, true);
-            Sounds.Play("door_close", door.Center.ToUnity());
+            Sounds.Play("door_close", View.Frame.InWorld(door.Center));
             EndShopping();
             return true;
         }
@@ -1931,12 +1932,11 @@ namespace WhileYouWereOut.Play
             }
             if (Passersby) Passersby.Shopper = null;
             (_shopping, _robbing) = (false, null);
-            Destroy(_shopVan.gameObject); // you've got the real one back
             StopFollowing();
             Destroy(Player.gameObject);
             if (Surveillance) Destroy(Surveillance.gameObject);
             View = null;
-            Street.Center(null);
+            Street.Enter(null);
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb;
             if (job != null) Street.Mark(lot, job); // somebody might have robbed it while you were in there
@@ -1959,7 +1959,7 @@ namespace WhileYouWereOut.Play
             _parked = null;
             _house = lot.House;
             _help = 14;
-            Street.Center(lot);
+            Street.Enter(lot);
             BreakIn = lot.Job;
             BreakIn.StartHour ??= Hour;
             BreakIn.StartedAt = TownTime.AddSeconds(-BreakIn.Time); // it can have been going for hours
@@ -1973,7 +1973,7 @@ namespace WhileYouWereOut.Play
                 if (from == null) Sounds.PlayFlat("van_door");
             }
             BeginPlaying(id);
-            if (from is { } here) Player.CarryOn(new Vector3(here.At.x, Mathf.Max(0, here.At.y), here.At.z), looking.Yaw - lot.Yaw, looking.Pitch, light, reaching);
+            if (from is { } here) Player.CarryOn(lot.ToStreet(new Vector3(here.At.x, Mathf.Max(0, here.At.y), here.At.z)), looking.Yaw, looking.Pitch, light, reaching);
         }
 
         /// <summary>Where on the lot they were when they walked off it, in the lot's own terms.</summary>
@@ -1983,13 +1983,12 @@ namespace WhileYouWereOut.Play
         {
             var lot = _robbing;
             bool drivesOn = DrivesOn;
-            if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.transform.position, Yaw = Player.Yaw, Pitch = Player.Pitch };
+            if (BreakIn.WalkedOff && Player) _walkedFrom = new StreetPlayer.Pose { At = Player.Spot.ToUnity(), Yaw = Player.Frame.HouseYaw(Player.Yaw), Pitch = Player.Pitch };
             if (!BreakIn.WalkedOff || OnFirstJob) _curtain = 1; // that one has an end screen however it went
             bool lit = BreakIn.WalkedOff && Player && Player.LightOn;
             _shopping = false;
             if (_guest) SayGoodbye();
             if (_minding) SayMinding(_minding = false);
-            if (_shopVan) Destroy(_shopVan.gameObject);
             if (_counter) Destroy(_counter.gameObject);
             bool gotAway = BreakIn.Outcome == Outcome.Escaped;
             if (gotAway && BreakIn.StolenValue > 0)
@@ -2008,7 +2007,7 @@ namespace WhileYouWereOut.Play
             if (Surveillance) Destroy(Surveillance.gameObject);
             View = null;
             HushHouse();
-            Street.Center(null);
+            Street.Enter(null);
             lot.House = _outside;
             _outside.Start = HouseLayout.Curb; // in case they walked in
             var job = BreakIn;
@@ -2152,7 +2151,7 @@ namespace WhileYouWereOut.Play
             if (_robbing != null) View.OtherSkin = _robbing.House.Business is Business staffed ? staffed.ClerkOn(Street.NumberOf(_robbing)) : Outfits.AtHome(_resident, Street.NumberOf(_robbing));
             View.Show(_before);
             View.Robber.gameObject.SetActive(false);
-            Player = RobberPlayer.Create(BreakIn, BreakIn.Living || BreakIn.Proving || BreakIn.Me.Customer ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
+            Player = RobberPlayer.Create(BreakIn, View.Frame, BreakIn.Living || BreakIn.Proving || BreakIn.Me.Customer ? Skins.AtHome : BreakIn.Company != null ? Outfits.Uniform(Skins.OnJob, BreakIn.Company) : Skins.OnJob);
             if (Controls != null) Player.Controls = Controls;
             ArmPlayer();
             View.PocketsTo = Player.Eyes.transform;
@@ -2163,8 +2162,8 @@ namespace WhileYouWereOut.Play
             else if (id != null)
             {
                 _job = _home.Follow(id, BreakIn);
-                _job.PutBack += Player.PutBack;
-                BreakIn.PutBack = at => Player.PutBack(at.ToUnity());
+                _job.PutBack += at => Player.PutBack(View.Frame.InWorld(at.ToRules()));
+                BreakIn.PutBack = at => Player.PutBack(View.Frame.InWorld(at));
                 _job.Revealed += loot => View.Refit(BreakIn.Id(EntityKind.Loot, loot), BreakIn);
             }
             _buzz = BreakIn.House.ElectricFloors.Select(f => Sounds.Loop("electric_hum", View.transform, f.Center.ToUnity())).ToArray();
@@ -2185,8 +2184,8 @@ namespace WhileYouWereOut.Play
         {
             // Through the open front door: the tape across it comes down here too, as it does for everybody else. (Issue 34 gaps)
             if (View && Player && BreakIn.Doors.FindIndex(d => d.Kind == EdgeKind.FrontDoor) is int front and >= 0 && BreakIn.IsOpen(front)
-                && Vector3.ProjectOnPlane(Player.transform.position - BreakIn.Doors[front].Center.ToUnity(), Vector3.up).magnitude < 0.8f) View.ShowTape(false);
-            var panel = BreakIn.House.AlarmPanel.ToUnity();
+                && Vector3.ProjectOnPlane(Player.transform.position - View.Frame.InWorld(BreakIn.Doors[front].Center), Vector3.up).magnitude < 0.8f) View.ShowTape(false);
+            var panel = View.Frame.InWorld(BreakIn.House.AlarmPanel);
             bool called = BreakIn.HasCalled;
             if (called && !_wasCalled && !BreakIn.HasClerk) Sounds.Play("alarm_called", panel);
             _wasCalled = called;
@@ -2595,7 +2594,7 @@ namespace WhileYouWereOut.Play
             View.ShowLog(BreakIn.Log, BreakIn.Time);
 
             int logged = BreakIn.Log.Count();
-            if (logged > _logged && !BreakIn.Disarmed) Sounds.Play("panel_beep", BreakIn.House.AlarmPanel.ToUnity());
+            if (logged > _logged && !BreakIn.Disarmed) Sounds.Play("panel_beep", View.Frame.InWorld(BreakIn.House.AlarmPanel));
             _logged = logged;
 
             bool spilled = false;
@@ -2619,7 +2618,7 @@ namespace WhileYouWereOut.Play
                 }
                 _heard[id] = now;
             }
-            if (spilled) Sounds.Play("spill", (BreakIn.Visiting ? _seenOther.Position.ToUnity() : Player.transform.position) + Vector3.up * 0.1f);
+            if (spilled) Sounds.Play("spill", (BreakIn.Visiting ? View.Frame.InWorld(_seenOther.Position) : Player.transform.position) + Vector3.up * 0.1f);
             for (int i = 0; i < _buzz.Length; i++)
             {
                 bool live = BreakIn.StateOf(EntityKind.ElectricFloor, i) == 1;
@@ -2700,7 +2699,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Whoever caught you gets a moment of your attention before it goes dark.</summary>
         void LookAtThem(Officer cop)
         {
-            LookAt(BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? BreakIn.LooseDog.Position.ToUnity() + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X, 1.35f, cop.Z)));
+            LookAt(BreakIn.CauseOfDeath == BreakIn.CaughtByDog ? View.Frame.InWorld(BreakIn.LooseDog.Position) + Vector3.up * 0.5f : Street.transform.TransformPoint(new Vector3(cop.X, 1.35f, cop.Z)));
         }
 
         void LookAt(Vector3 point)
@@ -2732,7 +2731,7 @@ namespace WhileYouWereOut.Play
             var mind = BreakIn.DogThinks;
             View.ShowDog(_seenDog, Time.deltaTime, mind == BreakIn.DogMind.Greet || mind == BreakIn.DogMind.Pet, mind == BreakIn.DogMind.Pet);
             if (mind == _dogThought) return;
-            var at = now.Position.ToUnity() + Vector3.up * 0.4f;
+            var at = View.Frame.InWorld(now.Position) + Vector3.up * 0.4f;
             if (mind == BreakIn.DogMind.Check && _dogThought != BreakIn.DogMind.Look) Sounds.Play("dog_growl", at);
             else if (mind == BreakIn.DogMind.Look && (_dogThought == BreakIn.DogMind.Chase || _dogThought == BreakIn.DogMind.Edge)) Sounds.Play("dog_whine", at);
             else if (mind == BreakIn.DogMind.Greet) Sounds.Play("dog_happy", at);
@@ -2793,13 +2792,13 @@ namespace WhileYouWereOut.Play
                 if (_otherStride > 1.5f && (now.State & (int)(RobberFlags.Airborne | RobberFlags.Down | RobberFlags.Dead)) == 0)
                 {
                     _otherStride = 0;
-                    var at = _seenOther.Position.ToUnity();
+                    var at = View.Frame.InWorld(_seenOther.Position);
                     Sounds.Play(RobberPlayer.Underfoot(at), at, (now.State & (int)RobberFlags.Crouched) != 0 ? 0.3f : 1);
                 }
             }
             else _seenOther.State = (int)RobberFlags.Absent;
             // Going down with them right there means they shoved you.
-            if (BreakIn.IsDown && !_wasDown && seen && Vector3.Distance(Player.transform.position, now.Position.ToUnity()) < 2.2f) _shoving = 0.5f;
+            if (BreakIn.IsDown && !_wasDown && seen && Vector3.Distance(Player.transform.position, View.Frame.InWorld(now.Position)) < 2.2f) _shoving = 0.5f;
             _wasDown = BreakIn.IsDown;
             HearOther(now, seen);
             _shoving -= Time.deltaTime;
@@ -2815,7 +2814,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Two people in one house, running into each other, getting hold of each other, and one of them ending up on the floor.</summary>
         void HearOther(EntityState now, bool seen)
         {
-            var at = _seenOther.Position.ToUnity() + Vector3.up;
+            var at = View.Frame.InWorld(_seenOther.Position) + Vector3.up;
             bool held = BreakIn.Grabbed && !BreakIn.Over;
             if (held && !_wasHeld) Sounds.Play("grab", at);
             _wasHeld = held;
@@ -2831,7 +2830,7 @@ namespace WhileYouWereOut.Play
             else if (!down && _otherWasDown && BreakIn.OtherIn && (now.State & (int)RobberFlags.Dead) == 0 && !Player.JustHelped) Sounds.Play("get_up", at - Vector3.up);
             _otherWasDown = down;
 
-            HearClerk(now.Position.ToUnity() + Vector3.up);
+            HearClerk(View.Frame.InWorld(now.Position) + Vector3.up);
 
             // Only when they turn up out of nowhere, and close. Losing sight of them for a moment doesn't count.
             if (!seen || BreakIn.Over) return;
@@ -2902,7 +2901,7 @@ namespace WhileYouWereOut.Play
             _bringing = null;
             HangUp();
             if (_minding) (_minding, _shopping, _toBuild) = (false, false, false);
-            if (_atHome) (_backTo, _offlineDisarmed) = ((Player.transform.position, Player.Yaw), BreakIn.Disarmed);
+            if (_atHome) (_backTo, _offlineDisarmed) = (InTheHouse(), BreakIn.Disarmed);
             _atHome = null; // it goes with the street
             _alarmLog = null;
             StopFollowing();

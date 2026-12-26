@@ -60,14 +60,13 @@ namespace WhileYouWereOut.Play
         {
             if (job.lot < 0 || job.lot >= _street.Lots.Count) return;
             var lot = _street.Lots[job.lot];
-            if (_street.IsCentered(lot)) return; // you're in there yourself
+            if (_street.IsWithin(lot)) return; // you're in there yourself
             if (lot.Watched != job.key)
             {
                 if (string.IsNullOrEmpty(job.house)) return; // it comes the next time, now that we've stopped saying we have it
                 _street.Rebuild(lot, showing: new BreakIn(HouseFile.Read(job.house), job.proving) { StartHour = job.hour }, burglar: job.outfit);
                 lot.Watched = job.key;
             }
-            var view = lot.View.transform;
             foreach (string line in (job.states ?? "").Split('\n'))
             {
                 var words = line.Split(' ');
@@ -78,9 +77,6 @@ namespace WhileYouWereOut.Play
                 var state = StateText.Read(words, 2);
                 if (kind == EntityKind.Robber || kind == EntityKind.Other)
                 {
-                    // People are put where they are in the world, and the house is somewhere down the street.
-                    state.Position = view.TransformPoint(state.Position.ToUnity()).ToRules();
-                    state.Yaw += view.eulerAngles.y;
                     if (kind == EntityKind.Robber && !lot.View.Robber.gameObject.activeSelf) lot.View.Robber.gameObject.SetActive(true);
                 }
                 lot.View.Show(lot.Job.Id(kind, index), state);

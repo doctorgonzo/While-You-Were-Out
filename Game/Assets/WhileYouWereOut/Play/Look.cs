@@ -22,6 +22,12 @@ namespace WhileYouWereOut.Play
     {
         public static Vector3 ToUnity(this V3 v) => new Vector3(v.X, v.Y, v.Z);
         public static V3 ToRules(this Vector3 v) => new V3(v.x, v.y, v.z);
+
+        /// <summary>A spot in a house, in the world. (HouseFrame)</summary>
+        public static Vector3 InWorld(this Rules.HouseFrame at, V3 spot) => at.World(spot).ToUnity();
+
+        /// <summary>A spot in the world, in a house.</summary>
+        public static V3 InHouse(this Rules.HouseFrame at, Vector3 spot) => at.House(spot.ToRules());
     }
 
     /// <summary>Gray-box building blocks: colored boxes sized like the real models will be.</summary>

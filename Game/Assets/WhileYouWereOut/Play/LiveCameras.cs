@@ -11,6 +11,7 @@ namespace WhileYouWereOut.Play
         const float EachFor = 6, PerSecond = 8;
 
         HouseLayout _house;
+        HouseFrame _frame;
         TvScreen[] _screens;
         Camera _camera;
         RenderTexture _picture;
@@ -20,7 +21,7 @@ namespace WhileYouWereOut.Play
         {
             var live = new GameObject("Live cameras").AddComponent<LiveCameras>();
             live.transform.SetParent(parent, false);
-            live._house = house;
+            (live._house, live._frame) = (house, view.Frame);
             live._screens = view.GetComponentsInChildren<TvScreen>(true);
             live._picture = new RenderTexture(Width, Height, 24);
             live._camera = new GameObject("Live camera").AddComponent<Camera>();
@@ -40,8 +41,8 @@ namespace WhileYouWereOut.Play
             _next = Time.time + 1 / PerSecond;
             var camera = _house.Cameras[(int)(Time.time / EachFor) % _house.Cameras.Count];
             _camera.fieldOfView = camera.FieldOfView;
-            _camera.transform.position = camera.Position.ToUnity();
-            _camera.transform.LookAt(camera.LookAt.ToUnity());
+            _camera.transform.position = _frame.InWorld(camera.Position);
+            _camera.transform.LookAt(_frame.InWorld(camera.LookAt));
             _camera.enabled = true; // for this one frame
         }
 

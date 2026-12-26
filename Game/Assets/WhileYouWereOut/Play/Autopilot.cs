@@ -47,6 +47,7 @@ namespace WhileYouWereOut.Play
 
         BreakIn Job => _game.BreakIn;
         Vector3 Here => _game.Player.transform.position;
+        HouseFrame Frame => _game.Player.Frame;
 
         IEnumerator Run(string route)
         {
@@ -77,7 +78,7 @@ namespace WhileYouWereOut.Play
             // Past the plate, over the pit, and into the vault.
             yield return WalkTo(9.5f, 8.2f);
             yield return RunAndJump(new Vector3(9.5f, 0, 11.6f), z => z > 9.75f);
-            yield return LookAt(Job.House.Cameras[2].Position.ToUnity());
+            yield return LookAt(Frame.InWorld(Job.House.Cameras[2].Position));
             yield return Shoot("04-hall-camera");
             yield return Swing();
             Check(Job.StateOf(EntityKind.Camera, 2) == 1, "Couldn't smash the hall camera");
@@ -97,7 +98,7 @@ namespace WhileYouWereOut.Play
             yield return WalkTo(7.2f, 6.5f);
             Check(Job.StateOf(EntityKind.ElectricFloor, 0) == 1, "The plate didn't turn the floor on");
             yield return WalkTo(7f, 4.4f);
-            yield return LookAt(Job.House.Cameras[1].Position.ToUnity());
+            yield return LookAt(Frame.InWorld(Job.House.Cameras[1].Position));
             yield return Swing();
             Check(Job.StateOf(EntityKind.Camera, 1) == 1, "Couldn't smash the living room camera");
             yield return WalkTo(7f, 6.5f);
@@ -118,7 +119,7 @@ namespace WhileYouWereOut.Play
             Check(Job.Held < 0 && Job.States[1].Position.Z < 4, $"The TV landed at {Job.States[1].Position}, not past the electric floor");
             yield return WalkTo(8.5f, 6.8f);
             yield return RunAndJump(new Vector3(8.5f, 0, 3.4f), z => z < 5.2f);
-            yield return LookAt(Job.States[1].Position.ToUnity() + Vector3.up * 0.25f);
+            yield return LookAt(Frame.InWorld(Job.States[1].Position) + Vector3.up * 0.25f);
             yield return Use();
             Check(Job.Held == 0, "Couldn't pick the TV back up");
             yield return WalkTo(8.5f, 3.5f);
@@ -135,11 +136,11 @@ namespace WhileYouWereOut.Play
             Check(Job.StateOf(EntityKind.Window, 1) == 1, "Couldn't break the window");
             yield return Use();
             yield return new WaitForSeconds(1.2f);
-            Check(Job.House.IsInside(Here.ToRules()), "Couldn't climb in");
+            Check(Job.House.IsInside(Frame.InHouse(Here)), "Couldn't climb in");
             yield return LookAt(new Vector3(6.5f, 1.5f, 3));
             yield return Use();
             yield return new WaitForSeconds(1.2f);
-            Check(!Job.House.IsInside(Here.ToRules()), "Couldn't climb out");
+            Check(!Job.House.IsInside(Frame.InHouse(Here)), "Couldn't climb out");
             yield return WalkTo(5f, -3.7f);
             yield return LookAt(new Vector3(4.5f, 1.2f, -5));
             yield return Shoot("08-van");

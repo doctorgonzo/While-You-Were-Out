@@ -130,12 +130,12 @@ namespace WhileYouWereOut.Play
             {
                 if (state.State is not (DoorState.Shut or DoorState.Open or DoorState.Locked)) return; // it's broken
                 state.State = told.state;
-                Sounds.Play(told.state == DoorState.Open ? "door_open" : "door_close", state.Position.ToUnity());
+                Sounds.Play(told.state == DoorState.Open ? "door_open" : "door_close", _player.Frame.InWorld(state.Position));
                 return;
             }
             state.State = told.state | state.State & Appliance.Open;
             if (!_guest) _job.Appliances[_job.Entities[thing.Entity].Index].Left = told.state; // yours, so it's saved like that along with the rest
-            Sounds.Play("switch_flip", state.Position.ToUnity());
+            Sounds.Play("switch_flip", _player.Frame.InWorld(state.Position));
         }
 
         async void Say(string key, Thing thing, int state)

@@ -1,6 +1,6 @@
 # Step 3 in detail: one of you, and a street that never moves
 
-This is step 3 of [plan-seamless.md](plan-seamless.md), down to the functions. 3a is being built on the branch `still-street`, and 3b after it.
+This is step 3 of [plan-seamless.md](plan-seamless.md), down to the functions. 3a is on the branch `still-street`, and 3b is on `one-body`, on top of it.
 
 ## What happens at a door today
 
@@ -28,7 +28,7 @@ public readonly struct HouseFrame
 {
     public readonly Vector3 Corner; public readonly float Yaw;      // where the lot's corner is, and how it's turned
     public static HouseFrame Of(int lot);                           // from Road.Lot(lot)
-    public Vector3 World(Vector3 house);   public Vector3 House(Vector3 world);
+    public Vector3 World(Vector3 house);   public Vector3 House(Vector3 world);          // InWorld and InHouse in Unity's own vectors
     public float WorldYaw(float house);    public float HouseYaw(float world);
     public Vector3 WorldWay(Vector3 way);  public Vector3 HouseWay(Vector3 way);  // directions: turned, not moved
 }
@@ -47,17 +47,26 @@ public readonly struct HouseFrame
 | `PutBack`, `CarryOn`, `Face` | World terms. The two callers in `BeginPlaying` (`_job.PutBack` and `BreakIn.PutBack`) convert first, since those come from the rules. |
 | `Homebody`, `Company`, `Passersby`, `StreetLife.ShowBeat` | `- _street.Turn` and `InverseTransformPoint` go, because both sides are already the street's terms |
 | `PoliceCar`, `HouseSounds`, `Blinds`, `Lookout`, the dog, `BodyCam` | One look at each `Sounds.Play(..., x.ToUnity())` |
-| `Neighborhood` | `Center(lot)` becomes `Enter(lot)` and `Leave()`: the same `FinishSwap`, `PutUp`, and `LetIn`, and no moving. `Turn` goes. `IsCentered` becomes `IsIn`. |
+| `Neighborhood` | `Center(lot)` becomes `Enter(lot)`, with null for outside: the same `FinishSwap`, `PutUp`, and `LetIn`, and no moving. `Turn` is always 0. `IsCentered` and `CenteredView` become `IsWithin` and `Within`. |
 
 **The order:** convert everything while the street still moves, when every frame is the identity and the game must behave exactly as before. Stop the street last. If something breaks then, it's a missed conversion.
 
 **A net for the missed ones.** `x.ToUnity()` on a rules spot is what goes wrong, and the compiler can't see it. So there's a test that reads the source: `NobodySkipsTheFrame` lists every `.position = ....ToUnity()` and `Raycast(....ToUnity()` in the indoor files, and fails on any that isn't through a frame or on a short allowed list.
 
-**What breaks at an angle.** `Bounds` and `Collider.bounds` are square to the world, not the house. `Physics.CheckBox` and `BoxCast` need the house's rotation. Snapping to tiles with `Mathf.Floor(position.x)` needs `Frame.House` first.
+**What would break at an angle.** Nothing today: every lot faces one of four ways, even at the bends. If one ever doesn't: `Bounds` and `Collider.bounds` are square to the world, not the house. `Physics.CheckBox` and `BoxCast` need the house's rotation. Snapping to tiles with `Mathf.Floor(position.x)` needs `Frame.House` first.
 
 ---
 
 ## 3b. One body
+
+**Written** (2026-12-25, branch `one-body`). It compiles, and nothing has run in Unity. What came out differently from below:
+
+- `Part` is a component beside `You`, and the two parts are still called `StreetPlayer` and `RobberPlayer`. Each still has its own `Update`, so `You.Step` is a few smaller calls: `Turn`, `See`, `Footsteps`, and `Breathe`.
+- `You.Motor` is always there. In a van it's sitting (`RobberMotor.Sit`), where there used to be none.
+- Each part still makes its own `Hands`. `ForJob` and `ForStreet` line the rigged hands up with their targets differently, as they always have. **3c needs one pair, so one of the two has to win,** and that needs looking at in Unity.
+- Outdoors now has the indoor view: kneeling is eased, landing dips it, and it ducks under things in mid-jump. The headlamp flickers on out there too.
+
+**The plan:**
 
 **`Play/You.cs`** is made once, in `Prototype`, when the street opens, and destroyed only with the street. It owns what's yours wherever you are:
 
