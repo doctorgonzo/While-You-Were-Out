@@ -2630,12 +2630,15 @@ public sealed class PlayTests
         yield return Until(() => !walker.Driving, 5);
         Assert.IsFalse(walker.Driving, "never got out");
         float far = Vector3.Distance(last, walker.You.transform.position), worst = 0;
-        for (float t = 0; t < 1; t += Time.deltaTime)
+        AtTheEnd.Of(_game.gameObject, () =>
         {
-            yield return new WaitForEndOfFrame();
+            if (!eyes) return;
             // As fast as it ever goes on a smooth step, and a bit over for looking around.
             worst = Mathf.Max(worst, Vector3.Distance(last, eyes.position) - far * 1.6f * Mathf.Min(1, Time.deltaTime / 0.5f));
             last = eyes.position;
+        });
+        for (float t = 0; t < 1; t += Time.deltaTime)
+        {
             yield return null;
         }
         Assert.Less(worst, 0.5f, "the view hopped");
