@@ -5,9 +5,9 @@ Nothing gets closed until somebody's seen it work.
 
 Christmas decorations come down after New Year's Day, and the snow goes after January.
 
-## The next version, with two of you
+## 0.11.0, with two of you
 
-Not out yet. The first four parts only happen on a server with `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay` switched on.
+Most of the first four parts only happens on a server with `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay` switched on.
 A is the one doing it, and B is watching from the street, unless it says otherwise.
 
 **Driving away**

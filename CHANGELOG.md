@@ -3,20 +3,16 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
-## Next version (draft: no number or name yet)
+## 0.11.0: Behind the poster
 
-- **You drive away from a job now.** Get in, and drive the van off the lot. There's no end screen: you're still at the wheel, and the police might be right behind you. Your crew can ride along.
-- **An arrest is a ride to jail.** The police car that came for you, or chased you down, is the one you leave in. If there isn't one near, you wait in cuffs until one drives up, and that goes for getting caught after a jailbreak, too. You sit in the back the whole way, a cop walks you to your cell in cuffs, and another walks you out when you're done. Everybody on the street can see it.
 - **Ways out of jail.** There's something behind one of the posters. There's also a laundry truck, a staff uniform, tied sheets, and a tunnel, and a crew on the outside can help. Everybody locked up wears orange. If somebody quits halfway out, their cell shuts and everybody else can carry on. A few seconds of bad connection won't put you back in yours.
 - **Everybody in a shop is in the same shop,** customers, burglars, the owner, the clerk, and the police.
 - **Your storage unit is really in the yard.** Roll up the door and walk in. Anybody going by can look in while it's open.
 - **Doors don't stop the world.** The handle turns, you walk in, and you keep your speed, your view, and your light. The street's still there when you come back out, too.
-- **Whoever dies on a job stays where they fell** until they wake up.
 - **Somebody who chases you outside walks home again.** They used to vanish.
-- **The van stays where you parked it,** even if you rob the house next door, and it's on your compass. In a crew, that's the leader's van.
-- **If your crew's leader is arrested, anybody can take the wheel,** and whoever does leads the crew. If the leader quits during a job, anybody can after 60 seconds. If the driver drops out, everybody can still get out.
-- **If your leader's arrested on the road, whoever wasn't splits what was in the van.**
-- **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat, on a job too.
+- **If your crew's leader drives off while you're still on the job, and gets arrested on the road,** whoever wasn't arrested splits what was in the van.
+- **Your van's on your compass.** In a crew, it's the leader's van.
+- **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat.
 - **Vans stay put, and keep their paint,** until nobody's looking. They used to jump or change color in front of you when somebody joined a crew or took one over.
 - **People who quit don't vanish.** After a minute, they drive off, or walk if their van isn't nearby. If the police are after them, they stay and get arrested. A crewmate who quits in the van keeps their seat when it drives off.
 - **The police leave when they're done.** Each officer walks back to the car and it drives off, and the road closed sign waits until they've gone.
@@ -28,6 +24,17 @@ What's new in each version, newest first. The plan for what comes next is in
 - **When the server restarts, you're back at the main menu,** and it signs you in again by itself.
 - **Somebody who's kicked or banned is out right away.**
 - **Bug reports can be suggestions,** and a slow patch doesn't stop the video anymore.
+
+### Built, but switched off for now
+
+These are in the game already, but they don't happen yet.
+
+- **You'll drive away from a job.** Get in, and drive the van off the lot. There's no end screen: you're still at the wheel, and the police might be right behind you. Your crew can ride along.
+- **An arrest will be a ride to jail.** The police car that came for you, or chased you down, is the one you leave in. If there isn't one near, you wait in cuffs until one drives up, and that goes for getting caught after a jailbreak, too. You sit in the back the whole way, a cop walks you to your cell in cuffs, and another walks you out when you're done. Everybody on the street can see it.
+- **Whoever dies on a job will stay where they fell** until they wake up.
+- **The van will stay where you parked it,** even if you rob the house next door.
+- **If your crew's leader is arrested, anybody will be able to take the wheel,** and whoever does leads the crew. If the leader quits during a job, anybody can after 60 seconds. If the driver drops out, everybody can still get out.
+- **You'll see people climb into the van on a job, too.**
 
 ## 0.10.2: Please return it
 
