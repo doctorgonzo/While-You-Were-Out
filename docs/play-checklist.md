@@ -1,13 +1,13 @@
 # Issues to play, then close
 
-Sorted on 2026-12-24, and brought up to 0.10.2, which is live, on 2026-12-26.
+Sorted on 2026-12-24, and brought up to 0.11.0, which is live, on 2026-12-26.
 Nothing gets closed until somebody's seen it work.
 
 Christmas decorations come down after New Year's Day, and the snow goes after January.
 
 ## 0.11.0, with two of you
 
-Most of the first four parts only happens on a server with `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay` switched on.
+Most of the first four parts only happens on a server with `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay` switched on. The live one has had all four on since 2026-12-26.
 A is the one doing it, and B is watching from the street, unless it says otherwise.
 
 **Driving away**

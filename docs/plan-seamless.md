@@ -204,7 +204,7 @@ Walking off the lot already works this way: no fade and no screen, only a line t
 
 ### Turning it on, and off again
 
-There are four switches, all off until they're turned on: `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay`. Any mix of them works, so they can go on one at a time (`Tests/SwitchTests.cs`).
+There are four switches, all off until they're turned on: `driveAway`, `jailRide`, `jailWalk`, and `bodiesStay`. The live server has had all four on since 2026-12-26, with 0.11.0. Any mix of them works, so they can go on one at a time (`Tests/SwitchTests.cs`).
 
 1. **Release first.** A 0.10.2 game can't drive away once `driveAway` is on, because the server won't take its old message. It can still leave on foot. After a release the server only lets in the new version, so nobody can be on the old one by the time a switch is on.
 2. On the rented machine, add the ones you want to `/etc/wywo/server.json`, beside what's in there already:
