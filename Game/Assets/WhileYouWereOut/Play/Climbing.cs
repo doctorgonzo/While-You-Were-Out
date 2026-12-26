@@ -86,9 +86,9 @@ namespace WhileYouWereOut.Play
             var local = on.Car.InverseTransformPoint(body.position);
             float inside = Mathf.InverseLerp(1.35f, 1, Mathf.Abs(local.x)); // from the door to under the edge of the roof
             if (on.IsPolice) body.localScale = Vector3.one * Mathf.Lerp(1, CopCar.Fits, inside); // showing them puts it back
-            if (!on.Slid || inside < 0.5f) return;
+            if (!on.Slid) return;
             float over = person.Body.Top - on.Car.TransformPoint(Vector3.up * (on.IsPolice ? CarRoof : VanRoof)).y;
-            if (over > 0) body.position += Vector3.down * over;
+            if (over > 0) body.position += Vector3.down * over * Mathf.Clamp01(inside / 0.9f); // all the way down by the edge of the roof, and never at once
         }
 
         /// <summary>Null if it's too far off, or there's a wall in the way.</summary>

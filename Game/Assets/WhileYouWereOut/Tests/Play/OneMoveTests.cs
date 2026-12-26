@@ -265,6 +265,126 @@ public sealed class OneMoveTests
         walker.enabled = true;
     }
 
+    /// <summary>Somebody else gets in and out of vans and a police car. They're always somewhere to be seen, and they never go faster than anybody runs.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator SomebodyElseClimbsInAndOut()
+    {
+        yield return OnTheStreet(l => l.House.Business == null && JailRide.Needed(new V2(l.At.x, l.At.z)));
+        var street = _game.Street;
+        // There's no server, so this is what it would have said.
+        var people = Passersby.Open(street, null);
+        typeof(Passersby).GetField("_wait", Hidden).SetValue(people, float.MaxValue);
+        var hear = typeof(Passersby).GetMethod("Hear", Hidden, null, new[] { typeof(Passersby.Spot) }, null);
+        var (at, turned) = Parking.Outside(street.NumberOf(_lot));
+        var ahead = Quaternion.Euler(0, turned, 0) * Vector3.forward;
+        var right = Quaternion.Euler(0, turned, 0) * Vector3.right;
+        var van = Up(at, 0);
+        const int driver = 5, mate = 6, car = 1000001;
+        var eyes = new GameObject("Watching").AddComponent<Camera>();
+        eyes.enabled = false;
+        float drove = 0;
+        double clock = 100;
+        var said = new System.Collections.Generic.Dictionary<int, Passersby.Spot>();
+        Vector3 Van() => van + ahead * drove;
+        void Say(int key, string how, Vector3 stands, int seat = 0, int taken = 0) => said[key] = new Passersby.Spot
+        {
+            key = key, how = how, seat = seat, taken = taken, driver = how == Passersby.Riding && taken == 0 ? driver : 0, outfit = "male_dad", van = "", x = stands.x, z = stands.z,
+        };
+        var rides = new JailRide(new V2(van.x, van.z) + new V2(ahead.x, ahead.z) * -14);
+        float set = -1;
+        IEnumerator Pass(float seconds, string name, int who, System.Func<Transform> into, bool drives = false)
+        {
+            var was = new System.Collections.Generic.Dictionary<int, Vector3>();
+            float next = Time.time, shoot = Time.time, fastest = 0;
+            int shot = 0;
+            bool? hadBody = null;
+            var seen = Vector3.zero;
+            string where = "";
+            for (float end = Time.time + seconds; Time.time < end;)
+            {
+                if (drives) drove += 6 * Time.deltaTime;
+                clock += Time.deltaTime;
+                people.News.Hear();
+                if (Time.time >= next)
+                {
+                    next += 0.1f;
+                    foreach (var one in said.Values)
+                    {
+                        var now = JsonUtility.FromJson<Passersby.Spot>(JsonUtility.ToJson(one));
+                        now.time = clock;
+                        var seated = one.how == "foot" ? new Vector3(one.x, 0, one.z) : Van();
+                        (now.x, now.z) = Road.From(seated.x, seated.z);
+                        var parked = one.key == driver ? Van() : van - ahead * 40;
+                        (now.vanX, now.vanZ) = Road.From(parked.x, parked.z);
+                        now.vanYaw = turned;
+                        hear.Invoke(people, new object[] { now });
+                    }
+                    if (set >= 0) street.Life.HearPursuit(new[] { new OnlineHouse.CarText { id = car, lot = -1, after = 1, fromX = rides.At(0).at.X, fromZ = rides.At(0).at.Y, so = Time.time - set } });
+                }
+                yield return null;
+                var body = people.BodyOf(who);
+                var rider = into();
+                bool inSeat = rider && rider.GetComponentsInChildren<RobberBody>().Any(b => b.gameObject.activeInHierarchy && !b.Skin.Contains("police"));
+                Assert.IsTrue(body || inSeat, $"{name}: they're nowhere to be seen");
+                // In the seat or out of it, it's from right beside it.
+                if (hadBody is { } had && had != (bool)body)
+                {
+                    var last = rider.InverseTransformPoint(body ? body.transform.position : seen);
+                    Assert.Less(Mathf.Abs(last.x), 1.1f, $"{name}: they blinked in or out");
+                }
+                hadBody = body;
+                if (body) seen = body.transform.position;
+                if (body)
+                {
+                    var from = drives ? rider.position : Vector3.zero;
+                    var spot = body.transform.position - from;
+                    if (was.TryGetValue(who, out var before) && Time.deltaTime < 0.1f) 
+                    {
+                        float speed = (Vector3.Distance(spot, before) - 0.05f) / Mathf.Max(Time.deltaTime, 0.005f);
+                        if (speed > fastest) (fastest, where) = (speed, $"from {before} to {spot} in {Time.deltaTime:0.000} s");
+                    }
+                    was[who] = spot;
+                }
+                if (Time.time < shoot || shot >= 6) continue;
+                shoot += 0.22f;
+                eyes.transform.position = rider.position + right * 3.6f - ahead * 5.5f + Vector3.up * 2.4f;
+                eyes.transform.LookAt(rider.position + Vector3.up);
+                Shoot(eyes, $"climb-{name}-{shot++}");
+            }
+            Debug.Log($"climb: {name}, {fastest:0.0} m/s at the fastest");
+            if (name != "by-the-car") Assert.Less(fastest, 9, $"{name}: they jumped, {where}"); // the test puts them there itself
+        }
+        Transform Theirs() => people.GetComponentsInChildren<Transform>().Where(t => t.name == "Their van").OrderBy(t => Vector3.Distance(t.position, Van())).First();
+
+        var beside = van + right * 2.2f + ahead * 0.5f;
+        var behind = van - ahead * 4.2f + right * 1.5f;
+        Say(driver, "foot", beside);
+        Say(mate, "foot", behind);
+        yield return Pass(1.2f, "standing", driver, Theirs);
+        Say(driver, Passersby.Driving, beside);
+        yield return Pass(1.8f, "driver-in", driver, Theirs);
+        Say(mate, Passersby.Riding, behind, 2);
+        yield return Pass(1.8f, "back-in", mate, Theirs);
+        Say(mate, "foot", behind);
+        yield return Pass(1.8f, "back-out", mate, Theirs);
+        // It pulls away while they're still getting in.
+        Say(mate, Passersby.Riding, behind, 1);
+        yield return Pass(2, "moving-in", mate, Theirs, drives: true);
+        Say(driver, "foot", Van() + right * 2.2f);
+        Say(mate, "foot", Van() - right * 2.2f);
+        yield return Pass(1.8f, "driver-out", driver, Theirs);
+
+        // And into the back of a police car.
+        set = Time.time;
+        yield return Pass(0.5f, "waiting", mate, Theirs);
+        var stands = street.Life.JailCar(car).TransformPoint(1.8f, 0, 0.5f);
+        Say(mate, "foot", stands);
+        yield return Pass(0.6f, "by-the-car", mate, () => street.Life.JailCar(car));
+        Say(mate, Passersby.Riding, stands, 0, car);
+        yield return Pass(1.5f, "arrested-in", mate, () => street.Life.JailCar(car));
+        Object.Destroy(eyes.gameObject);
+    }
+
     [UnityTest, Timeout(100000)]
     public IEnumerator TheRopesOneMove()
     {
