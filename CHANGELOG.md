@@ -3,6 +3,17 @@
 What's new in each version, newest first. The plan for what comes next is in
 [docs/roadmap.md](docs/roadmap.md).
 
+## 0.10.1: Around the back
+
+- **Your own van unloads from the back.** Open the doors first. Nothing comes out through the sides anymore, and everybody can see them standing open.
+- **Shutters on shut shops are solid.** Break in behind one, and it rolls up.
+- **Everything that breaks at home can be repaired:** smashed doors, sawn walls, open trapdoors, cracked safes, and pianos that have fallen.
+- **You can report something illegal, or not OK for kids,** and we'll see those first.
+- **Jail beds face the right way,** and the thing in the broom closet is a bucket now.
+- **Trees don't grow on the paths in the parks.**
+- **Sending a bug report tells you why if it doesn't go through.**
+- **The terms ban pornography, and anything that encourages self-harm.**
+
 ## 0.10.0: Bigger town, longer sentences
 
 - **The town is a lot bigger.** There's always a second square, with 24 more houses and eight more shops, plus side roads, an alley, dead ends, and a long road west. No house has moved.
