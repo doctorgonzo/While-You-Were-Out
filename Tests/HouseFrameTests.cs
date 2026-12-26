@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Numerics;
 using NUnit.Framework;
@@ -150,5 +151,30 @@ public sealed class HouseFrameTests
                 Assert.That(Apart(there.told[i].yaw, plain.told[i].yaw), Is.LessThan(0.5f), $"{name}, step {i}");
             }
         }
+    }
+
+    /// <summary>
+    /// A rules spot is where something is in its house, and the compiler can't tell one from a spot on the street. Anything that puts a
+    /// thing somewhere, casts a ray, or plays a sound has to go through the house's frame first. (docs/plan-one-body.md, step 3a)
+    /// </summary>
+    [Test]
+    public void NobodySkipsTheFrame()
+    {
+        // The builder and the tapes have a house to themselves, in the middle of the world. The drone's spots are street ones already.
+        string[] alone = ["Builder.cs", "BuilderMoves.cs", "TapeScreen.cs", "Autopilot.cs"], fine = ["_homing.Step("];
+        var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, "Game", "Assets", "WhileYouWereOut", "Play"))) folder = folder.Parent;
+        var found = new List<string>();
+        int read = 0;
+        foreach (string file in Directory.GetFiles(Path.Combine(folder!.FullName, "Game", "Assets", "WhileYouWereOut", "Play"), "*.cs"))
+        {
+            if (alone.Contains(Path.GetFileName(file))) continue;
+            read++;
+            foreach (string line in File.ReadLines(file))
+                if (Regex.IsMatch(line, @"(\.position = |\.SetPositionAndRotation\(|Physics\.\w+\(|Sounds\.Play\w*\().*\.ToUnity\(\)")
+                    && !Regex.IsMatch(line, @"InWorld|OutWorld|ToStreet|TransformPoint|TransformDirection") && !fine.Any(line.Contains)) found.Add($"{Path.GetFileName(file)}: {line.Trim()}");
+        }
+        Assert.That(read, Is.GreaterThan(50));
+        Assert.That(found, Is.Empty);
     }
 }

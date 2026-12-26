@@ -402,6 +402,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         async System.Threading.Tasks.Task<bool> Opens(StreetPlayer walker, int at)
         {
+            if (Moved(at)) return false; // whatever they've got hold of now, it isn't this
             var door = walker.Door;
             door?.Answer(true);
             while (!Moved(at) && walker.Door == door && door?.IsOver == false) await Awaitable.NextFrameAsync();
@@ -559,7 +560,7 @@ namespace WhileYouWereOut.Play
         {
             var (cameFrom, lit) = (_goingHome ? Walker.Standing : (StreetPlayer.Pose?)null, Walker.LightOn);
             _goingHome = false;
-            var van = Walker.Parked;
+            var (van, steps) = (Walker.Parked, Walker.Steps);
             _parked = van;
             Walker = null;
             var mine = Street.Mine;
@@ -620,7 +621,7 @@ namespace WhileYouWereOut.Play
                 var at = door.Center + outward * 1.2f;
                 // From wherever by the door they were standing, looking the way they were.
                 if (cameFrom is { } stood && mine.FromStreet(stood.At) is var here && Vector3.ProjectOnPlane(here - door.Center.ToUnity(), Vector3.up).magnitude < Doorway.LetsGo + 0.2f && !_house.IsInside(here.ToRules()))
-                    Player.CarryOn(stood.At, stood.Yaw, stood.Pitch, lit, false);
+                    Player.CarryOn(stood.At, stood.Yaw, stood.Pitch, lit, false, _visit != null ? (at, steps) : ((System.Numerics.Vector3, Footsteps)?)null); // the server has them on the step
                 else
                 {
                     Player.PutBack(View.Frame.InWorld(at));
@@ -1816,7 +1817,7 @@ namespace WhileYouWereOut.Play
             {
                 if (went) StopVisiting();
                 if (went && this && Street) Street.NeverMind(lot, house);
-                if (this && walker) walker.NeverMind();
+                if (!Moved(at)) walker.NeverMind(); // or it'd be the next door they've got hold of
                 return false;
             }
             var (stood, van) = stay ? (InStreet(you), _parked ?? default) : (walker.Standing, walker.Parked);

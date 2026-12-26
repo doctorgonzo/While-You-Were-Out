@@ -192,14 +192,16 @@ int at = _crossing;  ...await...  if (Moved(at)) return;     // bool Moved(int a
 
 ## 3d. The house catches up without showing
 
-**Written** (2026-12-25, branch `doors`), and it compiles outside Unity with its tests passing. It hasn't run in Unity, so nobody has seen the hand on the handle. What's different from the plan below:
+**Written** (2026-12-25, branch `doors`), and tried in Unity the same night, with and without a test server. What's different from the plan below:
 
 - `Doorway` is in `Rules`, so the tests can run it. It's told the answer instead of asking for it.
 - **The server doesn't say `same`.** It sends the whole house anyway, so the game compares that with the one it built (`Rules/Foresight.cs`) and builds again if anything's different. All 96 lots tried came out the same as what the server would send.
 - **Houses go up early from 7 m**, one at a time, 4 ms a frame. Never a player's house, and not one you've just been in.
 - **Once a job's started, you can't back out of it at the door.** To the server, leaving a job is dying on it, and it gives nobody a way out before the first step. You can move about, but only within 2.5 m of where you asked. The same goes for walking in on a burglar at home, and for opening your own shop. Going home, visiting, and shopping can all be called off by walking away.
 - **The server hears about the steps you took while it stuck** (`Rules/Footsteps.cs`). It only allows 0.6 m of slack, so without that you'd be yanked back to where you asked.
-- The split between the server and the building is written to the log ("door: ..."), for jobs and shops. **It still hasn't been measured.**
+- The split between the server and the building is written to the log ("door: ..."), for jobs and shops. Against a test server on the same PC, a house that was guessed right took 2 to 7 ms to put up once the answer came. The rest of the wait is the server and the connection.
+- **An already open door has no handle**, so walking 2.5 m off is what calls that off.
+- **Known, and rare:** a shop that shuts just as you let go of its door leaves a job on the server until it goes quiet, up to 45 seconds. The server's half of the fix is on branch `shut-shop`. The game's half is calling `NeverWentIn` for that job too, in `GoInShop`, and it can't go in before the server's, or it counts as dying on the job.
 - Not done: the front room first in other players' houses, and walking into your own house without a key press.
 - The handle sounds are asked for (sound brief 29). Until they come, a rattle is a quiet thud, a refusal is the usual one, and the rest is silent.
 

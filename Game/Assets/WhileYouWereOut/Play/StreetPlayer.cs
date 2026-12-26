@@ -49,6 +49,7 @@ namespace WhileYouWereOut.Play
                 if (_wants == Wish.None)
                 {
                     _committed = false;
+                    if (_motor) _askedFrom = Feet;
                     Steps.Clear();
                 }
                 _wants = value;
@@ -716,7 +717,14 @@ namespace WhileYouWereOut.Play
             KeepOut(before);
             float Off(Vector3 at) => Vector3.ProjectOnPlane(at - _askedFrom, Vector3.up).magnitude;
             if (_committed && Off(Feet) > StaysWithin && Off(Feet) > Off(before)) _motor.Teleport(before);
-            if (Nearby != null) Steps.Add(Nearby.FromStreet(Feet).ToRules());
+            // With a door in the way, that's what they let go of. (MindTheDoor)
+            if (!_committed && Door == null && Off(Feet) > StaysWithin)
+            {
+                Wants = Wish.None;
+                WalkedAway();
+                return;
+            }
+            if (Nearby != null) Steps.Add(Nearby.FromStreet(Feet).ToRules(), _motor.Speed, _motor.Crouched);
             You.Footsteps(dt);
             HoldArmful();
             You.See(dt, IsDown);
