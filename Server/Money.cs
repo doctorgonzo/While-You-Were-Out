@@ -58,6 +58,12 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
 
     // Filled in by Houses, which knows.
     public Func<long, bool> IsBeingRobbed = _ => false;
+
+    /// <summary>Whether there's somebody at the counter in the shop on a lot to take the money. Not in the middle of a robbery.</summary>
+    public Func<int, bool> IsServing = _ => true;
+
+    /// <summary>They've bought something to eat, and put it in their pocket: who, what, and how many.</summary>
+    public Action<long, string, int> Pocketed = (_, _, _) => { };
     public Func<long, string, int> StillInLiveHouse = (_, _) => 0;
     public Func<long, string?> LiveHouse = _ => null;
 
@@ -355,11 +361,13 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
                     // goes in their pocket, as long as there's room. (0.9)
                     if (ShopNear(who.Id, given.Lot) is not { } store || !store.IsOpenAt(Town.Hour)) return Results.BadRequest("You buy those at the counter, while the shop's open.");
                     if (Toolbelt.Find(given.Id) is not { } sold || !Toolbelt.SoldAt(store).Contains(sold)) return Results.BadRequest("They don't sell those here.");
+                    if (!IsServing(given.Lot)) return Results.BadRequest("They're not serving right now.");
                     int pocketed = sold.IsSnack && !IsOnJob(who.Id) ? Math.Clamp(Toolbelt.Pocket - Toolbelt.SnacksIn(purse.Belt), 0, given.Amount) : 0;
                     if (given.Amount > pocketed && Toolbelt.Count(purse.Bench, sold.Id) + (long)given.Amount - pocketed > Toolbelt.MostOwned) return Results.BadRequest("There's no room for more of those on the bench.");
                     if (Toolbelt.StorePrice(sold) * (long)given.Amount > purse.Cash) return Results.BadRequest("You can't afford that.");
                     purse.Pay(Toolbelt.StorePrice(sold) * given.Amount);
                     Toolbelt.Add(purse.Belt, sold.Id, pocketed);
+                    if (pocketed > 0) Pocketed(who.Id, sold.Id, pocketed);
                     Toolbelt.Add(purse.Bench, sold.Id, given.Amount - pocketed);
                     break;
                 case "drone" or "disguise" or "pearl" or "rack":

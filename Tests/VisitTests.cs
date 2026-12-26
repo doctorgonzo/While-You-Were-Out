@@ -125,15 +125,16 @@ public sealed class VisitTests
     }
 
     [Test]
-    public void ABurglarPutsVisitorsOut()
+    public void ABurglarDoesntPutVisitorsOut() // docs/plan-seamless.md, step 1
     {
         using var server = new TestServer();
         var (boss, amy, ben) = Crew(server);
         Assert.That(Visit(amy, ben).status, Is.EqualTo(200));
         AtDoor(amy, ben, "home", 1);
         boss.Need("POST", $"/street/{ben.Lot}/rob");
-        Assert.That(IsPutOut(AtDoor(amy, ben, "home", 1)));
-        Assert.That(Visit(amy, ben).text, Does.Contain("Somebody broke in"));
+        var here = AtDoor(amy, ben, "home", 1);
+        Assert.That(IsPutOut(here), Is.False);
+        Assert.That(here.GetProperty("visit").GetProperty("robbed").GetBoolean(), "she's told, so her game can put her in there with him");
     }
 
     [Test]

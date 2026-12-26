@@ -439,7 +439,7 @@ namespace WhileYouWereOut.Play
                 Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
                 // Whoever's just come into the house you're robbing is drawn in there now, so they're off the street at once.
-                if (OnJob)
+                if (OnJob || Shopper)
                     foreach (var (key, person) in _people)
                         if (!Array.Exists(heard.others, o => o.key == key)) person.LastHeard = float.NegativeInfinity;
                 (Mates, CrewColor, Pings) = (heard.crew, heard.crewColor, heard.pings ?? Array.Empty<OnlineHouse.PingText>());

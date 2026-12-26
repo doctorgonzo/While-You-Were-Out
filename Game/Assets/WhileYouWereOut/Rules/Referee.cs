@@ -30,7 +30,7 @@ namespace WhileYouWereOut.Rules
         public int Refusals { get; private set; }
 
         /// <summary>They've cased the place, so they know exactly how long they've got. Anyone else only finds out from the sirens.</summary>
-        readonly bool _knowsTime;
+        public bool KnowsTime;
         (float, float?) _told = (-1, null);
 
         public Referee(HouseLayout house, bool proving, float startHour, string tools = "", float? policeTake = null, bool knowsTime = false, bool disarmed = false)
@@ -38,7 +38,8 @@ namespace WhileYouWereOut.Rules
             if (!proving) house.FillSafes(Catalog.EmptySlot);
             Job = new BreakIn(house, proving) { StartHour = startHour, PoliceTake = policeTake, Disarmed = disarmed };
             Job.StartShift();
-            _knowsTime = knowsTime;
+            KnowsTime = knowsTime;
+            if (!proving) Job.ComeToRob();
             Toolbelt.Read(proving ? "" : tools, Job.Tools);
             Job.LiveSeconds -= 0.3f; // so nobody dies here on a floor that had just gone off in their own game
             Job.DownSeconds -= 0.3f;
@@ -73,11 +74,12 @@ namespace WhileYouWereOut.Rules
         readonly Dictionary<int, int> _toldCans = new Dictionary<int, int>();
         readonly HashSet<int> _toldPhones = new HashSet<int>();
 
-        /// <summary>Somebody else comes into a house where a break-in's already going on.</summary>
-        public Referee(Referee lot, string tools, Vector3 at, float yaw)
+        /// <summary>Somebody else comes into a house where a break-in's already going on, or a shop with people in it.</summary>
+        public Referee(Referee lot, string tools, Vector3 at, float yaw, bool customer = false)
         {
-            (Job, _solids, _deck, _knowsTime) = (lot.Job, lot._solids, lot._deck, lot._knowsTime);
-            _robber = Job.Join(at, yaw);
+            (Job, _solids, _deck, KnowsTime) = (lot.Job, lot._solids, lot._deck, lot.KnowsTime && !customer);
+            lot._seen ??= (EntityState[])Job.States.Clone(); // or whoever was in there alone never hears what's done before their next report
+            _robber = Job.Join(at, yaw, customer);
             Use();
             Toolbelt.Read(tools, Job.Tools);
             _joinedAt = Job.Time;
@@ -90,6 +92,51 @@ namespace WhileYouWereOut.Rules
             _toldBurglar.disarmed = Job.Disarmed;
             _seen = (EntityState[])Job.States.Clone();
         }
+
+        /// <summary>
+        /// They're only there to buy something, or to look after the place. Barred is why they couldn't rob it, if they couldn't, and onFoot
+        /// is for somebody with no van outside.
+        /// </summary>
+        public void ComeAsCustomer(string barred = null, bool key = false, bool onFoot = false)
+        {
+            Use();
+            Job.ComeAsCustomer(barred, key, onFoot);
+            (_toldCustomer, _wasCustomer) = (true, true);
+        }
+
+        bool _toldCustomer, _wasCustomer, _toldFull, _toldTools = true;
+        int _toldCalm;
+        float _forgetsAt;
+
+        /// <summary>Something's been put on their belt that their game doesn't know about.</summary>
+        public void ToolsChanged() => _toldTools = false;
+
+        /// <summary>What goes with sharing a shop: whether they're still a customer, whether there's room to rob it, and what the clerk's up to.</summary>
+        void TellShop(StringBuilder reply, bool refused)
+        {
+            if (Job.TimesCalmed != _toldCalm)
+            {
+                _toldCalm = Job.TimesCalmed;
+                (_toldCopsGone, _toldAnswer, _toldBeat, _toldLooseSleeps, _told) = (false, false, false, false, (-1, null));
+                reply.Append("calm\n");
+            }
+            bool customer = Job.Me.Customer;
+            if (_wasCustomer && (customer != _toldCustomer || refused)) reply.Append((_toldCustomer = customer) ? "customer 1\n" : "customer 0\n");
+            if (customer && Job.IsFull != _toldFull) reply.Append((_toldFull = Job.IsFull) ? "full 1\n" : "full 0\n");
+            if (!_toldTools)
+            {
+                _toldTools = true;
+                reply.Append("tools ").Append(Toolbelt.Write(Job.Tools)).Append('\n');
+            }
+            if (Job.House.Business != null && (_wasCustomer || Job.Robbers.Count > 1)) reply.Append(Job.ClerkText).Append('\n');
+            // With nobody robbing it, there's nothing worth keeping on tape but the last little while.
+            if (Job.Robbed || Job.Time < _forgetsAt) return;
+            _forgetsAt = Job.Time + 10;
+            _deck.Forget(Job.Time - KeepsTape);
+        }
+
+        /// <summary>Seconds of tape from before somebody turned out to be a burglar.</summary>
+        public const float KeepsTape = 10;
 
         /// <summary>Their place in the house's Robbers.</summary>
         public int Robber => _robber;
@@ -131,7 +178,7 @@ namespace WhileYouWereOut.Rules
                 if (!Same(_seen[id], Job.States[id]) && Shows(info.Kind, info.Index))
                     reply.Append("their ").Append((int)info.Kind).Append(' ').Append(info.Index).Append(' ').Append(StateText.Write(Job.States[id])).Append('\n');
             }
-            for (int slot = 1; slot < BreakIn.MostRobbers; slot++)
+            for (int slot = 1; slot < BreakIn.MostPeople; slot++)
             {
                 if (!(LastIn(slot) is int r)) continue;
                 if (_toldWho.TryGetValue(slot, out int who) && who != r)
@@ -187,9 +234,7 @@ namespace WhileYouWereOut.Rules
         int? LastIn(int slot)
         {
             int mine = Job.Entities[Job.Robbers[_robber].Id].Index, theirs = slot > mine ? slot : slot - 1;
-            for (int r = Job.Robbers.Count - 1; r >= 0; r--)
-                if (r != _robber && Job.Entities[Job.Robbers[r].Id].Index == theirs) return r;
-            return null;
+            return Job.LastIn(theirs) is int r && r >= 0 ? r : (int?)null;
         }
 
         readonly Dictionary<int, int> _toldWho = new Dictionary<int, int>();
@@ -227,6 +272,7 @@ namespace WhileYouWereOut.Rules
                 TellRivals(reply, true);
                 _seen = (EntityState[])Job.States.Clone();
             }
+            bool refused = false;
             foreach (var line in report.Split('\n'))
             {
                 if (line.Length == 0 || Job.Over) continue;
@@ -246,6 +292,7 @@ namespace WhileYouWereOut.Rules
                     continue;
                 }
                 // Whatever came after this was based on something that didn't happen.
+                refused = true;
                 Refusals++;
                 _toldPiles = null;
                 foreach (var (kind, index, id) in Job.Everything())
@@ -257,12 +304,13 @@ namespace WhileYouWereOut.Rules
                 reply.Append("back ").Append(StateText.Write(Job.States[Job.Me.Id])).Append('\n');
                 break;
             }
+            TellShop(reply, refused);
             TellOpened(reply);
             TellBurglar(reply);
             string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
             if (piles != _toldPiles) reply.Append("piles ").Append(_toldPiles = piles).Append('\n');
             bool quiet = Job.QuietPolice; // nobody's told about those till they're nearly there, however well they know the place
-            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (_knowsTime && !quiet || Job.Time >= Job.PoliceAt - Job.CarDrives) ? Job.PoliceAt : (float?)null);
+            var alarm = (Job.AlarmAt, Job.PoliceAt < float.MaxValue && (KnowsTime && !quiet || Job.Time >= Job.PoliceAt - Job.CarDrives) ? Job.PoliceAt : (float?)null);
             if (alarm != _told)
             {
                 _told = alarm;
@@ -351,6 +399,7 @@ namespace WhileYouWereOut.Rules
                 case "flip": return CanTouch(EntityKind.Gear, index) && Job.TryFlip(index);
                 case "cut": return CanTouch((EntityKind)Whole(1), Whole(2)) && HasKnelt((EntityKind)Whole(1)) && Job.TryCut((EntityKind)Whole(1), Whole(2));
                 case "plank": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryPlank((EntityKind)Whole(1), Whole(2));
+                case "firm": return true; // a customer over a hole, who's lifted out of it by how they moved
                 case "lift": return CanTouch((EntityKind)Whole(1), Whole(2)) && Job.TryLift((EntityKind)Whole(1), Whole(2));
                 case "climb":
                     if (!CanTouch(EntityKind.Window, index) || !Job.TryClimb(index)) return false;

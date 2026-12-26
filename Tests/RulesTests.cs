@@ -338,9 +338,10 @@ public sealed class RulesTests
         // On a tape from before, the boombox was only loot. Everything up to the dog's treat has the number it had then.
         int radios = job.Entities.Count(e => e.Kind == EntityKind.Appliance && job.KindOf(e.Index).IsRadio);
         int rivals = BreakIn.MostRobbers - 1; // and then room for more burglars (issue 34)
-        Assert.That(job.TreatId, Is.EqualTo(job.Entities.Length - radios - rivals - 1 - 1), "the radios come after everything that was on the old tapes");
-        Assert.That(job.Entities.Skip(job.Entities.Length - rivals - 1).Take(rivals).All(e => e.Kind == EntityKind.Robber), "and the other burglars after them");
-        Assert.That(job.Entities.Last().Kind, Is.EqualTo(EntityKind.PhoneLine), "and then the phone line, in a house with no alarm");
+        int all = job.Entities.Length - (BreakIn.MostPeople - BreakIn.MostRobbers); // and customers, after everything
+        Assert.That(job.TreatId, Is.EqualTo(all - radios - rivals - 1 - 1), "the radios come after everything that was on the old tapes");
+        Assert.That(job.Entities.Skip(all - rivals - 1).Take(rivals).All(e => e.Kind == EntityKind.Robber), "and the other burglars after them");
+        Assert.That(job.Entities[all - 1].Kind, Is.EqualTo(EntityKind.PhoneLine), "and then the phone line, in a house with no alarm");
         Assert.That(job.Id(EntityKind.Appliance, radio), Is.GreaterThan(job.TreatId));
     }
 
@@ -872,9 +873,10 @@ public sealed class RulesTests
         var plain = new BreakIn(OneRoom(dog: false));
         var with = new BreakIn(house);
         Assert.That(with.Entities.Length, Is.EqualTo(plain.Entities.Length + 1));
-        int before = plain.Entities.Length - 1; // the phone line's newer still, so that's after both
+        int customers = BreakIn.MostPeople - BreakIn.MostRobbers; // always last
+        int before = plain.Entities.Length - customers - 1; // the phone line's newer still, so that's after both
         Assert.That(with.Entities.Take(before), Is.EqualTo(plain.Entities.Take(before)), "it goes after everything else");
-        Assert.That(with.Entities.Skip(before).Select(e => e.Kind), Is.EqualTo(new[] { EntityKind.Snare, EntityKind.PhoneLine }));
+        Assert.That(with.Entities.Skip(before).SkipLast(customers).Select(e => e.Kind), Is.EqualTo(new[] { EntityKind.Snare, EntityKind.PhoneLine }));
     }
 
     [TestCase(GearKind.Floodlight)]

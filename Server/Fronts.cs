@@ -25,11 +25,10 @@ public sealed class Fronts(Accounts accounts, Houses houses, Walkers walkers, Sc
         // Every lot that's ever had a scene goes out, so a game hears when its tape comes down as well as when it goes up. (Issue 34)
         walkers.Fronts = () =>
         {
-            var shut = scenes.ShutNow();
-            return _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys).Union(scenes.Known()).Union(shut).Select(lot =>
+            return _fronts.Where(f => SprinklersLeft(f.Key) > 0).Select(f => f.Key).Union(houses.Changed.Keys).Union(scenes.Known()).Select(lot =>
             {
                 var scene = scenes.Of(lot);
-                return (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot), scene.Taped, shut.Contains(lot), scene.Marks);
+                return (lot, houses.Changed.GetValueOrDefault(lot), SprinklersLeft(lot), scene.Taped, scene.Marks);
             });
         };
     }

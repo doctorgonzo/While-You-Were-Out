@@ -1131,7 +1131,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Where you're standing and looking, on the street.</summary>
         public Pose Standing => new Pose { At = Feet, Yaw = _yaw, Pitch = _pitch };
 
-        bool IsOpenShop(Neighborhood.Lot lot) => lot.House.Business?.IsOpenAt(Hour) == true && !lot.Shut;
+        bool IsOpenShop(Neighborhood.Lot lot) => lot.House.Business?.IsOpenAt(Hour) == true;
 
         void GoIn(Neighborhood.Lot lot, bool walkingIn, bool reaching, bool knocking = false) =>
             (Target, WalkingIn, Reaching, Knocking, Wants) = (lot, walkingIn, reaching, knocking ? lot : null, Wish.Rob);

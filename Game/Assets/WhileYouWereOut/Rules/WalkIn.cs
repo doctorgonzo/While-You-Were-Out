@@ -217,7 +217,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>The owner gets hold of the burglar, and everything the burglar's carrying ends up on the floor.</summary>
         public bool OtherGrabs()
         {
-            if (Over || !OtherIn || IsOtherDown || Grabbed || Undercover || !Spotted || !AreClose(GrabReach + 0.4f) || Crowd > 1) return false;
+            if (Over || !OtherIn || IsOtherDown || Grabbed || Undercover || Me.Customer || !Spotted || !AreClose(GrabReach + 0.4f) || Crowd > 1) return false;
             _grabbedAt = Time;
             var (feet, yaw) = (States[Me.Id].Position, States[Me.Id].Yaw);
             if (Held >= 0) Spill(Held, HouseLayout.Facing(yaw) * 0.8f, feet);
@@ -235,7 +235,7 @@ namespace WhileYouWereOut.Rules
         // What a burglar does about it
 
         public bool CanShove =>
-            !Over && !Proving && OtherIn && OtherSeen && !IsDown && !IsOtherDown && !HasBothHandsFull && Time >= _shovedAt + ShoveRest &&
+            !Over && !Proving && MayRob && OtherIn && OtherSeen && !IsDown && !IsOtherDown && !HasBothHandsFull && Time >= _shovedAt + ShoveRest &&
             (!Grabbed || Time >= _grabbedAt + HoldLeast) && AreClose(Grabbed ? LosesGrip + 0.4f : ShoveReach);
 
         /// <summary>From 0 to 1, how close a burglar who's been grabbed is to breaking loose.</summary>
@@ -245,11 +245,12 @@ namespace WhileYouWereOut.Rules
         /// <summary>A dog bit somebody, or somebody got shoved over. The police dig harder after that. (Crews)</summary>
         public bool SomebodyGotHurt => _shovedAt > -90 || Robbers.Any(r => r.TimesBitten > 0 || r.ShovedCops > 0);
 
-        public int Crowd => Robbers.Count(r => !r.Left && r.Outcome == Outcome.InProgress);
+        public int Crowd => Robbers.Count(r => !r.Left && !r.Customer && r.Outcome == Outcome.InProgress);
 
         public bool TryShove()
         {
             if (!CanShove) return false;
+            TurnBurglar();
             (_shovedAt, _grabbedAt) = (Time, -1);
             _otherDownUntil = Time + DownSeconds;
             Me.CopThreat += ShoveThreat; // fighting back, which the police care about most (Step 3.3)
@@ -361,7 +362,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Walking into somebody in the dark is one way to find them.</summary>
         void Bump()
         {
-            if (!Spotted && OtherIn && !HasClerk && !HasResident && !IsAsleep(Other) && AreClose(BumpReach)) Spotted = true;
+            if (!Spotted && !Me.Customer && OtherIn && !HasClerk && !HasResident && !IsAsleep(Other) && AreClose(BumpReach)) Spotted = true;
         }
 
         /// <summary>The part of each step that's about the two of them.</summary>

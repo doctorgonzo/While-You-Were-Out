@@ -15,6 +15,30 @@ namespace WhileYouWereOut.Rules
         /// <summary>Whose they are, on the server. Nobody's own game needs to know.</summary>
         public long Account;
 
+        /// <summary>
+        /// Only in to buy something, or round to see somebody. Nothing in there hurts them, and nobody's after them, till the first thing
+        /// they do that nobody does in a shop. (docs/plan-seamless.md, step 1)
+        /// </summary>
+        public bool Customer;
+
+        /// <summary>Why they can't rob the place they're in, or null if they could.</summary>
+        public string Barred;
+
+        /// <summary>It's theirs, or they've been let in, so none of the doors are locked to them.</summary>
+        public bool HasKey;
+
+        /// <summary>They walked here. There's no van of theirs outside.</summary>
+        public bool OnFoot;
+
+        /// <summary>When they stopped being a customer, by the house's clock, or -1.</summary>
+        public float TurnedAt = -1;
+
+        /// <summary>How long the clerk's been wondering about them.</summary>
+        public float Suspicion;
+
+        /// <summary>The last spot they stood that had a floor under it, for a customer who walks into a pit.</summary>
+        public System.Numerics.Vector3? Firm;
+
         /// <summary>Dead burglars' tools they've picked up in here, in case their game goes quiet.</summary>
         public readonly List<ToolPile> PickedUp = new List<ToolPile>();
 

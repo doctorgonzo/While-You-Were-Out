@@ -74,12 +74,13 @@ namespace WhileYouWereOut.Rules
 
         float DownFor => DownSeconds * Strength(Buff.QuickUp, 1);
 
-        public bool CanEat(string id) => !Over && CanSwing && Toolbelt.Find(id) is { IsSnack: true } && Toolbelt.Count(Tools, id) > 0 && Food.Effects.TryGetValue(id, out var e) && !e.IsThrown;
+        public bool CanEat(string id) => !Over && !HasBothHandsFull && !Proving && !IsStuck && !IsSnapped && Toolbelt.Find(id) is { IsSnack: true } && Toolbelt.Count(Tools, id) > 0 && Food.Effects.TryGetValue(id, out var e) && !e.IsThrown;
 
         /// <summary>Eats it or drinks it, there and then.</summary>
         public bool TryEat(string id)
         {
-            if (!CanEat(id) || !UseUp(id)) return false;
+            if (!CanEat(id)) return false;
+            Toolbelt.Add(Tools, id, -1);
             var effect = Food.Effects[id];
             foreach (var (buff, seconds, strength) in effect.Buffs)
             {

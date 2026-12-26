@@ -79,20 +79,29 @@ namespace WhileYouWereOut.Rules
                 }
                 _officers.Add(officer);
             }
-            int by = IsCrime ? _officers.FindIndex(o => !IsAfterThem(o.Id) && (LetGoBy?.Id != o.Id || LooseDogSleeps) && Sees(o)) : -1;
+            // Whoever's in there that they'd see, and not only whoever's moving.
+            int by = -1, mover = Acting, spotted = -1;
+            for (int r = 0; r < Robbers.Count && by < 0; r++)
+            {
+                if (!IsStill(r)) continue;
+                Acting = r;
+                if (IsCrime) by = _officers.FindIndex(o => !IsAfterThem(o.Id) && (LetGoBy?.Id != o.Id || LooseDogSleeps) && Sees(o));
+                if (by >= 0) spotted = r;
+            }
+            Acting = mover;
             _seenFor = by < 0 ? 0 : _seenFor + dt;
             // Only whoever's keeping the time can say so. Anyone else hears it from them.
             if (by < 0 || _seenFor < SeesFor || PoliceTake == null) return;
-            if (_officers[by].HasDog && LetGoBy == null)
+            Acting = spotted;
+            if (_officers[by].HasDog && LetGoBy == null) CopSetsDogOn(_officers[by]);
+            else if (!BeatOut) // or there's one after them already
             {
-                CopSetsDogOn(_officers[by]);
-                return;
+                ComeAfter(_officers[by]);
+                _copOn = _copAfter[Beat] = Acting; // it's this one they saw
+                Write("A cop going by saw them and came after them");
+                RadioItIn();
             }
-            if (BeatOut) return; // there's one after them already
-            ComeAfter(_officers[by]);
-            _copOn = _copAfter[Beat] = Acting; // it's this one they saw
-            Write("A cop going by saw them and came after them");
-            RadioItIn();
+            Acting = mover;
         }
 
         /// <summary>One who's out there comes after whoever's acting, with nothing to have seen. False if somebody's after them already.</summary>
