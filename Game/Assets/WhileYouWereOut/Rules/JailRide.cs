@@ -31,10 +31,16 @@ namespace WhileYouWereOut.Rules
         const float Passes = 1, PastVan = 20, BackInLane = 32; // how far right of the middle it goes around their van, and for how long
         const float Turns = 10; // meters it goes first to get over to the other curb, when it's on the wrong side for turning around
 
-        readonly Drive _back, _there, _away; // the first is null if there's nothing in front of it to back away from
+        const float ComesFrom = 120, LeastFrom = 70, KeepsOff = 6; // meters. The last is how far short of them it stops, if they're standing in its way
+
+        readonly Drive _comes, _back, _there, _away; // the first two are null if it's there already, and if there's nothing in front of it to back away from
+        readonly float _backFrom; // seconds
+
+        /// <summary>Seconds till it's there to pick them up, for one that had to be sent for.</summary>
+        public float Arrives => _comes?.Takes ?? 0;
 
         /// <summary>Seconds till it's done backing up.</summary>
-        float Goes => Loads + (_back?.Takes ?? 0);
+        float Goes => _backFrom + (_back?.Takes ?? 0);
 
         /// <summary>Seconds till they're at the jail.</summary>
         public float Takes => Goes + _there.Takes;
@@ -46,17 +52,35 @@ namespace WhileYouWereOut.Rules
 
         /// <summary>
         /// Facing is for a car that's parked there already, because it came for whoever's in the back: it's which way that one's turned. It leaves
-        /// from right where it is, around the van it pulled up behind. Without that, it's in the road by where they were caught.
+        /// from right where it is, around the van it pulled up behind. Without that, it's in the road by where they were caught, and if it comes,
+        /// it drives up to there first.
         /// </summary>
-        public JailRide(Vector2 from, float? facing = null)
+        public JailRide(Vector2 from, float? facing = null, bool comes = false)
         {
             var (start, side) = Road.From(from.X, from.Y);
-            var way = ShortWay.Between(start, Jail.VanAlong);
+            float caught = start;
+            if (comes)
+            {
+                (_comes, start, side, facing) = Coming(start, side);
+                if (_comes != null && facing != null && !new JailRide(Road.At(start, side), facing).PullsAwayCleanly()) (_comes, start, side, facing) = (null, caught, Road.From(from.X, from.Y).left, null);
+            }
+            _backFrom = Arrives + Loads;
+            var way = ShortWay.Between(caught, Jail.VanAlong);
+            if (start != caught)
+                // Which way's shorter can change over those few meters.
+                if (facing == null && Math.Abs(start - caught) < KeepsOff * 2 && way.FindIndex(w => w.from != w.to) is >= 0 and var goes && way[goes].from == caught && (way[goes].to > caught) == (caught > start)) way[goes] = (start, way[goes].to);
+                else way = ShortWay.Between(start, Jail.VanAlong);
             var points = facing is { } yaw ? PullOut(start, side, yaw, way, out _back) : Points(way);
+            if (_comes != null && facing == null && _comes.End is var stops && Vector2.Distance(stops, points[0]) > 0.01f)
+            {
+                // By a junction, that spot can count as being on either road.
+                while (points.Count > 2 && Vector2.Distance(stops, points[0]) < 3) points.RemoveAt(0);
+                points.Insert(0, stops);
+            }
             // It stops short of the door, where their own van's going to be.
             float all = Length(points);
             while (points.Count > 2 && Length(points) > all - StopsShort) points.RemoveAt(points.Count - 1);
-            _there = new Drive(points, Speed, _back?.FacingAtEnd ?? facing);
+            _there = new Drive(points, Speed, _back?.FacingAtEnd ?? facing ?? _comes?.FacingAtEnd);
 
             // And on the way it was going, around the block if that's how the road goes.
             var last = way.Last(w => w.from != w.to);
@@ -73,7 +97,71 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Where it is this long after setting off, which way it's facing, and how fast it's going.</summary>
-        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Goes && _back != null ? _back.At(seconds - Loads) : seconds < Takes ? _there.At(seconds - Goes) : seconds < Takes + Waits || _away.Long < 1 ? _there.At(float.MaxValue) : _away.At(seconds - Takes - Waits);
+        public (Vector2 at, float yaw, float speed) At(float seconds) => seconds < Arrives ? _comes.At(seconds) : seconds < Goes && _back != null ? _back.At(seconds - _backFrom) : seconds < Takes ? _there.At(seconds - Goes) : seconds < Takes + Waits || _away.Long < 1 ? _there.At(float.MaxValue) : _away.At(seconds - Takes - Waits);
+
+        /// <summary>
+        /// Up to whoever's waiting for it, from as far off as there's road. It comes from behind if it can, so it only has to carry on. Out of a
+        /// dead end there's nothing back there, so it comes the other way, and has to turn around. The last is which way it's facing then, or null.
+        /// </summary>
+        static (Drive drive, float start, float side, float? facing) Coming(float start, float side)
+        {
+            var way = ShortWay.Between(start, Jail.VanAlong);
+            int first = way.FindIndex(w => w.from != w.to);
+            if (first < 0) return (null, start, side, null);
+            int on = way[first].to < way[first].from ? -1 : 1;
+            var behind = Back(start, -on, out float far);
+            float other = 0;
+            var ahead = far < LeastFrom ? Back(start, on, out other) : null;
+            bool turns = other > far;
+            if (turns) (behind, far, on) = (ahead, other, -on);
+            if (far < KeepsOff * 3) return (null, start, side, null);
+            var points = Points(behind);
+            float lane = -on * Lane;
+            if (Math.Abs(side - lane) < 2.2f)
+            {
+                float all = Length(points);
+                while (points.Count > 2 && Length(points) > all - KeepsOff) points.RemoveAt(points.Count - 1);
+            }
+            var (stops, left) = Road.From(points[points.Count - 1].X, points[points.Count - 1].Y);
+            var drive = new Drive(points, Speed);
+            if (turns && ShortWay.Between(stops, Jail.VanAlong).Find(w => w.from != w.to) is var goes && Math.Sign(goes.to - goes.from) == on) turns = false; // there's a way around that's as good
+            return (drive, stops, left, turns ? drive.FacingAtEnd : (float?)null);
+        }
+
+        /// <summary>The road up to here, from as far off that way as it goes. Nothing if that's not the short way back.</summary>
+        static List<(float from, float to)> Back(float start, int way, out float far)
+        {
+            float at = start;
+            int on = way;
+            var spots = new List<float>();
+            while (spots.Count * 5 < ComesFrom && Road.Step(at, on, 5) is { } next)
+            {
+                spots.Add(next.along);
+                (at, on) = next;
+            }
+            for (int i = spots.Count - 1; i >= 0; i--)
+            {
+                var back = ShortWay.Between(spots[i], start).Where(w => w.from != w.to).ToList();
+                far = back.Sum(w => Math.Abs(w.to - w.from));
+                if (back.Count > 0 && Math.Abs(back[^1].to - start) < 0.01f && Math.Sign(back[^1].to - back[^1].from) == -way && Math.Abs(back[^1].to - back[^1].from) > 1) return back;
+            }
+            far = 0;
+            return new List<(float from, float to)>();
+        }
+
+        /// <summary>Whether it gets going without spinning around on the spot. There are a few places by the corners where it can't, when it starts from the middle of the road.</summary>
+        public bool PullsAwayCleanly()
+        {
+            const float step = 0.05f, sharpest = 22; // seconds, and degrees in that long
+            var (stood, was, _) = At(0);
+            for (float s = step; s < Arrives + Loads + 12; s += step)
+            {
+                var (at, now, _) = At(s);
+                if (Math.Abs(((now - was) % 360 + 540) % 360 - 180) > sharpest || Vector2.Distance(at, stood) > Speed * step + 0.1f) return false;
+                (stood, was) = (at, now);
+            }
+            return true;
+        }
 
         /// <summary>Away from the curb: back a bit if there's a van in front of it, and then around that, or around to face the other way.</summary>
         static List<Vector2> PullOut(float start, float side, float yaw, List<(float from, float to)> way, out Drive back)
@@ -191,6 +279,7 @@ namespace WhileYouWereOut.Rules
             readonly float? _faces; // which way it's turned before it's moved
             readonly bool _reverse;
 
+            public Vector2 End => _at[_at.Length - 1];
             public float Long => _far[_far.Length - 1];
             public float Takes => _when[_when.Length - 1];
 

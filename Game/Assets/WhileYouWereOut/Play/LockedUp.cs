@@ -96,6 +96,12 @@ namespace WhileYouWereOut.Play
                     return _waiting > 0;
                 }
                 if (IsDown && _waiting <= 0) return false; // let them hit the ground first
+                if (_street.Passersby.Sent is { } sent)
+                {
+                    WaitForCar(sent, Time.deltaTime);
+                    return true;
+                }
+                _waitsForCar = false;
                 TakeIn(cell);
             }
             else if (cell == null)
@@ -136,23 +142,7 @@ namespace WhileYouWereOut.Play
             bool rides = !_street.Passersby.CellAtFirst && !_street.Passersby.HadRide && JailRide.Needed(new System.Numerics.Vector2(Feet.x, Feet.z)), cuffed = _waiting > 0;
             _cameDark = Shade > 0 || _street.Passersby.CellAtFirst;
             (_tries, _picked, _picking) = (cell.tries, 0, false);
-            NewToCell();
-            NewToSneaking();
-            if (Phone) Destroy(Phone.gameObject);
-            if (Packing) Destroy(Packing.gameObject);
-            if (CrewUp) Destroy(CrewUp.gameObject);
-            if (Board) Destroy(Board.gameObject);
-            if (Paper) Destroy(Paper.gameObject);
-            if (_drone) Destroy(_drone.gameObject);
-            if (Album) Album.HoldRoll(false, AlbumOwner, _street.NameOfLot, 0);
-            (Phone, Packing, CrewUp, Board, Paper, _drone, _droneBody, _homing) = (null, null, null, null, null, null, null, null);
-            (Flying, Aiming, InUnit, _canOut, _waiting, _payHeld, _paid) = (false, false, false, false, 0, 0, false);
-            (Nearby, Framed, Target, Wants) = (null, null, null, Wish.None);
-            if (_hands) _hands.Spray(false, false, 0, "red", 1);
-            if (_hands) _hands.Pet(null, 1);
-            _yours.Stop();
-            _flashlight.On = false;
-            Eyes.fieldOfView = Unzoomed;
+            PutDown();
             _lockedUp = true;
             _downUntil = -1;
             if (_street.Passersby.InCopCar != 0)
@@ -171,6 +161,49 @@ namespace WhileYouWereOut.Play
             StandInCell(cell);
             if (rides) GetInWagon();
             else Arrive();
+        }
+
+        /// <summary>Whatever they had out or open.</summary>
+        void PutDown()
+        {
+            NewToCell();
+            NewToSneaking();
+            if (Phone) Destroy(Phone.gameObject);
+            if (Packing) Destroy(Packing.gameObject);
+            if (CrewUp) Destroy(CrewUp.gameObject);
+            if (Board) Destroy(Board.gameObject);
+            if (Paper) Destroy(Paper.gameObject);
+            if (_drone) Destroy(_drone.gameObject);
+            if (Album) Album.HoldRoll(false, AlbumOwner, _street.NameOfLot, 0);
+            (Phone, Packing, CrewUp, Board, Paper, _drone, _droneBody, _homing) = (null, null, null, null, null, null, null, null);
+            (Flying, Aiming, InUnit, _canOut, _waiting, _payHeld, _paid) = (false, false, false, false, 0, 0, false);
+            (Nearby, Framed, Target, Wants) = (null, null, null, Wish.None);
+            if (_hands) _hands.Spray(false, false, 0, "red", 1);
+            if (_hands) _hands.Pet(null, 1);
+            _yours.Stop();
+            _flashlight.On = false;
+            Eyes.fieldOfView = Unzoomed;
+        }
+
+        bool _waitsForCar;
+
+        /// <summary>No police car was near enough to put them in, so one's been sent for. They stand there in cuffs till it's pulled up.</summary>
+        void WaitForCar(OnlineHouse.InCarText car, float dt)
+        {
+            if (!_waitsForCar)
+            {
+                bool cuffed = _waiting > 0;
+                _waitsForCar = true;
+                PutDown();
+                if (!cuffed) Sounds.PlayFlat("handcuffs", 1.4f);
+                var place = new Vector3(car.x, car.y, car.z);
+                if (!_motor || Vector3.Distance(Feet, place) > 4) StandAt(place);
+                else StandUp();
+            }
+            (_waiting, _stayed) = (WaitsFor, true);
+            Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+            You.Turn((Controls != null ? Controls() : _controls.Read()).Turn);
+            You.See(Mathf.Min(dt, 0.1f));
         }
 
         void StandInCell(OnlineHouse.CellText cell)

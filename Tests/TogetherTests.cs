@@ -93,7 +93,16 @@ public sealed class TogetherTests
             Thread.Sleep(500);
         }
         Assert.That(Other(On(nick, andy.Lot, "foot", 6, -2), andy.Lot).how, Is.EqualTo("home"));
+        // They quit, and they don't blink out in front of somebody who's looking.
         andy.Need("POST", "/home", new { home = false });
+        until = DateTime.UtcNow.AddSeconds(3);
+        for (int looks = 0; DateTime.UtcNow < until; looks++, Thread.Sleep(20))
+            Assert.That(On(nick, andy.Lot, "foot", 6, -2).GetProperty("others").GetArrayLength(), Is.EqualTo(1), $"missing on look {looks}");
+        // Nobody's there to see them, and then they've really gone.
+        int far = andy.Lot < 31 ? 61 : 0;
+        On(nick, far, "foot", 6, -2);
+        Thread.Sleep(500);
+        On(nick, far, "foot", 6, -2);
         Assert.That(On(nick, andy.Lot, "foot", 6, -2).GetProperty("others").GetArrayLength(), Is.Zero, "until they've really gone");
     }
 

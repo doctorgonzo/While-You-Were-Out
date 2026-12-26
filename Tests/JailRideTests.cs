@@ -165,6 +165,15 @@ public sealed class JailRideTests
             float left = Get(mine, "cell").Value.GetProperty("seconds").GetInt32();
             Assert.That(seconds == 0 || left == seconds, "their time starts when they get there");
             seconds = left;
+            if (ride.GetProperty("comes").GetSingle() is > 0 and var comes)
+            {
+                // It isn't there yet, and they're standing where they were caught.
+                if (comes < 0.5f) continue;
+                var stands = Seen(Here(friend, Near), key).Value;
+                Assert.That((stands.GetProperty("how").GetString(), stands.GetProperty("taken").GetInt32(), stands.GetProperty("cuffed").GetBoolean()), Is.EqualTo(("foot", 0, true)));
+                Assert.That(Vector2.Distance(OnRoad(stands), Near), Is.LessThan(0.5f));
+                continue;
+            }
             if (ride.GetProperty("left").GetSingle() < 1) continue; // it could get there between one look and the next
 
             var theirs = Here(friend, beside); // along the street with it
@@ -175,7 +184,7 @@ public sealed class JailRideTests
             Assert.That((car.Value.GetProperty("id").GetInt32(), car.Value.GetProperty("after").GetInt32(), car.Value.GetProperty("siren").GetBoolean()), Is.EqualTo((id, key, true)));
             Assert.That(Vector2.Distance(OnRoad(them.Value), OnMap(car.Value)), Is.LessThan(12), "that far is what it drives between one and the other");
             // The friend's game works out the drive for itself.
-            var drawn = new JailRide(new(car.Value.GetProperty("fromX").GetSingle(), car.Value.GetProperty("fromZ").GetSingle())).At(car.Value.GetProperty("so").GetSingle());
+            var drawn = new JailRide(new(car.Value.GetProperty("fromX").GetSingle(), car.Value.GetProperty("fromZ").GetSingle()), null, car.Value.GetProperty("comes").GetBoolean()).At(car.Value.GetProperty("so").GetSingle());
             Assert.That(Vector2.Distance(drawn.at, OnMap(car.Value)), Is.LessThan(0.3f), "and it's the same one");
             beside = OnMap(car.Value) + new Vector2(4, 0);
             looks++;
@@ -211,8 +220,7 @@ public sealed class JailRideTests
             Assert.That(boss.Ask("POST", path, new { kind = 0, seat = 1, cell = 0, what = "lever" }).text, Does.Contain("locked up"), path);
 
         // A few seconds later, it's a car of its own. A few seconds without their game, and they're still in it. Any longer, and they're in the cell.
-        Thread.Sleep(5500);
-        Here(boss, far);
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < new JailRide(far, null, true).Arrives + JailRide.Loads + 0.5f; Thread.Sleep(500)) Here(boss, far);
         Arrest(quits, far);
         int second = Get(Here(quits, far), "ride").Value.GetProperty("id").GetInt32();
         Assert.That(second, Is.Not.EqualTo(Get(Here(boss, far), "ride").Value.GetProperty("id").GetInt32()));
@@ -259,11 +267,11 @@ public sealed class JailRideTests
         Here(friend, by);
         Arrest(boss, Near);
         int first = Get(Here(boss, Near), "ride").Value.GetProperty("id").GetInt32();
-        Thread.Sleep(TimeSpan.FromSeconds(JailRide.Loads + 0.7f));
+        Thread.Sleep(TimeSpan.FromSeconds(new JailRide(Near, null, true).Arrives + JailRide.Loads + 0.7f));
         Arrest(friend, by);
         var ride = Get(Here(friend, by), "ride").Value;
         Assert.That(ride.GetProperty("id").GetInt32(), Is.Not.EqualTo(first));
-        Assert.That(ride.GetProperty("speed").GetSingle(), Is.Zero, "theirs hasn't left yet");
+        Assert.That(ride.GetProperty("comes").GetSingle(), Is.GreaterThan(1), "theirs isn't there yet");
     }
 
     [Test]

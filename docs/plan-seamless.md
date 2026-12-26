@@ -178,7 +178,7 @@ Walking off the lot already works this way: no fade and no screen, only a line t
    - From the car, a cop walks you to your cell, and back to the front door when you're let go: 3 meters a second, with no blink. Both halves are written (2026-12-26), and switched off: `--jailWalk true` turns it on. It's been seen in Unity on a test server. `Rules/JailWalk.cs` works the whole walk out before they set off, `Server/JailWalks.cs` has the server's half, and `Play/JailEscorts.cs` draws the cops.
    - Your time runs on the way in, but there's always at least 5 seconds left when you get there. Quitting on the way in puts you in the cell. Quitting on the way out, you're out.
    - The gates open for the two of you, and stay solid for everybody else.
-   - Still a blink: an escapee who's caught further than 40 m from the jail goes straight back in the cell.
+   - An escapee who's caught further than 40 m from the jail gets the ride back too, over what they'd owe anyway. Whoever was chased down by a police car leaves in that one.
 3. **Dying.** Your eyes close, and you wake up where you do now. This is the one fade that stays, because you're unconscious. Your body stays where it fell until you wake up, so nobody sees it vanish.
    - **The server's half is written** (2026-12-25), and switched off: `--bodiesStay true` turns it on. It's all in `Server/Bodies.cs`. The game's half is `Play/Bodies.cs`. It's been seen in Unity, but not with two real players.
    - Everybody near enough to see is told, and everybody in the same house. `bodies` in what `/street/here` answers has who it is, the lot and one more (`job`), where on the street, which way they faced, what they had on, and how many seconds ago it was (`so`).

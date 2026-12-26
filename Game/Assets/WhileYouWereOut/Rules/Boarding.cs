@@ -61,6 +61,13 @@ namespace WhileYouWereOut.Rules
             return Near(new Boarding(from, new Vector3(MathF.Sign(seat.X) * Wide, 0, seat.Z), seat, CarLong));
         }
 
+        /// <summary>Whoever was driving it, back to the wheel from wherever they'd got to.</summary>
+        public static Boarding CopsOwn(Vector3 from)
+        {
+            var seat = CopCar.Seats[CopCar.Driver];
+            return new Boarding(from, new Vector3(MathF.Sign(seat.X) * Wide, 0, seat.Z), seat, CarLong);
+        }
+
         static Boarding Near(Boarding way) => way._far > Farthest ? null : way;
 
         /// <summary>Where they are this long after they started, which way they're going, and whether they're past the door.</summary>

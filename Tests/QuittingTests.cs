@@ -156,6 +156,34 @@ public sealed class QuittingTests
         Assert.That(Here(robber, van.at, van).GetProperty("cell").GetProperty("on").GetBoolean(), "and that's where they are when they come back");
     }
 
+    /// <summary>
+    /// Nobody's after them. They only go quiet, each a moment after the last, and whoever's looking is asking all the time. The server used to forget
+    /// somebody for good if it tidied up just before it had noticed that they'd quit.
+    /// </summary>
+    [Test]
+    public void NobodyWhoQuitsIsMissedForAMoment()
+    {
+        const int many = 10;
+        using var server = new TestServer();
+        var watcher = server.Join("Watcher");
+        var quitters = Enumerable.Range(0, many).Select(i => server.Join($"Quits {i}")).ToArray();
+        var (eyes, mine) = (Road.At(Middle, -5), Along(Middle - 20, -2.95f));
+        void Stands(int i) => Here(quitters[i], Road.At(Middle - 10 + 2 * i, 5), Along(Middle + 10 + 7 * i));
+        for (int i = 0; i < many; i++) Stands(i);
+        var keys = Here(watcher, eyes, mine).GetProperty("others").EnumerateArray().Select(o => o.GetProperty("key").GetInt32()).ToArray();
+        Assert.That(keys, Has.Length.EqualTo(many));
+        for (int i = 0; i < many; i++, Thread.Sleep(130)) Stands(i);
+        int looks = 0;
+        for (var quit = Stopwatch.StartNew(); quit.Elapsed.TotalSeconds < 10; Thread.Sleep(30))
+        {
+            var here = Here(watcher, eyes, mine);
+            var gone = keys.Where(k => Seen(here, k) is not { How: "foot" }).ToArray();
+            Assert.That(gone, Is.Empty, $"missing after {quit.Elapsed.TotalSeconds:0.00} seconds");
+            looks++;
+        }
+        Assert.That(looks, Is.GreaterThan(80), "it wasn't looking often enough");
+    }
+
     /// <summary>However they're standing, they go around their van and not through it, and everybody's game can show them climb in from there.</summary>
     [Test]
     public void TheyWalkAroundTheirVanToGetIn()
@@ -213,7 +241,13 @@ public sealed class QuittingTests
             if (now.How != "ride") continue;
             Assert.That(caught);
             if (last is { } before) Assert.That(Vector2.Distance(now.Body, before), Is.LessThan(20), "a jump");
-            Assert.That(here.GetProperty("cars").EnumerateArray().Any(c => c.GetProperty("after").GetInt32() == key), "in a police car that's there to see");
+            if (!here.GetProperty("cars").EnumerateArray().Any(c => c.GetProperty("after").GetInt32() == key))
+            {
+                // Unless it's only now let them out. They're looked in on a few times a second, so it can say so first.
+                Assert.That(Vector2.Distance(now.Body, Jail.DoorOut), Is.LessThan(40), $"in no police car after {quit.Elapsed.TotalSeconds:0.0} seconds, {rode} looks in");
+                (last, rode) = (now.Body, rode + 1);
+                continue;
+            }
             (last, beside) = (now.Body, now.Body + new Vector2(4, 0));
             rode++;
         }
@@ -223,7 +257,7 @@ public sealed class QuittingTests
 
     /// <summary>They're in the back of the car already when they quit, and it doesn't empty itself on the way.</summary>
     [Test]
-    public void QuittingInThePoliceCarLeavesThemInIt()
+    public void QuittingInThePoliceCarLeavesThemInIt([Values] bool beforeItComes)
     {
         using var server = new TestServer(null, "--jailRide", "true");
         var (boss, friend) = (server.Join("Boss"), server.Join("Friend"));
@@ -235,10 +269,10 @@ public sealed class QuittingTests
         Here(boss, from.at, from);
         int key = KeyOf(Here(friend, from.at, Along(Middle)));
         boss.Need("POST", "/operator/test", new { what = "station", kind = (string)null, n = 0, on = false });
-        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < 4; Thread.Sleep(200)) Here(boss, from.at, from);
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < (beforeItComes ? 2 : new JailRide(from.at, null, true).Arrives + 2); Thread.Sleep(200)) Here(boss, from.at, from);
         var beside = from.at;
         Vector2 last = default;
-        int looks = 0;
+        int looks = 0, waits = 0;
         for (var quit = Stopwatch.StartNew(); ; Thread.Sleep(150))
         {
             Assert.That(quit.Elapsed.TotalSeconds, Is.LessThan(90), "it never got there");
@@ -246,16 +280,26 @@ public sealed class QuittingTests
             var car = here.GetProperty("cars").EnumerateArray().Where(c => c.GetProperty("lot").GetInt32() == -1).Select(c => (JsonElement?)c).SingleOrDefault();
             if (car is not { } police || police.GetProperty("after").GetInt32() != key) break; // it's got there
             var at = new Vector2(police.GetProperty("x").GetSingle(), police.GetProperty("z").GetSingle());
-            beside = at + new Vector2(4, 0);
             string when = $"after {quit.Elapsed.TotalSeconds:0.0} seconds";
             var them = here.GetProperty("others").EnumerateArray().Where(o => o.GetProperty("key").GetInt32() == key).Select(o => (JsonElement?)o).SingleOrDefault();
             Assert.That(them, Is.Not.Null, when);
+            if (them.Value.GetProperty("cuffed").GetBoolean())
+            {
+                // Out of the van, by the curb, till it's there.
+                Assert.That(looks, Is.Zero, when);
+                Assert.That(them.Value.GetProperty("how").GetString(), Is.EqualTo("foot"), when);
+                Assert.That(Vector2.Distance(Seen(here, key).Value.Body, from.at), Is.LessThan(4), when);
+                waits++;
+                continue;
+            }
+            beside = at + new Vector2(4, 0);
             Assert.That((them.Value.GetProperty("how").GetString(), them.Value.GetProperty("taken").GetInt32()), Is.EqualTo(("ride", police.GetProperty("id").GetInt32())), when);
-            if (quit.Elapsed.TotalSeconds > 6) Assert.That(Vector2.Distance(Seen(here, key).Value.Body, at), Is.LessThan(12), when);
+            if (quit.Elapsed.TotalSeconds > 6 && looks > 6) Assert.That(Vector2.Distance(Seen(here, key).Value.Body, at), Is.LessThan(12), when);
             last = at;
             looks++;
         }
         Assert.That(looks, Is.GreaterThan(60), "long enough to have been missed");
+        Assert.That(waits, beforeItComes ? Is.GreaterThan(10) : Is.Zero);
         Assert.That(Vector2.Distance(last, Jail.DoorOut), Is.LessThan(40));
         Assert.That(Here(boss, from.at, from).GetProperty("cell").GetProperty("on").GetBoolean());
     }

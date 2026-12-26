@@ -106,6 +106,9 @@ namespace WhileYouWereOut.Rules
         /// <summary>Everybody's gone home.</summary>
         public bool Done => Over && _cars.Count == 0;
 
+        /// <summary>One of them's got somebody in the back now, so it's not part of this any more. (JailRide)</summary>
+        public void Drop(int id) => _cars.RemoveAll(c => c.Id == id);
+
         /// <param name="people">How many are in the van. A full one gets a third car.</param>
         public CarChase(int people = 1) => _most = people > 2 ? 3 : 2;
 

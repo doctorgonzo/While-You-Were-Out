@@ -27,10 +27,24 @@ public sealed partial class Walkers
     }
 
     /// <summary>Whether they're still there to be looked at, though their game's gone quiet.</summary>
-    static bool IsLingering(Person person) => person.Quit is { Hidden: false } or { VanHidden: false };
+    static bool IsLingering(Person person) => person.Quit is { Hidden: false } or { VanHidden: false } || IsJustQuiet(person);
+
+    /// <summary>
+    /// Their game's only now been quiet for long enough, and MindQuiet hasn't come around to them yet. Nobody's gone till it has: they'd be forgotten in
+    /// front of whoever's looking, and out of the back of a police car. The same goes for somebody who quit on a job that's only now over, or at home.
+    /// </summary>
+    static bool IsJustQuiet(Person person)
+    {
+        var (now, since) = (DateTime.UtcNow, person.Heard + GoneAfter);
+        if (now <= since || person.Quit != null) return false;
+        return now - (person.Excused > since ? person.Excused : since) < MindsQuiet + TimeSpan.FromSeconds(1);
+    }
+
+    /// <summary>They've quit, and they're still there for anybody who can see them.</summary>
+    static bool IsLeft(Person person) => person.Quit is { Hidden: false } || IsJustQuiet(person);
 
     /// <summary>Where they are, for as long as anybody can see them there.</summary>
-    static Vector2? StoodAt(Person person) => person is { Quit.Hidden: false, At: { } at } && at.How != Indoors ? at.How == Driving ? at.VanAt : at.At : null;
+    static Vector2? StoodAt(Person person) => IsLeft(person) && person.At is { } at && at.How != Indoors ? at.How == Driving ? at.VanAt : at.At : null;
 
     /// <summary>Moves everybody who's quit along. Their own locks and everybody else's are asked first, and only then is anything held.</summary>
     void MindQuiet()
@@ -49,15 +63,17 @@ public sealed partial class Walkers
         {
             if (person.At is not { } last) continue;
             // The job has them, or they're at home with a game that's got nothing to say.
-            if (Inside(id) != null || last.How is AtHome or Indoors && HomeLot(id) != null)
+            bool onJob = Inside(id) != null;
+            if (onJob || last.How is AtHome or Indoors && HomeLot(id) != null)
             {
+                if (onJob || last.How == AtHome) person.Excused = now;
                 person.Quit = null;
                 continue;
             }
             eyes ??= Eyes();
             bool wanted = Pursuit?.IsWanted(id) == true || Paint?.Heat(id) >= 3, crew = LeaderOf(id) != null;
             // They're in the cell as soon as they're caught, but whoever's looking sees the police car take them.
-            bool taken = (IsLockedUp(id) || IsInCell(id)) && Jail.FarFrom(last.At) > 0 || HidingIn(id) != null;
+            bool taken = (IsLockedUp(id) || IsInCell(id)) && Jail.FarFrom(last.At) > 0 && !IsWaiting(id) || HidingIn(id) != null;
             var car = SeenRiding(id); // asked after that, so nobody's missed who's only just been caught
             int seat = SeatOf(id);
             var ride = seat > 0 && LeaderOf(id) is { } driver ? VanOf(driver) : null;

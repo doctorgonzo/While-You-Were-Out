@@ -1131,9 +1131,9 @@ namespace WhileYouWereOut.Play
         /// <summary>An officer who's running behind on their round, or off after somebody. After is who, by the same number as on the street. Calm is only following somebody, and watching is looking at that spot.</summary>
         [Serializable] public sealed class ChaseText { public int id, after; public float late, x, y, z, yaw, speed, leftX, leftZ, heading, lookX, lookZ; public bool chasing, caught, watching, calm; }
         /// <summary>A police car after somebody's van. After is the number that somebody goes by, or 0 once it's over. One with a lot of -1 is taking them to the jail, and has where it set off from and how many seconds ago.</summary>
-        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds, isParked, isSecond; public float fromX, fromZ, so, facing; public int parkedAt; }
+        [Serializable] public sealed class CarText { public int id, lot, after; public float x, z, yaw, speed, copX, copY, copZ, copYaw, copSpeed; public bool siren, isOut, holds, isParked, isSecond, comes; public float fromX, fromZ, so, facing; public int parkedAt, was; }
         /// <summary>The police car you're in the back of, or 0.</summary>
-        [Serializable] public sealed class InCarText { public int id; }
+        [Serializable] public sealed class InCarText { public int id; public float comes, x, y, z; } // the rest is for one that's still on its way, and where you wait for it
 
         /// <summary>Whoever died on a job, where they are on the street, and how many seconds ago it was. Job is the lot, and one more.</summary>
         [Serializable] public sealed class BodyText { public int key, job; public float x, y, z, yaw, so; public string outfit; }

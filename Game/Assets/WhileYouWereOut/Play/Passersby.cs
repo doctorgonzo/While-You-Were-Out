@@ -117,6 +117,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The police car you're in the back of, on the way there, or 0.</summary>
         public int InCopCar { get; private set; }
 
+        /// <summary>The police car that's on its way to pick you up, and where you're standing in cuffs till it's there. Null if there isn't one.</summary>
+        public OnlineHouse.InCarText Sent { get; private set; }
+
         /// <summary>You've had that ride, whether or not you were looking, so there's no other one to come before the cell.</summary>
         public bool HadRide { get; private set; }
 
@@ -529,7 +532,8 @@ namespace WhileYouWereOut.Play
                     if (heard.police == null || !Array.Exists(heard.police, p => p.lot == car.lot)) SharedPolice.For(_street).Forget(car.lot); // it's the one that was parked there
                 HearChase(heard.chase);
                 Cell = heard.cell is { on: true } cell ? cell : null;
-                InCopCar = Cell != null ? heard.ride?.id ?? 0 : 0;
+                Sent = Cell != null && heard.ride is { id: not 0, comes: > 0 } waits ? waits : null;
+                InCopCar = Cell != null && Sent == null ? heard.ride?.id ?? 0 : 0;
                 HadRide = Cell != null && (HadRide || InCopCar != 0);
                 Hiding = heard.hiding is { on: true } hid ? hid : null;
                 CellAtFirst = Cell != null && (CellAtFirst || !_toldOnce);
@@ -837,7 +841,7 @@ namespace WhileYouWereOut.Play
             bool climbs = Breakout.IsOnRope(onMap, to.y);
             if (ducks) flags = flags & ~RobberFlags.Airborne | RobberFlags.Crouched;
             if (climbs) flags &= ~(RobberFlags.Airborne | RobberFlags.Crouched);
-            person.Body.Doing = walked ? cuffed ? "cuffed_walk" : null : b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
+            person.Body.Doing = walked ? cuffed ? "cuffed_walk" : null : b.cuffed ? "cuffed_walk" : b.drone ? "fly_drone" : climbs ? "rope_climb" : Vents.IsIn(onMap) || Vents.IsUnder(onMap, to.y) ? "crawl" : picking ? Vents.IsByPoster(onMap) ? "spoon_dig_idle" : "pick_lock" : (flags & RobberFlags.Crouched) != 0 && Jail.IsSeated(onMap) ? "sit_bunk" : null;
             person.Body.Petting = ((RobberFlags)b.flags & RobberFlags.Petting) != 0;
             person.Body.CanColor = Graffiti.CanFor(b.can);
             person.Body.IsDirty = b.dirty;
@@ -891,7 +895,7 @@ namespace WhileYouWereOut.Play
             public string dog, near; // with crewmates in the same house: what the dog's doing here, and how often you've petted it and where you are
             public double time;
             public float x, y, z, yaw, pitch, vanX, vanZ, vanYaw;
-            public bool drone, mate, phone, dirty; // the last is one to their ear
+            public bool drone, mate, phone, dirty, cuffed; // the last is while they wait for a police car
             public float droneX, droneY, droneZ, droneYaw;
         }
     }
