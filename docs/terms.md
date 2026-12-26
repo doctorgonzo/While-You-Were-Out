@@ -1,12 +1,14 @@
 # Terms for While You Were Out
 
-*Last changed: December 24, 2026*
+*Last changed: December 25, 2026*
 
 By playing on the servers run by Epic & Trulino Entertainment you agree to this.
 
 - **You're at least 13**, or older where the law says you have to be to sign up for something like this.
 - **Play fair.** No cheating, no changing the game to get ahead, and no attacking the server. If you find a hole, tell us.
 - **Robbing people is the game. Harassing them isn't.** No hate, no threats, no sexual names or houses, and nobody's real name or address.
+- **No pornography, and nothing that encourages suicide, self-harm, or eating disorders,** in a name, a house, a photo, or anywhere else.
+  That goes for everybody, whatever their age.
 - **We can step in.** We can change a rude name, kick people out, or ban them. If you think we got it wrong, write to nick@moonbutter.cc.
 - **Your stuff can be stolen.** That's the point, so we don't put back what another player took. Nothing in the game is worth real
   money, and you can't sell it for any.
