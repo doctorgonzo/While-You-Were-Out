@@ -415,7 +415,7 @@ namespace WhileYouWereOut.Play
         /// </summary>
         public Task<bool> Swap(Lot lot, HouseLayout house, bool living = false, bool shopping = false) => Swap(lot, house, living, shopping, false);
 
-        const float OfficersWait = 3; // seconds
+        const float PeopleWait = 3; // seconds
 
         /// <summary>
         /// The same, for the house you've just come out of. Nobody waits for it, and any police on their way there keep coming. Somebody
@@ -427,15 +427,16 @@ namespace WhileYouWereOut.Play
             if (was) was.Vacate();
             _known.Add(lot);
             // The ones from the job stay till the server's said where they are, and then everybody sees the same ones.
-            float waits = was && was.HasOfficersLeft && GetComponent<SharedPolice>() ? Time.time + OfficersWait : 0;
+            float waits = was && was.HasPeopleLeft && Passersby ? Time.time + PeopleWait : 0;
             if (stillInIt != null || waits > 0)
                 do
                 {
                     await Awaitable.NextFrameAsync(); // whoever's asking may not be out there yet
                     if (!this || !was) return;
-                    if (was.HasOfficersLeft && (Time.time > waits || GetComponent<SharedPolice>() is { } police && police && police.HasOfficers(lot))) was.SendOffPolice();
+                    bool late = Time.time > waits;
+                    was.SendOff(late || GetComponent<SharedPolice>() is { } police && police && police.HasOfficers(lot), late || GetComponent<SharedResidents>() is { } residents && residents && residents.Shows(lot));
                 }
-                while (stillInIt?.Invoke() == true || was.HasOfficersLeft);
+                while (stillInIt?.Invoke() == true || was.HasPeopleLeft);
             if (!this || lot.View != was) return; // it's been swapped for something newer
             if (_swaps.TryGetValue(lot, out var newer))
             {

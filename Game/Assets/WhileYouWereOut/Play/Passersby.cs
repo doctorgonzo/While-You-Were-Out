@@ -500,6 +500,7 @@ namespace WhileYouWereOut.Play
                 (YesTo, Soon, Loner) = (heard.yes, heard.soon, heard.loner);
                 if (Time.unscaledTime - _dropped > 1) Invite = string.IsNullOrEmpty(heard.invite?.from) ? null : heard.invite;
                 _street.Hear(heard.fronts);
+                SharedResidents.For(_street).Hear(heard.residents);
                 SharedPolice.For(_street).Hear(heard.police); // other people's break-ins (Issue 34, step 4)
                 _street.Life.HearPursuit(heard.cars);
                 _street.Life.Hear(heard.traffic);

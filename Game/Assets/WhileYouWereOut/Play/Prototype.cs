@@ -2127,6 +2127,7 @@ namespace WhileYouWereOut.Play
             _jobVan?.End();
             _jobVan = null;
             if (Surveillance) Destroy(Surveillance.gameObject);
+            if (View) View.LeaveResident();
             View = null;
             if (_police) _police.LeaveOfficers();
             HushHouse();

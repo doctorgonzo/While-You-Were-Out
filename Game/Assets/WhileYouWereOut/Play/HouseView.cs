@@ -486,7 +486,7 @@ namespace WhileYouWereOut.Play
             PocketsTo = null;
             if (_threshold) _threshold.SetActive(true);
             foreach (var body in GetComponentsInChildren<RobberBody>())
-                if (body.name == LeftOfficer) _staying.Add(body);
+                if (body.name == LeftOfficer || body.name == LeftResident) _staying.Add(body);
                 else body.gameObject.SetActive(false);
             if (!_van) return;
             _van.gameObject.SetActive(false);
@@ -498,15 +498,26 @@ namespace WhileYouWereOut.Play
         readonly List<RobberBody> _staying = new List<RobberBody>();
 
         public const string LeftOfficer = "Officer from the job";
+        const string LeftResident = "Resident from the job";
 
-        /// <summary>Whether there are any officers left from the job.</summary>
-        public bool HasOfficersLeft => _staying.Count > 0;
+        /// <summary>Whether there's anybody left from the job, outside or with an officer's hands on them.</summary>
+        public bool HasPeopleLeft => _staying.Count > 0;
 
-        /// <summary>They go once the street has the police to show instead.</summary>
-        public void SendOffPolice()
+        /// <summary>They go once the street has the police to show instead, or whoever lives there.</summary>
+        public void SendOff(bool police, bool resident)
         {
-            foreach (var body in _staying) if (body) body.gameObject.SetActive(false);
-            _staying.Clear();
+            foreach (var body in _staying.ToArray())
+            {
+                if (body && !(body.name == LeftResident ? resident : police)) continue;
+                if (body) body.gameObject.SetActive(false);
+                _staying.Remove(body);
+            }
+        }
+
+        /// <summary>Whoever lives here came out after somebody, and they're still standing there.</summary>
+        public void LeaveResident()
+        {
+            if (_other && _other.gameObject.activeInHierarchy && !OtherIsBurglar && !_house.IsInside(transform.InverseTransformPoint(_other.transform.position).ToRules())) _other.name = LeftResident;
         }
 
         /// <summary>Everything loose in the house, which can't be made out from far away.</summary>
