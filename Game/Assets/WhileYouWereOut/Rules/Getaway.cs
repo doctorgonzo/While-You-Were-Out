@@ -27,8 +27,8 @@ namespace WhileYouWereOut.Rules
             {
                 var up = Enumerable.Range(0, Math.Min(2, CopsSent)).Where(c => CopThinks[c] is not (CopMind.Gone or CopMind.Down)).ToList();
                 float wait = up.Count == 0 ? LatestBack : up.Min(c => Back(c, _car));
-                var spot = Police.Coming(OnLot, House.Van, 0, Answering?.OtherWay == true, out float yaw);
-                return (spot, yaw, wait, 0);
+                if ((CarsTaken & 1) == 0) return (Police.Coming(OnLot, House.Van, 0, Answering?.OtherWay == true, out float yaw), yaw, wait, 0);
+                if (CarLeft is { } car) return (car.at, car.yaw, wait, 0); // or they've both gone to the jail, and it's up to the radio
             }
             if (BeatOut && ChasedBy is { } by && by.Kind != PatrolKind.OnFoot) return (_beatFrom, YawFromStreet(by.Heading), Back(Beat, _beatFrom), by.Id);
             if (Empty && CarIsComing) return (Police.Coming(OnLot, House.Van, (PoliceAt - Time) * Police.Speed, Answering?.OtherWay == true, out float facing), facing, 0, 0);
@@ -38,7 +38,7 @@ namespace WhileYouWereOut.Rules
         /// <summary>Everybody who came for them has gone after the van, and there's nobody left in the house.</summary>
         public void AllGoAfterThem()
         {
-            if (!Pursued || !Empty) return;
+            if (!Pursued || !Empty || PoliceHere && !PoliceGaveUp && CarLeft == null) return;
             for (int i = 0; i < MostCops; i++) CopThinks[i] = CopMind.Gone;
             if (PoliceAt == float.MaxValue) return;
             (PoliceAt, PoliceGaveUp) = (Math.Min(PoliceAt, Time), true);

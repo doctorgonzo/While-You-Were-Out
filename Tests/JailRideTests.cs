@@ -67,6 +67,58 @@ public sealed class JailRideTests
         }
     }
 
+    /// <summary>Where a police car's parked outside a lot, on the map, the way everybody's game shows it.</summary>
+    static (Vector2 at, float yaw) Parked(int lot, bool otherWay, float behind)
+    {
+        var spot = Police.Coming(lot, StandIns.For(lot).Van, 0, otherWay, out float yaw, behind);
+        return (Road.OutOfLot(lot, spot.X, spot.Z), (yaw + Road.Lot(lot).yaw + 360) % 360);
+    }
+
+    [Test]
+    public void TheCarThatCameForThemIsTheOneThatTakesThem([Values(0, 1, 2)] int how)
+    {
+        var (otherWay, behind) = (how == 1, how == 2 ? BreakIn.SecondCar : 0);
+        for (int lot = 0; lot < 64; lot++)
+        {
+            var (at, yaw) = Parked(lot, otherWay, behind);
+            if (!JailRide.Needed(at)) continue;
+            var ride = new JailRide(at, yaw);
+            var plain = new JailRide(at);
+            var inFront = StandIns.For(lot).Van;
+            var van = Road.OutOfLot(lot, inFront.X, inFront.Z);
+            float along = (Road.Lot(lot).yaw + 90) * MathF.PI / 180;
+            var vanWay = new Vector2(MathF.Sin(along), MathF.Cos(along));
+            Assert.That(Vector2.Distance(ride.At(0).at, at), Is.LessThan(0.05f), $"lot {lot}");
+            Assert.That(Turn(ride.At(0).yaw, yaw), Is.LessThan(0.5f), $"lot {lot}");
+            Assert.That(ride.At(JailRide.Loads).at, Is.EqualTo(ride.At(0).at), "it waits for them to get in");
+            Assert.That(ride.Takes, Is.LessThan(plain.Takes + 14), $"lot {lot} takes the long way");
+            Assert.That(Vector2.Distance(ride.At(ride.Takes).at, plain.At(plain.Takes).at), Is.LessThan(1.1f), $"lot {lot}");
+            var was = ride.At(0);
+            for (float s = 0.02f; s < ride.Over; s += 0.02f)
+            {
+                var now = ride.At(s);
+                string when = $"lot {lot}, {s:0.00} of {ride.Takes:0.0} seconds, at {now.at}, turned {now.yaw:0}, {now.speed:0.0} m/s";
+                Assert.That(Vector2.Distance(was.at, now.at), Is.LessThan(JailRide.Speed * 0.02f + 0.03f), when);
+                Assert.That(Turn(now.yaw, was.yaw), Is.LessThan(6), when);
+                Assert.That(Road.IsTarmac(now.at, Vector2.Distance(now.at, at) < 20 ? 0.6f : 1), when);
+                if (s < 12) Assert.That(Overlap(now.at, now.yaw, 0.85f, 2.2f, van, vanWay, Parking.HalfWide, Parking.HalfLong), Is.False, "through their van: " + when);
+                if (behind > 0 && s < 12) Assert.That(Overlap(now.at, now.yaw, 0.85f, 2.2f, Parked(lot, false, 0).at, vanWay, 0.85f, 2.2f), Is.False, "through the other police car: " + when);
+                was = now;
+            }
+        }
+        static float Turn(float a, float b) => Math.Abs(((a - b) % 360 + 540) % 360 - 180);
+    }
+
+    /// <summary>Two rectangles, by whether anything keeps them apart along either one's sides.</summary>
+    static bool Overlap(Vector2 a, float yaw, float aWide, float aLong, Vector2 b, Vector2 bWay, float bWide, float bLong)
+    {
+        var aWay = new Vector2(MathF.Sin(yaw * MathF.PI / 180), MathF.Cos(yaw * MathF.PI / 180));
+        Vector2 aSide = new(aWay.Y, -aWay.X), bSide = new(bWay.Y, -bWay.X), off = b - a;
+        foreach (var axis in new[] { aWay, aSide, bWay, bSide })
+            if (Math.Abs(Vector2.Dot(off, axis)) > Math.Abs(Vector2.Dot(aWay, axis)) * aLong + Math.Abs(Vector2.Dot(aSide, axis)) * aWide + Math.Abs(Vector2.Dot(bWay, axis)) * bLong + Math.Abs(Vector2.Dot(bSide, axis)) * bWide) return false;
+        return true;
+    }
+
     [Test]
     public void SomebodyCaughtAtTheJailIsWalkedIn()
     {

@@ -212,7 +212,7 @@ namespace WhileYouWereOut.Rules
             (Robbed, ClerkKnows, _clerkCalled, _dialed, _shovedAt) = (false, false, false, 0, -99);
             (AlarmAt, PoliceAt, _quietAt, _radioed) = (-1, float.MaxValue, -1, false);
             (_calledFor, _askedAt, _sent, _pulledOff, Answering, _policeLate) = (float.MaxValue, -1, false, false, null, 0);
-            (_copsAt, PoliceGaveUp, CopsOnTo, CalledAway, CopsSent) = (-1, false, false, false, Responders);
+            (_copsAt, PoliceGaveUp, CopsOnTo, CalledAway, CopsSent, CarsTaken) = (-1, false, false, false, Responders, 0);
             (_lookedAll, _moreAt, _calledMore, ChasedBy, LetGoBy, _seenFor) = (false, -1, false, null, null, 0);
             _searched.Clear();
             for (int i = 0; i < MostCops; i++)
