@@ -94,7 +94,8 @@ namespace WhileYouWereOut.Rules
         {
             switch (report.Split(' ')[0])
             {
-                case "move": case "walk": case "drive": case "eat": case "wear": case "pet": case "helping": case "help": return false;
+                case "move": case "walk": case "drive": case "eat": case "wear": case "pet": case "helping": case "help":
+                case "getin": case "getout": case "roll": case "sit": return false;
                 default: return true;
             }
         }

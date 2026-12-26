@@ -302,9 +302,12 @@ namespace WhileYouWereOut.Rules
                 reply.Append("tools ").Append(Toolbelt.Write(Job.Tools)).Append('\n');
                 reply.Append(FormattableString.Invariant($"held {Job.Held}\n"));
                 reply.Append("back ").Append(StateText.Write(Job.States[Job.Me.Id])).Append('\n');
+                _toldVan = null;
+                _toldSeat = -2;
                 break;
             }
             TellShop(reply, refused);
+            TellVan(reply);
             TellOpened(reply);
             TellBurglar(reply);
             string piles = ToolPile.Write(Job.Piles, Job.Robbers[_robber].Account);
@@ -326,7 +329,7 @@ namespace WhileYouWereOut.Rules
             }
             if (Job.Over)
             {
-                if (Job.Rivals.Any()) return reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n').ToString(); // the tapes keep running for whoever's still in there
+                if (Job.Rivals.Any(r => !Job.LeftWithMe(r))) return reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n').ToString(); // the tapes keep running for whoever's still in there
                 _deck.Finish();
                 foreach (int safe in Job.LockedSafes) Reveal(Job.House.Loot[safe], reply);
                 reply.Append("over ").Append(Job.Outcome).Append(' ').Append(Job.CauseOfDeath).Append('\n');
@@ -365,9 +368,17 @@ namespace WhileYouWereOut.Rules
             {
                 float dt = Number(1);
                 secondsLeft -= dt;
-                return dt > 0 && dt <= 0.3f && secondsLeft >= 0 &&
+                return Job.Me.Seat < 0 && dt > 0 && dt <= 0.3f && secondsLeft >= 0 &&
                     Move(dt, new Vector3(Number(2), Number(3), Number(4)), Number(5), Number(6), (RobberFlags)int.Parse(words[7]));
             }
+            if (words[0] == "roll" || words[0] == "sit")
+            {
+                float dt = Number(1);
+                secondsLeft -= dt;
+                if (!(dt > 0 && dt <= 0.3f && secondsLeft >= 0)) return false;
+                return words[0] == "sit" ? Job.TrySit(dt) : Job.TryRoll(new Vector3(Number(2), 0, Number(3)), Number(4), dt);
+            }
+            if (Job.Me.Seat >= 0 && words[0] != "getout") return false; // nothing else is done from in there
             int Whole(int i) => int.Parse(words[i]);
             int index = words.Length == 2 ? int.Parse(words[1]) : 0;
             switch (words[0])
@@ -430,6 +441,8 @@ namespace WhileYouWereOut.Rules
                 case "load": return Job.TryLoadVan();
                 case "pockets": return Job.TryEmptyPockets();
                 case "drive": return Job.TryDriveOff();
+                case "getin": return (index == 0 || FindSeat(index) == index) && Job.TryGetIn(index);
+                case "getout": return GetOut();
                 case "walk": return Job.TryWalkOff(); // off their property on foot (Step 4)
                 default: return false;
             }

@@ -253,8 +253,8 @@ namespace WhileYouWereOut.Rules
             Me.CopSees[cop] = false;
             bool inside = House.IsInside(me);
             // Out on the sidewalk with nothing in their hands, they're just somebody walking by, and so's a customer in an open shop.
-            // Anybody in the yard of a house they've been called to is a suspect.
-            if (!Me.CopsKnow && (inside ? HasClerk : !DogMap.IsOnProperty(me)) && !IsCrime) return;
+            // Anybody in the yard of a house they've been called to is a suspect, and so is anybody they find sitting in the van.
+            if (!Me.CopsKnow && !(Me.Seat >= 0 && far < LooksInVan) && (inside ? HasClerk : !DogMap.IsOnProperty(me)) && !IsCrime) return;
             if (far > FarthestSeen) return;
             // A light on, or daylight, and they don't need to be anywhere near.
             float reach = IsHidden ? SeenHidden : IsInShadow(me) ? SeenInFlashlight : inside ? SeenLit : FarthestSeen;
@@ -565,13 +565,13 @@ namespace WhileYouWereOut.Rules
                 case CopMind.Chase:
                     CopGoal[cop] = Me.LastKnown;
                     float off = Flat(me - them.Position).Length();
-                    bool close = off < CuffReach && Math.Abs(me.Y - them.Position.Y) < 1.1f
+                    bool close = (Me.Seat < 0 ? off < CuffReach : off < PulledFrom && Me.Speed < CopRuns) && Math.Abs(me.Y - them.Position.Y) < 1.1f
                         && !Solid.Hides(them.Position + Vector3.UnitY, me + Vector3.UnitY, true, true);
                     if (!close) _copHolds[cop] = Math.Max(0, _copHolds[cop] - dt * 2);
                     else
                     {
                         // A hand on them, and a moment to shove it off. Running doesn't: they run too.
-                        if (Me.Speed > 1 || legs.Map.IsMidJump(them.Position)) Go(ref them, me, off > CuffReach * 0.7f ? CopRuns : Math.Min(Me.Speed, CopRuns - 0.1f));
+                        if (Me.Speed > 1 || legs.Map.IsMidJump(them.Position)) Go(ref them, me, off > (Me.Seat < 0 ? CuffReach * 0.7f : PulledFrom - 0.2f) ? CopRuns : Math.Min(Me.Speed, CopRuns - 0.1f));
                         else _copWay[cop] = Vector2.Zero;
                         DogLegs.Face(ref them, HouseLayout.YawOf(me - them.Position), dt);
                         Show(ref them, CopMode.Cuffing);

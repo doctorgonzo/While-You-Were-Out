@@ -342,7 +342,7 @@ namespace WhileYouWereOut.Rules
                 return;
             }
             if (_dogSees || _dogHears || Flat(me - dog.Position).Length() < 2.5f) (DogGoal, _knewAt) = (me, Time);
-            bool close = Flat(me - dog.Position).Length() < Bites && Math.Abs(me.Y - dog.Position.Y) < 1.1f && !Solid.Hides(dog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
+            bool close = Me.Seat < 0 && Flat(me - dog.Position).Length() < Bites && Math.Abs(me.Y - dog.Position.Y) < 1.1f && !Solid.Hides(dog.Position + Vector3.UnitY * 0.5f, me + Vector3.UnitY * 0.5f, true, true);
             if (close)
             {
                 DogLegs.Face(ref dog, HouseLayout.YawOf(me - dog.Position), dt);
