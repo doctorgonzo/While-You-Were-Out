@@ -104,6 +104,20 @@ public sealed class EscapeTests
         Assert.That(Jail.IsSolid(Jail.Building.Middle + Jail.Building.Doors.Single(d => d.Name == "holding cell").At, 0, 0), Is.False);
     }
 
+    /// <summary>There's a gate across the bottom of them. (Issue 126)</summary>
+    [Test]
+    public void NobodyWalksThroughTheStairs()
+    {
+        foreach (float x in new[] { -35.29f, -24.71f, 24.71f, 35.29f })
+        {
+            for (float z = -9; z <= -5.8f; z += 0.1f) Assert.That(Jail.IsSolid(JailRuns.On(x, z), -1, -1), $"{x}, {z}");
+            Assert.That(Jail.Building.BlocksSight(JailRuns.On(x, -7)), Is.False, "you can see between the steps");
+            // Everybody still gets by, on the way to the cells.
+            float cells = x + (MathF.Abs(x) > 30 ? 1.4f : -1.4f) * MathF.Sign(x);
+            for (float z = -10; z <= -4; z += 0.1f) Assert.That(Jail.IsSolid(JailRuns.On(cells, z), 0, 0), Is.False, $"{cells}, {z}");
+        }
+    }
+
     [Test]
     public void EveryGateHasItsOwnNumber()
     {
