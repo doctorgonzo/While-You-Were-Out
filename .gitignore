@@ -44,3 +44,4 @@ Game/Assets/WhileYouWereOut/Resources/Prototype/Sounds.asset*
 
 # The test bots keep their sign-in keys here
 Bots/bots.json
+Tests/last-run.txt

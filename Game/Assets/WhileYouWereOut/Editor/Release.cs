@@ -143,10 +143,23 @@ namespace WhileYouWereOut.Editor
             try
             {
                 using var dotnet = System.Diagnostics.Process.Start(start);
-                string said = dotnet.StandardOutput.ReadToEnd();
+                var all = new System.Text.StringBuilder();
+                bool failing = false, stopped = false;
+                using (var log = new StreamWriter("Logs/tests.txt") { AutoFlush = true })
+                    while (dotnet.StandardOutput.ReadLine() is string line)
+                    {
+                        all.Append(line).Append('\n');
+                        log.WriteLine(line);
+                        failing |= line.TrimStart().StartsWith("Failed ");
+                        // One that fails is enough to not release, so nobody waits for the rest. Once it's said why, that is.
+                        if (stopped || !failing || !line.TrimStart().StartsWith("Stack Trace:")) continue;
+                        stopped = true;
+                        using var stop = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("taskkill", $"/T /F /PID {dotnet.Id}") { UseShellExecute = false, CreateNoWindow = true });
+                        stop.WaitForExit();
+                    }
+                string said = all.ToString();
                 dotnet.WaitForExit();
-                File.WriteAllText("Logs/tests.txt", said);
-                if (dotnet.ExitCode == 0) return null;
+                if (dotnet.ExitCode == 0 && !stopped) return null;
                 var failed = said.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("Failed ") || l.Contains("error CS")).Distinct().Take(5).ToList();
                 return (failed.Count > 0 ? string.Join("; ", failed) : "the tests didn't run") + ". All of it is in Game/Logs/tests.txt";
             }
