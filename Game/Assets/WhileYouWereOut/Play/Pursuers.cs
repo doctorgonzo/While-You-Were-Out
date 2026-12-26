@@ -26,6 +26,8 @@ namespace WhileYouWereOut.Play
             public JailRide Ride;
             public RideClock Clock;
             public CopCabin Cabin;
+            public Boarding Back; // whoever was driving, getting back in
+            public float BackFor;
         }
 
         readonly Dictionary<int, Pursuer> _pursuers = new Dictionary<int, Pursuer>();
@@ -43,7 +45,15 @@ namespace WhileYouWereOut.Play
         {
             foreach (var now in cars ?? Array.Empty<OnlineHouse.CarText>())
             {
-                if (!_pursuers.TryGetValue(now.id, out var car))
+                if (Array.Exists(cars, c => c.was == now.id)) continue; // it's got somebody in the back, and another number
+                if (!_pursuers.TryGetValue(now.id, out var car) && now.was != 0 && _pursuers.TryGetValue(now.was, out car))
+                {
+                    _pursuers.Remove(now.was);
+                    _pursuers[now.id] = car;
+                    car.Now = now;
+                    SetOff(car);
+                }
+                else if (car == null)
                 {
                     _pursuers[now.id] = car = new Pursuer { Car = MakeCar(true), At = At(now.x, now.z), CopAt = At(now.copX, now.copZ) + Vector3.up * now.copY, Yaw = now.yaw };
                     car.Siren = Sounds.Loop("siren", car.Car.Root, Vector3.up * 1.5f);

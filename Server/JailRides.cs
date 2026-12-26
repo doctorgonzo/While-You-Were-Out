@@ -10,21 +10,23 @@ namespace WhileYouWereOut.Server;
 public sealed partial class Lockup
 {
     /// <summary>A police car with somebody in the back. It goes the whole way whether or not they're still playing.</summary>
-    sealed class Ride(int id, Vector2 caught, int lot, (Vector2 at, float yaw, bool isSecond)? parked)
+    sealed class Ride(int id, Vector2 caught, int lot, (Vector2 at, float yaw, bool isSecond)? parked, int was = 0, bool comes = false)
     {
         public readonly int Id = id;
         public readonly Vector2 Caught = caught, From = parked?.at ?? caught;
         public readonly int Lot = lot; // the one they were robbing, or -1
+        public readonly int Was = was; // the number it had while it was chasing them
         public readonly (Vector2 at, float yaw, bool isSecond)? Parked = parked;
         public readonly DateTime Began = DateTime.UtcNow;
-        public readonly JailRide Car = new(parked?.at ?? caught, parked?.yaw);
+        public readonly JailRide Car = new(parked?.at ?? caught, parked?.yaw, comes);
+        public readonly bool Comes = comes;
         public float Now => (float)(DateTime.UtcNow - Began).TotalSeconds;
         public bool HasThem => Now < Car.Takes;
+        public bool IsHere => Now >= Car.Arrives;
     }
 
     const int FirstRide = 1_000_000; // clear of the numbers Pursuits gives its own cars
     const float SameCar = 20, SeenLeaving = 90; // meters
-    const double SameTime = JailRide.Loads; // seconds, since it doesn't wait for anybody after that
 
     readonly List<(Ride ride, long who)> _rides = [];
     readonly bool _ridesOn;
@@ -38,11 +40,25 @@ public sealed partial class Lockup
         lock (_rides)
         {
             int lot = _walkers.ArrestedOn(account);
-            var ride = _rides.Find(r => (lot >= 0 && r.ride.Lot == lot || Vector2.Distance(r.ride.Caught, from) < SameCar) && (DateTime.UtcNow - r.ride.Began).TotalSeconds < SameTime).ride
-                ?? new Ride(FirstRide + ++_rideCount, from, lot, _walkers.TakePoliceCar(account));
+            Ride New()
+            {
+                int id = FirstRide + ++_rideCount;
+                if (_walkers.TakePoliceCar(account) is { } parked) return new(id, from, lot, parked);
+                return _walkers.TakeChaseCar(account) is { } chased ? new(id, from, -1, (chased.at, chased.yaw, false), chased.id) : new(id, from, lot, null, 0, comes: true);
+            }
+            var ride = _rides.Find(r => (lot >= 0 && r.ride.Lot == lot || Vector2.Distance(r.ride.Caught, from) < SameCar) && r.ride.Now < r.ride.Car.Arrives + JailRide.Loads).ride
+                ?? New();
             _rides.Add((ride, account));
             return plays ? ride : null; // for somebody who's quit, it's only to be looked at: they're in the cell already
         }
+    }
+
+    /// <summary>Whether they're standing there in cuffs till a car comes, still playing or not.</summary>
+    bool IsWaiting(long account)
+    {
+        if (_in.TryGetValue(account, out var p) && p.IsWaiting) return true;
+        if (!_ridesOn || p == null || _walkers.IsHeard(account)) return false;
+        lock (_rides) return _rides.FindLast(r => r.who == account).ride is { IsHere: false };
     }
 
     /// <summary>
@@ -54,7 +70,7 @@ public sealed partial class Lockup
         if (!_ridesOn || _walkers.SpotOf(account) != null) return null; // that's as soon as the street counts them as quiet
         lock (_rides)
         {
-            var ride = _rides.FindLast(r => r.who == account && r.ride.HasThem).ride;
+            var ride = _rides.FindLast(r => r.who == account && r.ride.HasThem && r.ride.IsHere).ride;
             if (ride == null) return null;
             var (at, yaw, _) = ride.Car.At(ride.Now);
             return (ride.Id, at, yaw);
@@ -70,6 +86,14 @@ public sealed partial class Lockup
         p.Heard = now;
         float so = p.Ride!.Now;
         var (at, yaw, speed) = p.Ride.Car.At(so);
+        if (!p.Ride.IsHere)
+        {
+            var sent = new Walkers.InCar(p.Ride.Id, yaw, MathF.Round(speed, 1), MathF.Round(p.Ride.Car.Takes - so, 1), MathF.Round(p.Ride.Car.Takes, 1))
+            {
+                Comes = MathF.Max(0.01f, MathF.Round(p.Ride.Car.Arrives - so, 2)), X = p.Stands.at.X, Y = p.Stands.y, Z = p.Stands.at.Y,
+            };
+            return new Walkers.Locked(p.Cell, p.Stands.at, p.Spot, (int)Math.Ceiling(p.Left), p.Fine, Jail.AfterWaiting(p.Fine, p.First), p.First, p.N) { Tries = p.Tries, Sent = sent, Under = p.Stands.y };
+        }
         return new Walkers.Locked(p.Cell, at, p.Spot, (int)Math.Ceiling(p.Left), p.Fine, Jail.AfterWaiting(p.Fine, p.First), p.First, p.N)
         {
             Tries = p.Tries, Ride = new Walkers.InCar(p.Ride.Id, yaw, MathF.Round(speed, 1), MathF.Round(p.Ride.Car.Takes - so, 1), MathF.Round(p.Ride.Car.Takes, 1)),
@@ -85,7 +109,7 @@ public sealed partial class Lockup
             return [.. _rides.DistinctBy(r => r.ride.Id).Select(r =>
             {
                 var (at, yaw, speed) = r.ride.Car.At(r.ride.Now);
-                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem) { From = r.ride.From, So = r.ride.Now, ParkedAt = r.ride.Parked == null ? -1 : r.ride.Lot, Facing = r.ride.Parked?.yaw ?? 0, IsSecond = r.ride.Parked?.isSecond == true };
+                return new Walkers.PoliceCar(r.ride.Id, r.who, at, yaw, speed, r.ride.HasThem) { From = r.ride.From, So = r.ride.Now, ParkedAt = r.ride.Parked == null ? -1 : r.ride.Lot, Facing = r.ride.Parked?.yaw ?? 0, IsSecond = r.ride.Parked?.isSecond == true, IsParked = r.ride.Parked != null, Comes = r.ride.Comes, Was = r.ride.Was };
             })];
         }
     }

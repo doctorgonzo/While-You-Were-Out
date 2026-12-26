@@ -19,6 +19,8 @@ public sealed partial class Lockup
         public double Left;
         public Ride? Ride; // on the way there. Until it's over, they aren't in the cell
         public bool IsRiding => Ride is { HasThem: true };
+        public bool IsWaiting => Ride is { IsHere: false };
+        public (Vector2 at, float y) Stands; // while they wait for the car
         public Walk? Walk; // and from the car to it
         public bool Walks; // there's one to come, once the ride's over
         public bool IsComing => IsRiding || Walk is { HasThem: true } || Walks && Ride?.Now < Ride?.Car.Takes + QuitAfter.TotalSeconds;
@@ -73,7 +75,7 @@ public sealed partial class Lockup
         (_ridesOn, _walksOn) = (Town.IsOn(settings, "jailRide"), Town.IsOn(settings, "jailWalk"));
         walkers.WalksNear = WalksNear;
         walkers.Rides = RidesNow;
-        walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, Ride: { } ride } ? ride.Id : SeenRiding(account)?.id ?? 0;
+        walkers.TakenIn = account => _in.TryGetValue(account, out var p) && p is { IsRiding: true, IsWaiting: false, Ride: { } ride } ? ride.Id : SeenRiding(account)?.id ?? 0;
         walkers.SeenRiding = SeenRiding;
         database.Run("""
             CREATE TABLE IF NOT EXISTS lockup (account INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
@@ -91,6 +93,7 @@ public sealed partial class Lockup
         walls.Quitters = ShutOnQuitters;
         walkers.IsLockedUp = account => IsWalkedOut(account) || _in.TryGetValue(account, out var p) && (p.Opened == null || !p.Stepped);
         evidence.MatesIn = MatesIn;
+        walkers.IsWaiting = IsWaiting;
         walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null && !p.IsComing;
         _evidence = evidence;
         evidence.CellsOpen = () => evidence.AllOpen ? (1 << Jail.Cells) - 1 : _in.IsEmpty ? 0 : _in.Values.Where(p => p.Opened != null && !p.Outside && !p.Vent).Aggregate(0, (all, p) => all | 1 << p.Cell);
@@ -134,14 +137,21 @@ public sealed partial class Lockup
             int cell = was?.Cell ?? Vents.Order.MinBy(c => _in.Values.Count(p => p.Cell == c));
             int spot = was?.Spot ?? Enumerable.Range(0, 100).First(s => !_in.Values.Any(p => p.Cell == cell && p.Spot == s));
             var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? Jail.FirstSentence : Jail.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
-            now.Ride = was == null ? TakeAway(account) : was.Ride;
-            (now.Walk, now.Walks) = was == null ? (now.Ride == null ? WalkFromHere(account, cell, spot) : null, _walksOn && now.Ride != null) : (was.Walk, was.Walks);
+            bool isOut = was == null || was.Opened != null && was.Stepped; // somebody who'd got out goes back like anybody else
+            now.Ride = isOut ? TakeAway(account) : was!.Ride;
+            (now.Walk, now.Walks) = isOut ? (now.Ride == null ? WalkFromHere(account, cell, spot) : null, _walksOn && now.Ride != null) : (was!.Walk, was.Walks);
             _goingOut.TryRemove(account, out _);
+            PutInCar(account, now);
             _in[account] = now;
-            if (now is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
             Save(account, now);
         }
         Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(_in[account].IsComing ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);
+    }
+
+    void PutInCar(long account, Prisoner p)
+    {
+        if (p.IsWaiting) p.Stands = _walkers.WaitsAt(account) ?? (p.Ride!.Caught, 0);
+        else if (p is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
     }
 
     void Save(long account, Prisoner p)
@@ -397,12 +407,16 @@ public sealed partial class Lockup
             int tries = Math.Max(0, was.Tries - 1), cell = tries == 0 ? Jail.Solitary : was.Cell;
             var now = new Prisoner { Fine = was.Cell == Jail.Solitary ? was.Fine : was.Fine + was.More, More = was.More, Tries = tries, First = was.First, Cell = cell, Spot = cell == was.Cell ? was.Spot : SpotIn(cell, account), VanBrought = was.VanBrought,
                 Left = was.First ? Jail.FirstSentence : Jail.Sentence, N = Interlocked.Increment(ref _count) };
-            now.Walk = WalkFromHere(account, cell, now.Spot);
+            now.Ride = TakeAway(account);
+            (now.Walk, now.Walks) = (now.Ride == null ? WalkFromHere(account, cell, now.Spot) : null, _walksOn && now.Ride != null);
+            PutInCar(account, now);
             _in[account] = now;
             Save(account, now);
         }
-        Terminal.Say("HEIST", $"{_accounts.Logged(account)} was brought back to the jail", Shade.Loud);
+        Terminal.Say("HEIST", $"{_accounts.Logged(account)} {(IsComingIn(account) ? "is on the way" : "was brought")} back to the jail", Shade.Loud);
     }
+
+    bool IsComingIn(long account) => _in.TryGetValue(account, out var p) && p.IsComing;
 
     /// <summary>Nobody's after them any more, and nobody's getting paid.</summary>
     void GotAway(long account)

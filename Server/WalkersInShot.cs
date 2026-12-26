@@ -21,7 +21,7 @@ public sealed partial class Walkers
         foreach (var (id, person) in _people)
         {
             if (person.At is not { } at) continue;
-            bool away = now - person.Heard > GoneAfter && person.Quit is not { Hidden: false } || Inside(id) != null;
+            bool away = now - person.Heard > GoneAfter && !IsLeft(person) || Inside(id) != null;
             bool body = !away && at.How is OnFoot or AtHome && (id != account || at.Drone), drives = !away && at.How == Driving;
             float far = Math.Min(Vector2.Distance(at.VanAt, from), body ? Vector2.Distance(at.At, from) : float.MaxValue);
             if (far > meters || away && !Stays(id) && !IsLingering(person)) continue;

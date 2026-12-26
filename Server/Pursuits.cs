@@ -60,6 +60,12 @@ public sealed class Pursuits
             moved();
             Tick();
         };
+        walkers.TakeChaseCar = who =>
+        {
+            if (!_offered.TryGetValue(who, out var car)) return null;
+            car.IsTaken = true;
+            return (car.Id, car.At, car.Yaw);
+        };
         walkers.Pursuit = new Walkers.Chasing(here => (object[])[.. (object[])CarsNear(here), .. RidesNear(here)], Told, IsWanted);
     }
 
@@ -240,10 +246,49 @@ public sealed class Pursuits
         Terminal.Say("HEIST", $"lot {p.Lot}  {name} {(p.Chase.End == CarChase.Ending.InVan ? "was dragged out of the van" : "was caught on foot")}", Shade.Loud);
     }
 
+    sealed class Offer(int id, Vector2 at, float yaw)
+    {
+        public readonly int Id = id;
+        public readonly Vector2 At = at;
+        public readonly float Yaw = yaw;
+        public volatile bool IsTaken;
+    }
+
+    // The car that could take somebody to the jail, while they're being arrested. The jail asks with locks of its own held, so this one needs none.
+    readonly ConcurrentDictionary<long, Offer> _offered = new();
+    const float BackToIt = 12; // meters, for a cop who got out of it
+
+    /// <summary>The nearest one that's stopped on the road, facing along it, with its driver near enough to get back in. Null while it's still after somebody.</summary>
+    Offer? CarFor(Pursuit p)
+    {
+        lock (_gate)
+        {
+            if (!p.Chase.Over) return null;
+            var them = p.Last.Feet ?? p.Last.Van;
+            return p.Chase.Cars.Where(c => c.Speed < 1 && Vector2.Distance(c.At, them) < BackToIt && Vector2.Distance(c.Eyes, c.At) < BackToIt && JailRide.Needed(c.At) && IsAlongTheRoad(c.At, c.Yaw) && new JailRide(c.At, c.Yaw).PullsAwayCleanly())
+                .OrderBy(c => c.Holds ? 0 : 1).ThenBy(c => Vector2.Distance(c.At, them)).Select(c => new Offer(c.Id, c.At, c.Yaw)).FirstOrDefault();
+        }
+    }
+
+    static bool IsAlongTheRoad(Vector2 at, float yaw)
+    {
+        var (along, left) = Road.From(at.X, at.Y);
+        return Math.Abs(left) < Road.Half && Math.Abs(MathF.Cos((yaw - Road.Turned(along, 90)) * MathF.PI / 180)) > 0.8f;
+    }
+
     void Bust(Pursuit p, long who, int among)
     {
         _robberies.ArrestedOnRoad(who);
-        _money.BustOnRoad(who, _accounts.Logged(who), p.Haul / among, _robberies.Records?.Of(who).Busted == 0);
+        if (CarFor(p) is { } car) _offered[who] = car;
+        try
+        {
+            _money.BustOnRoad(who, _accounts.Logged(who), p.Haul / among, _robberies.Records?.Of(who).Busted == 0);
+        }
+        finally
+        {
+            if (_offered.TryRemove(who, out var offer) && offer.IsTaken)
+                lock (_gate) p.Chase.Drop(offer.Id);
+        }
         _robberies.Records?.WasBusted(who);
         if (p.Job.counts && who == p.Who) _robberies.Records?.DidNotGetAway(who, p.Job.alone);
         Say(who, "busted");
@@ -266,7 +311,7 @@ public sealed class Pursuits
     {
         id = r.Id, lot = -1, x = MathF.Round(r.At.X, 2), z = MathF.Round(r.At.Y, 2), yaw = MathF.Round(r.Yaw, 1), speed = MathF.Round(r.Speed, 1), after = r.On ? _walkers.KeyOf(r.Who) : 0, siren = r.On,
         isOut = false, copX = 0f, copZ = 0f, copY = 0f, copYaw = 0f, copSpeed = 0f, holds = false, fromX = r.From.X, fromZ = r.From.Y, so = r.So,
-        isParked = r.ParkedAt >= 0, parkedAt = r.ParkedAt, facing = r.Facing, isSecond = r.IsSecond,
+        isParked = r.IsParked, comes = r.Comes, was = r.Was, parkedAt = r.ParkedAt, facing = r.Facing, isSecond = r.IsSecond,
     });
 
     /// <summary>Whether they're after this one, whether they can see them, and the last thing that came of it, with a number that's new each time.</summary>

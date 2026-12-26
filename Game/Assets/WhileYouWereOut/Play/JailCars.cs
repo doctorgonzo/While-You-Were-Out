@@ -22,15 +22,46 @@ namespace WhileYouWereOut.Play
 
         void SetOff(Pursuer car)
         {
-            car.Ride = new JailRide(new System.Numerics.Vector2(car.Now.fromX, car.Now.fromZ), car.Now.isParked ? car.Now.facing : (float?)null);
+            car.Ride = new JailRide(new System.Numerics.Vector2(car.Now.fromX, car.Now.fromZ), car.Now.isParked ? car.Now.facing : (float?)null, car.Now.comes);
             // The one that was parked there is this one now, from the same frame on.
-            if (car.Now.isParked) SharedPolice.For(_street).TakeCar(car.Now.parkedAt, car.Now.isSecond);
+            if (car.Now.parkedAt >= 0 && car.Now.isParked) SharedPolice.For(_street).TakeCar(car.Now.parkedAt, car.Now.isSecond);
             var (at, yaw, _) = car.Ride.At(car.Now.so);
             (car.At, car.Yaw) = (At(at.X, at.Y), yaw);
             car.Car.Root.SetLocalPositionAndRotation(car.At, Quaternion.Euler(0, yaw, 0));
             car.Clock = new RideClock(car.Now.so);
             car.Cabin = CopCabin.Open(car.Car.Root);
-            if (car.Cabin) car.Cabin.Seat(CopCar.Driver, $"{(car.Now.id % 2 == 0 ? "male" : "female")}_police_officer_{1 + car.Now.id % 3}");
+            if (car.Car.Out == null) SeatDriver(car);
+            else
+            {
+                // They'd got out to get hold of somebody.
+                var from = (Quaternion.Euler(0, -yaw, 0) * (car.CopAt - car.At)).ToRules();
+                from.Y = 0;
+                (car.Back, car.BackFor) = (Boarding.CopsOwn(from), 0);
+            }
+        }
+
+        static void SeatDriver(Pursuer car)
+        {
+            int id = car.Now.was != 0 ? car.Now.was : car.Now.id; // the same one as before
+            if (car.Cabin) car.Cabin.Seat(CopCar.Driver, $"{(id % 2 == 0 ? "male" : "female")}_police_officer_{1 + id % 3}");
+        }
+
+        /// <summary>Back in the car before it goes, however far they'd run.</summary>
+        void GetBackIn(Pursuer car, bool dark, float dt)
+        {
+            const float by = JailRide.Loads - 0.2f;
+            float hurries = Mathf.Max(1, car.Back.Takes / by);
+            if ((car.BackFor += dt * hurries) >= car.Back.Takes)
+            {
+                Destroy(car.Car.Out.Body.gameObject);
+                (car.Car.Out, car.Back, car.WasOut) = (null, null, false);
+                SeatDriver(car);
+                return;
+            }
+            var (local, way, slides) = car.Back.At(car.BackFor);
+            car.CopAt = car.At + Quaternion.Euler(0, car.Yaw, 0) * local.ToUnity();
+            car.Car.Out.Body.Doing = null;
+            Show(car.Car.Out, car.CopAt, car.Yaw + Mathf.Atan2(way.X, way.Z) * Mathf.Rad2Deg, (slides ? RobberFlags.Crouched : 0) | (dark ? RobberFlags.Light : 0), dt);
         }
 
         void DriveToJail(int id, Pursuer car, bool dark, float dt)
@@ -45,6 +76,7 @@ namespace WhileYouWereOut.Play
             (parts.Lights.On, parts.Headlights.enabled) = (on, dark);
             car.Siren.volume = Mathf.MoveTowards(car.Siren.volume, on ? car.Loud * (mine ? FromTheBack : 1) : 0, car.Loud * dt / 0.6f);
             parts.Engine.pitch = 1.1f + 0.7f * speed / CarChase.Top;
+            if (car.Back != null) GetBackIn(car, dark, dt);
             if (!car.Cabin) return;
             car.Cabin.LampOn = on;
             _inTheBack.Clear();
