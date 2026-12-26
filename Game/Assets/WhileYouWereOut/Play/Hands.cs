@@ -256,11 +256,12 @@ namespace WhileYouWereOut.Play
             Tidy();
         }
 
-        /// <summary>On a door's handle with the right one, turning it this far, from 0 to 1. It lets go if it's too far off to reach.</summary>
+        /// <summary>On a door's handle with the right one, turning it this far, from 0 to 1. A door opens from further off than an arm goes, and then it's held out to it.</summary>
         public void Turn(Vector3 handle, float turned, float dt)
         {
             var way = transform.InverseTransformPoint(handle);
-            bool reaches = way.z > 0 && way.magnitude < ArmsLength;
+            bool reaches = way.z > 0;
+            way = Vector3.ClampMagnitude(way, HeldOut);
             if (reaches) Up = true;
             if (!Up) return;
             Hold(null);
@@ -268,11 +269,11 @@ namespace WhileYouWereOut.Play
             var (to, turn) = (RightRests, Quaternion.Euler(-10, 0, 0));
             if (reaches)
             {
-                turn = Quaternion.Inverse(transform.rotation) * Quaternion.Euler(12, transform.eulerAngles.y - 10, -HandleTurns * turned);
+                turn = Quaternion.LookRotation(way - Shoulder) * Quaternion.Euler(0, 0, -HandleTurns * turned);
                 var fingers = new Vector3(-Fingers.x, Fingers.y, Fingers.z);
                 to = way - turn * ((_rig ? _rig.RightWrist : Vector3.zero) + fingers);
             }
-            float part = 1 - Mathf.Exp(-22 * dt);
+            float part = 1 - Mathf.Exp(-32 * dt);
             _rightLow = Vector3.MoveTowards(_rightLow, reaches ? Vector3.zero : Away, 4 * dt);
             _rightAt = Vector3.Lerp(_rightAt, to, part);
             _right.localRotation = Quaternion.Slerp(_right.localRotation, turn, part);
@@ -281,7 +282,8 @@ namespace WhileYouWereOut.Play
             Tidy();
         }
 
-        const float HandleTurns = 48; // degrees
+        const float HandleTurns = 48, HeldOut = 0.66f; // degrees, and meters from your eyes
+        static readonly Vector3 Shoulder = new Vector3(0.24f, -0.42f, -0.05f); // so that the arm comes from there
 
         /// <summary>Something out of the van, in the left one, or in both if it's big.</summary>
         public void Carry(Vector3 thing, float tall, bool big, Quaternion facing)

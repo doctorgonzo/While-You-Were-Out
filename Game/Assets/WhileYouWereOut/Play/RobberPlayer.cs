@@ -1369,7 +1369,7 @@ namespace WhileYouWereOut.Play
             _breakIn.States[_breakIn.Me.Id].Position = walked?.asked ?? Frame.InHouse(at);
             _breakIn.States[_breakIn.Me.Id].Yaw = Frame.HouseYaw(Yaw);
             _light.On = light; // it was on already
-            walked?.steps.Retrace(_breakIn, Frame.InHouse(at), Frame.HouseYaw(Yaw), Pitch, light ? RobberFlags.Light : RobberFlags.None);
+            walked?.steps.Retrace(_breakIn, Frame.InHouse(at), Frame.HouseYaw(Yaw), Pitch, (light ? RobberFlags.Light : 0) | (_motor.Crouched ? RobberFlags.Crouched : 0));
             _reachingUntil = reaching ? Time.time + 1 : 0;
         }
 

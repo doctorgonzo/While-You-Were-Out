@@ -9,8 +9,7 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// One street with a house on every lot, which grows as people move in. Houses on the south side are turned around to face the road.
-    /// The rules always have a house at the middle of the world, so for a robbery the whole street is
-    /// moved until the house being robbed is there.
+    /// The rules always have a house at the middle of the world. The street never moves: a HouseFrame says where the rules' spots are on it.
     /// </summary>
     public sealed partial class Neighborhood : MonoBehaviour
     {
@@ -509,17 +508,22 @@ namespace WhileYouWereOut.Play
         /// <summary>It isn't wanted after all.</summary>
         public void NeverMind(Lot lot, HouseLayout house)
         {
-            if (_swaps.TryGetValue(lot, out var swap) && (swap.House == house || swap.For == house)) CallOff(lot);
+            if (_swaps.TryGetValue(lot, out var swap) && (swap.House == house || swap.For == house))
+            {
+                CallOff(lot);
+                if (swap.Owes) SwapBehind(lot);
+            }
         }
 
         async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false, int? look = null, bool guess = false)
         {
+            bool owes = _swaps.TryGetValue(lot, out var last) && (last.Behind || last.Owes);
             CallOff(lot);
             var job = new BreakIn(house, living: living, shopping: shopping);
             var view = HouseView.Begin(job, onStreet: true);
             view.transform.SetParent(transform, false);
             view.transform.localPosition = Vector3.down * OutOfSight;
-            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind, Look = look, IsGuess = guess };
+            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind, Look = look, IsGuess = guess, Owes = owes };
             while (Work(swap.Steps, swap.IsGuess ? NearFrame : wait ? DoorFrame : SwapFrame)) // nobody's waiting for a guess
             {
                 await Awaitable.NextFrameAsync();
@@ -540,6 +544,7 @@ namespace WhileYouWereOut.Play
             public System.Collections.IEnumerator Steps;
             public bool Living, Behind, Built, Done;
             public bool IsGuess; // nobody's asked for it yet
+            public bool Owes; // they'd only just left, so if this is called off, the inside still has to be swapped for the outside
             public HouseLayout For; // the one they were told about, when it was guessed right
             public int? Look; // which version of a neighbor's house it is, when that's why it's going up
         }
