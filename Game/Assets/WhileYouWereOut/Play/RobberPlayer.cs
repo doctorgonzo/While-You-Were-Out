@@ -98,6 +98,13 @@ namespace WhileYouWereOut.Play
 
         public Camera Eyes { get; private set; }
         public BreakIn Job => _breakIn;
+        /// <summary>Where the house they're in stands. They're somewhere in the world, and the break-in only knows spots in the house.</summary>
+        public HouseFrame Frame { get; private set; }
+
+        /// <summary>Where they're standing, in the house.</summary>
+        public System.Numerics.Vector3 Spot => Frame.InHouse(transform.position);
+
+        /// <summary>Which way they're facing, in the world.</summary>
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public RobberMotor Motor => _motor;
@@ -238,7 +245,7 @@ namespace WhileYouWereOut.Play
         {
             Warning = Leaving = null;
             if (!CanWalkOff) return false;
-            float edge = _breakIn.ToTheEdge(transform.position.ToRules());
+            float edge = _breakIn.ToTheEdge(Spot);
             if (edge < NearTheEdge && edge < _edge - 0.001f) _leavingUntil = Time.time + 0.7f;
             _edge = edge;
             if (edge >= 0) _outFor = 0;
@@ -260,7 +267,7 @@ namespace WhileYouWereOut.Play
             {
                 if (Seen.Contains(i) || !_breakIn.IsOutInTheOpen(i)) continue;
                 int id = _breakIn.Id(EntityKind.Loot, i);
-                var way = _breakIn.States[id].Position.ToUnity() + Vector3.up * (_breakIn.House.Loot[i].Box.Y / 2) - from;
+                var way = Frame.InWorld(_breakIn.States[id].Position) + Vector3.up * (_breakIn.House.Loot[i].Box.Y / 2) - from;
                 if (way.magnitude > 8 || Vector3.Angle(Eyes.transform.forward, way) > 30) continue;
                 if (Physics.Raycast(from, way, out var hit, way.magnitude - 0.1f, Layers.SightMask, QueryTriggerInteraction.Ignore) && !(hit.collider.GetComponentInParent<Usable>() is { } thing && thing.Entity == id)) continue;
                 Seen.Add(i);
@@ -283,11 +290,11 @@ namespace WhileYouWereOut.Play
         public string Note { get; private set; }
         public float HoldProgress { get; private set; }
 
-        public static RobberPlayer Create(BreakIn breakIn, string skin = Skins.Burglar)
+        public static RobberPlayer Create(BreakIn breakIn, HouseFrame frame, string skin = Skins.Burglar)
         {
-            var motor = RobberMotor.Create(breakIn.House.Start.ToUnity());
+            var motor = RobberMotor.Create(frame.InWorld(breakIn.House.Start));
             var player = motor.gameObject.AddComponent<RobberPlayer>();
-            player._breakIn = breakIn;
+            (player._breakIn, player.Frame, player.Yaw) = (breakIn, frame, frame.WorldYaw(0));
             player._motor = motor;
             player.BuildView();
             player._self = MirrorSelf.Of(player, breakIn);
@@ -307,7 +314,7 @@ namespace WhileYouWereOut.Play
         public bool Emote(string what)
         {
             var job = _breakIn;
-            return !job.Proving && SelfView.Emote(Eyes, () => job.States[job.Me.Id], _self.Skin, job.Living, what,
+            return !job.Proving && SelfView.Emote(Eyes, () => Frame.World(job.States[job.Me.Id]), _self.Skin, job.Living, what,
                 () => this && isActiveAndEnabled && Eyes.enabled && !job.Over && !job.IsDown && !OnPhone && _climb < 0 && (!job.Grabbed || job.Visiting));
         }
 
@@ -376,7 +383,7 @@ namespace WhileYouWereOut.Play
         {
             if (_breakIn == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
-            bool inside = _breakIn.House.IsInside(transform.position.ToRules());
+            bool inside = _breakIn.House.IsInside(Spot);
             Outdoors.Hear(this, !inside, Dark, dt);
             // Once the alarm's going, a burglar can't help it.
             Sounds.Fade(_breath, "breath_hurry", _breakIn.AlarmAt >= 0 && !_breakIn.Living && !_breakIn.Over && _breakIn.MaskLeft <= 0, dt, 2);
@@ -423,7 +430,7 @@ namespace WhileYouWereOut.Play
                 }
                 else if (!_down)
                 {
-                    bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, _breakIn.Other.Position.ToUnity()) < 2.2f;
+                    bool shoved = _breakIn.OtherIn && Vector3.Distance(transform.position, Frame.InWorld(_breakIn.Other.Position)) < 2.2f;
                     Sounds.Play(shoved ? "shove" : "can_hit", Eyes.transform.position);
                     Sounds.Play("body_fall", transform.position);
                     Jolt.Shake(0.12f);
@@ -484,7 +491,7 @@ namespace WhileYouWereOut.Play
             if (_swingLeft > 0 || _sawing >= 0 || _picking >= 0 || _cuttingLine || Painting) flags |= RobberFlags.Swinging;
             if (!EmptyHanded) flags |= Toolbelt.Find(Tool)?.Flag ?? RobberFlags.None;
             if (checking) flags |= RobberFlags.Checking;
-            _breakIn.MoveRobber(transform.position.ToRules(), Yaw, Pitch, flags, dt);
+            _breakIn.MoveRobber(Spot, Frame.HouseYaw(Yaw), Pitch, flags, dt);
 
             if (_climb < 0 && !_breakIn.Over && !_breakIn.IsDown && !caught && !checking && !OnPhone && !SelfView.IsEmoting)
             {
@@ -517,13 +524,13 @@ namespace WhileYouWereOut.Play
         void Shove()
         {
             if (!_breakIn.TryShove()) return;
-            Sounds.Play("shove", _breakIn.Other.Position.ToUnity() + Vector3.up);
+            Sounds.Play("shove", Frame.InWorld(_breakIn.Other.Position) + Vector3.up);
             _shoved = ShoveTime;
         }
 
         /// <summary>Whether the other one is right in front of you.</summary>
         bool IsFacingOther => _breakIn.OtherIn && _breakIn.OtherSeen &&
-            Vector3.Dot(Eyes.transform.forward, (_breakIn.Other.Position.ToUnity() + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
+            Vector3.Dot(Eyes.transform.forward, (Frame.InWorld(_breakIn.Other.Position) + Vector3.up * ((_breakIn.Other.State & (int)RobberFlags.Crouched) != 0 ? 0.7f : 1.2f) - Eyes.transform.position).normalized) > 0.75f;
 
         int _helping; // the crewmate the key's being held over
         float _helpedUntil;
@@ -616,7 +623,7 @@ namespace WhileYouWereOut.Play
             if (!on || kind.ChannelCount < 2) return;
             int next = (channel + 1) % (kind.IsTv ? TvScreen.ChannelCount : kind.ChannelCount);
             OtherPrompt = kind.IsRadio ? "Change to " + Stations.Name(next) : "Change the channel";
-            if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", _breakIn.Appliances[appliance].Position.ToUnity());
+            if (other && _breakIn.TryChangeChannel(appliance, next)) Sounds.Play("switch_flip", Frame.InWorld(_breakIn.Appliances[appliance].Position));
         }
 
         /// <summary>It's no mistake to be made by accident, in a shop.</summary>
@@ -886,17 +893,17 @@ namespace WhileYouWereOut.Play
 
             // A cop close enough to put on the floor. It buys a couple of seconds, and costs a lot more. (docs/plan-cops.md)
             int cop = _breakIn.CopInReach;
-            if (cop >= 0 && Vector3.Dot(Eyes.transform.forward, (_breakIn.Cops[cop].Position.ToUnity() + Vector3.up * 1.2f - Eyes.transform.position).normalized) > (_breakIn.CopHasHold ? 0.2f : 0.75f))
+            if (cop >= 0 && Vector3.Dot(Eyes.transform.forward, (Frame.InWorld(_breakIn.Cops[cop].Position) + Vector3.up * 1.2f - Eyes.transform.position).normalized) > (_breakIn.CopHasHold ? 0.2f : 0.75f))
                 (Prompt, hold, use) = (_breakIn.CopHasHold ? "Shove them off" : "Shove them", 0, () =>
                 {
                     if (!_breakIn.TryShoveCop()) return;
-                    Sounds.Play("shove", _breakIn.Cops[cop].Position.ToUnity() + Vector3.up);
+                    Sounds.Play("shove", Frame.InWorld(_breakIn.Cops[cop].Position) + Vector3.up);
                     _shoved = ShoveTime;
                 });
 
             // A crewmate on the floor, when you're looking their way. (Crews)
             int mate = _breakIn.MateDown();
-            if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, _breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;
+            if (mate != 0 && (Time.time < _helpedUntil || Vector3.Angle(Eyes.transform.forward, Frame.InWorld(_breakIn.States[_breakIn.Id(EntityKind.Robber, mate)].Position) + Vector3.up * 0.4f - Eyes.transform.position) > 45)) mate = 0;
             if (mate != 0)
             {
                 (Prompt, hold, use) = ("Hold to help them up", BreakIn.HelpTakes + 0.2f, () =>
@@ -923,8 +930,8 @@ namespace WhileYouWereOut.Play
                     {
                         if (!_breakIn.TryPet()) return;
                         (_petting, _cat) = (PetTime, null);
-                        Sounds.Play("dog_pet", _breakIn.Dog.Position.ToUnity());
-                        if (_breakIn.DogThinks == BreakIn.DogMind.Pet) Sounds.Play("dog_happy", _breakIn.Dog.Position.ToUnity()); // let it sleep
+                        Sounds.Play("dog_pet", Frame.InWorld(_breakIn.Dog.Position));
+                        if (_breakIn.DogThinks == BreakIn.DogMind.Pet) Sounds.Play("dog_happy", Frame.InWorld(_breakIn.Dog.Position)); // let it sleep
                     });
                 }
                 else if (!_breakIn.Living) ToolPrompt = name; // it's on the collar
@@ -1111,7 +1118,7 @@ namespace WhileYouWereOut.Play
         /// <summary>Keep at it for long enough and there's a hole.</summary>
         void Saw(RobberInput input, RaycastHit seen, float dt)
         {
-            int wall = seen.collider && _breakIn.CanSwing ? _breakIn.WallAt(seen.point.ToRules()) : -1;
+            int wall = seen.collider && _breakIn.CanSwing ? _breakIn.WallAt(Frame.InHouse(seen.point)) : -1;
             if (wall < 0 || !_breakIn.IsInReach(EntityKind.Wall, wall) || _breakIn.StateOf(EntityKind.Wall, wall) == 1)
             {
                 StopSawing();
@@ -1233,7 +1240,7 @@ namespace WhileYouWereOut.Play
             if (ahead.y > -0.05f) return null;
             float far = (height - eye.y) / ahead.y;
             if (far > BreakIn.Reach + 0.4f || seen.collider && seen.distance < far - 0.3f) return null;
-            return Tile.At((eye + ahead * far + Vector3.up * 0.01f).ToRules());
+            return Tile.At(Frame.InHouse(eye + ahead * far + Vector3.up * 0.01f));
         }
 
         /// <summary>Tools that do their one thing on a click.</summary>
@@ -1251,8 +1258,8 @@ namespace WhileYouWereOut.Play
             {
                 var ahead = Eyes.transform.forward;
                 int door = Enumerable.Range(0, _breakIn.Doors.Count).Where(_breakIn.CanWedge)
-                    .OrderByDescending(i => Vector3.Dot(ahead, (_breakIn.Doors[i].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized)).DefaultIfEmpty(-1).First();
-                if (door < 0 || Vector3.Dot(ahead, (_breakIn.Doors[door].Center.ToUnity() + Vector3.up - Eyes.transform.position).normalized) < 0.7f) return;
+                    .OrderByDescending(i => Vector3.Dot(ahead, (Frame.InWorld(_breakIn.Doors[i].Center) + Vector3.up - Eyes.transform.position).normalized)).DefaultIfEmpty(-1).First();
+                if (door < 0 || Vector3.Dot(ahead, (Frame.InWorld(_breakIn.Doors[door].Center) + Vector3.up - Eyes.transform.position).normalized) < 0.7f) return;
                 ToolPrompt = Keys.Name(WhileYouWereOut.Play.Act.Swing) + " to wedge it open";
                 if (input.Swing && _breakIn.TryWedge(door)) Sounds.Play("doorstop_in", transform.position);
             }
@@ -1288,7 +1295,7 @@ namespace WhileYouWereOut.Play
                 var target = hit.collider.GetComponentInParent<Usable>();
                 var info = target && target.Entity > 0 ? _breakIn.Entities[target.Entity] : default;
                 if (info.Kind == EntityKind.Window && _breakIn.StateOf(info.Kind, info.Index) == 0 || info.Kind == EntityKind.Camera && _breakIn.House.Cameras[info.Index].Smashable || info.Kind == EntityKind.Gear && _breakIn.House.Gears[info.Index].Kind == GearKind.Sensor) (kind, index) = (info.Kind, info.Index);
-                else if (hit.normal.y > 0.5f && _breakIn.House.Plates.IndexOf(Tile.At(hit.point.ToRules())) is int plate && plate >= 0 && Mathf.Abs(hit.point.y - _breakIn.House.Plates[plate].Center.Y) < 0.2f) (kind, index) = (EntityKind.Plate, plate);
+                else if (hit.normal.y > 0.5f && _breakIn.House.Plates.IndexOf(Tile.At(Frame.InHouse(hit.point))) is int plate && plate >= 0 && Mathf.Abs(hit.point.y - _breakIn.House.Plates[plate].Center.Y) < 0.2f) (kind, index) = (EntityKind.Plate, plate);
             }
             if (!_breakIn.TryThrow(kind, index) && !_breakIn.TryThrow(EntityKind.Robber, 0)) return;
             var end = hits ? hit.point + hit.normal * 0.06f : from + ahead * (BreakIn.ThrowReach - 1);
@@ -1303,7 +1310,7 @@ namespace WhileYouWereOut.Play
             const float most = 8;
             var from = Eyes.transform.position;
             var end = Physics.Raycast(from, Eyes.transform.forward, out var hit, most, Layers.UseMask, QueryTriggerInteraction.Ignore) ? hit.point + hit.normal * 0.25f - Eyes.transform.forward * 0.1f : from + Eyes.transform.forward * most;
-            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore) || !_breakIn.TryThrowSteak(ground.point.ToRules(), treat))
+            if (!Physics.Raycast(end + Vector3.up * 0.1f, Vector3.down, out var ground, 6, 1 << Layers.Solid | 1 << Layers.Touchable, QueryTriggerInteraction.Ignore) || !_breakIn.TryThrowSteak(Frame.InHouse(ground.point), treat))
             {
                 Sounds.PlayFlat("ui_denied");
                 return;
@@ -1317,7 +1324,7 @@ namespace WhileYouWereOut.Play
         bool IsFacingDog(float reach)
         {
             if (!_breakIn.HasDog || !_breakIn.IsDogHere) return false;
-            var way = _breakIn.Dog.Position.ToUnity() + Vector3.up * 0.4f - Eyes.transform.position;
+            var way = Frame.InWorld(_breakIn.Dog.Position) + Vector3.up * 0.4f - Eyes.transform.position;
             return way.magnitude < reach && Vector3.Dot(Eyes.transform.forward, way.normalized) > 0.8f && !Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore);
         }
 
@@ -1353,11 +1360,12 @@ namespace WhileYouWereOut.Play
             distance = Mathf.Max(distance, 0.1f);
             var landing = transform.position + forward * distance;
             if (Physics.Raycast(landing + Vector3.up * 1.2f, Vector3.down, out var ground, 6, Layers.SightMask)) landing = ground.point;
-            var (at, turned) = _breakIn.RoomToPutDown(landing.ToRules(), Yaw, p =>
-                Physics.Raycast(new Vector3(p.X, transform.position.y + 1.2f, p.Z), Vector3.down, out var under, 6, Layers.SightMask) ? under.point.ToRules() : p);
-            if (_breakIn.TryDrop(at, turned)) Sounds.Play("thud", at.ToUnity());
+            var (at, turned) = _breakIn.RoomToPutDown(Frame.InHouse(landing), Frame.HouseYaw(Yaw), p =>
+                Physics.Raycast(Frame.InWorld(new System.Numerics.Vector3(p.X, transform.position.y + 1.2f, p.Z)), Vector3.down, out var under, 6, Layers.SightMask) ? Frame.InHouse(under.point) : p);
+            if (_breakIn.TryDrop(at, turned)) Sounds.Play("thud", Frame.InWorld(at));
         }
 
+        /// <summary>Both of these are in the world, the same as out on the street.</summary>
         public void Face(float yaw, float pitch = 0) => (Yaw, Pitch) = (Mathf.Repeat(yaw, 360), pitch);
 
         /// <summary>Carries on from the street with the same step: where they stood, what they were looking at, and a hand out to whatever they'd gone to use.</summary>
@@ -1365,8 +1373,8 @@ namespace WhileYouWereOut.Play
         {
             PutBack(at);
             Face(yaw, pitch);
-            _breakIn.States[_breakIn.Me.Id].Position = at.ToRules();
-            _breakIn.States[_breakIn.Me.Id].Yaw = Yaw;
+            _breakIn.States[_breakIn.Me.Id].Position = Frame.InHouse(at);
+            _breakIn.States[_breakIn.Me.Id].Yaw = Frame.HouseYaw(Yaw);
             _light.enabled = light;
             _lit = 1; // it was on already
             _reachingUntil = reaching ? Time.time + 1 : 0;
@@ -1386,7 +1394,7 @@ namespace WhileYouWereOut.Play
         {
             _climbFrom = transform.position;
             _climbing = window;
-            _climbTo = _breakIn.PastWindow(window, at => Prototype.HasRoom(at.ToUnity())).ToUnity();
+            _climbTo = Frame.InWorld(_breakIn.PastWindow(window, at => Prototype.HasRoom(Frame.InWorld(at))));
             _climb = 0;
             Sounds.Play("window_climb", transform.position);
         }
@@ -1395,7 +1403,7 @@ namespace WhileYouWereOut.Play
         {
             _climb += dt / ClimbTime;
             float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(_climb)); // slow to start, slow to finish, like a body
-            var at = _breakIn.ClimbingThrough(_climbing, _climbFrom.ToRules(), _climbTo.ToRules(), t).ToUnity();
+            var at = Frame.InWorld(_breakIn.ClimbingThrough(_climbing, Frame.InHouse(_climbFrom), Frame.InHouse(_climbTo), t));
             if (t > 0.5f) at.y = Mathf.Max(at.y, transform.position.y - 7 * dt); // off the far side of a bed, it's a drop and not a blink
             _motor.Teleport(at);
             if (_climb < 1) return;
@@ -1551,7 +1559,7 @@ namespace WhileYouWereOut.Play
                 var dog = _breakIn.Dog;
                 float small = Dogs.BodyOf(_breakIn.House.Dog?.Coat) == "dog_terrier" ? 0.5f : 1;
                 bool lying = _breakIn.DogIs is DogMode.Asleep or DogMode.Drugged;
-                return dog.Position.ToUnity() + Quaternion.Euler(0, dog.Yaw, 0) * Vector3.forward * 0.28f * small + Vector3.up * (lying ? 0.35f : 0.75f) * small;
+                return Frame.InWorld(dog.Position) + Quaternion.Euler(0, Frame.WorldYaw(dog.Yaw), 0) * Vector3.forward * 0.28f * small + Vector3.up * (lying ? 0.35f : 0.75f) * small;
             }
         }
 
@@ -1615,7 +1623,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             // Hold on to the thing where it really is: by the sides if it's big, and by the top if not.
-            var thing = _breakIn.States[_breakIn.Id(EntityKind.Loot, _breakIn.Held)].Position.ToUnity();
+            var thing = Frame.InWorld(_breakIn.States[_breakIn.Id(EntityKind.Loot, _breakIn.Held)].Position);
             float tall = _breakIn.House.Loot[_breakIn.Held].Box.Y;
             if (big) _carryHands.position = thing + Vector3.up * tall * 0.5f;
             else _leftHand.SetPositionAndRotation(thing + Vector3.up * tall, transform.rotation);

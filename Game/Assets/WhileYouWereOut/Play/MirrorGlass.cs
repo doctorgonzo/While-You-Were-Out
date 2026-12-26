@@ -236,7 +236,7 @@ namespace WhileYouWereOut.Play
             var now = _job.States[_job.Me.Id];
             now.State &= ~(int)RobberFlags.Light; // it's lit already, by the one you're wearing
             (_body.StrungUp, _body.Left) = (_job.IsHanging(now, _job.States), _job.LeftOf(now, _job.States));
-            _body.Show(now, Time.deltaTime);
+            _body.Show(_player.Frame.World(now), Time.deltaTime);
             _stood = _body.transform.position;
             _body.GetComponentsInChildren(true, _parts); // they might have picked something up
             foreach (var part in _parts)

@@ -60,7 +60,8 @@ namespace WhileYouWereOut.Play
         BreakIn _job;
         Outlook _outlook;
         readonly HashSet<Tile> _rooms = new HashSet<Tile>(); // that anybody's eyes might see into
-        Matrix4x4 _at;
+        HouseFrame _frame; // everything here is worked out in the house you're in
+        HouseView _within;
         int _children = -1, _next;
         float _again, _nextPlace;
         bool _drawn;
@@ -93,7 +94,7 @@ namespace WhileYouWereOut.Play
         public static bool Hides(Bounds box, float slack = 0)
         {
             if (!_only || !_only._drawn) return false;
-            System.Numerics.Vector3 center = box.center.ToRules(), half = box.extents.ToRules() + new System.Numerics.Vector3(slack);
+            System.Numerics.Vector3 center = _only._frame.InHouse(box.center), half = _only._frame.HouseBox(box.extents.ToRules()) + new System.Numerics.Vector3(slack);
             return !_only.IsInside(center, half) && !_only.Sees(center, half);
         }
 
@@ -118,7 +119,7 @@ namespace WhileYouWereOut.Play
                 return;
             }
             bool changed = !_drawn;
-            if (_children != transform.childCount || _at != transform.localToWorldMatrix || _pieces.Exists(p => !p.Of))
+            if (_children != transform.childCount || _within != _street.Within?.View || _pieces.Exists(p => !p.Of))
             {
                 Gather();
                 changed = true;
@@ -192,7 +193,7 @@ namespace WhileYouWereOut.Play
             }
             if (!you || you.Job == null) return false;
             if (_job != you.Job)
-                (_job, _outlook) = (you.Job, new Outlook(you.Job));
+                (_job, _outlook, _frame, _children) = (you.Job, new Outlook(you.Job), you.Frame, -1);
             _outlook.Tick(Time.time);
             _rooms.Clear();
             for (int i = 0; i < count; i++)
@@ -211,14 +212,14 @@ namespace WhileYouWereOut.Play
                 bool free = false;
                 if (!mirror) // whoever's looking in a mirror is in the room with it
                 {
-                    if (_outlook.IsShutIn(at.ToRules())) _outlook.AddRooms(at.ToRules(), _rooms);
+                    if (_outlook.IsShutIn(_frame.InHouse(at))) _outlook.AddRooms(_frame.InHouse(at), _rooms);
                     else if (camera.targetTexture) free = true; // one of your cameras, out on the wall, on a TV: it sees what's in front of it
                     else return false;
                 }
                 _eyes.Add(at);
                 _free.Add(free ? camera : null);
                 if (free) _facing.Add(camera.transform.forward);
-                _glass.Add(mirror ? (glass.ToRules(), outward.ToRules()) : null);
+                _glass.Add(mirror ? (_frame.InHouse(glass), Way(outward)) : null);
                 _known.Add(camera);
             }
             return true;
@@ -233,7 +234,7 @@ namespace WhileYouWereOut.Play
                 if (!(_free[i] is { } camera)) continue;
                 var facing = camera.transform;
                 float tall = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) * 1.1f; // and a bit, for whatever's wrong
-                Add(Outlook.From(_eyes[i].ToRules(), facing.forward.ToRules(), facing.right.ToRules(), facing.up.ToRules(), tall * camera.aspect, tall));
+                Add(Outlook.From(_frame.InHouse(_eyes[i]), Way(facing.forward), Way(facing.right), Way(facing.up), tall * camera.aspect, tall));
             }
             bool shines = Moon && Moon.isActiveAndEnabled && Moon.shadows != LightShadows.None && Moon.intensity > 0.02f;
             foreach (var way in _outlook.Ways)
@@ -245,14 +246,16 @@ namespace WhileYouWereOut.Play
                     // A mirror only shows what's in front of it. Its camera is behind the wall, right up against whatever else is back there.
                     if (_glass[i] is { } glass && System.Numerics.Vector3.Dot(way.Center - glass.At, glass.Outward)
                         + System.Math.Abs(System.Numerics.Vector3.Dot(way.Side, glass.Outward)) + System.Math.Abs(System.Numerics.Vector3.Dot(way.Up, glass.Outward)) < 0) continue;
-                    var view = Outlook.Through(way, _eyes[i].ToRules(), out bool certain);
+                    var view = Outlook.Through(way, _frame.InHouse(_eyes[i]), out bool certain);
                     if (!certain) return false;
                     if (view is { } seen) Add(seen);
                 }
-                if (shines && Outlook.Along(way, Moon.transform.forward.ToRules()) is { } beam) Add(beam);
+                if (shines && Outlook.Along(way, Way(Moon.transform.forward)) is { } beam) Add(beam);
             }
             return true;
         }
+
+        System.Numerics.Vector3 Way(Vector3 way) => _frame.HouseWay(way.ToRules());
 
         void Add(in Outlook.View view)
         {
@@ -268,11 +271,11 @@ namespace WhileYouWereOut.Play
             _pieces.Clear();
             _squares.Clear();
             _places.Clear();
-            (_children, _at) = (transform.childCount, transform.localToWorldMatrix);
+            (_children, _within) = (transform.childCount, _street.Within?.View);
             foreach (Transform child in transform)
             {
                 bool house = child.TryGetComponent<HouseView>(out var view);
-                if (house && view == _street.CenteredView) continue;
+                if (house && view == _within) continue;
                 if (house || child.TryGetComponent<StorageYard>(out _))
                 {
                     var place = new Piece { Of = child, IsPlace = true };
@@ -316,7 +319,7 @@ namespace WhileYouWereOut.Play
         {
             if (Moon && Moon.transform.forward is { y: < -0.1f } down && box.max.y > 0.2f)
                 box.Encapsulate(new Bounds(box.center + down * Mathf.Min(box.max.y / -down.y, LongestShadow), box.size));
-            (piece.Center, piece.Half) = (box.center.ToRules(), box.extents.ToRules());
+            (piece.Center, piece.Half) = (_frame.InHouse(box.center), _frame.HouseBox(box.extents.ToRules()));
             piece.In?.Fit(piece); // a square only ever grows, which is the safe way to be wrong
         }
 

@@ -201,14 +201,47 @@ public sealed class PlayTests
         yield return Until(() => _game.Player && _game.BreakIn.StateOf(EntityKind.Door, _door) != 0, 10);
         Assert.IsTrue(_game.Player, "the job never started");
         Assert.AreNotEqual(0, _game.BreakIn.StateOf(EntityKind.Door, _door), "the door never opened");
-        Assert.Less(Vector3.Distance(stood, _game.Player.transform.position), 0.3f, "they were moved");
+        Assert.Less(Vector3.Distance(stood, _game.Player.Spot.ToUnity()), 0.3f, "they were moved");
         Shoot(_game.Player.Eyes, "door-opening");
         yield return new WaitForSeconds(0.7f);
         Shoot(_game.Player.Eyes, "door-after");
         hands.Now.Move.Direction = Vector2.up;
-        yield return Until(() => _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 6);
-        Assert.IsTrue(_game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), "couldn't walk in");
+        yield return Until(() => _game.BreakIn.House.IsInside(_game.Player.Spot), 6);
+        Assert.IsTrue(_game.BreakIn.House.IsInside(_game.Player.Spot), "couldn't walk in");
         Shoot(_game.Player.Eyes, "door-inside");
+    }
+
+    /// <summary>It used to be moved so that whatever house you were in was in the middle of the world. (docs/plan-seamless.md, step 3a)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheStreetNeverMoves()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null && Mathf.Abs(Mathf.Sin(l.Yaw * Mathf.Deg2Rad)) > 0.9f, vanOutside: true); // sideways to the world
+        var street = _game.Street.transform;
+        var stood = Vector3.zero;
+        void Still(string when)
+        {
+            Assert.AreEqual(Vector3.zero, street.position, when);
+            Assert.AreEqual(Quaternion.identity, street.rotation, when);
+        }
+        Still("outside");
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        hands.Now.Move.Direction = Vector2.zero;
+        Assert.IsTrue(_game.Walker, "they never got to the door");
+        stood = _game.Walker.Feet;
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player, 10);
+        Assert.IsTrue(_game.Player, "the job never started");
+        Still("in a house");
+        Assert.Less(Vector3.Distance(stood, _game.Player.transform.position), 0.3f, "they were moved");
+        hands.Now.Use = false;
+        yield return new WaitForSeconds(0.7f);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => _game.BreakIn.House.IsInside(_game.Player.Spot), 6);
+        Assert.IsTrue(_game.BreakIn.House.IsInside(_game.Player.Spot), "couldn't walk in");
+        Still("further in");
+        Shoot(_game.Player.Eyes, "sideways-inside");
     }
 
     /// <summary>Goes by the same rules as the real one, with nobody else about.</summary>
@@ -379,7 +412,7 @@ public sealed class PlayTests
         hands.Now.Use = true;
         yield return Until(() => _game.Player, 15);
         Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
-        Assert.Less(Vector3.Distance(stood, _game.Player.transform.position), 0.3f, "they were moved");
+        Assert.Less(Vector3.Distance(stood, _game.Player.Spot.ToUnity()), 0.3f, "they were moved");
         Assert.AreNotEqual(0, _game.BreakIn.StateOf(EntityKind.Door, _door), "the door never opened");
     }
 
@@ -609,7 +642,8 @@ public sealed class PlayTests
         var house = _game.BreakIn.House;
         var phone = house.Loot.First(l => Catalog.IsPhone(l.Id)).Position.ToUnity();
         var stand = Enumerable.Range(0, 16).Select(i => phone + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * 0.8f)
-            .First(p => house.IsInside(p.ToRules()) && !Physics.CheckCapsule(new Vector3(p.x, phone.y - 1, p.z), new Vector3(p.x, phone.y + 0.1f, p.z), 0.28f, 1 << Layers.Solid));
+            .First(p => house.IsInside(p.ToRules()) && !Physics.CheckCapsule(_lot.ToStreet(new Vector3(p.x, phone.y - 1, p.z)), _lot.ToStreet(new Vector3(p.x, phone.y + 0.1f, p.z)), 0.28f, 1 << Layers.Solid));
+        (phone, stand) = (_lot.ToStreet(phone), _lot.ToStreet(stand)); // it's in the house up to here, and in the world from here on
         player.Motor.Teleport(new Vector3(stand.x, phone.y - 1.3f, stand.z));
         player.Face(Quaternion.LookRotation(Vector3.ProjectOnPlane(phone - stand, Vector3.up)).eulerAngles.y);
         yield return null;
@@ -644,8 +678,8 @@ public sealed class PlayTests
         void Look(float back)
         {
             var feet = box + ahead * back;
-            player.Motor.Teleport(new Vector3(feet.x, 0, feet.z));
-            player.Face(yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
+            player.Motor.Teleport(_lot.ToStreet(new Vector3(feet.x, 0, feet.z)));
+            player.Face(_lot.Yaw + yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
         }
         Look(1.1f);
         typeof(RobberPlayer).GetMethod("Hold", hidden | System.Reflection.BindingFlags.Public).Invoke(player, new object[] { Toolbelt.Cutters });
@@ -692,8 +726,8 @@ public sealed class PlayTests
         void Look(float back)
         {
             var feet = box + ahead * back;
-            player.Motor.Teleport(new Vector3(feet.x, 0, feet.z));
-            player.Face(yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
+            player.Motor.Teleport(_lot.ToStreet(new Vector3(feet.x, 0, feet.z)));
+            player.Face(_lot.Yaw + yaw + 180, Mathf.Atan2(BreakIn.EyeHeight - box.y, back) * Mathf.Rad2Deg);
         }
         Look(1.1f);
         typeof(RobberPlayer).GetMethod("Hold", hidden | System.Reflection.BindingFlags.Public).Invoke(player, new object[] { Toolbelt.Cutters });
@@ -733,8 +767,8 @@ public sealed class PlayTests
         var till = shop.Shift.Path[0].ToUnity();
         // In front of the counter, like anybody waiting to pay.
         var spot = till + Quaternion.Euler(0, shop.Faces, 0) * Vector3.forward * 2.2f;
-        player.Motor.Teleport(spot);
-        player.Face(shop.Faces + 180, 5);
+        player.Motor.Teleport(_lot.ToStreet(spot));
+        player.Face(_lot.Yaw + shop.Faces + 180, 5);
         yield return Until(() => Vector3.Distance(job.Other.Position.ToUnity(), till) > 2.5f, 50);
         Assert.Greater(Vector3.Distance(job.Other.Position.ToUnity(), till), 2.5f, "they never left the register");
         job.HearClerkPhone(true);
@@ -1060,10 +1094,10 @@ public sealed class PlayTests
         yield return Until(() =>
         {
             worst = Mathf.Max(worst, Time.unscaledDeltaTime);
-            return _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules());
+            return _game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot);
         }, 12);
         Debug.Log($"shop: {worst * 1000:0} ms for the slowest frame going in");
-        Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), "couldn't walk into the shop");
+        Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot), "couldn't walk into the shop");
         Assert.IsTrue(_game.BreakIn.Shopping, "it's a robbery");
         hands.Now.Use = false;
         hands.Now.Move.Direction = Vector2.down; // back out the way they came
@@ -1099,9 +1133,9 @@ public sealed class PlayTests
         hands.Now.Move.Direction = Vector2.up;
         yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
         hands.Now.Use = _game.Walker;
-        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 15);
+        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot), 15);
         hands.Now = default;
-        Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), "never got in");
+        Assert.IsTrue(_game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot), "never got in");
         Assert.AreEqual(shop, _game.BreakIn.Shopping);
         yield return new WaitForSeconds(0.3f);
         Assert.AreEqual(1, Cops(), "the police went when they stepped inside");
@@ -1254,7 +1288,7 @@ public sealed class PlayTests
         hands.Now.Move.Direction = Vector2.up;
         yield return Until(() => !_game.Walker || _game.Walker.Prompt != null, 10);
         hands.Now.Use = true;
-        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.transform.position.ToRules()), 15);
+        yield return Until(() => _game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot), 15);
         hands.Now.Use = false;
         Assert.IsTrue(_game.Player && _game.BreakIn.Living, "they never got home");
         yield return new WaitForSeconds(0.5f); // away from the door
@@ -1566,11 +1600,11 @@ public sealed class PlayTests
         var job = _game.BreakIn;
         var me = _game.Player.transform;
         var at = me.position - me.forward * 1.1f;
-        job.HearDog(BreakIn.DogMind.Greet, new EntityState { Position = at.ToRules(), Yaw = me.eulerAngles.y, State = (int)DogMode.Sitting }, at.ToRules());
+        job.HearDog(BreakIn.DogMind.Greet, new EntityState { Position = _lot.Frame.InHouse(at), Yaw = _lot.Frame.HouseYaw(me.eulerAngles.y), State = (int)DogMode.Sitting }, _lot.Frame.InHouse(at));
         var eyes = _game.Player.Eyes.transform;
         for (int i = 0; i < 400 && !(_game.Player.Prompt ?? "").StartsWith("Pet "); i++)
         {
-            var way = job.Dog.Position.ToUnity() + Vector3.up * 0.35f - eyes.position;
+            var way = _lot.Frame.InWorld(job.Dog.Position) + Vector3.up * 0.35f - eyes.position;
             var to = Quaternion.LookRotation(way).eulerAngles;
             hands.Now.Turn = new Vector2(Mathf.Clamp(Mathf.DeltaAngle(eyes.eulerAngles.y, to.y), -6, 6), (i < 200 ? -1 : 1) * Mathf.Clamp(Mathf.DeltaAngle(eyes.eulerAngles.x, to.x), -6, 6));
             yield return null;
