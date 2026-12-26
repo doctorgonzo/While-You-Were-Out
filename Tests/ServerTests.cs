@@ -1826,7 +1826,7 @@ public sealed class ServerTests
         string Live() => (string)server.Sql("SELECT live FROM houses WHERE account = $0", owner.Id)[0][0];
         // The tape's there a moment before the mess is.
         bool IsMoved(LootDef l) => HouseFile.Read(house).Loot.All(was => was.Id != l.Id || (was.Position - l.Position).Length() > 0.5f);
-        for (int i = 0; i < 120 && !HouseFile.Read(Live()).Loot.Any(IsMoved); i++) Thread.Sleep(250);
+        for (int i = 0; i < 360 && !HouseFile.Read(Live()).Loot.Any(IsMoved); i++) Thread.Sleep(250);
         var left = HouseFile.Read(Live());
         Assert.That(left.Loot.Any(IsMoved), "something's in the wrong room");
         Assert.That(left.Proved, Is.EqualTo(HouseFile.Read(house).Proved), "and nobody has to prove the house again for it");

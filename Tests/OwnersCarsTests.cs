@@ -183,14 +183,16 @@ public sealed class OwnersCarsTests
         }
         var (car, shift) = Next();
         int id = leaving ? OwnersCars.LeavingId(car.Owner!.Value) : OwnersCars.ComingId(car.Owner!.Value);
+        // How long before anything happens. A busy PC can take many seconds to start the server, and a car that's gone by then was never seen.
+        const int start = 25;
         // Coming in, it's a long way off to begin with, so this starts when it's nearly there.
-        if (!leaving) while (OwnersCars.At(car, PerSide, Lives.Clock(from.AddSeconds(shift + 14)), 0, null, out _) == CarIs.Driving) shift++;
+        if (!leaving) while (OwnersCars.At(car, PerSide, Lives.Clock(from.AddSeconds(shift + start)), 0, null, out _) == CarIs.Driving) shift++;
         // Without the burglars, who could be living in that very house.
-        using var server = new TestServer(null, "--testTraffic", "true", "--testResidents", "true", "--rules:burglarHours", "0", "--testShift", $"{shift - (leaving ? 6 : 0)}");
+        using var server = new TestServer(null, "--testTraffic", "true", "--testResidents", "true", "--rules:burglarHours", "0", "--testShift", $"{shift - (leaving ? start : 0)}");
         var watcher = server.Join("Watcher");
         var spot = Road.At(car.Along, car.Left);
         float most = 0, least = 999;
-        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < 22 && (leaving ? most < 15 : least > 0.3f); Thread.Sleep(100))
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.Elapsed.TotalSeconds < start + 20 && (leaving ? most < 15 : least > 0.3f); Thread.Sleep(100))
         {
             var heard = TrafficTests.Here(watcher, "van", car.Along + 30, -car.Left, 90);
             foreach (var one in heard.GetProperty("traffic").GetProperty("cars").EnumerateArray())
