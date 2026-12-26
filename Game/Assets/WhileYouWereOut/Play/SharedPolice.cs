@@ -123,21 +123,23 @@ namespace WhileYouWereOut.Play
                 for (int i = burglars.Length; i < scene.Burglars.Count; i++) scene.Burglars[i].gameObject.SetActive(false);
                 bool more = at.cops.Length - (at.round != 0 ? 1 : 0) > BreakIn.Responders; // some of them came in another car
                 if (more && !scene.Second && (at.taken & 2) == 0) PoliceCar.SecondCar(ref scene.Second, lot.View.transform, _street, at.lot, lot.House.Van, scene.SecondLeft = BreakIn.SecondCarBehind, scene.Quiet);
-                for (int i = 0; i < at.cops.Length; i++)
+                foreach (var cop in scene.Cops) cop.gameObject.SetActive(false);
+                for (int n = 0; n < at.cops.Length; n++)
                 {
-                    if (i == scene.Cops.Count)
+                    int one = at.who != null && n < at.who.Length ? at.who[n] : n; // the same officer every time, whoever's left before them
+                    for (int i = scene.Cops.Count; i <= one; i++)
                     {
                         var body = new GameObject("Officer " + (i + 1)).AddComponent<RobberBody>();
                         body.transform.SetParent(lot.View.transform, false);
                         body.Build(i % 2 == 0 ? $"male_police_officer_{1 + at.lot % 3}" : $"female_police_officer_{1 + at.lot % 3}");
                         (body.EmptyHanded, body.InHouse) = (true, true);
+                        body.gameObject.SetActive(false);
                         scene.Cops.Add(body);
                     }
-                    var c = at.cops[i];
-                    scene.Cops[i].gameObject.SetActive(true);
-                    Head(scene, scene.Cops[i], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12, State = c.state == (int)CopMode.Down ? (int)RobberFlags.Down : 0 });
+                    var c = at.cops[n];
+                    scene.Cops[one].gameObject.SetActive(true);
+                    Head(scene, scene.Cops[one], new EntityState { Position = new System.Numerics.Vector3(c.x, c.y, c.z), Yaw = c.yaw, Pitch = 12, State = c.state == (int)CopMode.Down ? (int)RobberFlags.Down : 0 });
                 }
-                for (int i = at.cops.Length; i < scene.Cops.Count; i++) scene.Cops[i].gameObject.SetActive(false);
             }
         }
 
