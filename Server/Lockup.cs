@@ -40,6 +40,8 @@ public sealed partial class Lockup
         public double Changed, Tied, Climbed;
         public bool Uniform, Known, Rope, Over, Clean; // Known is a cop having worked it out, and clean is having walked out with nobody after them
         public Vector2 Was;
+        public Vector2? Last; // where they last were on their way out, as far as anybody believes
+        public int Gates; // and what was open then
         public double WasAt;
         public float Pace;
         public bool IsDisguised => Uniform && !Known;
@@ -85,6 +87,7 @@ public sealed partial class Lockup
         });
         money.Arrest = Arrest;
         walkers.CellOf = Step;
+        walls.Quitters = ShutOnQuitters;
         walkers.IsLockedUp = account => IsWalkedOut(account) || _in.TryGetValue(account, out var p) && (p.Opened == null || !p.Stepped);
         evidence.MatesIn = MatesIn;
         walkers.IsInCell = account => _in.TryGetValue(account, out var p) && p.Opened == null && !p.IsComing;
@@ -162,14 +165,17 @@ public sealed partial class Lockup
             if (WalkedIn(account, p, now) is { } walking) return walking;
             double dt = Math.Clamp((now - p.Heard).TotalSeconds, 0, MostAtOnce);
             // Closing the game halfway out is no way out.
+            double silent = (now - p.Heard).TotalSeconds;
             bool quit = now - p.Heard > QuitAfter;
             if (quit) p.Far = 0;
             if (quit && p.Opened != null) Shut(p);
+            // Their connection dropped while they ran for it, and they've come back further off than anybody goes between one look and the next.
+            bool ran = p.Opened != null && !p.Outside && given.How == Walkers.OnFoot && Jail.FarFrom(given.At) > StillThere && MadeIt(account, p, given.At, silent);
             dug = p.Dug >= Vents.Takes(p.Cell);
             // Somebody who's never set foot outside it hasn't escaped, whoever opened it. It's only shut again.
             if (p.Opened is { } since && !p.Stepped)
             {
-                if (given.How == Walkers.OnFoot && Jail.FarFrom(given.At) < StillThere && !Jail.IsInCell(p.Cell, given.At)) p.Stepped = true;
+                if (ran || given.How == Walkers.OnFoot && Jail.FarFrom(given.At) < StillThere && !Jail.IsInCell(p.Cell, given.At)) p.Stepped = true;
                 else if ((now - since).TotalSeconds > Jail.NoticedAfter) Shut(p);
             }
             if (p.Opened == null) crawled = Crawl(p, given, dt);
@@ -179,6 +185,7 @@ public sealed partial class Lockup
                 Pick(account, p, given, Math.Min(dt, 0.5), out caught, out opened);
             }
             else if (p.Opened != null && p.Stepped && !p.Outside && given.How == Walkers.OnFoot) Sneak(account, p, given, Math.Min(dt, 0.5), out changed, out known);
+            if (ran) GetOut(p);
             dug = !dug && p.Dug >= Vents.Takes(p.Cell);
             p.Heard = now;
             (left, over) = (p.Left, p.Left <= 0);
@@ -214,7 +221,8 @@ public sealed partial class Lockup
             held = p.Opened == null || !p.Outside && (given.How != Walkers.OnFoot || Jail.FarFrom(given.At) > StillThere);
             // Nobody's behind the back wall who hasn't been over it, under it, or through it.
             if (!held && !p.Outside && !Jail.IsInside(given.At) && (p.Over || p.Vent && p.Cell == Jail.Solitary || !Breakout.IsBehindTheWall(given.At) || (_evidence.Gates & Jail.WeakWall) != 0))
-                (p.Outside, p.Clean, p.Uniform) = (true, p.IsDisguised, false);
+                GetOut(p);
+            (p.Last, p.Gates) = (p.Opened == null ? Jail.InCell(p.Cell, p.Spot) : held ? null : given.At, _evidence.Gates);
         }
         return new Walkers.Locked(p.Cell, p.IsBehind ? Vents.At(p.Cell, p.Far).at : Jail.InCell(p.Cell, p.Spot), p.Spot, (int)Math.Ceiling(left), p.Fine, Jail.AfterWaiting(p.Fine, p.First), p.First, p.N)
         {
@@ -223,10 +231,38 @@ public sealed partial class Lockup
         };
     }
 
+    /// <summary>Out of the building, and in their own clothes again.</summary>
+    static void GetOut(Prisoner p) => (p.Outside, p.Clean, p.Uniform) = (true, p.IsDisguised, false);
+
+    /// <summary>Whether somebody who's gone quiet for a few seconds could really have got as far as they say, through what was open. Called with them held.</summary>
+    bool MadeIt(long account, Prisoner p, Vector2 at, double silent)
+    {
+        if (_walkers.HidingIn(account) is { Truck: true }) return true; // the driver's doing the running
+        if (p.Last is not { } from) return false;
+        if (p.Over) from = Breakout.RopeEnds;
+        return JailReach.CouldHave(from, at, silent, _evidence.CellsOpen(), p.Gates | _evidence.Gates);
+    }
+
+    bool IsPlaying(Prisoner p) => DateTime.UtcNow - p.Heard <= QuitAfter;
+
+    /// <summary>
+    /// The jail goes on without anybody who's quit halfway out: they're back in the cell, it's shut, and nobody's looking for them. Unless
+    /// there's a cop right behind them, who gets to catch them first.
+    /// </summary>
+    void ShutOnQuitters()
+    {
+        foreach (var (account, p) in _in)
+        {
+            if (p.Opened == null || IsPlaying(p) || _walls.IsHunted(account)) continue;
+            lock (p)
+                if (p.Opened != null && !IsPlaying(p)) Shut(p);
+        }
+    }
+
     static void Shut(Prisoner p)
     {
         (p.Opened, p.Stepped, p.Outside, p.Picked, p.By, p.Dug, p.Far, p.Vent, p.Spotted) = (null, false, false, 0, null, 0, 0, false, false);
-        (p.Changed, p.Climbed, p.Uniform, p.Known, p.Over, p.Clean, p.WasAt, p.Pace) = (0, 0, false, false, false, false, 0, 0);
+        (p.Changed, p.Climbed, p.Uniform, p.Known, p.Over, p.Clean, p.WasAt, p.Pace, p.Last) = (0, 0, false, false, false, false, 0, 0, null);
     }
 
     /// <summary>On their way out of the building: getting changed, tying sheets together, and up the wall. All of it's counted here, however their game says it's going. Called with them held.</summary>
@@ -282,7 +318,7 @@ public sealed partial class Lockup
         foreach (var (_, p) in _in)
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind || p.IsComing || p.Cell == Jail.Solitary) continue;
+                if (p.Opened != null || p.IsBehind || p.IsComing || p.Cell == Jail.Solitary || !IsPlaying(p)) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(by));
                 freed++;
@@ -401,7 +437,7 @@ public sealed partial class Lockup
     // A friend letting them out (step 4)
 
     /// <summary>Which cells have somebody from their crew behind a shut gate.</summary>
-    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && !i.Value.IsComing && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
+    int MatesIn(long account) => _in.IsEmpty ? 0 : _in.Where(i => i.Value.Opened == null && !i.Value.IsBehind && !i.Value.IsComing && IsPlaying(i.Value) && i.Value.Cell != Jail.Solitary && i.Key != account && _crews.Together(account, i.Key)).Aggregate(0, (all, i) => all | 1 << i.Value.Cell);
 
     public sealed record FreeIn(int Cell);
 
@@ -417,7 +453,7 @@ public sealed partial class Lockup
             if (p.Cell != given.Cell || account == who.Id || !_crews.Together(who.Id, account)) continue;
             lock (p)
             {
-                if (p.Opened != null || p.IsBehind || p.IsComing) continue;
+                if (p.Opened != null || p.IsBehind || p.IsComing || !IsPlaying(p)) continue;
                 Shut(p);
                 (p.Opened, p.By) = (DateTime.UtcNow, _accounts.NameOf(who.Id));
             }

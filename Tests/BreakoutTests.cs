@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json;
 using NUnit.Framework;
 using WhileYouWereOut.Rules;
+using WhileYouWereOut.Server;
 
 namespace WhileYouWereOut.Tests;
 
@@ -389,6 +390,95 @@ public sealed class BreakoutTests
         Here(free, AtLever);
         Assert.That(Try(free, "lever").status, Is.EqualTo(204));
         Here(free, Road.At(400, 4));
+    }
+
+    // Quitting, and bad connections
+
+    static readonly Vector2 AtDoor = On(0, -32.5f), GotOut = On(0, -55);
+
+    /// <summary>The lock's open, and they're still in the cell.</summary>
+    static void Unlock(Player boss) => Wait(() => Cell(Here(boss, Jail.AtLock(22), Quiet(Jail.AtLock(22)))).Value.GetProperty("open").GetBoolean(), 80, "never got it open");
+
+    /// <summary>Where somebody out front sees them, if they do.</summary>
+    static Vector2? SeenFrom(Player free) => Here(free, On(6, -45)).GetProperty("others").EnumerateArray().Where(o => o.GetProperty("how").GetString() == "foot")
+        .Select(o => (Vector2?)Road.At(o.GetProperty("x").GetSingle(), o.GetProperty("z").GetSingle())).FirstOrDefault();
+
+    [Test]
+    public void ABadConnectionDoesntUndoARealEscape()
+    {
+        using var server = new TestServer();
+        var (boss, _, free) = Arrested(server);
+        Here(boss, Vector2.Zero);
+        Unlock(boss);
+        // Not with a cop near enough to catch them while nobody's hearing from them.
+        bool Far(double s) => JailRuns.Cops(DateTime.UtcNow.AddSeconds(s), null).All(c => Vector2.Distance(new(c.X, c.Z), AtDoor) > 28);
+        Wait(() => Here(boss, Jail.InCell(22, 0)).ValueKind == JsonValueKind.Object && Far(0) && Far(4), 40, "never clear");
+        Here(boss, AtDoor);
+        Thread.Sleep(4200);
+        for (int i = 0; i < 5; i++, Thread.Sleep(100)) Here(boss, GotOut);
+        Assert.That(SeenFrom(free) is { } at ? Vector2.Distance(at, GotOut) : 1000, Is.LessThan(2), "they're back in the cell");
+    }
+
+    [Test]
+    public void NobodySkipsTheWayOutByGoingQuiet()
+    {
+        using var server = new TestServer();
+        var (boss, _, free) = Arrested(server);
+        Here(boss, GotOut); // what their game says before the cell's open doesn't count either
+        Unlock(boss);
+        Here(boss, Jail.OutsideCell(22));
+        Thread.Sleep(4200);
+        for (int i = 0; i < 20; i++, Thread.Sleep(100)) Here(boss, GotOut);
+        Assert.That(SeenFrom(free) is { } at ? Vector2.Distance(at, GotOut) : 1000, Is.GreaterThan(10), "nobody runs that far in four seconds");
+        Assert.That(server.Said, Does.Not.Contain("got away"));
+    }
+
+    [Test]
+    public void OnlyARunThroughOpenGatesIsBelieved()
+    {
+        const int open = Jail.LobbyGate | Jail.SideDoors;
+        foreach (int cell in new[] { 1, 7, 22 })
+            foreach (bool lobby in new[] { true, false })
+            {
+                var way = JailRuns.Path([Jail.AtLock(cell), .. lobby ? JailRuns.ByLobby : JailRuns.BySide(cell)]);
+                for (float far = 0; far < JailRuns.Long(way); far += 2)
+                    for (int s = 1; s <= 9; s += 2)
+                    {
+                        var (from, to) = (JailRuns.Along(way, far, out _), JailRuns.Along(way, far + s * 5.5f, out bool done));
+                        if (done) break;
+                        Assert.That(JailReach.CouldHave(from, to, s, 1 << cell, open), $"{Jail.NameOf(cell)}, {far} m along, {s} seconds");
+                        if (Jail.IsRestricted(from) && !Jail.IsInside(to)) Assert.That(JailReach.CouldHave(from, to, s, 1 << cell, 0), Is.False, "through a shut gate");
+                    }
+                Assert.That(JailReach.CouldHave(Jail.InCell(cell, 0), GotOut, 10, 0, open), Is.False, "through the bars");
+            }
+        Assert.That(JailReach.CouldHave(AtDoor, GotOut, 4.2, 0, 0));
+        Assert.That(JailReach.CouldHave(AtDoor, GotOut, 1, 0, 0), Is.False, "too fast");
+    }
+
+    [Test]
+    public void TheJailGoesOnWithoutSomebodyWhoQuits()
+    {
+        using var server = new TestServer();
+        var (boss, _, free) = Arrested(server);
+        Here(boss, Vector2.Zero);
+        PickOut(boss);
+        JsonElement Now() => Station(free, Jail.WayOut + new Vector2(0, -4));
+        Assert.That(Now().GetProperty("cells").GetInt32(), Is.EqualTo(1 << 22));
+        Wait(() => Now().GetProperty("cells").GetInt32() == 0, 20, "their cell's never shut");
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < Jail.NoticedAfter; Thread.Sleep(500)) Assert.That(Now().GetProperty("alarm").GetBoolean(), Is.False, "nobody's out");
+        Assert.That(Cell(Here(boss, Vector2.Zero)).Value.GetProperty("open").GetBoolean(), Is.False, "and they're still locked up");
+    }
+
+    [Test]
+    public void TheLeverDoesntOpenACellForGood()
+    {
+        using var server = new TestServer();
+        var (boss, _, free) = Arrested(server);
+        Thread.Sleep(10500); // neither of them's playing
+        PullLever(free);
+        for (var began = Stopwatch.StartNew(); began.Elapsed.TotalSeconds < Breakout.CellsStayOpen + 1; Thread.Sleep(1000)) Here(free, Road.At(400, 4));
+        Assert.That(Station(free, Jail.WayOut + new Vector2(0, -4)).GetProperty("cells").GetInt32(), Is.Zero);
+        Assert.That(Cell(Here(boss, Vector2.Zero)).Value.GetProperty("open").GetBoolean(), Is.False);
     }
 
     [Test]
