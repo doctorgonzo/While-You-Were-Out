@@ -156,6 +156,7 @@ public sealed class PlayTests
     {
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         void Call(string name, params object[] with) => typeof(Prototype).GetMethod(name, hidden).Invoke(_game, with);
+        AudioListener.volume = 0; // somebody might be working next to it
         _game = new GameObject("Prototype").AddComponent<Prototype>();
         _game.Controls = hands;
         yield return null;
@@ -171,7 +172,6 @@ public sealed class PlayTests
         float yaw = Quaternion.LookRotation(-out_).eulerAngles.y;
         var (at, turned) = Parking.Outside(_game.Street.NumberOf(_lot));
         var van = new StreetPlayer.Pose { At = new Vector3(at.X + (vanOutside ? 0 : Road.Plot), 0, at.Y), Yaw = turned };
-        Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetField("_parked", hidden).SetValue(_game, van);
         Call("GoWalking", null, new StreetPlayer.Pose { At = step + out_ * 1.5f, Yaw = yaw, Pitch = 5 });
         _game.Walker.Controls = hands.Read;
@@ -242,6 +242,105 @@ public sealed class PlayTests
         Assert.IsTrue(_game.BreakIn.House.IsInside(_game.Player.Spot), "couldn't walk in");
         Still("further in");
         Shoot(_game.Player.Eyes, "sideways-inside");
+    }
+
+    /// <summary>In a house that's sideways to the world, things still go where you look and land where you are. (docs/plan-one-body.md, step 3a)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator ThingsWorkInASidewaysHouse()
+    {
+        var hands = new Hands();
+        // One with a window downstairs that nobody's put anything in front of, and something big enough to need both hands.
+        yield return OnTheStreet(hands, l => l.House.Business == null && Mathf.Abs(Mathf.Sin(l.Yaw * Mathf.Deg2Rad)) > 0.9f
+            && l.Job.Windows.Any(w => w.Y == 0 && w.Kind == EdgeKind.Window) && l.House.Loot.Any(t => t.Id.StartsWith("tv")), vanOutside: true);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        hands.Now.Move.Direction = Vector2.zero;
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player, 10);
+        Assert.IsTrue(_game.Player, "the job never started");
+        yield return new WaitForSeconds(0.5f);
+        var (player, job, frame) = (_game.Player, _game.BreakIn, _game.View.Frame);
+
+        void Look(System.Numerics.Vector3 at)
+        {
+            var way = frame.InWorld(at) - player.Eyes.transform.position;
+            player.Face(Quaternion.LookRotation(Vector3.ProjectOnPlane(way, Vector3.up)).eulerAngles.y, -Mathf.Atan2(way.y, Vector3.ProjectOnPlane(way, Vector3.up).magnitude) * Mathf.Rad2Deg);
+        }
+
+        // A brick through a window
+        job.Tools["brick"] = 3;
+        int window = System.Array.FindIndex(job.Windows.ToArray(), w => w.Y == 0 && w.Kind == EdgeKind.Window);
+        var edge = job.Windows[window];
+        var out_ = edge.AlongX ? System.Numerics.Vector3.UnitZ : System.Numerics.Vector3.UnitX;
+        if (job.House.IsInside(edge.Center + out_ * 0.6f)) out_ = -out_;
+        player.PutBack(frame.InWorld(edge.Center + out_ * 1.6f));
+        hands.Now.Slot = 0;
+        for (int i = 0; i < 12 && player.Tool != "brick"; i++)
+        {
+            hands.Now.Next = 1;
+            yield return null;
+            hands.Now.Next = 0;
+            yield return new WaitForSeconds(0.1f);
+        }
+        Assert.AreEqual("brick", player.Tool);
+        yield return new WaitForSeconds(0.4f);
+        Look(edge.Center + System.Numerics.Vector3.UnitY * 1.5f);
+        yield return null;
+        Shoot(player.Eyes, "sideways-window");
+        hands.Now.Swing = true;
+        yield return null;
+        hands.Now.Swing = false;
+        yield return Until(() => job.StateOf(EntityKind.Window, window) != 0, 2);
+        Assert.AreNotEqual(0, job.StateOf(EntityKind.Window, window), "the brick never got to the window");
+        yield return new WaitForSeconds(0.5f);
+
+        // Through it
+        player.PutBack(frame.InWorld(edge.Center + out_ * 0.8f));
+        yield return new WaitForSeconds(0.3f);
+        Look(edge.Center + System.Numerics.Vector3.UnitY * 1.3f);
+        yield return Until(() => player.Prompt == "Climb through", 2);
+        Shoot(player.Eyes, "sideways-climb");
+        Assert.AreEqual("Climb through", player.Prompt);
+        hands.Now.Use = true;
+        yield return Until(() => job.House.IsInside(player.Spot), 4);
+        yield return new WaitForSeconds(1);
+        Assert.IsTrue(job.House.IsInside(player.Spot), "climbing in didn't get them in");
+        Assert.Less(System.Numerics.Vector3.Distance(player.Spot, edge.Center), 2.2f, "they came out somewhere else");
+        Shoot(player.Eyes, "sideways-in");
+
+        // Pick something up, turn around, and put it down
+        int big = Enumerable.Range(0, job.House.Loot.Count).Where(i => job.House.Loot[i].Id.StartsWith("tv")).DefaultIfEmpty(-1).First();
+        Assert.GreaterOrEqual(big, 0, "there's no TV in here");
+        var tv = job.House.Loot[big];
+        bool held = false;
+        foreach (var side in new[] { System.Numerics.Vector3.UnitZ, -System.Numerics.Vector3.UnitZ, System.Numerics.Vector3.UnitX, -System.Numerics.Vector3.UnitX })
+        {
+            var spot = tv.Position + side * 1.2f;
+            spot.Y = HouseLayout.StoryOf(tv.Position.Y) * HouseLayout.StoryHeight;
+            if (!job.House.IsInside(spot)) continue;
+            player.PutBack(frame.InWorld(spot));
+            yield return new WaitForSeconds(0.3f);
+            Look(tv.Position + System.Numerics.Vector3.UnitY * tv.Box.Y / 2);
+            hands.Now.UseHeld = hands.Now.Use = true;
+            yield return Until(() => job.Held == big, 7);
+            hands.Now.UseHeld = false;
+            if (held = job.Held == big) break;
+        }
+        Assert.IsTrue(held, "they never picked the TV up");
+        yield return new WaitForSeconds(0.5f);
+        Shoot(player.Eyes, "sideways-carry");
+        hands.Now.Drop = true;
+        yield return null;
+        hands.Now.Drop = false;
+        yield return new WaitForSeconds(1);
+        Assert.AreEqual(-1, job.Held, "they wouldn't put it down");
+        int id = job.Id(EntityKind.Loot, big);
+        var down = job.States[id].Position;
+        Assert.Less(System.Numerics.Vector3.Distance(down, player.Spot), 2, "it landed somewhere else");
+        Assert.Less(Vector3.Distance(_game.View.BodyOf(id).position, frame.InWorld(down)), 0.5f, "it isn't where the rules have it");
+        Look(down);
+        yield return null;
+        Shoot(player.Eyes, "sideways-dropped");
     }
 
     /// <summary>Goes by the same rules as the real one, with nobody else about.</summary>
@@ -604,7 +703,6 @@ public sealed class PlayTests
 
         // At the booth.
         var booth = street.transform.InverseTransformPoint(street.Payphone.position);
-        Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = booth + new Vector3(0, 0, 0.7f), Yaw = 180, Pitch = 5 } });
         var walker = _game.Walker;
         walker.Controls = hands.Read;
@@ -633,7 +731,6 @@ public sealed class PlayTests
         hands.Now.Move = default;
 
         // In a house. It starts from their front step, or they'd have walked off the job already.
-        Object.Destroy(walker.gameObject);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
         typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
@@ -663,7 +760,6 @@ public sealed class PlayTests
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var hands = new Hands();
         yield return OnTheStreet(hands, l => l.House.Business == null && l.House.PhoneBox() != null, vanOutside: true);
-        Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
         typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
@@ -711,7 +807,6 @@ public sealed class PlayTests
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var hands = new Hands();
         yield return OnTheStreet(hands, l => l.House.Business == null && l.House.HasAlarmPanel && l.House.AlarmBox() != null, vanOutside: true);
-        Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
         typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
@@ -884,7 +979,6 @@ public sealed class PlayTests
         var people = Passersby.Open(street, null);
         people.enabled = false; // there's no server
         var booth = street.transform.InverseTransformPoint(street.Payphone.position);
-        Object.Destroy(_game.Walker.gameObject);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = booth + new Vector3(0, 0, 1.1f), Yaw = 180, Pitch = 5 } });
         _game.Walker.Controls = hands.Read;
         yield return Until(() => _game.Walker.Prompt != null, 3);
@@ -1111,6 +1205,96 @@ public sealed class PlayTests
         for (float end = Time.realtimeSinceStartup + 1.5f; Time.realtimeSinceStartup < end; worst = Mathf.Max(worst, Time.unscaledDeltaTime)) yield return null;
         Debug.Log($"shop: {worst * 1000:0} ms for the slowest frame coming out");
         Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
+    }
+
+    /// <summary>In a door and out again, nothing about you is swapped, stopped, or moved. (docs/plan-one-body.md, step 3c)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YouAreTheSameYou()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true, vanOutside: false);
+        var (you, eyes, motor) = (_game.Walker.You, _game.Walker.Eyes, _game.Walker.You.Motor);
+        float jumped = 0;
+        var was = eyes.transform.position;
+        void Watch()
+        {
+            // A sprint's 6 m/s, so anything over that much and a bit is being put somewhere.
+            jumped = Mathf.Max(jumped, Vector3.Distance(was, eyes.transform.position) - 7 * Time.unscaledDeltaTime);
+            was = eyes.transform.position;
+        }
+        void Same(Part now, string when)
+        {
+            Assert.IsTrue(you && eyes && motor, "you were made again " + when);
+            Assert.IsTrue(now.You == you && you.Part == now && now.Eyes == eyes, "somebody else " + when);
+            Assert.AreEqual(1, you.GetComponents<Part>().Length, "two of you at once " + when);
+        }
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() =>
+        {
+            Watch();
+            return !_game.Walker || _game.Walker.Prompt == "Open";
+        }, 10);
+        hands.Now.Use = true;
+        yield return Until(() =>
+        {
+            Watch();
+            return _game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot);
+        }, 12);
+        Assert.IsTrue(_game.Player, "couldn't walk in");
+        Same(_game.Player, "going in");
+        hands.Now.Use = false;
+        hands.Now.Move.Direction = Vector2.down;
+        float speed = 0;
+        yield return Until(() =>
+        {
+            Watch();
+            if (!_game.Walker) speed = motor.Speed;
+            return _game.Walker;
+        }, 12);
+        Assert.IsTrue(_game.Walker, "couldn't walk out");
+        Assert.Greater(motor.Speed, speed * 0.9f, "the door stopped them");
+        yield return null;
+        Watch();
+        Same(_game.Walker, "coming out");
+        Assert.Less(jumped, 0.12f, "the view jumped");
+        hands.Now.Move.Direction = Vector2.zero;
+    }
+
+    /// <summary>A handle takes a moment to turn, however quick the answer, and nobody's frozen while it does. (docs/plan-one-body.md, step 3d)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator ADoorsHandleTurnsBeforeItOpens()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        Assert.IsTrue(_game.Walker, "they never got to the door");
+        hands.Now.Move.Direction = Vector2.left;
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player || _game.Walker.Door != null, 2);
+        Assert.IsTrue(_game.Walker && _game.Walker.Door != null, "nobody took hold of the handle");
+        hands.Now.Use = false;
+        var (from, began, turned) = (_game.Walker.Feet, Time.time, 0f);
+        bool shot = false;
+        yield return Until(() =>
+        {
+            if (_game.Walker && _game.Walker.Door is { } door)
+            {
+                Assert.GreaterOrEqual(door.Handle, turned - 0.001f, "it turned back");
+                turned = door.Handle;
+                if (!shot && turned > 0.6f)
+                {
+                    Shoot(_game.Walker.Eyes, "door-handle");
+                    shot = true;
+                }
+            }
+            return _game.Player;
+        }, 10);
+        Assert.IsTrue(_game.Player, "it never opened");
+        Assert.Greater(turned, 0.6f, "it opened before the handle turned");
+        Assert.GreaterOrEqual(Time.time - began, Doorway.TurnTakes - 0.05f, "it opened at once");
+        Assert.Greater(Vector3.Distance(from, _game.Player.transform.position), 0.3f, "they were held still");
+        hands.Now.Move.Direction = Vector2.zero;
     }
 
     /// <summary>In a shop or at home, the street's still going on out there: your van where you left it, and whoever's sitting across the road.</summary>

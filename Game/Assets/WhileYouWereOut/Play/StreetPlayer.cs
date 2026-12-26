@@ -41,7 +41,21 @@ namespace WhileYouWereOut.Play
         public bool Riding => Seat > 0;
         public bool InVan => Driving || Riding;
         public Transform OwnVan => _van;
-        public Wish Wants { get; private set; }
+        public Wish Wants
+        {
+            get => _wants;
+            private set
+            {
+                if (_wants == Wish.None)
+                {
+                    _committed = false;
+                    if (_motor) _askedFrom = Feet;
+                    Steps.Clear();
+                }
+                _wants = value;
+            }
+        }
+        Wish _wants;
 
         /// <summary>The house to rob, once that's what's wanted.</summary>
         public Neighborhood.Lot Target { get; private set; }
@@ -51,7 +65,7 @@ namespace WhileYouWereOut.Play
 
 
         Hands _hands;
-        Hands MyHands => _hands ? _hands : _hands = Hands.ForStreet(Eyes.transform, transform);
+        Hands MyHands => _hands ? _hands : _hands = Hands.ForStreet(OnHead, OnBody);
         bool _canOut;
         float _noWall, _scrubbed, _nextRub;
         long _scrubbing;
@@ -227,6 +241,12 @@ namespace WhileYouWereOut.Play
         public string Looking { get; private set; }
         public string LookingDetail { get; private set; }
         bool _unloading, _held;
+
+        public override void Leave()
+        {
+            if (Phone) Destroy(Phone.gameObject); // it's looking through your eyes
+            base.Leave();
+        }
 
         void OnDestroy()
         {
@@ -433,22 +453,20 @@ namespace WhileYouWereOut.Play
         public Pose Parked => _yours.At;
 
         /// <summary>Starts in the van outside somebody's house, or at a spot on foot, which is beside your own front door if nothing else.</summary>
-        public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
+        public static StreetPlayer Open(You you, Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
         {
-            var you = You.Create(Vector3.zero);
-            you.Motor.Sit();
-            var player = you.gameObject.AddComponent<StreetPlayer>();
-            (player._street, player.You) = (street, you);
+            var player = you.Become<StreetPlayer>();
+            player._street = street;
             player.Setup(drivingFrom, at, van);
             return player;
         }
 
         void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
-            _idle = Sounds.FlatLoop("van_idle", transform);
-            _engine = Sounds.FlatLoop("van_drive", transform);
-            _hum = Sounds.FlatLoop("storage_inside", transform);
-            _radio = new VanRadio(transform, true);
+            _idle = Sounds.FlatLoop("van_idle", OnBody);
+            _engine = Sounds.FlatLoop("van_drive", OnBody);
+            _hum = Sounds.FlatLoop("storage_inside", OnBody);
+            _radio = new VanRadio(OnBody, true);
             _station = Stations.Last;
 
             var parked = drivingFrom ?? _street.Mine;
@@ -463,12 +481,15 @@ namespace WhileYouWereOut.Play
             _yours = _street.ParkVan(left);
             if (drivingFrom != null)
             {
+                You.Motor.Sit();
+                LightOn = false;
                 Driving = _yours.LightsOn = true;
             }
             else
             {
                 var stand = at ?? new Pose { At = parked.Doorstep, Yaw = parked.Yaw + 180 };
-                StandAt(stand.At);
+                if (You.IsAt(stand.At)) You.Motor.LetGo(); // out of a door on their own two feet, and still going
+                else StandAt(stand.At);
                 (_yaw, _pitch) = (stand.Yaw, stand.Pitch);
             }
         }
@@ -607,7 +628,122 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>It can't be done after all, so carry on.</summary>
-        public void NeverMind() => Wants = Wish.None;
+        public void NeverMind()
+        {
+            Door?.Answer(false);
+            Wants = Wish.None;
+        }
+
+        // A hand on the door while the server's asked and the house goes up. (docs/plan-one-body.md, step 3d)
+
+        /// <summary>The door they've got hold of, or null.</summary>
+        public Doorway Door { get; private set; }
+        Neighborhood.Lot _doorOn;
+        int _doorIs, _rattled;
+        Vector3 _doorAt;
+        bool _committed;
+
+        /// <summary>From here on, walking away from the door doesn't stop it. On the server, backing out of a job you've started is dying on it.</summary>
+        public void Commit() => (_committed, _askedFrom) = (true, Feet);
+        Vector3 _askedFrom;
+
+        const float StaysWithin = 2.5f; // meters of where they were when they started a job, till they're in it
+
+        /// <summary>Where they've got to on this lot since they asked to go in.</summary>
+        public readonly Footsteps Steps = new Footsteps();
+
+        /// <summary>They let go of the door before anything came of it.</summary>
+        public System.Action WalkedAway = () => { };
+
+        void TakeHandle(int door)
+        {
+            (Door, _doorOn, _doorIs, _rattled) = (new Doorway(), Nearby, Nearby.Job.Id(EntityKind.Door, door), 0);
+            _doorAt = Nearby.ToStreet(Nearby.Job.Doors[door].Center.ToUnity());
+            DoorSound(Nearby.House.Business != null ? "pull" : "turn");
+        }
+
+        /// <summary>A shop's front door is glass, with a bar instead of a knob. Until a sound's been made, there's this one or nothing. (Sound brief 29)</summary>
+        void DoorSound(string what, string until = null)
+        {
+            string name = (_doorOn.House.Business != null ? "shop_handle_" : "door_handle_") + what;
+            if (Sounds.IsRecorded(name)) Sounds.PlayVaried(name, _doorAt + Vector3.up);
+            else if (until != null) Sounds.PlayVaried(until, _doorAt + Vector3.up, 0.5f);
+        }
+
+        void MindTheDoor(float dt)
+        {
+            if (Door == null) return;
+            if (!_motor)
+            {
+                Door = null;
+                return;
+            }
+            bool was = Door.IsOver;
+            var now = Door.Run(dt, Vector3.ProjectOnPlane(Feet - _doorAt, Vector3.up).magnitude);
+            if (Door.Rattles != _rattled)
+            {
+                _rattled = Door.Rattles;
+                DoorSound(Door.IsShoulder ? "shoulder" : "rattle", "thud");
+                if (Door.IsShoulder) Jolt.Shake(0.02f);
+            }
+            if (now == Doorway.Is.Sticking && _doorOn.View) _doorOn.View.Rattle(_doorIs, (Door.IsShoulder ? 9 : 5) * (1 - Door.Handle)); // which is a degree or so
+            if (!Door.IsOver) return;
+            if (!was && now == Doorway.Is.Refused) DoorSound("locked", "ui_denied");
+            else if (!was && now == Doorway.Is.CalledOff) DoorSound("back");
+            if (!was && now == Doorway.Is.CalledOff && Wants != Wish.None && !_committed)
+            {
+                Wants = Wish.None;
+                WalkedAway();
+            }
+            if (now != Doorway.Is.Open && Door.Handle <= 0) Door = null;
+        }
+
+        /// <summary>They can walk about and look around, but there's nothing else they can do until it's opened.</summary>
+        void WaitAtTheDoor(float dt)
+        {
+            var input = Controls != null ? Controls() : _controls.Read();
+            Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
+            HoldProgress = 0;
+            if (IsDown) input.Move = new MoveInput { Crouch = true };
+            _flashlight.Run(dt);
+            Outdoors.Hear(this, true, Dark, dt);
+            You.Breathe(false, false, dt);
+            You.Turn(input.Turn);
+            if (input.Light) _flashlight.Toggle();
+            var before = _motor.transform.position;
+            _motor.IsHeld = IsDown;
+            _motor.Step(input.Move, _yaw, dt, input.Climb);
+            if (!_motor.Flies) MindTheVans(dt);
+            KeepOut(before);
+            float Off(Vector3 at) => Vector3.ProjectOnPlane(at - _askedFrom, Vector3.up).magnitude;
+            if (_committed && Off(Feet) > StaysWithin && Off(Feet) > Off(before)) _motor.Teleport(before);
+            // With a door in the way, that's what they let go of. (MindTheDoor)
+            if (!_committed && Door == null && Off(Feet) > StaysWithin)
+            {
+                Wants = Wish.None;
+                WalkedAway();
+                return;
+            }
+            if (Nearby != null) Steps.Add(Nearby.FromStreet(Feet).ToRules(), _motor.Speed, _motor.Crouched);
+            You.Footsteps(dt);
+            HoldArmful();
+            You.See(dt, IsDown);
+            if (Door is { IsOver: false } && InArms == null && _doorOn.View && _doorOn.View.HandleOf(_doorIs, Feet) is { } handle) MyHands.Turn(handle, Door.Handle, dt);
+            else if (_hands) _hands.Spray(false, false, 0, "red", dt);
+        }
+
+        /// <summary>
+        /// Where there's no door in the way, walking in is all it takes, and this is true. They wait on the step until the rest of the house
+        /// is known. Somebody who was flying about in there and has stopped is put out on the doorstep.
+        /// </summary>
+        bool KeepOut(Vector3 before)
+        {
+            var here = _motor.transform.position;
+            if (_motor.Flies && Ghost || _street.LotAt(here) is not { } lot || here.y >= -0.3f && !lot.House.IsInside(lot.FromStreet(here).ToRules())) return false;
+            bool wasIn = lot.House.IsInside(lot.FromStreet(before).ToRules());
+            _motor.Teleport(wasIn ? lot.Doorstep : before);
+            return here.y > -0.3f && here.y < 1 && !wasIn;
+        }
 
         /// <summary>Going to knock on this one's front door, in the uniform.</summary>
         public Neighborhood.Lot Knocking;
@@ -618,16 +754,10 @@ namespace WhileYouWereOut.Play
             if (RunLockedUp()) return;
             if (RunHiding()) return;
             if (RunRope()) return;
-            if (Wants != Wish.None && !Watching && _motor)
-            {
-                // A hand on the door while it opens. They can still look around.
-                var look = Controls != null ? Controls() : _controls.Read();
-                You.Turn(look.Turn);
-                Eyes.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
-                Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
-            }
-            if (Wants != Wish.None || Watching) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            MindTheDoor(dt);
+            if (Wants != Wish.None && !Watching && _motor) WaitAtTheDoor(dt);
+            if (Wants != Wish.None || Watching) return;
             var input = Controls != null ? Controls() : _controls.Read();
             Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             HoldProgress = 0;
@@ -706,7 +836,7 @@ namespace WhileYouWereOut.Play
             else if (Flying) Fly(input, dt);
             else Walk(input, dt);
             float rain = InVan || InUnit || Rain.IsCovered ? 0 : Rain.Now;
-            if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Eyes.gameObject.AddComponent<WetLens>();
+            if ((Wet > 0 || rain > 0 && Aiming) && !_lens) _lens = Bring(Eyes.gameObject.AddComponent<WetLens>());
             if (_lens) _lens.Run(soaked, Wet, Aiming && !Flying, dt, rain);
         }
 
@@ -798,7 +928,7 @@ namespace WhileYouWereOut.Play
             if (!_flash)
             {
                 _flash = new GameObject("Flash").AddComponent<Light>();
-                _flash.transform.SetParent(Eyes.transform, false);
+                _flash.transform.SetParent(OnHead, false);
                 (_flash.type, _flash.spotAngle, _flash.range, _flash.intensity) = (LightType.Spot, 70, 18, 45);
             }
             Flashed = Dark && FlashOn;
@@ -935,14 +1065,7 @@ namespace WhileYouWereOut.Play
             var here = _motor.transform.position;
             MindTheUnit(here);
             Nearby = _street.LotAt(here);
-            // Where there's no door in the way, walking in is all it takes. They wait on the step until the rest of the house is known.
-            // Somebody who was flying about in there and has stopped is put out on the doorstep.
-            bool ghost = _motor.Flies && Ghost, walkedIn = false;
-            if (!ghost && Nearby != null && (here.y < -0.3f || Nearby.House.IsInside(Nearby.FromStreet(here).ToRules())))
-            {
-                walkedIn = here.y > -0.3f && here.y < 1 && !Nearby.House.IsInside(Nearby.FromStreet(before).ToRules());
-                _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
-            }
+            bool walkedIn = KeepOut(before);
             You.Footsteps(dt);
             HoldArmful();
             KeepPetting(here, dt);
@@ -1137,7 +1260,9 @@ namespace WhileYouWereOut.Play
             {
                 // Your own door's a door like any other.
                 Prompt = way;
-                if (input.Use) Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
+                if (!input.Use) return true;
+                Wants = Nearby.IsMine ? Wish.Home : Wish.Shop;
+                if (!ajar) TakeHandle(info.Index);
                 return true;
             }
             if (MateAt(Nearby) is { } mate)
@@ -1145,7 +1270,9 @@ namespace WhileYouWereOut.Play
                 Looking = $"{mate.name}'s house";
                 if (!front) return true;
                 Prompt = way;
-                if (input.Use) GoVisiting(Nearby);
+                if (!input.Use) return true;
+                GoVisiting(Nearby);
+                if (!ajar) TakeHandle(info.Index);
                 return true;
             }
             if (MayGoIn(Nearby, robbing: !front) is { } no)
@@ -1163,6 +1290,7 @@ namespace WhileYouWereOut.Play
             else pressed = false;
             if (input.Use) GoIn(Nearby, front && open, reaching: !ajar);
             else if (pressed) GoIn(Nearby, false, reaching: true, knocking: !open);
+            if (Wants != Wish.None && door && !ajar && Knocking == null) TakeHandle(info.Index);
             return true;
         }
 

@@ -97,6 +97,19 @@ namespace WhileYouWereOut.Play
             foreach (var part in of.GetComponentsInChildren<Renderer>(true)) part.shadowCastingMode = ShadowCastingMode.Off;
         }
 
+        /// <summary>Whose sleeves they are.</summary>
+        public void Wear(string skin)
+        {
+            Skins.Dress(gameObject, skin);
+            Skins.Dress(_carrying.gameObject, skin);
+        }
+
+        /// <summary>The ones for both arms are on your body and not with the others, so they go too.</summary>
+        void OnDestroy()
+        {
+            if (_carrying) Destroy(_carrying.gameObject);
+        }
+
         // What's in the right one
 
         /// <summary>One of the tools, whether it's in your hand or not.</summary>
@@ -242,6 +255,35 @@ namespace WhileYouWereOut.Play
             PlaceLeft();
             Tidy();
         }
+
+        /// <summary>On a door's handle with the right one, turning it this far, from 0 to 1. A door opens from further off than an arm goes, and then it's held out to it.</summary>
+        public void Turn(Vector3 handle, float turned, float dt)
+        {
+            var way = transform.InverseTransformPoint(handle);
+            bool reaches = way.z > 0;
+            way = Vector3.ClampMagnitude(way, HeldOut);
+            if (reaches) Up = true;
+            if (!Up) return;
+            Hold(null);
+            _pop = 0;
+            var (to, turn) = (RightRests, Quaternion.Euler(-10, 0, 0));
+            if (reaches)
+            {
+                turn = Quaternion.LookRotation(way - Shoulder) * Quaternion.Euler(0, 0, -HandleTurns * turned);
+                var fingers = new Vector3(-Fingers.x, Fingers.y, Fingers.z);
+                to = way - turn * ((_rig ? _rig.RightWrist : Vector3.zero) + fingers);
+            }
+            float part = 1 - Mathf.Exp(-32 * dt);
+            _rightLow = Vector3.MoveTowards(_rightLow, reaches ? Vector3.zero : Away, 4 * dt);
+            _rightAt = Vector3.Lerp(_rightAt, to, part);
+            _right.localRotation = Quaternion.Slerp(_right.localRotation, turn, part);
+            if (_rig) _rig.RightGrip = 0.7f;
+            PlaceRight();
+            Tidy();
+        }
+
+        const float HandleTurns = 48, HeldOut = 0.66f; // degrees, and meters from your eyes
+        static readonly Vector3 Shoulder = new Vector3(0.24f, -0.42f, -0.05f); // so that the arm comes from there
 
         /// <summary>Something out of the van, in the left one, or in both if it's big.</summary>
         public void Carry(Vector3 thing, float tall, bool big, Quaternion facing)

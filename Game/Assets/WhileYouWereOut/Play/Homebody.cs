@@ -50,6 +50,11 @@ namespace WhileYouWereOut.Play
         public OnlineHouse.Taped Carried { get; private set; }
         GameObject _inHand;
 
+        void OnDestroy()
+        {
+            if (_inHand) Destroy(_inHand); // it's in front of your eyes, and they go back out with you
+        }
+
         public void Carry(OnlineHouse.Taped tape)
         {
             if (_inHand) Destroy(_inHand);

@@ -26,6 +26,12 @@ namespace WhileYouWereOut.Play
         /// <summary>You're being looked at from outside.</summary>
         public static bool IsUp => _now;
 
+        /// <summary>Back to your own eyes, if it's up.</summary>
+        public static void Stop()
+        {
+            if (_now) _now.Close();
+        }
+
         /// <summary>It's for an emote, so for now all you can do is walk.</summary>
         public static bool IsEmoting => _now && _now._emote;
 

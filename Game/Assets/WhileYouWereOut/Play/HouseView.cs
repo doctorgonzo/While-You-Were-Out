@@ -3212,6 +3212,18 @@ namespace WhileYouWereOut.Play
             hinge.localRotation = Quaternion.RotateTowards(now, to, speed * dt);
         }
 
+        /// <summary>Where this door's handle is, on the side you're standing on, or null if it isn't that sort of door.</summary>
+        public Vector3? HandleOf(int door, Vector3 from) => HingeOf(door) is { } hinge
+            ? hinge.TransformPoint(new Vector3(-OpeningWidth + 0.08f, 1.02f, hinge.InverseTransformPoint(from).z < 0 ? -0.07f : 0.07f)) : (Vector3?)null;
+
+        Transform HingeOf(int door) => _items[door].Hinge ? _items[door].Hinge : null;
+
+        /// <summary>It gives this many degrees and swings back, with somebody pulling at it.</summary>
+        public void Rattle(int door, float gives)
+        {
+            if (HingeOf(door) is { } hinge) hinge.localRotation = _hinges[hinge] * Quaternion.Euler(0, gives, 0);
+        }
+
         public void Settle()
         {
             foreach (var hinge in _hinges) hinge.Key.localRotation = hinge.Value;
