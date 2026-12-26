@@ -67,6 +67,29 @@ public sealed class SameCarTests
     }
 
     [Test]
+    public void SentOffTheyAllWalkBackToACar([Values(2, 4)] int officers)
+    {
+        var job = Swarmed(officers);
+        for (int i = 0; i < 600 && Enumerable.Range(0, officers).Any(c => !job.IsCopOut(c)); i++) job.Idle(0.1f);
+        Assert.That(Enumerable.Range(0, officers).Count(job.IsCopOut), Is.EqualTo(officers));
+        job.Idle(2);
+        var cars = new[] { 0, BreakIn.SecondCar }.Select(behind => new Vector2(job.House.Van.X + Police.StopsShort + behind, job.House.Van.Z)).ToArray();
+        float began = job.Time;
+        while (job.SendCopsOff())
+        {
+            Assert.That(job.Time - began, Is.LessThan(75), "they never got back");
+            var was = Enumerable.Range(0, officers).Select(i => (isOut: job.IsCopOut(i), at: job.Cops[i].Position)).ToArray();
+            job.Idle(0.1f);
+            for (int i = 0; i < officers; i++)
+            {
+                if (!was[i].isOut) continue;
+                Assert.That(Vector3.Distance(was[i].at, job.Cops[i].Position), Is.LessThan(1), $"officer {i} jumped");
+                if (!job.IsCopOut(i)) Assert.That(Vector2.Distance(new(was[i].at.X, was[i].at.Z), cars[i / 2]), Is.LessThan(3), $"officer {i} was gone before they got to their car");
+            }
+        }
+    }
+
+    [Test]
     public void AnArrestOnAJobLeavesInTheCarThatCame()
     {
         using var server = new TestServer(null, On);
@@ -115,8 +138,9 @@ public sealed class SameCarTests
     {
         using var server = new TestServer(null, ["--driveAway", "true"]);
         var (owner, friend, at, yaw) = Caught(server);
-        (Vector2 at, int state)[] Cops() => DriveAwayTests.Here(friend, "foot", at, yaw).GetProperty("police").EnumerateArray().Where(p => p.GetProperty("lot").GetInt32() == owner.Lot)
-            .SelectMany(p => p.GetProperty("cops").EnumerateArray()).Select(c => (new Vector2(c.GetProperty("x").GetSingle(), c.GetProperty("z").GetSingle()), c.GetProperty("state").GetInt32())).ToArray();
+        (Vector2 at, int who)[] Cops() => DriveAwayTests.Here(friend, "foot", at, yaw).GetProperty("police").EnumerateArray().Where(p => p.GetProperty("lot").GetInt32() == owner.Lot)
+            .SelectMany(p => p.GetProperty("cops").EnumerateArray().Zip(p.GetProperty("who").EnumerateArray()))
+            .Select(c => (new Vector2(c.First.GetProperty("x").GetSingle(), c.First.GetProperty("z").GetSingle()), c.Second.GetInt32())).ToArray();
         Assert.That(Cops(), Is.Not.Empty, "they're still in there");
         owner.Need("POST", "/home", new { home = true });
         Assert.That(server.Said, Does.Contain("the police had a word and left"));
@@ -128,8 +152,9 @@ public sealed class SameCarTests
         {
             Assert.That(waited.Elapsed.TotalSeconds, Is.LessThan(60), "they never left");
             var now = Cops();
-            if (now.Length == was.Length) for (int i = 0; i < now.Length; i++) Assert.That(Vector2.Distance(was[i].at, now[i].at), Is.LessThan(2), "jumped");
-            else Assert.That(was.Min(c => Vector2.Distance(c.at, by)), Is.LessThan(3), "gone before they got to the car");
+            foreach (var (stood, who) in was)
+                if (Array.FindIndex(now, c => c.who == who) is >= 0 and var i) Assert.That(Vector2.Distance(stood, now[i].at), Is.LessThan(2), $"officer {who} jumped");
+                else Assert.That(Vector2.Distance(stood, by), Is.LessThan(3), $"officer {who} was gone before they got to the car");
             was = now;
         }
     }

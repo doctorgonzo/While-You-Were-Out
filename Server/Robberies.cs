@@ -146,7 +146,7 @@ public sealed partial class Robberies : BackgroundService
     const float TapeReach = 0.8f;
 
     /// <summary>Every lot with the police there, and where each of them is. Empty lots are caught up first. (Issue 34, step 4)</summary>
-    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken)> PoliceOut()
+    IEnumerable<(int lot, float time, EntityState[] cops, (EntityState at, string outfit, int can)[] burglars, bool beeping, float sirens, int round, bool quiet, bool otherWay, int taken, int[] who)> PoliceOut()
     {
         foreach (int lot in _live.Keys) StillGoingOn(lot);
         foreach (int lot in _leaving.Keys) WalkBack(lot);
@@ -165,6 +165,7 @@ public sealed partial class Robberies : BackgroundService
             bool beeping, quiet, otherWay;
             float sirens;
             int round, taken;
+            int[] who; // which officer each of them is, so nobody's taken for somebody else as they leave
             lock (job)
             {
                 // The panel counting down, and then the police on their way: how long till they pull up, if they're near enough to hear.
@@ -176,7 +177,8 @@ public sealed partial class Robberies : BackgroundService
                 HoldUp(one, job);
                 // Whoever left their round to come after them is last, and it's theirs that's stopped.
                 round = job.BeatOut ? job.ChasedBy!.Value.Id : 0;
-                cops = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).Select(i =>
+                who = Enumerable.Range(0, BreakIn.MostCops).Where(i => i == BreakIn.Beat ? job.BeatOut : job.IsCopOut(i)).ToArray();
+                cops = who.Select(i =>
                 {
                     // Off the ground while they're jumping a pit. Nobody watching knows there is one.
                     var cop = job.Cops[i];
@@ -189,7 +191,7 @@ public sealed partial class Robberies : BackgroundService
                 burglars = Enumerable.Range(0, job.Robbers.Count).Where(r => !job.Robbers[r].Left && outfits.ContainsKey(r))
                     .Select(r => (job.States[job.Robbers[r].Id], outfits[r], _walkers.CanOf(job.Robbers[r].Account))).ToArray();
             }
-            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay, taken);
+            if (cops.Length > 0 || burglars.Length > 0 || beeping || sirens >= 0) yield return (lot, time, cops, burglars, beeping, sirens, round, quiet, otherWay, taken, who);
         }
         _lookingOut = [.. looking.Distinct()];
     }

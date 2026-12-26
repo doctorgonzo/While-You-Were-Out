@@ -1195,7 +1195,7 @@ namespace WhileYouWereOut.Play
         [Serializable] sealed class KickText { public int slot; public string name; }
         [Serializable] sealed class ColorText { public int color; }
         [Serializable] sealed class CrewNameText { public string name; }
-        [Serializable] public sealed class PoliceText { public int lot, round, taken; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public BurglarText[] burglars; }
+        [Serializable] public sealed class PoliceText { public int lot, round, taken; public float time, sirens; public bool beeping, quiet, otherWay; public CopText[] cops; public int[] who; public BurglarText[] burglars; }
         [Serializable] public sealed class BurglarText { public float x, y, z, yaw; public int state, can; public string outfit; }
         [Serializable] public sealed class ResidentText { public int lot, state; public float time, x, y, z, yaw; public string skin; }
         [Serializable] public sealed class CopText { public float x, y, z, yaw; public int state; }
