@@ -11,7 +11,7 @@ namespace WhileYouWereOut.Play
         {
             public Transform Car;
             public Boarding Way;
-            public bool Out, ByTheBack, Slid;
+            public bool Out, ByTheBack, Slid, IsPolice;
             public float Time;
             public Vector3 Began; // where they were standing on the street when they got out, which they may have walked away from since
         }
@@ -70,8 +70,25 @@ namespace WhileYouWereOut.Play
             var facing = on.Car.TransformDirection(way.ToUnity()) * (on.Out ? -1 : 1);
             yaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
             if (sliding && !on.Slid && !on.Out) Sounds.Play("van_door", at + Vector3.up);
-            (on.Slid, ducks) = (sliding, sliding);
+            on.Slid = sliding;
+            ducks = sliding || on.Way.At((on.Out ? on.Way.Takes - on.Time : on.Time) + Ducks).isSliding; // down before they get to it
             return true;
+        }
+
+        const float Ducks = 0.2f; // seconds
+        const float VanRoof = 2.05f, CarRoof = 1.3f; // the underneath of it
+
+        /// <summary>Keeps their head under the roof on the way through, and makes them as small as everybody is in the back of a police car. After they've been shown.</summary>
+        static void KeepUnder(Person person)
+        {
+            var body = person.Body.transform;
+            if (person.Climb is not { } on || !on.Car) return;
+            var local = on.Car.InverseTransformPoint(body.position);
+            float inside = Mathf.InverseLerp(1.35f, 1, Mathf.Abs(local.x)); // from the door to under the edge of the roof
+            if (on.IsPolice) body.localScale = Vector3.one * Mathf.Lerp(1, CopCar.Fits, inside); // showing them puts it back
+            if (!on.Slid || inside < 0.5f) return;
+            float over = person.Body.Top - on.Car.TransformPoint(Vector3.up * (on.IsPolice ? CarRoof : VanRoof)).y;
+            if (over > 0) body.position += Vector3.down * over;
         }
 
         /// <summary>Null if it's too far off, or there's a wall in the way.</summary>
@@ -83,7 +100,7 @@ namespace WhileYouWereOut.Play
             if (way == null) return null;
             var middle = into.car.position + Vector3.up;
             if (Physics.Linecast(from + Vector3.up, middle, out var hit, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(into.car) && Vector3.Distance(hit.point, middle) > 3) return null;
-            return new Climb { Car = into.car, Way = way, ByTheBack = !into.isPolice && Boarding.ByTheBack(into.seat) };
+            return new Climb { Car = into.car, Way = way, IsPolice = into.isPolice, ByTheBack = way.OpensTheBack };
         }
     }
 }

@@ -10,9 +10,11 @@ namespace WhileYouWereOut.Rules
     /// </summary>
     public sealed class Boarding
     {
-        /// <summary>Seconds it takes to slide into a seat, meters a second on the way to the door, and how far off anybody still walks it.</summary>
+        /// <summary>The least seconds it takes to slide into a seat, meters a second on the way to the door, and how far off anybody still walks it.</summary>
         public const float Slides = 0.4f, Steps = 4.5f, Farthest = 6;
 
+        const float SlidesAt = 3; // meters a second, all the way over from the other side
+        const float Bother = 2; // meters they'd go out of their way for their own door
         const float Wide = 1.35f, VanLong = 2.6f, CarLong = 2.8f; // from the middle of it, to where there's room to stand
 
         static readonly Vector3[] VanSeats = { new Vector3(-0.42f, 0.55f, 0.8f), new Vector3(0.42f, 0.55f, 0.8f), new Vector3(-0.42f, 0.55f, -0.7f), new Vector3(0.42f, 0.55f, -0.7f) };
@@ -22,13 +24,17 @@ namespace WhileYouWereOut.Rules
 
         readonly List<Vector3> _way = new List<Vector3>(); // on the ground, to the door
         readonly Vector3 _seat;
-        readonly float _far;
+        readonly float _far, _slides;
 
-        public float Takes => _far / Steps + Slides;
+        /// <summary>Whether they're going through the back doors, so those are open.</summary>
+        public bool OpensTheBack { get; private set; }
+
+        public float Takes => _far / Steps + _slides;
 
         Boarding(Vector3 from, Vector3 door, Vector3 seat, float longest)
         {
             _seat = seat;
+            _slides = Math.Max(Slides, Vector3.Distance(door, seat) / SlidesAt);
             _way.Add(from);
             // Around it, a corner at a time, the shorter way.
             if (Crosses(from, door, longest)) _way.AddRange(Around(from, door, longest));
@@ -36,12 +42,16 @@ namespace WhileYouWereOut.Rules
             for (int i = 1; i < _way.Count; i++) _far += Vector3.Distance(_way[i - 1], _way[i]);
         }
 
-        /// <summary>Null if they're too far off to be getting in.</summary>
+        /// <summary>By their own door, or by the side they're on and over to the seat if that's a lot nearer. Null if they're too far off to be getting in.</summary>
         public static Boarding Van(Vector3 from, int seat)
         {
             if (seat < 0 || seat >= VanSeats.Length) return null;
             var at = VanSeats[seat];
-            return Near(new Boarding(from, ByTheBack(seat) ? new Vector3(at.X, 0, -VanLong) : new Vector3(MathF.Sign(at.X) * Wide, 0, at.Z), at, VanLong));
+            var own = new Boarding(from, ByTheBack(seat) ? new Vector3(at.X, 0, -VanLong) : new Vector3(MathF.Sign(at.X) * Wide, 0, at.Z), at, VanLong);
+            var side = new Boarding(from, new Vector3(from.X >= 0 ? Wide : -Wide, 0, VanSeats[0].Z), at, VanLong);
+            var way = Near(own._far > Farthest || !ByTheBack(seat) && own._far > side._far + Bother ? side : own);
+            if (way == own) own.OpensTheBack = ByTheBack(seat);
+            return way;
         }
 
         /// <summary>In the back of a police car, by the nearer side.</summary>
@@ -65,7 +75,7 @@ namespace WhileYouWereOut.Rules
                 far -= length;
             }
             var door = _way[_way.Count - 1];
-            float k = Math.Min(1, far / Steps / Slides);
+            float k = Math.Min(1, far / Steps / _slides);
             return (Vector3.Lerp(door, _seat, k * k * (3 - 2 * k)), Vector3.Normalize(new Vector3(_seat.X - door.X, 0, _seat.Z - door.Z)), true);
         }
 

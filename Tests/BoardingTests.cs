@@ -20,7 +20,7 @@ public sealed class BoardingTests
                     var way = seat == 4 ? Boarding.Car(from) : Boarding.Van(from, seat);
                     if (way == null) continue;
                     tried++;
-                    Assert.That(way.Takes, Is.InRange(Boarding.Slides, Boarding.Farthest / Boarding.Steps + Boarding.Slides + 0.01f));
+                    Assert.That(way.Takes, Is.InRange(Boarding.Slides, Boarding.Farthest / Boarding.Steps + 0.8f));
                     Assert.That(way.At(0).at, Is.EqualTo(from));
                     var was = from;
                     for (float t = 0; t < way.Takes; t += 0.02f)
@@ -35,6 +35,23 @@ public sealed class BoardingTests
                     Assert.That(seated.Y, Is.GreaterThan(0.3f), "in the seat");
                 }
         Assert.That(tried, Is.GreaterThan(800));
+    }
+
+    [Test]
+    public void NobodyBesideTheVanIsTooFarOffToGetIn([Values(0, 1, 2, 3)] int seat)
+    {
+        for (float x = -3; x <= 3; x += 0.25f)
+            for (float z = -4; z <= 4; z += 0.25f)
+                if (Math.Abs(x) >= 1.2f || Math.Abs(z) >= 2.6f) Assert.That(Boarding.Van(new Vector3(x, 0, z), seat), Is.Not.Null, $"from {x}, {z}");
+    }
+
+    [Test]
+    public void ADriverOnTheSidewalkSlidesOver()
+    {
+        var way = Boarding.Van(new Vector3(2.2f, 0, 0.5f), 0);
+        Assert.That(way.Takes, Is.LessThan(1.1f));
+        for (float t = 0; t < way.Takes; t += 0.02f) if (!way.At(t).isSliding) Assert.That(way.At(t).at.X, Is.GreaterThan(1.2f), "around the van");
+        Assert.That(way.At(way.Takes).at.X, Is.EqualTo(-0.42f).Within(0.01f));
     }
 
     [Test]
