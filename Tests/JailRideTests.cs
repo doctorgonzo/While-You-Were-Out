@@ -183,13 +183,13 @@ public sealed class JailRideTests
         Assert.That(looks, Is.GreaterThan(30));
         Assert.That(began.Elapsed.TotalSeconds, Is.InRange(takes - 1, takes + 4));
 
-        // Then they're in their cell, the van's outside, and the car goes on its way with nobody in it.
+        // Then they're in their cell, the van's still where they left it, since it can't come here with somebody looking, and the car goes on its way with nobody in it.
         var cell = Get(Here(boss, Near), "cell").Value;
         var after = Here(friend, Jail.DoorOut - new Vector2(0, 5));
         var inside = Seen(after, key).Value;
         Assert.That(Jail.IsInCell(cell.GetProperty("cell").GetInt32(), OnRoad(inside)));
         Assert.That(inside.GetProperty("taken").GetInt32(), Is.Zero);
-        Assert.That(Vector2.Distance(Road.At(inside.GetProperty("vanX").GetSingle(), inside.GetProperty("vanZ").GetSingle()), Road.At(Jail.VanAlong, Jail.VanLeft)), Is.LessThan(8));
+        Assert.That(Vector2.Distance(Road.At(inside.GetProperty("vanX").GetSingle(), inside.GetProperty("vanZ").GetSingle()), Road.At(40, -3)), Is.LessThan(8));
         Assert.That((Car(after)?.GetProperty("siren").GetBoolean(), Car(after)?.GetProperty("after").GetInt32()), Is.EqualTo((false, 0)));
         for (began.Restart(); Car(Here(friend, Jail.DoorOut - new Vector2(0, 5))) != null; Thread.Sleep(300)) Assert.That(began.Elapsed.TotalSeconds, Is.LessThan(40), "it never left");
         boss.Need("POST", "/station/pay");

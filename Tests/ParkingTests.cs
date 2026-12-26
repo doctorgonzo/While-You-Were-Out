@@ -183,7 +183,7 @@ public sealed class ParkingTests
     }
 
     [Test]
-    public void ARobbersVanGoesOutsideTheHouseAndTheOwnersMakesRoom()
+    public void ARobbersVanGoesOutsideTheHouseBesideTheOwners()
     {
         using var server = new TestServer();
         var (owner, robber, second) = (server.Join("Owner"), server.Join("Robber"), server.Join("Second"));
@@ -199,12 +199,12 @@ public sealed class ParkingTests
             Here(each, "in", 0, 0, 0);
         }
         var put = Here(owner, "foot", along, left, yaw).GetProperty("put");
-        Assert.That(put.ValueKind, Is.EqualTo(JsonValueKind.Object), "the owner's made room");
+        Assert.That(put.ValueKind, Is.EqualTo(JsonValueKind.Null), "the owner's was there first");
         var watcher = server.Join("Watcher");
         var vans = VansSeen(Here(watcher, "foot", along + 60, 3, 90)).ToList();
         Assert.That(vans, Has.Count.EqualTo(3));
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < i; j++) Assert.That(Parking.Overlap(vans[i].at, vans[i].yaw, vans[j].at, vans[j].yaw), Is.False, $"{vans[i]} and {vans[j]}");
-        Assert.That(vans.Any(v => Vector2.Distance(v.at, at) < 0.1f), "the first robber's is right outside");
+        Assert.That(vans.Any(v => Vector2.Distance(v.at, at) < 0.1f), "the owner's is right where it was");
     }
 }

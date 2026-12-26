@@ -51,7 +51,7 @@ public sealed partial class Lockup
     /// </summary>
     (int id, Vector2 at, float yaw)? SeenRiding(long account)
     {
-        if (!_ridesOn || _walkers.IsHeard(account)) return null;
+        if (!_ridesOn || _walkers.SpotOf(account) != null) return null; // that's as soon as the street counts them as quiet
         lock (_rides)
         {
             var ride = _rides.FindLast(r => r.who == account && r.ride.HasThem).ride;

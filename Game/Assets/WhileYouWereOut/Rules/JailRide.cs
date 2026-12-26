@@ -124,7 +124,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>A line down the right side of the road, with its corners cut the way a car would. Lateral is how far to the left of the middle the first stretch goes, by how far along it is.</summary>
-        static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, Func<float, float> lateral = null)
+        internal static List<Vector2> Points(List<(float from, float to)> way, Vector2? before = null, Func<float, float> lateral = null, float lane = Lane, float corner = Corner)
         {
             var legs = new List<List<Vector2>>();
             foreach (var (from, to) in way)
@@ -133,7 +133,7 @@ namespace WhileYouWereOut.Rules
                 int on = to < from ? -1 : 1;
                 var leg = new List<Vector2>();
                 float far = Math.Abs(to - from);
-                float Left(float gone) => lateral != null && legs.Count == 0 ? lateral(gone) : -on * Lane;
+                float Left(float gone) => lateral != null && legs.Count == 0 ? lateral(gone) : -on * lane;
                 for (float gone = 0; gone < far; gone += 1) leg.Add(Road.At(from + on * gone, Left(gone)));
                 leg.Add(Road.At(to, Left(far)));
                 // Carrying straight on is no corner.
@@ -146,25 +146,25 @@ namespace WhileYouWereOut.Rules
             {
                 var leg = legs[i];
                 // Half of a short one's for each corner.
-                int first = i == 0 ? 0 : Math.Min((int)Corner, (leg.Count - 1) / 2), last = i == legs.Count - 1 ? leg.Count - 1 : leg.Count - 1 - Math.Min((int)Corner, (leg.Count - 1) / 2);
-                if (i > 0 && points.Count > 0) Bend(points, HeadingAt(legs[i - 1], legs[i - 1].Count - 1 - Math.Min((int)Corner, (legs[i - 1].Count - 1) / 2)), leg[first], HeadingAt(leg, first));
+                int first = i == 0 ? 0 : Math.Min((int)corner, (leg.Count - 1) / 2), last = i == legs.Count - 1 ? leg.Count - 1 : leg.Count - 1 - Math.Min((int)corner, (leg.Count - 1) / 2);
+                if (i > 0 && points.Count > 0) Bend(points, HeadingAt(legs[i - 1], legs[i - 1].Count - 1 - Math.Min((int)corner, (legs[i - 1].Count - 1) / 2)), leg[first], HeadingAt(leg, first));
                 for (int p = first; p <= last; p++) Add(points, leg[p]);
             }
             return points;
         }
 
-        static void Add(List<Vector2> points, Vector2 at)
+        internal static void Add(List<Vector2> points, Vector2 at)
         {
             if (points.Count == 0 || Vector2.Distance(points[points.Count - 1], at) > 0.05f) points.Add(at);
         }
 
-        static Vector2 HeadingAt(List<Vector2> leg, int at)
+        internal static Vector2 HeadingAt(List<Vector2> leg, int at)
         {
             var way = leg[Math.Min(leg.Count - 1, at + 1)] - leg[Math.Max(0, at - 1)];
             return way.Length() < 0.001f ? Vector2.UnitX : Vector2.Normalize(way);
         }
 
-        static void Bend(List<Vector2> points, Vector2 heading, Vector2 to, Vector2 then, float pulls = 0.4f)
+        internal static void Bend(List<Vector2> points, Vector2 heading, Vector2 to, Vector2 then, float pulls = 0.4f)
         {
             var from = points[points.Count - 1];
             float pull = Vector2.Distance(from, to) * pulls;
@@ -184,7 +184,7 @@ namespace WhileYouWereOut.Rules
         }
 
         /// <summary>Along some points from a standstill to a standstill, slower around the bends, and never faster than it can stop for the next one.</summary>
-        sealed class Drive
+        internal sealed class Drive
         {
             readonly Vector2[] _at;
             readonly float[] _far, _speed, _when;
