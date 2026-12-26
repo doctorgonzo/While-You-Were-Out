@@ -132,6 +132,11 @@ OPENS = ("loading dock", "truck gate", "the weak bit of wall", "cut fence panel"
 MOVED = {("evidence_lockers", 27.6): (26.55, -32.2, 90), ("evidence_lockers", 28.9): (26.55, -30.9, 90), ("evidence_lockers", 30.2): (26.55, -29.6, 90), ("evidence_lockers", 31.5): (26.55, -28.3, 90)}
 
 
+# The stairs up to cells nobody's in, in the model's own meters. They're part of the floor up there, so they aren't measured. It's only as far
+# up as you'd hit your head, and low enough to see through. The game puts a gate across the bottom. (Issue 126)
+STAIRS = {"jail_cellblock": [(4.69, 3.7, 5.89, 7.13, 1.5), (-5.89, 3.7, -4.69, 7.13, 1.5)]}
+
+
 def find(model):
     """Some of them are in another folder here."""
     if os.path.exists(os.path.join(MODELS, model + ".fbx")): return model
@@ -176,6 +181,8 @@ def built_in(plan):
         same = next((i for i, k in enumerate(kept) if r[0] >= k[0] - 0.15 and r[1] >= k[1] - 0.15 and r[2] <= k[2] + 0.15 and r[3] <= k[3] + 0.15), None)
         if same is None: kept.append(r)
         else: kept[same] = (*kept[same][:4], max(kept[same][4], r[4])) # a column on its foot
+    for s in plan["sections"]:
+        for x0, z0, x1, z1, tall in STAIRS.get(s["model"], ()): kept.append((s["x"] - x1, s["z"] - z1, s["x"] - x0, s["z"] - z0, tall))
     return kept
 
 

@@ -380,6 +380,10 @@ namespace WhileYouWereOut.Play
                 }
                 if (at.Gate < 0) Show(way, 1); // it always stands open
             }
+            // Nobody's in the cells upstairs, so the way up's shut. (Issue 126)
+            foreach (var (group, at) in groups.Where(g => g.group.name.StartsWith("jail_cellblock")))
+                foreach (float side in new[] { -5.29f, 5.29f })
+                    if (Put("jail_gate", group, new Vector3(at.x + side, 0.005f, at.y - 3.62f), 0) is { } shut) shut.localScale = new Vector3(0.5f, 1, 1);
             foreach (var (group, _) in groups)
                 foreach (int _ in group.gameObject.AddComponent<Merged>().TakeIn(moves)) { }
             foreach (var way in _ways.Where(w => !w.Leaf && w.Gate != Jail.WeakWallNumber && w.Gate != Jail.CutFenceNumber)) Debug.LogWarning("Nothing's drawn for a gate: " + It.Doors.First(d => d.Gate == way.Gate).Name);
