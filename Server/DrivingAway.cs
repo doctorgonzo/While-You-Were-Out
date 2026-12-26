@@ -30,10 +30,30 @@ public sealed partial class Robberies
         return (Road.OutOfLot(job.Lot, van.At.X, van.At.Z), (van.Yaw + Road.Lot(job.Lot).yaw) % 360, robber.Seat);
     }
 
+    /// <summary>
+    /// The van's been driven off and parked outside again, so it's where it really is for whoever's still in there, and for whoever drove it once
+    /// they go back in. If they walked back from wherever they left it, it comes to where it always starts, the same as on the street. (ParkAtJob)
+    /// Called with the gate held, and before a new job of theirs counts as one.
+    /// </summary>
+    void MindVan(Job job, bool goingIn = false)
+    {
+        if (!_drivesAway || job.IsOurs || job.Customer || job.Crew == null) return;
+        long leads = LeaderOf(job.Robber) ?? job.Robber;
+        if (_jobs.Values.Any(j => j.Robber == leads && !j.Ended)) return; // then the job says where it is
+        bool heard = job.Crew.VanLeft is not { } left || _walkers.QuietFor(leads) < DateTime.UtcNow - left;
+        if (heard && !_walkers.IsAtTheWheel(leads) && _walkers.VanOf(leads) is { } van && Road.At(van.x, van.z) is var map && Parking.IsOutside(job.Lot, map))
+        {
+            var at = Road.InLot(job.Lot, map.X, map.Y);
+            job.Referee.Job.BringVanBack(RobberOf(job), new Vector3(at.X, 0, at.Y), (van.yaw - Road.Lot(job.Lot).yaw + 720) % 360);
+        }
+        else if (goingIn && leads == job.Robber) job.Referee.Job.BringVanBack(RobberOf(job), job.Referee.Job.House.Van, 270);
+    }
+
     /// <summary>Before their report's gone through: who has the crew's van, and which of its seats are taken by somebody who isn't on the job.</summary>
     void MindSeats(Job job)
     {
         if (!_drivesAway) return;
+        MindVan(job);
         var robber = RobberOf(job);
         robber.RidesAlong = LeaderOf(job.Robber) is { } leads && leads != job.Robber;
         job.Referee.FindSeat = seat => !robber.RidesAlong || robber.Seat >= 0 ? 0 : TakeSeat(job.Robber, seat);
@@ -57,6 +77,7 @@ public sealed partial class Robberies
     void EndAll(Job job)
     {
         job.Referee.Use();
+        if (job.Crew != null && RobberOf(job) is { DrivesAway: true, Seat: 0, Outcome: Outcome.Escaped }) job.Crew.VanLeft = DateTime.UtcNow;
         foreach (var with in _jobs.Values.Where(j => j != job && !j.Ended && j.Gate == job.Gate).ToList())
         {
             job.Referee.Use();

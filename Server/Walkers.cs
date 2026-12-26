@@ -446,7 +446,7 @@ public sealed partial class Walkers(Accounts accounts)
             bool parked = job != null && ownVan && spot.How != Driving && me.JobAt != job;
             if (parked) (spot, me.JobAt) = (ParkAtJob(who.Id, spot, job!.Value), job);
             // The job says where it's got to, and whether anybody's driving it. Their game doesn't.
-            if (driven is { } on && (on.seat == 0 || me.Drove))
+            if (driven is { } on && (on.seat == 0 || me.Drove || Vector2.Distance(on.at, Parking.Outside(job!.Value).at) > 0.1f))
             {
                 var (along, left) = Road.From(on.at.X, on.at.Y);
                 spot = spot with { How = on.seat == 0 ? Driving : spot.How == Driving ? Indoors : spot.How, VanX = along, VanZ = left, VanYaw = on.yaw };
