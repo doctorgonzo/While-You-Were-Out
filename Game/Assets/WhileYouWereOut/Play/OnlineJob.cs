@@ -138,6 +138,8 @@ namespace WhileYouWereOut.Play
                     quiet += SendEvery;
                     if (_news.Length == 0 && quiet < StillHereEvery && !Job.Over) continue;
                     quiet = 0;
+                    // The bit that took the van off the lot, or the server wouldn't know they're away.
+                    if (Job.Over && _seat == 0 && _sinceStep > 0) WriteStep();
                     string news = _news.ToString();
                     _news.Clear();
                     bool last = Job.Over;
