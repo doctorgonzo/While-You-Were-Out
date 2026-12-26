@@ -229,10 +229,13 @@ namespace WhileYouWereOut.Play
         /// <summary>Nothing walks into them until they stand up again.</summary>
         public void Sit() => enabled = _body.enabled = false;
 
+        /// <summary>Nothing's slowing them down, holding on to them, or helping them along. They keep going the way they were.</summary>
+        public void LetGo() => (Flies, Ghost, IsBurdened, IsHeld, Tether, Boost, LoadedBoost) = (false, false, false, false, null, 1, 1);
+
         /// <summary>Up again somewhere, with nothing left over from before.</summary>
         public void Stand(Vector3 at)
         {
-            (Flies, Ghost, IsBurdened, IsHeld, Tether, Boost, LoadedBoost) = (false, false, false, false, null, 1, 1);
+            LetGo();
             (Grounded, Crouched, Landed, _jumping) = (false, false, false, false);
             (_body.height, _body.center) = (StandHeight, Vector3.up * StandHeight / 2);
             enabled = true;

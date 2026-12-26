@@ -1113,6 +1113,96 @@ public sealed class PlayTests
         Assert.IsFalse(_lot.Job.Shopping, "the street never got its shop back");
     }
 
+    /// <summary>In a door and out again, nothing about you is swapped, stopped, or moved. (docs/plan-one-body.md, step 3c)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator YouAreTheSameYou()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true, vanOutside: false);
+        var (you, eyes, motor) = (_game.Walker.You, _game.Walker.Eyes, _game.Walker.You.Motor);
+        float jumped = 0;
+        var was = eyes.transform.position;
+        void Watch()
+        {
+            // A sprint's 6 m/s, so anything over that much and a bit is being put somewhere.
+            jumped = Mathf.Max(jumped, Vector3.Distance(was, eyes.transform.position) - 7 * Time.unscaledDeltaTime);
+            was = eyes.transform.position;
+        }
+        void Same(Part now, string when)
+        {
+            Assert.IsTrue(you && eyes && motor, "you were made again " + when);
+            Assert.IsTrue(now.You == you && you.Part == now && now.Eyes == eyes, "somebody else " + when);
+            Assert.AreEqual(1, you.GetComponents<Part>().Length, "two of you at once " + when);
+        }
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() =>
+        {
+            Watch();
+            return !_game.Walker || _game.Walker.Prompt == "Open";
+        }, 10);
+        hands.Now.Use = true;
+        yield return Until(() =>
+        {
+            Watch();
+            return _game.Player && _game.BreakIn.House.IsInside(_game.Player.Spot);
+        }, 12);
+        Assert.IsTrue(_game.Player, "couldn't walk in");
+        Same(_game.Player, "going in");
+        hands.Now.Use = false;
+        hands.Now.Move.Direction = Vector2.down;
+        float speed = 0;
+        yield return Until(() =>
+        {
+            Watch();
+            if (!_game.Walker) speed = motor.Speed;
+            return _game.Walker;
+        }, 12);
+        Assert.IsTrue(_game.Walker, "couldn't walk out");
+        Assert.Greater(motor.Speed, speed * 0.9f, "the door stopped them");
+        yield return null;
+        Watch();
+        Same(_game.Walker, "coming out");
+        Assert.Less(jumped, 0.12f, "the view jumped");
+        hands.Now.Move.Direction = Vector2.zero;
+    }
+
+    /// <summary>A handle takes a moment to turn, however quick the answer, and nobody's frozen while it does. (docs/plan-one-body.md, step 3d)</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator ADoorsHandleTurnsBeforeItOpens()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => l.House.Business == null, vanOutside: true);
+        hands.Now.Move.Direction = Vector2.up;
+        yield return Until(() => !_game.Walker || _game.Walker.Prompt == "Open", 10);
+        Assert.IsTrue(_game.Walker, "they never got to the door");
+        hands.Now.Move.Direction = Vector2.left;
+        hands.Now.Use = true;
+        yield return Until(() => _game.Player || _game.Walker.Door != null, 2);
+        Assert.IsTrue(_game.Walker && _game.Walker.Door != null, "nobody took hold of the handle");
+        hands.Now.Use = false;
+        var (from, began, turned) = (_game.Walker.Feet, Time.time, 0f);
+        bool shot = false;
+        yield return Until(() =>
+        {
+            if (_game.Walker && _game.Walker.Door is { } door)
+            {
+                Assert.GreaterOrEqual(door.Handle, turned - 0.001f, "it turned back");
+                turned = door.Handle;
+                if (!shot && turned > 0.6f)
+                {
+                    Shoot(_game.Walker.Eyes, "door-handle");
+                    shot = true;
+                }
+            }
+            return _game.Player;
+        }, 10);
+        Assert.IsTrue(_game.Player, "it never opened");
+        Assert.Greater(turned, 0.6f, "it opened before the handle turned");
+        Assert.GreaterOrEqual(Time.time - began, Doorway.TurnTakes - 0.05f, "it opened at once");
+        Assert.Greater(Vector3.Distance(from, _game.Player.transform.position), 0.3f, "they were held still");
+        hands.Now.Move.Direction = Vector2.zero;
+    }
+
     /// <summary>In a shop or at home, the street's still going on out there: your van where you left it, and whoever's sitting across the road.</summary>
     [UnityTest, Timeout(100000)]
     public IEnumerator TheStreetIsStillThereFromInside([Values(true, false)] bool shop)

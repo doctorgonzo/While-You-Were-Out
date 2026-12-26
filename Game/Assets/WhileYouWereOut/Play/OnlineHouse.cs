@@ -834,17 +834,16 @@ namespace WhileYouWereOut.Play
         {
             var job = JsonUtility.FromJson<JobText>(await _online.Ask(HttpMethod.Post, $"/street/{lot}/rob?undercover={(undercover ? "true" : "false")}&walkin={(walkIn ? "true" : "false")}" + (guest ? "&guest=true" : "") +
                 (from is { } here ? FormattableString.Invariant($"&x={here.at.x:0.###}&y={here.at.y:0.###}&z={here.at.z:0.###}&yaw={here.yaw:0.#}") : "")));
-            var house = HouseFile.Read(job.house);
-            house.VaultCash = 0; // how much there is isn't known till it's taken
-            house.VaultShown = job.vaultStacks; // from a server that doesn't say, a full one as before
-            house.Settle();
-            house.FillSafes(Catalog.UnknownSlot);
+            var house = Foresight.AsTold(job.house, job.vaultStacks); // from a server that doesn't say, a full vault as before
             if (job.startX != 0 || job.startZ != 0) house.Start = new System.Numerics.Vector3(job.startX, job.startY, job.startZ);
             Claim(house, job.yours);
             RobbedNewcomer = job.insured;
             return (job.id, job.hour, house, job.tools, job.cased > 0, job.disarmed, job.resident, job.perSide, string.IsNullOrEmpty(job.company) ? null : job.company, job.scene, job.time, job.placed,
                 job.customer ? new Coming { Barred = string.IsNullOrEmpty(job.barred) ? null : job.barred, Key = job.key, OnFoot = job.onfoot, Full = job.full } : null);
         }
+
+        /// <summary>They let go of a shop's door before they were in. Only for a customer: anybody else would be giving up on a job.</summary>
+        public Task NeverWentIn(string id) => _online.Ask(HttpMethod.Delete, "/robbery/" + id);
 
         /// <summary>Who's just come to the door, as of the last time the server was told you're home. It's a company, or null.</summary>
         public string Caller { get; private set; }

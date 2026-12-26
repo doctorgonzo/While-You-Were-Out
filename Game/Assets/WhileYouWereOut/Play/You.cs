@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using WhileYouWereOut.Rules;
 
@@ -5,7 +6,7 @@ namespace WhileYouWereOut.Play
 {
     /// <summary>
     /// Your body, wherever you are: your eyes, your feet, the light on your head, and your breath. What you can do where you are
-    /// is a Part. For now there's a new one of these at every door. (docs/plan-one-body.md)
+    /// is a Part. There's one of these for as long as there's a street, and a door only changes the part. (docs/plan-one-body.md)
     /// </summary>
     public sealed class You : MonoBehaviour
     {
@@ -43,6 +44,25 @@ namespace WhileYouWereOut.Play
             you._air = Sounds.FlatLoop("mask_breathing", you.transform);
             return you;
         }
+
+        /// <summary>What you can do where you are now, or null.</summary>
+        public Part Part { get; private set; }
+
+        /// <summary>Through a door. You're the same, wherever you stand and however fast you're going. Only what you can do changes. (Step 3c)</summary>
+        public T Become<T>() where T : Part
+        {
+            SelfView.Stop(); // it's looking through your eyes, and it's for wherever you were
+            if (Part) Part.Leave();
+            if (!gameObject.activeSelf) gameObject.SetActive(true);
+            (Eyes.fieldOfView, Eyes.cullingMask) = (Settings.FieldOfView, ~0);
+            var part = gameObject.AddComponent<T>();
+            part.You = this;
+            Part = part;
+            return part;
+        }
+
+        /// <summary>On your feet, and as good as at this spot already, so there's no need to put you there.</summary>
+        public bool IsAt(Vector3 at) => Motor.IsStanding && (transform.position - at).sqrMagnitude < 0.3f * 0.3f;
 
         /// <summary>On your feet somewhere else, whatever you were doing.</summary>
         public void Stand(Vector3 at)
@@ -96,15 +116,23 @@ namespace WhileYouWereOut.Play
         /// <summary>What you hear of yourself.</summary>
         public void Breathe(bool hurried, bool masked, float dt)
         {
+            _breathed = Time.frameCount;
             Sounds.Fade(_breath, "breath_hurry", hurried, dt, 2);
             Sounds.Fade(_air, "mask_breathing", masked, dt);
+        }
+        int _breathed;
+
+        /// <summary>You catch your breath, even where nothing's asking about it.</summary>
+        void LateUpdate()
+        {
+            if (Time.frameCount - _breathed > 1) Breathe(false, false, Mathf.Min(Time.deltaTime, 0.1f));
         }
     }
 
     /// <summary>What you can do where you are: out on the street, or in somebody's house.</summary>
     public abstract class Part : MonoBehaviour
     {
-        public You You { get; protected set; }
+        public You You { get; internal set; }
         public Camera Eyes => You.Eyes;
 
         public float Yaw { get => You.Yaw; protected set => You.Yaw = value; }
@@ -121,5 +149,39 @@ namespace WhileYouWereOut.Play
         /// <summary>What's in your hand would do, and how far along it is.</summary>
         public string ToolPrompt { get; protected set; }
         public float HoldProgress { get; protected set; }
+
+        readonly List<Object> _brought = new List<Object>();
+        Transform _body, _head;
+
+        /// <summary>Something that's only here for this part, and goes when it does.</summary>
+        protected T Bring<T>(T thing) where T : Object
+        {
+            _brought.Add(thing);
+            return thing;
+        }
+
+        /// <summary>Where this part's sounds and such go, on your body and by your eyes, so that none of them outlive it.</summary>
+        protected Transform OnBody => _body ? _body : _body = Hang(You.transform);
+        protected Transform OnHead => _head ? _head : _head = Hang(Eyes.transform);
+
+        Transform Hang(Transform on)
+        {
+            var spot = Bring(new GameObject(GetType().Name)).transform;
+            spot.SetParent(on, false);
+            return spot;
+        }
+
+        /// <summary>You've gone somewhere else. It takes everything it brought with it, and does nothing more, not even this frame.</summary>
+        public virtual void Leave()
+        {
+            enabled = false;
+            foreach (var thing in _brought)
+            {
+                if (thing is Behaviour works && works) works.enabled = false;
+                if (thing) Destroy(thing);
+            }
+            _brought.Clear();
+            Destroy(this);
+        }
     }
 }

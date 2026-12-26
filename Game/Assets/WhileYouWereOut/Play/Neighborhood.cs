@@ -420,6 +420,7 @@ namespace WhileYouWereOut.Play
         public async void SwapBehind(Lot lot)
         {
             if (lot.View) lot.View.Vacate();
+            _known.Add(lot);
             await Swap(lot, lot.House, false, false, true);
         }
 
@@ -451,28 +452,81 @@ namespace WhileYouWereOut.Play
         /// Builds the house a lot's about to become, for somebody who's still walking around in the one that's there. It takes its place at
         /// FinishSwap. False if it was called off first.
         /// </summary>
-        public Task<bool> GetReady(Lot lot, HouseLayout house, bool living) => Swap(lot, house, living, false, false, wait: true);
+        public async Task<bool> GetReady(Lot lot, HouseLayout house, bool living = false, bool shopping = false)
+        {
+            if (living || shopping || !_swaps.TryGetValue(lot, out var guess) || !guess.IsGuess) return await Swap(lot, house, living, shopping, false, wait: true);
+            if (!Foresight.WasRight(guess.House, house))
+            {
+                _known.Add(lot); // it's no good guessing at this one
+                return await Swap(lot, house, false, false, false, wait: true);
+            }
+            // It's the one that's been going up since they came up the path.
+            (guess.IsGuess, guess.For, guess.House.Start) = (false, house, house.Start);
+            guess.Job.States[guess.Job.Me.Id].Position = house.Start;
+            while (!guess.Built)
+            {
+                await Awaitable.NextFrameAsync();
+                if (!this) return false;
+                if (guess.Done || !guess.View) return guess.Done;
+            }
+            return true;
+        }
+
+        /// <summary>They're going in, so the house that was got ready takes its place. False if it isn't there any more.</summary>
+        public bool GoIn(Lot lot, HouseLayout house)
+        {
+            if (!_swaps.TryGetValue(lot, out var swap) || swap.House != house && swap.For != house) return false;
+            FinishSwap(lot);
+            return true;
+        }
+
+        // One of our own houses goes up while somebody's still walking to its door (docs/plan-one-body.md, step 3d)
+
+        const float GuessWithin = 7, GuessPast = 11, KnownPast = 40; // meters from the doorstep
+        Lot _guessed;
+        readonly HashSet<Lot> _known = new HashSet<Lot>(); // been in there, or guessed wrong, so there's no guessing again until they've been away
+
+        /// <summary>With somebody on foot here, or null if there isn't.</summary>
+        public void Guess(Vector3? feet)
+        {
+            float Off(Lot lot) => feet is { } at ? Vector3.Distance(lot.Doorstep, at) : float.MaxValue;
+            if (_guessed != null && (!_swaps.TryGetValue(_guessed, out var guess) || !guess.IsGuess)) _guessed = null; // it's been used, or called off
+            if (_guessed != null && Off(_guessed) > GuessPast)
+            {
+                CallOff(_guessed);
+                _guessed = null;
+            }
+            if (feet == null) return;
+            if (_known.Count > 0) _known.RemoveWhere(l => Off(l) > KnownPast);
+            if (_guessed != null || _going != null || LotBeside(feet.Value) is not { } near || !near.View || Off(near) > GuessWithin) return;
+            if (near.Neighbor != null || near.IsMine || !near.CanRob || near == _within || near.Watched != null || _known.Contains(near) || _swaps.ContainsKey(near)) return;
+            _guessed = near;
+            StartOn(near);
+        }
+
+        async void StartOn(Lot lot) => await Swap(lot, Foresight.Guess(NumberOf(lot)), false, false, false, wait: true, guess: true);
 
         /// <summary>It isn't wanted after all.</summary>
         public void NeverMind(Lot lot, HouseLayout house)
         {
-            if (_swaps.TryGetValue(lot, out var swap) && swap.House == house) CallOff(lot);
+            if (_swaps.TryGetValue(lot, out var swap) && (swap.House == house || swap.For == house)) CallOff(lot);
         }
 
-        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false, int? look = null)
+        async Task<bool> Swap(Lot lot, HouseLayout house, bool living, bool shopping, bool behind, bool wait = false, int? look = null, bool guess = false)
         {
             CallOff(lot);
             var job = new BreakIn(house, living: living, shopping: shopping);
             var view = HouseView.Begin(job, onStreet: true);
             view.transform.SetParent(transform, false);
             view.transform.localPosition = Vector3.down * OutOfSight;
-            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind, Look = look };
-            while (Work(swap.Steps, SwapFrame))
+            var swap = _swaps[lot] = new Swapping { House = house, Job = job, View = view, Steps = view.Steps(job), Living = living, Behind = behind, Look = look, IsGuess = guess };
+            while (Work(swap.Steps, swap.IsGuess ? NearFrame : wait ? DoorFrame : SwapFrame)) // nobody's waiting for a guess
             {
                 await Awaitable.NextFrameAsync();
                 if (!this) return false;
                 if (swap.Done || !swap.View) return swap.Done;
             }
+            swap.Built = true;
             if (!wait) Trade(lot, swap);
             return true;
         }
@@ -484,7 +538,9 @@ namespace WhileYouWereOut.Play
             public BreakIn Job;
             public HouseView View; // null once it's been called off
             public System.Collections.IEnumerator Steps;
-            public bool Living, Behind, Done;
+            public bool Living, Behind, Built, Done;
+            public bool IsGuess; // nobody's asked for it yet
+            public HouseLayout For; // the one they were told about, when it was guessed right
             public int? Look; // which version of a neighbor's house it is, when that's why it's going up
         }
 
@@ -527,7 +583,7 @@ namespace WhileYouWereOut.Play
             Finish(lot, view);
         }
 
-        const float OutOfSight = 300, SwapFrame = 8, NearFrame = 4; // meters, then milliseconds of building in one frame
+        const float OutOfSight = 300, SwapFrame = 8, DoorFrame = 12, NearFrame = 4; // meters, then milliseconds of building in one frame
 
         /// <summary>Builds for about this long, and always at least one step. False once there's nothing left to do.</summary>
         static bool Work(System.Collections.IEnumerator steps, float milliseconds)
@@ -678,6 +734,10 @@ namespace WhileYouWereOut.Play
             Physics.SyncTransforms();
             _nextLook = 0;
         }
+
+        /// <summary>The lot whose house these feet are in, or null outdoors, given which it was the last time. (docs/plan-one-body.md, step 3c)</summary>
+        public Lot InsideOf(Vector3 feet, Lot was) =>
+            LotAt(feet) is { View: { } view } lot && view && Threshold.IsIn(lot.House, lot.Frame.InHouse(feet), lot == was) ? lot : null;
 
         /// <summary>The lot this spot on the street belongs to, yard included, or null on the road and sidewalk.</summary>
         public Lot LotAt(Vector3 p) => Mathf.Abs(Road.From(p.x, p.z).left) < Road.Edge ? null : LotBeside(p);
