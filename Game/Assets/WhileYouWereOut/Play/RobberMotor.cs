@@ -37,7 +37,7 @@ namespace WhileYouWereOut.Play
         {
             get
             {
-                if (Grounded) return StandHeight;
+                if (Grounded || Flies) return StandHeight;
                 // A little ahead, so there's time to duck.
                 var from = transform.position + _planar * 0.12f + Vector3.up * 0.6f;
                 return Physics.SphereCast(from, 0.22f, Vector3.up, out var hit, 1.4f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore) ? hit.point.y - transform.position.y - 0.12f : StandHeight;
@@ -222,6 +222,22 @@ namespace WhileYouWereOut.Play
 
         /// <summary>Pushed this far, or as far as there's room to go.</summary>
         public void Shove(Vector3 way) => _body.Move(way);
+
+        /// <summary>On their own two feet, and not sitting in a van.</summary>
+        public bool IsStanding => this && enabled;
+
+        /// <summary>Nothing walks into them until they stand up again.</summary>
+        public void Sit() => enabled = _body.enabled = false;
+
+        /// <summary>Up again somewhere, with nothing left over from before.</summary>
+        public void Stand(Vector3 at)
+        {
+            (Flies, Ghost, IsBurdened, IsHeld, Tether, Boost, LoadedBoost) = (false, false, false, false, null, 1, 1);
+            (Grounded, Crouched, Landed, _jumping) = (false, false, false, false);
+            (_body.height, _body.center) = (StandHeight, Vector3.up * StandHeight / 2);
+            enabled = true;
+            Teleport(at);
+        }
 
         /// <summary>Puts the robber somewhere directly, for climbing through windows.</summary>
         public void Teleport(Vector3 to)

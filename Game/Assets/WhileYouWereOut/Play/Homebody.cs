@@ -28,12 +28,7 @@ namespace WhileYouWereOut.Play
         StreetPlayer.Pose _van;
 
         /// <summary>The server's put your van somewhere else.</summary>
-        public void PutVan(StreetPlayer.Pose to)
-        {
-            _van = to;
-            var van = transform.Find(StreetPlayer.Yours);
-            if (van) van.SetLocalPositionAndRotation(to.At, Quaternion.Euler(0, to.Yaw, 0));
-        }
+        public void PutVan(StreetPlayer.Pose to) => _van = to;
         bool _asking;
 
         /// <summary>There's something on tape.</summary>

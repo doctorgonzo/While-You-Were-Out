@@ -7,32 +7,33 @@ using WhileYouWereOut.Rules;
 namespace WhileYouWereOut.Play
 {
     /// <summary>You, out in the neighborhood: on foot, or behind the wheel of the van.</summary>
-    public sealed partial class StreetPlayer : MonoBehaviour
+    public sealed partial class StreetPlayer : Part
     {
         public enum Wish { None, Home, Shop, Rob, Visit }
 
-        const float TopSpeed = 10, ReverseSpeed = 3.5f, Pull = 5, Brakes = 12, Roll = 2.5f, TurningCircle = 4.2f;
-        const float VanHalfWidth = 0.9f, VanHalfLength = 2, KerbOverlap = 0.8f;
+        const float TopSpeed = YourVan.TopSpeed, VanHalfWidth = YourVan.HalfWidth, VanHalfLength = YourVan.HalfLength;
 
         readonly KeyboardAndMouse _controls = new KeyboardAndMouse();
         Neighborhood _street;
-        RobberMotor _motor;
-        Transform _van;
-        Light _flashlight, _headlights;
+        RobberMotor _motor => You.Motor.IsStanding ? You.Motor : null; // not while you're in a van
+        YourVan _yours;
+        Transform _van => _yours ? _yours.transform : null;
+        Headlamp _flashlight => You.Light;
         AudioSource _hum, _idle, _engine;
-        VanRadio _radio, _outside; // the van's: all around you in it, and coming out of it once you've got out
+        VanRadio _radio; // all around you, in a van
         bool _leftOn; // you got out with it playing, and it stays that way until you go in somewhere
         int _station = -1, _onRadio = -1; // what your van's radio is on, and what you're hearing in whoever's you're in, or -1 with it off
         float _stationUntil; // how long the station's name stays up after the dial's turned
         const float RadioLevel = 1; // of a radio's usual level: right beside you, and well over the engine and the score (Issue 19)
         WetLens _lens;
-        float _started = -9, _nextBump;
-        bool _braking;
-        float _jolted = -10;
-        float _yaw, _pitch, _vanYaw, _speed, _strideLeft, _chaseYaw;
+        float _started = -9;
+        float _yaw { get => You.Yaw; set => You.Yaw = value; }
+        float _pitch { get => You.Pitch; set => You.Pitch = value; }
+        float _chaseYaw;
+        float _vanYaw => _yours.Yaw;
+        float _speed => _yours.Speed;
         bool _settled;
 
-        public Camera Eyes { get; private set; }
         public bool Driving { get; private set; }
 
         /// <summary>Which seat of the crew van you're in, with somebody else driving: 1 is up front, and 2 and 3 are in the back. 0 isn't in it.</summary>
@@ -48,13 +49,9 @@ namespace WhileYouWereOut.Play
         /// <summary>The lot you're at, or null.</summary>
         public Neighborhood.Lot Nearby { get; private set; }
 
-        public string Prompt { get; private set; }
-        public string OtherPrompt { get; private set; }
 
-        /// <summary>What the can of spray paint would do, and how far along it is, or scrubbing one off. (0.8.10)</summary>
-        public string ToolPrompt { get; private set; }
-        public float HoldProgress { get; private set; }
-        SprayHands _hands;
+        Hands _hands;
+        Hands MyHands => _hands ? _hands : _hands = Hands.ForStreet(Eyes.transform, transform);
         bool _canOut;
         float _noWall, _scrubbed, _nextRub;
         long _scrubbing;
@@ -234,7 +231,10 @@ namespace WhileYouWereOut.Play
         void OnDestroy()
         {
             if (_paper) Destroy(_paper.gameObject);
+            if (_drone) Destroy(_drone.gameObject);
+            if (_wagon) Destroy(_wagon.gameObject);
             EmptyArms();
+            if (_yours) _yours.Hush(); // until you're back out here
         }
 
         // Casing a house
@@ -341,7 +341,7 @@ namespace WhileYouWereOut.Play
 
         void Launch()
         {
-            _drone = Drone.Build(transform);
+            _drone = Drone.Build(null); // it doesn't go wherever you do
             _drone.transform.position = _motor.transform.position + Vector3.up * 2.1f;
             _droneBody = _drone.gameObject.AddComponent<CharacterController>();
             (_droneBody.radius, _droneBody.height, _droneBody.stepOffset, _droneBody.skinWidth, _droneBody.minMoveDistance) = (DroneSize, DroneSize * 2, 0, 0.02f, 0);
@@ -369,8 +369,7 @@ namespace WhileYouWereOut.Play
             _dronePitch = Mathf.Clamp(_dronePitch + input.Turn.y, -60, 89);
             if (input.Light)
             {
-                _flashlight.enabled = !_flashlight.enabled;
-                Sounds.PlayFlat("flashlight");
+                _flashlight.Toggle();
             }
 
             bool busy = Album && Album.Open; // it hovers
@@ -431,36 +430,26 @@ namespace WhileYouWereOut.Play
         }
 
         /// <summary>Where you've left the van.</summary>
-        public Pose Parked => new Pose { At = _van.position, Yaw = _vanYaw };
+        public Pose Parked => _yours.At;
 
         /// <summary>Starts in the van outside somebody's house, or at a spot on foot, which is beside your own front door if nothing else.</summary>
         public static StreetPlayer Open(Neighborhood street, Neighborhood.Lot drivingFrom = null, Pose? at = null, Pose? van = null)
         {
-            var player = new GameObject("You").AddComponent<StreetPlayer>();
-            player._street = street;
+            var you = You.Create(Vector3.zero);
+            you.Motor.Sit();
+            var player = you.gameObject.AddComponent<StreetPlayer>();
+            (player._street, player.You) = (street, you);
             player.Setup(drivingFrom, at, van);
             return player;
         }
 
         void Setup(Neighborhood.Lot drivingFrom, Pose? at, Pose? van)
         {
-            Eyes = new GameObject("Eyes").AddComponent<Camera>();
-            Play.Look.Bloom(Eyes);
-            Eyes.transform.SetParent(transform, false);
-            Eyes.fieldOfView = Settings.FieldOfView;
-            Eyes.nearClipPlane = 0.05f;
-            Eyes.clearFlags = CameraClearFlags.SolidColor;
-            Eyes.gameObject.AddComponent<AudioListener>();
             _idle = Sounds.FlatLoop("van_idle", transform);
             _engine = Sounds.FlatLoop("van_drive", transform);
             _hum = Sounds.FlatLoop("storage_inside", transform);
             _radio = new VanRadio(transform, true);
             _station = Stations.Last;
-            _flashlight = new GameObject("Flashlight").AddComponent<Light>();
-            _flashlight.transform.SetParent(Eyes.transform, false);
-            _flashlight.transform.localPosition = new Vector3(0, 0.1f, 0.05f); // the headlamp
-            RobberBody.Flashlight(_flashlight);
-            _flashlight.enabled = false;
 
             var parked = drivingFrom ?? _street.Mine;
             var left = van ?? new Pose { At = parked.ToStreet(parked.House.Van.ToUnity()), Yaw = parked.Yaw + 270 };
@@ -471,12 +460,10 @@ namespace WhileYouWereOut.Play
                 var clear = Parking.Near(along, across, left.Yaw, _street.Passersby.Vans().ToList());
                 left = new Pose { At = Neighborhood.OnStreet(clear.along, left.At.y, clear.left), Yaw = clear.yaw };
             }
-            _vanYaw = left.Yaw;
-            BuildVan(left.At);
+            _yours = _street.ParkVan(left);
             if (drivingFrom != null)
             {
-                Driving = true;
-                _headlights.enabled = true;
+                Driving = _yours.LightsOn = true;
             }
             else
             {
@@ -484,13 +471,6 @@ namespace WhileYouWereOut.Play
                 StandAt(stand.At);
                 (_yaw, _pitch) = (stand.Yaw, stand.Pitch);
             }
-        }
-
-        void BuildVan(Vector3 at)
-        {
-            _van = MakeVan(Yours, transform, out _headlights, Skins.Van);
-            _van.SetPositionAndRotation(at, Quaternion.Euler(0, _vanYaw, 0));
-            _outside = new VanRadio(_van, false);
         }
 
         public const string Yours = "Your van";
@@ -578,13 +558,10 @@ namespace WhileYouWereOut.Play
 
         void StandAt(Vector3 at)
         {
-            if (_motor) Destroy(_motor.gameObject);
-            _motor = RobberMotor.Create(at);
-            _motor.transform.SetParent(transform, true);
+            You.Stand(at);
             Driving = false;
             Seat = 0;
             if (_van) SetDriver(_van, false);
-            _pitch = 0;
         }
 
         /// <summary>Where you're standing, or sitting.</summary>
@@ -604,9 +581,9 @@ namespace WhileYouWereOut.Play
             if (_motor && !_motor.Grounded) flags |= RobberFlags.Airborne;
             if (IsDown) flags |= RobberFlags.Down;
             if (AtLock) flags |= RobberFlags.Swinging; // with nothing in their hands, that's picking one
-            if (_flashlight.enabled) flags |= RobberFlags.Light;
+            if (_flashlight.On) flags |= RobberFlags.Light;
             if (Aiming && !Flying) flags |= RobberFlags.Filming;
-            if (_petting && _petting.IsOut) flags |= RobberFlags.Petting;
+            if (_hands && _hands.IsPetting) flags |= RobberFlags.Petting;
             // Out here nobody swings anything, so filming and swinging together is the flash going off, for everyone to see.
             if (Aiming && !Flying && Flashed && PhotoAge < FlashSeenFor) flags |= RobberFlags.Swinging;
             if (_canOut && !AtLock)
@@ -645,8 +622,7 @@ namespace WhileYouWereOut.Play
             {
                 // A hand on the door while it opens. They can still look around.
                 var look = Controls != null ? Controls() : _controls.Read();
-                _yaw = Mathf.Repeat(_yaw + look.Turn.x, 360);
-                _pitch = Mathf.Clamp(_pitch + look.Turn.y, -85, 85);
+                You.Turn(look.Turn);
                 Eyes.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
                 Prompt = OtherPrompt = ToolPrompt = Looking = LookingDetail = null;
             }
@@ -659,9 +635,12 @@ namespace WhileYouWereOut.Play
             MindTheCops();
             MindTheLight();
             HearThemOut();
-            if (_canOut && !_hands) _hands = SprayHands.Build(Eyes.transform);
-            if (_hands) _hands.Run(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
+            _flashlight.Run(dt);
+            if (_canOut) _ = MyHands;
+            if (_hands && (InVan || InUnit || Flying)) _hands.Pet(null, dt);
+            if (_hands) _hands.Spray(_canOut && !Flying && !Aiming, Paint?.Painting ?? false, Paint?.Progress ?? 0, Paint?.Color ?? "red", dt);
             Outdoors.Hear(this, !InUnit, Dark, dt);
+            You.Breathe(false, false, dt);
             float going = Mathf.InverseLerp(0.3f, 3, Mathf.Abs(_speed));
             bool running = Driving && Time.time > _started + 0.9f;
             Sounds.Fade(_idle, "van_idle", running ? 1 - going : 0, dt, 0.4f);
@@ -673,7 +652,7 @@ namespace WhileYouWereOut.Play
                 _stationUntil = Time.time + 3;
             }
             if (running) _leftOn = true;
-            _outside?.Play(IsLeftOn ? _station : -1, VanRadio.FromOutside, dt);
+            _yours.Play(IsLeftOn ? _station : -1, dt);
             Sounds.Fade(_engine, "van_drive", running ? going : 0, dt, 0.4f);
             _engine.pitch = 0.75f + 0.65f * Mathf.Abs(_speed) / TopSpeed;
             Sounds.Fade(_hum, "storage_inside", InUnit, dt);
@@ -881,7 +860,7 @@ namespace WhileYouWereOut.Play
         // On foot
 
         const float DownFor = 2.5f, BitAgain = 10; // the same as on a job, and then nothing else gets you for a while
-        float _downUntil = -1, _bitAt = -99, _fallen; // how far over they are, from 0 to 1
+        float _downUntil = -1, _bitAt = -99;
 
         /// <summary>Flat on their back. (0.8.9)</summary>
         public bool IsDown => Time.time < _downUntil;
@@ -905,7 +884,7 @@ namespace WhileYouWereOut.Play
         {
             if (!_motor) return null;
             _canOut = false;
-            if (_hands) _hands.Run(false, false, 0, "red", 1);
+            if (_hands) _hands.Spray(false, false, 0, "red", 1);
             var phone = InUnit ? _street.Storage.PhoneBody : _street.Payphone;
             var at = InUnit ? _street.Storage.Phone + Vector3.down * 0.25f : phone.TransformPoint(0, 1.2f, -0.4f);
             return PhoneView.Open(Eyes, _motor, () => new EntityState { Position = Feet.ToRules(), Yaw = _yaw, Pitch = _pitch, State = (int)(_motor.Crouched ? RobberFlags.Crouched : RobberFlags.None) },
@@ -915,13 +894,12 @@ namespace WhileYouWereOut.Play
         void WalkOnPhone(RobberInput input, float dt)
         {
             input = PhoneView.Only(input);
-            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            You.Turn(input.Turn);
             (_motor.Flies, _motor.Ghost) = (false, false);
             _motor.Step(input.Move, _yaw, dt);
             MindTheVans(dt);
-            Footsteps(dt);
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * (_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight), Quaternion.Euler(_pitch, _yaw, 0));
+            You.Footsteps(dt);
+            You.See(dt);
         }
 
         void Walk(RobberInput input, float dt)
@@ -933,11 +911,8 @@ namespace WhileYouWereOut.Play
                 _downUntil = -1;
                 Sounds.PlayFlat("get_up");
             }
-            // Over quickly, and back up slowly.
-            _fallen = down ? Mathf.Lerp(_fallen, 1, 1 - Mathf.Exp(-12 * dt)) : Mathf.MoveTowards(_fallen, 0, 1.6f * dt);
             if (Aiming) input.Turn *= Casing.ZoomedView / Unzoomed;
-            _yaw = Mathf.Repeat(_yaw + input.Turn.x, 360);
-            _pitch = Mathf.Clamp(_pitch + input.Turn.y, -85, 85);
+            You.Turn(input.Turn);
             if (input.Light && Aiming)
             {
                 // With the camera up, the light key is the flash.
@@ -946,8 +921,7 @@ namespace WhileYouWereOut.Play
             }
             else if (input.Light)
             {
-                _flashlight.enabled = !_flashlight.enabled;
-                Sounds.PlayFlat("flashlight");
+                _flashlight.Toggle();
             }
 
             var before = _motor.transform.position;
@@ -969,10 +943,10 @@ namespace WhileYouWereOut.Play
                 walkedIn = here.y > -0.3f && here.y < 1 && !Nearby.House.IsInside(Nearby.FromStreet(before).ToRules());
                 _motor.Teleport(Nearby.House.IsInside(Nearby.FromStreet(before).ToRules()) ? Nearby.Doorstep : before);
             }
-            Footsteps(dt);
+            You.Footsteps(dt);
             HoldArmful();
             KeepPetting(here, dt);
-            Eyes.transform.SetPositionAndRotation(_motor.transform.position + Vector3.up * Mathf.Lerp(_motor.Crouched ? 0.95f : Rules.BreakIn.EyeHeight, 0.3f, _fallen), Quaternion.Euler(_pitch, _yaw, 70 * _fallen));
+            You.See(dt, down);
 
             MindTheCan(input, dt);
             if (Photograph(input, dt) || down) return;
@@ -1064,14 +1038,13 @@ namespace WhileYouWereOut.Play
                 Sounds.PlayFlat("van_start", 0.35f);
                 _stationUntil = Time.time + 4; // what's on, and how to change it
                 _started = Time.time + 0.35f;
-                Destroy(_motor.gameObject);
-                _motor = null;
-                _flashlight.enabled = false;
+                You.Motor.Sit();
+                _flashlight.On = false;
                 Eyes.fieldOfView = Unzoomed;
                 Driving = true;
                 _settled = false;
                 (_cameFrom, _cameTurn, _climbIn) = (Eyes.transform.position, Eyes.transform.rotation, 0); // the view backs out of your head to behind the van
-                _headlights.enabled = Dark;
+                _yours.LightsOn = Dark;
                 return;
             }
             var phone = _street.Payphone.position;
@@ -1116,12 +1089,6 @@ namespace WhileYouWereOut.Play
 
         /// <summary>They went to use something, and it's still to be done once the job's started.</summary>
         public bool Reaching { get; private set; }
-
-        public bool LightOn
-        {
-            get => _flashlight.enabled;
-            set => _flashlight.enabled = value;
-        }
 
         /// <summary>Where you're standing and looking, on the street.</summary>
         public Pose Standing => new Pose { At = Feet, Yaw = _yaw, Pitch = _pitch };
@@ -1215,7 +1182,6 @@ namespace WhileYouWereOut.Play
             return false;
         }
 
-        PettingHand _petting;
         Neighborhood.Lot _petted;
 
         /// <summary>The top of the dog's head, about.</summary>
@@ -1233,12 +1199,11 @@ namespace WhileYouWereOut.Play
             if (_canOut || lot == null || !lot.View || lot.Dog is not { } dog || !dog.CanPet(lot.FromStreet(here).ToRules())) return false;
             var way = HeadOf(lot) - Eyes.transform.position;
             if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
-            if (_petting && _petting.IsOut) return true;
+            if (_hands && _hands.IsPetting) return true;
             _policeDog = 0;
             Prompt = "Pet " + ((lot.IsMine || lot.IsMyShop) && lot.House.Dog != null ? lot.House.Dog.Name : "the dog");
             if (!input.Use || !dog.TryPet(lot.FromStreet(here).ToRules())) return true;
-            if (!_petting) _petting = PettingHand.Build(Eyes.transform);
-            _petting.Begin();
+            MyHands.BeginPetting();
             _petted = lot;
             Sounds.Play("dog_pet", way + Eyes.transform.position);
             if (!dog.IsAsleep) Sounds.Play("dog_happy", way + Eyes.transform.position); // let it sleep
@@ -1248,7 +1213,7 @@ namespace WhileYouWereOut.Play
         /// <summary>A step nearer to a police dog, or the hand wouldn't reach it.</summary>
         void StepUpToDog(ref MoveInput move)
         {
-            if (_policeDog == 0 || !_petting || !_petting.IsOut || !_street.Life || _street.Life.DogInReach(Feet) != _policeDog || move.Direction != Vector2.zero) return;
+            if (_policeDog == 0 || !_hands || !_hands.IsPetting || !_street.Life || _street.Life.DogInReach(Feet) != _policeDog || move.Direction != Vector2.zero) return;
             var way = Vector3.ProjectOnPlane(_street.Life.HeadOf(_policeDog) - Feet, Vector3.up);
             if (way.magnitude < ArmsLength) return;
             var ahead = Quaternion.Euler(0, -_yaw, 0) * way.normalized * 0.6f;
@@ -1270,11 +1235,10 @@ namespace WhileYouWereOut.Play
             var head = _street.Life.HeadOf(officer);
             var way = head - Eyes.transform.position;
             if (Vector3.Dot(Eyes.transform.forward, way.normalized) < 0.8f || Physics.Raycast(Eyes.transform.position, way, way.magnitude - 0.2f, 1 << Layers.Solid, QueryTriggerInteraction.Ignore)) return false;
-            if (_petting && _petting.IsOut) return true;
+            if (_hands && _hands.IsPetting) return true;
             Prompt = "Pet the police dog";
             if (!input.Use) return true;
-            if (!_petting) _petting = PettingHand.Build(Eyes.transform);
-            _petting.Begin();
+            MyHands.BeginPetting();
             if (officer != _policeDog) _pats = 0;
             (_petted, _policeDog, _lastPat) = (null, officer, Time.time);
             if (++_pats == 2) Tell("\"That's a working dog.\"");
@@ -1286,17 +1250,12 @@ namespace WhileYouWereOut.Play
         /// <summary>The hand on its head, and the view turning to it at first.</summary>
         void KeepPetting(Vector3 here, float dt)
         {
-            if (!_petting) return;
+            if (!_hands) return;
             bool police = _policeDog != 0 && _street.Life, there = police ? _street.Life.DogInReach(here) == _policeDog : _petted != null && _petted.View && _petted.Dog is { } dog && dog.CanPet(_petted.FromStreet(here).ToRules());
             var head = !there ? Vector3.zero : police ? _street.Life.HeadOf(_policeDog) : _petted.View.DogsHead ?? HeadOf(_petted);
-            if (there && police && _petting.IsOut) _street.Life.Hold(_policeDog);
-            if (there && _petting.IsNew)
-            {
-                var to = Quaternion.LookRotation(head - Eyes.transform.position).eulerAngles;
-                float ease = 1 - Mathf.Exp(-7 * dt);
-                (_yaw, _pitch) = (Mathf.Repeat(Mathf.LerpAngle(_yaw, to.y, ease), 360), Mathf.Clamp(Mathf.LerpAngle(_pitch, to.x, ease), -85, 85));
-            }
-            _petting.Run(there ? head : (Vector3?)null, dt);
+            if (there && police && _hands.IsPetting) _street.Life.Hold(_policeDog);
+            if (there && _hands.IsNewToPetting) You.TurnTo(head, dt);
+            _hands.Pet(there ? head : (Vector3?)null, dt);
         }
 
         bool _asking;
@@ -1400,16 +1359,6 @@ namespace WhileYouWereOut.Play
             }
         }
 
-        void Footsteps(float dt)
-        {
-            if (_motor.Landed) Sounds.Play("land", _motor.transform.position);
-            if (!_motor.Grounded || _motor.Speed < 0.5f) return;
-            _strideLeft -= _motor.Speed * dt;
-            if (_strideLeft > 0) return;
-            _strideLeft = RobberPlayer.Stride(_motor.Speed, _motor.Crouched);
-            Sounds.PlayVaried(RobberPlayer.Underfoot(_motor.transform.position), _motor.transform.position, _motor.Crouched ? 0.3f : 1);
-        }
-
         // Riding in the crew van (docs/plan-crews.md, stage 6)
 
         Vector3 _rideAt, _rideRight = Vector3.right;
@@ -1437,9 +1386,8 @@ namespace WhileYouWereOut.Play
                 int got = await Home.Ride(seat);
                 if (!this || !_motor || !_street.Passersby || !_street.Passersby.CrewVan) return;
                 Sounds.PlayFlat(DoorOf(got));
-                Destroy(_motor.gameObject);
-                _motor = null;
-                _flashlight.enabled = false;
+                You.Motor.Sit();
+                _flashlight.On = false;
                 (Seat, _askedRide) = (got, Time.unscaledTime);
                 _stationUntil = Time.time + 4;
                 _rideAt = _street.Passersby.CrewVan.position;
@@ -1501,9 +1449,7 @@ namespace WhileYouWereOut.Play
         {
             bool drives = Riding && crews;
             if (Driving) StepOut(_van.position, _van.right);
-            _speed = 0;
-            Move(to.At, to.Yaw);
-            _headlights.enabled = false;
+            _yours.Park(to);
             if (!drives) return;
             Seat = 0;
             Driving = true;
@@ -1515,55 +1461,16 @@ namespace WhileYouWereOut.Play
 
         // Driving
 
-        void Bump()
-        {
-            if (Mathf.Abs(_speed) > 2 && Time.time > _nextBump) Sounds.PlayFlat("van_bump");
-            if (Mathf.Abs(_speed) > 0.5f) _nextBump = Time.time + 0.6f; // once, however long it's against it
-        }
-
         void Drive(RobberInput input, float dt)
         {
-            float pedal = input.Move.Direction.y, wheel = input.Move.Direction.x;
-            bool braking = pedal * _speed < 0 && Mathf.Abs(_speed) > 0.5f;
-            if (braking && !_braking && Mathf.Abs(_speed) > 4) Sounds.PlayFlat("van_brake");
-            _braking = braking;
-            if (pedal == 0) _speed = Mathf.MoveTowards(_speed, 0, Roll * dt);
-            else if (pedal * _speed < 0) _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
-            else _speed = Mathf.Clamp(_speed + pedal * Pull * dt, -ReverseSpeed, TopSpeed);
-
-            float yaw = _vanYaw + wheel * _speed / TurningCircle * Mathf.Rad2Deg * Mathf.InverseLerp(TopSpeed * 2.2f, 0, Mathf.Abs(_speed)) * dt;
-            var at = _van.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * _speed * dt;
-            _street.Traffic.JustHit = null;
-            if (OnRoad(at, yaw))
-            {
-                Move(at, yaw);
-                if (_street.Life.RunOver(_van.position, _vanYaw, _speed)) (_speed, _jolted) = (_speed * 0.7f, Time.time);
-            }
-            else if (_street.Traffic.JustHit is { } hit && Mathf.Abs(_speed) > 1.5f)
-            {
-                // Into the side of somebody. You both know about it.
-                if (!_street.Life.Rammed(hit, _speed)) Bump();
-                (_speed, _jolted) = (-_speed * 0.3f, Time.time);
-            }
-            else if (Scraping(at) is { } along && OnRoad(along, _vanYaw))
-            {
-                // Scrape along the kerb.
-                Bump();
-                _speed = Mathf.MoveTowards(_speed, 0, Brakes * dt);
-                Move(along, _vanYaw);
-            }
-            else
-            {
-                Bump();
-                _speed = 0;
-            }
-            _headlights.enabled = Dark;
+            _yours.Drive(input.Move.Direction, dt);
+            _yours.LightsOn = Dark;
             SetDriver(_van, true);
 
             LookAround(_vanYaw, input);
             // Only going forward: stopped or backing up, they're looking somewhere else on purpose.
             if (Settings.Centers && _speed > 1 && Time.time > _lookedAt + CenterAfter) Center(_vanYaw, dt);
-            float since = Time.time - _jolted, jolt = since < 1 ? Mathf.Exp(-6 * since) * Mathf.Sin(since * 32) : 0;
+            float jolt = _yours.Jolt;
             Chase(dt, _van.position, _speed, Quaternion.Euler(_pitch + jolt * 2.5f, _yaw, jolt * 1.5f));
 
             if (input.Light) Retune();
@@ -1574,9 +1481,8 @@ namespace WhileYouWereOut.Play
             Prompt = "Get out";
             if (input.Use)
             {
-                _speed = 0;
+                _yours.Stop();
                 Sounds.PlayFlat("van_door");
-                _headlights.enabled = false;
                 StepOut(_van.position, _van.right);
                 if (AtMyStorage) CountHaul();
                 return;
@@ -1615,8 +1521,7 @@ namespace WhileYouWereOut.Play
                 Sounds.PlayFlat(DoorOf(Seat));
                 var (van, right) = Riding ? (_rideAt, _rideRight) : (_van.position, _van.right);
                 if (Riding) ClimbOut();
-                _speed = 0;
-                _headlights.enabled = false;
+                _yours.Stop();
                 StepOut(van, right);
             }
             if (!_motor) return;
@@ -1706,38 +1611,6 @@ namespace WhileYouWereOut.Play
         {
             _station = Stations.Last = (_station + 1) % Stations.Count;
             _stationUntil = Time.time + 3;
-        }
-
-        void Move(Vector3 at, float yaw)
-        {
-            _vanYaw = Mathf.Repeat(yaw, 360);
-            _van.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-        }
-
-        /// <summary>The same way along the road, without getting any nearer the curb. Null where that's some other piece of road.</summary>
-        Vector3? Scraping(Vector3 to)
-        {
-            var (_, left) = Road.From(_van.position.x, _van.position.z, out int from);
-            var (along, _) = Road.From(to.x, to.z, out int part);
-            return part == from ? Neighborhood.OnStreet(along, to.y, left) : (Vector3?)null;
-        }
-
-        bool OnRoad(Vector3 at, float yaw)
-        {
-            var turn = Quaternion.Euler(0, yaw, 0);
-            var was = Quaternion.Euler(0, _vanYaw, 0);
-            if (_street.Passersby && _street.Passersby.RunsInto(at, yaw, _van.position, _vanYaw)) return false;
-            for (int i = 0; i < 6; i++)
-            {
-                var spot = new Vector3((i & 1) == 0 ? -VanHalfWidth : VanHalfWidth, 0, (i / 2 - 1) * VanHalfLength);
-                var corner = at + turn * spot;
-                if (_street.HitsCar(corner)) return false;
-                // Something that drove into you doesn't hold you there: you can always back out of it.
-                if (_street.HitsMoving(corner) && !_street.HitsMoving(_van.position + was * spot)) return false;
-                if (StorageLot.IsPaved(new System.Numerics.Vector2(corner.x, corner.z))) continue;
-                if (!_street.IsRoad(corner, KerbOverlap)) return false;
-            }
-            return true;
         }
     }
 }

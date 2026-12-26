@@ -306,12 +306,12 @@ public sealed class PlayTests
 
         Face(best, 1.6f);
         murals.Can.Piece = 0;
-        var can = SprayHands.Build(eyes.transform);
+        var can = WhileYouWereOut.Play.Hands.ForStreet(eyes.transform, eyes.transform);
         RobberInput held = default;
         void Step()
         {
             murals.Can.Run(held, eyes, null, Time.deltaTime);
-            can.Run(true, murals.Can.Painting, murals.Can.Progress, murals.Can.Color, Time.deltaTime);
+            can.Spray(true, murals.Can.Painting, murals.Can.Progress, murals.Can.Color, Time.deltaTime);
         }
         for (int i = 0; i < 30; i++, Step()) yield return null;
         Assert.AreEqual("Hold to spray it", murals.Can.Prompt);
@@ -953,12 +953,11 @@ public sealed class PlayTests
         yield return Until(() => _lot.View && _lot.View.DogIsOut, 5);
         yield return null;
         var walker = _game.Walker;
-        var motor = (RobberMotor)typeof(StreetPlayer).GetField("_motor", hidden).GetValue(walker);
+        var motor = walker.You.Motor;
         void Look(Vector3 at)
         {
             var turn = Quaternion.LookRotation(at - walker.Eyes.transform.position).eulerAngles;
-            typeof(StreetPlayer).GetField("_yaw", hidden).SetValue(walker, turn.y);
-            typeof(StreetPlayer).GetField("_pitch", hidden).SetValue(walker, Mathf.DeltaAngle(0, turn.x));
+            (walker.You.Yaw, walker.You.Pitch) = (turn.y, Mathf.DeltaAngle(0, turn.x));
         }
         Vector3 Dog() => _lot.ToStreet(_lot.Dog.State.Position.ToUnity());
         // Somewhere with room to stand that it's looking at.
@@ -986,7 +985,7 @@ public sealed class PlayTests
         (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, 6, 4);
         lamp.transform.position = walker.Eyes.transform.position + Vector3.up * 0.4f;
         yield return new WaitForSeconds(1);
-        var palm = walker.Eyes.GetComponentInChildren<PettingHand>().GetComponentsInChildren<Transform>().First(t => t.name == "LeftHand");
+        var palm = walker.Eyes.GetComponentInChildren<WhileYouWereOut.Play.Hands>().GetComponentsInChildren<Transform>().First(t => t.name == "LeftHand");
         Vector2 onScreen = walker.Eyes.WorldToViewportPoint(palm.position), head = walker.Eyes.WorldToViewportPoint((Vector3)typeof(StreetPlayer).GetMethod("HeadOf", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { _lot }));
         Assert.Less(Vector2.Distance(onScreen, head), 0.15f, $"the hand's at {onScreen}, and its head's at {head}");
         Shoot(walker.Eyes, "dog-petted" + (vanOutside ? "-van" : ""));
