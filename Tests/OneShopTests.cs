@@ -113,6 +113,41 @@ public sealed class OneShopTests
         c.Stay(0.3f);
     }
 
+    /// <summary>What they'd lose by dying: what's in the bank, the vault, and on their belt.</summary>
+    static string Worth(Player p)
+    {
+        var money = p.Need("GET", "/money");
+        return $"{money.GetProperty("bank")} {money.GetProperty("vault")} {money.GetProperty("belt")}";
+    }
+
+    /// <summary>It shut between their game looking and the server hearing, and they'd let go of the door by then. (Door review)</summary>
+    [Test]
+    public void AShopThatShutsOnSomebodyLetsThemOff()
+    {
+        var shop = Shop("grocery", out int lot);
+        var door = Door(shop);
+        void Leaves(TestServer server, string name, bool walkIn, bool goesIn, bool free, string why)
+        {
+            var p = server.Join(name);
+            server.Sql("UPDATE money SET bank = 5000 WHERE account = $0", p.Id);
+            p.Need("GET", "/money");
+            string before = Worth(p);
+            var (said, body) = GoIn(p, lot, door, walkIn);
+            Assert.That(said.GetProperty("customer").GetBoolean(), Is.False, "it's shut, so it's a job");
+            if (goesIn) body.Stay(0.3f);
+            Assert.That(p.Ask("DELETE", body.Path).status, Is.LessThan(300));
+            Assert.That(Worth(p), free ? Is.EqualTo(before) : Is.Not.EqualTo(before), why);
+            if (free) Assert.That(p.Ask("POST", FormattableString.Invariant($"/street/{lot}/rob?walkin=true&x={door.X:0.###}&z={door.Z:0.###}&yaw=0")).status, Is.EqualTo(400), "and not straight back for another look");
+        }
+        using (var server = new TestServer(null, "--testHour", "23.05"))
+        {
+            Leaves(server, "Shopper", walkIn: true, goesIn: false, free: true, "they only wanted some milk");
+            Leaves(server, "Burglar", walkIn: false, goesIn: false, free: false, "they asked to rob it");
+            Leaves(server, "Chancer", walkIn: true, goesIn: true, free: false, "they went in and had a go");
+        }
+        using (var server = new TestServer(null, "--testHour", "23.5")) Leaves(server, "Peeker", walkIn: true, goesIn: false, free: false, "it's been shut for ages, so that's only looking around");
+    }
+
     [Test]
     public void AShopStaysOpenWhileItsRobbedAndNobodySellsAnything()
     {

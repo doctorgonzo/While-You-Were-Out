@@ -42,6 +42,7 @@ public sealed partial class Robberies : BackgroundService
         /// <summary>Only in there to buy something, or to look after it, or as a guest. (docs/plan-seamless.md, step 1)</summary>
         public bool Customer => Referee.Job.Robbers[Referee.Robber].Customer;
         public bool Turned = true; // it's been worked out what their robbing it means. A customer's hasn't
+        public bool ShutOnThem; // they were only going shopping, and it shut as they got to the door
         public bool IsGuest; // round at a crewmate's when somebody broke in
         public DateTime? TurnedAt;
         public DateTime Began => TurnedAt ?? Started; // when they began robbing it
@@ -210,6 +211,7 @@ public sealed partial class Robberies : BackgroundService
     /// <summary>Burglars who pulled up and left without going in, and where. Doing that over and over would bury the owner's tapes.</summary>
     readonly ConcurrentDictionary<(long robber, int lot), DateTime> _noShows = new();
     static readonly TimeSpan NoShowWait = TimeSpan.FromMinutes(2);
+    const float JustShut = 20f / TownClock.DaySeconds * 24; // hours in town, for 20 seconds: how long ago a shop can have shut on somebody who asked to go shopping
     readonly ConcurrentDictionary<long, int> _lots = new(); // where everyone who's been home was: their house, or their shop
     readonly Lock _starting = new();
 
@@ -781,6 +783,7 @@ public sealed partial class Robberies : BackgroundService
         var there = _houses.OnLot(lot);
         bool mine = walkin && !undercover && there is { Shop: not null } && there.Account == who.Id;
         bool shopping = mine || walkin && !undercover && (there != null ? there.Shop : Business.On(lot))?.IsOpenAt(Town.Hour) == true;
+        bool shutOnThem = walkin && !undercover && !shopping && (there != null ? there.Shop : Business.On(lot))?.IsOpenAt(Town.Hour + 24 - JustShut) == true;
         if (IsFollowed(who.Id) && !shopping) return No("Not with a cop behind you.");
         Drop(who.Id);
         lock (_starting)
@@ -808,15 +811,15 @@ public sealed partial class Robberies : BackgroundService
             if (onFoot && !crews && (_walkers.VanOf(_walkers.LeaderOf(who.Id) ?? who.Id) is not { } van || !Parking.IsOutside(lot, Road.At(van.x, van.z)))) return No(Parking.NoVan);
             if (going != null)
                 // Walking into an open shop with someone already at it is joining them, same as breaking in. Only a disguise needs it to themselves.
-                return undercover || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going, from);
+                return undercover || going.Referee.Job.Undercover || going.IsOurs ? No("Someone else is already in there.") : JoinIn(who, going, from, shutOnThem: shutOnThem);
             // Nobody's in, but it's still going on in there: in you go, into it as it is. (Step 3.4)
-            if (!undercover && StillGoingOn(lot) is { } still && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still, from);
+            if (!undercover && StillGoingOn(lot) is { } still && !still.IsOurs && !still.Referee.Job.Undercover) return JoinIn(who, still, from, shutOnThem: shutOnThem);
             if (row != null && IsBeingRobbed(lot)) return No("Someone else is already in there.");
             if (row is { IsTaped: true }) return No("The police have it taped off. Too much went missing.");
             if (_noShows.TryGetValue((who.Id, lot), out var noShow) && DateTime.UtcNow - noShow < NoShowWait) return No("You were just here. Give it a couple of minutes.");
             if (undercover && !_walkers.IsUpAndAbout(row!.Account)) return No("Nobody's coming to the door.");
             if (ShutTo(who.Id, lot) is { } shut) return No(shut);
-            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout, walkIn: walkin, from: from);
+            return Begin(who, row, lot, row?.Shop != null ? _shops.Stocked(row) : row?.Live ?? hideout?.Live ?? HouseFile.Write(StandIns.For(lot)), false, row?.Disarmed == true, undercover: undercover, hideout: hideout, walkIn: walkin, from: from, shutOnThem: shutOnThem);
         }
     }
 
@@ -872,7 +875,7 @@ public sealed partial class Robberies : BackgroundService
     }
 
     /// <summary>In through the same door as whoever's in there already, into the house as it is right now.</summary>
-    IResult JoinIn(Account who, Job lead, (Vector3 at, float yaw)? from = null, Coming? customer = null)
+    IResult JoinIn(Account who, Job lead, (Vector3 at, float yaw)? from = null, Coming? customer = null, bool shutOnThem = false)
     {
         string tools = _money.BeltOf(who.Id);
         int toolRoom = _money.ToolRoomOf(who.Id);
@@ -896,7 +899,7 @@ public sealed partial class Robberies : BackgroundService
                 Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Owner = lead.Owner, Shop = lead.Shop, OwnerName = lead.OwnerName, Lot = lead.Lot,
                 House = lead.House, Hour = lead.Hour, OnNews = lead.OnNews, Outfit = Outfits.Unmasked(outfit, tools), Referee = new Referee(lead.Referee, tools, start.Item1, start.Item2, customer != null),
                 Whose = lead.Whose, Hoard = lead.Hoard, Start = lead.Start, LeftOver = lead.LeftOver, Together = lead.Together, Crew = crew, Film = film, TheyreOut = lead.TheyreOut,
-                Turned = customer == null, IsGuest = customer is { Guest: true },
+                Turned = customer == null, ShutOnThem = shutOnThem, IsGuest = customer is { Guest: true },
             };
             var inside = job.Referee.Job;
             if (customer != null) job.Referee.ComeAsCustomer(customer.Barred, customer.Key, customer.OnFoot);
@@ -974,7 +977,7 @@ public sealed partial class Robberies : BackgroundService
         return Begin(who, null, row.Lot, text, true, shop: row.Shop);
     }
 
-    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null, bool walkIn = false, (Vector3 at, float yaw)? from = null, Coming? customer = null)
+    IResult Begin(Account who, Houses.Row? owner, int lot, string house, bool proving, bool disarmed = false, Business? shop = null, bool undercover = false, Hideouts.Place? hideout = null, bool walkIn = false, (Vector3 at, float yaw)? from = null, Coming? customer = null, bool shutOnThem = false)
     {
         shop ??= owner != null ? owner.Shop : Business.On(lot);
         float hour = Town.Hour;
@@ -1015,7 +1018,7 @@ public sealed partial class Robberies : BackgroundService
         {
             Id = Accounts.NewSecret(), Robber = who.Id, RobberName = Terminal.Name(who), Cased = cased, CasedBy = casedBy, Owner = owner?.Account, Shop = proving ? shop : owner?.Shop, OwnerName = owner == null ? null : $"{owner.Name}#{owner.Account}",
             Lot = lot, House = house, Hour = hour, OnNews = proving ? null : shop?.Name, Outfit = company != null ? Outfits.Uniform(outfit, company) : proving ? outfit : Outfits.Unmasked(outfit, tools), Referee = new Referee(layout, proving, hour, tools, police, cased > 0, disarmed),
-            Turned = customer == null,
+            Turned = customer == null, ShutOnThem = shutOnThem,
         };
         if (customer != null) job.Referee.ComeAsCustomer(customer.Barred, customer.Key, customer.OnFoot);
         (job.Referee.Job.StartedAt, job.Referee.Job.CopLuck) = (Town.Began(job.Started), new Random());
@@ -1219,7 +1222,7 @@ public sealed partial class Robberies : BackgroundService
         lock (job.Gate)
         {
             job.Reply = "";
-            Abandon(job);
+            Abandon(job, !(job.ShutOnThem && NeverStarted(job))); // nobody pays for a job they never asked for, but anybody else could be having a free look around
             return job.Reply == "" ? Results.NoContent() : Results.Ok(new { reply = job.Reply }); // back to the crew's van (crews)
         }
     }
