@@ -181,6 +181,14 @@ public sealed class PlayTests
     Neighborhood.Lot _lot;
     int _door;
 
+    /// <summary>Straight into robbing it, from wherever they're standing, with no door to open first.</summary>
+    void BeginRobbing()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(StreetPlayer).GetProperty("Wants").GetSetMethod(true).Invoke(_game.Walker, new object[] { StreetPlayer.Wish.Rob });
+        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+    }
+
     IEnumerator Until(System.Func<bool> done, float limit)
     {
         for (float end = Time.realtimeSinceStartup + limit; !done() && Time.realtimeSinceStartup < end;) yield return null;
@@ -823,7 +831,7 @@ public sealed class PlayTests
         // In a house. It starts from their front step, or they'd have walked off the job already.
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
-        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        BeginRobbing();
         yield return Until(() => _game.Player, 10);
         var player = _game.Player;
         var house = _game.BreakIn.House;
@@ -852,7 +860,7 @@ public sealed class PlayTests
         yield return OnTheStreet(hands, l => l.House.Business == null && l.House.PhoneBox() != null, vanOutside: true);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
-        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        BeginRobbing();
         yield return Until(() => _game.Player, 10);
         var (player, job) = (_game.Player, _game.BreakIn);
         player.Controls = hands;
@@ -899,7 +907,7 @@ public sealed class PlayTests
         yield return OnTheStreet(hands, l => l.House.Business == null && l.House.HasAlarmPanel && l.House.AlarmBox() != null, vanOutside: true);
         typeof(Prototype).GetMethod("GoWalking", hidden).Invoke(_game, new object[] { null, new StreetPlayer.Pose { At = _lot.Doorstep, Yaw = 0, Pitch = 5 } });
         yield return null;
-        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        BeginRobbing();
         yield return Until(() => _game.Player, 10);
         var (player, job) = (_game.Player, _game.BreakIn);
         player.Controls = hands;
@@ -944,7 +952,7 @@ public sealed class PlayTests
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var hands = new Hands();
         yield return OnTheStreet(hands, l => l.House.Business?.IsOpenAt(12) == true && l.House.Business.Id == "grocery", vanOutside: true);
-        typeof(Prototype).GetMethod("BeginRobbing", hidden).Invoke(_game, new object[] { _lot });
+        BeginRobbing();
         yield return Until(() => _game.Player, 10);
         var (player, job) = (_game.Player, _game.BreakIn);
         player.Controls = hands;
@@ -1969,10 +1977,12 @@ public sealed class PlayTests
         closer.transform.LookAt(middle);
         Shoot(closer, "menu-can");
         broken = true; // the street carries on without them
-        yield return Until(() => !Body(), 12);
+        yield return new WaitForSecondsRealtime(8);
+        Assert.IsTrue(Body(), "they vanished in a hiccup");
+        yield return Until(() => !Body(), 15);
         Assert.IsFalse(Body(), "they're still there after the server went away");
         Assert.AreEqual(1, menu.Shown);
-        Assert.That(asked, Is.All.EqualTo("GET /street/passing"));
+        Assert.That(asked, Is.All.EqualTo("GET /street/passing").Or.EqualTo("GET /hello")); // the second is whether it's back yet
         server.Stop();
     }
 
