@@ -25,6 +25,7 @@ A is the one doing it, and B is watching from the street, unless it says otherwi
 - [ ] B joins A's crew, and later takes it over: nobody sees a van jump or change color
 - [ ] A quits on the street, next to the van: A stands there for a minute, then gets in and drives off. Too far from the van, A walks off
 - [ ] B quits in a passenger seat on a job, and A drives off: B's still in the seat
+- [ ] A, who leads, quits during a job: B can't drive the van at first, and can after 60 seconds
 - [ ] A quits with the police after them: they're still arrested, and B sees them taken away
 - [ ] A gets in and out of the van on an ordinary street, by the front and by the back doors: B sees them walk to the door and climb in, and nobody's in the seat until they're there
 

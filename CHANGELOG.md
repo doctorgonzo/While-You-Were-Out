@@ -14,7 +14,7 @@ What's new in each version, newest first. The plan for what comes next is in
 - **Whoever dies on a job stays where they fell** until they wake up.
 - **Somebody who chases you outside walks home again.** They used to vanish.
 - **The van stays where you parked it,** even if you rob the house next door, and it's on your compass. In a crew, that's the leader's van.
-- **If your crew's leader is arrested, anybody can take the wheel,** and whoever does leads the crew. If the driver drops out, everybody can still get out.
+- **If your crew's leader is arrested, anybody can take the wheel,** and whoever does leads the crew. If the leader quits during a job, anybody can after 60 seconds. If the driver drops out, everybody can still get out.
 - **If your leader's arrested on the road, whoever wasn't splits what was in the van.**
 - **You see people get in and out.** They walk to the door of a van or a police car and climb into the seat, on a job too.
 - **Vans stay put, and keep their paint,** until nobody's looking. They used to jump or change color in front of you when somebody joined a crew or took one over.
