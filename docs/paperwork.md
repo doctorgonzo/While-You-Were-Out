@@ -15,6 +15,8 @@ starts keeping something new, or moves.
 - [ ] Anybody already signed in won't see that line until they sign in again. Tell them another way
 - [x] Copies of the database don't outlive a year. The server throws them out by itself (`Server/Wiping.cs`), the old ones made by hand
       included, once this is released. Copies kept anywhere else are still ours to clean up
+- [ ] After a month of the Countries tab in the admin window: how many players are in the UK and the EU? That decides whether their online safety laws matter
+      to us. The UK assessments are drafted, and kept out of here on purpose
 - [ ] Have somebody who does this for a living read both, before a lot of people come or premium sells
 
 ---

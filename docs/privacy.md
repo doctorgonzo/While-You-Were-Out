@@ -29,6 +29,9 @@ jobs get done and how long they take, with nobody's name on it.
 
 - Your internet address, and the country it's from. It stops one person flooding the server, and whoever runs the server can see it go by
   in the server's window. That's held in the machine's memory for an hour or two, and never written to its disk.
+- The country's also used to count how many people play from each one, because some places have laws that depend on it. Only the totals are
+  kept. So that nobody's counted twice, there's a list of which accounts have been counted this month. It doesn't say what country anybody was
+  in, and it's thrown out when somebody first plays the next month.
 
 ## Crash reports
 

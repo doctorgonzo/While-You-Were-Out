@@ -9,7 +9,7 @@ namespace WhileYouWereOut.Server;
 /// another machine. The page asks with a header of its own, which a website open in the same browser can't add without
 /// asking first, so one can't press the buttons for you either.
 /// </summary>
-public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Crews crews, Walkers walkers, Leaving leaving, Complaints complaints)
+public sealed class Admin(Accounts accounts, Doors doors, Database database, Town town, Updates updates, Money money, Closing closing, Shout shout, Metrics metrics, Countries countries, Crews crews, Walkers walkers, Leaving leaving, Complaints complaints)
 {
     const string Header = "X-WYWO-Admin";
     public const int Handout = 10_000;
@@ -62,6 +62,7 @@ public sealed class Admin(Accounts accounts, Doors doors, Database database, Tow
             return crews.PairForTesting(who.Id, other) is { } why ? Results.BadRequest(why) : Results.Ok(new { with = accounts.NameOf(other) });
         });
         app.MapGet("/admin/metrics", (HttpContext context, int? days) => Allowed(context) ? Results.Ok(metrics.Summary(Math.Clamp(days ?? 7, 1, 365))) : Results.NotFound());
+        app.MapGet("/admin/countries", (HttpContext context) => Allowed(context) ? Results.Ok(countries.Summary(months: 12, days: 31)) : Results.NotFound());
         // Everything the server's window says, for the admin window's log.
         app.MapGet("/admin/log", (HttpContext context, long? after) =>
         {
