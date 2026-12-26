@@ -1416,6 +1416,7 @@ public sealed class PlayTests
         Say("InCopCar", id);
         yield return null;
         yield return null;
+        yield return null; // the friend moves over once you're in, and whoever's gone from the first seat goes at the end of the frame
         Assert.IsTrue(walker.InCopCar && walker.LockedUp, "they aren't in the car");
         Assert.IsNull(walker.InCell, "they're in the cell already");
         var car = street.Life.JailCar(id);
@@ -2373,6 +2374,171 @@ public sealed class PlayTests
         yield return new WaitForSeconds(1);
         Assert.Greater(Vector3.Distance(lay, walker.Feet), 0.5f, "they can't walk");
         Assert.IsFalse(walker.IsDown, "it did it again");
+    }
+
+    // The street's always there (docs/plan-seamless.md, step 5)
+
+    const System.Reflection.BindingFlags Inner = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+    void Ask(string name, params object[] with) => typeof(Prototype).GetMethod(name, Inner).Invoke(_game, with);
+
+    IEnumerator Build()
+    {
+        Ask("GoBuild");
+        yield return null;
+        Assert.IsTrue(_game.Builder, "the builder didn't open");
+    }
+
+    IEnumerator BuildAndComeBack()
+    {
+        yield return Build();
+        typeof(Builder).GetProperty("Wants").SetValue(_game.Builder, Builder.Wish.Outside);
+        yield return Until(() => _game.Walker, 20);
+        Assert.IsTrue(_game.Walker, "never got back outside");
+        yield return null;
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheSameStreetAfterTheBuilder()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: StandIns.For(4));
+        var street = _game.Street;
+        yield return Build();
+        Assert.IsTrue(street, "it was thrown away");
+        Assert.IsFalse(street.gameObject.activeInHierarchy, "it's still up behind the builder");
+        Assert.IsFalse(_game.Street, "the game thinks they're out there");
+        typeof(Builder).GetProperty("Wants").SetValue(_game.Builder, Builder.Wish.Outside);
+        yield return Until(() => _game.Walker, 20);
+        Assert.AreSame(street, _game.Street, "a new street after the builder");
+        Assert.IsTrue(street.gameObject.activeInHierarchy && street.Mine.View, "nothing to come back to");
+
+        // To a tape and back does the same, and so does going from there straight into the house.
+        Ask("LeaveStreet");
+        yield return null;
+        Assert.IsFalse(street.gameObject.activeInHierarchy);
+        Ask("GoOutside", false);
+        yield return Until(() => _game.Walker, 20);
+        Assert.AreSame(street, _game.Street, "a new street after a tape");
+        Ask("LeaveStreet");
+        yield return null;
+        Ask("ReturnToStreet", StandIns.For(4), null, true);
+        Ask("BeginLiving", null, false, null);
+        yield return new WaitForSeconds(0.5f);
+        Assert.AreSame(street, _game.Street);
+        Assert.IsTrue(_game.Player && _game.BreakIn.Living && street.Mine.View == _game.View, "they aren't in their house");
+        Ask("LeaveStreet"); // from in there
+        yield return null;
+        Ask("GoOutside", false);
+        yield return Until(() => _game.Walker, 20);
+        Assert.AreSame(street, _game.Street, "a new street after a tape from indoors");
+        Assert.IsTrue(street.Mine.View && !street.Mine.Living, "the house is still the inside of it");
+        Assert.AreEqual(1, Object.FindObjectsByType<Neighborhood>(FindObjectsInactive.Include).Length, "streets");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator NothingRunsWhileItsHidden()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: StandIns.For(4));
+        var street = _game.Street;
+        yield return new WaitForSeconds(1);
+        var hum = Sounds.Loop("fridge_hum", street.transform, Vector3.zero);
+        hum.Play();
+        bool hears = hum.isPlaying; // not without a sound card
+        yield return Build();
+        var parts = street.GetComponentsInChildren<Transform>(true);
+        var before = parts.Select(p => p ? p.position : default).ToArray();
+        yield return new WaitForSeconds(1.5f);
+        Assert.IsFalse(parts.Where((p, i) => p && p.position != before[i]).Any(), "something moved");
+        Assert.IsFalse(street.GetComponentsInChildren<AudioSource>(true).Any(s => s.isPlaying), "something can be heard");
+        Assert.IsFalse(street.GetComponentsInChildren<Renderer>(true).Any(r => r.isVisible), "something's drawn");
+        Assert.IsFalse(street.GetComponentsInChildren<Behaviour>(true).Any(b => b.isActiveAndEnabled), "something's still running");
+        typeof(Builder).GetProperty("Wants").SetValue(_game.Builder, Builder.Wish.Outside);
+        yield return Until(() => _game.Walker, 20);
+        Assert.AreEqual(hears, hum.isPlaying, "it's gone quiet");
+        yield return new WaitForSeconds(2);
+        Assert.IsTrue(parts.Where((p, i) => p && p.position != before[i]).Any(), "nothing's moving since");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator WhatChangedWhileYouWereBuilding()
+    {
+        OnlineHouse.StreetPlan Plan(int mine, params (int lot, HouseLayout house, int look)[] others)
+        {
+            var plan = new OnlineHouse.StreetPlan { MyLot = mine, MyLook = 1 };
+            foreach (var (lot, house, look) in others) plan.Neighbors.Add(new OnlineHouse.Neighbor { Lot = lot, House = house, Look = look, CanRob = true });
+            return plan;
+        }
+        var (first, second, third) = (StandIns.For(4), StandIns.For(6), StandIns.For(8));
+        var street = Neighborhood.Open(StandIns.For(4), Plan(2, (3, first, 1), (4, third, 1)));
+        _made.Add(street.gameObject);
+        yield return null;
+        var (theirs, same) = (street.Lots[3], street.Lots[4]);
+        var untouched = same.View;
+        Assert.IsTrue(theirs.View && untouched, "the neighbors aren't up");
+        street.Hide();
+        yield return null;
+        street.Show();
+        Assert.IsFalse(street.CatchUp(StandIns.For(4), Plan(6, (3, second, 2)), false), "that's not their street");
+        Assert.IsTrue(street.CatchUp(StandIns.For(4), Plan(2, (3, second, 2), (4, StandIns.For(8), 1), (0, StandIns.For(10), 1)), false));
+        yield return Until(() => theirs.House == second, 10);
+        Assert.AreSame(second, theirs.House, "the neighbor's old house is still there");
+        Assert.IsTrue(theirs.View, "there's nothing there");
+        Assert.AreSame(untouched, same.View, "one that hasn't changed went up again");
+        Assert.IsNotNull(street.Lots[0].Neighbor, "nobody moved in");
+
+        // And somebody's been through a window since.
+        int window = theirs.Job.Id(EntityKind.Window, 0);
+        street.HearMarks(theirs, 1, new Dictionary<string, EntityState> { [Leftovers.KeyOf(EntityKind.Window, theirs.Job.States[window])] = new EntityState { State = 1 } });
+        yield return null;
+        Assert.AreEqual(1, theirs.Job.States[window].State, "the window's whole");
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator BackOutsideInUnderASecond()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: StandIns.For(4));
+        yield return Until(() => _game.Street.IsUpWithin(60), 20);
+        yield return BuildAndComeBack(); // the first one also loads what the builder needs
+        yield return Build();
+        yield return new WaitForSeconds(0.5f);
+        typeof(Builder).GetProperty("Wants").SetValue(_game.Builder, Builder.Wish.Outside);
+        float asked = Time.realtimeSinceStartup;
+        yield return Until(() => _game.Walker, 20);
+        yield return null; // and it's been drawn
+        float took = Time.realtimeSinceStartup - asked;
+        Debug.Log($"street: back from the builder in {took * 1000:0} ms");
+        Assert.Less(took, 1);
+    }
+
+    [UnityTest, Timeout(170000)]
+    public IEnumerator TenTripsDontGrow()
+    {
+        long bytes = 0;
+        int things = 0;
+        IEnumerator Weigh(string when)
+        {
+            yield return null;
+            yield return Resources.UnloadUnusedAssets();
+            System.GC.Collect();
+            (bytes, things) = (UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() + UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver(), Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).Length);
+            Debug.Log($"street: {when}, {bytes / 1048576f:0} MB and {things} things");
+        }
+        yield return Weigh("nothing up yet");
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: false, mine: StandIns.For(4));
+        yield return Until(() => _game.Street.IsUpWithin(60), 20);
+        yield return Weigh("the street");
+        yield return Build();
+        yield return Weigh("the street hidden behind the builder");
+        typeof(Builder).GetProperty("Wants").SetValue(_game.Builder, Builder.Wish.Outside);
+        yield return Until(() => _game.Walker, 20);
+        yield return BuildAndComeBack();
+        yield return new WaitForSeconds(2);
+        yield return Weigh("back outside");
+        var (was, had) = (bytes, things);
+        for (int i = 0; i < 10; i++) yield return BuildAndComeBack();
+        yield return new WaitForSeconds(2);
+        yield return Weigh("after ten trips");
+        Assert.Less(bytes - was, 20 * 1048576L, "it's using more every time"); // people and cars come and go, so it's never quite the same
+        Assert.Less(things - had, had / 10, "there's more out there every time");
     }
 }
 

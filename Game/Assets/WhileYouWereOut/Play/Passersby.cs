@@ -465,7 +465,7 @@ namespace WhileYouWereOut.Play
                 spot.phone = PhoneBook.InHand;
                 if (_street.Murals) spot.can = _street.Murals.Can.Number;
                 var heard = await _home.SayHere(spot);
-                if (!this) return;
+                if (!this || !isActiveAndEnabled) return; // the street's been put away since, and it's all said again once they're back
                 Stations.HearClock(heard.clock, sent);
                 foreach (var other in heard.others) Hear(other);
                 HearUnits(heard);
@@ -521,7 +521,7 @@ namespace WhileYouWereOut.Play
             catch (Exception e) when (Online.Unreachable(e) || e is Online.Refused || e is Online.OutOfDate || e is ArgumentException || e is FormatException)
             {
                 _wait = 2; // they fade out of sight until the server's back
-                if (this) HearPhones(null);
+                if (this && isActiveAndEnabled) HearPhones(null);
             }
             finally
             {
@@ -538,7 +538,7 @@ namespace WhileYouWereOut.Play
                 if (_street.OutOfMarks is { } marked)
                 {
                     var (marks, left) = await _home.ReadMarks(_street.NumberOf(marked));
-                    if (!this) return;
+                    if (!this || !isActiveAndEnabled) return;
                     if (_street.OutOfMarks == marked) _street.HearMarks(marked, marks, left); // unless you're in there by now
                 }
                 if (_street.OutOfDate is { } lot)

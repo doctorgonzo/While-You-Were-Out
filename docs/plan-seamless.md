@@ -206,6 +206,11 @@ Walking off the lot already works this way: no fade and no screen, only a line t
 3. Coming back shows it again and catches up with what changed. Your house gets swapped the way a neighbor's is now.
 4. **Signing in** keeps its loading screen. So does losing the server.
 
+Written on 2026-12-26. Its five in-game tests have passed in Unity, all offline: 414 ms back outside from the builder, and 2840 MB after one trip against 2842 MB after ten more. Nobody's played it yet.
+- Your own house is put up again every time, and only what changed on the rest. If you've moved, or the street's got longer, it's built from scratch.
+- Whatever the server needs asking takes as long as it takes, so it's black till then. It only says what it's waiting for after a second.
+- The first night's street is only for the lesson, so it's still thrown away.
+
 **What it costs:** memory, since the street and the builder are both loaded. It gets measured on the laptop first. If it's too much, only the houses near yours stay.
 
 **Where:** `Play/Prototype.cs` (`GoOutside`, `OpenStreet`, `ClearAway`, `OpenBuilder`, `ProveOnline`, `PlayTape`), `Play/Neighborhood.cs`.
