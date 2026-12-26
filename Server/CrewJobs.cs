@@ -78,6 +78,13 @@ public sealed partial class Robberies
         return shut.Died ? $"You died in there. They'll be watching for you{(shut.Left == 0 ? "" : " for another")} {until}." : $"You cleaned this place out. Give them {until}.";
     }
 
+    /// <summary>Arrested on the road, which puts them out of whatever job their crew's still on, the same as in the house. Nobody waits for them to come back.</summary>
+    public void ArrestedOnRoad(long account)
+    {
+        if (CrewNumber(account) is not (int n and not 0)) return;
+        foreach (var (_, crew) in JobsOf(n).Where(j => j.crew.Shares.Contains(account)).ToList()) crew.Arrested[account] = true;
+    }
+
     /// <summary>
     /// One of a crew is out of the house, and this is what that means for the job. Called before they're taken out of it. Returns whether
     /// they died and can come back.

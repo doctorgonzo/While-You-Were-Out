@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using NUnit.Framework;
 using WhileYouWereOut.Rules;
+using static WhileYouWereOut.Tests.EverythingOnTests;
 
 namespace WhileYouWereOut.Tests;
 
@@ -93,5 +95,89 @@ public sealed class TogetherTests
         Assert.That(Other(On(nick, andy.Lot, "foot", 6, -2), andy.Lot).how, Is.EqualTo("home"));
         andy.Need("POST", "/home", new { home = false });
         Assert.That(On(nick, andy.Lot, "foot", 6, -2).GetProperty("others").GetArrayLength(), Is.Zero, "until they've really gone");
+    }
+
+    /// <summary>One house and then the next, chased from the first, and arrested in the second. Somebody across the street has them the whole way to the jail and out again.</summary>
+    [Test]
+    public void NobodyVanishesFromTheFirstHouseToTheDayTheyreLetOut()
+    {
+        using var server = new TestServer(null, EverythingOnTests.On);
+        server.Join("Runs it");
+        var owners = Enumerable.Range(1, 5).Select(i => server.Join("Owner" + i)).ToList();
+        var (robber, watcher) = (server.Join("Robber"), server.Join("Watcher"));
+        EverybodyRunsIt(server);
+        var (first, second) = owners.SelectMany(a => owners.Select(b => (a, b))).First(p => p.b.Lot == p.a.Lot + 2 || p.b.Lot == p.a.Lot - 2);
+        foreach (var owner in new[] { first, second }) owner.MoveIn(ServerTests.House);
+        var (at, yaw) = Parking.Outside(first.Lot);
+        var eyes = new EverythingOnTests.Eyes(watcher, KeyOf(robber, watcher, at), at);
+        eyes.Look("on the street");
+
+        var one = robber.Rob(first);
+        eyes.Look("going in");
+        Here(robber, "in", at, yaw);
+        DriveAwayTests.WithJewelry(one);
+        eyes.Look("by the van");
+        Assert.That(one.Send("getin 0"), Has.None.StartsWith("back "));
+        eyes.Look("getting in");
+        CopOn(robber);
+        one.Send("sit 0.066");
+        Assert.That(DriveAwayTests.DriveOff(one, _ =>
+        {
+            Here(robber, "in", at, yaw);
+            eyes.Look("pulling away");
+        }), Has.Some.StartsWith("over Escaped"));
+        eyes.Look("off the lot, before their game's said so");
+        at = Road.OutOfLot(first.Lot, -7, -5.5f);
+        bool chased = Here(robber, "van", at, yaw).GetProperty("heat").GetInt32() == 3;
+        eyes.Look("off the lot");
+        TestContext.Out.WriteLine($"chased: {chased}");
+
+        (at, yaw) = Parking.Outside(second.Lot);
+        for (int i = 0; i < 4; i++, Thread.Sleep(700))
+        {
+            Here(robber, "van", at, yaw);
+            eyes.Look("pulling up next door");
+        }
+        if (chased)
+        {
+            Here(robber, "van", at, yaw);
+            Assert.That(robber.Ask("POST", $"/street/{second.Lot}/rob"), Is.EqualTo((400, "\"Not with a cop behind you.\"")));
+            robber.Need("POST", "/operator/test", new { what = "clear", kind = (string)null, n = 0, on = false });
+            for (var waited = Stopwatch.StartNew(); Here(robber, "van", at, yaw).GetProperty("heat").GetInt32() == 3; Thread.Sleep(200)) Assert.That(waited.Elapsed.TotalSeconds, Is.LessThan(20));
+        }
+        Here(robber, "foot", at, yaw);
+        eyes.Look("out of the van");
+        var two = robber.Rob(second);
+        eyes.Look("going in next door");
+        Here(robber, "in", at, yaw);
+        ServerTests.WalkIn(two);
+        eyes.Look("inside");
+        CopOn(robber);
+        for (int i = 0; i < 300 && !two.Heard.Exists(l => l.StartsWith("over ")); i++)
+        {
+            two.Stay(0.1f);
+            eyes.Look("while the police come");
+            if (!two.Heard.Exists(l => l.StartsWith("over "))) Here(robber, "in", at, yaw);
+        }
+        Assert.That(two.Heard, Has.Some.StartsWith("over Busted"));
+        eyes.Look("as the cuffs go on, before their game's said anything");
+        Assert.That(Get(Here(robber, "in", at, yaw), "ride"), Is.Not.Null);
+        for (var waited = Stopwatch.StartNew(); Get(Here(robber, "in", at, yaw), "ride") != null; Thread.Sleep(150))
+        {
+            Assert.That(waited.Elapsed.TotalSeconds, Is.LessThan(70));
+            eyes.Look("on the way to the jail");
+        }
+        eyes.Look("at the jail");
+        for (int i = 0; i < 5; i++, Thread.Sleep(150))
+        {
+            Assert.That(Get(Here(robber, "foot", at, yaw), "cell"), Is.Not.Null);
+            Assert.That(eyes.Look("in the cell"), Is.EqualTo("foot"));
+        }
+        robber.Need("POST", "/station/pay");
+        eyes.Look("as they're let out");
+        Here(robber, "foot", Jail.DoorOut, 0);
+        eyes.Look("outside the jail");
+        Assert.That(eyes.Saw, Does.Contain("van").And.Contain("home").And.Contain("ride"));
+        TestContext.Out.WriteLine(string.Join(", ", eyes.Saw));
     }
 }

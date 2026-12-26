@@ -124,6 +124,7 @@ public sealed partial class Lockup
             var now = new Prisoner { Fine = fine, First = first, Cell = cell, Spot = spot, Left = first ? Jail.FirstSentence : Jail.Sentence, More = fine / 2, N = Interlocked.Increment(ref _count) };
             now.Ride = was == null ? TakeAway(account) : was.Ride;
             _in[account] = now;
+            if (now is { IsRiding: true, Ride: { } ride } && ride.Car.At(ride.Now) is var car) _walkers.PutInCar(account, car.at, car.yaw);
             Save(account, now);
         }
         Terminal.Say("HEIST", $"{_accounts.Logged(account)} is {(IsRiding(account) ? "on the way to being " : "")}locked up, in cell {Jail.NameOf(_in[account].Cell)}, over ${fine:n0}", Shade.Loud);

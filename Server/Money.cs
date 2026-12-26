@@ -8,7 +8,7 @@ namespace WhileYouWereOut.Server;
 /// Who has how much, what's in their storage, and what they owe. Prices are in Rules/Shop.cs, which the game
 /// uses too.
 /// </summary>
-public sealed class Money(Database database, Accounts accounts, Cards cards, Town town)
+public sealed partial class Money(Database database, Accounts accounts, Cards cards, Town town)
 {
     public sealed class Wallet
     {
@@ -864,6 +864,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             (w.Busts, w.BustDays) = (w.Busts + (shoved ? 2 : 1), 0);
             w.Tell($"Busted. The fine is ${fine:n0}. {(shoved ? $"${Shop.ShoveFine} of that is for shoving a cop. " : "")}It's on your record, so the next one costs more, until you've kept clean for {Shop.RecordFades} days.");
             ToEvidence(w, robber, left);
+            LosesCuts(robber);
             Arrest(robber, fine, first); // before it's saved, so nothing that goes wrong leaves them with no tools and no fine
             Save(robber, w);
             Terminal.Say("CASH", $"{name} has a ${fine} fine to pay, with {w.Busts} on their record. {Sum(w)}");
@@ -949,7 +950,7 @@ public sealed class Money(Database database, Accounts accounts, Cards cards, Tow
             }
             w.Purse.Van.Clear();
             w.Purse.Vault -= took;
-            CrewHaulTable();
+            PutAsideForCrew(who);
             worth += database.Run("SELECT COALESCE(SUM(worth), 0) FROM crew_haul WHERE leader = $leader", c => (int)(long)c.ExecuteScalar()!, ("$leader", who));
             database.Run("DELETE FROM crew_haul WHERE leader = $leader", c => c.ExecuteNonQuery(), ("$leader", who));
             if (worth > 0) w.Tell($"The police kept everything in your van{(took > 0 ? $", and ${took:n0} in cash" : "")}.");

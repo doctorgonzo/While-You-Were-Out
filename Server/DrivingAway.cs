@@ -130,6 +130,16 @@ public sealed partial class Robberies
         return true;
     }
 
+    /// <summary>They've got away or been arrested, and nobody who was looking at them should lose them over it. Whoever rode along is wherever the van is.</summary>
+    void StillThere(Job job)
+    {
+        var robber = RobberOf(job);
+        if (!robber.DrivesAway || job.Customer || robber.Outcome is not (Outcome.Escaped or Outcome.Busted) || robber.Seat > 0) return;
+        bool drives = robber is { Outcome: Outcome.Escaped, Seat: 0 };
+        var (at, yaw) = drives && job.Referee.Job.VanOf(robber) is var van ? (van.At, van.Yaw) : (job.Referee.Job.States[robber.Id].Position, job.Referee.Job.States[robber.Id].Yaw);
+        _walkers.LeftJob(job.Robber, drives ? Walkers.Driving : Walkers.OnFoot, Road.OutOfLot(job.Lot, at.X, at.Z), at.Y, (yaw + Road.Lot(job.Lot).yaw) % 360, robber.Outcome == Outcome.Busted);
+    }
+
     /// <summary>Whoever got away in it is still in it. Anybody else isn't.</summary>
     void KeepSeat(Job job)
     {
