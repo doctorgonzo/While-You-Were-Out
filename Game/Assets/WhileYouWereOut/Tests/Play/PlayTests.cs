@@ -2612,6 +2612,102 @@ public sealed class PlayTests
         Assert.Less(bytes - was, 20 * 1048576L, "it's using more every time"); // people and cars come and go, so it's never quite the same
         Assert.Less(things - had, had / 10, "there's more out there every time");
     }
+
+    /// <summary>Out of your van, the view comes in to your own eyes a little at a time, and it never goes dark.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator GettingOutOfYourVanIsOneMove()
+    {
+        var hands = new Hands();
+        yield return OnTheStreet(hands, l => true, vanOutside: true);
+        var walker = _game.Walker;
+        typeof(StreetPlayer).GetProperty("Driving").GetSetMethod(true).Invoke(walker, new object[] { true });
+        walker.You.Cab.GetIn(false);
+        yield return new WaitForSeconds(1);
+        Assert.IsTrue(walker.Driving, "never got behind the wheel");
+        var eyes = walker.Eyes.transform;
+        var last = eyes.position;
+        hands.Now.Use = true;
+        yield return Until(() => !walker.Driving, 5);
+        Assert.IsFalse(walker.Driving, "never got out");
+        float far = Vector3.Distance(last, walker.You.transform.position), worst = 0;
+        for (float t = 0; t < 1; t += Time.deltaTime)
+        {
+            yield return new WaitForEndOfFrame();
+            // As fast as it ever goes on a smooth step, and a bit over for looking around.
+            worst = Mathf.Max(worst, Vector3.Distance(last, eyes.position) - far * 1.6f * Mathf.Min(1, Time.deltaTime / 0.5f));
+            last = eyes.position;
+            yield return null;
+        }
+        Assert.Less(worst, 0.5f, "the view hopped");
+        Assert.Less(Vector3.Distance(eyes.position, walker.You.transform.position + Vector3.up * walker.You.EyeHeight), 0.3f, "it never got back to your eyes");
+    }
+
+    /// <summary>The police are done at a house you're outside of. Their car pulls out and goes, and it isn't gone till it's a long way off.</summary>
+    [UnityTest, Timeout(160000)]
+    public IEnumerator ThePoliceDriveOffWhenTheyreDone()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: true);
+        var street = _game.Street;
+        var police = SharedPolice.For(street);
+        void Say(bool there) => police.Hear(there ? new[] { new OnlineHouse.PoliceText { lot = street.NumberOf(_lot), sirens = -1, cops = new[] { new OnlineHouse.CopText { x = 7, z = -2 } } } } : new OnlineHouse.PoliceText[0]);
+        Say(true);
+        yield return null;
+        var car = street.GetComponentsInChildren<Transform>().First(t => t.name == "Police car (shared)");
+        var parked = car.position;
+        for (float t = 0; t < 12 && car && !car.GetComponent<PoliceLeaving>(); t += Time.deltaTime)
+        {
+            Say(false);
+            yield return null;
+        }
+        Assert.IsTrue(car && car.GetComponent<PoliceLeaving>(), "it was gone from the curb");
+        Assert.Less(Vector3.Distance(parked, car.position), 1, "it hopped on its way out");
+        var last = car.position;
+        float farthest = 0, hop = 0;
+        for (float t = 0; t < 60 && car; t += Time.deltaTime)
+        {
+            hop = Mathf.Max(hop, Vector3.Distance(last, car.position) - 14 * Time.deltaTime);
+            last = car.position;
+            farthest = Mathf.Max(farthest, Vector3.Distance(last, _game.Walker.Eyes.transform.position));
+            yield return null;
+        }
+        Assert.IsFalse(car, "it never went");
+        Assert.Less(hop, 1, "it hopped down the road");
+        Assert.Greater(farthest, RenderSettings.fogEndDistance, "it went while you could still see it");
+    }
+
+    /// <summary>In by the jail's window, the way you climb through anybody else's: up, through the middle of it, and down.</summary>
+    [UnityTest, Timeout(100000)]
+    public IEnumerator TheJailsWindowIsAClimb()
+    {
+        yield return OnTheStreet(new Hands(), l => true, vanOutside: true);
+        var walker = _game.Walker;
+        Vector3 out_ = new Vector3(Jail.OutsideWindow.X, 0.05f, Jail.OutsideWindow.Y), in_ = new Vector3(Jail.InsideWindow.X, 0.05f, Jail.InsideWindow.Y);
+        walker.You.Motor.Teleport(out_);
+        (walker.You.Yaw, walker.You.Pitch) = (Quaternion.LookRotation(in_ - out_).eulerAngles.y, 0);
+        yield return new WaitForSeconds(1); // for the jail to be put up
+        _game.Street.Station.Hear(new OnlineHouse.StationText { on = true, window = true }); // somebody's smashed it already
+        yield return null;
+        Shoot(walker.Eyes, "jail-window-0");
+        int shots = 1;
+        var feet = walker.You.transform;
+        var last = feet.position;
+        float highest = 0, hop = 0, left = 3;
+        typeof(StreetPlayer).GetMethod("ClimbThrough", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(walker, new object[] { in_ });
+        for (; left > 0 && Vector3.Distance(feet.position, in_) > 0.1f; left -= Time.deltaTime)
+        {
+            yield return null;
+            hop = Mathf.Max(hop, Vector3.Distance(last, feet.position) - 7 * Time.deltaTime);
+            last = feet.position;
+            highest = Mathf.Max(highest, last.y);
+            float through = Vector3.Dot(last - out_, (in_ - out_).normalized) / Vector3.Distance(in_, out_);
+            if (shots < 5 && through >= shots * 0.2f) Shoot(walker.Eyes, $"jail-window-{shots++}");
+        }
+        Assert.Greater(left, 0, "they never got in");
+        Assert.Greater(highest, 0.8f, "they went through the wall under it");
+        Assert.Less(hop, 0.3f, "they hopped");
+        yield return null;
+        Assert.AreEqual(You.Nearest, walker.Eyes.nearClipPlane, 0.001f, "what's right in front of them still isn't drawn");
+    }
 }
 
 /// <summary>Does something once everything's moved for the frame. There's no waiting for the end of one when nothing's on screen.</summary>

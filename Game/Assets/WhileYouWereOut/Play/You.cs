@@ -12,6 +12,9 @@ namespace WhileYouWereOut.Play
     {
         const float Kneeling = 0.95f, Flat = 0.3f; // how high your eyes are
 
+        /// <summary>How near something can be to your eyes and still be drawn.</summary>
+        public const float Nearest = 0.04f;
+
         AudioSource _breath, _air;
         float _eye = BreakIn.EyeHeight, _dip, _roll, _strideLeft;
 
@@ -39,7 +42,7 @@ namespace WhileYouWereOut.Play
             Look.Bloom(you.Eyes);
             you.Eyes.transform.SetParent(you.transform, false);
             you.Eyes.fieldOfView = Settings.FieldOfView;
-            you.Eyes.nearClipPlane = 0.04f;
+            you.Eyes.nearClipPlane = Nearest;
             you.Eyes.clearFlags = CameraClearFlags.SolidColor;
             you.Eyes.gameObject.AddComponent<AudioListener>();
             you.Light = new Headlamp(you.Eyes.transform);
