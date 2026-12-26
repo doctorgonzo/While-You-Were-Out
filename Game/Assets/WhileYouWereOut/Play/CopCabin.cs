@@ -87,13 +87,28 @@ namespace WhileYouWereOut.Play
                     Quad(corners, Vector3.right * side, outer);
                     Quad(corners.Select(c => c - Vector3.right * side * 0.004f).ToArray(), Vector3.left * side, inner);
                 }
+            int[] glass = null;
+            if (mesh.subMeshCount > 1)
+            {
+                // Whatever's only there to be seen from inside faces that way too, or it'd be a mirror.
+                int count = mesh.GetTriangles(1).Length;
+                glass = CopCar.BothSides(mesh.GetTriangles(1), i => on[i]);
+                for (int i = count; i < glass.Length; i++)
+                {
+                    int was = glass[i];
+                    glass[i] = at.Count;
+                    at.Add(at[was]);
+                    normals.Add(-normals[was]);
+                    uv.Add(uv[was]);
+                }
+            }
             var open = Instantiate(mesh);
             open.name = mesh.name + " with an inside";
             open.SetVertices(at);
             open.SetNormals(normals);
             open.SetUVs(0, uv);
             open.SetTriangles(sides, 0);
-            if (open.subMeshCount > 1) open.SetTriangles(CopCar.BothSides(mesh.GetTriangles(1), i => on[i]), 1);
+            if (glass != null) open.SetTriangles(glass, 1);
             open.RecalculateBounds();
             return open;
 
